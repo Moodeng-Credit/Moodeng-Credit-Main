@@ -94,10 +94,6 @@ export default defineArticle({
                tone: 'warning',
                title: 'USDC is not made to grow',
                text: 'If someone promises you profit for sending them USDC, or asks for a fee to "release" USDC that is waiting for you, stop. GCash lists fake investments, fake buyers and fake support staff among the common crypto scams.'
-            },
-            {
-               type: 'p',
-               text: 'Want to know what the central bank says? We went through its papers in [is USDC legal in the Philippines](/learn/is-usdc-legal-philippines).'
             }
          ]
       },
@@ -132,7 +128,7 @@ export default defineArticle({
                items: [
                   '**Pay from a client abroad.** Some clients offer it in place of a bank transfer. See [what to check before you get paid in USDC](/blogs/get-paid-in-usdc-freelancer-philippines).',
                   '**Money from family or friends overseas.** The sender buys USDC there, and you sell it here.',
-                  '**Small online loans.** Moodeng Credit is one example. A funded loan arrives as USDC, and you turn it into pesos. The steps are in [how it works](/how-it-works).'
+                  '**Small online loans.** Moodeng Credit is one example. A funded loan arrives as USDC, and you turn it into pesos. The steps are in [how it works](/how-it-works). Thinking of lending instead? Read [how lending USDC works and what can go wrong](/blogs/lending-usdc-to-real-people) first.'
                ]
             }
          ]
@@ -208,7 +204,10 @@ export default defineArticle({
    ],
    sources: [
       { label: 'Circle, USDC (what it is, reserves, networks, who can redeem)', href: 'https://www.circle.com/usdc' },
-      { label: 'Circle, USDC Risk Factors (value on other platforms, no deposit insurance, no reversal)', href: 'https://www.circle.com/legal/usdc-risk-factors' },
+      {
+         label: 'Circle, USDC Risk Factors (value on other platforms, no deposit insurance, no reversal)',
+         href: 'https://www.circle.com/legal/usdc-risk-factors'
+      },
       { label: 'Tether, How it works (who issues USDT)', href: 'https://tether.to/en/how-it-works/' },
       {
          label: 'US Federal Reserve, FEDS Notes, on USDC during the March 2023 bank failure',
@@ -218,14 +217,23 @@ export default defineArticle({
          label: 'BSP, M-Regulations, Section 101-M, definition of virtual assets, updated as of 30 June 2026',
          href: 'https://www.bsp.gov.ph/Regulations/MORNBFI/202606_MORNBFI/M%20Regulations.pdf'
       },
-      { label: 'BSP, FAQs on Virtual Currencies, on PDIC and deposits', href: 'https://www.bsp.gov.ph/Media_and_Research/Primers%20Faqs/VC.pdf' },
+      {
+         label: 'BSP, FAQs on Virtual Currencies, on PDIC and deposits',
+         href: 'https://www.bsp.gov.ph/Media_and_Research/Primers%20Faqs/VC.pdf'
+      },
       { label: 'PDIC, New Maximum Deposit Insurance Coverage', href: 'https://www.pdic.gov.ph/mdic' },
-      { label: 'GCash Help, GCrypto coins and networks', href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks' },
+      {
+         label: 'GCash Help, GCrypto coins and networks',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks'
+      },
       {
          label: 'GCash Help, GCrypto transaction not reflected (review time, common scams, no reversal)',
          href: 'https://help.gcash.com/hc/en-us/articles/31310333948697-GCrypto-transaction-not-reflected'
       },
-      { label: 'GCash Help, How to create a GCrypto account', href: 'https://help.gcash.com/hc/en-us/articles/9781079085081-How-to-create-a-GCrypto-account' },
+      {
+         label: 'GCash Help, How to create a GCrypto account',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781079085081-How-to-create-a-GCrypto-account'
+      },
       {
          label: 'PDAX Support, networks for each coin',
          href: 'https://support.pdax.ph/support/solutions/articles/1060000097292-what-networks-can-i-use-to-transfer-cryptocurrencies-to-and-from-my-pdax-wallet-'
@@ -235,7 +243,6 @@ export default defineArticle({
       '/learn/usdc-to-gcash',
       '/learn/how-to-buy-usdc-gcash',
       '/learn/usdc-base-ethereum-solana-which-network',
-      '/learn/is-usdc-legal-philippines',
       '/blogs/get-paid-in-usdc-freelancer-philippines'
    ]
 });

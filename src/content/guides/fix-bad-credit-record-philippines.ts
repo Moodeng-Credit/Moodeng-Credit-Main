@@ -47,7 +47,11 @@ export default defineArticle({
                   ['A loan you already paid, still shown as unpaid', 'Outdated', 'Send proof to the lender, then dispute'],
                   ['Wrong amount, date or status', 'Wrong', 'Dispute'],
                   ['A bad mark on a debt you settled more than three years ago', 'Too old to show', 'Dispute'],
-                  ['A loan you never took', 'Wrong, and maybe fraud', 'Write to the lender today, then read the warning below on stolen identity']
+                  [
+                     'A loan you never took',
+                     'Wrong, and maybe fraud',
+                     'Write to the lender today, then read the warning below on stolen identity'
+                  ]
                ]
             }
          ]
@@ -215,7 +219,7 @@ export default defineArticle({
       {
          question: 'Can I dispute my credit score?',
          answer:
-            'You dispute the data, not the number. If a wrong line is corrected, a score computed later can use the corrected data.'
+            'You dispute the data, not the number. If a wrong line is corrected, a score computed later can use the corrected data. Here is [what goes into a credit score](/learn/credit-score-philippines-explained).'
       },
       {
          question: 'Can I go to jail for a debt on my credit report?',
@@ -257,7 +261,10 @@ export default defineArticle({
          label: 'CIC Circular 2019-01: dispute rules and deadlines (archived copy)',
          href: 'https://web.archive.org/web/20260221160606/https://www.creditinfo.gov.ph/dispute/public/CIC%20CIRCULAR%20NO.%202019-01%20(with%20ONAR%20Stamp%20and%20Publication%20Date).pdf'
       },
-      { label: 'Lista: questions on CIBI and TransUnion reports', href: 'https://www.lista.com.ph/faq?appDefId=14c92d28-031e-7910-c9a8-a670011e062d&categoryId=d9286d3c-3655-49b5-8edb-ae8683fb2834' },
+      {
+         label: 'Lista: questions on CIBI and TransUnion reports',
+         href: 'https://www.lista.com.ph/faq?appDefId=14c92d28-031e-7910-c9a8-a670011e062d&categoryId=d9286d3c-3655-49b5-8edb-ae8683fb2834'
+      },
       {
          label: 'Civil Code, Articles 1144 and 1155 (LawPhil copy)',
          href: 'https://lawphil.net/statutes/repacts/ra1949/ra_386_1949.html'

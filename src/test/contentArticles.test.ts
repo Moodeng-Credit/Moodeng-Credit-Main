@@ -5,9 +5,13 @@
  *   pnpm exec vitest run src/test/contentArticles.test.ts -t <slug>
  * It passes with no articles at all.
  */
+import { createElement } from 'react';
+
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { articleJsonLd } from '@/content/articleSeo';
 import { sectionAnchors } from '@/content/format';
@@ -17,16 +21,19 @@ import {
    articlePath,
    GUIDE_ARTICLES,
    GUIDE_CATEGORY_ORDER,
+   isArticle,
    LEGACY_GUIDE_CATEGORIES,
    POST_ARTICLES,
    POST_CATEGORY_ORDER,
    resolveInternalLink,
    STATIC_PAGE_TITLES
 } from '@/content/registry';
+import { RichText } from '@/content/RichText';
 import type { Article, Block } from '@/content/types';
 import { blogPosts, getBlogPostIsoDate } from '@/views/blogs/blogPosts';
 import { GUIDES } from '@/views/support/data/guides';
 
+import { HAND_OFF_SCRIPT, snapshotDocument, STATIC_COPY_CSS, STATIC_COPY_ID } from '../../scripts/prerender-seo.mjs';
 import {
    CONTENT_GUIDES,
    CONTENT_POSTS,
@@ -309,8 +316,25 @@ describe('routes, sitemap and feed', () => {
    });
 
    it('the landing pages are the same list in the app and in the scripts', () => {
+      // The scripts find theirs in vercel.json; the app's is written by hand in src/content/links.ts.
       expect([...STATIC_LANDING_PAGES].sort()).toEqual([...STATIC_LANDING_PATHS].sort());
       expect(STATIC_LANDING_PATHS.filter((path) => !STATIC_PAGE_TITLES[path])).toEqual([]);
+   });
+
+   it('lists each landing page under its own address only, and none that is not for search', () => {
+      const learnMore = ['/the-loan', '/payday-gap', '/safe', '/credit-record', '/funded', '/stories', '/loan-app-check', '/sideline'];
+      expect(learnMore.filter((path) => !sitemapPaths.includes(path))).toEqual([]);
+      // Second addresses of a listed page, and pages for one event, for bookings and for investors.
+      const left = ['/your-record', '/for-companies', '/agencies', '/investors', '/token2049', '/book', '/investor-relations'];
+      expect(left.filter((path) => sitemapPaths.includes(path))).toEqual([]);
+   });
+
+   it('robots.txt blocks no page the sitemap lists, nor sign-in, and names the sitemap', () => {
+      const robots = readFileSync('public/robots.txt', 'utf8');
+      const blocked = [...robots.matchAll(/^Disallow: *(\S+)/gm)].map((match) => match[1]);
+      expect(blocked.length).toBeGreaterThan(0);
+      expect([...sitemapPaths, '/sign-in'].filter((path) => blocked.some((prefix) => path.startsWith(prefix)))).toEqual([]);
+      expect(robots).toMatch(/^Sitemap: https:\/\/moodeng\.app\/sitemap\.xml$/m);
    });
 
    it('the older posts and guides are read from their files as they really are', () => {
@@ -333,6 +357,102 @@ describe('routes, sitemap and feed', () => {
    });
 });
 
+describe('the prerendered page hands over to the app', () => {
+   const page = '<main><h1>Repaying</h1><p id="fees">Text</p><a href="/learn">Guides</a></main>';
+   const loading = '<div class="loading"></div>';
+   const copy = () => document.getElementById(STATIC_COPY_ID);
+   const root = () => document.getElementById('root') as HTMLElement;
+   const settle = () => vi.advanceTimersByTimeAsync(0);
+   const scrollTo = vi.fn();
+
+   beforeEach(() => {
+      vi.useFakeTimers();
+      vi.stubGlobal('scrollTo', scrollTo);
+      scrollTo.mockClear();
+      window.history.replaceState(null, '', '/learn/repaying');
+      document.body.innerHTML = `<div id="${STATIC_COPY_ID}">${page}</div><div id="root"></div>`;
+      new Function(HAND_OFF_SCRIPT)();
+   });
+   afterEach(() => {
+      document.body.innerHTML = '';
+      window.history.replaceState(null, '', '/');
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+   });
+
+   it('stays while the app loads the page, and goes when the page is there', async () => {
+      root().innerHTML = loading;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(copy()).not.toBeNull();
+      root().innerHTML = page;
+      await settle();
+      expect(copy()).toBeNull();
+      expect(document.querySelectorAll('h1')).toHaveLength(1);
+      expect(document.querySelectorAll('#fees')).toHaveLength(1);
+   });
+
+   it('stays, for good, when the app never starts or the page file does not load', async () => {
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(copy()).not.toBeNull();
+      // What PageLoadBoundary (src/lib/lazyPage.tsx) shows. The hand-off knows it by these two things.
+      const boundary = readFileSync('src/lib/lazyPage.tsx', 'utf8');
+      expect(boundary).toContain('role="alert"');
+      expect(boundary).toContain('src="/hippos/loadstory/');
+      root().innerHTML = '<div role="alert"><img src="/hippos/loadstory/frame-a.webp"><button>Try again</button></div>';
+      await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(copy()).not.toBeNull();
+   });
+
+   it('goes at once when the reader is sent to another page', async () => {
+      window.history.replaceState(null, '', '/account-restricted');
+      root().innerHTML = loading;
+      await settle();
+      expect(copy()).toBeNull();
+   });
+
+   it('never covers the app for long, whatever the app shows', async () => {
+      root().innerHTML = '<div>A page without a headline</div>';
+      await vi.advanceTimersByTimeAsync(16000);
+      expect(copy()).toBeNull();
+   });
+
+   it('gives up on an endless loading picture too', async () => {
+      root().innerHTML = loading;
+      await vi.advanceTimersByTimeAsync(61000);
+      expect(copy()).toBeNull();
+   });
+
+   it('keeps the place of someone who is already reading', async () => {
+      vi.stubGlobal('scrollY', 640);
+      window.dispatchEvent(new Event('scroll'));
+      // The article page scrolls to its top as it opens.
+      vi.stubGlobal('scrollY', 0);
+      root().innerHTML = page;
+      await settle();
+      expect(scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' });
+   });
+
+   it('the snapshot has the text once, outside an empty #root, and only the scripts index.html has', () => {
+      document.body.innerHTML = `<div id="root">${page}</div><script src="/meta-pixel.js"></script><script src="https://chat.example/widget.js"></script>`;
+      const snap = snapshotDocument({
+         id: STATIC_COPY_ID,
+         css: STATIC_COPY_CSS,
+         script: HAND_OFF_SCRIPT,
+         ownScripts: ['/meta-pixel.js']
+      });
+      const written = new DOMParser().parseFromString(snap.html, 'text/html');
+      expect(snap).toMatchObject({ path: '/learn/repaying', loading: false });
+      expect(written.getElementById('root')?.childNodes).toHaveLength(0);
+      expect(written.querySelector(`#${STATIC_COPY_ID} + #root`)).not.toBeNull();
+      expect(written.querySelectorAll('h1')).toHaveLength(1);
+      expect([...written.querySelectorAll('script[src]')].map((script) => script.getAttribute('src'))).toEqual(['/meta-pixel.js']);
+      expect([...written.scripts].map((script) => script.textContent)).toContain(HAND_OFF_SCRIPT);
+      // The running page is left as it was.
+      expect(root().querySelector('h1')).not.toBeNull();
+      expect(copy()).toBeNull();
+   });
+});
+
 describe('internal links', () => {
    it('knows the older pages and the static ones, and no others', () => {
       expect(resolveInternalLink('/learn/repaying-your-loan')?.title).toBeTruthy();
@@ -347,7 +467,35 @@ describe('internal links', () => {
       expect(linkKind('/how-to-repay')).toBe('static');
       expect(linkKind('/learn/repaying-your-loan')).toBe('router');
       expect(linkKind('https://www.sec.gov.ph')).toBe('external');
-      expect(['javascript:alert(1)', '//evil.example', 'http://example.com', 'learn'].map(linkKind)).toEqual(Array(4).fill('unsupported'));
+      const refused = [
+         'javascript:alert(1)',
+         'JavaScript:alert(1)',
+         ' javascript:alert(1)',
+         'java\tscript:alert(1)',
+         'data:text/html,x',
+         '//evil.example',
+         '/\\evil.example',
+         '/\t/evil.example',
+         'http://example.com',
+         'learn'
+      ];
+      expect(refused.filter((href) => linkKind(href) !== 'unsupported')).toEqual([]);
+   });
+
+   it('an article text cannot make any other kind of link, whatever it says', () => {
+      const hrefs = ['javascript:alert(1)', 'data:text/html,<b>x</b>', 'vbscript:x', '/\\evil.example', '//evil.example'];
+      const text = `${hrefs.map((href) => `[a](${href}) **[b](${href})**`).join(' ')} <img src=x onerror=alert(1)>`;
+      const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(RichText, { text })));
+      expect(html).not.toMatch(/<a\b|<img|href=/);
+   });
+
+   it('leaves out an article with a part missing, so that it cannot take the lists down', () => {
+      const [whole] = GUIDE_ARTICLES;
+      if (!whole) return;
+      expect(isArticle(whole)).toBe(true);
+      for (const field of ['title', 'publishedAt', 'category', 'sections', 'related'] as const) {
+         expect(isArticle({ ...whole, [field]: undefined } as unknown as Article), field).toBe(false);
+      }
    });
 
    it('reads the two inline marks', () => {

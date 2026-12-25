@@ -84,7 +84,10 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Add the ipon to each list', text: 'The 15th becomes ₱4,400 + ₱200 = ₱4,600. The 30th becomes ₱6,200 + ₱200 = ₱6,400.' },
+                  {
+                     title: 'Add the ipon to each list',
+                     text: 'The 15th becomes ₱4,400 + ₱200 = ₱4,600. The 30th becomes ₱6,200 + ₱200 = ₱6,400.'
+                  },
                   { title: 'Find the difference', text: '₱6,400 - ₱4,600 = ₱1,800.' },
                   { title: 'Divide it by two', text: '₱1,800 ÷ 2 = ₱900.' },
                   {
@@ -169,7 +172,7 @@ export default defineArticle({
                   '**Move a due date.** Ask the landlord or the company for a date right after your payday. If they agree, get the new date in writing.',
                   '**Cut one bill that repeats.** Taking ₱450 off a monthly bill closes half of this gap every month.',
                   '**Add income** before you add debt: an extra shift, a sideline, something you can sell.',
-                  '**Borrow last.** A loan fills this payday and makes the next one smaller, by the amount plus its cost. If you are short right now, read [how to get to payday and what each way of borrowing costs](/learn/petsa-de-peligro-short-on-cash-before-payday).'
+                  '**Borrow last.** A loan fills this payday and makes the next one smaller, by the amount plus its cost. If you still need one, find [these seven lines in the terms](/learn/what-to-check-before-you-take-a-loan) before you accept.'
                ]
             },
             {
@@ -183,23 +186,28 @@ export default defineArticle({
    faq: [
       {
          question: 'Should rent come out of the 15th or the 30th?',
-         answer: 'If it is due from the 1st to the 15th, pay it from the 30th. But save for it from both paydays, so one half does not carry it alone.'
+         answer:
+            'If it is due from the 1st to the 15th, pay it from the 30th. But save for it from both paydays, so one half does not carry it alone.'
       },
       {
          question: 'Does the 50-30-20 rule work on a small sweldo?',
-         answer: 'Often it does not. In this example the bills alone take 53% of the pay, before any food. Use your own amounts and keep only the idea: bills, then ipon, then spending.'
+         answer:
+            'Often it does not. In this example the bills alone take 53% of the pay, before any food. Use your own amounts and keep only the idea: bills, then ipon, then spending.'
       },
       {
          question: 'Should I pay bills first or save first?',
-         answer: 'Do both on payday, before any spending. Pay or set aside the bills, then move the ipon, even if it is ₱50. What is left is safe to spend.'
+         answer:
+            'Do both on payday, before any spending. Pay or set aside the bills, then move the ipon, even if it is ₱50. What is left is safe to spend.'
       },
       {
          question: 'How do I budget if I am paid every week?',
-         answer: 'Divide each monthly bill by four and set that part aside every week. In a month with five paydays, the fifth one has no bills on it, so use it for ipon or yearly costs.'
+         answer:
+            'Divide each monthly bill by four and set that part aside every week. In a month with five paydays, the fifth one has no bills on it, so use it for ipon or yearly costs.'
       },
       {
          question: 'Where should I keep the money I set aside?',
-         answer: 'Anywhere that is not your spending money: a second account, a savings pocket, or an envelope. [What to check in a first savings account](/learn/first-savings-account-what-to-check) can help you pick.'
+         answer:
+            'Anywhere that is not your spending money: a second account, a savings pocket, or an envelope. [What to check in a first savings account](/learn/first-savings-account-what-to-check) can help you pick.'
       }
    ],
    sources: [
@@ -213,7 +221,7 @@ export default defineArticle({
       }
    ],
    related: [
-      '/learn/petsa-de-peligro-short-on-cash-before-payday',
+      '/learn/what-to-check-before-you-take-a-loan',
       '/learn/emergency-fund-small-income',
       '/learn/irregular-income-budget-freelancer',
       '/learn/which-debt-to-pay-first',

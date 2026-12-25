@@ -43,8 +43,16 @@ export default defineArticle({
                rows: [
                   ['Bank with branches', 'Takes deposits. You can walk in.', 'Yes'],
                   ['Digital bank', 'A licensed bank that works through an app.', 'Yes'],
-                  ['E-wallet balance', 'E-money for paying and sending. Central bank rules say it is not a deposit and earns no interest.', 'No'],
-                  ['Cooperative savings', 'Savings with a co-op you are a member of. A cooperative **bank** is different and is covered.', 'No']
+                  [
+                     'E-wallet balance',
+                     'E-money for paying and sending. Central bank rules say it is not a deposit and earns no interest.',
+                     'No'
+                  ],
+                  [
+                     'Cooperative savings',
+                     'Savings with a co-op you are a member of. A cooperative **bank** is different and is covered.',
+                     'No'
+                  ]
                ]
             },
             {
@@ -213,19 +221,23 @@ export default defineArticle({
    faq: [
       {
          question: 'Is my money safe in a digital bank?',
-         answer: 'A digital bank licensed by the BSP must be a PDIC member, the same as a bank with branches, so deposits have the same ₱1 million cover. That helps you if the bank closes. It does not cover money lost to a scammer who got your code.'
+         answer:
+            'A digital bank licensed by the BSP must be a PDIC member, the same as a bank with branches, so deposits have the same ₱1 million cover. That helps you if the bank closes. It does not cover money lost to a scammer who got your code.'
       },
       {
          question: 'What happens to my money if a bank closes?',
-         answer: 'PDIC pays insured deposits up to the limit and announces the schedule in a notice to depositors. Keep your account number, passbook or statements, and an ID.'
+         answer:
+            'PDIC pays insured deposits up to the limit and announces the schedule in a notice to depositors. Keep your account number, passbook or statements, and an ID.'
       },
       {
          question: 'Can I use my payroll account as my savings account?',
-         answer: 'You can, but money you see every day is easy to spend. A second account with no ATM card in your wallet makes it harder to touch. Also ask what fees apply to the payroll account if you leave the job.'
+         answer:
+            'You can, but money you see every day is easy to spend. A second account with no ATM card in your wallet makes it harder to touch. Also ask what fees apply to the payroll account if you leave the job.'
       },
       {
          question: 'How many accounts should I have?',
-         answer: 'Two is plenty at the start: one for spending and one for savings. More accounts mean more fees and maintaining balances to watch.'
+         answer:
+            'Two is plenty at the start: one for spending and one for savings. More accounts mean more fees and maintaining balances to watch.'
       }
    ],
    sources: [

@@ -69,7 +69,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'For any other loan, use [this way to work out the real cost](/learn/real-cost-of-a-loan).'
+               text: 'For any other loan, start with two numbers: the money that really reaches you and the total you pay back. Here are [the seven lines where a lender must be clear](/learn/what-to-check-before-you-take-a-loan).'
             }
          ]
       },
@@ -163,8 +163,16 @@ export default defineArticle({
                      'SSS members with at least 12 posted contributions. ₱1,000 to ₱20,000, and the amount is smaller with fewer contributions.',
                      '8% a year, **plus a bank fee of up to ₱200** and a small add-on, all taken out first. See our [LoanLite guide](/blogs/sss-loanlite-microloan-guide)'
                   ],
-                  ['Cooperative loan', 'Members only. Ask how much you must save first.', 'Different in each one. Ask for the total in pesos.'],
-                  ['Paluwagan', 'A group that trusts each other. It is saving in turns, so join before you need it.', 'No lender to pay, but you can lose money if a member stops paying. See [the risks](/learn/paluwagan-guide)']
+                  [
+                     'Cooperative loan',
+                     'Members only. Ask how much you must save first.',
+                     'Different in each one. Ask for the total in pesos.'
+                  ],
+                  [
+                     'Paluwagan',
+                     'A group that trusts each other. It is saving in turns, so join before you need it.',
+                     'No lender to pay, but you can lose money if a member stops paying. See [the risks](/learn/paluwagan-guide)'
+                  ]
                ]
             },
             {
@@ -172,10 +180,6 @@ export default defineArticle({
                tone: 'warning',
                title: 'A low rate with a fixed fee is bad for a tiny loan',
                text: 'On a LoanLite of ₱1,000, a ₱200 bank fee is 20% by itself, the same as 5-6. On ₱5,000 for 30 days, interest and fees come to at most about ₱246. So use it for one planned loan, not many small ones.'
-            },
-            {
-               type: 'p',
-               text: 'For a wider list, see [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared).'
             }
          ]
       },
@@ -185,11 +189,26 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Write your own record', text: 'Date, amount paid, and what is left. Do not depend on the lender’s notebook. Take a photo of it after each payment.' },
-                  { title: 'Say no to the renewal', text: 'Tell the collector now, not on the last day: “Tatapusin ko muna po ito.” (I will finish this first.)' },
-                  { title: 'Ask what a full payment today costs', text: 'If the tubo is lower when you pay early, use any extra money for that. If it stays the same, keep paying daily and save the extra as your own puhunan.' },
-                  { title: 'Finish one before the others', text: 'With two or three lenders, choose the order with [this guide on which debt to pay first](/learn/which-debt-to-pay-first).' },
-                  { title: 'Keep paying yourself', text: 'When the last day is over, put the same ₱100 a day in a jar or an e-wallet. After 50 days you have ₱5,000, and it has no tubo.' }
+                  {
+                     title: 'Write your own record',
+                     text: 'Date, amount paid, and what is left. Do not depend on the lender’s notebook. Take a photo of it after each payment.'
+                  },
+                  {
+                     title: 'Say no to the renewal',
+                     text: 'Tell the collector now, not on the last day: “Tatapusin ko muna po ito.” (I will finish this first.)'
+                  },
+                  {
+                     title: 'Ask what a full payment today costs',
+                     text: 'If the tubo is lower when you pay early, use any extra money for that. If it stays the same, keep paying daily and save the extra as your own puhunan.'
+                  },
+                  {
+                     title: 'Finish one before the others',
+                     text: 'With two or three lenders, choose the order with [this guide on which debt to pay first](/learn/which-debt-to-pay-first).'
+                  },
+                  {
+                     title: 'Keep paying yourself',
+                     text: 'When the last day is over, put the same ₱100 a day in a jar or an e-wallet. After 50 days you have ₱5,000, and it has no tubo.'
+                  }
                ]
             },
             {
@@ -238,7 +257,10 @@ export default defineArticle({
          label: 'Republic Act No. 9474, Lending Company Regulation Act, sections 4 and 12 (Lawphil)',
          href: 'https://lawphil.net/statutes/repacts/ra2007/ra_9474_2007.html'
       },
-      { label: 'Civil Code of the Philippines, Article 1956 (Lawphil)', href: 'https://lawphil.net/statutes/repacts/ra1949/ra_386_1949.html' },
+      {
+         label: 'Civil Code of the Philippines, Article 1956 (Lawphil)',
+         href: 'https://lawphil.net/statutes/repacts/ra1949/ra_386_1949.html'
+      },
       {
          label: 'Supreme Court, Manila Credit Corporation v. Viroomal, G.R. No. 258526 (Lawphil)',
          href: 'https://lawphil.net/judjuris/juri2023/jan2023/pdf/gr_258526_2023.pdf'
@@ -255,10 +277,9 @@ export default defineArticle({
       }
    ],
    related: [
-      '/learn/real-cost-of-a-loan',
       '/learn/which-debt-to-pay-first',
       '/learn/paluwagan-guide',
-      '/blogs/where-to-borrow-5000-options-compared',
+      '/blogs/sss-loanlite-microloan-guide',
       '/learn/what-to-check-before-you-take-a-loan'
    ]
 });

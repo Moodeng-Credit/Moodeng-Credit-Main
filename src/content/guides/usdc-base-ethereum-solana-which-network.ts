@@ -85,7 +85,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'If both sides support Base, it is a good choice for small amounts. By Base\'s own figures, a transfer costs less than one US cent and is done in less than a second. Ethereum is the older main road. When it is busy, its fees go up, and a fee that is small next to $5,000 can hurt on $20.'
+               text: "If both sides support Base, it is a good choice for small amounts. By Base's own figures, a transfer costs less than one US cent and is done in less than a second. Ethereum is the older main road. When it is busy, its fees go up, and a fee that is small next to $5,000 can hurt on $20."
             },
             {
                type: 'p',
@@ -177,7 +177,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Do not send it straight to a Base address. Inside GCrypto or PDAX, the simple way is to sell that coin for pesos and buy USDCBASE. You lose the difference between the sell and buy price, plus any fee the app shows, so look at both amounts first.'
+               text: 'Do not send it straight to a Base address. Inside GCrypto or PDAX, the simple way is to sell that coin for pesos and [buy USDCBASE](/learn/how-to-buy-usdc-gcash). You lose the difference between the sell and buy price, plus any fee the app shows, so look at both amounts first.'
             },
             {
                type: 'p',

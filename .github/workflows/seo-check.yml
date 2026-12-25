@@ -1,0 +1,72 @@
+# TEMPORARY: builds the branch seo-content-overhaul, takes the page snapshots and checks them (.github/seo-check.mjs).
+# Removed before the merge.
+name: SEO check
+
+on:
+   push:
+      branches: ['seo-content-overhaul']
+
+permissions:
+   contents: read
+
+concurrency:
+   group: seo-check
+   cancel-in-progress: true
+
+jobs:
+   seo-check:
+      runs-on: ubuntu-latest
+      timeout-minutes: 30
+
+      steps:
+         - name: Checkout code
+           uses: actions/checkout@v4
+
+         - name: Install pnpm
+           uses: pnpm/action-setup@v4
+
+         - name: Setup Node.js
+           uses: actions/setup-node@v4
+           with:
+              node-version-file: '.nvmrc'
+              check-latest: true
+              cache: 'pnpm'
+
+         - name: Install dependencies
+           run: pnpm install --frozen-lockfile
+
+         # The same placeholder values as build.yml: no secrets.
+         - name: Run production build
+           run: NODE_OPTIONS="--max-old-space-size=8192" pnpm exec vite build
+           env:
+              VITE_SUPABASE_URL: https://placeholder.supabase.co
+              VITE_SUPABASE_PUBLISHABLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.placeholder
+              VITE_SITE_URL: https://localhost:3000
+              VITE_REDIRECT_URL: https://localhost:3000
+              VITE_API_URL: https://placeholder.supabase.co/functions/v1
+              VITE_WALLET_CONNECT_PROJECT_ID: placeholder
+              VITE_ALCHEMY_ID: placeholder
+              VITE_WORLD_ID_APP_ID: app_placeholder
+              VITE_WORLD_ID_ACTION_ID: placeholder
+              CI: 'false'
+
+         - name: Write sitemap and feed
+           run: node scripts/build-sitemap.mjs
+
+         - name: Install Chromium
+           run: pnpm exec playwright install --with-deps chromium
+
+         - name: Take the page snapshots
+           run: node scripts/prerender-seo.mjs
+
+         - name: Check pages, sitemap and start-up
+           run: node .github/seo-check.mjs
+
+         - name: Keep the screenshots
+           if: always()
+           uses: actions/upload-artifact@v4
+           with:
+              name: seo-check-shots
+              path: seo-check-shots
+              if-no-files-found: warn
+              retention-days: 7

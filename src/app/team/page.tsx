@@ -169,7 +169,7 @@ function LinkedInButton({ href, className = '' }: { href: string; className?: st
 
 export default function TeamPage() {
    usePageSeo({
-      title: 'Our Team | Moodeng Credit',
+      title: 'Our Team and Co-Founders | Moodeng Credit',
       description:
          'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.',
       canonicalPath: '/team'
@@ -181,7 +181,7 @@ export default function TeamPage() {
             <section aria-labelledby="co-founders-heading">
                <header className="team-blue-panel relative mb-md-4 overflow-hidden rounded-md-xl border-[5px] border-[#fff9e8] bg-[#0d2f6f] px-md-3 py-md-4 text-center text-[#fff9e8] shadow-[0_18px_0_rgba(7,27,67,0.24)] md:mb-md-5 md:px-md-6 md:py-md-6">
                   <h1 id="co-founders-heading" className="font-serif text-[42px] font-bold leading-[0.9] md:text-[104px]">
-                     Co-Founders
+                     Moodeng Credit co-founders
                   </h1>
                   <p className="mx-auto mt-md-2 max-w-[660px] text-md-b2 font-medium leading-relaxed text-[#fff9e8] md:text-md-h5">
                      Building a portable trust layer for borrowers who deserve fair credit and moo-lenders who want transparent impact.

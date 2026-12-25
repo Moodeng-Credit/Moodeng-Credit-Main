@@ -130,10 +130,26 @@ export default defineArticle({
                head: ['What to compare', 'UnionDigital Bank', 'RCBC DiskarTech'],
                rows: [
                   ['Loan term', '15 to 90 days', '60 or 90 days'],
-                  ['Account you need', 'UD Save account in its app, opened with one valid government ID', 'Regular Savings account, upgraded from Basic'],
-                  ['Link to SSS', 'Your SSS number', 'An SSS Transaction Reference Number. You get it by applying for the MySSS Card in My.SSS and choosing DiskarTech as your bank'],
-                  ['Accept the offer', 'By 10:30 PM the same day, to be safe. Its page mentions both 10:30 and 11:30 PM', 'By 11:59 PM the same day, or apply again'],
-                  ['How you pay', 'Automatic deduction, or a transfer to your loan account number', 'Automatic deduction on the 15th and at the end of the month, following your schedule. No payment at RCBC branches']
+                  [
+                     'Account you need',
+                     'UD Save account in its app, opened with one valid government ID',
+                     'Regular Savings account, upgraded from Basic'
+                  ],
+                  [
+                     'Link to SSS',
+                     'Your SSS number',
+                     'An SSS Transaction Reference Number. You get it by applying for the MySSS Card in My.SSS and choosing DiskarTech as your bank'
+                  ],
+                  [
+                     'Accept the offer',
+                     'By 10:30 PM the same day, to be safe. Its page mentions both 10:30 and 11:30 PM',
+                     'By 11:59 PM the same day, or apply again'
+                  ],
+                  [
+                     'How you pay',
+                     'Automatic deduction, or a transfer to your loan account number',
+                     'Automatic deduction on the 15th and at the end of the month, following your schedule. No payment at RCBC branches'
+                  ]
                ]
             },
             {
@@ -216,8 +232,18 @@ export default defineArticle({
                caption: '₱5,000 borrowed three ways',
                head: ['Loan', 'You need', 'Cost', 'You pay back'],
                rows: [
-                  ['LoanLite, 30 days', '12 contributions. The offer depends on your MSC', 'Up to about ₱246', '₱5,000, on the date or dates in your schedule'],
-                  ['SSS Salary Loan', '36 contributions, 6 in the last 12 months', 'About ₱510 to ₱545 in interest and fees, over two years', 'About ₱226 a month for 24 months'],
+                  [
+                     'LoanLite, 30 days',
+                     '12 contributions. The offer depends on your MSC',
+                     'Up to about ₱246',
+                     '₱5,000, on the date or dates in your schedule'
+                  ],
+                  [
+                     'SSS Salary Loan',
+                     '36 contributions, 6 in the last 12 months',
+                     'About ₱510 to ₱545 in interest and fees, over two years',
+                     'About ₱226 a month for 24 months'
+                  ],
                   ['Loan from a lending app', 'Depends on the app', 'By SEC rule, up to about ₱600 for 30 days', 'Depends on the app']
                ]
             },
@@ -227,7 +253,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'How does this compare with Moodeng Credit? Our example loan is borrow $15, pay back $16.50, or 10%. For ₱5,000 over a month, LoanLite costs about half of that rate. If you qualify for it, use it. For cash advances, sangla and other choices, see [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared). This is for learning. It is not financial or legal advice.'
+               text: 'Looking at another lender too? Ask for the same two numbers, what you receive and what you pay back, and find [these seven lines](/learn/what-to-check-before-you-take-a-loan) before you accept. This is for learning. It is not financial or legal advice.'
             }
          ]
       }
@@ -285,9 +311,8 @@ export default defineArticle({
       }
    ],
    related: [
-      '/blogs/where-to-borrow-5000-options-compared',
       '/blogs/sss-philhealth-pagibig-for-freelancers',
-      '/learn/real-cost-of-a-loan',
+      '/learn/5-6-lending-explained',
       '/learn/what-to-check-before-you-take-a-loan',
       '/learn/loan-processing-fee-scam'
    ]

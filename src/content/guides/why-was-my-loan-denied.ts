@@ -201,7 +201,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Read about the [loan processing fee scam](/learn/loan-processing-fee-scam) and the [signs of an illegal OLA](/learn/signs-of-illegal-ola) before you install anything. Never edit a payslip or an ID to get past a check. That turns a money problem into a legal one.'
+               text: 'Read about the [loan processing fee scam](/learn/loan-processing-fee-scam) and [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) before you install anything. Never edit a payslip or an ID to get past a check. That turns a money problem into a legal one.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -210,8 +210,7 @@ export default defineArticle({
    faq: [
       {
          question: 'Does a denied loan show on my credit record?',
-         answer:
-            'We could not confirm how Philippine reports show a rejection. Your own report is the best place to see what is there.'
+         answer: 'We could not confirm how Philippine reports show a rejection. Your own report is the best place to see what is there.'
       },
       {
          question: 'How long should I wait before I apply again?',
@@ -255,7 +254,10 @@ export default defineArticle({
          href: 'https://www.moneymax.ph/personal-loan/blog/reasons-rejected-personal-loan-application'
       },
       { label: 'GLoan terms and conditions, on default', href: 'https://gcash.com/terms-and-conditions/gloan' },
-      { label: 'CIC Helpdesk: about your credit report, on declined loans and what goes into a score', href: 'https://creditinfoph.freshdesk.com/support/solutions/articles/33000316017-about-your-cic-credit-report' },
+      {
+         label: 'CIC Helpdesk: about your credit report, on declined loans and what goes into a score',
+         href: 'https://creditinfoph.freshdesk.com/support/solutions/articles/33000316017-about-your-cic-credit-report'
+      },
       {
          label: 'Bankers Association of the Philippines: subsidiaries and affiliates (BAP Data Exchange)',
          href: 'https://bap.org.ph/subsidiaries-affiliates.html'

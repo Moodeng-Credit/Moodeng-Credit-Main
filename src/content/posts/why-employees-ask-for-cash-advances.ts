@@ -51,7 +51,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Among those who borrow, 56% said they can easily pay off their loans, 34% said they often have difficulty, and 8% take a new loan to pay an old one. So a request can also be about last month\'s loan, not this month\'s bill.'
+               text: "Among those who borrow, 56% said they can easily pay off their loans, 34% said they often have difficulty, and 8% take a new loan to pay an old one. So a request can also be about last month's loan, not this month's bill."
             }
          ]
       },
@@ -114,13 +114,28 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'List every request', text: 'Name, date asked, amount, payday it was repaid. Include the ones team leaders approved in chat.' },
-                  { title: 'Count people, then requests', text: 'Say 40 staff made 30 requests, but only 12 people asked. Then 28 people never asked, so this is not the whole company.' },
-                  { title: 'Look for repeats', text: 'If 4 people made 20 of the 30 requests, you have a loop. Offer them a slower repayment plan before you change the policy.' },
-                  { title: 'Count the days before payday', text: 'If 22 of the 30 came in the last five days before pay, the problem is timing.' },
-                  { title: 'Check your own pay dates', text: 'Write the real time that money landed for the last six paydays. Compare it with the date you promised.' }
+                  {
+                     title: 'List every request',
+                     text: 'Name, date asked, amount, payday it was repaid. Include the ones team leaders approved in chat.'
+                  },
+                  {
+                     title: 'Count people, then requests',
+                     text: 'Say 40 staff made 30 requests, but only 12 people asked. Then 28 people never asked, so this is not the whole company.'
+                  },
+                  {
+                     title: 'Look for repeats',
+                     text: 'If 4 people made 20 of the 30 requests, you have a loop. Offer them a slower repayment plan before you change the policy.'
+                  },
+                  {
+                     title: 'Count the days before payday',
+                     text: 'If 22 of the 30 came in the last five days before pay, the problem is timing.'
+                  },
+                  {
+                     title: 'Check your own pay dates',
+                     text: 'Write the real time that money landed for the last six paydays. Compare it with the date you promised.'
+                  }
                ]
-            },
+            }
          ]
       },
       {
@@ -132,7 +147,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'So your vale sits beside a 5-6 lender and a loan app in the same decision. An advance with no interest is often the cheapest of the three. You can still say no. Say it the same day, so there is time to compare, and share a plain page on [what each way out costs before payday](/learn/petsa-de-peligro-short-on-cash-before-payday).'
+               text: 'So your vale sits beside a 5-6 lender and a loan app in the same decision. An advance with no interest is often the cheapest of the three. You can still say no. Say it the same day, so there is time to compare, and share a plain page on [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan).'
             }
          ]
       },
@@ -209,11 +224,12 @@ export default defineArticle({
       {
          question: 'Should a manager lend their own money to staff?',
          answer:
-            'Better not. It mixes a personal debt with work decisions, and nobody else can see it. In a 2021 Supreme Court case, a worker\'s advance looked like a debt to the manager personally, not to the company. The Court pointed that out when it refused to let it be deducted.'
+            "Better not. It mixes a personal debt with work decisions, and nobody else can see it. In a 2021 Supreme Court case, a worker's advance looked like a debt to the manager personally, not to the company. The Court pointed that out when it refused to let it be deducted."
       },
       {
          question: 'Can I ask an employee why they need the money?',
-         answer: 'You can, but you rarely need to. Amount, date and repayment plan are enough to decide. Asking for reasons pushes people to invent one that sounds good.'
+         answer:
+            'You can, but you rarely need to. Amount, date and repayment plan are enough to decide. Asking for reasons pushes people to invent one that sounds good.'
       },
       {
          question: 'Will staff ask more if we make it easy?',
@@ -222,7 +238,8 @@ export default defineArticle({
       },
       {
          question: 'What about our VAs who are contractors?',
-         answer: 'The reasons are the same, but the rules differ. See [how to answer a VA who asks for an advance](/blogs/filipino-va-asks-for-salary-advance).'
+         answer:
+            'The reasons are the same, but the rules differ. See [how to answer a VA who asks for an advance](/blogs/filipino-va-asks-for-salary-advance).'
       }
    ],
    sources: [

@@ -54,11 +54,20 @@ export default defineArticle({
                type: 'table',
                head: ['Item', 'Do you get it?'],
                rows: [
-                  ['Unpaid salary', 'Yes, for every day worked up to your last day, with overtime and night differential you already earned.'],
+                  [
+                     'Unpaid salary',
+                     'Yes, for every day worked up to your last day, with overtime and night differential you already earned.'
+                  ],
                   ['13th month pay', 'Yes. One twelfth of the basic salary you earned this year, minus any part already paid.'],
-                  ['Unused leave', 'By law, up to 5 days of service incentive leave a year after one year of service. Other leave turns into cash only if company policy says so.'],
+                  [
+                     'Unused leave',
+                     'By law, up to 5 days of service incentive leave a year after one year of service. Other leave turns into cash only if company policy says so.'
+                  ],
                   ['Tax refund', 'Yes, if more tax was taken than you owe for the year.'],
-                  ['Separation or retirement pay', 'Only if the law, your contract or company policy gives it. A normal resignation usually does not.'],
+                  [
+                     'Separation or retirement pay',
+                     'Only if the law, your contract or company policy gives it. A normal resignation usually does not.'
+                  ],
                   ['Cash bond or deposit', 'Yes, if you gave one and nothing is owed against it.']
                ]
             },
@@ -111,10 +120,19 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Ask for the list', text: 'Before your last day, ask HR for a written list of every item and signature they need.' },
+                  {
+                     title: 'Ask for the list',
+                     text: 'Before your last day, ask HR for a written list of every item and signature they need.'
+                  },
                   { title: 'Photograph everything', text: 'Laptop, charger, headset, ID and locker key, with the serial numbers showing.' },
-                  { title: 'Return it with proof', text: 'Get a signed and dated receipt. If a courier picks it up, keep the tracking number and the photo of the packed box.' },
-                  { title: 'Question any deduction in writing', text: 'Ask for the item, the amount and the computation. The Labor Code limits what can be deducted.' }
+                  {
+                     title: 'Return it with proof',
+                     text: 'Get a signed and dated receipt. If a courier picks it up, keep the tracking number and the photo of the packed box.'
+                  },
+                  {
+                     title: 'Question any deduction in writing',
+                     text: 'Ask for the item, the amount and the computation. The Labor Code limits what can be deducted.'
+                  }
                ]
             },
             {
@@ -175,7 +193,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Be careful with a loan you plan to repay from back pay. The loan has a fixed date, and your final pay can slip. If you are short, see [the options before payday and their real cost](/learn/petsa-de-peligro-short-on-cash-before-payday).'
+               text: 'Be careful with a loan you plan to repay from back pay. The loan has a fixed date, and your final pay can slip. If you still need one, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) and choose a date you can meet without the back pay.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -258,7 +276,7 @@ export default defineArticle({
       '/learn/delayed-salary-philippines-what-to-do',
       '/blogs/13th-month-pay-resigned-prorated-freelancer',
       '/learn/emergency-fund-small-income',
-      '/learn/petsa-de-peligro-short-on-cash-before-payday',
+      '/learn/what-to-check-before-you-take-a-loan',
       '/learn/budget-sweldo-15th-30th'
    ]
 });

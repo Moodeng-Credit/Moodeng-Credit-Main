@@ -13,7 +13,14 @@ export default defineArticle({
    publishedAt: '2026-12-25',
    updatedAt: '2026-12-25',
    readMinutes: 8,
-   keywords: ['paluwagan', 'paano ang paluwagan', 'paluwagan rules', 'legal ba ang paluwagan', 'online paluwagan scam', 'paluwagan computation'],
+   keywords: [
+      'paluwagan',
+      'paano ang paluwagan',
+      'paluwagan rules',
+      'legal ba ang paluwagan',
+      'online paluwagan scam',
+      'paluwagan computation'
+   ],
    quickAnswer: [
       'In a paluwagan, everyone puts in the same amount every payday, and **one member takes the whole pot each time** until all have had a turn.',
       'You get back what you put in. There is **no interest and no insurance**, so it is only as safe as the people in it.',
@@ -160,7 +167,7 @@ export default defineArticle({
                rows: [
                   ['Save for a date you know', 'Paluwagan with people you trust', 'The group pushes you to pay'],
                   ['Keep money for emergencies', 'Savings account', 'You can take it out any day'],
-                  ['Pay a bill due this week', 'Neither may be fast enough', 'See [how to get to payday](/learn/petsa-de-peligro-short-on-cash-before-payday)']
+                  ['Pay a bill due this week', 'Neither may be fast enough', 'Your turn may be weeks away, and new savings take time']
                ]
             },
             {
@@ -203,7 +210,8 @@ export default defineArticle({
    faq: [
       {
          question: 'Does a paluwagan earn interest?',
-         answer: 'No. In a fair one you get back exactly what you put in, minus any organiser fee you agreed to. If a group promises profit, it is something else, and you should stay out.'
+         answer:
+            'No. In a fair one you get back exactly what you put in, minus any organiser fee you agreed to. If a group promises profit, it is something else, and you should stay out.'
       },
       {
          question: 'Can the organiser take a fee?',
@@ -211,11 +219,13 @@ export default defineArticle({
       },
       {
          question: 'What if I lose my job in the middle?',
-         answer: 'Tell the group before the payday you will miss. If you have not had your turn, ask to move to last or to find a replacement. If you have had it, offer a smaller amount each payday until it is covered.'
+         answer:
+            'Tell the group before the payday you will miss. If you have not had your turn, ask to move to last or to find a replacement. If you have had it, offer a smaller amount each payday until it is covered.'
       },
       {
          question: 'Is it safe to join a paluwagan on Facebook?',
-         answer: 'Not with strangers. You cannot visit them, and the chat can be deleted in one tap. A chat group is fine when the members already know each other in real life.'
+         answer:
+            'Not with strangers. You cannot visit them, and the chat can be deleted in one tap. A chat group is fine when the members already know each other in real life.'
       }
    ],
    sources: [
@@ -253,7 +263,6 @@ export default defineArticle({
       '/learn/first-savings-account-what-to-check',
       '/learn/emergency-fund-small-income',
       '/learn/budget-sweldo-15th-30th',
-      '/learn/loan-processing-fee-scam',
-      '/learn/petsa-de-peligro-short-on-cash-before-payday'
+      '/learn/loan-processing-fee-scam'
    ]
 });

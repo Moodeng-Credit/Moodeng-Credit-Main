@@ -119,14 +119,17 @@ export default defineArticle({
                caption: 'Match what you see with what to do',
                head: ['The explorer shows', 'What to do'],
                rows: [
-                  ['Nothing found', 'You may be on the wrong network\'s explorer, or it was not sent yet. Ask the sender for the network and the hash again.'],
+                  [
+                     'Nothing found',
+                     "You may be on the wrong network's explorer, or it was not sent yet. Ask the sender for the network and the hash again."
+                  ],
                   ['Pending', 'It is not finished. Wait, and do not ask for a second transfer.'],
                   ['Failed', 'It did not go through. Ask the sender to check their balance before they try again.'],
-                  ['Success, right network, right address', 'The money reached your app\'s address. The app has not shown it yet. Wait the stated time, then contact support.'],
                   [
-                     'Success, different network',
-                     'Stop here and read [what to do about a wrong network](/learn/sent-usdc-wrong-network).'
+                     'Success, right network, right address',
+                     "The money reached your app's address. The app has not shown it yet. Wait the stated time, then contact support."
                   ],
+                  ['Success, different network', 'Stop here and read [what to do about a wrong network](/learn/sent-usdc-wrong-network).'],
                   ['Success, address is not yours', 'It went to someone else. Only the owner of that address can send it back.']
                ]
             },
@@ -155,8 +158,8 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  '**Sent from another wallet to GCrypto:** GCash says to ask the sending wallet\'s support first, then GCash.',
-                  '**Sent from GCrypto to another app:** ask the receiving app\'s support first, then GCash.',
+                  "**Sent from another wallet to GCrypto:** GCash says to ask the sending wallet's support first, then GCash.",
+                  "**Sent from GCrypto to another app:** ask the receiving app's support first, then GCash.",
                   '**Sent to PDAX:** file a ticket at support.pdax.ph or email support@pdax.ph.'
                ]
             },
@@ -197,7 +200,7 @@ export default defineArticle({
       {
          question: 'Can I cancel a USDC transfer that has not arrived?',
          answer:
-            'Not once it is finished. GCash does not reverse or refund a completed transfer. If the explorer still says pending, only the sender\'s own wallet might be able to stop it.'
+            "Not once it is finished. GCash does not reverse or refund a completed transfer. If the explorer still says pending, only the sender's own wallet might be able to stop it."
       },
       {
          question: 'Should I ask the sender to send it again?',
@@ -221,7 +224,7 @@ export default defineArticle({
          href: 'https://help.gcash.com/hc/en-us/articles/31310333948697-GCrypto-transaction-not-reflected'
       },
       {
-         label: 'GCash Help Center, Can\'t send or receive crypto on GCrypto (checking the hash, 24-hour reply)',
+         label: "GCash Help Center, Can't send or receive crypto on GCrypto (checking the hash, 24-hour reply)",
          href: 'https://help.gcash.com/hc/en-us/articles/31309702924441-Can-t-send-or-receive-crypto-on-GCrypto'
       },
       {
@@ -229,7 +232,7 @@ export default defineArticle({
          href: 'https://help.gcash.com/hc/en-us/articles/10203149752601-How-to-receive-crypto-on-GCrypto'
       },
       {
-         label: 'GCash Help Center, Didn\'t receive a verification code on GCrypto (old email still linked)',
+         label: "GCash Help Center, Didn't receive a verification code on GCrypto (old email still linked)",
          href: 'https://help.gcash.com/hc/en-us/articles/31309336362649-Didn-t-receive-a-verification-code-on-GCrypto'
       },
       {
@@ -237,7 +240,7 @@ export default defineArticle({
          href: 'https://help.gcash.com/hc/en-us/articles/19578518834457-How-can-I-protect-my-GCash-account'
       },
       {
-         label: 'PDAX Support, Why hasn\'t my crypto deposit been credited to my account?',
+         label: "PDAX Support, Why hasn't my crypto deposit been credited to my account?",
          href: 'https://support.pdax.ph/support/solutions/articles/1060000097259-why-hasn-t-my-crypto-deposit-been-credited-to-my-account-'
       },
       {

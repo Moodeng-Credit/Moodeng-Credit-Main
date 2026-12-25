@@ -15,7 +15,13 @@ export default defineArticle({
    readMinutes: 7,
    image: '/hippos/hippo-friendly-lock.png',
    imageAlt: 'Moodeng the hippo waving and holding a purple lock',
-   keywords: ['moodeng credit official website', 'is moodeng credit legit', 'moodeng.app', 'fake moodeng credit', 'moodeng credit scam message', 'report fake lending page'],
+   keywords: [
+      'moodeng credit official website',
+      'moodeng.app',
+      'fake moodeng credit',
+      'moodeng credit scam message',
+      'report fake lending page'
+   ],
    quickAnswer: [
       'Our web address is **moodeng.app**. If a message has a link, read the address before you tap. If you are not sure, type moodeng.app yourself.',
       'You sign in, ask for a loan and repay **on moodeng.app**. You repay to your own Moodeng address, **never to a person**.',
@@ -98,10 +104,7 @@ export default defineArticle({
                      'You repay in USDC, a digital dollar, inside the app. Copy your own address from moodeng.app/repay and send only there. Then go back to the Repay screen, tap Pay if the button is there, and check that the loan shows as paid.'
                   ],
                   ['“Give us your wallet key so we can fix it.”', 'That key opens your wallet. Never show or send it to anyone.'],
-                  [
-                     '“Allow access to your contacts to continue.”',
-                     'We never ask for access to your phone’s contacts, photos or messages.'
-                  ],
+                  ['“Allow access to your contacts to continue.”', 'We never ask for access to your phone’s contacts, photos or messages.'],
                   [
                      '“We will tell your family and officemates.”',
                      'We do not contact your family, friends or coworkers about a loan. No public posts, no shaming, no threats.'
@@ -187,31 +190,31 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'For more on privacy, see [how your phone stays yours](/safe). For other lenders, use the [signs of an illegal OLA](/learn/signs-of-illegal-ola) and read how the [fee-before-release trick](/learn/loan-processing-fee-scam) works.'
+               text: 'For more on privacy, see [how your phone stays yours](/safe). To see how fake lenders ask for money first, read about the [fee-before-release trick](/learn/loan-processing-fee-scam).'
             }
          ]
       }
    ],
    faq: [
       {
-         question: 'Is Moodeng Credit legit? Who runs it?',
-         answer: 'Moodeng Credit is operated by Building Credit Asia LLC, a Colorado limited liability company. The co-founders are Emma and George, and you meet a real person on a video call. That tells you who we are. It is not proof of a licence.'
-      },
-      {
          question: 'Will Moodeng Credit message me first?',
-         answer: 'We may message you about your own request or loan, on the channels you gave us. If you never signed up, a message about “your loan” is a reason to be careful. Ask us at support@moodeng.app.'
+         answer:
+            'We may message you about your own request or loan, on the channels you gave us. If you never signed up, a message about “your loan” is a reason to be careful. Ask us at support@moodeng.app.'
       },
       {
          question: 'Is it normal that you want my ID and payslip?',
-         answer: 'Yes. We ask for your ID, a short video call and proof of income. Send your payslip and other papers only on a page whose address starts with moodeng.app/. Start the ID check from inside your account. If you are not sure a request is from us, ask in the live chat in the app first.'
+         answer:
+            'Yes. We ask for your ID, a short video call and proof of income. Send your payslip and other papers only on a page whose address starts with moodeng.app/. Start the ID check from inside your account. If you are not sure a request is from us, ask in the live chat in the app first.'
       },
       {
          question: 'What does Facebook sign-in let you see?',
-         answer: 'With Facebook sign-in, Moodeng does not post and does not read your friends, posts, photos or messages. You can remove the connection in your Facebook settings, under Apps and websites.'
+         answer:
+            'With Facebook sign-in, Moodeng does not post and does not read your friends, posts, photos or messages. You can remove the connection in your Facebook settings, under Apps and websites.'
       },
       {
          question: 'I sent USDC. Why does my loan still show as unpaid?',
-         answer: 'Sending is one step and paying is another. Open moodeng.app/repay, tap Pay if the button is there, and check that the loan shows as paid. The [repay guide](/how-to-repay) shows each screen.'
+         answer:
+            'Sending is one step and paying is another. Open moodeng.app/repay, tap Pay if the button is there, and check that the loan shows as paid. The [repay guide](/how-to-repay) shows each screen.'
       }
    ],
    sources: [
@@ -220,5 +223,5 @@ export default defineArticle({
       { label: 'Moodeng Credit, Privacy policy', href: 'https://moodeng.app/privacy-policy' },
       { label: 'Moodeng Credit, Terms of service', href: 'https://moodeng.app/terms' }
    ],
-   related: ['/how-it-works', '/safe', '/learn/otp-sim-phishing-scams', '/learn/loan-processing-fee-scam', '/learn/signs-of-illegal-ola', '/how-to-repay']
+   related: ['/how-it-works', '/safe', '/learn/otp-sim-phishing-scams', '/learn/loan-processing-fee-scam', '/how-to-repay']
 });

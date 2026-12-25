@@ -11,7 +11,21 @@ import { getGuideForLocale, type GuideArticle, GUIDES } from '@/views/support/da
 const guideModules = import.meta.glob<Article | undefined>('./guides/*.ts', { eager: true, import: 'default' });
 const postModules = import.meta.glob<Article | undefined>('./posts/*.ts', { eager: true, import: 'default' });
 
-const isArticle = (value: Article | undefined): value is Article => Boolean(value && typeof value.slug === 'string');
+const TEXT_FIELDS = ['slug', 'title', 'seoTitle', 'metaDescription', 'dek', 'category', 'publishedAt', 'updatedAt'] as const;
+const LIST_FIELDS = ['keywords', 'quickAnswer', 'sections', 'faq', 'related'] as const;
+
+/**
+ * A complete article. One with a part missing is left out: the lists read these fields of every article, so a single
+ * bad file would otherwise take down /learn, /blogs and every article with it. (The article test reports the file.)
+ */
+export function isArticle(value: Article | undefined): value is Article {
+   if (!value) return false;
+   const given: Article = value;
+   return (
+      TEXT_FIELDS.every((field) => typeof given[field] === 'string' && given[field] !== '') &&
+      LIST_FIELDS.every((field) => Array.isArray(given[field]))
+   );
+}
 
 /** Newest first; the same day in title order, so the lists never reshuffle between builds. */
 const byNewest = (a: Article, b: Article): number => b.publishedAt.localeCompare(a.publishedAt) || a.title.localeCompare(b.title);
@@ -113,7 +127,15 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/credit-leveling-guide': 'Credit leveling guide',
    '/learn/why-we-use-usdc': 'Why Moodeng uses USDC',
    '/learn/how-credit-levels-work': 'How Credit Levels work',
-   '/stocks': 'Is this stock cheap? A 5-minute money lesson'
+   '/stocks': 'Is this stock cheap? A 5-minute money lesson',
+   '/the-loan': 'The loan: one cost, one date',
+   '/payday-gap': 'The gap before payday',
+   '/safe': 'Your phone stays yours',
+   '/credit-record': 'Your credit record',
+   '/funded': 'Funded on Moodeng',
+   '/stories': 'Moo-borrower stories',
+   '/loan-app-check': 'Five questions for any loan app',
+   '/sideline': 'Add a sideline'
 };
 
 export interface InternalLinkTarget {

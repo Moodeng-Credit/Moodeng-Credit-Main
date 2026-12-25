@@ -99,7 +99,10 @@ export default defineArticle({
                      title: 'Use the bottom box',
                      text: 'The top box is pesos. The bottom box, **Crypto Quantity**, is USDC. Type your number in the bottom box, so you get exactly the USDC you need.'
                   },
-                  { title: 'Read the peso total', text: 'Fees are already inside the price. Tap Buy if you accept it. GCash says a confirmed order cannot be canceled.' }
+                  {
+                     title: 'Read the peso total',
+                     text: 'Fees are already inside the price. Tap Buy if you accept it. GCash says a confirmed order cannot be canceled.'
+                  }
                ]
             },
             {
@@ -227,7 +230,8 @@ export default defineArticle({
       },
       {
          question: 'Why did less USDC arrive than I bought?',
-         answer: 'The send fee comes out of your USDC. If you buy 16.50 and tap MAX, only 16.49 arrives. That is why you add 0.01 when you buy.'
+         answer:
+            'The send fee comes out of your USDC. If you buy 16.50 and tap MAX, only 16.49 arrives. That is why you add 0.01 when you buy.'
       },
       {
          question: 'Can I cancel after I tap Send?',
@@ -235,20 +239,36 @@ export default defineArticle({
       },
       {
          question: 'How do I change USDC back into pesos?',
-         answer: 'Sell it in GCrypto and withdraw the pesos to your GCash wallet. The full steps are in [USDC to GCash](/learn/usdc-to-gcash).'
+         answer:
+            'Sell it in GCrypto and withdraw the pesos to your GCash wallet. The full steps are in [USDC to GCash](/learn/usdc-to-gcash).'
       }
    ],
    sources: [
-      { label: 'Moodeng Credit, picture guide for paying with GCash (GCrypto steps and the extra 0.01)', href: 'https://moodeng.app/gcrypto' },
-      { label: 'GCash Help, How to buy crypto on GCrypto', href: 'https://help.gcash.com/hc/en-us/articles/9781977718425-How-to-buy-crypto-on-GCrypto' },
+      {
+         label: 'Moodeng Credit, picture guide for paying with GCash (GCrypto steps and the extra 0.01)',
+         href: 'https://moodeng.app/gcrypto'
+      },
+      {
+         label: 'GCash Help, How to buy crypto on GCrypto',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781977718425-How-to-buy-crypto-on-GCrypto'
+      },
       {
          label: 'GCash Help, How to cash in to GCrypto Trading Wallet',
          href: 'https://help.gcash.com/hc/en-us/articles/10200245771545-How-to-cash-in-to-GCrypto-Trading-Wallet'
       },
-      { label: 'GCash Help, What is the GCrypto Trading Wallet?', href: 'https://help.gcash.com/hc/en-us/articles/31303868127897-What-is-the-GCrypto-Trading-Wallet' },
+      {
+         label: 'GCash Help, What is the GCrypto Trading Wallet?',
+         href: 'https://help.gcash.com/hc/en-us/articles/31303868127897-What-is-the-GCrypto-Trading-Wallet'
+      },
       { label: 'GCash Help, GCrypto fees', href: 'https://help.gcash.com/hc/en-us/articles/22747167650201-GCrypto-fees' },
-      { label: 'GCash Help, GCrypto coins and networks', href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks' },
-      { label: 'GCash Help, GCrypto transaction limits', href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits' },
+      {
+         label: 'GCash Help, GCrypto coins and networks',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks'
+      },
+      {
+         label: 'GCash Help, GCrypto transaction limits',
+         href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits'
+      },
       { label: 'GCash Help, GCrypto order limits', href: 'https://help.gcash.com/hc/en-us/articles/31305985539865-GCrypto-order-limits' },
       {
          label: 'GCash Help, How to send crypto below PHP 50,000 on GCrypto',
@@ -262,7 +282,10 @@ export default defineArticle({
          label: "GCash Help, Can't send or receive crypto on GCrypto (wrong codes)",
          href: 'https://help.gcash.com/hc/en-us/articles/31309702924441-Can-t-send-or-receive-crypto-on-GCrypto'
       },
-      { label: 'GCash Help, Top up not reflected on GCrypto', href: 'https://help.gcash.com/hc/en-us/articles/31309647263001-Top-up-not-reflected-on-GCrypto' },
+      {
+         label: 'GCash Help, Top up not reflected on GCrypto',
+         href: 'https://help.gcash.com/hc/en-us/articles/31309647263001-Top-up-not-reflected-on-GCrypto'
+      },
       {
          label: 'GCash Help, GCrypto transaction not reflected (review time)',
          href: 'https://help.gcash.com/hc/en-us/articles/31310333948697-GCrypto-transaction-not-reflected'
@@ -280,5 +303,12 @@ export default defineArticle({
          href: 'https://support.metamask.com/stay-safe/protect-yourself/wallet-and-hardware/address-poisoning-scams/'
       }
    ],
-   related: ['/gcrypto', '/how-to-repay', '/learn/usdc-to-gcash', '/learn/usdc-not-received-gcrypto', '/learn/sent-usdc-wrong-network', '/learn/what-is-usdc']
+   related: [
+      '/gcrypto',
+      '/how-to-repay',
+      '/learn/usdc-to-gcash',
+      '/learn/usdc-not-received-gcrypto',
+      '/learn/sent-usdc-wrong-network',
+      '/learn/what-is-usdc'
+   ]
 });

@@ -21,7 +21,7 @@ export default defineArticle({
       'salary deduction authorization labor code'
    ],
    quickAnswer: [
-      'You may give cash advances. To take one back from wages, get the employee\'s **written authorization** first, with the amount and the dates.',
+      "You may give cash advances. To take one back from wages, get the employee's **written authorization** first, with the amount and the dates.",
       'We found no legal percent limit for repaying an advance. The 20% limit people quote is for **lost or damaged tools**. Set your own cap so nobody goes home with almost nothing.',
       'Keep it at **zero interest**. The rule that allows the deduction has a condition against making money from it. One law firm says this may be meant to stop employers from adding charges.',
       'Write one page, use one form each time, and treat everyone the same. Ask a labor lawyer to read your wording once.'
@@ -39,9 +39,21 @@ export default defineArticle({
                caption: 'The rules that matter, as of December 2026',
                head: ['Rule', 'In plain words', 'What to do'],
                rows: [
-                  ['Labor Code, Article 113', 'No deductions except insurance premiums, union dues, and cases allowed by law or DOLE rules', 'Do not rely on "company policy" alone'],
-                  ['Labor Code, Article 116', 'Unlawful to hold back wages without the worker\'s consent', 'Get consent before the money goes out'],
-                  ['DOLE Department Order 195, series of 2018', 'Deduction is allowed with written authorization for payment to the employer or a third person, if the employer agrees. The wording bars a money gain from the deduction', 'One signed form for each advance, no interest']
+                  [
+                     'Labor Code, Article 113',
+                     'No deductions except insurance premiums, union dues, and cases allowed by law or DOLE rules',
+                     'Do not rely on "company policy" alone'
+                  ],
+                  [
+                     'Labor Code, Article 116',
+                     "Unlawful to hold back wages without the worker's consent",
+                     'Get consent before the money goes out'
+                  ],
+                  [
+                     'DOLE Department Order 195, series of 2018',
+                     'Deduction is allowed with written authorization for payment to the employer or a third person, if the employer agrees. The wording bars a money gain from the deduction',
+                     'One signed form for each advance, no interest'
+                  ]
                ]
             },
             {
@@ -98,7 +110,7 @@ export default defineArticle({
                type: 'ol',
                items: [
                   '**Who can ask.** Any employee who has worked here for [3 months]. Newer staff can ask HR for help with their first pay date.',
-                  '**How much.** Up to [50%] of one payday\'s take-home pay.',
+                  "**How much.** Up to [50%] of one payday's take-home pay.",
                   '**How often.** One open advance at a time, and [three] a year. A typhoon or fire in the area does not count toward the three.',
                   '**How to ask.** Send the form to [HR name], in private. You do not need to explain the reason.',
                   '**Who decides, and when.** [HR name] answers within [one working day]. Team leaders do not approve or refuse.',
@@ -173,7 +185,10 @@ export default defineArticle({
                type: 'steps',
                items: [
                   { title: 'Keep the signed form', text: 'Scan it the same day and file it under the employee, not in a chat thread.' },
-                  { title: 'Show it on the payslip', text: 'One line: "Cash advance, 1 of 3, balance ₱2,200". A clear payslip stops most arguments.' },
+                  {
+                     title: 'Show it on the payslip',
+                     text: 'One line: "Cash advance, 1 of 3, balance ₱2,200". A clear payslip stops most arguments.'
+                  },
                   { title: 'Keep one list', text: 'Name, amount, date out, balance. Compare it with the payroll total every month.' },
                   { title: 'Close it', text: 'When the balance is ₱0, send a one-line message to say so.' }
                ]
@@ -202,7 +217,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'warning',
                title: 'Never push a lender',
-               text: 'Article 112 of the Labor Code bars an employer from forcing staff to use anyone\'s services. Do not make a loan a condition for anything at work, and do not accept a commission for each staff member who borrows. If pay will be deducted for a lender, you need the employee\'s written authorization for that too.'
+               text: "Article 112 of the Labor Code bars an employer from forcing staff to use anyone's services. Do not make a loan a condition for anything at work, and do not accept a commission for each staff member who borrows. If pay will be deducted for a lender, you need the employee's written authorization for that too."
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -216,16 +231,18 @@ export default defineArticle({
       },
       {
          question: 'Is a yes in chat enough to deduct?',
-         answer: 'Do not rely on it. The rule asks for written authorization, and a signed form with amounts and dates is much easier to prove than a thumbs-up in a chat.'
+         answer:
+            'Do not rely on it. The rule asks for written authorization, and a signed form with amounts and dates is much easier to prove than a thumbs-up in a chat.'
       },
       {
          question: 'Can we ask a co-worker to be the guarantor?',
          answer:
-            'Do not. It spreads one person\'s problem to the whole team, and in the 2021 case above, her co-workers had paid the advance and the employer still lost the deduction.'
+            "Do not. It spreads one person's problem to the whole team, and in the 2021 case above, her co-workers had paid the advance and the employer still lost the deduction."
       },
       {
          question: 'Can we take the balance from 13th month pay?',
-         answer: 'We did not find a rule that clearly answers this, so do not assume you can. Finish repayment through normal paydays, and ask your lawyer if you need another way.'
+         answer:
+            'We did not find a rule that clearly answers this, so do not assume you can. Finish repayment through normal paydays, and ask your lawyer if you need another way.'
       },
       {
          question: 'Is money for company expenses the same thing?',

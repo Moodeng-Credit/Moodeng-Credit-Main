@@ -64,7 +64,11 @@ export default defineArticle({
                head: ['Score', 'Range', 'What counts as good'],
                rows: [
                   ['CIBI, through Lista', '300 to 850', '650 to 749 is good, according to Lista'],
-                  ['TransUnion Philippines', '300 to 950, on its own page in May 2026', 'No cut-off found. It also gives a letter from A to J, and A is the best'],
+                  [
+                     'TransUnion Philippines',
+                     '300 to 950, on its own page in May 2026',
+                     'No cut-off found. It also gives a letter from A to J, and A is the best'
+                  ],
                   ['CIC', 'None. The CIC says scores come from the bureaus', 'Does not apply']
                ]
             },
@@ -181,11 +185,6 @@ export default defineArticle({
             'On the CIBI score, yes: it falls inside the 650 to 749 band that Lista calls good. On another bureau’s scale it may mean something else, and a lender can still say no.'
       },
       {
-         question: 'Does checking my own score lower it?',
-         answer:
-            'We found no Philippine source that says it does. The “new credit” part of a score is about applying for loans and cards, which is different from reading your own report.'
-      },
-      {
          question: 'Can I have two different scores at the same time?',
          answer: 'Yes. Each bureau has its own scale and its own method, so two scores for the same person can differ.'
       },
@@ -205,7 +204,10 @@ export default defineArticle({
          label: 'Republic Act 9510, Credit Information System Act (LawPhil copy)',
          href: 'https://lawphil.net/statutes/repacts/ra2008/ra_9510_2008.html'
       },
-      { label: 'Lista: questions on CIBI and TransUnion reports', href: 'https://www.lista.com.ph/faq?appDefId=14c92d28-031e-7910-c9a8-a670011e062d&categoryId=d9286d3c-3655-49b5-8edb-ae8683fb2834' },
+      {
+         label: 'Lista: questions on CIBI and TransUnion reports',
+         href: 'https://www.lista.com.ph/faq?appDefId=14c92d28-031e-7910-c9a8-a670011e062d&categoryId=d9286d3c-3655-49b5-8edb-ae8683fb2834'
+      },
       { label: 'Lista: how to improve a low credit score', href: 'https://www.lista.com.ph/post/how-to-improve-your-low-credit-score' },
       { label: 'CIBI: products', href: 'https://www.cibi.com.ph/products' },
       {

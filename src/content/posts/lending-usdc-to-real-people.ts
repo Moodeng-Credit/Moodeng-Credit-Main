@@ -58,9 +58,21 @@ export default defineArticle({
                rows: [
                   ['1. You choose', 'You read the request and decide to fund it.', 'You decide on too little information.'],
                   ['2. The USDC moves', '$15 goes from your wallet to the borrower.', 'A blockchain transfer cannot be called back.'],
-                  ['3. It becomes pesos', 'The borrower sells the USDC in a local app.', 'The app can be slow, charge a fee or hold the transfer.'],
-                  ['4. You wait', 'The money pays a bill or buys goods to sell. The due date comes closer.', 'Pay comes late, or a bigger bill arrives first.'],
-                  ['5. Repayment', 'The borrower buys USDC with pesos and pays the loan in the app.', 'They pay late, pay a part, or never pay.']
+                  [
+                     '3. It becomes pesos',
+                     'The borrower sells the USDC in a local app.',
+                     'The app can be slow, charge a fee or hold the transfer.'
+                  ],
+                  [
+                     '4. You wait',
+                     'The money pays a bill or buys goods to sell. The due date comes closer.',
+                     'Pay comes late, or a bigger bill arrives first.'
+                  ],
+                  [
+                     '5. Repayment',
+                     'The borrower buys USDC with pesos and pays the loan in the app.',
+                     'They pay late, pay a part, or never pay.'
+                  ]
                ]
             },
             {
@@ -176,7 +188,7 @@ export default defineArticle({
                type: 'ol',
                items: [
                   'Who runs it, and how do I reach a person there?',
-                  'Whose money is lent: mine, the platform\'s, or both?',
+                  "Whose money is lent: mine, the platform's, or both?",
                   'Does the borrower have to prove who they are? What will I be able to see?',
                   'Do I choose each loan, or is my money spread for me?',
                   'What does the borrower pay in total, and is it shown to them before they accept?',
@@ -199,7 +211,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'You pick each request yourself. There is no portfolio and nothing is shared out for you. You can look at the live request board before you fund anything, and see the borrower\'s repayment record before you decide.'
+               text: "You pick each request yourself. There is no portfolio and nothing is shared out for you. You can look at the live request board before you fund anything, and see the borrower's repayment record before you decide."
             },
             {
                type: 'p',
@@ -234,7 +246,7 @@ export default defineArticle({
       {
          question: 'What if the borrower sends the repayment on the wrong network?',
          answer:
-            'It may not arrive, and it may not be recoverable. This is the borrower\'s problem to fix, but it can delay you. Our guide on [USDC sent on the wrong network](/learn/sent-usdc-wrong-network) explains when it can be traced.'
+            "It may not arrive, and it may not be recoverable. This is the borrower's problem to fix, but it can delay you. Our guide on [USDC sent on the wrong network](/learn/sent-usdc-wrong-network) explains when it can be traced."
       },
       {
          question: 'Is lending to a person a kind of charity?',
@@ -248,12 +260,18 @@ export default defineArticle({
       }
    ],
    sources: [
-      { label: 'Financial Conduct Authority (UK), Understanding crowdfunding, updated 10 July 2026', href: 'https://www.fca.org.uk/investsmart/understanding-crowdfunding' },
+      {
+         label: 'Financial Conduct Authority (UK), Understanding crowdfunding, updated 10 July 2026',
+         href: 'https://www.fca.org.uk/investsmart/understanding-crowdfunding'
+      },
       { label: 'Kiva, Due diligence and the risks of lending, read December 2026', href: 'https://www.kiva.org/about/risk/overview' },
       { label: 'Kiva, How Kiva works, on interest and lending partners', href: 'https://www.kiva.org/about/how' },
       { label: 'Kiva, loans to borrowers in the Philippines', href: 'https://www.kiva.org/lend?country=PH' },
       { label: 'Circle, USDC: backing, redemption and who can use Circle Mint', href: 'https://www.circle.com/usdc' },
-      { label: 'Circle, USDC Risk Factors: no deposit insurance, transfers that cannot be reversed, blocked addresses', href: 'https://www.circle.com/legal/usdc-risk-factors' },
+      {
+         label: 'Circle, USDC Risk Factors: no deposit insurance, transfers that cannot be reversed, blocked addresses',
+         href: 'https://www.circle.com/legal/usdc-risk-factors'
+      },
       { label: 'Base documentation, on transfer speed and cost', href: 'https://docs.base.org/get-started/base' },
       { label: 'Ethereum.org, on how crypto lending uses collateral', href: 'https://ethereum.org/defi/' },
       {

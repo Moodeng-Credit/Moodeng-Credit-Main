@@ -121,7 +121,11 @@ export default defineArticle({
                      'BSP rules say it opens with ₱100 or less, with no maintaining balance and no dormancy charge.',
                      'It is for balances up to ₱50,000, and not every bank offers it. Ask for it by name.'
                   ],
-                  ['Regular or digital bank savings', 'Like the basic account, it is insured by the PDIC, up to ₱1 million per depositor, per bank.', 'Check the maintaining balance and the fees.'],
+                  [
+                     'Regular or digital bank savings',
+                     'Like the basic account, it is insured by the PDIC, up to ₱1 million per depositor, per bank.',
+                     'Check the maintaining balance and the fees.'
+                  ],
                   [
                      'E-wallet balance',
                      'You can use it at once, even at night.',
@@ -199,23 +203,28 @@ export default defineArticle({
    faq: [
       {
          question: 'How much emergency fund do I need on minimum wage?',
-         answer: 'Use the same steps, with your own must-pay bills. ₱500 is a good first target at any income, because it covers a few days of food and fare. Do not compare yourself with advice written for higher pay.'
+         answer:
+            'Use the same steps, with your own must-pay bills. ₱500 is a good first target at any income, because it covers a few days of food and fare. Do not compare yourself with advice written for higher pay.'
       },
       {
          question: 'Can I keep my emergency fund in GCash or Maya?',
-         answer: 'A small part, yes, for speed. Keep the bigger part in a bank deposit, which has PDIC insurance and is harder to spend by accident.'
+         answer:
+            'A small part, yes, for speed. Keep the bigger part in a bank deposit, which has PDIC insurance and is harder to spend by accident.'
       },
       {
          question: 'Is a paluwagan a good emergency fund?',
-         answer: 'It can help you save, but you cannot choose the day you receive the money. Build ₱500 to ₱2,000 of your own first. Then read [how a paluwagan works and its risks](/learn/paluwagan-guide) before you join.'
+         answer:
+            'It can help you save, but you cannot choose the day you receive the money. Build ₱500 to ₱2,000 of your own first. Then read [how a paluwagan works and its risks](/learn/paluwagan-guide) before you join.'
       },
       {
          question: 'Should I put it in a time deposit or crypto to earn more?',
-         answer: 'Not this money. A time deposit locks it, and crypto prices can drop in the week you need it. Think about earning more only after you have at least one full month set aside.'
+         answer:
+            'Not this money. A time deposit locks it, and crypto prices can drop in the week you need it. Think about earning more only after you have at least one full month set aside.'
       },
       {
          question: 'Do I really need three to six months?',
-         answer: 'It is a good goal if other people depend on your income, or if finding new work would take long. It is a goal for later. One month of must-pay bills already covers most late paydays and small repairs.'
+         answer:
+            'It is a good goal if other people depend on your income, or if finding new work would take long. It is a goal for later. One month of must-pay bills already covers most late paydays and small repairs.'
       }
    ],
    sources: [
@@ -223,7 +232,10 @@ export default defineArticle({
          label: 'Bangko Sentral ng Pilipinas, National Strategy for Financial Education 2026-2032 (2025 Consumer Finance and Inclusion Survey figures)',
          href: 'https://www.bsp.gov.ph/Inclusive%20Finance/NSFE/National%20Strategy%20for%20Financial%20Education%202026-2032.pdf'
       },
-      { label: 'Philippine Deposit Insurance Corporation, maximum deposit insurance coverage of ₱1 million', href: 'https://www.pdic.gov.ph/mdic' },
+      {
+         label: 'Philippine Deposit Insurance Corporation, maximum deposit insurance coverage of ₱1 million',
+         href: 'https://www.pdic.gov.ph/mdic'
+      },
       {
          label: 'BSP Circular No. 992, series of 2018, basic deposit accounts (copy in the ADB law library)',
          href: 'https://lpr.adb.org/sites/default/files/2024-05/philippines-c-992.pdf'
@@ -232,7 +244,10 @@ export default defineArticle({
          label: 'BSP Memorandum No. M-2022-003, questions and answers on basic deposit accounts',
          href: 'https://www.bsp.gov.ph/Regulations/Issuances/2022/M-2022-003.pdf'
       },
-      { label: 'BSP Circular No. 1166, series of 2023, electronic money', href: 'https://www.bsp.gov.ph/Regulations/Issuances/2023/1166.pdf' },
+      {
+         label: 'BSP Circular No. 1166, series of 2023, electronic money',
+         href: 'https://www.bsp.gov.ph/Regulations/Issuances/2023/1166.pdf'
+      },
       {
          label: 'Rappler, How deposit insurance keeps your money safe when a bank closes (PDIC on e-wallet balances, June 2024)',
          href: 'https://www.rappler.com/business/finterest-how-deposit-insurance-keeps-your-money-safe-when-bank-closes/'
@@ -245,7 +260,7 @@ export default defineArticle({
    related: [
       '/learn/first-savings-account-what-to-check',
       '/learn/budget-sweldo-15th-30th',
-      '/learn/petsa-de-peligro-short-on-cash-before-payday',
+      '/learn/irregular-income-budget-freelancer',
       '/learn/which-debt-to-pay-first',
       '/learn/paluwagan-guide'
    ]

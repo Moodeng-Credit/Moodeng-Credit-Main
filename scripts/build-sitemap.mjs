@@ -8,9 +8,9 @@
  * Usage: node scripts/build-sitemap.mjs [distDir]    write into dist/ (default) or another build folder
  *        node scripts/build-sitemap.mjs --public     refresh the committed copies in public/
  */
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -107,8 +107,9 @@ async function main() {
    );
 }
 
-// Only when run as a script (a test may import the builders above).
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Only when run as a script (a test may import the builders above). Real paths: in a folder reached through a link the
+// two would differ, and the script would do nothing without a word.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
    main()
       .catch((err) => {
          console.warn('[sitemap] could not write sitemap.xml / rss.xml (keeping the existing files, build continues):', err?.message);

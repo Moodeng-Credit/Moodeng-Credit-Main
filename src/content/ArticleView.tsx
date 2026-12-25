@@ -205,7 +205,9 @@ export default function ArticleView({ article }: { article: Article }): JSX.Elem
             </ol>
          </nav>
 
-         <article>
+         {/* Articles are written in English only, so the translator that swaps known phrases (src/i18n/localizeNode.ts)
+             must not turn one into a mix. The navigation, cards and buttons around the article are still translated. */}
+         <article data-i18n-skip lang="en">
             <header className="mc-header">
                <p className="mc-eyebrow">{article.category}</p>
                <h1>{article.title}</h1>

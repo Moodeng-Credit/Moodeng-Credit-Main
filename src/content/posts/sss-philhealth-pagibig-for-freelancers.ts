@@ -83,9 +83,18 @@ export default defineArticle({
                type: 'steps',
                items: [
                   { title: 'Log in to My.SSS', text: 'Use the website or the MySSS app. Check that your type says self-employed.' },
-                  { title: 'Make a Payment Reference Number (PRN)', text: 'Choose the month or quarter and the amount. Nothing can be paid without a PRN.' },
-                  { title: 'Pay it', text: 'Use the SSS app, an accredited bank or payment partner, or an SSS branch that accepts payments.' },
-                  { title: 'Check that it is posted', text: 'Look again after a few days and save the receipt. Loans and benefits count only posted months.' }
+                  {
+                     title: 'Make a Payment Reference Number (PRN)',
+                     text: 'Choose the month or quarter and the amount. Nothing can be paid without a PRN.'
+                  },
+                  {
+                     title: 'Pay it',
+                     text: 'Use the SSS app, an accredited bank or payment partner, or an SSS branch that accepts payments.'
+                  },
+                  {
+                     title: 'Check that it is posted',
+                     text: 'Look again after a few days and save the receipt. Loans and benefits count only posted months.'
+                  }
                ]
             },
             {
@@ -154,8 +163,16 @@ export default defineArticle({
                caption: 'If you skip one month',
                head: ['Agency', 'What happens', 'Can you fix it later?'],
                rows: [
-                  ['SSS', 'The month becomes a gap. No contribution is asked for a month with no earnings.', 'No. Late payment for old months is not allowed.'],
-                  ['PhilHealth', 'You can still use your benefits, but the premium is owed.', 'Yes. After 31 January, interest can be added.'],
+                  [
+                     'SSS',
+                     'The month becomes a gap. No contribution is asked for a month with no earnings.',
+                     'No. Late payment for old months is not allowed.'
+                  ],
+                  [
+                     'PhilHealth',
+                     'You can still use your benefits, but the premium is owed.',
+                     'Yes. After 31 January, interest can be added.'
+                  ],
                   ['Pag-IBIG', 'Your savings and your count of months stop growing.', 'Ask Pag-IBIG how it treats late months.']
                ]
             },
@@ -177,8 +194,14 @@ export default defineArticle({
                caption: 'What your record opens, as of December 2026',
                head: ['Posted months', 'What it opens'],
                rows: [
-                  ['12 at SSS', 'LoanLite, from ₱1,000. The offer grows with your months and your declared income. See [the full LoanLite guide](/blogs/sss-loanlite-microloan-guide)'],
-                  ['15 of the last 18 at PhilHealth', 'A 20% top-up on the main hospital benefit when you are confined. It starts on 1 January 2027 and is set for one year at first'],
+                  [
+                     '12 at SSS',
+                     'LoanLite, from ₱1,000. The offer grows with your months and your declared income. See [the full LoanLite guide](/blogs/sss-loanlite-microloan-guide)'
+                  ],
+                  [
+                     '15 of the last 18 at PhilHealth',
+                     'A 20% top-up on the main hospital benefit when you are confined. It starts on 1 January 2027 and is set for one year at first'
+                  ],
                   ['18 at SSS, 6 of them recent', 'Emergency Loan, only while SSS has it open for a national calamity or emergency'],
                   ['36 at SSS, 6 of them recent', 'Salary Loan, at 8% a year']
                ]
@@ -189,7 +212,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Costs and choices are in [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared). Start paying before you need any of them. Twelve months cannot be bought in one day.'
+               text: 'Start paying before you need any of these loans. Twelve months cannot be bought in one day.'
             }
          ]
       },
@@ -203,12 +226,18 @@ export default defineArticle({
                      title: 'Week 1: find your numbers',
                      text: 'Look for your SSS number, PhilHealth number and Pag-IBIG MID number on old payslips or IDs. If you had a job, you probably have all three.'
                   },
-                  { title: 'Week 2: change your status', text: 'Self-employed at SSS, self-paying at PhilHealth, and the right group at Pag-IBIG. Update your mobile number at each one.' },
+                  {
+                     title: 'Week 2: change your status',
+                     text: 'Self-employed at SSS, self-paying at PhilHealth, and the right group at Pag-IBIG. Update your mobile number at each one.'
+                  },
                   {
                      title: 'Week 3: open a pocket',
                      text: 'From every client payment, move 25% if you earn about ₱10,000 a month, 23% at ₱15,000 or 22% at ₱30,000. Do it before you spend. This is separate from tax.'
                   },
-                  { title: 'Week 4: pay all three on one day', text: 'Pick a day after your usual client payment and repeat it every month. Keep the receipts in one folder.' }
+                  {
+                     title: 'Week 4: pay all three on one day',
+                     text: 'Pick a day after your usual client payment and repeat it every month. Keep the receipts in one folder.'
+                  }
                ]
             },
             {
@@ -255,7 +284,10 @@ export default defineArticle({
       { label: 'SSS: who counts as a voluntary member', href: 'https://www.sss.gov.ph/voluntary-member/' },
       { label: 'SSS: Salary Loan, rate and months needed under your current type', href: 'https://www.sss.gov.ph/salary-loan' },
       { label: 'SSS: Emergency Loan Program', href: 'https://www.sss.gov.ph/sss-emergency-loan-program/' },
-      { label: 'SSS Circular No. 2026-005: LoanLite rules (PDF)', href: 'https://www.sss.gov.ph/wp-content/uploads/2026/08/CI2026-005-External.pdf' },
+      {
+         label: 'SSS Circular No. 2026-005: LoanLite rules (PDF)',
+         href: 'https://www.sss.gov.ph/wp-content/uploads/2026/08/CI2026-005-External.pdf'
+      },
       {
          label: 'PhilHealth Advisory No. 2026-0042: 5% premium with sample amounts (July 2026)',
          href: 'https://www.philhealth.gov.ph/advisories/2026/PA2026-0042.pdf'
@@ -297,7 +329,6 @@ export default defineArticle({
       '/blogs/sss-loanlite-microloan-guide',
       '/learn/irregular-income-budget-freelancer',
       '/blogs/13th-month-pay-resigned-prorated-freelancer',
-      '/learn/proof-of-income-without-payslip',
-      '/blogs/where-to-borrow-5000-options-compared'
+      '/learn/proof-of-income-without-payslip'
    ]
 });

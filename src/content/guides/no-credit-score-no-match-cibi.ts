@@ -37,9 +37,21 @@ export default defineArticle({
                head: ['You see', 'It means', 'Do this next'],
                rows: [
                   ['No Match', 'No record under the details you typed', 'Check your details, then plan a first entry'],
-                  ['Zero, or no score yet', 'Too little credit data, or data that has not arrived', 'See if your loan is listed in the report'],
-                  ['Multiple Matches', 'Two or more profiles carry your name', 'File a dispute right away. In Lista, use the dispute email inside the app'],
-                  ['A low number', 'You have a record, and something in it hurts', '[Read the report line by line](/learn/how-to-read-your-credit-report)']
+                  [
+                     'Zero, or no score yet',
+                     'Too little credit data, or data that has not arrived',
+                     'See if your loan is listed in the report'
+                  ],
+                  [
+                     'Multiple Matches',
+                     'Two or more profiles carry your name',
+                     'File a dispute right away. In Lista, use the dispute email inside the app'
+                  ],
+                  [
+                     'A low number',
+                     'You have a record, and something in it hurts',
+                     '[Read the report line by line](/learn/how-to-read-your-credit-report)'
+                  ]
                ]
             },
             {
@@ -61,10 +73,16 @@ export default defineArticle({
                head: ['What you have', 'On the record?'],
                rows: [
                   ['Credit card, bank loan, financing or cooperative loan', 'Yes. These lenders must send your data'],
-                  ['Buy now, pay later plan', 'Only if the company behind it reports. See [GLoan, GGives and pay-later](/learn/does-gloan-ggives-affect-credit-score)'],
+                  [
+                     'Buy now, pay later plan',
+                     'Only if the company behind it reports. See [GLoan, GGives and pay-later](/learn/does-gloan-ggives-affect-credit-score)'
+                  ],
                   ['Savings, payroll or debit account', 'No. Money you keep in a bank is yours, so there is no debt to report'],
                   ['Electricity and water bills', 'Not yet, says a February 2026 study of the CIC database'],
-                  ['Postpaid mobile plan', 'It can count. The CIC said in January 2026 that data from the major telcos was already included. A February 2026 study says it mostly shows up when you fall behind, so do not rely on it alone'],
+                  [
+                     'Postpaid mobile plan',
+                     'It can count. The CIC said in January 2026 that data from the major telcos was already included. A February 2026 study says it mostly shows up when you fall behind, so do not rely on it alone'
+                  ],
                   ['Loan from your employer', 'Generally no, says the CIC, when it is part of your pay package'],
                   ['Family utang, paluwagan, 5-6', 'No. There is no reporting lender']
                ]
@@ -188,23 +206,28 @@ export default defineArticle({
    faq: [
       {
          question: 'Is having no credit record worse than having a bad one?',
-         answer: 'They are different problems. A bad record shows missed payments, and those can stay for up to three years after you settle the debt. An empty one gives a lender nothing to judge, and one well-paid loan starts to change that.'
+         answer:
+            'They are different problems. A bad record shows missed payments, and those can stay for up to three years after you settle the debt. An empty one gives a lender nothing to judge, and one well-paid loan starts to change that.'
       },
       {
          question: 'Does using GCash every day give me a credit score?',
-         answer: 'Cash-ins, transfers and bill payments are not loans, so they do not create a CIC record. A loan taken inside the app is a separate question.'
+         answer:
+            'Cash-ins, transfers and bill payments are not loans, so they do not create a CIC record. A loan taken inside the app is a separate question.'
       },
       {
          question: 'Should I pay for a report if I have never borrowed?',
-         answer: 'Expect a “No Match”, so you can usually keep your money. It is worth paying if you lost an ID or fear that someone borrowed in your name. Then a blank result is good news.'
+         answer:
+            'Expect a “No Match”, so you can usually keep your money. It is worth paying if you lost an ID or fear that someone borrowed in your name. Then a blank result is good news.'
       },
       {
          question: 'Does “No Match” prove that I am not blacklisted?',
-         answer: 'Only that this database has nothing under the details you gave. A lender can still keep its own notes about an old account with them.'
+         answer:
+            'Only that this database has nothing under the details you gave. A lender can still keep its own notes about an old account with them.'
       },
       {
          question: 'Can someone create a credit score for me for a fee?',
-         answer: 'No. A score is worked out from data that lenders send. Do not give your ID or a one-time code to anyone who offers to make or fix one.'
+         answer:
+            'No. A score is worked out from data that lenders send. Do not give your ID or a one-time code to anyone who offers to make or fix one.'
       }
    ],
    sources: [
@@ -237,7 +260,10 @@ export default defineArticle({
          href: 'https://bworldonline.com/banking-finance/2026/01/30/727421/cic-credit-reports-rise-to-27m-in-2025-on-strong-demand-from-online-lenders/'
       },
       { label: 'CIBI, Philippine Consumer Credit Insights, June 2026', href: 'https://www.cibi.com.ph/resources/industry-insights' },
-      { label: 'RCBC, personal loans (minimum pay with and without a credit history), read December 2026', href: 'https://www.rcbc.com/personal-loans' },
+      {
+         label: 'RCBC, personal loans (minimum pay with and without a credit history), read December 2026',
+         href: 'https://www.rcbc.com/personal-loans'
+      },
       {
          label: 'TaxCalculator.com.ph, credit report and credit score (report of an older CIC page on the two-year rule), updated 15 November 2026',
          href: 'https://taxcalculator.com.ph/loans/credit-report-and-credit-score'

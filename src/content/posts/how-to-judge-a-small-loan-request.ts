@@ -63,7 +63,7 @@ export default defineArticle({
                   },
                   {
                      title: 'The due date',
-                     text: 'Money comes back when money comes in. Many workers in the Philippines are paid on the 15th and the 30th. A due date two or three days after payday leaves room for a late transfer. A due date the day before payday is a plan with a hole in it. You will only know the payday if the borrower wrote it in the reason. If it is not there, treat it as unknown.'
+                     text: 'Money comes back when money comes in. Many workers in the Philippines are paid on the 15th and the 30th. A due date two or three days after payday leaves room for a late transfer. A due date the day before payday is a plan with a hole in it. You only know the payday if the platform shows it or the borrower wrote it in the reason. If you cannot see it, treat it as unknown.'
                   },
                   {
                      title: 'The amount',
@@ -136,7 +136,11 @@ export default defineArticle({
                caption: 'Two invented requests',
                head: ['Compare', 'Request A', 'Request B'],
                rows: [
-                  ['Reason', '"Electric bill due on the 8th. My client pays me on the 15th."', '"Urgent please. I am an honest person and I always pay."'],
+                  [
+                     'Reason',
+                     '"Electric bill due on the 8th. My client pays me on the 15th."',
+                     '"Urgent please. I am an honest person and I always pay."'
+                  ],
                   ['Due date', 'The 18th', 'The 14th'],
                   ['Record', '3 repaid on time, none open', '1 repaid late, 1 still open'],
                   ['What you know', 'What it is for and where the money will come from', 'That it is urgent']
@@ -224,7 +228,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'You can [look at how the board works for lenders](/for-lenders) before you fund anything. If the idea is new to you, start with [how lending USDC to a person works](/blogs/lending-usdc-to-real-people). Before your first loan, read [what happens when a borrower does not repay](/blogs/what-happens-when-a-borrower-does-not-repay). To see the borrower\'s side of a tight month, read [petsa de peligro, the days before payday](/learn/petsa-de-peligro-short-on-cash-before-payday).'
+               text: "You can [look at how the board works for lenders](/for-lenders) before you fund anything. If the idea is new to you, start with [how lending USDC to a person works](/blogs/lending-usdc-to-real-people). Before your first loan, read [what happens when a borrower does not repay](/blogs/what-happens-when-a-borrower-does-not-repay). To see the borrower's side of a tight month, read [why the sweldo runs out before the next payday](/learn/budget-sweldo-15th-30th)."
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -253,7 +257,8 @@ export default defineArticle({
       },
       {
          question: 'What if somebody else funds a request while I am thinking?',
-         answer: 'Let it go. There will be other requests. A platform or a person who tells you to hurry is working for their own interest, not yours.'
+         answer:
+            'Let it go. There will be other requests. A platform or a person who tells you to hurry is working for their own interest, not yours.'
       }
    ],
    sources: [

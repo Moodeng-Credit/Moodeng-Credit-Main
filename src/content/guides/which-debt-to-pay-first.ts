@@ -52,7 +52,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Beside each name, also write the due date and what happens if you are late. If you cannot tell what a loan costs for a month, [work out its real cost](/learn/real-cost-of-a-loan) first.'
+               text: 'Beside each name, also write the due date and what happens if you are late. If you cannot tell what a loan costs for a month, ask the lender for the amount in pesos, with every fee.'
             }
          ]
       },
@@ -185,9 +185,18 @@ export default defineArticle({
                type: 'steps',
                items: [
                   { title: 'Cover food, rent and work first', text: 'You cannot pay anyone if you lose your place or your job.' },
-                  { title: 'Message every lender on the same day', text: 'Even the ones you can only give ₱200. It is much harder to get more time after the date has passed in silence.' },
-                  { title: 'Split what is left', text: 'Pay the debts where you can lose something, then the ones due soonest, then the most expensive.' },
-                  { title: 'Do not open a new app', text: 'This is the week when a “5-minute loan” looks best and when you are least able to pay it back.' },
+                  {
+                     title: 'Message every lender on the same day',
+                     text: 'Even the ones you can only give ₱200. It is much harder to get more time after the date has passed in silence.'
+                  },
+                  {
+                     title: 'Split what is left',
+                     text: 'Pay the debts where you can lose something, then the ones due soonest, then the most expensive.'
+                  },
+                  {
+                     title: 'Do not open a new app',
+                     text: 'This is the week when a “5-minute loan” looks best and when you are least able to pay it back.'
+                  },
                   { title: 'Write down the next payday plan', text: 'Who gets how much, and on what date. Send that plan to them too.' }
                ]
             },
@@ -202,7 +211,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'When the first debt is gone, do not give that money back to your budget. If you were paying ₱1,200 to it, send the same ₱1,200 to the next one. When all of them are done, send it to yourself. Even ₱500 to ₱1,000 set aside can stop the next small loan, and [this lesson on a small emergency fund](/learn/emergency-fund-small-income) shows where to start.'
+               text: 'When the first debt is gone, do not give that money back to your budget. If you were paying ₱1,200 to it, send the same ₱1,200 to the next one. When all of them are done, send it to yourself. Even ₱500 set aside can stop the next small loan, and [this lesson on a small emergency fund](/learn/emergency-fund-small-income) shows where to start.'
             },
             {
                type: 'p',
@@ -215,7 +224,7 @@ export default defineArticle({
       {
          question: 'Should I save or pay debt first?',
          answer:
-            'Do a little of both, in this order: a very small buffer, about ₱500 to ₱1,000, then the expensive debt, then bigger savings. Without a buffer, one broken phone or one missed shift sends you back to borrowing.'
+            'Do a little of both, in this order: a first ₱500, then the expensive debt, then bigger savings. Without a buffer, one broken phone or one missed shift sends you back to borrowing. See [how to start a small emergency fund](/learn/emergency-fund-small-income).'
       },
       {
          question: 'Which is worse to miss, an app loan or a 5-6?',
@@ -249,7 +258,10 @@ export default defineArticle({
          label: 'Civil Code of the Philippines, Articles 1252 to 1254, on how payments are applied (Lawphil)',
          href: 'https://lawphil.net/statutes/repacts/ra1949/ra_386_1949.html'
       },
-      { label: 'Batas Pambansa Blg. 22, on checks that bounce (Lawphil)', href: 'https://lawphil.net/statutes/bataspam/bp1979/bp_22_1979.html' },
+      {
+         label: 'Batas Pambansa Blg. 22, on checks that bounce (Lawphil)',
+         href: 'https://lawphil.net/statutes/bataspam/bp1979/bp_22_1979.html'
+      },
       {
          label: 'GMA News: borrowers describe the “tapal” cycle with online lending apps (in Filipino)',
          href: 'https://www.gmanetwork.com/news/balitambayan/trending/978611/mga-nagipit-na-sa-online-lending-apps-kumapit-lalong-nagipit/story/'
@@ -257,7 +269,7 @@ export default defineArticle({
    ],
    related: [
       '/learn/cant-pay-online-loan-what-to-do',
-      '/learn/real-cost-of-a-loan',
+      '/learn/scatter-online-betting-is-not-income',
       '/learn/budget-sweldo-15th-30th',
       '/learn/emergency-fund-small-income',
       '/learn/5-6-lending-explained'

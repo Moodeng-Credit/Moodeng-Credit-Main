@@ -97,11 +97,16 @@ export function usePageSeo({
       }
       canonical.setAttribute('href', canonicalUrl);
 
+      // A prerendered page arrives with its structured data already in the <head>: without this it would be there twice,
+      // and would stay when the reader moves on to another page.
+      document.head.querySelectorAll('script[data-page-seo]').forEach((script) => script.remove());
       let jsonLdScript: HTMLScriptElement | null = null;
       if (jsonLd && jsonLd.length > 0) {
          jsonLdScript = document.createElement('script');
          jsonLdScript.type = 'application/ld+json';
-         jsonLdScript.textContent = JSON.stringify(jsonLd.length === 1 ? jsonLd[0] : jsonLd);
+         jsonLdScript.dataset.pageSeo = '';
+         // "<" is written as \u003c (the same JSON): in a prerendered page a "</script>" in a text would end the script.
+         jsonLdScript.textContent = JSON.stringify(jsonLd.length === 1 ? jsonLd[0] : jsonLd).replace(/</g, '\\u003c');
          document.head.appendChild(jsonLdScript);
       }
 

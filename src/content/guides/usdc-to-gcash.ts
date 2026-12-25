@@ -61,7 +61,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Give the address to the sender',
-                     text: 'Paste it, never type it. Then compare the **whole address**, the middle too. Scammers make addresses with the same start and end. Is the USDC in your own wallet? Paste the address on that app\'s send screen.'
+                     text: "Paste it, never type it. Then compare the **whole address**, the middle too. Scammers make addresses with the same start and end. Is the USDC in your own wallet? Paste the address on that app's send screen."
                   },
                   {
                      title: 'Wait until the USDC shows',
@@ -179,7 +179,10 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Get your PDAX address', text: 'Tap **Portfolio**, **Deposit**, **USDCBASE**. Copy the address and send the USDC there.' },
+                  {
+                     title: 'Get your PDAX address',
+                     text: 'Tap **Portfolio**, **Deposit**, **USDCBASE**. Copy the address and send the USDC there.'
+                  },
                   {
                      title: 'Look at your peso balance first',
                      text: 'PDAX often changes the USDC into pesos for you. If it still shows USDCBASE, tap **Markets**, **USDCBASE/PHP**, **Sell**.'
@@ -238,17 +241,32 @@ export default defineArticle({
       }
    ],
    sources: [
-      { label: 'GCash Help, How to create a GCrypto account', href: 'https://help.gcash.com/hc/en-us/articles/9781079085081-How-to-create-a-GCrypto-account' },
+      {
+         label: 'GCash Help, How to create a GCrypto account',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781079085081-How-to-create-a-GCrypto-account'
+      },
       { label: 'GCash Help, What is GCrypto?', href: 'https://help.gcash.com/hc/en-us/articles/47624429776025-What-is-GCrypto' },
-      { label: 'GCash Help, GCrypto coins and networks', href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks' },
-      { label: 'GCash Help, How to receive crypto on GCrypto', href: 'https://help.gcash.com/hc/en-us/articles/10203149752601-How-to-receive-crypto-on-GCrypto' },
-      { label: 'GCash Help, How to sell crypto on GCrypto', href: 'https://help.gcash.com/hc/en-us/articles/31306888871833-How-to-sell-crypto-on-GCrypto' },
+      {
+         label: 'GCash Help, GCrypto coins and networks',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks'
+      },
+      {
+         label: 'GCash Help, How to receive crypto on GCrypto',
+         href: 'https://help.gcash.com/hc/en-us/articles/10203149752601-How-to-receive-crypto-on-GCrypto'
+      },
+      {
+         label: 'GCash Help, How to sell crypto on GCrypto',
+         href: 'https://help.gcash.com/hc/en-us/articles/31306888871833-How-to-sell-crypto-on-GCrypto'
+      },
       {
          label: 'GCash Help, How to withdraw from GCrypto Trading Wallet',
          href: 'https://help.gcash.com/hc/en-us/articles/31304830152089-How-to-withdraw-from-GCrypto-Trading-Wallet'
       },
       { label: 'GCash Help, GCrypto fees', href: 'https://help.gcash.com/hc/en-us/articles/22747167650201-GCrypto-fees' },
-      { label: 'GCash Help, GCrypto transaction limits', href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits' },
+      {
+         label: 'GCash Help, GCrypto transaction limits',
+         href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits'
+      },
       { label: 'GCash Help, GCrypto order limits', href: 'https://help.gcash.com/hc/en-us/articles/31305985539865-GCrypto-order-limits' },
       {
          label: 'GCash Help, GCrypto transaction not reflected (reviews, test amounts, scams)',
@@ -258,7 +276,10 @@ export default defineArticle({
          label: "GCash Help, Can't place a buy or sell order on GCrypto",
          href: 'https://help.gcash.com/hc/en-us/articles/31309437398041-Can-t-place-a-buy-or-sell-order-on-GCrypto'
       },
-      { label: 'GCash Help, How can I protect my GCash account?', href: 'https://help.gcash.com/hc/en-us/articles/19578518834457-How-can-I-protect-my-GCash-account' },
+      {
+         label: 'GCash Help, How can I protect my GCash account?',
+         href: 'https://help.gcash.com/hc/en-us/articles/19578518834457-How-can-I-protect-my-GCash-account'
+      },
       {
          label: 'PDAX Support, networks for each coin',
          href: 'https://support.pdax.ph/support/solutions/articles/1060000097292-what-networks-can-i-use-to-transfer-cryptocurrencies-to-and-from-my-pdax-wallet-'

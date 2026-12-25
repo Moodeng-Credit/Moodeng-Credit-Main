@@ -54,7 +54,11 @@ export default defineArticle({
                head: ['Paper', 'What it shows', 'What it leaves out'],
                rows: [
                   ['Bank, GCash or Maya history', 'Money landing in your name', 'Who paid you, and why'],
-                  ['PayPal or Wise statement', 'The client, the dollars, the dates', 'The pesos you ended up with'],
+                  [
+                     'PayPal or Wise statement',
+                     'The client, the dollars, the dates',
+                     'The pesos you ended up with, or if the money is still [on hold in PayPal](/learn/paypal-payment-on-hold-philippines)'
+                  ],
                   ['Platform earnings report', 'What you were paid on that platform', 'Clients outside the platform'],
                   ['Income tax return', 'A full year, filed with the BIR', 'What you earn this month'],
                   ['Contract, client letter or invoice', 'Your work and the agreed rate', 'Whether they really paid'],
@@ -230,7 +234,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   'Never send a one-time code, PIN or password. A lender can read a statement without logging in as you.',
-                  '[Check the lender with the SEC](/learn/check-lending-app-sec-registered) before you send anything.'
+                  'Never send papers to a lender who wants a fee before the loan is released. Here is [how that scam works](/learn/loan-processing-fee-scam).'
                ]
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
@@ -240,7 +244,8 @@ export default defineArticle({
    faq: [
       {
          question: 'Is a GCash screenshot enough as proof of income?',
-         answer: 'One screenshot usually is not. A lender wants to see pay arriving more than once, with dates and your name, so send the full history for several months.'
+         answer:
+            'One screenshot usually is not. A lender wants to see pay arriving more than once, with dates and your name, so send the full history for several months.'
       },
       {
          question: 'How many months of statements should I prepare?',
@@ -248,7 +253,8 @@ export default defineArticle({
       },
       {
          question: 'Can I get a loan without an income tax return?',
-         answer: 'Sometimes. BPI and RCBC both list bank statements as another choice for self-employed people, but each has other conditions as well.'
+         answer:
+            'Sometimes. BPI and RCBC both list bank statements as another choice for self-employed people, but each has other conditions as well.'
       },
       {
          question: 'My income goes up and down. Should I send only my best months?',

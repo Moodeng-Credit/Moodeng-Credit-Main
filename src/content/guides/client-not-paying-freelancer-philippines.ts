@@ -196,7 +196,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'A [budget made for irregular income](/learn/irregular-income-budget-freelancer) helps with the next slow month. If bills are due now, compare [what each way out costs](/learn/petsa-de-peligro-short-on-cash-before-payday) before you borrow.'
+               text: 'A [budget made for irregular income](/learn/irregular-income-budget-freelancer) helps with the next slow month. If bills are due now and you decide to borrow, find [the seven lines of a clear loan offer](/learn/what-to-check-before-you-take-a-loan) first.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -210,13 +210,11 @@ export default defineArticle({
       },
       {
          question: 'Should I accept a partial payment?',
-         answer:
-            'Usually yes. Reply in writing that it is part payment, and state the balance and its due date.'
+         answer: 'Usually yes. Reply in writing that it is part payment, and state the balance and its due date.'
       },
       {
          question: 'Can I post about the client on Facebook?',
-         answer:
-            'Be careful. Online libel is a crime in the Philippines. Use the platform report, the demand letter or the court.'
+         answer: 'Be careful. Online libel is a crime in the Philippines. Use the platform report, the demand letter or the court.'
       },
       {
          question: 'What if the client disappears?',

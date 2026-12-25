@@ -204,8 +204,7 @@ export default defineArticle({
       },
       {
          question: 'Will a bank see my GLoan when I apply for a card?',
-         answer:
-            'It may, if the loan is in your CIC data and the bank checks it. List the loan honestly on your form so the two match.'
+         answer: 'It may, if the loan is in your CIC data and the bank checks it. List the loan honestly on your form so the two match.'
       },
       {
          question: 'Does deleting GCash remove my loan record?',
@@ -218,8 +217,7 @@ export default defineArticle({
       },
       {
          question: 'Does GGives count even if I never missed a payment?',
-         answer:
-            'It can. The law covers good payment history as well as bad, so an instalment plan paid on time can also be in your file.'
+         answer: 'It can. The law covers good payment history as well as bad, so an instalment plan paid on time can also be in your file.'
       }
    ],
    sources: [
@@ -270,6 +268,6 @@ export default defineArticle({
       '/learn/how-to-get-cic-credit-report',
       '/learn/how-to-read-your-credit-report',
       '/learn/cant-pay-online-loan-what-to-do',
-      '/learn/real-cost-of-a-loan'
+      '/learn/what-to-check-before-you-take-a-loan'
    ]
 });

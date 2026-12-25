@@ -194,7 +194,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If money runs out early, read [how to get to payday](/learn/petsa-de-peligro-short-on-cash-before-payday). To keep savings somewhere harder to touch, read [what to check before you open a savings account](/learn/first-savings-account-what-to-check). This is for learning. It is not financial or legal advice.'
+               text: 'If money runs out early, [give each payday its own bills and a daily number](/learn/budget-sweldo-15th-30th). To keep savings somewhere harder to touch, read [what to check before you open a savings account](/learn/first-savings-account-what-to-check). This is for learning. It is not financial or legal advice.'
             }
          ]
       }
@@ -202,7 +202,8 @@ export default defineArticle({
    faq: [
       {
          question: 'Can I win back what I lost?',
-         answer: 'You might win a round, but no plan gets it back. Each new bet has the same built-in loss as the last one. Stopping today is what protects the money you still have.'
+         answer:
+            'You might win a round, but no plan gets it back. Each new bet has the same built-in loss as the last one. Stopping today is what protects the money you still have.'
       },
       {
          question: 'I won big once. Does that mean it can work for me?',
@@ -210,15 +211,18 @@ export default defineArticle({
       },
       {
          question: 'Is it different if the betting site has a licence?',
-         answer: 'A licence can give you a way to be excluded. It does not change the odds. A licensed game still keeps a share of what is bet.'
+         answer:
+            'A licence can give you a way to be excluded. It does not change the odds. A licensed game still keeps a share of what is bet.'
       },
       {
          question: 'Will the helpline tell my family or my boss?',
-         answer: 'News reports on the launch describe the support as confidential. You can ask about privacy at the start of the call, before you give your name.'
+         answer:
+            'News reports on the launch describe the support as confidential. You can ask about privacy at the start of the call, before you give your name.'
       },
       {
          question: 'What should I do with the money I stop betting?',
-         answer: 'Pay the most urgent bill first, then the debt that costs you the most. After that, start a small [emergency fund](/learn/emergency-fund-small-income), even ₱50 a payday, so the next surprise does not push you back.'
+         answer:
+            'Pay the most urgent bill first, then the debt that costs you the most. After that, start a small [emergency fund](/learn/emergency-fund-small-income), even ₱50 a payday, so the next surprise does not push you back.'
       }
    ],
    sources: [
@@ -254,7 +258,6 @@ export default defineArticle({
    ],
    related: [
       '/learn/which-debt-to-pay-first',
-      '/learn/petsa-de-peligro-short-on-cash-before-payday',
       '/learn/emergency-fund-small-income',
       '/learn/first-savings-account-what-to-check',
       '/learn/budget-sweldo-15th-30th'

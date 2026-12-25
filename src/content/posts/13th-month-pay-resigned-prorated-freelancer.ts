@@ -175,7 +175,10 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Do your own sum', text: 'Use the table above and write one number. “Kulang po” is easy to ignore. “₱9,750” is not.' },
+                  {
+                     title: 'Do your own sum',
+                     text: 'Use the table above and write one number. “Kulang po” is easy to ignore. “₱9,750” is not.'
+                  },
                   { title: 'Send a written message', text: 'Use the template below. Keep a screenshot with the date.' },
                   {
                      title: 'Call the DOLE hotline',
@@ -199,7 +202,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Try not to borrow against money that has no release date. If a bill cannot wait, compare [the choices for ₱5,000](/blogs/where-to-borrow-5000-options-compared) and plan to repay from your normal sweldo. This is for learning. It is not financial or legal advice.'
+               text: 'Try not to borrow against money that has no release date. If a bill cannot wait, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan), and plan to repay from your normal sweldo. This is for learning. It is not financial or legal advice.'
             }
          ]
       }

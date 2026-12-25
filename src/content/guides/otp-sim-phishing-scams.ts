@@ -49,7 +49,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Minutes 15 to 25: save your number, if you have not done it yet',
-                     text: 'If your SIM is lost, stolen or suddenly dead, call your network and ask it to block your number\'s SIM right away. Under the SIM Registration Act, it must deactivate the SIM within 24 hours of your report.'
+                     text: "If your SIM is lost, stolen or suddenly dead, call your network and ask it to block your number's SIM right away. Under the SIM Registration Act, it must deactivate the SIM within 24 hours of your report."
                   },
                   {
                      title: 'Minutes 25 to 40: change what they know',
@@ -57,7 +57,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Minutes 40 to 60: call 1326 and save the proof',
-                     text: 'Hotline 1326 is the government\'s free anti-scam line, open 24 hours. You can also use the eReport feature in the eGovPH app. Screenshot the chat and the profile before the scammer deletes them.'
+                     text: "Hotline 1326 is the government's free anti-scam line, open 24 hours. You can also use the eReport feature in the eGovPH app. Screenshot the chat and the profile before the scammer deletes them."
                   }
                ]
             }
@@ -138,10 +138,7 @@ export default defineArticle({
                type: 'table',
                head: ['If a message does this', 'What you should know'],
                rows: [
-                  [
-                     'Sends a link or QR code to log in or verify',
-                     'BSP rules do not allow this unless you asked for it. Treat it as fake.'
-                  ],
+                  ['Sends a link or QR code to log in or verify', 'BSP rules do not allow this unless you asked for it. Treat it as fake.'],
                   [
                      'Asks you to read out a text code for a big transfer',
                      'No real staff will ask for it. Large banks and e-wallets also had to stop using text and email codes for high-risk transactions by 25 June 2026, as reported by GMA News. Lower-risk ones may still use a text code.'
@@ -158,7 +155,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  '**The loan agent who needs a code.** "Send the OTP so we can release your loan." A lender can send you money with only your account name and number. Before you send any ID, [check the lender with the SEC](/learn/check-lending-app-sec-registered).',
+                  '**The loan agent who needs a code.** "Send the OTP so we can release your loan." A lender can send you money with only your account name and number. Before you send any ID, [test the lender with one message](/learn/loan-processing-fee-scam).',
                   '**The fake support page.** You post a complaint on Facebook and "customer service" messages you first. Find support inside the app. If they use our name, see [how to check it is really Moodeng Credit](/learn/how-to-check-it-is-really-moodeng-credit).',
                   '**The client who paid too much.** They show a screenshot and ask you to return the extra. Check your real balance first, and send nothing back from a screenshot.',
                   '**The easy side job.** "Rent" your e-wallet or bank account for a weekly fee.'
@@ -204,8 +201,7 @@ export default defineArticle({
       },
       {
          question: 'I sent money to the wrong number. Is that the same process?',
-         answer:
-            'No. The hold for scam transfers does not cover typing mistakes. Report it to your provider as a wrong transfer.'
+         answer: 'No. The hold for scam transfers does not cover typing mistakes. Report it to your provider as a wrong transfer.'
       },
       {
          question: 'Someone used my ID to get a loan. What now?',
@@ -215,7 +211,7 @@ export default defineArticle({
       {
          question: 'Can I report a scammer just to freeze his account?',
          answer:
-            'Only if your report is true. A false report made in bad faith to hold someone\'s money is a crime under Republic Act 12010, with one to five years in prison, a fine, or both.'
+            "Only if your report is true. A false report made in bad faith to hold someone's money is a crime under Republic Act 12010, with one to five years in prison, a fine, or both."
       }
    ],
    sources: [
@@ -275,7 +271,6 @@ export default defineArticle({
    ],
    related: [
       '/learn/loan-processing-fee-scam',
-      '/learn/check-lending-app-sec-registered',
       '/learn/how-to-check-it-is-really-moodeng-credit',
       '/learn/how-to-get-cic-credit-report',
       '/learn/first-savings-account-what-to-check'

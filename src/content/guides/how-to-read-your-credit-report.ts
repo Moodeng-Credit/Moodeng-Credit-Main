@@ -146,7 +146,10 @@ export default defineArticle({
                      text: 'Write every loan, card and installment plan you remember, with the lender and the year. Do it before you look, so the report does not lead you.'
                   },
                   { title: 'Match line by line', text: 'Tick each contract that is on both lists. Circle what is left on either side.' },
-                  { title: 'Look for strangers', text: 'Search the name of a lender you do not know. The company on the report can be different from the app or store name you remember.' },
+                  {
+                     title: 'Look for strangers',
+                     text: 'Search the name of a lender you do not know. The company on the report can be different from the app or store name you remember.'
+                  },
                   { title: 'Compare the money', text: 'Check the balance and past due amount against your latest receipt.' },
                   {
                      title: 'Note the TRN and the date',
@@ -167,9 +170,21 @@ export default defineArticle({
                type: 'table',
                head: ['You see', 'Most likely', 'What to do'],
                rows: [
-                  ['A loan you paid last week still shows a balance', 'The update has not arrived', 'Wait until 30 days have passed, then check a new report'],
-                  ['A loan you paid months ago still shows a balance', 'The lender did not update it', 'Send the receipt to the lender and dispute, before your report is 30 days old'],
-                  ['A loan you never took', 'A mix-up, or someone used your name', 'Write to the lender the same day, ask for the loan papers and make a police report. Then ask the CIC if you should also file a dispute'],
+                  [
+                     'A loan you paid last week still shows a balance',
+                     'The update has not arrived',
+                     'Wait until 30 days have passed, then check a new report'
+                  ],
+                  [
+                     'A loan you paid months ago still shows a balance',
+                     'The lender did not update it',
+                     'Send the receipt to the lender and dispute, before your report is 30 days old'
+                  ],
+                  [
+                     'A loan you never took',
+                     'A mix-up, or someone used your name',
+                     'Write to the lender the same day, ask for the loan papers and make a police report. Then ask the CIC if you should also file a dispute'
+                  ],
                   ['A late payment you remember', 'It is true', 'Pay what is due. It can stay up to three years after you settle'],
                   ['A loan is missing', 'The lender may not report, or used other details', 'Ask the lender what it sent']
                ]
@@ -194,15 +209,18 @@ export default defineArticle({
    faq: [
       {
          question: 'Why is a loan I already paid still on my report?',
-         answer: 'A paid loan can stay on the report as a closed contract, which is normal. Check that the balance and past due amount are zero. If they are not and 30 days have passed, write to the lender.'
+         answer:
+            'A paid loan can stay on the report as a closed contract, which is normal. Check that the balance and past due amount are zero. If they are not and 30 days have passed, write to the lender.'
       },
       {
          question: 'How long does a late payment stay?',
-         answer: 'Negative information can stay for not more than three years, counted from the day you pay or settle the debt. While the debt is unpaid, that clock has not started.'
+         answer:
+            'Negative information can stay for not more than three years, counted from the day you pay or settle the debt. While the debt is unpaid, that clock has not started.'
       },
       {
          question: 'Who can see my credit report?',
-         answer: 'You, and accredited lenders or bureaus that have your written consent and a proper reason, such as checking your loan application. Loan forms often include this consent, so read before you sign.'
+         answer:
+            'You, and accredited lenders or bureaus that have your written consent and a proper reason, such as checking your loan application. Loan forms often include this consent, so read before you sign.'
       },
       {
          question: 'Is my savings account on the report?',

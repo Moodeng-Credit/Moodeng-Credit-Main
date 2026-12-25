@@ -35,12 +35,12 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'There is one exception: force majeure or circumstances beyond the employer\'s control. Even then, you pay as soon as the problem ends. The article does not say if a client who pays late fits, and we did not find a ruling that settles it. Ask a labor lawyer before you use that reason.'
+               text: "There is one exception: force majeure or circumstances beyond the employer's control. Even then, you pay as soon as the problem ends. The article does not say if a client who pays late fits, and we did not find a ruling that settles it. Ask a labor lawyer before you use that reason."
             },
             {
                type: 'ul',
                items: [
-                  '**If it becomes a case.** You still owe the wages. Where they were unlawfully withheld, Article 111 also allows attorney\'s fees equal to 10% of the wages recovered. Other penalties can apply. This and the rules below are as of December 2026.',
+                  "**If it becomes a case.** You still owe the wages. Where they were unlawfully withheld, Article 111 also allows attorney's fees equal to 10% of the wages recovered. Other penalties can apply. This and the rules below are as of December 2026.",
                   '**If your client is in the Philippines.** Article 106 can make the client answer, together with you, for unpaid wages of the people who did its work. You can raise that, politely, when you call them.',
                   '**If your VAs are contractors.** These wage rules are for employees. For real contractors, your agreement sets the pay date. But the word "contractor" on paper does not decide it. The law looks at how the work is really done.'
                ]
@@ -63,9 +63,17 @@ export default defineArticle({
                caption: 'Example: countdown to a 15 January payday',
                head: ['Date', 'What you do', 'You move on when'],
                rows: [
-                  ['6 January', 'Ask the client if the money was sent. Get the receipt or a pay date from a named person.', 'You have a date in writing'],
+                  [
+                     '6 January',
+                     'Ask the client if the money was sent. Get the receipt or a pay date from a named person.',
+                     'You have a date in writing'
+                  ],
                   ['8 January', 'Work out the gap: payroll due, minus cash you can use on the day.', 'You have one number in pesos'],
-                  ['8 January', 'Call the client. Ask for a part payment that covers the gap, by the fastest route they have.', 'They agree, or they do not'],
+                  [
+                     '8 January',
+                     'Call the client. Ask for a part payment that covers the gap, by the fastest route they have.',
+                     'They agree, or they do not'
+                  ],
                   ['12 January', 'Decide what covers the rest: reserve, owner money, credit line.', 'The money is in the payroll account'],
                   ['13 January', 'If any pay is still at risk, tell the team, with amounts and dates.', 'Everyone has the message'],
                   ['15 January', 'Pay. Send the update you promised, even if nothing changed.', 'Pay is complete']
@@ -101,7 +109,7 @@ export default defineArticle({
                items: [
                   '**Promise only a date you control.** "When the client pays" is not a date. If you are not sure, give the date of the next update.',
                   '**Use one rule for everyone.** If you can pay only part, pay the same percent to all staff, and pay yourself last.',
-                  '**Leave the client\'s name out.** Your team may still have to work with them on Monday.',
+                  "**Leave the client's name out.** Your team may still have to work with them on Monday.",
                   '**Do not ask anyone to sign away the balance.** Paying part on time does not cancel the part you owe.'
                ]
             }
@@ -112,7 +120,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Because your billing date, more than the client, decides how many paydays you fund. Say one client\'s team costs you ₱75,000 every payday, and the work starts on 1 November. You pay on the 15th and 30th.'
+               text: "Because your billing date, more than the client, decides how many paydays you fund. Say one client's team costs you ₱75,000 every payday, and the work starts on 1 November. You pay on the 15th and 30th."
             },
             {
                type: 'table',
@@ -142,7 +150,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'tip',
                title: 'Clauses to copy',
-               text: 'On the 1st and the 16th, the agency invoices the half-month that is starting. Each invoice is due within 7 days. Before the start date, the client pays a deposit equal to one payday of the team\'s cost, returned or applied to the last invoice. If an invoice is more than 5 days late, the agency may pause the work after one written notice. Unpaid amounts carry a late charge of [rate] a month.'
+               text: "On the 1st and the 16th, the agency invoices the half-month that is starting. Each invoice is due within 7 days. Before the start date, the client pays a deposit equal to one payday of the team's cost, returned or applied to the last invoice. If an invoice is more than 5 days late, the agency may pause the work after one written notice. Unpaid amounts carry a late charge of [rate] a month."
             },
             {
                type: 'ul',
@@ -150,7 +158,7 @@ export default defineArticle({
                   '**Put your late charge in writing.** If the contract has no written rate, you cannot pick one later. The fallback under Philippine law is legal interest, 6% a year as of December 2026, and it normally starts only when you demand payment. So send that demand in writing too.',
                   '**Offer automatic payment.** A card or debit that the client approves once removes the "accounting has it" week.',
                   '**Plan for the pause.** Stopping work for the client does not stop your payroll. Move the team to other work, and get legal advice before you send anyone home without pay.',
-                  '**Know the client\'s own rules.** If UK law covers the contract, for example, a bill with no agreed date is late 30 days after the client gets the invoice, or after the work is delivered if that is later. You may then claim yearly interest of 8% plus the Bank of England base rate, unless your contract sets its own rate.'
+                  "**Know the client's own rules.** If UK law covers the contract, for example, a bill with no agreed date is late 30 days after the client gets the invoice, or after the work is delivered if that is later. You may then claim yearly interest of 8% plus the Bank of England base rate, unless your contract sets its own rate."
                ]
             }
          ]
@@ -183,7 +191,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Refill it first',
-                     text: 'When you use the reserve, the late client\'s money goes back there before anything else.'
+                     text: "When you use the reserve, the late client's money goes back there before anything else."
                   }
                ]
             }
@@ -203,7 +211,11 @@ export default defineArticle({
                   ['Owner money', 'A gap of a few days', 'Record it as a loan or as capital'],
                   ['Bank credit line', 'Gaps that repeat', 'It must be open before you need it. Ask for the yearly fee and the rate'],
                   ['Invoice financing', 'One large unpaid invoice', 'Who carries the loss if the client never pays'],
-                  ['Small Business Corporation', 'Planned working capital', 'A government lender for small businesses. Terms are at sbcorp.gov.ph']
+                  [
+                     'Small Business Corporation',
+                     'Planned working capital',
+                     'A government lender for small businesses. Terms are at sbcorp.gov.ph'
+                  ]
                ]
             },
             {

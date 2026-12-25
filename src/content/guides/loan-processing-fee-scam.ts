@@ -22,7 +22,7 @@ export default defineArticle({
    ],
    quickAnswer: [
       '**Do not send it.** If a lender wants cash from you before it releases the loan, treat it as a scam, whatever the fee is called.',
-      '**A real fee is shown in writing before you accept.** It is usually taken from the loan or added to what you owe. You do not send it to someone\'s personal e-wallet.',
+      "**A real fee is shown in writing before you accept.** It is usually taken from the loan or added to what you owe. You do not send it to someone's personal e-wallet.",
       '**Already paid?** Stop paying, then report to the bank or e-wallet you sent it from, today. As of December 2026, it can ask the receiving side to hold the money for up to 5 days at first, if the money is still there.'
    ],
    sections: [
@@ -85,7 +85,7 @@ export default defineArticle({
                rows: [
                   ['When did I see it?', 'In writing, before I accepted', 'In chat, after I was "approved"'],
                   ['How is it paid?', 'Taken from the loan or added to what I owe', 'I send it first'],
-                  ['Who receives it?', 'The company named in the contract', 'A person\'s e-wallet or bank account'],
+                  ['Who receives it?', 'The company named in the contract', "A person's e-wallet or bank account"],
                   ['How many times?', 'Once, as listed', 'Another one after each payment']
                ]
             },
@@ -97,7 +97,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'A fee taken from the loan can still be too high. Add it to the interest and compare with [the cap on small loans](/learn/interest-cap-small-loans-philippines).'
+               text: 'A fee taken from the loan can still be too high. Add it to the interest before you decide. Here is [how to read the full price of a loan](/learn/what-to-check-before-you-take-a-loan).'
             }
          ]
       },
@@ -116,7 +116,7 @@ export default defineArticle({
                items: [
                   '**"Hindi po pwede, system rule."** They want your cash. Block them.',
                   '**"Pay in 30 minutes or your slot is gone."** Pressure is part of the trick. Block them.',
-                  '**They send a company name and number.** This is a start, not proof, because names get copied. Now do the [SEC company and app check](/learn/check-lending-app-sec-registered).'
+                  "**They send a company name and number.** This is a start, not proof, because names get copied. Find the real company's website or app yourself, and ask there if this person works for them."
                ]
             }
          ]
@@ -175,7 +175,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  'Watch for texts about loans or accounts you never opened, and answer them through the company\'s official contacts.',
+                  "Watch for texts about loans or accounts you never opened, and answer them through the company's official contacts.",
                   'In a few months, [get your credit report](/learn/how-to-get-cic-credit-report) and look for loans that are not yours.',
                   'If you also gave a code, PIN or password, use the [first-hour plan for OTP and phishing scams](/learn/otp-sim-phishing-scams) now.'
                ]
@@ -220,7 +220,7 @@ export default defineArticle({
       {
          question: 'Where can I borrow a small amount safely?',
          answer:
-            'Start with places you can check, such as SSS, Pag-IBIG, your cooperative or your employer. We compare them in [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared).'
+            'Start with places you can check, such as SSS, Pag-IBIG, your cooperative or your employer. If you are an SSS member, see [how SSS LoanLite works and what it costs](/blogs/sss-loanlite-microloan-guide).'
       }
    ],
    sources: [
@@ -240,7 +240,10 @@ export default defineArticle({
          label: 'The Manila Times (copy on Newswav), SEC warns vs illegal lending operations, April 2026',
          href: 'https://newswav.com/article/sec-warns-vs-illegal-lending-operations-A2604_vFqnHP'
       },
-      { label: 'BPI, signs of lending fraud to watch out for', href: 'https://www.bpi.com.ph/about-bpi/news/signs-of-lending-fraud-to-watch-out-for' },
+      {
+         label: 'BPI, signs of lending fraud to watch out for',
+         href: 'https://www.bpi.com.ph/about-bpi/news/signs-of-lending-fraud-to-watch-out-for'
+      },
       {
          label: 'BPI, housing loan fees and charges (example of a bank fee list)',
          href: 'https://www.bpi.com.ph/content/bpi/ph/en/personal/loans/auto-loan-and-housing-loan-fees-and-charges.html'
@@ -266,9 +269,9 @@ export default defineArticle({
    ],
    related: [
       '/learn/otp-sim-phishing-scams',
-      '/learn/check-lending-app-sec-registered',
-      '/learn/signs-of-illegal-ola',
+      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/ola-harassment-what-to-do-where-to-report',
       '/learn/how-to-check-it-is-really-moodeng-credit',
-      '/blogs/where-to-borrow-5000-options-compared'
+      '/blogs/sss-loanlite-microloan-guide'
    ]
 });

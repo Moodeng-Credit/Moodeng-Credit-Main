@@ -18,8 +18,7 @@ export default defineArticle({
       'CIC credit report online',
       'credit report Philippines free',
       'CIC credit report fee',
-      'paano kumuha ng credit report',
-      'check credit score Philippines'
+      'paano kumuha ng credit report'
    ],
    quickAnswer: [
       'The Credit Information Corporation (CIC) lists **four routes**: the Lista app, the CreditMo app, an email to CRIF Philippines, or a lender in its Direct-to-Consumer program.',
@@ -39,7 +38,11 @@ export default defineArticle({
                   ['Lista app, CIBI request', 'Report and CIBI score', '₱299 per request, “for a limited time”'],
                   ['CreditMo app, by Island Credit Solutions', 'Report and score', '₱45, “for a limited time”'],
                   ['CRIF Philippines, by email to infocrif.ph@crif.com', 'Report, once they confirm the steps', 'Not published. Ask first'],
-                  ['A lender in the Direct-to-Consumer program', 'CIC credit report. Ask if a score is included', 'Set by the lender, who may choose to cover it']
+                  [
+                     'A lender in the Direct-to-Consumer program',
+                     'CIC credit report. Ask if a score is included',
+                     'Set by the lender, who may choose to cover it'
+                  ]
                ]
             },
             {
@@ -83,8 +86,14 @@ export default defineArticle({
                type: 'steps',
                items: [
                   { title: 'Install and sign up', text: 'Get Lista from Google Play or the App Store. The app itself is free.' },
-                  { title: 'Find the CIBI request', text: 'Open **Marketplace**, go to **Others**, and tap **Get my score** on the CIBI card. If you do not see it, look for **Credit Score**.' },
-                  { title: 'Check your ID, then pay', text: 'You pay before you upload the ID, so have an accepted one in your hand first. Tap **Proceed**, then **Subscribe**, and choose how to pay. The help page says each request is ₱299.' },
+                  {
+                     title: 'Find the CIBI request',
+                     text: 'Open **Marketplace**, go to **Others**, and tap **Get my score** on the CIBI card. If you do not see it, look for **Credit Score**.'
+                  },
+                  {
+                     title: 'Check your ID, then pay',
+                     text: 'You pay before you upload the ID, so have an accepted one in your hand first. Tap **Proceed**, then **Subscribe**, and choose how to pay. The help page says each request is ₱299.'
+                  },
                   {
                      title: 'Upload your ID and fill in your details',
                      text: 'Your full name and address should match the ID. One wrong letter can turn a real record into a “No Match”.'
@@ -120,8 +129,14 @@ export default defineArticle({
                      text: 'Read the note beside its name. Some lenders on a 2025 list took requests only from their own borrowers, as reported by TaxCalculator.com.ph.'
                   },
                   { title: 'Message before you travel', text: 'Use the words in the box below.' },
-                  { title: 'Bring your ID and sign the consent', text: 'The report can be released only with your written consent, so expect a form to sign.' },
-                  { title: 'Choose how you receive it', text: 'The lender decides what it offers: a printed copy at the branch, a courier, email or its app.' }
+                  {
+                     title: 'Bring your ID and sign the consent',
+                     text: 'The report can be released only with your written consent, so expect a form to sign.'
+                  },
+                  {
+                     title: 'Choose how you receive it',
+                     text: 'The lender decides what it offers: a printed copy at the branch, a courier, email or its app.'
+                  }
                ]
             },
             {
@@ -196,19 +211,23 @@ export default defineArticle({
    faq: [
       {
          question: 'Is the CIC credit report free?',
-         answer: 'Do not count on it. The law gives you the right to see your data “for a reasonable fee”, and we found no free route on the CIC help pages in December 2026. A lender in the Direct-to-Consumer program may decide to cover the fee, so it is worth asking.'
+         answer:
+            'Do not count on it. The law gives you the right to see your data “for a reasonable fee”, and we found no free route on the CIC help pages in December 2026. A lender in the Direct-to-Consumer program may decide to cover the fee, so it is worth asking.'
       },
       {
          question: 'Is the CIC the same as CIBI?',
-         answer: 'No. The CIC is the government registry that collects the data. CIBI is one of the private credit bureaus it has accredited, and bureaus are the ones that compute scores.'
+         answer:
+            'No. The CIC is the government registry that collects the data. CIBI is one of the private credit bureaus it has accredited, and bureaus are the ones that compute scores.'
       },
       {
          question: 'Will asking for my own report lower my score?',
-         answer: 'The CIC lists five things that bureaus use for a score, and looking at your own report is not one of them. Applying for many new loans or cards at once is.'
+         answer:
+            'The CIC lists five things that bureaus use for a score, and looking at your own report is not one of them. Applying for many new loans or cards at once is.'
       },
       {
          question: 'How often should I check it?',
-         answer: 'Once a year is enough for most people, plus about a month before a big application. Check sooner if you lost an ID or got a message about a loan you never took.'
+         answer:
+            'Once a year is enough for most people, plus about a month before a big application. Check sooner if you lost an ID or got a message about a loan you never took.'
       }
    ],
    sources: [

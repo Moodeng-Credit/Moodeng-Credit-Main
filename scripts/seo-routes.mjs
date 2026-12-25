@@ -6,6 +6,7 @@
  *  - src/content/guides/<slug>.ts and src/content/posts/<slug>.ts: one article per file (see src/content/types.ts)
  *  - src/views/blogs/blogPosts.ts: the older blog posts
  *  - src/views/support/data/guides.ts: the older guides
+ *  - vercel.json: the static landing pages
  * Auth-gated routes (/support, /support/guides, /support/updates, /dashboard, …) are intentionally excluded — they
  * redirect anonymous visitors to sign-in and must not be indexed.
  *
@@ -52,6 +53,7 @@ export function readStringLiteral(src, start) {
       const next = src[i + 1];
       if (next === 'u' && src[i + 2] === '{') {
          const end = src.indexOf('}', i);
+         if (end < 0) return undefined;
          out += String.fromCodePoint(parseInt(src.slice(i + 3, end), 16));
          i = end;
       } else if (next === 'u') {
@@ -235,22 +237,66 @@ export const ROUTE_COUNTS = {
 
 // --- Sitemap ---------------------------------------------------------------------------------------------------
 
+const ORIGIN = 'https://moodeng.app';
+
+/** Landing pages that are live but not for search: one event's page, a booking form and the investors' page. */
+const UNLISTED_LANDING_PAGES = ['/token2049', '/book', '/investor-relations'];
+
+/** The tags of one kind in a page's HTML, comments left out (a comment may show an example tag). */
+const htmlTags = (html, name) => html.replace(/<!--[\s\S]*?-->/g, '').match(new RegExp(`<${name}\\b[^>]*>`, 'gi')) ?? [];
+
+function routeMatches(route, path) {
+   try {
+      return Boolean(route.src) && new RegExp(route.src).test(path);
+   } catch {
+      return false; // a pattern only Vercel understands
+   }
+}
+
+/**
+ * The landing pages to list, read from vercel.json: each route that serves a public/landing/*.html file (or the
+ * GCrypto guide) whose own canonical address is that route. One file often answers to several addresses
+ * (/companies, /for-companies, /agencies): only the one the page itself calls canonical is listed, so /your-record,
+ * whose canonical is /credit-record, is not. Never throws: a page that cannot be read is left out, with a warning.
+ */
+function readLandingPages() {
+   let routes = [];
+   try {
+      routes = JSON.parse(readText('vercel.json')).routes ?? [];
+   } catch (err) {
+      console.warn(`[seo-routes] no landing pages: vercel.json could not be read (${err?.message})`);
+      return [];
+   }
+   const files = new Set(
+      routes.map((route) => route.dest).filter((dest) => /^\/landing\/[^/]+\.html$/.test(dest ?? '') || dest === '/gcrypto-guide.html')
+   );
+   const pages = [];
+   for (const file of files) {
+      const html = readText(`public${file}`);
+      const canonicalTag = htmlTags(html, 'link').find((tag) => /\brel=["']canonical["']/i.test(tag));
+      const canonical = /\bhref=["']([^"']+)["']/i.exec(canonicalTag ?? '')?.[1] ?? '';
+      if (!canonical.startsWith(`${ORIGIN}/`)) {
+         console.warn(`[seo-routes] public${file} left out: no canonical address on ${ORIGIN}`);
+         continue;
+      }
+      const path = canonical.slice(ORIGIN.length);
+      // Every rule for this address: the ones with `continue` only add headers, the first other one serves the page.
+      const matching = routes.filter((route) => routeMatches(route, path));
+      if (matching.find((route) => !route.continue)?.dest !== file) continue;
+      const noindex =
+         htmlTags(html, 'meta').some((tag) => /\bname=["'](?:robots|googlebot)["']/i.test(tag) && /noindex/i.test(tag)) ||
+         matching.some((route) => /noindex/i.test(route.headers?.['X-Robots-Tag'] ?? ''));
+      if (!noindex && !UNLISTED_LANDING_PAGES.includes(path)) pages.push(path);
+   }
+   return pages.sort();
+}
+
 /**
  * Landing pages vercel.json serves as their own static HTML (public/landing/*.html, public/gcrypto-guide.html).
- * They are not prerendered (they are already static) but they belong in the sitemap.
+ * They are not prerendered (they are already static) but they belong in the sitemap. The app has the same list by
+ * hand in src/content/links.ts (it must not read files); the article test holds the two together.
  */
-export const STATIC_LANDING_PAGES = [
-   '/',
-   '/how-it-works',
-   '/how-to-repay',
-   '/how-to-cash-out',
-   '/credit-levels',
-   '/about',
-   '/for-lenders',
-   '/companies',
-   '/gcrypto',
-   '/stocks'
-];
+export const STATIC_LANDING_PAGES = readLandingPages();
 
 /**
  * Prerendered routes the sitemap must NOT list. /privacy shows the same page as /privacy-policy and names that as

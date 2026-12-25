@@ -61,9 +61,15 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Ask your teammates', text: 'If only you were not paid, it may be a wrong account number or a missed time record. That can be fixed fast.' },
+                  {
+                     title: 'Ask your teammates',
+                     text: 'If only you were not paid, it may be a wrong account number or a missed time record. That can be fixed fast.'
+                  },
                   { title: 'Check the account', text: 'Look at the real balance, not only the text alerts.' },
-                  { title: 'Write to payroll and copy HR', text: 'Use the message below. A call is fine too, but follow it with a message so there is a record.' },
+                  {
+                     title: 'Write to payroll and copy HR',
+                     text: 'Use the message below. A call is fine too, but follow it with a message so there is a record.'
+                  },
                   { title: 'Start a payday log', text: 'One line for each payday, from today.' }
                ]
             },
@@ -194,7 +200,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Before you borrow, compare [what each short-term option really costs](/learn/petsa-de-peligro-short-on-cash-before-payday). Moodeng Credit is one of them, with small loans for [the gap before payday](/payday-gap). Not everyone is approved. You pick the date you pay back, and the loan is still due then even if your sweldo is late again, so message us before that date. If you do not trust the date from HR, do not build a loan on it.'
+               text: 'Before you borrow, compare the total each lender wants back, in pesos. [This checklist](/learn/what-to-check-before-you-take-a-loan) shows where to find it. Moodeng Credit is one option, with small loans for [the gap before payday](/payday-gap). Not everyone is approved. You pick the date you pay back, and the loan is still due then even if your sweldo is late again, so message us before that date. If you do not trust the date from HR, do not build a loan on it.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -251,7 +257,7 @@ export default defineArticle({
    ],
    related: [
       '/learn/final-pay-back-pay-philippines',
-      '/learn/petsa-de-peligro-short-on-cash-before-payday',
+      '/learn/what-to-check-before-you-take-a-loan',
       '/learn/which-debt-to-pay-first',
       '/learn/emergency-fund-small-income',
       '/learn/client-not-paying-freelancer-philippines'

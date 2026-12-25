@@ -50,7 +50,10 @@ export default defineArticle({
                      title: 'Pay yourself twice a month',
                      text: 'Send half to your spending account on the 15th and half on the 30th. From there, budget like any employee, with [bills split between the two paydays](/learn/budget-sweldo-15th-30th).'
                   },
-                  { title: 'Leave the rest alone', text: 'Whatever stays in the holding account pays a future sweldo, even when the balance looks big.' }
+                  {
+                     title: 'Leave the rest alone',
+                     text: 'Whatever stays in the holding account pays a future sweldo, even when the balance looks big.'
+                  }
                ]
             }
          ]
@@ -184,23 +187,28 @@ export default defineArticle({
    faq: [
       {
          question: 'How big should a freelancer’s emergency fund be?',
-         answer: 'Aim for one month of your must-pay bills first, then two or three. Freelancers need more than employees do, because a client can stop at any time and there is usually no final pay.'
+         answer:
+            'Aim for one month of your must-pay bills first, then two or three. Freelancers need more than employees do, because a client can stop at any time and there is usually no final pay.'
       },
       {
          question: 'What if I have only one client?',
-         answer: 'Budget as if that client could stop next month. Build a second month of sweldo before you upgrade anything, and look for a small second client while the first one is still paying.'
+         answer:
+            'Budget as if that client could stop next month. Build a second month of sweldo before you upgrade anything, and look for a small second client while the first one is still paying.'
       },
       {
          question: 'What do I do in a month with no income at all?',
-         answer: 'Go to the lean list the same day, pay rent, food and internet first, and count how many days the holding account will last. That number tells you when to talk to the landlord and how fast you need new work.'
+         answer:
+            'Go to the lean list the same day, pay rent, food and internet first, and count how many days the holding account will last. That number tells you when to talk to the landlord and how fast you need new work.'
       },
       {
          question: 'Should I keep my savings in dollars or pesos?',
-         answer: 'Each has a cost. Pesos match your bills, so there is no surprise on rent day. Dollars gain when the peso falls and lose when it rises. Keep at least the next month of bills in pesos.'
+         answer:
+            'Each has a cost. Pesos match your bills, so there is no surprise on rent day. Dollars gain when the peso falls and lose when it rises. Keep at least the next month of bills in pesos.'
       },
       {
          question: 'My clients pay on different dates. Do I need a budget for each one?',
-         answer: 'No. The holding account solves this. Payments can land on any day, because you only spend the sweldo you send yourself on the 15th and the 30th.'
+         answer:
+            'No. The holding account solves this. Payments can land on any day, because you only spend the sweldo you send yourself on the 15th and the 30th.'
       }
    ],
    sources: [
@@ -218,6 +226,7 @@ export default defineArticle({
       '/learn/client-not-paying-freelancer-philippines',
       '/blogs/sss-philhealth-pagibig-for-freelancers',
       '/learn/emergency-fund-small-income',
-      '/learn/proof-of-income-without-payslip'
+      '/learn/proof-of-income-without-payslip',
+      '/learn/paypal-payment-on-hold-philippines'
    ]
 });

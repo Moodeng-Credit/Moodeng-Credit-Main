@@ -51,7 +51,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Lines 1 and 4 matter most, because the difference between them is the price. To turn that into a number you can compare with another loan, use the short sum in [how to work out the real cost](/learn/real-cost-of-a-loan).'
+               text: 'Lines 1 and 4 matter most, because the difference between them is the price. To compare two loans, look at the number of days too. The table in [our 5-6 lesson](/learn/5-6-lending-explained) shows how the days change the cost.'
             }
          ]
       },
@@ -88,7 +88,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'note',
                title: 'The late charge has a limit on many small loans',
-               text: 'For unsecured loans of up to ₱10,000 for up to four months from lending and financing companies, the rules cap the interest, the fees and the late penalty. See [the limits for 2026, with examples](/learn/interest-cap-small-loans-philippines).'
+               text: 'For unsecured loans of up to ₱10,000 for up to four months from lending and financing companies, the rules cap the interest, the fees and the late penalty. The limits can change, so ask the SEC for the current ones.'
             }
          ]
       },
@@ -147,7 +147,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   'They want you to **send money first** before they release the loan. Read [how the processing fee scam works](/learn/loan-processing-fee-scam).',
-                  'You cannot find the **company name** behind the app, or the name does not match the SEC lists. Here is [how to check a lending app](/learn/check-lending-app-sec-registered).',
+                  'You cannot find the **company name** behind the app, or the name does not match the SEC lists.',
                   'There is a countdown, or an agent who says the offer ends in ten minutes.',
                   'They ask for your OTP, your MPIN or your e-wallet password.'
                ]
@@ -165,8 +165,14 @@ export default defineArticle({
                type: 'steps',
                items: [
                   { title: 'Start with the take-home pay of that one cutoff', text: 'For example, ₱9,500 on the 30th.' },
-                  { title: 'Take out what cannot wait', text: 'Rent, food, fare, electricity and loans you already have. Say that is ₱7,900.' },
-                  { title: 'Look at what is left', text: 'Here it is ₱1,600. A ₱2,000 payment does not fit. A ₱1,200 payment fits, with a little room.' },
+                  {
+                     title: 'Take out what cannot wait',
+                     text: 'Rent, food, fare, electricity and loans you already have. Say that is ₱7,900.'
+                  },
+                  {
+                     title: 'Look at what is left',
+                     text: 'Here it is ₱1,600. A ₱2,000 payment does not fit. A ₱1,200 payment fits, with a little room.'
+                  },
                   { title: 'Move the date if you can', text: 'Choose a due date a few days after payday, in case your pay comes late.' }
                ]
             },
@@ -223,7 +229,10 @@ export default defineArticle({
       }
    ],
    sources: [
-      { label: 'Republic Act No. 3765, Truth in Lending Act, section 4 (Lawphil)', href: 'https://lawphil.net/statutes/repacts/ra1963/ra_3765_1963.html' },
+      {
+         label: 'Republic Act No. 3765, Truth in Lending Act, section 4 (Lawphil)',
+         href: 'https://lawphil.net/statutes/repacts/ra1963/ra_3765_1963.html'
+      },
       {
          label: 'BSP Circular No. 730, Series of 2011, with the standard disclosure statement form',
          href: 'https://www.bsp.gov.ph/Regulations/Issuances/2011/c730.pdf'
@@ -240,7 +249,10 @@ export default defineArticle({
          label: 'Civil Code of the Philippines, Articles 1216 and 2047, on co-makers and guarantors (Lawphil)',
          href: 'https://lawphil.net/statutes/repacts/ra1949/ra_386_1949.html'
       },
-      { label: 'GCash: GLoan terms, an e-wallet loan where the lender is a financing company', href: 'https://gcash.com/terms-and-conditions/gloan' },
+      {
+         label: 'GCash: GLoan terms, an e-wallet loan where the lender is a financing company',
+         href: 'https://gcash.com/terms-and-conditions/gloan'
+      },
       {
          label: 'SEC Memorandum Circular No. 18, Series of 2019, on unfair debt collection (copy in the ADB law library)',
          href: 'https://lpr.adb.org/sites/default/files/2024-04/philippines-2019-mc-no-18.pdf'
@@ -254,13 +266,7 @@ export default defineArticle({
          href: 'https://www.bsp.gov.ph/Pages/InclusiveFinance/ConsumerAssistanceChannelsChatbot.aspx'
       }
    ],
-   related: [
-      '/learn/real-cost-of-a-loan',
-      '/learn/check-lending-app-sec-registered',
-      '/learn/signs-of-illegal-ola',
-      '/learn/which-debt-to-pay-first',
-      '/loan-app-check'
-   ],
+   related: ['/learn/loan-processing-fee-scam', '/learn/5-6-lending-explained', '/learn/which-debt-to-pay-first', '/loan-app-check'],
    image: '/hippos/docstory/frame-a.webp',
    imageAlt: 'Moodeng the hippo reads a paper through a magnifying glass'
 });

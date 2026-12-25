@@ -23,7 +23,7 @@ export default defineArticle({
    quickAnswer: [
       'Yes, it can work. USDC is a digital dollar. You need an app **in your own name** that accepts it on the network your client uses and turns it into pesos.',
       'Put four things in writing: the dollar amount that must **arrive**, the coin and network, who pays the fees, and a backup way to pay.',
-      'Test the whole road first, from the client\'s wallet to pesos you can spend, before a full invoice depends on it.',
+      "Test the whole road first, from the client's wallet to pesos you can spend, before a full invoice depends on it.",
       '**Never send money or buy coins to get paid.** A real client pays you. You do not pay them.'
    ],
    sections: [
@@ -36,11 +36,27 @@ export default defineArticle({
                caption: 'Yes, no, or not yet',
                head: ['Your situation', 'Answer', 'Why'],
                rows: [
-                  ['A regular client who pays on time, and you have an app ready', 'It can work', 'The risk left is mostly in the details below'],
+                  [
+                     'A regular client who pays on time, and you have an app ready',
+                     'It can work',
+                     'The risk left is mostly in the details below'
+                  ],
                   ['A new client who has never paid you', 'Not yet', 'Do a test and a small first invoice, as with any new client'],
-                  ['You met on Upwork or a similar site', 'No, not outside the site', 'Upwork bans this unless its Conversion Fee is paid, and can close your account for good. Read the rules of other sites'],
-                  ['You are an employee of a company here', 'Ask DOLE first', 'The Labor Code says wages must be paid in legal tender, even if the worker asks for something else'],
-                  ['PayPal, Wise or a bank transfer already works well', 'No need to change', 'Compare the pesos first. The method is below']
+                  [
+                     'You met on Upwork or a similar site',
+                     'No, not outside the site',
+                     'Upwork bans this unless its Conversion Fee is paid, and can close your account for good. Read the rules of other sites'
+                  ],
+                  [
+                     'You are an employee of a company here',
+                     'Ask DOLE first',
+                     'The Labor Code says wages must be paid in legal tender, even if the worker asks for something else'
+                  ],
+                  [
+                     'PayPal, Wise or a bank transfer already works well',
+                     'No need to change',
+                     'Compare the pesos first. The method is below'
+                  ]
                ]
             },
             {
@@ -74,7 +90,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'tip',
                title: 'Payment clause to copy',
-               text: 'Each invoice is due within [7] days. Fees are set in US dollars and paid in USDC on the Base network, to the address the Contractor confirms in writing. The Client pays all sending costs, so that the full invoice amount arrives. An invoice is paid when the full amount shows in the Contractor\'s account. If USDC cannot be sent or received, the Client will pay by [Wise, PayPal or bank transfer] within 3 working days after the due date. A change of address is valid only after both sides confirm it on a call.'
+               text: "Each invoice is due within [7] days. Fees are set in US dollars and paid in USDC on the Base network, to the address the Contractor confirms in writing. The Client pays all sending costs, so that the full invoice amount arrives. An invoice is paid when the full amount shows in the Contractor's account. If USDC cannot be sent or received, the Client will pay by [Wise, PayPal or bank transfer] within 3 working days after the due date. A change of address is valid only after both sides confirm it on a call."
             },
             {
                type: 'p',
@@ -98,11 +114,11 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Thinking of another app? Look for the company on the list of virtual asset service providers that Bangko Sentral publishes, then read the app\'s own rules on deposits. Ask your client what they will send from, an exchange or a personal wallet, and check that the app accepts it. Be careful with exchanges abroad. A January 2026 Bangko Sentral memo to banks and e-wallets says customers living here may not use them directly, unless they are registered with Bangko Sentral or the SEC. We explain that in [what Bangko Sentral says about USDC](/learn/is-usdc-legal-philippines).'
+               text: "Thinking of another app? Look for the company on the list of virtual asset service providers that Bangko Sentral publishes, then read the app's own rules on deposits. Ask your client what they will send from, an exchange or a personal wallet, and check that the app accepts it. Be careful with exchanges abroad. A January 2026 Bangko Sentral memo to banks and e-wallets says customers living here may not use them directly, unless they are registered with Bangko Sentral or the SEC."
             },
             {
                type: 'p',
-               text: 'Do not use a friend\'s account to save time. The pay, the limits and the records will all be in their name.'
+               text: "Do not use a friend's account to save time. The pay, the limits and the records will all be in their name."
             }
          ]
       },
@@ -134,7 +150,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Do not plan around the fastest case. GCash says some transfers need a security review of 60 to 120 minutes, and a busy network can add the same again. For transfers worth ₱50,000 or more, Bangko Sentral rules make the app hold the sender\'s details, so it may ask you who paid. If a bill is due at 5 p.m., ask to be paid the day before.'
+               text: "Do not plan around the fastest case. GCash says some transfers need a security review of 60 to 120 minutes, and a busy network can add the same again. For transfers worth ₱50,000 or more, Bangko Sentral rules make the app hold the sender's details, so it may ask you who paid. If a bill is due at 5 p.m., ask to be paid the day before."
             }
          ]
       },
@@ -157,7 +173,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Route A looks free and pays you ₱130 less. The cost was inside the price. GCrypto also puts its cost in the price: it lists no charge to receive, and its selling price already includes GCash\'s fees.'
+               text: "Route A looks free and pays you ₱130 less. The cost was inside the price. GCrypto also puts its cost in the price: it lists no charge to receive, and its selling price already includes GCash's fees."
             },
             {
                type: 'p',
@@ -264,12 +280,27 @@ export default defineArticle({
       }
    ],
    sources: [
-      { label: 'GCash Help, GCrypto coins and networks, updated December 2026', href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks' },
+      {
+         label: 'GCash Help, GCrypto coins and networks, updated December 2026',
+         href: 'https://help.gcash.com/hc/en-us/articles/9781218166041-GCrypto-coins-and-networks'
+      },
       { label: 'GCash Help, GCrypto fees', href: 'https://help.gcash.com/hc/en-us/articles/22747167650201-GCrypto-fees' },
-      { label: 'GCash Help, How to sell crypto on GCrypto', href: 'https://help.gcash.com/hc/en-us/articles/31306888871833-How-to-sell-crypto-on-GCrypto' },
-      { label: 'GCash Help, GCrypto transaction limits', href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits' },
-      { label: 'GCash Help, wallet and transaction limits from 1 October 2026', href: 'https://help.gcash.com/hc/en-us/articles/360021112894-What-are-my-GCash-wallet-and-transaction-limits' },
-      { label: 'GCash Help, GCrypto transaction not reflected', href: 'https://help.gcash.com/hc/en-us/articles/31310333948697-GCrypto-transaction-not-reflected' },
+      {
+         label: 'GCash Help, How to sell crypto on GCrypto',
+         href: 'https://help.gcash.com/hc/en-us/articles/31306888871833-How-to-sell-crypto-on-GCrypto'
+      },
+      {
+         label: 'GCash Help, GCrypto transaction limits',
+         href: 'https://help.gcash.com/hc/en-us/articles/31303981320473-GCrypto-transaction-limits'
+      },
+      {
+         label: 'GCash Help, wallet and transaction limits from 1 October 2026',
+         href: 'https://help.gcash.com/hc/en-us/articles/360021112894-What-are-my-GCash-wallet-and-transaction-limits'
+      },
+      {
+         label: 'GCash Help, GCrypto transaction not reflected',
+         href: 'https://help.gcash.com/hc/en-us/articles/31310333948697-GCrypto-transaction-not-reflected'
+      },
       { label: 'GCash Help, who can open a GCrypto account', href: 'https://help.gcash.com/hc/en-us/articles/31309254502553' },
       {
          label: 'PDAX Support, networks for sending and receiving crypto',
@@ -329,7 +360,7 @@ export default defineArticle({
       '/learn/client-not-paying-freelancer-philippines',
       '/learn/what-is-usdc',
       '/learn/irregular-income-budget-freelancer',
-      '/blogs/sss-philhealth-pagibig-for-freelancers'
+      '/learn/paypal-payment-on-hold-philippines'
    ],
    image: '/landing/assets/icons/usd-php-coins.png',
    imageAlt: 'A gold coin with a dollar sign next to a gold coin with a peso sign'

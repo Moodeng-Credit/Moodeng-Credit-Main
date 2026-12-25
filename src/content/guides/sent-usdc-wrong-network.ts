@@ -40,7 +40,7 @@ export default defineArticle({
                   },
                   {
                      title: 'Copy the transaction hash',
-                     text: 'It is in your sending app\'s history, also called TxID. Support uses this code to look up the transfer.'
+                     text: "It is in your sending app's history, also called TxID. Support uses this code to look up the transfer."
                   },
                   {
                      title: 'Write down two network names',
@@ -68,7 +68,7 @@ export default defineArticle({
                head: ['Where it landed', 'Who controls it', 'Chances'],
                rows: [
                   ['Your own wallet, and you hold its recovery phrase', 'You', 'Good, if both networks use 0x addresses'],
-                  ['A friend\'s own wallet, same case', 'Your friend', 'Good, if your friend will send it back'],
+                  ["A friend's own wallet, same case", 'Your friend', 'Good, if your friend will send it back'],
                   ['A GCrypto or PDAX address', 'The company', 'Poor. PDAX calls it a permanent loss.'],
                   ['An address nobody you know owns', 'A stranger, or nobody', 'Close to none'],
                   ['A different system, such as Solana and Ethereum mixed', 'Often nobody', 'Close to none']
@@ -92,11 +92,11 @@ export default defineArticle({
                   },
                   {
                      title: 'Show the coin',
-                     text: 'If the balance is still zero, add USDC by hand. Copy its address for that network from [Circle\'s official list](https://developers.circle.com/stablecoins/usdc-contract-addresses), not from a search result or a chat. Use it only to show the coin. **Never send money to it.**'
+                     text: "If the balance is still zero, add USDC by hand. Copy its address for that network from [Circle's official list](https://developers.circle.com/stablecoins/usdc-contract-addresses), not from a search result or a chat. Use it only to show the coin. **Never send money to it.**"
                   },
                   {
                      title: 'Check the cost before you move it',
-                     text: 'Moving it usually needs a little of that network\'s own coin for the fee. On Ethereum that can be a lot for a small amount. If you do send it on, the coin name and network on the receiving screen must match where it is now.'
+                     text: "Moving it usually needs a little of that network's own coin for the fee. On Ethereum that can be a lot for a small amount. If you do send it on, the coin name and network on the receiving screen must match where it is now."
                   }
                ]
             },
@@ -114,7 +114,7 @@ export default defineArticle({
             { type: 'h3', text: 'GCrypto' },
             {
                type: 'p',
-               text: 'GCash gives no refund for a finished GCrypto transfer. For USDC, its help page names three networks: Ethereum, Base and Solana. Its example of a mismatch is World App, which uses World Chain. GCrypto does not support that network. GCash asks you to contact the sending wallet\'s support first, then GCash.'
+               text: "GCash gives no refund for a finished GCrypto transfer. For USDC, its help page names three networks: Ethereum, Base and Solana. Its example of a mismatch is World App, which uses World Chain. GCrypto does not support that network. GCash asks you to contact the sending wallet's support first, then GCash."
             },
             { type: 'h3', text: 'PDAX' },
             {
@@ -129,12 +129,12 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'An example with PDAX\'s own dates: you send USDC worth ₱2,500 on 8 January, on a network it does not support. The first penalty comes on 20 February. After that day there is nothing left to claim. For a deposit made from the 21st to the end of the month, the first penalty comes one month later.'
+               text: "An example with PDAX's own dates: you send USDC worth ₱2,500 on 8 January, on a network it does not support. The first penalty comes on 20 February. After that day there is nothing left to claim. For a deposit made from the 21st to the end of the month, the first penalty comes one month later."
             },
             { type: 'h3', text: 'A network they do support, but the wrong coin' },
             {
                type: 'p',
-               text: 'Say you copied the USDCBASE address but the USDC went out on Ethereum. The app also lists USDC on Ethereum, so look at that coin\'s balance too, then ask support. Neither help page promises to credit it.'
+               text: "Say you copied the USDCBASE address but the USDC went out on Ethereum. The app also lists USDC on Ethereum, so look at that coin's balance too, then ask support. Neither help page promises to credit it."
             },
             { type: 'h3', text: 'Another exchange' },
             {
@@ -155,7 +155,7 @@ export default defineArticle({
                items: [
                   '**Your loan is still due on the date you picked.** Sending USDC does not by itself mean the loan is paid.',
                   '**Message Moodeng before the due date,** in the app chat or at support@moodeng.app. Give the hash, the network, the amount and the time.',
-                  '**To pay again, buy and send USDCBASE.** The [GCrypto picture guide](/gcrypto) shows each screen. Then go back to the Repay screen, tap Pay if the button is there, and check that the loan shows as paid.'
+                  '**To pay again,** follow [how to buy USDC in GCash and send it on Base](/learn/how-to-buy-usdc-gcash). The [GCrypto picture guide](/gcrypto) shows each screen. Then go back to the Repay screen, tap Pay if the button is there, and check that the loan shows as paid.'
                ]
             }
          ]
@@ -197,7 +197,7 @@ export default defineArticle({
       {
          question: 'I sent plain USDC from GCrypto, not USDCBASE. Is it gone?',
          answer:
-            'Not always. Look up the hash to see the network it used. If the receiver holds the recovery phrase of that wallet, they can switch to that network and look for it. If the address belongs to an app, only that app\'s support can tell you.'
+            "Not always. Look up the hash to see the network it used. If the receiver holds the recovery phrase of that wallet, they can switch to that network and look for it. If the address belongs to an app, only that app's support can tell you."
       },
       {
          question: 'Can Circle freeze the transfer and send it back to me?',
@@ -206,8 +206,7 @@ export default defineArticle({
       },
       {
          question: 'Will the money come back by itself after a few days?',
-         answer:
-            'Do not expect it. A finished transfer does not bounce back. Report it instead of waiting.'
+         answer: 'Do not expect it. A finished transfer does not bounce back. Report it instead of waiting.'
       },
       {
          question: 'Can I complain to the BSP if the app will not help?',
@@ -216,8 +215,7 @@ export default defineArticle({
       },
       {
          question: 'Is a bridge a way to fix it?',
-         answer:
-            'Only if the USDC is in a wallet you control. A bridge cannot pull coins out of an address that belongs to someone else.'
+         answer: 'Only if the USDC is in a wallet you control. A bridge cannot pull coins out of an address that belongs to someone else.'
       }
    ],
    sources: [

@@ -6,6 +6,10 @@
 /**
  * Landing pages that vercel.json serves as their own static HTML files. The React app does not own them, so a link
  * to one must be a plain `<a href>` (a full page load); a router `<Link>` would open the app's page for that path.
+ *
+ * Written by hand, because the app must not read vercel.json. scripts/seo-routes.mjs finds the same pages from
+ * vercel.json, and src/test/contentArticles.test.ts fails when the two lists differ: add a new landing page here and
+ * give it a title in STATIC_PAGE_TITLES (registry.ts).
  */
 export const STATIC_LANDING_PATHS: readonly string[] = [
    '/',
@@ -17,7 +21,15 @@ export const STATIC_LANDING_PATHS: readonly string[] = [
    '/for-lenders',
    '/companies',
    '/gcrypto',
-   '/stocks'
+   '/stocks',
+   '/the-loan',
+   '/payday-gap',
+   '/safe',
+   '/credit-record',
+   '/funded',
+   '/stories',
+   '/loan-app-check',
+   '/sideline'
 ];
 
 /** An internal href without its `#anchor`, `?query` and trailing slash: '/learn/x/#late' -> '/learn/x'. */
@@ -37,6 +49,8 @@ export type LinkKind = 'static' | 'router' | 'external' | 'anchor' | 'unsupporte
  *  - 'unsupported' anything else (http:, mailto:, javascript:, a bare word): shown as plain text, never as a link
  */
 export function linkKind(href: string): LinkKind {
+   // A browser reads a backslash as a slash and drops tabs and line breaks: "/\\evil.example" would leave the site.
+   if (/[\\\s]/.test(href)) return 'unsupported';
    if (href.startsWith('#')) return 'anchor';
    if (href.startsWith('/') && !href.startsWith('//')) {
       return STATIC_LANDING_PATHS.includes(normalizeInternalPath(href)) ? 'static' : 'router';

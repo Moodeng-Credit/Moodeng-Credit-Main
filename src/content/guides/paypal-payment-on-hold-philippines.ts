@@ -62,8 +62,14 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Finish and send the work', text: 'Get a short written "received, thank you" from the client by email or chat.' },
-                  { title: 'Open Activity', text: 'Log in to PayPal yourself, not from a link in an email. Find the payment that is on hold.' },
+                  {
+                     title: 'Finish and send the work',
+                     text: 'Get a short written "received, thank you" from the client by email or chat.'
+                  },
+                  {
+                     title: 'Open Activity',
+                     text: 'Log in to PayPal yourself, not from a link in an email. Find the payment that is on hold.'
+                  },
                   { title: 'Tap Get your money', text: 'Choose **Service or virtual product**.' },
                   { title: 'Set the status to Completed', text: 'Do this only when the work is really delivered. Then tap **Submit**.' },
                   {
@@ -90,10 +96,26 @@ export default defineArticle({
                head: ['What you see', 'What it means', 'What to do'],
                rows: [
                   ['On hold', 'The payment arrived. You cannot use it yet.', 'Once the work is delivered, mark it as Completed.'],
-                  ['Pending, eCheck', "The payment is still clearing from your client's bank. Up to 7 business days.", 'Wait for it to clear before you hand over the work.'],
-                  ['Unclaimed', 'It went to an email or number that is not on a verified account, or it needs you to accept it. It cancels after 30 days.', 'Add that email to your account, or accept the payment.'],
-                  ['Dispute or claim', 'The client asked for the money back.', 'Answer in the Resolution Center within 10 days, with your proof.'],
-                  ['Account limited', 'You may not be able to send or withdraw anything.', 'Do the steps in the Resolution Center. Review usually takes 3 business days after that.']
+                  [
+                     'Pending, eCheck',
+                     "The payment is still clearing from your client's bank. Up to 7 business days.",
+                     'Wait for it to clear before you hand over the work.'
+                  ],
+                  [
+                     'Unclaimed',
+                     'It went to an email or number that is not on a verified account, or it needs you to accept it. It cancels after 30 days.',
+                     'Add that email to your account, or accept the payment.'
+                  ],
+                  [
+                     'Dispute or claim',
+                     'The client asked for the money back.',
+                     'Answer in the Resolution Center within 10 days, with your proof.'
+                  ],
+                  [
+                     'Account limited',
+                     'You may not be able to send or withdraw anything.',
+                     'Do the steps in the Resolution Center. Review usually takes 3 business days after that.'
+                  ]
                ]
             }
          ]
@@ -151,7 +173,11 @@ export default defineArticle({
                head: ['Where', 'Time', 'Cost to check'],
                rows: [
                   ['GCash', '2 hours to 3 calendar days. Minimum ₱500.', 'GCash shows the fee and the rate before you confirm.'],
-                  ['Philippine bank', 'Usually 1 business day, sometimes 3 to 5. Holidays do not count.', '₱50 when you withdraw less than ₱7,000. Your bank may add its own.']
+                  [
+                     'Philippine bank',
+                     'Usually 1 business day, sometimes 3 to 5. Holidays do not count.',
+                     '₱50 when you withdraw less than ₱7,000. Your bank may add its own.'
+                  ]
                ]
             },
             {
@@ -177,7 +203,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If rent is due before the release date, show the landlord the hold screen and give a date, using the 21 days and not the 7. Then compare [the cost of each way to cover the gap](/learn/petsa-de-peligro-short-on-cash-before-payday).'
+               text: 'If rent is due before the release date, show the landlord the hold screen and give the latest date from the table near the top of this page, not the 7 days. If you decide to borrow for the gap, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) first.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]

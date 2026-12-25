@@ -60,7 +60,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  'In the UK regulator\'s rules for person-to-person platforms, a loan with no property behind it is in default once it is **more than 90 days** past its due date.',
+                  "In the UK regulator's rules for person-to-person platforms, a loan with no property behind it is in default once it is **more than 90 days** past its due date.",
                   'Kiva counts one of its direct US loans as defaulted when the borrower has paid less than was expected **six months** before.'
                ]
             },
@@ -96,17 +96,17 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'On Moodeng Credit, a loan you fund can be paid late, be paid in part, stay open longer than planned, or default, and you can lose what you funded. Late payments and defaults show on the borrower\'s profile, where lenders see them. We do not insure the loan, promise repayment or harass the borrower. This page does not answer every question for us, such as on what day we count a late loan as a default. Ask us at support@moodeng.app before you fund.'
+               text: "On Moodeng Credit, a loan you fund can be paid late, be paid in part, stay open longer than planned, or default, and you can lose what you funded. Late payments and defaults show on the borrower's profile, where lenders see them. We do not insure the loan, promise repayment or harass the borrower. This page does not answer every question for us, such as on what day we count a late loan as a default. Ask us at support@moodeng.app before you fund."
             },
             {
                type: 'p',
-               text: 'If you have just lost money, you may wish somebody would push harder. Here is why we do not. In the Philippines, abuse by collectors is a real and painful problem. The rules there for lending and financing companies ban threats, insults, publishing the names of people who owe, and contacting people in the borrower\'s phone who did not guarantee the loan. That is a fair standard for anybody who lends.'
+               text: "If you have just lost money, you may wish somebody would push harder. Here is why we do not. In the Philippines, abuse by collectors is a real and painful problem. The rules there for lending and financing companies ban threats, insults, publishing the names of people who owe, and contacting people in the borrower's phone who did not guarantee the loan. That is a fair standard for anybody who lends."
             },
             {
                type: 'callout',
                tone: 'warning',
                title: 'Do not collect on your own',
-               text: 'Do not look for the borrower on Facebook, write to their boss or relatives, or post their name. It can break the law, it can hurt somebody who had nothing to do with the loan, and it does not make anybody\'s pay arrive sooner.'
+               text: "Do not look for the borrower on Facebook, write to their boss or relatives, or post their name. It can break the law, it can hurt somebody who had nothing to do with the loan, and it does not make anybody's pay arrive sooner."
             }
          ]
       },
@@ -119,7 +119,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Jail is not a tool either. The Philippine Constitution says no person shall be imprisoned for debt. Fraud is a separate matter, with its own proof. We explain the borrower\'s side in [can you go to jail for debt in the Philippines](/learn/makukulong-ba-sa-utang).'
+               text: "Jail is not a tool either. The Philippine Constitution says no person shall be imprisoned for debt. Fraud is a separate matter, with its own proof. We explain the borrower's side in [can you go to jail for debt in the Philippines](/learn/makukulong-ba-sa-utang)."
             },
             { type: 'p', text: 'What is left for you is modest, and worth doing:' },
             {
@@ -166,7 +166,7 @@ export default defineArticle({
          ]
       },
       {
-         heading: 'How do you read a platform\'s repayment rate?',
+         heading: "How do you read a platform's repayment rate?",
          blocks: [
             {
                type: 'p',
@@ -178,7 +178,7 @@ export default defineArticle({
                   '**Which loans are counted?** All of them, or only the ones already finished?',
                   '**What counts as repaid?** Is a loan paid two months late in the same pile as one paid on the day?',
                   '**Which months?** A new group of loans can look very good, because few of them have had time to go wrong.',
-                  '**Which kind of borrower?** Kiva\'s own page shows why. In December 2026 it gave 96.3% for all loans and 72.8% for direct loans in the US. One website, two very different risks.'
+                  "**Which kind of borrower?** Kiva's own page shows why. In December 2026 it gave 96.3% for all loans and 72.8% for direct loans in the US. One website, two very different risks."
                ]
             },
             {
@@ -215,12 +215,12 @@ export default defineArticle({
       {
          question: 'Can a loan still be repaid after a default?',
          answer:
-            'Yes, sometimes. On Kiva\'s direct loans, for example, borrowers can still pay after a default, but Kiva no longer follows up. Count it as gone and be glad if you are wrong.'
+            "Yes, sometimes. On Kiva's direct loans, for example, borrowers can still pay after a default, but Kiva no longer follows up. Count it as gone and be glad if you are wrong."
       },
       {
          question: 'What does a default do to the borrower?',
          answer:
-            'On Moodeng Credit, late payments and defaults show on the profile that lenders look at before they fund. Elsewhere it varies. On Kiva\'s direct loans, for example, a borrower who defaults cannot get another Kiva loan.'
+            "On Moodeng Credit, late payments and defaults show on the profile that lenders look at before they fund. Elsewhere it varies. On Kiva's direct loans, for example, a borrower who defaults cannot get another Kiva loan."
       },
       {
          question: 'Should I ever lend again to someone who paid late?',
@@ -242,7 +242,10 @@ export default defineArticle({
          label: 'FCA Handbook, Conduct of Business Sourcebook, section 18.12, December 2026 edition',
          href: 'https://api-handbook.fca.org.uk/files/sourcebook/COBS.pdf'
       },
-      { label: 'Kiva, Direct loans: when a loan is defaulted, read December 2026', href: 'https://www.kiva.org/about/due-diligence/direct-loans' },
+      {
+         label: 'Kiva, Direct loans: when a loan is defaulted, read December 2026',
+         href: 'https://www.kiva.org/about/due-diligence/direct-loans'
+      },
       { label: 'Kiva, Due diligence: repayment rates, read December 2026', href: 'https://www.kiva.org/about/risk/overview' },
       {
          label: 'CGAP, Measuring Microcredit Delinquency: Ratios Can Be Harmful to Your Health, Occasional Paper No. 3, 1999',
@@ -261,7 +264,10 @@ export default defineArticle({
          href: 'https://lpr.adb.org/sites/default/files/2024-04/philippines-2019-mc-no-18.pdf'
       },
       { label: '1987 Philippine Constitution, Article III, Section 20', href: 'https://lawphil.net/consti/cons1987.html' },
-      { label: 'FBI Internet Crime Complaint Center, notice on work-from-home scams, 4 June 2024, with its warning on paid recovery services', href: 'https://www.ic3.gov/PSA/2024/PSA240604' }
+      {
+         label: 'FBI Internet Crime Complaint Center, notice on work-from-home scams, 4 June 2024, with its warning on paid recovery services',
+         href: 'https://www.ic3.gov/PSA/2024/PSA240604'
+      }
    ],
    related: [
       '/blogs/how-to-judge-a-small-loan-request',

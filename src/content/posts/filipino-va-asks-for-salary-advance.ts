@@ -36,7 +36,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Savings are thin for many people. The central bank\'s financial education strategy quotes its 2025 survey: 37% of Filipino adults said they had savings. Only 30% said their finances or savings would last in difficult times. That describes a country, not the person who works for you, but it explains why a broken laptop or a school fee can become a message to the boss.'
+               text: "Savings are thin for many people. The central bank's financial education strategy quotes its 2025 survey: 37% of Filipino adults said they had savings. Only 30% said their finances or savings would last in difficult times. That describes a country, not the person who works for you, but it explains why a broken laptop or a school fee can become a message to the boss."
             },
             {
                type: 'p',
@@ -72,13 +72,19 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Call them, on a number or app you already use together. Criminals break into real email accounts and use them to have money sent to an account they control. A message in a chat app can be faked too. The FBI\'s Internet Crime Complaint Center tells businesses to use a second channel to verify any change in account information.'
+               text: "Call them, on a number or app you already use together. Criminals break into real email accounts and use them to have money sent to an account they control. A message in a chat app can be faked too. The FBI's Internet Crime Complaint Center tells businesses to use a second channel to verify any change in account information."
             },
             {
                type: 'steps',
                items: [
-                  { title: 'Reply with a call', text: 'A short video call is best. Do not use a phone number that came in the same message.' },
-                  { title: 'Send only to the usual account', text: 'If the account is new, treat that as a separate change. Confirm it by voice before the first payment.' },
+                  {
+                     title: 'Reply with a call',
+                     text: 'A short video call is best. Do not use a phone number that came in the same message.'
+                  },
+                  {
+                     title: 'Send only to the usual account',
+                     text: 'If the account is new, treat that as a separate change. Confirm it by voice before the first payment.'
+                  },
                   { title: 'Slow down if you are rushed', text: '"Please do not call, just send it now" is the reason to call.' }
                ]
             },
@@ -148,7 +154,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   '**Hired through an agency or an employer of record:** that company runs the payroll. Send the request there, and do not pay on the side.',
-                  '**Employed by your own Philippine company:** the Labor Code allows deductions from wages only in listed cases, and a repayment needs the worker\'s written authorization. Our guide to [a cash advance policy for staff in the Philippines](/blogs/employee-cash-advance-policy-philippines) has the rules and a form.',
+                  "**Employed by your own Philippine company:** the Labor Code allows deductions from wages only in listed cases, and a repayment needs the worker's written authorization. Our guide to [a cash advance policy for staff in the Philippines](/blogs/employee-cash-advance-policy-philippines) has the rules and a form.",
                   '**A true contractor who sends you invoices:** your agreement decides. The "I agree" message above is still worth having.'
                ]
             }
@@ -185,7 +191,8 @@ export default defineArticle({
    faq: [
       {
          question: 'Is it rude to ask what the money is for?',
-         answer: 'Ask how much, by when, and how they would like to pay it back. That is all you need. If they want to tell you more, they will.'
+         answer:
+            'Ask how much, by when, and how they would like to pay it back. That is all you need. If they want to tell you more, they will.'
       },
       {
          question: 'What if my VA leaves before paying it back?',
@@ -194,7 +201,8 @@ export default defineArticle({
       },
       {
          question: 'Can I just give the money as a gift?',
-         answer: 'Yes, if you mean it. Write "this is a gift, please do not pay it back" and do it once. A gift that you later remember as a loan is what causes trouble.'
+         answer:
+            'Yes, if you mean it. Write "this is a gift, please do not pay it back" and do it once. A gift that you later remember as a loan is what causes trouble.'
       },
       {
          question: 'Is an advance the same as 13th month pay?',
@@ -203,7 +211,8 @@ export default defineArticle({
       },
       {
          question: 'Should I send dollars or pesos?',
-         answer: 'Use the currency you normally pay in, and write the advance in that currency. If you mix them, the exchange rate will change the balance and you will both be confused.'
+         answer:
+            'Use the currency you normally pay in, and write the advance in that currency. If you mix them, the exchange rate will change the balance and you will both be confused.'
       }
    ],
    sources: [
