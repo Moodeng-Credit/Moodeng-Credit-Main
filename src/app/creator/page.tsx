@@ -624,15 +624,8 @@ function StatusResult({ s }: { s: CreatorStatus }) {
                      </strong>
                   </p>
                ) : null}
-               {s.partnerLink ? (
-                  <a
-                     href={s.partnerLink}
-                     className="flex w-full items-center justify-center rounded-full px-6 py-3.5 text-base font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00]"
-                     style={{ backgroundImage: GOLD }}
-                  >
-                     Set up my partner account
-                  </a>
-               ) : null}
+               {/* The set-up link is only in the approval email. */}
+               <p className="text-sm font-bold text-[#1d1636]">Check your email</p>
             </div>
          ) : null}
       </div>

@@ -102,6 +102,7 @@ export const ID_TRACK_ERRORS: Record<string, { id: string; en: string }> = {
    id_track_closed: { id: 'Pendaftaran Indonesia belum dibuka.', en: 'Indonesia sign-up isn’t open yet.' },
    id_track_existing_borrower: { id: 'Akun ini sudah pernah meminjam.', en: 'This account has borrowed before.' },
    facebook_profile_invalid: { id: 'Tempel link profil Facebook kamu.', en: 'Paste your Facebook profile link.' },
+   facebook_profile_in_use: { id: 'Alamat ini dipakai akun lain.', en: 'Another account uses this address.' },
    facebook_follow_required: { id: 'Ikuti halaman Facebook kami dulu.', en: 'Follow our Facebook page first.' },
    walt_address_invalid: { id: 'Alamat tidak valid. Harus diawali 0x…', en: 'That address isn’t valid. It starts with 0x…' },
    walt_address_is_moodeng_wallet: { id: 'Itu alamat Moodeng kamu. Tempel alamat Walt.', en: 'That’s your Moodeng address. Paste your Walt one.' },
