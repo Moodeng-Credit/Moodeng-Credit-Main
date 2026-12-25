@@ -28,6 +28,7 @@ export type AdminTab =
    // People
    | 'users'
    | 'whatsapp'
+   | 'team-notes'
    // All tools
    | 'tools'
    | 'agencies'
@@ -93,7 +94,8 @@ export const navGroups: NavGroup[] = [
       label: 'People',
       items: [
          { id: 'users', label: 'Users' },
-         { id: 'whatsapp', label: 'WhatsApp' }
+         { id: 'whatsapp', label: 'WhatsApp' },
+         { id: 'team-notes', label: 'Team notes' }
       ]
    },
    {

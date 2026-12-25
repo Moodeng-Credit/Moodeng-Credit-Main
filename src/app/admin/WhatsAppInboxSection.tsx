@@ -22,10 +22,13 @@ import {
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import WhatsAppPersonCard, { aboutLine, daysLate, LoanBadge, personName } from '@/app/admin/WhatsAppPersonCard';
 
-type Filter = 'all' | 'unread' | 'loan' | 'late' | 'linked' | 'unlinked';
+type Filter = 'wrote' | 'all' | 'unread' | 'loan' | 'late' | 'linked' | 'unlinked';
+/** The message the app writes for them when they link WhatsApp: nobody has to read or answer it. */
+const isLinkCode = (c: WhatsAppChatRow) => /^\s*verify my moodeng account\b/i.test(c.lastText);
 const FILTERS: Array<{ id: Filter; label: string; test: (c: WhatsAppChatRow) => boolean }> = [
+   { id: 'wrote', label: 'Wrote to us', test: (c) => !isLinkCode(c) },
+   { id: 'unread', label: 'Unread', test: (c) => c.unread > 0 && !isLinkCode(c) },
    { id: 'all', label: 'All', test: () => true },
-   { id: 'unread', label: 'Unread', test: (c) => c.unread > 0 },
    { id: 'loan', label: 'Loan out', test: (c) => Boolean(c.person?.activeLoan) },
    { id: 'late', label: 'Late', test: (c) => (daysLate(c.person?.activeLoan) ?? 0) > 0 },
    { id: 'linked', label: 'Moodeng users', test: (c) => Boolean(c.person) },
@@ -117,7 +120,7 @@ export default function WhatsAppInboxSection() {
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [newChat, setNewChat] = useState(false);
    const [newChatPhone, setNewChatPhone] = useState('');
-   const [filter, setFilter] = useState<Filter>('all');
+   const [filter, setFilter] = useState<Filter>('wrote');
    // A Moodeng user picked from search who has no WhatsApp chat with us yet.
    const [pickedPerson, setPickedPerson] = useState<PersonCard | null>(null);
    const [people, setPeople] = useState<PersonCard[] | null>(null);
@@ -157,7 +160,8 @@ export default function WhatsAppInboxSection() {
       const q = search.trim().toLowerCase().replace(/^@/, '');
       const qDigits = q.replace(/\D/g, '');
       return chats.filter((c) => {
-         if (!test(c)) return false;
+         // A search looks in every chat, unless another filter was picked.
+         if (!test(c) && !(q && filter === 'wrote')) return false;
          if (!q) return true;
          const p = c.person;
          return (
@@ -218,7 +222,6 @@ export default function WhatsAppInboxSection() {
    };
 
    const selected = chats.find((c) => c.contactId === selectedId) ?? null;
-   const unreadTotal = chats.reduce((n, c) => n + (c.unread > 0 ? 1 : 0), 0);
 
    function openChat(id: string) {
       setNewChat(false);
@@ -285,7 +288,8 @@ export default function WhatsAppInboxSection() {
                      ))}
                   </div>
                   <p className="mt-2 px-1 text-xs font-bold text-[#a89bb8]">
-                     {filtered.length} of {chats.length} chats{unreadTotal ? ` · ${unreadTotal} unread` : ''}
+                     {filtered.length} of {chats.length} chats
+                     {filter === 'wrote' && chats.some(isLinkCode) ? ' · chats with only a sign-up code are under All' : ''}
                   </p>
                </div>
                <div className="flex-1 overflow-y-auto">
