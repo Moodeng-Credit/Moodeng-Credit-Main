@@ -21,6 +21,7 @@ describe('the key leaves the address, the rest stays', () => {
       [`${HOST}/partner/${KEY}`, `${HOST}/partner/[link]`],
       [`${HOST}/screen-interview/${KEY}`, `${HOST}/screen-interview/[link]`],
       [`${HOST}/guide/history/${KEY}?lang=fil`, `${HOST}/guide/history/[link]?lang=fil`],
+      [`${HOST}/r/7KQ2-M4XD?src=m`, `${HOST}/r/[link]?src=m`],
       [`${HOST}/fb/MDNG-ABC123?from=fb`, `${HOST}/fb/[link]?from=fb`],
       [`${HOST}/t/${KEY}`, `${HOST}/t/[link]`],
       [`${HOST}/unsubscribe?u=u1&t=${KEY}`, `${HOST}/unsubscribe?u=u1&t=[link]`],
@@ -61,6 +62,7 @@ describe('the key leaves the address, the rest stays', () => {
       `${HOST}/admin/pre-screenings/12345678-1234-4123-8123-123456789012`,
       `${HOST}/screen/TEAM1`,
       `${HOST}/user/ana.r`,
+      `${HOST}/repay/abc`,
       'https://x.supabase.co/functions/v1/send-otp',
       'proof_link_shown'
    ])('stays as it is: %s', (address) => expect(withoutKeys(address)).toBe(address));

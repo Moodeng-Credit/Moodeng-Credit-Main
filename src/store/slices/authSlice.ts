@@ -6,6 +6,7 @@ import { FIRST_TOUCH_STORAGE_KEY } from '@/lib/attribution';
 import { AUTH_NEXT_STORAGE_KEY } from '@/lib/authNext';
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
 import { clearClientAuthState } from '@/lib/authSessionCleanup';
+import { PENDING_PAYMENTS_STORAGE_KEY } from '@/lib/basePayReconciliation';
 import { PENDING_INVITE_STORAGE_KEY } from '@/lib/friendReferrals';
 import { CODE_STEP_KEY } from '@/lib/inviteCodeStep';
 import { clearLandingSessionCookie } from '@/lib/landingSessionCookie';
@@ -794,6 +795,16 @@ const KEEP_THROUGH_OTP_LOCAL = [
 // sessionStorage so a reload of the code page in this tab still checks it the right way.
 const GUEST_CODE_EMAIL_KEY = 'moodeng.guestCodeEmail';
 const KEEP_THROUGH_OTP_SESSION = [PENDING_SHARED_REQUEST_KEY, GUEST_CODE_EMAIL_KEY];
+
+/**
+ * This browser moved to another account: forget what the one before left here (its profile, its Instant Wallet login).
+ * Payments sent but not recorded yet stay: each names its account and is finished when that account is back.
+ */
+export const clearPreviousAccountData = (): void =>
+   clearClientAuthState({
+      keepLocal: [...KEEP_THROUGH_OTP_LOCAL, PENDING_PAYMENTS_STORAGE_KEY],
+      keepSession: KEEP_THROUGH_OTP_SESSION
+   });
 
 const writeGuestCodeEmail = (email: string | null) => {
    try {

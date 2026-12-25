@@ -10,7 +10,7 @@
    if (f.fbq) return;
    // The same addresses as holdsKeyOrContact in src/lib/analytics/secretAddress.ts (src/test/metaPixel.test.ts compares them).
    var HOLD = [
-      /(\/|%2F)(proof|send|partner|screen-interview|guide(\/|%2F)history|fb)(\/|%2F)[^\/?#&%\s"'<>\\]/i,
+      /(\/|%2F)(proof|send|partner|screen-interview|r|guide(\/|%2F)history|fb)(\/|%2F)[^\/?#&%\s"'<>\\]/i,
       /([?&#]|%3F|%26|%23)(token|token_hash|access_token|refresh_token|provider_token|provider_refresh_token|id_token|tgAuthResult|hash|ps|fbcode|email|phone|whatsapp)(=|%3D)(?!%26|%23)[^&#\s"'<>\\]/i,
       /MDNG-[A-Z0-9]{4,12}(?![A-Z0-9])/i,
       /(\/|%2F)company(\/|%2F)?(\?[^#\s"'<>\\]*)?(#|%23)[^&\s"'<>\\]/i,
