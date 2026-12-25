@@ -4,6 +4,7 @@
 import type { CardId, IntakeRead, UploadFile } from '@/lib/intake/cards';
 import { type IntakeUploadCard, intakeUploadPath } from '@/lib/intake/ui';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { uploadTwice } from '@/lib/upload/keptUpload';
 
 /** How long the "Not yet" screen waits for "Remind me later" to be stored before it moves on anyway. */
 export const REMIND_TIMEOUT_MS = 4000;
@@ -119,14 +120,17 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
       .catch(() => window.setTimeout(() => void send(), 3000));
 };
 
-/** Uploads the picked files for one card into this link's folder. Null when any upload failed. */
+/** Uploads the picked files for one card into this link's folder. A file that fails is tried once more. Null when any upload failed. */
 export const uploadIntakeFiles = async (token: string, card: IntakeUploadCard, files: File[]): Promise<UploadFile[] | null> => {
-   const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
    const out: UploadFile[] = [];
    for (const file of files) {
-      const path = intakeUploadPath(token, card, file.type, crypto.randomUUID());
-      const { error } = await storage.upload(path, file, { contentType: file.type, upsert: false });
-      if (error) return null;
+      const path = await uploadTwice({
+         bucket: 'pre-screenings',
+         file,
+         makePath: () => intakeUploadPath(token, card, file.type, crypto.randomUUID()),
+         contentType: file.type
+      });
+      if (!path) return null;
       out.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
    }
    return out;

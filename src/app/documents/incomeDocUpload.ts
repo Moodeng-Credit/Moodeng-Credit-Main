@@ -1,5 +1,6 @@
 import { paperBatches } from '@/lib/paperBatches';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 
 // Proof-of-income sending, shared by /documents (src/app/documents/page.tsx) and the Indonesia
 // onboarding's income step (src/views/indonesia/steps/IncomeStep.tsx). Files go to the private
@@ -7,8 +8,10 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const MAX_FILES = 6;
 export const MAX_BYTES = 10 * 1024 * 1024;
-export const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
-export const ACCEPTED = new Set(ACCEPT.split(','));
+/** What the picker asks for: what the paper reader can open. Without HEIC here an iPhone hands its photo over as a JPEG. */
+export const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+/** What we take when it is picked anyway (some Androids): the check then says which kind of photo to send instead. */
+export const ACCEPTED = new Set([...ACCEPT.split(','), 'image/heic', 'image/heif']);
 
 /**
  * One question about their send, in their language: 'text' = typed answer, 'file' = "can you add more?"
@@ -70,26 +73,24 @@ export const answerIncomeDocQuestionWithPhoto = async (
 };
 
 type UploadedFile = { path: string; name: string; mime: string; size: number };
-const UPLOAD_AGAIN_MS = 1000;
 
-/** One try at one file. A new path every time: a try whose answer got lost may have left the file there. */
-const uploadOnce = async (userId: string, file: File): Promise<UploadedFile | null> => {
+/** One file into their own folder, or the place it is already at from a send that failed on another file. */
+const uploadPaper = async (userId: string, file: File): Promise<UploadedFile | null> => {
    const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'document';
-   const path = `${userId}/${crypto.randomUUID()}-${safeName}`;
-   try {
-      const { error } = await getSupabaseBrowserClient()
-         .storage.from('income-docs')
-         .upload(path, file, { contentType: file.type, upsert: false });
-      return error ? null : { path, name: file.name.slice(0, 200), mime: file.type, size: file.size };
-   } catch {
-      return null;
-   }
+   const path = await keptUpload(userId, {
+      bucket: 'income-docs',
+      file,
+      makePath: () => `${userId}/${crypto.randomUUID()}-${safeName}`,
+      contentType: file.type
+   });
+   return path ? { path, name: file.name.slice(0, 200), mime: file.type, size: file.size } : null;
 };
 
 /**
  * Uploads the files to the private income-docs bucket and records the send (submit_income_document),
  * which pings the team and starts the automatic checks. All or nothing: a file that fails is tried once more, and if
  * it fails again nothing is submitted (a send with a page missing looked fine to them and came back as "not enough").
+ * Sending the same files again uploads only the ones that did not go up.
  * `onFileDone` ticks once per file. `paper`: sent from
  * the loan form's papers step (submit_my_paper: the same send, plus which paper it was for). `id` = the send.
  */
@@ -106,11 +107,7 @@ export const uploadIncomeDocuments = async (
    if (!userId) return { ok: false, error: 'signin' };
    const uploaded: UploadedFile[] = [];
    for (const file of files) {
-      let sent = await uploadOnce(userId, file);
-      if (!sent) {
-         await new Promise<void>((resolve) => setTimeout(resolve, UPLOAD_AGAIN_MS));
-         sent = await uploadOnce(userId, file);
-      }
+      const sent = await uploadPaper(userId, file);
       if (!sent) return { ok: false, error: 'failed' };
       uploaded.push(sent);
       options.onFileDone?.();
@@ -119,13 +116,14 @@ export const uploadIncomeDocuments = async (
       // Everything is uploaded first, so the sends go in back to back and the server reads them as one.
       let sent = 0;
       let id: string | null = null;
-      for (const files of paperBatches(uploaded)) {
+      for (const batch of paperBatches(uploaded)) {
          const { data, error } = await supabase.rpc(
             'submit_my_paper' as never,
-            { p_paper: options.paper, p_files: files, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
+            { p_paper: options.paper, p_files: batch, p_amount: options.amount ?? null, p_repay: options.repay ?? null } as never
          );
+         if (!error || !stillUsable(error)) forgetKept(files.slice(sent, sent + batch.length));
          if (error) return { ok: false, error: /too many/i.test(error.message) ? 'too_many' : 'failed', ...(sent ? { sent } : {}) };
-         sent += files.length;
+         sent += batch.length;
          id = typeof data === 'string' ? data : null;
       }
       return { ok: true, count: sent, id };
@@ -138,6 +136,7 @@ export const uploadIncomeDocuments = async (
            p_amount: options.amount ?? null,
            p_repay: options.repay ?? null
         });
+   if (!submitError || !stillUsable(submitError)) forgetKept(files);
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
    return { ok: true, count: uploaded.length, id: typeof sentId === 'string' ? sentId : null };
 };

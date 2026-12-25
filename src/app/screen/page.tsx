@@ -78,6 +78,7 @@ import {
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { loadSoundTest, type SoundResult } from '@/lib/soundTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { forgetKept, keptUpload } from '@/lib/upload/keptUpload';
 import { EXCUSE_COPY, type ExcuseId, type ExcuseLang, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
@@ -1290,6 +1291,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             return;
          }
          if (target === 'proof' || problem === 'bad_docs') {
+            // The server could not use the files it has: they go up fresh.
+            forgetKept(docs);
             setUploadedDocs(null);
             setFixNote({ q: 'proof', text });
             setFixing(true);
@@ -1347,15 +1350,19 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
       setBusy(true);
       setError(null);
-      const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
       const done: UploadedDoc[] = [];
       setUploadProgress({ done: 0, total: docs.length });
       for (const file of docs) {
          const ext =
             file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-         const path = `${token}/income-${crypto.randomUUID()}.${ext}`;
-         const { error: upError } = await storage.upload(path, file, { contentType: file.type, upsert: false });
-         if (!upError) done.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
+         // Sending again after a failure uploads only what is missing.
+         const path = await keptUpload(`${token}/income`, {
+            bucket: 'pre-screenings',
+            file,
+            makePath: () => `${token}/income-${crypto.randomUUID()}.${ext}`,
+            contentType: file.type
+         });
+         if (path) done.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
          setUploadProgress((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
       }
       setBusy(false);
@@ -1618,6 +1625,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       nextAfter(save({ ...blank(question.id), doc: tip.path, doc_mime: tip.mime }));
    };
 
+   // The clip whose video did not go up on a tap where its sound was up: only that is said once and then let go.
+   const videoNotSent = useRef<Blob | null>(null);
    const acceptClip = async (clip: Clip) => {
       const question = questions[index];
       if (preview) return nextAfter(uploaded);
@@ -1626,25 +1635,35 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (tipped && tipped.clip === clip) return nextAfter(save(tipped.answer));
       setBusy(true);
       setError(null);
-      const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
-      const stamp = crypto.randomUUID();
+      // Next again after a failure sends only the part that did not go up.
+      const upload = (file: Blob, type: string, ext: string) =>
+         keptUpload(`${token}/${question.id}`, {
+            bucket: 'pre-screenings',
+            file,
+            makePath: () => `${token}/${question.id}-${crypto.randomUUID()}.${ext}`,
+            contentType: type
+         });
       const answer: UploadedAnswer = { q: question.id, video: null, audio: null, seconds: Math.round(clip.seconds) };
-      if (clip.audio) {
-         const path = `${token}/${question.id}-${stamp}.wav`;
-         const { error: upError } = await storage.upload(path, clip.audio, { contentType: 'audio/wav', upsert: false });
-         if (!upError) answer.audio = path;
+      if (clip.audio) answer.audio = await upload(clip.audio, 'audio/wav', 'wav');
+      const video = clip.video && clip.video.size <= MAX_VIDEO_BYTES ? clip.video : null;
+      if (video) {
+         const type = baseType(video.type);
+         answer.video = await upload(video, type, extensionFor(type));
       }
-      if (clip.video && clip.video.size <= MAX_VIDEO_BYTES) {
-         const type = baseType(clip.video.type);
-         const path = `${token}/${question.id}-${stamp}.${extensionFor(type)}`;
-         const { error: upError } = await storage.upload(path, clip.video, { contentType: type, upsert: false });
-         if (!upError) answer.video = path;
+      // The sound went up and the video did not: said, and tried again on the next tap. A video that still will not go
+      // up must not hold them here for ever, so that tap goes on with the sound, as before.
+      const askAgain = Boolean(video && !answer.video && answer.audio && videoNotSent.current !== video);
+      if (video && !answer.video) {
+         if (answer.audio) videoNotSent.current = video;
+         trackPrescreenStep('video_not_sent', { q: question.id, sound: Boolean(answer.audio), went_on: Boolean(answer.audio) && !askAgain });
       }
-      if (!answer.audio && !answer.video) {
+      if ((!answer.audio && !answer.video) || askAgain) {
          setBusy(false);
          setError('Could not send. Check your connection and tap Next again.');
          return;
       }
+      // From here the answer holds the paths: a clip the server asks for again later goes up fresh.
+      forgetKept([clip.audio, clip.video].filter((part) => part !== null));
       // The choppy-audio test: which group this clip was recorded in, and where it is, to listen to both later.
       if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not

@@ -2,6 +2,7 @@ import { answerIncomeDocQuestion, answerIncomeDocQuestionWithPhoto } from '@/app
 import { answerPaperQuestion } from '@/lib/papersApi';
 import { type PaperAsk, parsePaperAsk } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { uploadTwice } from '@/lib/upload/keptUpload';
 
 // The AI's open questions about a paper (or what came in on a proof link, migration 20261217190000), whatever form it was sent from (migration 20261217170000): asked on the home
 // screen, because the form itself is closed by the time the read is done.
@@ -75,9 +76,13 @@ export const answerLinkQuestion = async (token: string, questionId: string, answ
          if (!answer.length || answer.length > LINK_MAX_FILES || answer.some((f) => !LINK_FILE.test(f.type) || f.size > LINK_MAX_BYTES))
             return false;
          for (const f of answer) {
-            const path = `${token}/answers/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file'}`;
-            const { error } = await supabase.storage.from('proof-requests').upload(path, f, { contentType: f.type, upsert: false });
-            if (error) return false;
+            const path = await uploadTwice({
+               bucket: 'proof-requests',
+               file: f,
+               makePath: () => `${token}/answers/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file'}`,
+               contentType: f.type
+            });
+            if (!path) return false;
             files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
          }
       }

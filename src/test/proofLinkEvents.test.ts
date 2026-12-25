@@ -12,27 +12,29 @@ const seen = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>);
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => seen.push([e, p]) } }));
 
 const supa = vi.hoisted(() => {
-   const state: { link: unknown; next: unknown; submitError: string | null; submits: Array<{ p_files: Array<{ item: string }> }> } = {
+   const state: { link: unknown; next: unknown; submitError: string | null; submitCode: string; submits: Array<{ p_files: Array<{ item: string }> }> } = {
       link: null,
       next: null,
       submitError: null,
+      submitCode: '',
       submits: []
    };
+   const upload = vi.fn((_path: string, _file: File): Promise<{ error: { message: string } | null }> => Promise.resolve({ error: null }));
    const client = {
       rpc: (fn: string, args: { p_files: Array<{ item: string }> }) => {
          if (fn === 'get_proof_request') return Promise.resolve({ data: state.link, error: null });
          if (fn === 'submit_proof_request') {
             state.submits.push(args);
-            const error = state.submitError ? { message: state.submitError } : null;
+            const error = state.submitError ? { message: state.submitError, code: state.submitCode } : null;
             // The list changed on the server before this send.
             if (state.next) state.link = state.next;
             return Promise.resolve({ data: null, error });
          }
          return Promise.resolve({ data: null, error: null });
       },
-      storage: { from: () => ({ upload: () => Promise.resolve({ error: null }) }) }
+      storage: { from: () => ({ upload }) }
    };
-   return { state, client };
+   return { state, client, upload };
 });
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => supa.client, isSupabaseBrowserConfigured: () => true }));
 vi.mock('@/lib/infoNeeded', async (original) => ({
@@ -66,9 +68,10 @@ describe('proof link events', () => {
    let box: HTMLElement;
    let root: Root;
    beforeEach(() => {
-      Object.assign(supa.state, { link: null, next: null, submitError: null, submits: [] });
+      Object.assign(supa.state, { link: null, next: null, submitError: null, submitCode: '', submits: [] });
       window.localStorage.clear();
       seen.length = 0;
+      supa.upload.mockReset().mockResolvedValue({ error: null });
       URL.createObjectURL = () => 'blob:x';
       Element.prototype.scrollIntoView = () => undefined;
       box = document.createElement('div');
@@ -135,6 +138,47 @@ describe('proof link events', () => {
       await pick('work');
       await send();
       expect(seen.at(-1)).toEqual(['proof_link_failed', { place: 'proof_link', why: 'closed' }]);
+   });
+
+   it('one file does not go up: nothing is sent, and Send again uploads only that one, for the same thing', async () => {
+      supa.state.link = link();
+      await open();
+      await pick('work');
+      await pick('p_x7k2ab');
+      supa.upload.mockImplementation((path) => Promise.resolve({ error: path.includes('/work/') ? { message: 'Failed to fetch' } : null }));
+      await send();
+      await act(async () => new Promise((r) => setTimeout(r, 1600)));
+      expect(box.textContent).toContain('Some files didn’t upload. Check your connection and try again.');
+      expect(seen.at(-1)).toEqual(['proof_link_failed', { place: 'proof_link', why: 'upload', files: 1 }]);
+      expect(supa.state.submits).toHaveLength(0);
+      const other = supa.upload.mock.calls.map(([path]) => path).filter((path) => path.includes('/p_x7k2ab/'));
+      expect(other).toHaveLength(1);
+      supa.upload.mockReset().mockResolvedValue({ error: null });
+      await send();
+      const again = supa.upload.mock.calls.map(([path]) => path);
+      expect(again).toEqual([expect.stringMatching(/^tok\/work\//)]);
+      expect(supa.state.submits[0].p_files).toMatchObject([
+         { item: 'work', path: again[0] },
+         { item: 'p_x7k2ab', path: other[0] }
+      ]);
+   });
+
+   it('the last step fails: a clear no keeps the file for the next tap, no answer sends it up fresh', async () => {
+      const uploads = async (code: string, message: string) => {
+         supa.state.link = link({ items: [WORK] });
+         Object.assign(supa.state, { submitError: message, submitCode: code });
+         await open();
+         await pick('work');
+         await send();
+         supa.upload.mockClear();
+         await send();
+         act(() => root.unmount());
+         root = createRoot(box);
+         return supa.upload.mock.calls.length;
+      };
+      expect(await uploads('P0001', 'answer every question')).toBe(0);
+      expect(await uploads('', 'TypeError: Failed to fetch')).toBe(1);
+      expect(await uploads('P0001', 'link closed')).toBe(1);
    });
 
    it('says which thing by our own code only', () => {
