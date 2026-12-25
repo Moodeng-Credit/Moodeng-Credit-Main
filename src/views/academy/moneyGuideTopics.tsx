@@ -49,7 +49,7 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
             {
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
-               text: 'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.'
+               text: 'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Buy the amount you need plus 0.01 for the GCrypto send fee, and at least 1.01 USDC. Then send it to your own Moodeng address.'
             },
             {
                logo: <PdaxTile className="h-6 w-6" />,

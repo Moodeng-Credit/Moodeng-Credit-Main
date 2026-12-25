@@ -249,8 +249,8 @@ export const viPublic: Record<string, string> = {
       'Mua USDC trong GCrypto hoặc PDAX, gửi đến ví Moodeng của chính bạn, rồi trả khoản vay trên màn hình "Trả nợ".',
    'You need USDC, a digital dollar, to repay a Moodeng loan. Here is how to buy it with pesos and send it to your own Moodeng wallet. Sending it does not pay your loan yet. You finish on the Repay screen.':
       'Bạn cần USDC, một loại đô la kỹ thuật số, để trả khoản vay Moodeng. Đây là cách mua USDC bằng peso và gửi đến ví Moodeng của chính bạn. Gửi USDC xong chưa có nghĩa là khoản vay đã được trả. Bước cuối là trả trên màn hình "Trả nợ".',
-   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.':
-      'Bạn cần tài khoản GCash đã xác minh đầy đủ. Mở GCrypto, nhấn Top Up để nạp peso, và mua USDC (Base). Rồi gửi đến địa chỉ Moodeng của chính bạn.',
+   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Buy the amount you need plus 0.01 for the GCrypto send fee, and at least 1.01 USDC. Then send it to your own Moodeng address.':
+      'Bạn cần tài khoản GCash đã xác minh đầy đủ. Mở GCrypto, nhấn Top Up để nạp peso, và mua USDC (Base). Mua số USDC bạn cần, cộng thêm 0.01 phí gửi của GCrypto, và ít nhất là 1.01 USDC. Rồi gửi đến địa chỉ Moodeng của chính bạn.',
    'Tap Cash in to add pesos, and buy USDCBASE. Then send it to your own Moodeng address. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours.':
       'Nhấn Cash in để nạp peso, và mua USDCBASE. Rồi gửi đến địa chỉ Moodeng của chính bạn. PDAX có thể thu phí, nên hãy xem kỹ màn hình. PDAX cho biết việc kiểm tra tài khoản mới có thể mất đến 72 giờ.',
    'How to buy USDC in GCash and send it on the Base network': 'Cách mua USDC trong GCash và gửi qua mạng Base',
@@ -334,9 +334,9 @@ export const viPublic: Record<string, string> = {
    // Why lend page
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Xem ai vay trên Moodeng Credit, chúng tôi xác minh giấy tờ của họ thế nào, và bạn có thể kiểm tra gì trước khi cấp vốn cho một khoản vay USDC nhỏ. Việc trả nợ không được đảm bảo.',
-   'You choose the name people see': 'Bạn chọn tên mà mọi người thấy',
-   'Borrowers see your display name, and you can change it in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
-      'Người vay thấy tên hiển thị của bạn, và bạn có thể đổi tên trong tài khoản. Moodeng có thể yêu cầu bạn xác minh giấy tờ tùy thân, và giao dịch của ví là công khai trên blockchain.',
+   'The name borrowers see': 'Tên mà người vay thấy',
+   'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
+      'Người vay thấy tên hiển thị hoặc tên người dùng của bạn. Bạn có thể đổi tên hiển thị trong tài khoản. Moodeng có thể yêu cầu bạn xác minh giấy tờ tùy thân, và giao dịch của ví là công khai trên blockchain.',
    'You pick each request': 'Bạn tự chọn từng yêu cầu',
    'You read the reason, the amount and the date, then you decide. Nothing is chosen for you.':
       'Bạn đọc lý do, số tiền và ngày trả, rồi bạn quyết định. Không ai chọn thay bạn.',
@@ -352,7 +352,7 @@ export const viPublic: Record<string, string> = {
    'Straight to the borrower': 'Thẳng đến người vay',
    'When you fund a request, your USDC goes from your wallet to the borrower.':
       'Khi bạn cấp vốn cho một yêu cầu, USDC đi từ ví của bạn đến người vay.',
-   'You choose the name people see comparison': 'So sánh: Bạn chọn tên mà mọi người thấy',
+   'The name borrowers see comparison': 'So sánh: Tên mà người vay thấy',
    'You pick each request comparison': 'So sánh: Bạn tự chọn từng yêu cầu',
    'Look before you lend comparison': 'So sánh: Xem trước khi cho vay',
    'Earlier loans are shown comparison': 'So sánh: Hiển thị các khoản vay trước đây',

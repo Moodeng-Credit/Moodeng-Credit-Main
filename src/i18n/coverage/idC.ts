@@ -785,8 +785,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya. Seiring kamu membuktikan pembayaran yang bisa diandalkan, limitmu dan kepercayaan moo-lender tumbuh bersama.',
    'How long does it take to reach a higher limit?': 'Berapa lama waktu yang dibutuhkan untuk mencapai limit yang lebih tinggi?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
-      'Tidak ada jangka waktu yang pasti. Setiap level membutuhkan satu pinjaman senilai limit penuh yang dibayar tepat waktu, jadi kecepatannya tergantung seberapa cepat kamu meminjam dan membayar kembali.',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'Tidak ada jangka waktu yang pasti, dan limit yang lebih tinggi tidak dijanjikan. Yang penting adalah membayar tepat waktu. Dasbor kamu selalu menampilkan limitmu.',
    'What happens if I miss a repayment?': 'Apa yang terjadi kalau aku telat membayar?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Pembayaran yang telat atau terlewat mengurangi poin Pandesal kamu dan bisa menghentikan progresmu. Moo-lender sangat mempertimbangkan keterlambatan pembayaran, jadi membayar tepat waktu lebih penting daripada besarnya pinjaman.',

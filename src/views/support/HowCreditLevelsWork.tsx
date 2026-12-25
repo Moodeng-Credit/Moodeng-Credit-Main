@@ -132,7 +132,7 @@ const faqsFor = (timing: TimingCopy) => [
    },
    {
       q: 'How long does it take to reach a higher limit?',
-      a: 'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.'
+      a: 'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.'
    },
    {
       q: 'What happens if I miss a repayment?',

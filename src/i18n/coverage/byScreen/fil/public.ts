@@ -166,8 +166,8 @@ export const filPublic: Record<string, string> = {
       'Ang verification partner namin ang gumagawa ng check. Natatanggap ng Moodeng ang resulta, ang pangalan mo, petsa ng kapanganakan, mga detalye ng ID, at mga larawan ng ID at selfie mo. Sine-save namin ang mga record na ito nang hanggang 5 taon pagkatapos isara ang account mo, o mas matagal kung iyon ang hinihingi ng batas. Hindi kailanman nakikita ng mga moo-lender ang ID mo.',
    'You need USDC, a digital dollar, to repay a Moodeng loan. Here is how to buy it with pesos and send it to your own Moodeng wallet. Sending it does not pay your loan yet. You finish on the Repay screen.':
       'Kailangan mo ng USDC, isang digital dollar, para bayaran ang Moodeng loan mo. Ganito ito bilhin gamit ang piso at i-send sa sarili mong Moodeng wallet. Kahit na-send mo na ito, hindi pa bayad ang loan mo. Sa Magbayad screen mo ito tatapusin.',
-   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.':
-      'Kailangan mo ng fully verified na GCash. Buksan ang GCrypto, i-tap ang Top Up para magdagdag ng pesos, at bumili ng USDC (Base). Tapos i-send ito sa sarili mong Moodeng address.',
+   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Buy the amount you need plus 0.01 for the GCrypto send fee, and at least 1.01 USDC. Then send it to your own Moodeng address.':
+      'Kailangan mo ng fully verified na GCash. Buksan ang GCrypto, i-tap ang Top Up para magdagdag ng pesos, at bumili ng USDC (Base). Bilhin ang halagang kailangan mo at dagdagan ng 0.01 para sa send fee ng GCrypto, at huwag bababa sa 1.01 USDC. Tapos i-send ito sa sarili mong Moodeng address.',
    'Tap Cash in to add pesos, and buy USDCBASE. Then send it to your own Moodeng address. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours.':
       'I-tap ang Cash in para magdagdag ng pesos, at bumili ng USDCBASE. Tapos i-send ito sa sarili mong Moodeng address. Puwedeng may singil na fee ang PDAX, kaya i-check ang screen. Sabi ng PDAX, puwedeng umabot nang hanggang 72 oras ang pag-check ng bagong account.',
    'How to buy USDC in GCash and send it on the Base network': 'Paano bumili ng USDC sa GCash at i-send ito sa Base network',
@@ -222,9 +222,9 @@ export const filPublic: Record<string, string> = {
       'Nagsisimula ang Moodeng sa maliliit na loan. Magbayad on time at puwedeng tumaas ang limit mo. Nadaragdagan ang credit record mo sa bawat loan na binabayaran mo.',
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Tingnan kung sino ang mga humihiram sa Moodeng Credit, paano namin vine-verify ang ID nila, at ano ang puwede mong i-check bago ka magpondo ng maliit na USDC loan. Hindi garantisado ang pagbabayad.',
-   'You choose the name people see': 'Ikaw ang pipili ng pangalang makikita ng iba',
-   'Borrowers see your display name, and you can change it in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
-      'Display name mo ang nakikita ng mga borrower, at puwede mo itong palitan sa account mo. Puwedeng hilingin ng Moodeng na i-verify mo ang ID mo, at pampubliko sa blockchain ang mga transaction ng wallet.',
+   'The name borrowers see': 'Ang pangalang nakikita ng mga borrower',
+   'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
+      'Nakikita ng mga borrower ang display name o username mo. Puwede mong palitan ang display name sa account mo. Puwedeng hilingin ng Moodeng na i-verify mo ang ID mo, at pampubliko sa blockchain ang mga transaction ng wallet.',
    'You pick each request': 'Ikaw ang pipili ng bawat request',
    'You read the reason, the amount and the date, then you decide. Nothing is chosen for you.':
       'Babasahin mo ang dahilan, halaga at petsa, tapos ikaw ang magpapasya. Walang pinipili para sa iyo.',

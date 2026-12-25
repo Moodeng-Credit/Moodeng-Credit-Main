@@ -147,7 +147,7 @@ Start on the Repay screen. It gives you your own Moodeng address and shows you e
 
 GCrypto (GCash)
 1. Open GCrypto in the GCash app and top up pesos. You need a fully verified GCash account.
-2. Tap Trade, then Buy, then USDC (Base).
+2. Tap Trade, then Buy, then USDC (Base). Buy the amount you need plus 0.01 USDC for the send fee, and never less than 1.01 USDC. If GCrypto shows a different send fee, add that number instead.
 3. Tap Send and paste your own Moodeng address. Check that the coin says USDC (Base) before you send.
 
 PDAX
@@ -397,7 +397,7 @@ Magsimula sa Magbayad screen. Nandoon ang sarili mong Moodeng address, at ipapak
 
 GCrypto (GCash)
 1. Buksan ang GCrypto sa GCash app at mag-top up ng pesos. Kailangan mo ng fully verified na GCash account.
-2. I-tap ang Trade, tapos Buy, tapos USDC (Base).
+2. I-tap ang Trade, tapos Buy, tapos USDC (Base). Bilhin ang halagang kailangan mo at dagdagan ng 0.01 USDC para sa send fee, at huwag bababa sa 1.01 USDC. Kung iba ang send fee na nakalagay sa GCrypto, iyon ang idagdag mo.
 3. I-tap ang Send at i-paste ang sarili mong Moodeng address. Siguraduhing USDC (Base) ang nakalagay na coin bago ka mag-send.
 
 PDAX
@@ -642,7 +642,7 @@ Mulai dari layar Bayar. Layar ini memberi kamu alamat Moodeng milik kamu sendiri
 
 GCrypto (GCash)
 1. Buka GCrypto di aplikasi GCash dan isi peso. Kamu butuh akun GCash yang terverifikasi penuh.
-2. Ketuk Trade, lalu Buy, lalu USDC (Base).
+2. Ketuk Trade, lalu Buy, lalu USDC (Base). Beli sejumlah yang kamu butuhkan ditambah 0.01 USDC untuk biaya kirim, dan jangan pernah kurang dari 1.01 USDC. Jika GCrypto menampilkan biaya kirim yang berbeda, tambahkan angka itu sebagai gantinya.
 3. Ketuk Send dan tempel alamat Moodeng milik kamu sendiri. Pastikan koinnya bertuliskan USDC (Base) sebelum mengirim.
 
 PDAX
@@ -887,7 +887,7 @@ USDC อาจใช้เวลาถึง 30 นาทีกว่าจะ�
 
 GCrypto (GCash)
 1. เปิด GCrypto ในแอป GCash แล้วเติมเงินเปโซ คุณต้องมีบัญชี GCash ที่ยืนยันตัวตนครบแล้ว
-2. แตะ Trade แล้ว Buy แล้ว USDC (Base)
+2. แตะ Trade แล้ว Buy แล้ว USDC (Base) ซื้อเท่ากับจำนวนที่คุณต้องใช้บวก 0.01 USDC สำหรับค่าส่ง และต้องไม่น้อยกว่า 1.01 USDC หาก GCrypto แสดงค่าส่งเป็นจำนวนอื่น ให้บวกจำนวนนั้นแทน
 3. แตะ Send แล้ววางที่อยู่ Moodeng ของคุณเอง ตรวจสอบว่าเหรียญเป็น USDC (Base) ก่อนส่ง
 
 PDAX
@@ -1132,7 +1132,7 @@ Hãy bắt đầu từ màn hình "Trả nợ". Màn hình này cho bạn địa
 
 GCrypto (GCash)
 1. Mở GCrypto trong ứng dụng GCash và nạp peso. Bạn cần tài khoản GCash đã xác minh đầy đủ.
-2. Nhấn Trade, rồi Buy, rồi USDC (Base).
+2. Nhấn Trade, rồi Buy, rồi USDC (Base). Mua số USDC bạn cần, cộng thêm 0.01 USDC phí gửi, và không bao giờ dưới 1.01 USDC. Nếu GCrypto hiển thị phí gửi khác, hãy cộng phí đó thay cho 0.01 USDC.
 3. Nhấn Send và dán địa chỉ Moodeng của chính bạn. Kiểm tra đồng coin ghi là USDC (Base) trước khi gửi.
 
 PDAX

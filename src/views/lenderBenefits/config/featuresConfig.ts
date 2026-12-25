@@ -5,9 +5,9 @@ export interface FeaturesConfigProps {
 
 export const featuresConfig: FeaturesConfigProps[] = [
    {
-      title: 'You choose the name people see',
+      title: 'The name borrowers see',
       description:
-         'Borrowers see your display name, and you can change it in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.'
+         'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.'
    },
    {
       title: 'You pick each request',

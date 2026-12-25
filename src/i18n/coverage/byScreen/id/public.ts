@@ -157,8 +157,8 @@ export const idPublic: Record<string, string> = {
       'Mitra verifikasi kami menjalankan pengecekan. Moodeng menerima hasilnya, nama, tanggal lahir, dan data ID-mu, serta foto ID dan selfie. Kami menyimpan catatan ini sampai 5 tahun setelah akunmu ditutup, atau lebih lama jika diwajibkan oleh hukum. Moo-lender tidak pernah melihat ID-mu.',
    'You need USDC, a digital dollar, to repay a Moodeng loan. Here is how to buy it with pesos and send it to your own Moodeng wallet. Sending it does not pay your loan yet. You finish on the Repay screen.':
       'Kamu butuh USDC, yaitu dolar digital, untuk membayar kembali pinjaman Moodeng. Berikut cara membelinya dengan peso dan mengirimnya ke dompet Moodeng milikmu sendiri. Setelah USDC dikirim, pinjamanmu belum terbayar. Kamu menyelesaikannya di layar Bayar.',
-   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.':
-      'Kamu butuh GCash yang terverifikasi penuh. Buka GCrypto, ketuk Top Up untuk mengisi peso, dan beli USDC (Base). Lalu kirim ke alamat Moodeng milikmu sendiri.',
+   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Buy the amount you need plus 0.01 for the GCrypto send fee, and at least 1.01 USDC. Then send it to your own Moodeng address.':
+      'Kamu butuh GCash yang terverifikasi penuh. Buka GCrypto, ketuk Top Up untuk mengisi peso, dan beli USDC (Base). Beli sejumlah yang kamu butuhkan ditambah 0.01 untuk biaya kirim GCrypto, dan paling sedikit 1.01 USDC. Lalu kirim ke alamat Moodeng milikmu sendiri.',
    'Tap Cash in to add pesos, and buy USDCBASE. Then send it to your own Moodeng address. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours.':
       'Ketuk Cash in untuk mengisi peso, dan beli USDCBASE. Lalu kirim ke alamat Moodeng milikmu sendiri. PDAX mungkin mengenakan biaya, jadi periksa layarnya. Menurut PDAX, pemeriksaan akun baru bisa butuh sampai 72 jam.',
    'Your loan arrives as USDC, a digital dollar. Send it to GCrypto or PDAX, sell it there, then move the pesos to your GCash or your bank. Moodeng charges $0 to cash out. The outside app can charge its own fee.':
@@ -211,9 +211,9 @@ export const idPublic: Record<string, string> = {
       'Moodeng dimulai dengan pinjaman kecil. Bayar tepat waktu dan limitmu bisa naik. Setiap pinjaman yang kamu bayar kembali membangun catatan kreditmu.',
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Lihat siapa yang meminjam di Moodeng Credit, bagaimana kami memverifikasi ID mereka, dan apa yang bisa kamu periksa sebelum mendanai pinjaman USDC kecil. Pembayaran kembali tidak dijamin.',
-   'You choose the name people see': 'Kamu memilih nama yang dilihat orang',
-   'Borrowers see your display name, and you can change it in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
-      'Peminjam melihat nama tampilanmu, dan kamu bisa mengubahnya di akunmu. Moodeng mungkin memintamu memverifikasi ID, dan transaksi dompet bersifat publik di blockchain.',
+   'The name borrowers see': 'Nama yang dilihat peminjam',
+   'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
+      'Peminjam melihat nama tampilan atau nama penggunamu. Kamu bisa mengubah nama tampilan di akunmu. Moodeng mungkin memintamu memverifikasi ID, dan transaksi dompet bersifat publik di blockchain.',
    'You pick each request': 'Kamu memilih setiap permintaan',
    'You read the reason, the amount and the date, then you decide. Nothing is chosen for you.':
       'Kamu membaca alasan, jumlah, dan tanggalnya, lalu kamu yang memutuskan. Tidak ada yang dipilihkan untukmu.',
@@ -347,7 +347,7 @@ export const idPublic: Record<string, string> = {
    'Loans repaid': 'Pinjaman dibayar kembali',
    'where we start': 'tempat kami mulai',
    'one-time check': 'pengecekan satu kali',
-   'You choose the name people see comparison': 'Perbandingan: Kamu memilih nama yang dilihat orang',
+   'The name borrowers see comparison': 'Perbandingan: Nama yang dilihat peminjam',
    'You pick each request comparison': 'Perbandingan: Kamu memilih setiap permintaan',
    'Look before you lend comparison': 'Perbandingan: Lihat dulu sebelum memberi pinjaman',
    'Earlier loans are shown comparison': 'Perbandingan: Pinjaman sebelumnya ditampilkan',

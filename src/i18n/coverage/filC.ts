@@ -444,8 +444,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record. Habang pinapatunayan mong maaasahan ka sa pagbabayad, sabay na lumalaki ang limit mo at ang tiwala ng mga moo-lender.',
    'How long does it take to reach a higher limit?': 'Gaano katagal bago maabot ang mas mataas na limit?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
-      'Walang takdang timeline. Isang full-limit loan na nabayaran on time ang kailangan sa bawat level, kaya nakadepende ang bilis sa kung gaano ka kabilis humiram at magbayad.',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'Walang takdang timeline, at hindi namin ipinapangako ang mas mataas na limit. Ang mahalaga ay magbayad ka on time. Laging nakikita sa Dashboard mo ang limit mo.',
    'What happens if I miss a repayment?': 'Ano ang mangyayari kung ma-miss ko ang isang bayad?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Nababawasan ang Pandesal points mo at puwedeng mahinto ang progress mo kapag late o na-miss ang bayad. Malaki ang timbang ng na-miss na bayad sa mga moo-lender, kaya mas mahalaga ang pagbabayad on time kaysa sa laki ng hinihiram.',

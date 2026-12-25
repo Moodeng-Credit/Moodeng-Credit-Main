@@ -245,8 +245,8 @@ export const thPublic: Record<string, string> = {
       'ซื้อ USDC ใน GCrypto หรือ PDAX ส่งเข้ากระเป๋าเงิน Moodeng ของคุณเอง แล้วชำระเงินกู้ในหน้าจอชำระคืน',
    'You need USDC, a digital dollar, to repay a Moodeng loan. Here is how to buy it with pesos and send it to your own Moodeng wallet. Sending it does not pay your loan yet. You finish on the Repay screen.':
       'คุณต้องใช้ USDC ซึ่งเป็นดอลลาร์ดิจิทัล เพื่อชำระคืนเงินกู้ Moodeng นี่คือวิธีซื้อด้วยเงินเปโซและส่งเข้ากระเป๋าเงิน Moodeng ของคุณเอง การส่งยังไม่ถือเป็นการชำระเงินกู้ คุณต้องไปชำระให้เสร็จในหน้าจอชำระคืน',
-   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Then send it to your own Moodeng address.':
-      'ต้องใช้ GCash ที่ยืนยันตัวตนครบแล้ว เปิด GCrypto แตะ Top Up เพื่อเติมเงินเปโซ แล้วซื้อ USDC (Base) จากนั้นส่งไปยังที่อยู่ Moodeng ของคุณเอง',
+   'You need a fully verified GCash. Open GCrypto, tap Top Up to add pesos, and buy USDC (Base). Buy the amount you need plus 0.01 for the GCrypto send fee, and at least 1.01 USDC. Then send it to your own Moodeng address.':
+      'ต้องใช้ GCash ที่ยืนยันตัวตนครบแล้ว เปิด GCrypto แตะ Top Up เพื่อเติมเงินเปโซ แล้วซื้อ USDC (Base) ซื้อเท่ากับจำนวนที่คุณต้องใช้บวก 0.01 สำหรับค่าส่งของ GCrypto และอย่างน้อย 1.01 USDC จากนั้นส่งไปยังที่อยู่ Moodeng ของคุณเอง',
    'Tap Cash in to add pesos, and buy USDCBASE. Then send it to your own Moodeng address. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours.':
       'แตะ Cash in เพื่อเติมเงินเปโซ แล้วซื้อ USDCBASE จากนั้นส่งไปยังที่อยู่ Moodeng ของคุณเอง PDAX อาจคิดค่าธรรมเนียม โปรดดูที่หน้าจอ PDAX แจ้งว่าการตรวจสอบบัญชีใหม่อาจใช้เวลาถึง 72 ชั่วโมง',
    // The two articles below are in English only, so the link says so.
@@ -329,9 +329,9 @@ export const thPublic: Record<string, string> = {
    // Lender benefits
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'ดูว่าใครยืมบน Moodeng Credit เรายืนยันบัตรของพวกเขาอย่างไร และคุณตรวจสอบอะไรได้บ้างก่อนปล่อยกู้ USDC ก้อนเล็ก ไม่มีการรับประกันว่าจะได้รับเงินคืน',
-   'You choose the name people see': 'คุณเลือกชื่อที่คนอื่นเห็น',
-   'Borrowers see your display name, and you can change it in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
-      'ผู้ยืมเห็นชื่อที่แสดงของคุณ และคุณเปลี่ยนชื่อนี้ในบัญชีได้ Moodeng อาจขอให้คุณยืนยันตัวตนด้วยบัตร และธุรกรรมของกระเป๋าเงินเป็นข้อมูลสาธารณะบนบล็อกเชน',
+   'The name borrowers see': 'ชื่อที่ผู้ยืมเห็น',
+   'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
+      'ผู้ยืมเห็นชื่อที่แสดงหรือชื่อผู้ใช้ของคุณ คุณเปลี่ยนชื่อที่แสดงในบัญชีได้ Moodeng อาจขอให้คุณยืนยันตัวตนด้วยบัตร และธุรกรรมของกระเป๋าเงินเป็นข้อมูลสาธารณะบนบล็อกเชน',
    'You pick each request': 'คุณเลือกคำขอเองทุกครั้ง',
    'You read the reason, the amount and the date, then you decide. Nothing is chosen for you.':
       'คุณอ่านเหตุผล จำนวนเงิน และวันที่ แล้วตัดสินใจเอง ไม่มีใครเลือกแทนคุณ',

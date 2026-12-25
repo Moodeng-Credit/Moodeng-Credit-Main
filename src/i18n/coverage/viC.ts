@@ -708,8 +708,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Hạn mức khởi điểm nhỏ giúp giảm rủi ro cho moo-lender khi cấp vốn cho ai đó chưa có lịch sử vay. Khi bạn chứng minh được khả năng trả nợ đáng tin cậy, hạn mức của bạn và niềm tin của moo-lender sẽ cùng tăng lên.',
    'How long does it take to reach a higher limit?': 'Mất bao lâu để đạt hạn mức cao hơn?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
-      'Không có mốc thời gian cố định. Mỗi hạng cần một khoản vay bằng toàn bộ hạn mức được trả đúng hạn, nên tốc độ phụ thuộc vào việc bạn vay và trả nhanh thế nào.',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'Không có mốc thời gian cố định, và chúng tôi không hứa hạn mức sẽ cao hơn. Điều quan trọng là trả nợ đúng hạn. Trang Tổng quan luôn hiển thị hạn mức của bạn.',
    'What happens if I miss a repayment?': 'Điều gì xảy ra nếu tôi trễ hạn trả nợ?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Trả trễ hoặc không trả sẽ làm giảm điểm Pandesal của bạn và có thể làm tạm dừng tiến trình nâng hạng. Moo-lender rất coi trọng việc trễ hạn, vì vậy trả đúng hạn quan trọng hơn số tiền vay.',

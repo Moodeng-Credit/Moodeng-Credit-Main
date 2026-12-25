@@ -687,8 +687,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'วงเงินเริ่มต้นที่น้อยช่วยลดความเสี่ยงให้ Moo-lender ที่ปล่อยกู้ให้กับผู้ที่ยังไม่มีประวัติ เมื่อคุณพิสูจน์ได้ว่าชำระคืนได้อย่างน่าเชื่อถือ วงเงินและความมั่นใจของ Moo-lender จะเพิ่มขึ้นไปพร้อมกัน',
    'How long does it take to reach a higher limit?': 'ต้องใช้เวลานานแค่ไหนถึงจะได้วงเงินที่สูงขึ้น?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay.':
-      'ไม่มีระยะเวลาที่แน่นอน แต่ละระดับต้องกู้เต็มวงเงินและชำระคืนตรงเวลาหนึ่งครั้ง ดังนั้นความเร็วจึงขึ้นอยู่กับว่าคุณยืมและชำระคืนเร็วแค่ไหน',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'ไม่มีระยะเวลาที่แน่นอน และเราไม่ได้สัญญาว่าวงเงินจะสูงขึ้น สิ่งสำคัญคือการชำระคืนตรงเวลา แดชบอร์ดของคุณแสดงวงเงินของคุณเสมอ',
    'What happens if I miss a repayment?': 'จะเกิดอะไรขึ้นถ้าฉันพลาดการชำระคืน?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'การชำระคืนล่าช้าหรือพลาดจะลดแต้ม Pandesal ของคุณ และอาจหยุดความคืบหน้าของคุณ Moo-lender ให้ความสำคัญกับการชำระคืนที่พลาดค่อนข้างมาก ดังนั้นการชำระตรงเวลาจึงสำคัญกว่าจำนวนเงินที่ยืม',
