@@ -4,7 +4,7 @@
 // Everyone whose pre-screening went in during the last 24 hours, by where they stand, with links.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { settledUsers } from './heldAgain.ts';
+import { notSettled } from './settledAccount.ts';
 import { gaveUpRows, preScreenCatchUp } from './preScreenCatchUp.ts';
 import { bkk, loopOf } from './preScreenLoop.ts';
 import { preScreeningChat } from './preScreening.ts';
@@ -177,7 +177,7 @@ export async function preScreeningDaily(svc: SupabaseClient, opts: { dry?: boole
       console.error('prescreen daily: messenger senders failed', err instanceof Error ? err.message : err);
       return { list: [] as MessengerSender[], unlinked: 0 };
    });
-   const olderRows = await stillOpen(svc, (olderData ?? []) as Array<Omit<DailyRow, 'booked'>>);
+   const olderRows = await notSettled(svc, (olderData ?? []) as Array<Omit<DailyRow, 'booked'>>);
    const extras: DailyExtras = {
       messenger: senders.list,
       unlinkedSenders: senders.unlinked,
@@ -201,12 +201,6 @@ export async function preScreeningDaily(svc: SupabaseClient, opts: { dry?: boole
    if (cur) parts.push(cur);
    for (const p of parts) await sendTelegramMessage(chat, p).catch(() => undefined);
    return { ok: true, sent: parts.length, total: rows.length };
-}
-
-/** Without the people whose account was turned down, blocked or let in another way: nothing is left to decide there. */
-async function stillOpen<T extends { user_id: string | null }>(svc: SupabaseClient, rows: T[]): Promise<T[]> {
-   const settled = await settledUsers(svc, [...new Set(rows.flatMap((r) => r.user_id ?? []))]);
-   return rows.filter((r) => !r.user_id || !settled.has(r.user_id));
 }
 
 type Att = Array<{ type?: string }> | null;

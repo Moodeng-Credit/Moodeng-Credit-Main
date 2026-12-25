@@ -42,11 +42,12 @@ import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine } from './incomeDocGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { linkedHoldKind } from './linkedHoldGate.ts';
-import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
+import { type Lang, langOf, teamInChat, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
+import { isSettled, notSettled } from './settledAccount.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -1182,6 +1183,7 @@ export async function autoAskIfWeak(
    try {
       const row = await loadRow(svc, id);
       if (!row || row.score == null || row.team_decision || row.followup_sent_at || !row.user_id) return;
+      if (await isSettled(svc, row.user_id)) return;
       const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const below = autoAskThreshold((setting as { value?: string | null } | null)?.value);
       if (below == null) return;
@@ -1374,7 +1376,10 @@ export const handlePreScreeningAskReply = async (svc: SupabaseClient, message: R
 export const isWaitingForReply = (row: Pick<Row, 'followup_sent_at' | 'team_decision' | 'followup_card'> | null, now: number) =>
    !!row?.followup_sent_at && !!row.followup_card && !row.team_decision && now - Date.parse(row.followup_sent_at) < ANSWER_WINDOW_MS;
 
-/** Their latest pre-screening that is waiting for a Messenger reply right now, or null. */
+/**
+ * Their latest pre-screening that is waiting for a Messenger reply right now, or null. Nobody waits for one once the
+ * account is approved to borrow or closed: what they write then is normal support.
+ */
 async function waitingRow(svc: SupabaseClient, userId: string): Promise<Row | null> {
    const { data } = await svc
       .from('pre_screenings')
@@ -1385,7 +1390,8 @@ async function waitingRow(svc: SupabaseClient, userId: string): Promise<Row | nu
       .limit(1)
       .maybeSingle();
    const row = data as Row | null;
-   return row && isWaitingForReply(row, Date.now()) && !loopOf(row.asks, row.score).stopped ? row : null;
+   if (!row || !isWaitingForReply(row, Date.now()) || loopOf(row.asks, row.score).stopped) return null;
+   return (await isSettled(svc, userId)) ? null : row;
 }
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
@@ -1555,6 +1561,9 @@ async function photosInline(svc: SupabaseClient, paths: string[]) {
    return { files, locked };
 }
 
+/** Why the loop stopped for someone the team approved to borrow, turned down or blocked (settledAccount.ts). */
+const SETTLED = 'already approved to borrow, or closed';
+
 const saveLoop = (svc: SupabaseClient, row: Row, loop: LoopState, extra: Record<string, unknown> = {}) =>
    svc
       .from('pre_screenings')
@@ -1582,7 +1591,8 @@ const thankOnce = async (
  * The follow-up loop (preScreenLoop.ts). Reads this round's replies (text + photos + other messages)
  * once, then: AI-made photo → ❌; auto ✅ when it reaches the bar with no red flags; a finished round
  * (all answered, or `closing` = its daytime wait ran out) → next round / ❌ / the team. Called ~75 s
- * after a reply and by the sweep. Never throws.
+ * after a reply and by the sweep. Nothing more is asked or decided here once the account is approved to borrow or closed, or
+ * a person on the team writes with them. Never throws.
  */
 export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { closing?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
@@ -1591,6 +1601,12 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (!row || row.team_decision || !row.followup_sent_at || !row.followup_card || !row.user_id) return { done: 'skip' };
       const loop = loopOf(row.asks, row.score);
       if (loop.stopped) return { done: 'stopped' };
+      const settled = async () => {
+         if (!(await isSettled(svc, row.user_id))) return false;
+         await saveLoop(svc, row, { ...loop, stopped: SETTLED });
+         return true;
+      };
+      if (await settled()) return { done: 'settled' };
       const answers = row.followup_answers ?? [];
       if (!opts.closing && !readyToRead(answers, loop.evaluated_through, now)) return { done: 'not_ready' };
       // Still typing / uploading photos: don't close the round on them.
@@ -1601,9 +1617,14 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       const definitions = loadIncomeDefinitions(svc);
       const { data: u } = await svc.from('users').select('messenger_psid').eq('id', row.user_id).maybeSingle();
       const contactId = (u as { messenger_psid?: string | null } | null)?.messenger_psid ?? null;
-      if (contactId && (await teamStepIn(svc, contactId, row.followup_sent_at))) {
-         await saveLoop(svc, row, { ...loop, stopped: 'team stepped in' });
-         return { done: 'team' };
+      if (contactId) {
+         const team = await teamInChat(svc, contactId, row.followup_sent_at);
+         // Can't tell right now: nothing is sent or decided, and the next run looks again.
+         if (team === undefined) return { done: 'team_unknown' };
+         if (team) {
+            await saveLoop(svc, row, { ...loop, stopped: 'team stepped in' });
+            return { done: 'team' };
+         }
       }
 
       const round = earlierRounds(row.asks).length + 1;
@@ -1659,6 +1680,8 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          if (!read) return { done: 'read_failed' };
          // A payslip among the photos is the other half of the one they sent (prescreenPayslip.ts).
          if (photos.length && row.grade?.income?.read?.doc_type === 'payslip') await startPayslipRead(svc, row.id, photos);
+         // The read takes up to a minute: the team may have approved or closed them in the meantime.
+         if (await settled()) return { done: 'settled' };
       }
       const through = lastAnswerAt(answers);
       const seenLoop: LoopState = {
@@ -1777,6 +1800,11 @@ async function askAgain(
    const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
    // Questions first, then claim the round and send right away (no window with replies cleared but nothing sent).
    const qs = await draftQuestions(svc, next, null, missing);
+   // Writing them takes a while. Approved, closed or a person writing with them since = nothing goes out; the next run
+   // sees why and stops there.
+   if (await isSettled(svc, row.user_id)) return false;
+   const contactId = (await messengerOf(svc, row.user_id))?.messenger_psid;
+   if (contactId && (await teamStepIn(svc, contactId, row.followup_sent_at!))) return false;
    const { data: claimed } = await svc
       .from('pre_screenings')
       .update({ asks, followup_answers: [] })
@@ -1930,6 +1958,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       caught_up: caughtUp,
       nudged: [] as string[],
       nudge_failed: [] as string[],
+      team_in_chat: [] as string[],
       reminded: [] as string[],
       listed: [] as string[],
       auto_declined: [] as string[],
@@ -1953,7 +1982,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       .gte('graded_at', new Date(now - REMIND_LOOKBACK_MS).toISOString())
       .order('graded_at', { ascending: true })
       .limit(50);
-   const all = (data ?? []) as Array<SweepRow & { team_reminded_at: string | null; medical: MedicalRead | null }>;
+   // Not the people the team already approved to borrow, turned down or blocked: no question, reminder or automatic no.
+   const all = await notSettled(svc, (data ?? []) as Array<SweepRow & { team_reminded_at: string | null; medical: MedicalRead | null }>);
 
    // 0) High medical costs vs income, no team decision in 2 hours: decline (any time of day).
    for (const r of all.filter((x) => autoDeclineDue(x, now))) {
@@ -1993,11 +2023,16 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
             out.nudged.push(r.name);
             continue;
          }
+         const m = await messengerOf(svc, r.user_id);
+         // A person writes with them, or we can't tell: no reminder now.
+         if (m?.messenger_psid && (await teamStepIn(svc, m.messenger_psid, r.followup_sent_at!))) {
+            out.team_in_chat.push(r.name);
+            continue;
+         }
          await svc
             .from('pre_screenings')
             .update({ followup_nudged_at: new Date(now).toISOString() })
             .eq('id', r.id);
-         const m = await messengerOf(svc, r.user_id);
          const sent = await sendMessengerMessage(m?.messenger_psid, {
             text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name))
          }).catch(() => ({ ok: false, reason: 'error' }));

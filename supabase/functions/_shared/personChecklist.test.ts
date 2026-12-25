@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { checklistFact, gapInPaper, loadChecklist, type PersonChecklist } from './personChecklist.ts';
+import { checklistFact, gapInPaper, loadChecklist, loadStage, type PersonChecklist } from './personChecklist.ts';
 import { preScreenCard, type PreScreenCardInput } from './preScreenCard.ts';
 
 const line = (key: string, label: string, state: string, text = '') => ({ key, label, state, text });
@@ -36,6 +36,14 @@ Deno.test('read from the database; no account, no lines or a fault = none, and n
    for (const s of [svc(null), svc({ answer: 'no', lines: [] }), svc(LIST, { message: 'function missing' }), { rpc: () => Promise.reject(new Error('down')) } as never])
       assertEquals(await loadChecklist(s, 'u'), null);
    assertEquals(await loadChecklist(svc(LIST), null), null);
+});
+
+Deno.test('the step they stand on: read as it is, null when there is none or it fails', async () => {
+   const svc = (data: unknown, error: unknown = null) => ({ rpc: () => Promise.resolve({ data, error }) }) as never;
+   assertEquals(await loadStage(svc({ stage: 'form', whose: 'them', lines: [] }), 'u'), { stage: 'form', whose: 'them' });
+   assertEquals(await loadStage(svc({ stage: 'active' }), 'u'), { stage: 'active', whose: '' });
+   for (const s of [svc(null), svc({ lines: [] }), svc({ stage: 'form' }, { message: 'down' }), { rpc: () => Promise.reject(new Error('down')) } as never])
+      assertEquals(await loadStage(s, 'u'), null);
 });
 
 Deno.test('a gap inside a paper that is missing anyway is not said twice', () => {

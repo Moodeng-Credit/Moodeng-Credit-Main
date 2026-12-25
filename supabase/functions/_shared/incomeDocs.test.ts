@@ -196,8 +196,8 @@ Deno.test('no amount asked: a short history is a note, not a resend', () => {
 Deno.test('decision message: in Messenger say "reply here", elsewhere "message us on Facebook"', () => {
    const reason = 'This doesn’t look like proof of income.';
    assert(decisionMessage('resend', reason).body.includes('Message us on Facebook'));
-   assert(decisionMessage('resend', reason, false, true).body.endsWith('Questions? Just reply here.'));
-   assert(!decisionMessage('declined', null, false, true).body.includes('Facebook'));
+   assert(decisionMessage('resend', reason, null, true).body.endsWith('Questions? Just reply here.'));
+   assert(!decisionMessage('declined', null, null, true).body.includes('Facebook'));
    assert(!PHOTO_NOT_PROOF_REPLY.en.includes('proof of income'));
 });
 
@@ -1114,25 +1114,47 @@ Deno.test('canAskUnlessUnread: a failed user read is unknown (as before), a miss
    assertEquals(canAskUnlessUnread({ loan_access_status: 'approved' }, undefined), true);
 });
 
-Deno.test('incomeNotifyPlan: "send your request" only for someone who can ask; nothing at all for someone who cannot', () => {
-   const can = { kind: 'approved' as const, canAsk: true, hasLoan: false, idTrack: false, openRequests: 0 };
-   assertEquals(incomeNotifyPlan(can), { notify: true, toSend: true });
-   assertEquals(incomeNotifyPlan({ ...can, openRequests: 1 }), { notify: true, toSend: false });
-   assertEquals(incomeNotifyPlan({ ...can, openRequests: null }), { notify: true, toSend: false });
-   assertEquals(incomeNotifyPlan({ ...can, hasLoan: true }), { notify: true, toSend: false });
-   assertEquals(incomeNotifyPlan({ ...can, idTrack: true }), { notify: true, toSend: false });
-   assertEquals(incomeNotifyPlan({ ...can, kind: 'declined' }), { notify: true, toSend: false });
+Deno.test('incomeNotifyPlan: "send your request" only when that is their next step; nothing at all for someone who cannot ask', () => {
+   const form = { stage: 'form', whose: 'them' };
+   const can = { kind: 'approved' as const, canAsk: true, hasLoan: false, idTrack: false, openRequests: 0, questions: 0, step: form, approved: true };
+   const thanks = { notify: true, next: null };
+   assertEquals(incomeNotifyPlan(can), { notify: true, next: 'send' });
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: 1 }), thanks);
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: null }), thanks);
+   assertEquals(incomeNotifyPlan({ ...can, hasLoan: true }), thanks);
+   assertEquals(incomeNotifyPlan({ ...can, idTrack: true, questions: 2 }), thanks);
+   assertEquals(incomeNotifyPlan({ ...can, kind: 'declined' }), thanks);
    for (const kind of ['approved', 'declined', 'resend'] as const) {
-      assertEquals(incomeNotifyPlan({ ...can, kind, canAsk: false }), { notify: false, toSend: false }, kind);
+      assertEquals(incomeNotifyPlan({ ...can, kind, canAsk: false, questions: 1 }), { notify: false, next: null }, kind);
    }
+   // Still being decided, asked something, or told to book the call: their request is not what comes next (2026-12-25).
+   for (const stage of ['decision', 'asked', 'book_call', 'call', 'grading', 'active', 'team_check'])
+      assertEquals(incomeNotifyPlan({ ...can, step: { stage, whose: 'them' }, approved: false }), thanks, stage);
+   // Their form still misses a paper: not "tap to send it". Our move on it: just thanks.
+   assertEquals(incomeNotifyPlan({ ...can, step: { stage: 'papers', whose: 'them' } }), { notify: true, next: 'more' });
+   assertEquals(incomeNotifyPlan({ ...can, step: { stage: 'papers', whose: 'us' } }), thanks);
+   // The step could not be read: only somebody approved to borrow is told to send.
+   assertEquals(incomeNotifyPlan({ ...can, step: null }), { notify: true, next: 'send' });
+   assertEquals(incomeNotifyPlan({ ...can, step: null, approved: false }), thanks);
 });
 
-Deno.test('decisionMessage is unchanged for people who can ask', () => {
-   assertEquals(decisionMessage('approved', null, true), {
+Deno.test('incomeNotifyPlan: our questions about the paper are still open = asked for the answer, never "approved" first', () => {
+   const open = { kind: 'approved' as const, canAsk: true, hasLoan: false, idTrack: false, openRequests: 0, questions: 3, step: { stage: 'form', whose: 'them' }, approved: true };
+   assertEquals(incomeNotifyPlan(open), { notify: true, next: 'answer' });
+   assertEquals(incomeNotifyPlan({ ...open, step: null, approved: false, openRequests: 1 }), { notify: true, next: 'answer' });
+   // Repaying a loan: asked nothing.
+   assertEquals(incomeNotifyPlan({ ...open, step: { stage: 'active', whose: 'nobody' } }), { notify: true, next: null });
+   const { title, body } = decisionMessage('approved', null, 'answer');
+   assert(!/approved|verified/i.test(title + body));
+});
+
+Deno.test('decisionMessage: an approval and what comes next', () => {
+   assertEquals(decisionMessage('approved', null, 'send'), {
       title: 'Proof of income approved ✅',
       body: 'One more step: your loan request is not sent yet. Tap below to send it.'
    });
-   assertEquals(decisionMessage('approved', null, false), {
+   assertEquals(decisionMessage('approved', null, 'more').body, 'Your loan request still needs something from you. Tap below to see what.');
+   assertEquals(decisionMessage('approved', null), {
       title: 'Proof of income approved ✅',
       body: 'Thanks! Your document is verified. It helps your loan requests get funded.'
    });

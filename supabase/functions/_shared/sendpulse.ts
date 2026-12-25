@@ -365,14 +365,27 @@ const postSend = async (token: string, payload: unknown) => {
 };
 
 // Sends `text` (if any) and then `card` (if any) — only inside the 24h window.
+// Meta's own copy of the chat (_shared/pageTyped.ts). Null = not this way: the old log is asked.
+const pageThread = async (contactId: string, size: number) => {
+   try {
+      return await (await import('./pageTyped.ts')).pageOutgoingFor(contactId, size);
+   } catch (err) {
+      console.error('[sendpulse] page thread failed to load', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
 /**
- * When anything (bot or a team member typing in SendPulse) was last sent to this Messenger contact,
- * from SendPulse's chat history. Null when unknown. Never throws.
+ * When anything (a bot, or a team member typing) was last sent to this Messenger contact, from Meta's copy of the
+ * chat, or SendPulse's log when we hold no Facebook id for them. Null when unknown. Never throws.
  */
 export const lastOutgoingMessengerAt = async (contactId: string): Promise<number | null> => {
    // Off SendPulse: when the Page last sent them anything, from Meta's echoes (null until those reach us).
    const own = await (await ownOnly())?.ownOutgoing(contactId);
-   if (own?.covered) return own.lastOutAt;
+   if (own?.covered && own.lastOutAt !== null) return own.lastOutAt;
+   const thread = await pageThread(contactId, 40);
+   if (thread) return thread === 'unreadable' ? null : thread.lastOutAt;
+   if (own?.covered) return null;
    return lastOutgoingAt('messenger', contactId);
 };
 
@@ -398,16 +411,19 @@ const lastOutgoingAt = async (service: 'messenger' | 'tiktok', contactId: string
 };
 
 /**
- * When a person last typed to this contact from the Page inbox (Meta Business Suite / the Pages app), from
- * SendPulse's chat history: those come back as Messenger echoes (data.is_echo), and our API sends never do
- * (checked on the 2026-11-15 chat). null = none in the last `size` messages; undefined = history
- * unreachable. Never throws.
+ * When a person last typed to this contact from the Page inbox (Meta Business Suite / the Pages app), from Meta's own
+ * copy of the chat. Only when we hold no Facebook id for them is it SendPulse's log: there those come back as Messenger
+ * echoes (data.is_echo), and API sends never do (checked on the 2026-11-15 chat). null = none in the last `size`
+ * messages; undefined = could not be read, we can't tell. Never throws.
  */
 export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promise<number | null | undefined> => {
    // Off SendPulse: an echo Meta sent us that did not come from our own app (messenger_contacts.team_typed_at).
    // Undefined until echoes reach us at all, which callers read as "can't tell" and stay out of the way.
    const own = await (await ownOnly())?.ownOutgoing(contactId);
-   if (own?.covered) return own.typedAt;
+   if (own?.covered && own.typedAt !== undefined) return own.typedAt;
+   const thread = await pageThread(contactId, size);
+   if (thread) return thread === 'unreadable' ? undefined : thread.typedAt;
+   if (own?.covered) return undefined;
    if (!isSendPulseConfigured()) return undefined;
    try {
       const token = await getToken();

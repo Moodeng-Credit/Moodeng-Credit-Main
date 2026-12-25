@@ -15,7 +15,8 @@ import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { sendEmail } from './email.ts';
 import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
-import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
+import { askOnMessengerIfWaiting, langOf, openQuestions, questionsOpen } from './messengerIncomeDocReply.ts';
+import { loadStage } from './personChecklist.ts';
 import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
@@ -5272,9 +5273,17 @@ export const canAskUnlessUnread = (user: LoanAskUser | null | undefined, readErr
 export const BLOCKED_LINE = '🚫 Rejected / blocked borrower. Not approved automatically.';
 
 /**
- * Whether a decision or resend ask goes to the borrower at all, and whether it says "send your request".
- * Nothing goes to someone who can't post a request (the team's card says so); "send your request" only after an
- * approval with no loan on it, off the Indonesia track, and with no Requested loan of theirs in the last 7 days. Pure.
+ * What an approval says comes next: 'answer' = our own questions about this paper are still open, 'more' = their loan form
+ * still misses something, 'send' = the form is theirs to send, null = nothing to do now (just thanks).
+ */
+export type ApprovedNext = 'answer' | 'more' | 'send' | null;
+
+/**
+ * Whether a decision or resend ask goes to the borrower at all, and what an approval says comes next.
+ * Nothing goes to someone who can't post a request (the team's card says so). "Send your request" only when it really is
+ * their next step: the same step Home shows (person_stage 'form'). Someone who has not had our yes or their call yet was
+ * told to send it four times (2026-12-25). Never with a loan on the paper, on the Indonesia track, or with a Requested loan of
+ * theirs in the last 7 days. A paper with open questions is never called approved: they would hear "not complete" next. Pure.
  */
 export const incomeNotifyPlan = (o: {
    kind: 'approved' | 'declined' | 'resend';
@@ -5283,16 +5292,33 @@ export const incomeNotifyPlan = (o: {
    idTrack: boolean;
    /** Their Requested loans in the last 7 days (null = not counted). */
    openRequests: number | null;
-}): { notify: boolean; toSend: boolean } => ({
-   notify: o.canAsk,
-   toSend: o.canAsk && o.kind === 'approved' && !o.hasLoan && !o.idTrack && o.openRequests === 0
-});
+   /** Our questions about this paper they have not answered. */
+   questions: number;
+   /** Where they stand (personChecklist.loadStage). null = could not be read: then only somebody approved to borrow is told to send. */
+   step: { stage: string; whose: string } | null;
+   approved: boolean;
+}): { notify: boolean; next: ApprovedNext } => {
+   const none = { notify: o.canAsk, next: null };
+   if (!o.canAsk || o.kind !== 'approved' || o.idTrack) return none;
+   // Somebody repaying is asked nothing (my_income_doc_questions).
+   if (o.questions > 0 && o.step?.stage !== 'active') return { notify: true, next: 'answer' };
+   if (o.hasLoan || o.openRequests !== 0) return none;
+   if (o.step ? o.step.stage === 'form' : o.approved) return { notify: true, next: 'send' };
+   return o.step?.stage === 'papers' && o.step.whose === 'them' ? { notify: true, next: 'more' } : none;
+};
+
+/** The questions the loan form asks in a row of its own (paper_form_questions): not counted as open here. */
+const FORM_QUESTIONS = ['p0', 'p3', 'p4'];
 
 /** What the borrower is told: the team's decision, or an automatic "please resend". Pure. */
 /** `inMessenger`: they're reading it in our Messenger chat, so "reply here", not "message us on Facebook". */
-export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason: string | null, toSend = false, inMessenger = false) =>
+export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason: string | null, next: ApprovedNext = null, inMessenger = false) =>
    kind === 'approved'
-      ? toSend
+      ? next === 'answer'
+         ? { title: 'We got your proof of income 👍', body: 'We still need your answer about it. Please tap below and answer in the Moodeng app.' }
+         : next === 'more'
+         ? { title: 'Proof of income approved ✅', body: 'Your loan request still needs something from you. Tap below to see what.' }
+         : next === 'send'
          ? { title: 'Proof of income approved ✅', body: 'One more step: your loan request is not sent yet. Tap below to send it.' }
          : { title: 'Proof of income approved ✅', body: 'Thanks! Your document is verified. It helps your loan requests get funded.' }
       : kind === 'resend' && reason === RESEND_TEXT.garbled_print
@@ -5308,7 +5334,13 @@ export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason
           };
 
 // The Messenger card under the text: its own line, so it doesn't repeat the text's title as a second bubble.
-const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇', toSend: 'Your request is waiting 👇' };
+const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇' };
+// What an approval's button says and opens. The questions wait on Home (PaperQuestionsCard); the form reopens filled in.
+const NEXT_BUTTON: Record<NonNullable<ApprovedNext>, { card: string; button: string; url: string }> = {
+   answer: { card: 'Our question is here 👇', button: 'Answer now', url: 'https://moodeng.app/dashboard' },
+   more: { card: 'Your request is waiting 👇', button: 'See what is missing', url: APPLY_URL },
+   send: { card: 'Your request is waiting 👇', button: 'Send my request', url: APPLY_URL }
+};
 
 /**
  * Tell the borrower on push, Messenger, Telegram and email (whichever they have): a decision or a
@@ -5316,7 +5348,7 @@ const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send
  * reached them — so a push-only send is visible and someone can message them by hand.
  */
 export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string, card?: { chat?: string; message?: number }) => {
-   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, decided_by, decided_at, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, decided_by, decided_at, verdict, resend_reason, loan_id, questions, answers').eq('id', id).maybeSingle();
    const kind: 'approved' | 'declined' | 'resend' | null = row?.decision ?? (row?.verdict === 'resend' ? 'resend' : null);
    if (!row || !kind) return { ok: false, error: 'nothing to tell' };
    // The Discord post that was waiting says how it ended (also when the borrower is not told).
@@ -5353,10 +5385,21 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
          .gt('created_at', new Date(Date.now() - 7 * 86400_000).toISOString());
       openRequests = count ?? 0;
    }
-   // A failed user read: told as before, but never "send your request" (we couldn't check they can).
-   const { toSend } = incomeNotifyPlan({ kind, canAsk: canAsk && !userError, hasLoan: !!row.loan_id, idTrack, openRequests });
-   const msg = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
-   const linkUrl = toSend ? APPLY_URL : DOCUMENTS_URL;
+   const questions = kind === 'approved' && questionsOpen(row) ? openQuestions(row).filter((q) => !FORM_QUESTIONS.includes(q.id)).length : 0;
+   // A failed user read: told as before, but never what comes next (we couldn't check they can).
+   const { next } = incomeNotifyPlan({
+      kind,
+      canAsk: canAsk && !userError,
+      hasLoan: !!row.loan_id,
+      idTrack,
+      openRequests,
+      questions,
+      step: kind === 'approved' && !idTrack ? await loadStage(supabase, row.user_id) : null,
+      approved: user?.loan_access_status === 'approved'
+   });
+   const go = next ? NEXT_BUTTON[next] : null;
+   const msg = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, next);
+   const linkUrl = go?.url ?? DOCUMENTS_URL;
    let idSent = false;
    if (idTrack) {
       const { data: idUser } = await supabase.from('users').select('preferred_locale').eq('id', row.user_id).maybeSingle();
@@ -5376,7 +5419,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
       });
    }
    // A locked PDF: the button opens /documents, where the password box is (never typed in chat).
-   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : row.resend_reason === 'garbled_print' && kind === 'resend' ? 'Open Moodeng' : 'Send again';
+   const button = go ? go.button : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : row.resend_reason === 'garbled_print' && kind === 'resend' ? 'Open Moodeng' : 'Send again';
    const sent: string[] = [];
 
    try {
@@ -5387,12 +5430,14 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    } catch (err) {
       console.error('income decision push failed', err);
    }
-   const inChat = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
+   const inChat = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, next, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: go ? go.card : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
    });
    if (messenger.ok) sent.push('Messenger');
+   // They know about the questions now: the separate "not complete yet" message (questionsNudge.ts) stays away.
+   if (messenger.ok && next === 'answer') await supabase.from('income_documents').update({ questions_told_at: new Date().toISOString() }).eq('id', id);
    if (idSent) sent.push('Telegram');
    if (user?.chat_id && user.notif_account_activity !== false && !idTrack) {
       try {

@@ -147,12 +147,13 @@ export const isAwaitedAnswer = (doc: Doc | null, now: number) =>
    openQuestions(doc).some((q) => q.id === doc.messenger_asked_id);
 
 /**
- * A team member wrote in this Messenger chat since the bot asked: typed in the Page inbox (SendPulse echo),
- * replied from the Discord ticket, or is typing there. Unknown (history unreachable) counts as yes.
+ * Did a team member write in this Messenger chat since then: typed in the Page inbox, replied from the Discord ticket, or
+ * typing there now? undefined = the chat could not be read, so we can't tell.
  */
-export const teamStepIn = async (svc: Svc, contactId: string, since: string) => {
+export const teamInChat = async (svc: Svc, contactId: string, since: string): Promise<boolean | undefined> => {
    const typed = await lastPageInboxTypedAt(contactId);
-   if (typed === undefined || (typed !== null && typed > Date.parse(since))) return true;
+   if (typeof typed === 'number' && typed > Date.parse(since)) return true;
+   const no = typed === undefined ? undefined : false;
    const { data: conv } = await svc
       .from('widget_conversations')
       .select('id, agent_typing_until')
@@ -161,7 +162,7 @@ export const teamStepIn = async (svc: Svc, contactId: string, since: string) => 
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-   if (!conv) return false;
+   if (!conv) return no;
    if (conv.agent_typing_until && Date.parse(conv.agent_typing_until) > Date.now()) return true;
    const { count } = await svc
       .from('widget_messages')
@@ -169,8 +170,11 @@ export const teamStepIn = async (svc: Svc, contactId: string, since: string) => 
       .eq('conversation_id', conv.id)
       .eq('sender', 'agent')
       .gt('created_at', since);
-   return (count ?? 0) > 0;
+   return (count ?? 0) > 0 ? true : no;
 };
+
+/** The same as yes or no: can't tell counts as yes, so the bot stays out of the way. */
+export const teamStepIn = async (svc: Svc, contactId: string, since: string): Promise<boolean> => (await teamInChat(svc, contactId, since)) !== false;
 
 const markAsked = (svc: Svc, docId: string, questionId: string | null) =>
    svc
