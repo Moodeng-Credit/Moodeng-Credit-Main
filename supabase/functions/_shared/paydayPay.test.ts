@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { keptPay, namedPayPhp, paydayPayAll, paydayPayPhp, paydaysIn, payOnDays } from './paydayPay.ts';
+import { keptPay, namedPayPhp, paydayPayAll, paydayPayPhp, paydaysIn, payOnDays, withoutOneTime } from './paydayPay.ts';
 
 // Synthetic rows only (no real borrower data). Shaped like a statement that was misread: pay arrives
 // as a transfer of a different amount each payday, with friends' transfers and small own transfers around it.
@@ -171,4 +171,21 @@ Deno.test('payday pay: one payroll payday on its own is never doubled into a mon
    assertEquals(namedPayPhp(one, '2026-11-24', '2026-12-23', 'd1530'), null);
    // The rule for any deposit: nothing near the 15th or the 30th here, so no figure rather than ₱56,000.
    assertEquals(paydayPayPhp(one, '2026-11-24', '2026-12-23', 'd1530'), null);
+});
+
+Deno.test('payday pay: a one-time extra beside one payday is not monthly pay', () => {
+   // The usual pay about 9,000; on the 27th a second payroll line of 6,000 (a 13th month, say).
+   const pay = named([['2026-11-27', 10000], ['2026-11-27', 6000], ['2026-12-11', 9000]]);
+   assertEquals(paydayPayPhp(pay, '2026-11-22', '2026-12-16', 'd1530'), 19000);
+   const kept = keptPay(pay, [{ from: '2026-11-22', to: '2026-12-16' }]);
+   assertEquals(payOnDays(kept, [11, 27])?.php, 19000);
+});
+
+Deno.test('payday pay: two lines stay added up when they are the pay, or when nothing tells them apart', () => {
+   // Pay and allowance every payday; the sum came on another payday too; nothing to compare with; neither is the usual pay.
+   const same = (list: Array<[string, number]>) => assertEquals(withoutOneTime(named(list)).length, list.length);
+   same([['2026-11-15', 8000], ['2026-11-15', 3000], ['2026-11-30', 8000], ['2026-11-30', 3000], ['2026-12-15', 8000]]);
+   same([['2026-10-15', 9000], ['2026-10-30', 4000], ['2026-10-31', 5000], ['2026-11-15', 4000]]);
+   same([['2026-12-10', 11000], ['2026-12-14', 11500]]);
+   same([['2026-11-15', 20000], ['2026-11-30', 9000], ['2026-11-30', 7000]]);
 });

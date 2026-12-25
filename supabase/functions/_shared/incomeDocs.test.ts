@@ -1283,3 +1283,19 @@ Deno.test('balanceBreakRefs: a charge reversed three times (same two balances re
    const rows = [tx('2026-11-11', 600, 700.25), tx('2026-11-11', -130, 570.25), tx('2026-11-11', -220, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25)];
    assertEquals(balanceBreakRefs(rows), []);
 });
+
+Deno.test('"Outgoing transfer for request ID" printed without a minus is money in, and a loan next to ACSLIV repayments', () => {
+   const tx = (amount: number, source_text: string, date = '2026-11-27') => ({ date, description: source_text.split(' PHP')[0], amount, source_text });
+   const read = (...transactions: unknown[]) => normalizeExtracted({ doc_type: 'bank_statement', readable: true, transactions }).transactions;
+   const loan = 'Outgoing transfer for request ID 0000001 PHP 800.00';
+   const back = tx(-864, 'Xendit - ACSLIV00000000000001 - PHP 864.00', '2026-12-11');
+   assertEquals(read(tx(-800, loan))[0].amount, 800);
+   assertEquals(read(tx(-800, 'Outgoing transfer or request ID 0000001 PHP 800.00'))[0].amount, 800);
+   // Read right already, a printed minus, no amount in the line, or another outgoing transfer: as read.
+   assertEquals(read(tx(800, loan))[0].amount, 800);
+   for (const line of ['Outgoing transfer for request ID 1 - PHP 800.00', 'Outgoing transfer for request ID 1 PHP -800.00', 'Outgoing transfer for request ID 1', 'Outgoing transfer to savings PHP 800.00'])
+      assertEquals(read(tx(-800, line))[0].amount, -800, line);
+   assertEquals(notIncomeRows(read(tx(-800, loan), back)).map((r) => [r.kind, r.total]), [['loan', 800]]);
+   // Nothing paid back to ACSLIV on these papers: could be any payout, so it is not called a loan.
+   assertEquals(notIncomeRows(read(tx(-800, loan))), []);
+});

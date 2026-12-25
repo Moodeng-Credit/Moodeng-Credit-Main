@@ -221,6 +221,25 @@ describe('Stuck people page', () => {
       expect(names()).toHaveLength(3);
    });
 
+   it('someone who looks like a no is off the list, named above it, and a link to them says why', async () => {
+      const no = {
+         ...STUCK_FIXTURES.find((f) => f.user_id === 'u-ana')!,
+         detail: {
+            flags: ['🎰 Small betting in their statement: Some Casino (2 lines, ₱1,200)', 'borrowing to repay other loans (a loan app)']
+         }
+      };
+      loadStuckPeople.mockResolvedValue({ on: true, facts: STUCK_FIXTURES.map((f) => (f.user_id === 'u-ana' ? no : f)), at: STUCK_NOW });
+      await show('/admin/stuck?person=u-ana');
+      expect(names()).not.toContain('Ana Reyes');
+      expect(names()).toHaveLength(2);
+      const said = host.querySelector('[data-testid=stuck-left-out]')!;
+      expect(said.textContent).toBe(
+         'Look like a no, so not on this list. They still need your no: Ana Reyes (betting in their history, borrowing to repay loans)'
+      );
+      expect(said.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-ana');
+      expect(host.querySelector('[role=status]')?.textContent).toContain('That person looks like a no, so they are not on this list.');
+   });
+
    it('a link to someone who is no longer stuck says so', async () => {
       await show('/admin/stuck?person=u-gone');
       expect(host.querySelector('[role=status]')?.textContent).toBe('That person is not stuck right now.');

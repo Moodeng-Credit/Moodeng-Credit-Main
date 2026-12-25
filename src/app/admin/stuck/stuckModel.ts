@@ -4,6 +4,8 @@
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { bkk, howLong, money } from '@/app/admin/requestPipeline';
 
+import { LIST_DAYS, looksLikeNo, onList, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
+
 export type StuckReach = Partial<Record<'push' | 'messenger' | 'messenger_open' | 'whatsapp' | 'viber' | 'telegram' | 'email', boolean>>;
 
 /** One person, as public.admin_stuck_people returns them. Keys we do not know yet are shown as they come. */
@@ -364,26 +366,33 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    return out;
 }
 
-/**
- * The list keeps people for this many days after they stopped (George, 2026-12-25: "most recent first", "anyone older
- * than 7 days removed"). It only leaves them out here: the person page, Pre-screenings and the daily post still have them.
- */
-export const LIST_DAYS = 7;
-/** Stopped in the last 7 days. Someone with no date is kept: we cannot say they are old. Pure. */
-export const onList = (r: Pick<StuckRow, 'since'>, now: number): boolean =>
-   !r.since || now - new Date(r.since).getTime() <= LIST_DAYS * 24 * HOUR;
+// Who is on the list: the last 7 days, without the ones who look like a no. The 09:10 Telegram post uses the same rule.
+export { LIST_DAYS, onList };
 
 /** The ones who stopped most lately first; the ones with no date last. */
 const newestFirst = (a: StuckRow, b: StuckRow) =>
    (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
    a.name.localeCompare(b.name);
 
-/** Everyone who stopped in the last 7 days, the newest first. Pure. */
+/** Everyone who stopped in the last 7 days and does not look like a no, the newest first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
    return facts
+      .filter((f) => !looksLikeNo(f))
       .map((f) => stuckRow(f, now))
       .filter((r) => onList(r, now))
       .sort(newestFirst);
+}
+
+export type LeftOut = { userId: string; name: string; why: string };
+/** The ones who look like a no, named apart so nobody is lost: they still need a person's no. Newest first. Pure. */
+export function leftOutRows(facts: readonly StuckFacts[], now: number): LeftOut[] {
+   const why = new Map(facts.filter(looksLikeNo).map((f) => [f.user_id, warningsOf(f).join(', ')]));
+   return facts
+      .filter((f) => why.has(f.user_id))
+      .map((f) => stuckRow(f, now))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst)
+      .map((r) => ({ userId: r.userId, name: r.name, why: why.get(r.userId) ?? '' }));
 }
 
 /** Joined in the last `days` days. Someone with no join date is kept: we cannot say they are old. Pure. */
@@ -535,5 +544,8 @@ export function parseChecklist(raw: unknown): Checklist | null {
 export const isChecklistMissing = (error: unknown): boolean => {
    const e = (error ?? {}) as { code?: string; message?: string };
    if (e.code === 'PGRST202') return true;
-   return /admin_person_checklist/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
+   return (
+      /admin_person_checklist/.test(e.message ?? '') &&
+      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
+   );
 };

@@ -249,3 +249,14 @@ Deno.test('"not mine": a proof they say is someone else\'s proves nothing about 
    assert(d.personWhy.includes('The proof is not in their name'));
    assert(d.personWhy.includes('Income is said only, not proven'));
 });
+
+Deno.test('a loan paid back on the same papers is not money they earn, and the lender is counted', () => {
+   const t = (date: string, amount: number, text: string) => ({ date, amount, description: text, balance: null, page: 1, source_text: text });
+   const loan = t('2026-11-27', 800, 'Outgoing transfer for request ID 0000001 PHP 800.00');
+   const pay = t('2026-11-27', 9000, 'ONLINE PAYROLL PHP 9,000.00');
+   const back = t('2026-12-11', -864, 'Xendit - ACSLIV00000000000001 - PHP 864.00');
+   const h = historyFacts({ transactions: [loan, pay, back] }, DEFAULT_LISTS, null, '2026-12-12');
+   assertEquals([h.money_in, h.bet.lenderOut, h.bet.lenders], [9000, 864, ['ACSLIV (likely a loan app)']]);
+   // No repayment on the papers: not proven to be a loan, so it stays in.
+   assertEquals(historyFacts({ transactions: [loan, pay] }, DEFAULT_LISTS, null, '2026-12-12').money_in, 9800);
+});

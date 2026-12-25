@@ -13,6 +13,7 @@ import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
 import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
 import {
+   leftOutRows,
    LIST_DAYS,
    rowLinks,
    type StuckFacts,
@@ -52,7 +53,7 @@ export default function StuckPeopleSection({ preview }: Props) {
    const [limit, setLimit] = useState(PAGE);
    const [openId, setOpenId] = useState<string | null>(null);
    // Someone a link asked for who is not on the list: said once, above the list. old = they stopped over 7 days ago.
-   const [gone, setGone] = useState<{ id: string; old: boolean } | null>(null);
+   const [gone, setGone] = useState<{ id: string; old: boolean; no: boolean } | null>(null);
    const asked = useRef(params.get('person'));
 
    const listParam = params.get('list');
@@ -91,6 +92,7 @@ export default function StuckPeopleSection({ preview }: Props) {
    }, [load]);
 
    const rows = useMemo(() => stuckRows(facts, now), [facts, now]);
+   const leftOut = useMemo(() => leftOutRows(facts, now), [facts, now]);
    const counts = useMemo(() => tabCounts(rows), [rows]);
    const view = useMemo(
       () => stuckView(rows, { tab, stage: step, search, joinedDays: week ? 7 : null, now }),
@@ -105,7 +107,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       asked.current = null;
       const hit = rows.find((r) => r.userId === id);
       if (!hit) {
-         setGone({ id, old: facts.some((f) => f.user_id === id) });
+         setGone({ id, old: facts.some((f) => f.user_id === id), no: leftOut.some((r) => r.userId === id) });
          setParams({}, { replace: true });
          return;
       }
@@ -113,7 +115,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       setLimit(Number.MAX_SAFE_INTEGER);
       setOpenId(id);
       requestAnimationFrame(() => document.getElementById(`stuck-${id}`)?.scrollIntoView({ block: 'center' }));
-   }, [facts, rows, loading, error, off, setParams]);
+   }, [facts, rows, leftOut, loading, error, off, setParams]);
 
    // Only the people drawn: the first page of the list.
    let room = limit;
@@ -231,7 +233,9 @@ export default function StuckPeopleSection({ preview }: Props) {
             <p role="status" className="bento-notice">
                {gone.old ? (
                   <>
-                     That person stopped more than {LIST_DAYS} days ago, so they are not on this list.{' '}
+                     {gone.no
+                        ? 'That person looks like a no, so they are not on this list.'
+                        : `That person stopped more than ${LIST_DAYS} days ago, so they are not on this list.`}{' '}
                      <Link className="bento-link" to={`/admin/user/${gone.id}`}>
                         Open their page
                      </Link>
@@ -239,6 +243,20 @@ export default function StuckPeopleSection({ preview }: Props) {
                ) : (
                   <BentoState tone="good">That person is not stuck right now.</BentoState>
                )}
+            </p>
+         ) : null}
+         {leftOut.length && !error ? (
+            <p className="bento-notice" data-testid="stuck-left-out">
+               Look like a no, so not on this list. They still need your no:{' '}
+               {leftOut.map((r, i) => (
+                  <span key={r.userId}>
+                     {i ? '; ' : ''}
+                     <Link className="bento-link" to={`/admin/user/${r.userId}`}>
+                        {r.name}
+                     </Link>{' '}
+                     ({r.why})
+                  </span>
+               ))}
             </p>
          ) : null}
          {error ? (
