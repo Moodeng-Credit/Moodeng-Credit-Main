@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
+import { getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { withoutBotKey } from '../_shared/withoutBotKey.ts';
 
 // Admin refund flow.
@@ -53,94 +54,6 @@ const corsHeaders = {
 
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-
-// --- On-chain verification (identical to confirm-loan-payment) ---
-const USDC_ADDRESS = (Deno.env.get('BASE_USDC_ADDRESS') || '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913').toLowerCase();
-const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-// Coinbase's current Base Pay status endpoint (the old developer key returns 401 since Oct 2026).
-const BUNDLER_URL = 'https://chain-proxy.wallet.coinbase.com?targetName=base';
-const ALCHEMY_ID = Deno.env.get('ALCHEMY_ID') ?? '';
-const RPC_URL = ALCHEMY_ID ? `https://base-mainnet.g.alchemy.com/v2/${ALCHEMY_ID}` : 'https://mainnet.base.org';
-
-const topicToAddress = (topic: string) => `0x${topic.slice(-40)}`.toLowerCase();
-const hexToBigInt = (hex: string) => (hex && hex !== '0x' ? BigInt(hex) : 0n);
-
-interface RawLog {
-   address?: string;
-   topics?: string[];
-   data?: string;
-}
-interface DecodedTransfer {
-   from: string;
-   to: string;
-   value: bigint;
-}
-
-const decodeUsdcTransfers = (logs: RawLog[] | undefined): DecodedTransfer[] => {
-   const transfers: DecodedTransfer[] = [];
-   for (const log of logs ?? []) {
-      if ((log.address ?? '').toLowerCase() !== USDC_ADDRESS) continue;
-      const topics = log.topics ?? [];
-      if (topics[0]?.toLowerCase() !== TRANSFER_TOPIC || topics.length < 3) continue;
-      transfers.push({ from: topicToAddress(topics[1]), to: topicToAddress(topics[2]), value: hexToBigInt(log.data ?? '0x0') });
-   }
-   return transfers;
-};
-
-const rpcCall = async (url: string, method: string, params: unknown[]) => {
-   const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
-   });
-   const j = await res.json();
-   if (j.error) throw new Error(j.error.message || 'RPC error');
-   return j.result;
-};
-
-class PaymentNotConfirmedError extends Error {
-   constructor() {
-      super('Payment is not confirmed on-chain yet');
-   }
-}
-
-interface VerifiedTransfer {
-   from: string;
-   to: string;
-   micros: bigint;
-   blockNumber?: string;
-   txHash?: string;
-}
-
-const verifyPayment = async (method: 'wallet' | 'base', hash: string): Promise<VerifiedTransfer> => {
-   if (method === 'base') {
-      const result = await rpcCall(BUNDLER_URL, 'eth_getUserOperationReceipt', [hash]);
-      if (!result) throw new PaymentNotConfirmedError();
-      if (!result.success) throw new Error('Payment failed on-chain');
-      const transfers = decodeUsdcTransfers(result.receipt?.logs);
-      if (transfers.length === 0) throw new Error('No USDC transfer found in this payment');
-      const sender = (result.sender ?? '').toLowerCase();
-      const chosen = transfers.filter((t) => t.from === sender)[0] ?? transfers[0];
-      return { from: chosen.from, to: chosen.to, micros: chosen.value, blockNumber: result.receipt?.blockNumber, txHash: result.receipt?.transactionHash };
-   }
-   const receipt = await rpcCall(RPC_URL, 'eth_getTransactionReceipt', [hash]);
-   if (!receipt) throw new PaymentNotConfirmedError();
-   if (receipt.status !== '0x1') throw new Error('Transaction failed on-chain');
-   const transfers = decodeUsdcTransfers(receipt.logs);
-   if (transfers.length === 0) throw new Error('No USDC transfer found in this transaction');
-   return { from: transfers[0].from, to: transfers[0].to, micros: transfers[0].value, blockNumber: receipt.blockNumber, txHash: receipt.transactionHash ?? hash };
-};
-
-const getBlockTimestampMs = async (blockNumber?: string): Promise<number | null> => {
-   if (!blockNumber) return null;
-   try {
-      const block = await rpcCall(RPC_URL, 'eth_getBlockByNumber', [blockNumber, false]);
-      if (!block?.timestamp) return null;
-      return Number(BigInt(block.timestamp)) * 1000;
-   } catch {
-      return null;
-   }
-};
 
 const money = (v: number) => `$${Number(v || 0).toFixed(2)}`;
 
@@ -288,7 +201,7 @@ serve(async (req) => {
 
    let transfer: VerifiedTransfer;
    try {
-      transfer = await verifyPayment(method, hash);
+      transfer = await verifyPayment(method, hash, expectedRecipient);
    } catch (err) {
       if (err instanceof PaymentNotConfirmedError) return json({ error: err.message, retry: true }, 202);
       return json({ error: err instanceof Error ? err.message : 'Payment verification failed' }, 402);
@@ -316,9 +229,11 @@ serve(async (req) => {
    }
 
    const realTxHash = (transfer.txHash ?? hash).toLowerCase();
-   // Spend only this payment's own hash: a Base Account payment's bundle tx can carry other people's
-   // payments too, so spending it would block theirs (same rule as confirm-loan-payment).
-   const { error: insertHashError } = await admin.from('used_payment_hashes').insert({ hash: normalizedHash, loan_id: loanId });
+   // Spend what this payment stands for, the transfer's own key included, exactly like confirm-loan-payment
+   // (VerifiedTransfer.spendHashes), so one transfer can't be recorded here and there.
+   const { error: insertHashError } = await admin
+      .from('used_payment_hashes')
+      .insert([...new Set([normalizedHash, ...transfer.spendHashes])].map((spent) => ({ hash: spent, loan_id: loanId })));
    if (insertHashError) return json({ error: 'This transaction has already been used' }, 409);
 
    const recordHash = realTxHash;
