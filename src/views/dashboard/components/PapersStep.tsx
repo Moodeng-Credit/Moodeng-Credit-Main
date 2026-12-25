@@ -12,6 +12,7 @@ import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 
@@ -71,6 +72,8 @@ import {
 } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { daysToSend, isTwoMonths, TRAY_COPY, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import BillNameBox from '@/views/dashboard/components/BillNameBox';
 import CantGetPaper from '@/views/dashboard/components/CantGetPaper';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -231,8 +234,10 @@ export default function PapersStep({
       setNotes((n) => ({ ...n, papers_history: text ? { kind: 'error', text } : undefined }));
    };
 
+   // One send at a time per paper, from the tap itself (a second one that slips in does nothing).
+   const sendingNow = useRef(new Set<PaperId>());
    const sendFiles = async (paper: Paper, files: File[]) => {
-      if (!files.length) return;
+      if (!files.length || sendingNow.current.has(paper.id)) return;
       const fromTray = files === tray;
       if (preview) {
          // The dev preview: as if it is being read.
@@ -244,6 +249,7 @@ export default function PapersStep({
          }));
          return;
       }
+      sendingNow.current.add(paper.id);
       setBusy((b) => ({ ...b, [paper.id]: true }));
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       track('papers_step_send', { paper: paper.id, files: files.length });
@@ -273,12 +279,13 @@ export default function PapersStep({
          if (code) setNotes((n) => ({ ...n, [paper.id]: { kind: 'fix', code } }));
       }
       await refresh();
+      sendingNow.current.delete(paper.id);
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
    const openPdf = async (paper: Paper) => {
       const password = passwords[paper.id]?.trim();
-      if (!password || !paper.doc || preview) return;
+      if (!password || !paper.doc || preview || busy[paper.id]) return;
       setBusy((b) => ({ ...b, [paper.id]: true }));
       const reply = await sendIncomeDocPassword(paper.doc, password);
       if (!aliveRef.current) return;
@@ -388,6 +395,19 @@ export default function PapersStep({
    useEffect(() => setOpen(active), [active]);
    const cantAsks = papers.papers.filter((p) => asks.includes(p.id));
 
+   // Nothing left for them to send now, and something is on its way: the wait, once for the whole list.
+   const onItsWay = Object.values(sent).find((s) => s && s.n < s.total) ?? null;
+   const readRef = useRef(reading);
+   useEffect(() => {
+      if (readRef.current && !reading) waitEnded(papersCanSend(papers));
+      readRef.current = reading;
+   }, [reading, papers]);
+   const onlyWaiting = reading && !asks.length;
+   const waitBox = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+      if (onlyWaiting) waitBox.current?.scrollIntoView?.({ block: 'nearest' });
+   }, [onlyWaiting]);
+
    const canSend = papersCanSend(papers) && !hold && !tray.length && !Object.values(busy).some(Boolean);
    const pair = pairCardFor(papers.papers);
    const hasPair = pair !== null;
@@ -416,6 +436,7 @@ export default function PapersStep({
                   language={language}
                   busy={busy[paper.id] === true}
                   sent={sent[paper.id]}
+                  sayNoResend={!onlyWaiting}
                   over={papers.twoMonths?.over ?? null}
                   onAskLess={onBack}
                   note={notes[paper.id]}
@@ -453,6 +474,15 @@ export default function PapersStep({
                />
             ))}
          </ul>
+         {onlyWaiting ? (
+            <div ref={waitBox}>
+               <ReadingWait
+                  lang={language === 'fil' ? 'fil' : 'en'}
+                  progress={onItsWay && { done: onItsWay.n, total: onItsWay.total }}
+                  stage={onItsWay ? 'sending' : 'reading'}
+               />
+            </div>
+         ) : null}
          <div className="mt-auto flex flex-col gap-1 pt-1">
             <PrimaryButton
                disabled={!canSend}
@@ -517,6 +547,7 @@ function PaperRow({
    language,
    busy,
    sent,
+   sayNoResend,
    over,
    onAskLess,
    note,
@@ -549,6 +580,8 @@ function PaperRow({
    language: PapersLanguage;
    busy: boolean;
    sent: { n: number; total: number } | undefined;
+   /** Other papers are still open, so the wait is said on this row (else once, under the list). */
+   sayNoResend: boolean;
    /** Over this amount the history is two months (null = an older database did not say). */
    over: number | null;
    /** Back to the form, to ask for less. */
@@ -712,14 +745,19 @@ function PaperRow({
                {done && !paper.checking ? (
                   <p className="text-[14px] font-semibold text-[#2f8a4a]">{two ? TRAY_COPY[language].both : copy.have}</p>
                ) : reading ? (
-                  <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
-                     <Loader2 aria-hidden="true" className="animate-spin" size={14} />
-                     {busy && paper.state !== 'reading'
-                        ? sent && sent.total > 1 && sent.n < sent.total
-                           ? copy.uploadingOf(sent.n + 1, sent.total)
-                           : copy.uploading
-                        : copy.reading}
-                  </p>
+                  <>
+                     <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
+                        <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} />
+                        {busy && paper.state !== 'reading'
+                           ? sent && sent.total > 1 && sent.n < sent.total
+                              ? copy.uploadingOf(sent.n + 1, sent.total)
+                              : copy.uploading
+                           : copy.reading}
+                     </p>
+                     {sayNoResend ? (
+                        <p className="text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">{WAIT_COPY.again[language === 'fil' ? 'fil' : 'en']}</p>
+                     ) : null}
+                  </>
                ) : paper.state === 'waiting_team' ? (
                   <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
                      <Clock3 aria-hidden="true" size={14} />

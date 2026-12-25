@@ -20,6 +20,7 @@ import {
 
 // HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
 
 import { langOf } from '@/app/screen/intake/copy';
 import {
@@ -95,6 +96,7 @@ import { loadSoundTest } from '@/lib/soundTest';
 import type { StatementState } from '@/lib/statement/machine';
 import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
+import { waitEnded } from '@/lib/waiting/waitGame';
 
 // HOOK proof required: the chances meter (a silent video answer moves it down).
 const ChancesMeter = lazyPage(() => import('@/components/statement/ChancesMeter'));
@@ -438,16 +440,35 @@ export default function InterviewFlow({
    // The receive → reading → "she speaks" sequence, in one scene: the page lands on the desk, she reads (the
    // last line holds until the read returns), "All read", then the scene slides to the dialogue.
    const reading = useRef<Promise<{ ok: boolean; evidence: Evidence } | null> | null>(null);
+   // One send at a time: true from the tap itself, so a second one that slips in does nothing.
+   const sendingNow = useRef(false);
+   const [wait, setWait] = useState<({ stage: 'sending' | 'reading' } & WaitInfo) | null>(null);
+   const startSending = (total: number) => {
+      sendingNow.current = true;
+      setWait({ stage: 'sending', progress: { done: 0, total }, since: Date.now() });
+   };
+   const oneMoreUp = () => setWait((w) => (w?.progress ? { ...w, progress: { ...w.progress, done: w.progress.done + 1 } } : w));
+   const nowReading = () => setWait((w) => (w ? { ...w, stage: 'reading', progress: null } : w));
+   const stopSending = (ready: boolean) => {
+      sendingNow.current = false;
+      setWait(null);
+      waitEnded(ready);
+   };
+   const waitRow = wait ? <ReadingWait light lang={lang} progress={wait.progress} since={wait.since} stage={wait.stage} /> : null;
    const onPhoto = (ask: Ask, files: File[]) => {
+      if (sendingNow.current) return;
       const card = PHOTO_CARD[ask.photo ?? 'proof'] ?? 'extra';
       if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(L('uploadFailed'));
       setNote(null);
       setStage({});
       setHop((n) => n + 1);
       setPhoto({ phase: 'landed', step: 0 });
+      const picked = files.slice(0, card === 'extra' ? 2 : MAX_FILES[card]);
+      startSending(picked.length);
       reading.current = (async () => {
-         const sent = await uploadIntakeFiles(token, card, files.slice(0, card === 'extra' ? 2 : MAX_FILES[card]));
+         const sent = await uploadIntakeFiles(token, card, picked, oneMoreUp);
          if (!sent) return null;
+         nowReading();
          const read = await readIntakeCard(token, card, sent);
          const nextReads = { ...liveReads, [card]: read };
          // Saved as that card's answer (like every other upload), so the server's own read counts as evidence.
@@ -461,6 +482,7 @@ export default function InterviewFlow({
          return { ok: read.status === 'read' && read.readable, evidence: evidenceOf(nextAnswers, nextReads) };
       })();
       void reading.current.then((r) => {
+         stopSending(r?.ok === true);
          if (!r) {
             setPhoto({ phase: 'ask' });
             setNote(L('uploadFailed'));
@@ -529,12 +551,14 @@ export default function InterviewFlow({
            })
          : Promise.resolve(false);
    const helpFiles = async (files: File[]) => {
-      if (!help || help.done) return;
+      if (!help || help.done || sendingNow.current) return;
       if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(L('uploadFailed'));
       setBusy(true);
       if (help.explain || help.card === 'extra') {
          // A receipt / plan picture for a minor flag: kept with the help step, never as an income card's answer.
-         const sent = await uploadIntakeFiles(token, 'extra', files.slice(0, 2));
+         startSending(Math.min(files.length, 2));
+         const sent = await uploadIntakeFiles(token, 'extra', files.slice(0, 2), oneMoreUp);
+         stopSending(Boolean(sent));
          if (!sent || !(await helpSave(sent.map((f) => f.path).join(' '), help.alt === 'payment_plan' ? 'plan' : 'receipt', null))) {
             setBusy(false);
             return setNote(L('uploadFailed'));
@@ -542,13 +566,18 @@ export default function InterviewFlow({
          return turn({ item: help.item, result: 'given' });
       }
       const card = help.card;
-      const sent = await uploadIntakeFiles(token, card, files.slice(0, MAX_FILES[card]));
+      const picked = files.slice(0, MAX_FILES[card]);
+      startSending(picked.length);
+      const sent = await uploadIntakeFiles(token, card, picked, oneMoreUp);
       if (!sent) {
+         stopSending(false);
          setBusy(false);
          return setNote(L('uploadFailed'));
       }
       saveIntakeCard(token, card, { files: sent });
-      await readIntakeCard(token, card, sent);
+      nowReading();
+      const read = await readIntakeCard(token, card, sent);
+      stopSending(read.status === 'read' && read.readable);
       return turn({ item: help.item, result: 'given' });
    };
 
@@ -680,7 +709,9 @@ export default function InterviewFlow({
             prop: <AlmostRing />,
             lines: [{ text: L('alPre') }, { text: almostLine(h.item, h.alt, h.text, lang) }]
          };
-         content = (
+         content = waitRow ? (
+            <Body>{waitRow}</Body>
+         ) : (
             <AlmostCard
                {...base}
                explain={Boolean(h.explain)}
@@ -728,7 +759,7 @@ export default function InterviewFlow({
                   onNone={() => void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' })}
                />
             ) : (
-               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
+               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} wait={waitRow} />
             );
       } else if (q.kind === 'photo' && q.photo === 'history' && statementGate.loading && !help && !resume) {
          // HOOK statement step: a moment while it asks whether the statement replaces this question (no swap later).
@@ -750,7 +781,7 @@ export default function InterviewFlow({
                   stage={setStage}
                />
             ) : (
-               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
+               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} wait={waitRow} />
             );
          if (photo.phase !== 'ask')
             scene = {

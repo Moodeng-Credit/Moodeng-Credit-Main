@@ -117,6 +117,8 @@ export const STATEMENT_STRINGS = {
       fil: 'Nasa email o text na kasama ng file ang password.'
    },
    u_q: { en: 'Add your pages. I’ll check the dates as you go.', fil: 'Ilagay ang mga page mo. Titingnan ko ang mga petsa habang naglalagay ka.' },
+   // While their files are sent and read (the clock, "no need to send again" and the game are in ReadingWait).
+   u_wait: { en: 'Thank you! You can wait here while I read.', fil: 'Salamat! Puwede kang maghintay dito habang nagbabasa ako.' },
    u_checking: { en: 'Checking the dates…', fil: 'Tinitingnan ang mga petsa…' },
    u_see: { en: 'I can see **{a}** to **{b}**.', fil: 'Kita ko ang **{a}** hanggang **{b}**.' },
    u_see2: { en: 'I can see **{a}** to **{b}** and **{c}** to **{d}**.', fil: 'Kita ko ang **{a}**–**{b}** at **{c}**–**{d}**.' },

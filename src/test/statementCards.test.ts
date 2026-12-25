@@ -182,7 +182,7 @@ describe('registration: knows how → two uploads → Send → one sentence → 
       expect(api.openStatement).toHaveBeenCalledWith('registration', null);
       api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-12', '2026-11-28']], [['2026-11-01', '2026-11-11'], ['2026-11-29', '2026-11-30']], 17) }));
       await addFiles([png('1.png'), png('2.png')]);
-      expect(api.uploadStatementFiles).toHaveBeenCalledWith({ context: 'registration', token: 'a'.repeat(32) }, expect.any(Array));
+      expect(api.uploadStatementFiles).toHaveBeenCalledWith({ context: 'registration', token: 'a'.repeat(32) }, expect.any(Array), expect.any(Function));
       expect(line()).toContain('I can see 12 Nov to 28 Nov.');
       expect(line()).toContain('I still need 1 Nov to 11 Nov and 29 Nov to 30 Nov.');
       expect(container.textContent).toContain('Seen: 12 Nov to 28 Nov');
@@ -478,7 +478,7 @@ describe('could not check (the read failed, not the file)', () => {
       // The same uploaded paths, read again: nothing picked or uploaded a second time.
       expect(api.uploadStatementFiles).toHaveBeenCalledTimes(1);
       expect(api.readStatement).toHaveBeenCalledTimes(2);
-      expect(api.readStatement.mock.calls[1]).toEqual(api.readStatement.mock.calls[0]);
+      expect(api.readStatement.mock.calls[1].slice(0, 2)).toEqual(api.readStatement.mock.calls[0].slice(0, 2));
       expect(line()).toContain('I can see all 30 days. Thank you!');
       expect(byText('Send 2 pages')?.hasAttribute('data-main')).toBe(true);
    });

@@ -4,13 +4,12 @@
 // "picked · Change" line and wait for Next.
 import { type ComponentType, useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
-
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
@@ -55,6 +54,8 @@ type Props = {
    onUploadExtra?: (files: File[]) => void;
    uploadState: UploadState;
    uploadError: string | null;
+   /** While it is sent and read: files that arrived, and since when. */
+   uploadWait?: WaitInfo;
    /** Proof required (switch proof_required): the skip link becomes "send it on Messenger" (never a skip). */
    skipLabel?: string;
    /** Proof required: one short line under the button (e.g. "Your GCash history also counts as proof."). */
@@ -167,6 +168,7 @@ export default function IntakeCard({
    onUploadExtra,
    uploadState,
    uploadError,
+   uploadWait,
    skipLabel,
    uploadNote,
    payHalves,
@@ -184,6 +186,14 @@ export default function IntakeCard({
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
    const adding = useRef(false);
    const ok = def.valid(draft, answers, reads);
+   const waitRow = (
+      <ReadingWait
+         lang={lang}
+         progress={uploadWait?.progress}
+         since={uploadWait?.since}
+         stage={uploadState === 'uploading' ? 'sending' : 'reading'}
+      />
+   );
    // FULL LIST (rules.full_list stamped at the start): a few cards ask a little more.
    const full = fullList(reads);
    const set = (v: unknown) => setDraft(v);
@@ -215,6 +225,7 @@ export default function IntakeCard({
             step={evidence.gscoreStep}
             uploadError={uploadError}
             uploadState={uploadState}
+            uploadWait={uploadWait}
          />
       );
 
@@ -231,6 +242,7 @@ export default function IntakeCard({
             step={evidence.apps.step}
             uploadError={uploadError}
             uploadState={uploadState}
+            uploadWait={uploadWait}
          />
       );
 
@@ -250,6 +262,7 @@ export default function IntakeCard({
                Recorder={evidence.Recorder}
                uploadError={uploadError}
                uploadState={uploadState}
+               uploadWait={uploadWait}
             />
          );
    }
@@ -343,14 +356,7 @@ export default function IntakeCard({
             />
             {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
             {busy ? (
-               <div
-                  aria-live="polite"
-                  className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-                  role="status"
-               >
-                  <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-                  {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
-               </div>
+               waitRow
             ) : seen ? (
                <SeenRecap
                   facts={seen.facts}
@@ -754,9 +760,7 @@ export default function IntakeCard({
                            type="file"
                         />
                         {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
-                        <PrimaryButton disabled={busy} onClick={() => fileRef.current?.click()}>
-                           {busy ? (uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]) : UI.addOther[lang]}
-                        </PrimaryButton>
+                        {busy ? waitRow : <PrimaryButton onClick={() => fileRef.current?.click()}>{UI.addOther[lang]}</PrimaryButton>}
                      </>
                   )}
                </Fold>

@@ -4,6 +4,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 // again when the borrower taps Send again. The file goes up exactly as they picked it: our checks read the original.
 
 export const UPLOAD_AGAIN_MS = 1000;
+/** How long one try may take before it counts as failed: a dead line must not keep a screen locked. More for a big file. */
+export const uploadLimitMs = (bytes: number): number => 60_000 + bytes / 50;
 
 type Upload = {
    bucket: 'income-docs' | 'pre-screenings' | 'proof-requests';
@@ -18,11 +20,18 @@ export const uploadTwice = async ({ bucket, file, makePath, contentType }: Uploa
    for (let attempt = 1; attempt <= 2; attempt += 1) {
       if (attempt > 1) await new Promise<void>((resolve) => setTimeout(resolve, UPLOAD_AGAIN_MS));
       const path = makePath();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-         const { error } = await getSupabaseBrowserClient().storage.from(bucket).upload(path, file, { contentType, upsert: false });
+         const tooLong = new Promise<{ error: unknown }>((resolve) => {
+            timer = setTimeout(() => resolve({ error: 'timeout' }), uploadLimitMs(file.size));
+         });
+         const sent = getSupabaseBrowserClient().storage.from(bucket).upload(path, file, { contentType, upsert: false });
+         const { error } = await Promise.race([sent, tooLong]);
          if (!error) return path;
       } catch {
          // no connection: the second try, then null
+      } finally {
+         clearTimeout(timer);
       }
    }
    return null;

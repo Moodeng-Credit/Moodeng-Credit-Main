@@ -16,6 +16,7 @@ import { filPublic } from '@/i18n/coverage/byScreen/fil/public';
 import { filRepay } from '@/i18n/coverage/byScreen/fil/repay';
 import { filScreen } from '@/i18n/coverage/byScreen/fil/screen';
 import { filSignup } from '@/i18n/coverage/byScreen/fil/signup';
+import { filWaiting } from '@/i18n/coverage/byScreen/fil/waiting';
 import { filWithdraw } from '@/i18n/coverage/byScreen/fil/withdraw';
 
 export const filipinoByScreen: Record<string, string> = {
@@ -36,5 +37,6 @@ export const filipinoByScreen: Record<string, string> = {
    ...filRepay,
    ...filScreen,
    ...filSignup,
+   ...filWaiting,
    ...filWithdraw
 };

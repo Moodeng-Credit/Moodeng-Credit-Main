@@ -2,7 +2,9 @@
 // questions' own styling (no statement-page CSS). Pure props: no Supabase, no switch reads, so they can be shown alone.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { ArrowRight, Banknote, Check, Landmark, Loader2 } from 'lucide-react';
+import { ArrowRight, Banknote, Check, Landmark } from 'lucide-react';
+
+import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
 
 import { datesText, EVIDENCE, PARTS, pesoText, UI, wholeSentences } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
@@ -136,19 +138,6 @@ export function PartsList({
 }
 
 const busyOf = (s: UploadState) => s === 'uploading' || s === 'checking';
-function Busy({ state, lang }: { state: UploadState; lang: Lang }) {
-   return (
-      <div
-         aria-live="polite"
-         className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-         role="status"
-      >
-         <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-         {state === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
-      </div>
-   );
-}
-
 const SHOT_ACCEPT = 'image/jpeg,image/png,image/webp';
 export type GscoreStep = 'ask' | 'photo' | 'call';
 /**
@@ -160,6 +149,7 @@ export function GscoreCard({
    lang,
    uploadState,
    uploadError,
+   uploadWait,
    onFiles,
    onCall,
    startStep = 'ask',
@@ -169,6 +159,7 @@ export function GscoreCard({
    lang: Lang;
    uploadState: UploadState;
    uploadError: string | null;
+   uploadWait?: WaitInfo;
    onFiles: (files: File[]) => void;
    onCall: () => void;
    /** For the preview harness only. */
@@ -198,7 +189,7 @@ export function GscoreCard({
          {step === 'call' ? <p className={lineClass}>{EVIDENCE.callKeepOpen[lang]}</p> : null}
          {uploadError && step !== 'call' ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
          {busy ? (
-            <Busy lang={lang} state={uploadState} />
+            <ReadingWait lang={lang} since={uploadWait?.since} stage={uploadState === 'uploading' ? 'sending' : 'reading'} />
          ) : step === 'call' ? (
             <PrimaryButton onClick={onCall}>{EVIDENCE.inTheCall[lang]}</PrimaryButton>
          ) : (

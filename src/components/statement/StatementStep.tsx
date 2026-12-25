@@ -22,6 +22,7 @@ import { useSendInBrowser } from '@/components/SendInBrowser';
 import '@/components/statement/statement.css';
 import ChancesMeter from '@/components/statement/ChancesMeter';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { fetchIncomeDocStatus, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
@@ -78,8 +79,10 @@ import {
    viewAfterWrongPassword
 } from '@/lib/statement/machine';
 import { isMiss, type MeterEvent, type MeterFacts } from '@/lib/statement/meter';
+import { forgetRunningRead, keepRunningRead, type RunningRead, runningReadOf } from '@/lib/statement/readResume';
 import { type StatementKey } from '@/lib/statement/strings';
 import { barSegments, coverageLines, type CoverageView, dayWord, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
+import { waitEnded } from '@/lib/waiting/waitGame';
 
 export type StatementResult = {
    /** proof_in: proof required, and readable proof reached us another way (their send page) — not a statement. */
@@ -261,7 +264,10 @@ export function useStatementStep({
    const L = useCallback((k: StatementKey, vars?: Record<string, string | number>) => S(k, lang, vars), [lang]);
    const strict = isStrict(state, context);
    const first: View = strict && startView ? startView : context === 'loan_request' ? 'loan' : 'ask';
-   const [view, setView] = useState<View>(first);
+   // A read that was running when they reloaded or left: the same wait again, from the first moment.
+   // eslint-disable-next-line react/hook-use-state -- looked up once
+   const [kept] = useState(() => runningReadOf(state.open_id));
+   const [view, setView] = useState<View>(kept ? 'upload' : first);
    // Proof required: misses (wrong documents, "I don't have one") and what the meter counts.
    const [misses, setMisses] = useState(strict ? startMisses : 0);
    const [missKind, setMissKind] = useState<MissKind>('skip');
@@ -281,9 +287,31 @@ export function useStatementStep({
    const [app, setApp] = useState<ProviderId | null>(isProviderId(state.source_hint) ? state.source_hint : null);
    const [sid, setSid] = useState<string | null>(state.open_id);
    const [cov, setCov] = useState<(CoverageView & { window: { from: string; to: string } }) | null>(null);
-   const [pages, setPages] = useState(0);
-   const [paths, setPaths] = useState<string[]>([]);
-   const [busy, setBusy] = useState<Busy>(null);
+   const [pages, setPages] = useState(kept?.pages ?? 0);
+   const [paths, setPaths] = useState<string[]>(kept?.counted ?? []);
+   // eslint-disable-next-line react/hook-use-state -- set through setBusy below, which also locks
+   const [busy, setBusyShown] = useState<Busy>(kept ? 'checking' : null);
+   // One send at a time. `locked` is true from the tap itself: a second tap (or Enter) before the screen has changed
+   // still sees it, where `busy` would be the old one.
+   const locked = useRef(Boolean(kept));
+   const [waitSince, setWaitSince] = useState<number | null>(kept?.startedAt ?? null);
+   const waitFrom = useRef(kept?.startedAt ?? 0);
+   // Files that have arrived of the files picked, only while they are being sent.
+   const [up, setUp] = useState<{ done: number; total: number } | null>(null);
+   const setBusy = (next: Busy, from = Date.now()) => {
+      if (next && !locked.current) {
+         waitFrom.current = from;
+         setWaitSince(from);
+      }
+      locked.current = next !== null;
+      if (!next) setUp(null);
+      setBusyShown(next);
+   };
+   const onScreen = useRef(true);
+   useEffect(() => {
+      onScreen.current = true;
+      return () => void (onScreen.current = false);
+   }, []);
    const [covLines, setCovLines] = useState<TurnLine[] | null>(null);
    const [nudge, setNudge] = useState(false);
    const [more, setMore] = useState(false);
@@ -328,11 +356,19 @@ export function useStatementStep({
 
    // The statement row is opened when the first card shows (its started_at is the "time to complete" clock).
    useEffect(() => {
-      if (!active || sidRef.current) return;
-      let alive = true;
-      void openStatement(context, app).then((id) => alive && id && setSid(id));
+      if (!active) return;
+      if (kept) return resumeRead(kept);
+      if (sidRef.current) return;
+      let here = true;
+      void openStatement(context, app).then((id) => {
+         if (!here || !id) return;
+         setSid(id);
+         // The loan form closed and opened again: the statement was opened after the form last asked about it.
+         const running = locked.current || viewRef.current !== first ? null : runningReadOf(id);
+         if (running) resumeRead(running);
+      });
       return () => {
-         alive = false;
+         here = false;
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once when it becomes active
    }, [active]);
@@ -358,7 +394,7 @@ export function useStatementStep({
       };
    }, [view, app]);
 
-   const viewRef = useRef<View>(first);
+   const viewRef = useRef<View>(kept ? 'upload' : first);
    const go = (v: View) => {
       setCovLines(null);
       setNote(null);
@@ -384,38 +420,71 @@ export function useStatementStep({
 
    // ── adding files ──
    const onFiles = async (picked: File[]) => {
-      if (busy) return;
-      if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
+      if (locked.current) return;
+      const from = viewRef.current;
+      if (PICK_FROM.has(from)) pickFrom.current = from;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
       if (!files.length) return (setCut(false), mark('problem', 'unreadable'), go('blur'));
-      if (view === 'altdrop') return void addAlternative(files);
-      // A blocked screenshot comes out blank: say so before anything is sent.
-      const blanks = await Promise.all(files.map((f) => isBlankImageFile(f)));
-      if (blanks.some(Boolean)) return (mark('problem', 'blank'), go('blank'));
-      pickedFiles.current = [...pickedFiles.current, ...files].slice(-6);
-      const id = await ensureSid();
-      go('upload');
+      if (from === 'altdrop') return void addAlternative(files);
+      // The wait is on screen before anything else happens: no check and no call comes first.
       setBusy('checking');
+      setUp({ done: 0, total: files.length });
       setPages((n) => n + files.length);
-      const sent = id
-         ? await uploadStatementFiles(
-              context === 'registration' && token ? { context, token } : { context: 'loan_request', statementId: id },
-              files
-           )
-         : null;
-      if (!id || !sent) {
+      go('upload');
+      const notSent = () => {
          setBusy(null);
          setPages((n) => Math.max(0, n - files.length));
+         waitEnded(false);
+      };
+      // A blocked screenshot comes out blank: say so before anything is sent.
+      const blanks = await Promise.all(files.map((f) => isBlankImageFile(f)));
+      if (blanks.some(Boolean)) return (notSent(), mark('problem', 'blank'), go('blank'));
+      pickedFiles.current = [...pickedFiles.current, ...files].slice(-6);
+      const id = await ensureSid();
+      const sent = id ? await uploadStatementFiles(whereFor(id), files, oneMoreUp) : null;
+      if (!id || !sent) {
+         notSent();
          mark('problem', 'upload_failed');
          return go('block');
       }
+      setUp(null);
       lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
       const route = routeMarkOf(routeMark.current, files.map((f) => f.type));
       if (route) mark('route', route);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
-      const r = await readStatement(id, sent);
-      if (!r) return couldNotCheck(() => readStatement(id, sent).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
+      const read = () => readKept(id, sent, pages + files.length, paths);
+      const r = await read();
+      if (!r) return couldNotCheck(() => read().then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
       afterRead(r, sent);
+   };
+   const whereFor = (id: string) =>
+      context === 'registration' && token ? { context, token } : { context: 'loan_request' as const, statementId: id };
+   const oneMoreUp = () => setUp((u) => (u ? { ...u, done: u.done + 1 } : u));
+   /** The read, kept on this phone until it is over. Over while they were away = kept, so coming back finds the answer. */
+   const readKept = async (id: string, sent: string[], total: number, counted: string[], running?: RunningRead) => {
+      const tryId = running?.tryId ?? crypto.randomUUID();
+      if (!running) keepRunningRead({ statementId: id, paths: sent, tryId, startedAt: waitFrom.current, pages: total, counted });
+      const r = await readStatement(id, sent, { tryId, resume: Boolean(running) });
+      if (onScreen.current) forgetRunningRead();
+      return r;
+   };
+   /** They reloaded or left while it was being read: the wait goes on, and the running read's answer is picked up. */
+   const resumed = useRef(false);
+   const resumeRead = (run: RunningRead) => {
+      if (resumed.current) return;
+      resumed.current = true;
+      const { statementId: id, paths: sent } = run;
+      setBusy('checking', run.startedAt);
+      setPages(run.pages);
+      setPaths(run.counted);
+      go('upload');
+      void readKept(id, sent, run.pages, run.counted, run).then((r) => {
+         if (r) return afterRead(r, sent);
+         couldNotCheck(
+            () => readKept(id, sent, run.pages, run.counted).then((again) => (again ? afterRead(again, sent) : undefined)),
+            sent.length
+         );
+      });
    };
    /**
     * The read failed (an error or a timeout, not a bad file): say so kindly and keep the read to try again.
@@ -424,9 +493,11 @@ export function useStatementStep({
     */
    const couldNotCheck = (again: () => Promise<unknown>, pagesOff = 0) => {
       setBusy(null);
+      waitEnded(false);
       if (pagesOff) setPages((n) => Math.max(0, n - pagesOff));
       setFailedRetries(0);
       retryRead.current = async () => {
+         if (locked.current) return;
          setBusy('checking');
          if (pagesOff) setPages((n) => n + pagesOff);
          const before = viewRef.current;
@@ -434,6 +505,7 @@ export function useStatementStep({
          setBusy(null);
          // Still on this card: that retry failed too.
          if (viewRef.current === before && before === 'nocheck') {
+            waitEnded(false);
             if (pagesOff) setPages((n) => Math.max(0, n - pagesOff));
             setFailedRetries((n) => n + 1);
          }
@@ -445,11 +517,17 @@ export function useStatementStep({
     * never on without proof, and never a third ask for the same files: they go in as their proof, read in the background.
     */
    const goOnUnchecked = () => {
-      if (strict) setBusy('sending');
+      if (locked.current) return;
+      setBusy('sending');
+      const files = strict ? pickedFiles.current : [];
+      if (files.length) setUp({ done: 0, total: files.length });
       void ensureSid().then(async (id) => {
          await markStatement(id, 'problem', 'read_failed');
-         if (!strict) return noStatement();
-         const sent = pickedFiles.current.length ? await uploadIncomeDocuments(pickedFiles.current) : null;
+         if (!strict) {
+            await closeWithout(id);
+            return setBusy(null);
+         }
+         const sent = files.length ? await uploadIncomeDocuments(files, { onFileDone: oneMoreUp }) : null;
          setBusy(null);
          go(sent?.ok ? 'reading' : 'browser');
       });
@@ -468,6 +546,7 @@ export function useStatementStep({
       const read = viewAfterRead(r);
       setCut(read === 'blur' && r.cut === true);
       const next = read === 'name' && saidMine.current ? 'upload' : read;
+      waitEnded(next === 'upload' && counted.length > 0);
       if (strict && next === 'wrong') {
          // The same card again: her firmer words, their picture and what it was, the meter down.
          setDocKind(r.doc_kind ?? null);
@@ -493,7 +572,7 @@ export function useStatementStep({
    };
    const tryPassword = async (pw: string) => {
       const id = sidRef.current;
-      if (!id || !lockPath || busy) return;
+      if (!id || !lockPath || locked.current) return;
       setBusy('unlocking');
       const r = await readStatement(id, [lockPath], { password: pw });
       setBusy(null);
@@ -519,20 +598,17 @@ export function useStatementStep({
          setPages((n) => n + 1);
          return afterRead(r, [lockPath]);
       }
+      waitEnded(false);
       const n = tries + 1;
       setTries(n);
       if (n >= 3) mark('problem', 'password_failed');
       go(viewAfterWrongPassword(n));
    };
    const addAlternative = async (files: File[]) => {
-      const id = await ensureSid();
       setBusy('sending');
-      const sent = id
-         ? await uploadStatementFiles(
-              context === 'registration' && token ? { context, token } : { context: 'loan_request', statementId: id },
-              files
-           )
-         : null;
+      setUp({ done: 0, total: files.length });
+      const id = await ensureSid();
+      const sent = id ? await uploadStatementFiles(whereFor(id), files, oneMoreUp) : null;
       const ok = id && sent ? await readStatement(id, sent, { attach: true }) : null;
       // Uploaded but not checked: the same files again, not "your pictures did not open".
       if (id && sent && !ok) {
@@ -556,13 +632,12 @@ export function useStatementStep({
       setReply(L('ad_got'));
       window.setTimeout(() => (setReply(null), go('person')), 1400);
    };
-   const noStatement = () => {
-      void ensureSid().then(async (id) => {
-         await markStatement(id, 'no_statement');
-         setResult({ status: 'no_statement', income_in_php: null, days_covered: null, bet_total_php: null, bet_name: null });
-         go('person');
-      });
+   const closeWithout = async (id: string | null) => {
+      await markStatement(id, 'no_statement');
+      setResult({ status: 'no_statement', income_in_php: null, days_covered: null, bet_total_php: null, bet_name: null });
+      go('person');
    };
+   const noStatement = () => void ensureSid().then(closeWithout);
    /** Proof required: "I'll send a payslip instead": the statement closes and the income proof card comes next. */
    const payslipInstead = () =>
       void ensureSid().then(async (id) => {
@@ -570,6 +645,7 @@ export function useStatementStep({
          finish(result$('no_statement'));
       });
    const proofCame = () => {
+      waitEnded(true);
       setProofIn(true);
       setMeterEvent('proof');
       setCk(null);
@@ -577,7 +653,7 @@ export function useStatementStep({
    };
    /** Proof required: "I sent it" / "Check again": on only when readable proof is in (the submit gate's own rule). */
    const checkProof = async () => {
-      if (busy) return;
+      if (locked.current) return;
       setBusy('checking');
       const status = await fetchProofStatus(token);
       setBusy(null);
@@ -622,16 +698,17 @@ export function useStatementStep({
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by view
    }, [waits, view]);
-   const send = async () => {
+   const send = async (markFirst?: () => Promise<unknown>) => {
       const id = sidRef.current;
-      if (!id || busy) return;
+      if (!id || locked.current) return;
       // Little money in this account: ask once for the one they use most, before anything is sent.
       if (askSecondAccount(seen.current, quietAsked.current)) {
          quietAsked.current = true;
          return go('quiet');
       }
-      if (thatIsAll.current) await markStatement(id, 'that_is_all');
       setBusy('sending');
+      await markFirst?.();
+      if (thatIsAll.current) await markStatement(id, 'that_is_all');
       const r = await submitStatement(id);
       setBusy(null);
       if (!r) return setNote(L('p_block'));
@@ -679,6 +756,8 @@ export function useStatementStep({
    // ── what the scene shows ──
    let scene: StepScene;
    let card: ReactElement;
+   // Being sent or read: what is happening, how long it has been, and a game (never the step's own quick saves).
+   const wait = <ReadingWait light lang={lang} progress={up} since={waitSince} stage={up ? 'sending' : 'reading'} />;
    const kick30 = L(context === 'loan_request' ? 'k_loan' : 'k_30');
    const oops = (lines: TurnLine[], hip = 'h-think'): StepScene => ({ bg: 'earn', hip, view: 'talk', kick: L('k_oops'), lines });
    switch (view) {
@@ -819,16 +898,16 @@ export function useStatementStep({
          break;
       }
       case 'upload': {
-         const lines: TurnLine[] =
-            busy === 'unlocking'
-               ? [{ text: L('u_unlock') }]
-               : busy
-                 ? [{ text: L('u_checking') }]
-                 : (covLines ??
-                   (pages
-                      ? coverageLines(cov ?? { days: 0, complete: false, all: false, seen: [], need: [] }, lang)
-                      : [{ text: L('u_q') }]));
-         scene = { bg: 'earn', hip: 'h-phone', view: 'talk', kick: kick30, lines };
+         const waiting = busy === 'checking' || busy === 'unlocking';
+         const lines: TurnLine[] = waiting
+            ? [{ text: L('u_wait') }]
+            : busy
+              ? [{ text: L('u_checking') }]
+              : (covLines ??
+                (pages
+                   ? coverageLines(cov ?? { days: 0, complete: false, all: false, seen: [], need: [] }, lang)
+                   : [{ text: L('u_q') }]));
+         scene = { bg: 'earn', hip: waiting ? 'h-read' : 'h-phone', view: 'talk', kick: kick30, lines };
          const b = uploadButtons(pages, cov);
          card = (
             <Card
@@ -859,6 +938,7 @@ export function useStatementStep({
                note={note}
                showWhileTalking
             >
+               {waiting ? wait : null}
                <Stack busy={Boolean(busy)} cov={cov} lang={lang} pages={pages} />
             </Card>
          );
@@ -947,7 +1027,7 @@ export function useStatementStep({
                actions={busy ? null : <Main onClick={() => (setSecond(true), setMore(false), go('which'))}>{L('q_add')}</Main>}
                links={
                   busy ? null : (
-                     <LinkBtn onClick={() => void markStatement(sidRef.current, 'second_account', 'none').then(() => send())}>
+                     <LinkBtn onClick={() => void send(() => markStatement(sidRef.current, 'second_account', 'none'))}>
                         {L('q_only')}
                      </LinkBtn>
                   )
@@ -1085,10 +1165,14 @@ export function useStatementStep({
          scene = { bg: 'home', hip: 'app-hello', view: 'desk', desk: true, kick: kick30, lines: [{ text: reply ?? L('ad_line') }] };
          card = reply ? (
             <Body />
+         ) : busy ? (
+            // Kept for a person, never read here: only the sending is waited for, so no game.
+            <Card showWhileTalking>
+               <ReadingWait light game={false} lang={lang} progress={up} since={waitSince} stage="sending" />
+            </Card>
          ) : (
             <DropCard
-               btn={busy ? CARD_STRINGS.checking[lang] : L('ad_btn')}
-               busy={Boolean(busy)}
+               btn={L('ad_btn')}
                lang={lang}
                notes={[L('ad_n1'), L('ad_n2')]}
                onFiles={(f) => void onFiles(f)}
@@ -1132,12 +1216,14 @@ export function useStatementStep({
                   extra={pick.el}
                />
             );
+         } else if (busy) {
+            scene = { bg: 'earn', hip: 'h-read', view: 'talk', kick: kick30, lines: [{ text: L('u_unlock') }] };
+            card = <Card showWhileTalking>{wait}</Card>;
          } else {
             const pn = prov.routes.find((x) => x.password_note)?.password_note;
             scene = oops([{ text: L(tries ? 'p_lock_again' : 'p_lock') }]);
             card = (
                <LockCard
-                  busy={Boolean(busy)}
                   hint={(name ? `${L('pw_hint_lab', { app: name })}: ` : '') + (pn ? pn[lang] : L('pw_hint_gen'))}
                   key={tries}
                   lang={lang}
@@ -1205,7 +1291,9 @@ export function useStatementStep({
          // Could not check (server or network), never "your file is bad". The same files again; after two
          // failed retries they go on and a person looks (marked read_failed → the team card's "could not check").
          const b = noCheckButtons(failedRetries);
-         scene = oops([{ text: busy ? L('u_checking') : L(b.main === 'continue' ? 'p_nocheck2' : 'p_nocheck') }], 'h-calm');
+         scene = busy
+            ? { bg: 'earn', hip: 'h-read', view: 'talk', kick: kick30, lines: [{ text: L('u_wait') }] }
+            : oops([{ text: L(b.main === 'continue' ? 'p_nocheck2' : 'p_nocheck') }], 'h-calm');
          card = (
             <Card
                actions={
@@ -1217,7 +1305,9 @@ export function useStatementStep({
                }
                links={busy || !b.retryLink ? null : <LinkBtn onClick={() => void retryRead.current?.()}>{L('p_block_again')}</LinkBtn>}
                showWhileTalking={Boolean(busy)}
-            />
+            >
+               {busy ? wait : null}
+            </Card>
          );
          break;
       }
@@ -1278,7 +1368,7 @@ export function useStatementStep({
                   )
                }
             >
-               {ck === 'ck_bad' ? null : <Notes items={[L('rd_note')]} />}
+               {ck === 'ck_bad' ? null : <ReadingWait light lang={lang} note={L('rd_note')} />}
             </Card>
          );
          break;
@@ -1629,13 +1719,11 @@ function LockCard({
    said,
    lang,
    hint,
-   busy,
    onSend
 }: {
    said?: boolean;
    lang: ILang;
    hint: string;
-   busy: boolean;
    onSend: (pw: string) => void;
 }) {
    const [pw, setPw] = useState('');
@@ -1644,7 +1732,7 @@ function LockCard({
       <form
          onSubmit={(e) => {
             e.preventDefault();
-            if (pw.trim() && !busy) onSend(pw.trim());
+            if (pw.trim()) onSend(pw.trim());
          }}
       >
          <Body>
@@ -1669,8 +1757,8 @@ function LockCard({
             <p className="cap rise">{S('p_lock_cap', lang)}</p>
          </Body>
          <Footer>
-            <Main disabled={busy || !pw.trim()} type="submit">
-               {busy ? CARD_STRINGS.checking[lang] : S('p_lock_btn', lang)}
+            <Main disabled={!pw.trim()} type="submit">
+               {S('p_lock_btn', lang)}
             </Main>
          </Footer>
       </form>

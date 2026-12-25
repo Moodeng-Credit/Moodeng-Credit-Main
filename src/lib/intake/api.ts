@@ -121,7 +121,12 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
 };
 
 /** Uploads the picked files for one card into this link's folder. A file that fails is tried once more. Null when any upload failed. */
-export const uploadIntakeFiles = async (token: string, card: IntakeUploadCard, files: File[]): Promise<UploadFile[] | null> => {
+export const uploadIntakeFiles = async (
+   token: string,
+   card: IntakeUploadCard,
+   files: File[],
+   onFileDone?: () => void
+): Promise<UploadFile[] | null> => {
    const out: UploadFile[] = [];
    for (const file of files) {
       const path = await uploadTwice({
@@ -132,6 +137,7 @@ export const uploadIntakeFiles = async (token: string, card: IntakeUploadCard, f
       });
       if (!path) return null;
       out.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
+      onFileDone?.();
    }
    return out;
 };

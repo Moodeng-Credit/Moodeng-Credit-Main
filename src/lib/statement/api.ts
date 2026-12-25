@@ -66,10 +66,11 @@ export const submitStatement = async (id: string): Promise<SubmitReply | null> =
  */
 export const uploadStatementFiles = async (
    where: { context: 'registration'; token: string } | { context: 'loan_request'; statementId: string },
-   files: File[]
+   files: File[],
+   onFileDone?: () => void
 ): Promise<string[] | null> => {
    if (where.context === 'registration') {
-      const sent = await uploadIntakeFiles(where.token, 'gcash', files);
+      const sent = await uploadIntakeFiles(where.token, 'gcash', files, onFileDone);
       return sent ? sent.map((f) => f.path) : null;
    }
    try {
@@ -87,6 +88,7 @@ export const uploadStatementFiles = async (
          });
          if (!path) return null;
          out.push(path);
+         onFileDone?.();
       }
       return out;
    } catch {
@@ -124,13 +126,15 @@ const sendForRead = async (body: Record<string, unknown>): Promise<Sent> => {
 /**
  * The read of the files just added. The password (when they typed one) goes only in this request's body. Null = it could
  * not be checked: the server said so, no connection, or no answer after READ_TIMEOUT_MS.
+ * `tryId`: the caller's own name for this try (it keeps it for a reload); `resume`: that try is already running, so its
+ * answer is looked up first and the files go again only when the database says the read was lost or never began.
  */
 export const readStatement = async (
    id: string,
    paths: string[],
-   opts: { password?: string | null; attach?: boolean } = {}
+   opts: { password?: string | null; attach?: boolean; tryId?: string; resume?: boolean } = {}
 ): Promise<ReadReply | null> => {
-   const tryId = crypto.randomUUID();
+   const tryId = opts.tryId ?? crypto.randomUUID();
    const typed = Boolean(opts.password);
    const body = {
       kind: 'statement_read',
@@ -159,7 +163,7 @@ export const readStatement = async (
    };
 
    const same = `${id}|${paths.join('|')}`;
-   const again = !typed && askedBefore.has(same);
+   const again = !typed && (opts.resume === true || askedBefore.has(same));
    askedBefore.add(same);
 
    return new Promise<ReadReply | null>((resolve) => {

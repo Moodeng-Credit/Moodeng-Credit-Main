@@ -11,6 +11,7 @@ import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { getDateFormatterLocale } from '@/utils/dateFormatters';
 
@@ -39,6 +40,8 @@ import {
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 import { isAgentLink, listOf, pesos, type PickedPayment } from '../../../supabase/functions/_shared/agentProof';
@@ -354,6 +357,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       const timer = window.setInterval(() => void loadAsk(), 8000);
       return () => window.clearInterval(timer);
    }, [preview, isSent, reading, loadAsk]);
+   const wasReading = useRef(reading);
+   useEffect(() => {
+      if (wasReading.current && !reading) waitEnded(!ask);
+      wasReading.current = reading;
+   }, [ask, reading]);
    const onAnswer = async (questionId: string, answer: string | File[]) => {
       const ok = preview ? true : await answerLinkQuestion(token, questionId, answer);
       if (!ok) return false;
@@ -1133,6 +1141,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      <Loader2 aria-hidden="true" className="size-4 animate-spin" strokeWidth={3} />
                      {good.length ? `Uploading ${Math.min(sentCount + 1, good.length)} of ${good.length}` : 'Sending your answers'}
                   </p>
+                  <p className="text-[14px] font-medium leading-[19px] text-[#594d65] dark:text-[#d9cfe8]">{WAIT_COPY.again[ownLang]}</p>
                </div>
             ) : null}
 
@@ -1174,6 +1183,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
+                  {stage === 'submitted' && reading && !ask && !lockedAsk && !linkAsk ? (
+                     <ReadingWait lang={ownLang} note={WAIT_COPY.again[ownLang]} />
+                  ) : null}
                   {facebookButton}
                </div>
             ) : null}
