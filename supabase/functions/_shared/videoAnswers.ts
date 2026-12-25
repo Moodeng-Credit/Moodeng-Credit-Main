@@ -11,6 +11,7 @@
 import { fromBase64, toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { aiCheckTurn } from './aiCheckTurn.ts';
 import { withToday } from './aiToday.ts';
 import { APPS_MAX_INLINE_BYTES, readVideoWithGemini } from './appsGemini.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
@@ -88,6 +89,8 @@ export type VideoDeps = {
    /** The sound check (hearGate.ts) for these videos: is it on, and what the speech AI makes of one sound file. Missing = off. */
    hearOn?(): Promise<boolean>;
    hear?(wav: Uint8Array, seconds: number | null): Promise<Heard | null>;
+   /** Still under today's limit of sound checks (aiCheckTurn.ts)? Missing = yes. */
+   hearTurn?(userId: string): Promise<boolean>;
    readClip(row: AnswerRow, about: string): Promise<ClipRead>;
    person(userId: string): Promise<{
       name: string;
@@ -259,7 +262,7 @@ export const HEAR_WAV_MAX = 2_800_000;
 /**
  * video_q_hear: the voice of the answer they are about to send (a sound file, never the video, and it is not
  * kept). 'none' = no words, 'hard' = words that can't be made out (why: few_words | not_speech), 'ok', or 'skip' = we can't say (off, no key,
- * the speech AI is down, a file we can't use): the phone then sends the video as before. Nothing is saved.
+ * the speech AI is down, over today's limit, a file we can't use): the phone then sends the video as before. Nothing is saved.
  */
 const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {
    const s = await ownOpen(deps, userId, body.set);
@@ -271,6 +274,7 @@ const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknow
    const b64 = typeof body.wav === 'string' ? body.wav : '';
    if (!deps.hear || !deps.hearOn || b64.length < 100 || b64.length > HEAR_WAV_MAX) return skip;
    if (!(await deps.hearOn().catch(() => false))) return skip;
+   if (deps.hearTurn && !(await deps.hearTurn(userId))) return skip;
    let wav: Uint8Array;
    try {
       wav = fromBase64(b64);
@@ -522,6 +526,7 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
       const gate = realGateDeps(svc);
       return gate ? hearSound({ ...gate, sound: () => Promise.resolve(wav) }, 'answer.wav', seconds) : Promise.resolve(null);
    },
+   hearTurn: (userId) => aiCheckTurn(svc, userId, 'hear'),
    exists: async (path) => {
       const at = path.lastIndexOf('/');
       const { data } = await svc.storage.from(VIDEO_BUCKET).list(path.slice(0, at), { search: path.slice(at + 1), limit: 2 });
