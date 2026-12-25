@@ -79,7 +79,7 @@ export default function ApproveButtons({
          >
             Approve for loan
          </button>
-         {call?.kind === 'said' ? <p className="w-full text-[13px] font-semibold text-[#a89bb8]">{call.text}</p> : null}
+         {call?.kind === 'said' ? <p className="order-last w-full text-[13px] font-semibold text-[#a89bb8]">{call.text}</p> : null}
       </>
    );
 }
