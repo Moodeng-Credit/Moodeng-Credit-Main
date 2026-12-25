@@ -927,8 +927,6 @@ export const indonesianCoverageC: Record<string, string> = {
    'Message the team and a real person will reply — here and by email.':
       'Kirim pesan ke tim, dan orang sungguhan akan membalas — di sini dan lewat email.',
    'Get In Touch': 'Hubungi kami',
-   'Meet the Moodeng Credit Team': 'Kenalan dengan tim Moodeng Credit',
-   'See the people building borrower trust.': 'Lihat orang-orang di balik kepercayaan peminjam.',
 
    // src/views/transactions/TransactionDetail.tsx
    Due: 'Jatuh tempo',

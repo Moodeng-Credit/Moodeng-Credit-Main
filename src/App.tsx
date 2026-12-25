@@ -164,7 +164,6 @@ const SupportGuidesPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/g
 const SupportPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/page'));
 const SupportUpdateDetailPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/updates/[slug]/page'));
 const SupportUpdatesPage = /* @__PURE__ */ lazyPage(() => import('@/app/support/updates/page'));
-const TeamPage = /* @__PURE__ */ lazyPage(() => import('@/app/team/page'));
 const TelegramCallback = /* @__PURE__ */ lazyPage(() => import('@/app/auth/telegram/callback/page'));
 const TermsPage = /* @__PURE__ */ lazyPage(() => import('@/app/terms/page'));
 const Test = /* @__PURE__ */ lazyPage(() => import('@/app/test/page'));
@@ -1403,14 +1402,6 @@ export default function App() {
                element={
                   <MarketingPageShell>
                      <WhyLend />
-                  </MarketingPageShell>
-               }
-            />
-            <Route
-               path="/team"
-               element={
-                  <MarketingPageShell>
-                     <TeamPage />
                   </MarketingPageShell>
                }
             />

@@ -241,7 +241,14 @@ export default function GettingStarted() {
                      onClick={() => navigate(`/request-board?tour=1&tourRun=${Date.now()}`)}
                      className="flex items-center gap-md-3 rounded-md-lg border border-md-primary-200 bg-md-primary-100 p-md-3 text-left transition-colors hover:bg-md-primary-200 active:scale-[0.99]"
                   >
-                     <img src="/hippos/welcome.webp" width={330} height={288} alt="" aria-hidden="true" className="h-14 w-14 shrink-0 object-contain" />
+                     <img
+                        src="/hippos/welcome.webp"
+                        width={330}
+                        height={288}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-14 w-14 shrink-0 object-contain"
+                     />
                      <div className="min-w-0 flex-1">
                         <p className="text-md-b1 font-semibold text-md-heading">Take the interactive tour</p>
                         <p className="mt-0.5 text-md-b3 font-medium text-md-neutral-1000">
@@ -252,7 +259,7 @@ export default function GettingStarted() {
                   </button>
                </div>
 
-               <NeedMoreHelp showTeamLink />
+               <NeedMoreHelp />
             </div>
          </div>
       </div>

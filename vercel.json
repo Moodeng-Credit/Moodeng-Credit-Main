@@ -68,7 +68,7 @@
     { "src": "^/support/getting-started/?$", "dest": "/support/getting-started/index.html" },
     { "src": "^/benefits/?$", "dest": "/benefits/index.html" },
     { "src": "^/whylend/?$", "dest": "/whylend/index.html" },
-    { "src": "^/team/?$", "dest": "/team/index.html" },
+    { "src": "^/team/?$", "status": 301, "headers": { "Location": "/about" } },
     { "src": "^/credit-leveling-guide/?$", "dest": "/credit-leveling-guide/index.html" },
     { "src": "^/privacy/?$", "dest": "/privacy/index.html" },
     { "src": "^/privacy-policy/?$", "dest": "/privacy-policy/index.html" },

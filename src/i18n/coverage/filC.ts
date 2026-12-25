@@ -511,8 +511,6 @@ export const filipinoCoverageC: Record<string, string> = {
    // src/views/support/components/NeedMoreHelp.tsx
    'Message the team and a real person will reply — here and by email.':
       'I-message ang team at isang totoong tao ang sasagot — rito at sa email.',
-   'Meet the Moodeng Credit Team': 'Kilalanin ang Moodeng Credit Team',
-   'See the people building borrower trust.': 'Kilalanin ang mga taong bumubuo ng tiwala para sa mga borrower.',
 
    // src/views/transactions/TransactionDetail.tsx
    Due: 'Due',

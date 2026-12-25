@@ -830,8 +830,6 @@ export const thaiCoverageC: Record<string, string> = {
    'Message the team and a real person will reply — here and by email.':
       'ส่งข้อความถึงทีมงาน แล้วคนจริง ๆ จะตอบกลับคุณ ทั้งที่นี่และทางอีเมล',
    'Get In Touch': 'ติดต่อเรา',
-   'Meet the Moodeng Credit Team': 'รู้จักทีมงาน Moodeng Credit',
-   'See the people building borrower trust.': 'ดูทีมงานที่สร้างความน่าเชื่อถือให้ผู้ยืม',
 
    // src/views/transactions/TransactionDetail.tsx
    Due: 'ครบกำหนด',
