@@ -156,7 +156,7 @@ export function buildLateBook(
          money: label?.money ?? null,
          team: !isRealAccount(userId, false),
          indonesia: loan.market === 'ID',
-         first: daysLate != null && contactFirst({ days_until_due: 0 - daysLate, borrower: person })
+         first: !label?.notCounted && daysLate != null && contactFirst({ days_until_due: 0 - daysLate, borrower: person })
       };
    });
    return { rows, today: manilaToday(new Date(now)), labelsMissing: rows.length > 0 && labels.size === 0 };

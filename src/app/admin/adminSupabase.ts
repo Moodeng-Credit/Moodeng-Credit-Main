@@ -504,9 +504,12 @@ export async function getCurrentAdmin(fallbackUserId?: string | null): Promise<A
    );
 }
 
-/** Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. */
+/**
+ * Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. Throws: with an
+ * empty list the People page falls back on counts that hold the loans marked "not counted" too.
+ */
 export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
-   return optionalOk<MoneyLoan[]>(
+   const loans = await requireOk<MoneyLoan[] | null>(
       getSupabaseBrowserClient()
          .from('loans')
          .select(
@@ -514,9 +517,9 @@ export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
          )
          .eq('is_test', false)
          .is('refunded_at', null)
-         .limit(5000),
-      []
+         .limit(5000)
    );
+   return loans ?? [];
 }
 
 /** The directory loads the newest accounts up to this many (admin_directory_bundle); past it, sums are partial. */

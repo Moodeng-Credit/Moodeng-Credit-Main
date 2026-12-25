@@ -27,14 +27,13 @@ import {
    UsersStagesChart
 } from '@/app/admin/charts/lazyCharts';
 import CollectSection from '@/app/admin/collect/CollectSection';
-import { bandHref } from '@/app/admin/collect/lateBook';
-import { lateItems } from '@/app/admin/collect/lateItems';
+import { lateGroup } from '@/app/admin/collect/lateItems';
 import { useLateCounts } from '@/app/admin/collect/useLateCounts';
 import CostSection from '@/app/admin/CostSection';
 import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/emptyTwins';
 import FilloutSection from '@/app/admin/FilloutSection';
 import FraudSection from '@/app/admin/FraudSection';
-import { homeChipCounts, type HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
+import { homeChipCounts } from '@/app/admin/home/homeWorkModel';
 import { useHomeWork } from '@/app/admin/home/homeWorkStore';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
@@ -189,24 +188,10 @@ function AdminPanel() {
    // What waits for a person, one rule per kind (home/homeData.ts), and who is late (collect/lateBook.ts). Home, the
    // sidebar, the chips on top and each page itself count with the same rules, so the numbers always agree.
    const work = useHomeWork(Boolean(admin));
-   const late = useLateCounts(Boolean(admin));
-   const latePeople = late?.latePeople ?? 0;
+   const lateCounts = useLateCounts(Boolean(admin));
    // Late people are one line of the worklist too, so Home never says "nothing needs you" while somebody is late.
-   const lateGroup: HomeWorkGroup[] = latePeople
-      ? [
-           {
-              key: 'late',
-              title: 'People late on a loan',
-              short: latePeople === 1 ? 'Person late' : 'People late',
-              items: lateItems(late?.lateRows ?? [], users),
-              total: latePeople,
-              seeAllHref: bandHref('late'),
-              state: 'ready',
-              tone: 'now'
-           }
-        ]
-      : [];
-   const waiting = homeChipCounts([...work, ...lateGroup]);
+   const lateWork = lateGroup(lateCounts, users);
+   const waiting = homeChipCounts([...work, lateWork]);
    const workCount = (key: string) => work.find((group) => group.key === key)?.total ?? 0;
    const callsToDecide = workCount('calls');
    const decisions = waiting.chips.map((chip) => (chip.id === 'late' ? { ...chip, tone: 'bad' as const } : chip));
@@ -276,6 +261,9 @@ function AdminPanel() {
       );
    }
 
+   // What is on screen is also what the next visit starts with.
+   const showLabels = (labels: LoanLabels) => setLoanLabels(remember('loanLabels', labels));
+
    // Reads everything the panel keeps. Each read stands alone: one that fails is named in the red line on top and
    // leaves what was on screen, it never blanks the rest (before, one failed read meant an empty panel).
    async function refresh(searchValue = search, options: { showLoading?: boolean } = {}) {
@@ -304,13 +292,9 @@ function AdminPanel() {
          ),
          read('the loan requests', listAdminLoanRequests, (value) => setLoanRequests(remember('loanRequests', value))),
          read('the empty second accounts', loadEmptyTwins, (value) => setEmptyTwins(remember('emptyTwins', value))),
+         read('the open loans', getAdminHomeLoans, (value) => setHomeLoans(remember('homeLoans', value))),
          // Read with the rest, never after it: the late numbers would first show the loans the team left out.
-         getAdminHomeLoans()
-            .then((value) => setHomeLoans(remember('homeLoans', value)))
-            .catch(() => undefined),
-         loadLoanLabels()
-            .then((value) => setLoanLabels(remember('loanLabels', value)))
-            .catch(() => undefined)
+         read('the “not counted” marks', loadLoanLabels, showLabels)
       ]);
       // Without the people list the pages must keep saying "loading", never "nobody here".
       if (peopleRead) setAdminDataLoaded(true);
@@ -367,6 +351,14 @@ function AdminPanel() {
    // Directory / Requests / overview counts are page state — reload them quietly on live changes.
    useAdminLiveReload(['users', 'loans', 'loan_access_requests', 'admin_account_restrictions', 'account_status_audit_logs'], () =>
       admin ? refresh(search) : undefined
+   );
+   // Marking a loan "not counted" only writes to the log.
+   useAdminLiveReload(['admin_audit_logs'], () =>
+      admin
+         ? loadLoanLabels()
+              .then(showLabels)
+              .catch(() => undefined)
+         : undefined
    );
 
    async function clearLinkedSearch() {
@@ -462,14 +454,21 @@ function AdminPanel() {
       setStatusMessage(null);
       try {
          await setLoanNotCounted(loanId, kind);
-         setLoanLabels(await loadLoanLabels());
-         setStatusMessage(
-            kind
-               ? `That loan is left out of the overdue counts and call lists now (${NOT_COUNTED_VIEW[kind].words}).`
-               : 'That loan is back in the overdue counts and call lists.'
-         );
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not change that loan.');
+         return;
+      }
+      setStatusMessage(
+         kind
+            ? `That loan is left out of the overdue counts and call lists now (${NOT_COUNTED_VIEW[kind].words}).`
+            : 'That loan is back in the overdue counts and call lists.'
+      );
+      // Saved. The menu and this page follow at once, not with the next live update.
+      lateCounts.reload();
+      try {
+         showLabels(await loadLoanLabels());
+      } catch {
+         setError('Saved, but the marks could not be read again. Reload the page to see the new numbers.');
       }
    }
 
@@ -528,12 +527,12 @@ function AdminPanel() {
             'pre-screening': workCount('pre-screening'),
             'income-docs': workCount('income-docs'),
             'proof-requests': workCount('proof-requests'),
-            collect: latePeople,
+            collect: lateWork.total,
             bills: workCount('bills'),
             'team-notes': workCount('notes'),
             referrals: workCount('interest-refunds')
          }}
-         decisions={decisions.length || (waiting.ready && late) ? decisions : null}
+         decisions={decisions.length || waiting.ready ? decisions : null}
          activeTab={activeTab}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
@@ -554,7 +553,7 @@ function AdminPanel() {
             <AdminHome
                dailyCheck={{ ran: Boolean(integrityRun), checkedAt: formatDateTime(integrityRun?.created_at), ...dailyCheck }}
                loaded={adminDataLoaded}
-               extraGroups={lateGroup}
+               extraGroups={[lateWork]}
                onOpen={setActiveTab}
                moneyToday={<MoneyTodayCard />}
                charts={

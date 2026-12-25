@@ -33,7 +33,7 @@ type Range = (typeof RANGES)[number]['id'];
 
 export default function MoneyOutChart({ compact = false }: { /** A small version for a Home card. */ compact?: boolean }) {
    const [range, setRange] = useState<Range>('90');
-   const { data, state, updatedAt, reload, stale, busy } = useLiveSeries(['loans'], loadMoneyLoans);
+   const { data, state, updatedAt, reload, stale, busy } = useLiveSeries(['loans', 'admin_audit_logs'], loadMoneyLoans);
    const points = useMemo(
       () => (data ? moneyOut(data.loans, updatedAt ?? Date.now(), Number(range), (loan) => countsLate(loan, data.labels)) : []),
       [data, updatedAt, range]

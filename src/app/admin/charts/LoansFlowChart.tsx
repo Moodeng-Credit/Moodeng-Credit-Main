@@ -39,7 +39,7 @@ const weekWords = (week: FlowWeek) => `Week of ${week.label}${week.soFar ? ', so
 export default function LoansFlowChart() {
    const [range, setRange] = useState<'12' | '26'>('12');
    const [unit, setUnit] = useState<FlowUnit>('dollars');
-   const { data, state, updatedAt, reload, stale, busy } = useLiveSeries(['loans'], loadMoneyLoans);
+   const { data, state, updatedAt, reload, stale, busy } = useLiveSeries(['loans', 'admin_audit_logs'], loadMoneyLoans);
    const flow = useMemo(
       () => (data ? loansFlow(data.loans, updatedAt ?? Date.now(), Number(range), unit, (loan) => countsLate(loan, data.labels)) : null),
       [data, updatedAt, range, unit]

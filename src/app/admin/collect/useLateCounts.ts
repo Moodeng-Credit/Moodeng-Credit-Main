@@ -10,23 +10,39 @@ export interface LateNow extends CollectCounts {
    lateRows: BookRow[];
 }
 
+export interface LateCounts {
+   /** Null until the first good read. After that the last good numbers, also when a later read fails. */
+   late: LateNow | null;
+   /** 'failed' = there are no numbers and the last try did not work: that is not "nobody is late". */
+   state: 'loading' | 'ready' | 'failed';
+   reload: () => void;
+}
+
+/** Throws when the loans or the team's "not counted" marks cannot be read: without the marks the number is too high. */
+async function readLate(): Promise<LateNow> {
+   const book = await loadLateBook({ people: false });
+   if (book.labelsMissing) throw new Error('The "not counted" marks could not be read');
+   return { ...collectCounts(book), lateRows: rowsInBand(book, 'late') };
+}
+
 /**
- * Who is late, for the sidebar and the chips on top: the same list and rule as Collect (lateBook.ts), so the numbers
- * always agree. Null until the first good read; a failed read keeps the last good numbers. `enabled` = false (not
- * known to be an admin yet) reads nothing.
+ * Who is late, for the sidebar, the chips on top and Home's list: the same list and rule as Collect (lateBook.ts), so the
+ * numbers always agree. `enabled` = false (not known to be an admin yet) reads nothing.
  */
-export function useLateCounts(enabled: boolean): LateNow | null {
-   const [counts, setCounts] = useState<LateNow | null>(null);
+export function useLateCounts(enabled: boolean): LateCounts {
+   const [late, setLate] = useState<LateNow | null>(null);
+   const [failed, setFailed] = useState(false);
    const alive = useRef(false);
+   const newest = useRef(0);
    const load = useCallback(async () => {
       if (!enabled) return;
-      try {
-         const book = await loadLateBook({ people: false });
-         // Without the team's "not counted" marks the number would be too high: keep the last good one.
-         if (alive.current && !book.labelsMissing) setCounts({ ...collectCounts(book), lateRows: rowsInBand(book, 'late') });
-      } catch {
-         // Collect and Home both say so on their own card; here the last good numbers stay.
-      }
+      newest.current += 1;
+      const mine = newest.current;
+      const next = await readLate().catch(() => null);
+      // A slow read from before a mark was set must not put the old number back.
+      if (!alive.current || mine !== newest.current) return;
+      if (next) setLate(next);
+      setFailed(!next);
    }, [enabled]);
    useEffect(() => {
       alive.current = true;
@@ -38,5 +54,9 @@ export function useLateCounts(enabled: boolean): LateNow | null {
    // Marking a loan "not counted" only writes to the log.
    useAdminLiveReload(['loans', 'admin_audit_logs'], load);
    useNewDay(load);
-   return counts;
+   const reload = useCallback(() => {
+      setFailed(false);
+      void load();
+   }, [load]);
+   return { late, state: late ? 'ready' : failed ? 'failed' : 'loading', reload };
 }

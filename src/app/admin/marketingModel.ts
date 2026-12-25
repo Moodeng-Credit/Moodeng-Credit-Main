@@ -2,6 +2,7 @@
 // each week to get there, what marketing costs per real borrower, and who to contact. Pure functions over loans,
 // users and the spend log, so the page and tests agree. Dates are Manila calendar dates.
 import { addDays, daysBetween, manilaDate } from '@/app/admin/creditLineModel';
+import { countsLate, type LoanLabels, NO_LABELS } from '@/app/admin/loanLabels';
 import { getNextCreditTier } from '@/config/creditTiers';
 
 export interface MarketingLoan {
@@ -354,7 +355,8 @@ export function unitEconomics(p: UnitEconomicsInputs) {
 }
 
 // Who to contact today: just repaid with nothing open (can borrow again), ID-verified but never borrowed, due soon.
-export function whoToContact(loans: MarketingLoan[], users: MarketingUser[], today: string) {
+// A loan marked "not counted" (loanLabels.ts) is on no call list, so not under "due soon" either.
+export function whoToContact(loans: MarketingLoan[], users: MarketingUser[], today: string, labels: LoanLabels = NO_LABELS) {
    const userById = new Map(users.map((u) => [u.id, u]));
    const list = funded(loans);
    const open = new Set(list.filter((l) => !isRepaid(l)).map((l) => l.borrower_user_id));
@@ -371,7 +373,7 @@ export function whoToContact(loans: MarketingLoan[], users: MarketingUser[], tod
       .map((u) => ({ user: u, signedUp: manilaDate(u.created_at), requested: requested.has(u.id) }))
       .sort((a, b) => b.signedUp.localeCompare(a.signedUp));
    const dueSoon = list
-      .filter((l) => !isRepaid(l) && l.due_date)
+      .filter((l) => !isRepaid(l) && l.due_date && countsLate(l, labels))
       .map((l) => ({
          loan: l,
          user: userById.get(l.borrower_user_id) ?? null,

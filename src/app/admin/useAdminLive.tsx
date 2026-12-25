@@ -103,7 +103,11 @@ function describeChange(table: AdminLiveTable, row: Row): { ids: string[]; label
       case 'admin_audit_logs':
          return {
             ids: [str(row.target_id), str(row.target_user_id)].filter(Boolean) as string[],
-            label: String(row.action ?? 'Updated').replace(/_/g, ' '),
+            // One action sets and clears the mark; `after` is empty when the loan counts again.
+            label:
+               row.action === 'loan_not_counted' && !(row.metadata as { after?: unknown } | null)?.after
+                  ? 'Counted again'
+                  : String(row.action ?? 'Updated').replace(/_/g, ' '),
             actorId: str(row.actor_user_id)
          };
       case 'account_status_audit_logs':
@@ -333,7 +337,9 @@ export function useAdminLiveReload(tables: AdminLiveTable[], reload: () => unkno
             result = undefined;
          }
          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-            void Promise.resolve(result).catch(() => undefined).finally(done);
+            void Promise.resolve(result)
+               .catch(() => undefined)
+               .finally(done);
          } else {
             done();
          }

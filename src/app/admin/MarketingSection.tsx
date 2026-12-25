@@ -139,7 +139,7 @@ export default function MarketingSection() {
       const funnel30 = funnel(data.users, data.loans, addDays(today, -29), today);
       const funnel60 = funnel(data.users, data.loans, addDays(today, -59), today);
       const ret = retention(data.loans);
-      const contacts = whoToContact(data.loans, data.users, today);
+      const contacts = whoToContact(data.loans, data.users, today, data.labels);
       const yieldPerLoan = averageYield(data.loans, addDays(today, -60));
       return { slots, cac, funnel30, funnel60, ret, contacts, yieldPerLoan };
    }, [data, month, effectiveToday, today]);
