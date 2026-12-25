@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import {
+   isOurs,
    loadPreScreeningsToDecide,
    PAPER_PERSON_COLUMNS,
    type PaperPerson,
@@ -201,7 +202,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [onlySignedUp, setOnlySignedUp] = useState(false);
-   // What still needs a decision (papersToDecide.ts), the longest wait first; null until it has loaded.
+   // What still needs a decision (papersToDecide.ts), who is held up by it first; null until it has loaded.
    const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
    // The list opens on those; ?show=all shows everyone, decided cards faded.
    const [show, setShow] = useShowParam();
@@ -384,12 +385,14 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            </span>
                         ) : (
                            <span className="rounded-full bg-[#241044] px-3 py-0.5 text-sm font-bold text-[#a89bb8]">
-                              No decision needed: already{' '}
+                              No decision needed:{' '}
                               {row.user?.loan_access_status === 'approved'
-                                 ? 'approved'
+                                 ? 'already approved'
                                  : row.user?.loan_access_status === 'rejected'
-                                   ? 'rejected'
-                                   : 'closed'}
+                                   ? 'already rejected'
+                                   : isOurs(row.user, row.name)
+                                     ? 'our own test'
+                                     : 'already closed'}
                            </span>
                         )}
                         {verdict ? (

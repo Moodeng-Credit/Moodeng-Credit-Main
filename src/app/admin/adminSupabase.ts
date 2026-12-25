@@ -2984,7 +2984,7 @@ export type ProofAskRound = {
 };
 
 export const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name, loan_access_status, account_status, blocked_for_good_at)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name, loan_access_status, account_status, blocked_for_good_at, is_test)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

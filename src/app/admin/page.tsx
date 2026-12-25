@@ -542,9 +542,7 @@ function AdminPanel() {
             </div>
          ) : null}
          {adminDataLoading ? (
-            <div className="mb-5 rounded-3xl border border-purple-900 bg-purple-950/60 p-5 text-lg font-bold text-purple-300">
-               Loading live Supabase data...
-            </div>
+            <div className="mb-5 rounded-3xl border border-purple-900 bg-purple-950/60 p-5 text-lg font-bold text-purple-300">Loading…</div>
          ) : null}
 
          {activeTab === 'home' ? (

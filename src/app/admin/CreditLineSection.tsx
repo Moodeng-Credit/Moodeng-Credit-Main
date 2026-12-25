@@ -11,17 +11,17 @@ import {
    removeFacilityLoan,
    setFacilityLoanRationale
 } from '@/app/admin/adminFinance';
-import { CreditLineChart } from '@/app/admin/charts/lazyCharts';
 import BitrepoReturnCard from '@/app/admin/BitrepoReturnCard';
+import { CreditLineChart } from '@/app/admin/charts/lazyCharts';
 import {
    buildFacilityLoans,
    daysBetween,
    directReturnsToRecord,
    draftRationale,
    facilityExceptions,
+   type FacilityLoan,
    facilityReturnDue,
    facilitySummary,
-   type FacilityLoan,
    type LedgerKind,
    lenderLoanRows,
    manilaDate,
@@ -32,8 +32,8 @@ import {
    Chips,
    DoNowRow,
    Panel,
-   Pill,
    pct,
+   Pill,
    primaryButton,
    secondaryButton,
    SplitBar,
@@ -230,6 +230,7 @@ export function CreditLineDashboard({
                </button>
             }
             key="late"
+            detail="Every credit line loan past its due date, also the ones marked “not counted” on Collect."
             title={`${summary.overdue} loan${summary.overdue === 1 ? '' : 's'} overdue`}
             tone="bad"
          />
@@ -285,7 +286,11 @@ export function CreditLineDashboard({
                {vault.address ? (
                   <Pill tone="good">Wallet {short(vault.address)}</Pill>
                ) : (
-                  <button className="rounded-full border border-[#2a1453] px-3 py-1 text-xs font-bold text-[#b99cff]" onClick={() => vault.connect?.()} type="button">
+                  <button
+                     className="rounded-full border border-[#2a1453] px-3 py-1 text-xs font-bold text-[#b99cff]"
+                     onClick={() => vault.connect?.()}
+                     type="button"
+                  >
                      Connect wallet
                   </button>
                )}
@@ -314,7 +319,11 @@ export function CreditLineDashboard({
                      tone={vault.waitingTotal > 0n ? 'warn' : 'good'}
                      value={vault.loaded ? usdcBase(vault.waitingTotal) : '…'}
                   />
-                  <Stat label="Late in the vault" tone={vault.lateCount ? 'bad' : 'good'} value={vault.loaded ? String(vault.lateCount) : '…'} />
+                  <Stat
+                     label="Late in the vault"
+                     tone={vault.lateCount ? 'bad' : 'good'}
+                     value={vault.loaded ? String(vault.lateCount) : '…'}
+                  />
                </div>
                {vault.loaded && vaultAvailable != null ? (
                   <div className="mt-5">
@@ -328,7 +337,10 @@ export function CreditLineDashboard({
                ) : null}
             </Panel>
 
-            <Panel aside={<span className="text-xs text-[#a89bb8]">{usd(summary.advanced)} advance, older loans</span>} title="Original advance">
+            <Panel
+               aside={<span className="text-xs text-[#a89bb8]">{usd(summary.advanced)} advance, older loans</span>}
+               title="Original advance"
+            >
                <div className="grid grid-cols-2 gap-4">
                   <Stat
                      big
@@ -457,7 +469,15 @@ function ReportTab({
          ...loans.flatMap((l) => [
             ...l.disbursementTxs
                .filter((tx) => (l.hash ?? []).includes(tx))
-               .map((tx) => [l.fundedDate, 'disbursement', `${l.tracking_id} (${l.privateId})`, 'Lending wallet', l.privateId, -Number(l.loan_amount), tx]),
+               .map((tx) => [
+                  l.fundedDate,
+                  'disbursement',
+                  `${l.tracking_id} (${l.privateId})`,
+                  'Lending wallet',
+                  l.privateId,
+                  -Number(l.loan_amount),
+                  tx
+               ]),
             ...l.repaymentTxs
                .filter((tx) => (l.hash ?? []).includes(tx))
                .map((tx) => [
@@ -541,14 +561,18 @@ function ReportTab({
 
          <Panel title="Report figures">
             <p className="-mt-2 mb-4 text-xs text-[#a89bb8]">
-               As the lender&apos;s report counts them: every facility loan, vault and advance together, against the {usd(facility.commitment_usd, 0)}{' '}
-               line.
+               As the lender&apos;s report counts them: every facility loan, vault and advance together, against the{' '}
+               {usd(facility.commitment_usd, 0)} line.
             </p>
             <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
                <Stat label="Advance received" value={usd(summary.advanced)} />
                <Stat label="Lent out now" sub={`${summary.openLoans} open loans`} value={usd(summary.deployed)} />
                <Stat label="Disbursed in total" sub={`${loans.length} loans`} value={usd(summary.disbursed)} />
-               <Stat label="Repaid by borrowers" sub={`+ ${usd(summary.interestCollected)} interest we keep`} value={usd(summary.principalRepaid)} />
+               <Stat
+                  label="Repaid by borrowers"
+                  sub={`+ ${usd(summary.interestCollected)} interest we keep`}
+                  value={usd(summary.principalRepaid)}
+               />
                <Stat
                   label="Interest accrued"
                   sub={summary.interest.map((m) => `${m.month.slice(5)}: ${usd(m.interest)}`).join(' · ') || 'none yet'}
@@ -568,7 +592,11 @@ function ReportTab({
          <Panel
             aside={
                exceptions.length > 4 ? (
-                  <button className="text-xs font-bold text-[#b99cff] underline" onClick={() => setShowAllExceptions((v) => !v)} type="button">
+                  <button
+                     className="text-xs font-bold text-[#b99cff] underline"
+                     onClick={() => setShowAllExceptions((v) => !v)}
+                     type="button"
+                  >
                      {showAllExceptions ? 'Show fewer' : `Show all ${exceptions.length}`}
                   </button>
                ) : null
@@ -607,11 +635,16 @@ function ReportTab({
             <LoansTable busy={busy} data={data} loans={filteredLoans} run={run} />
             {data.candidates.length ? (
                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#2a1453] pt-4">
-                  <select className="rounded-lg bg-[#12052a] px-3 py-2 text-sm text-white" onChange={(e) => setAddLoanId(e.target.value)} value={addLoanId}>
+                  <select
+                     className="rounded-lg bg-[#12052a] px-3 py-2 text-sm text-white"
+                     onChange={(e) => setAddLoanId(e.target.value)}
+                     value={addLoanId}
+                  >
                      <option value="">Add a loan funded since {facility.start_date}…</option>
                      {data.candidates.map((c) => (
                         <option key={c.id} value={c.id}>
-                           {manilaDate(c.funded_at)} · {usd(c.loan_amount, 0)} · {c.username ?? '?'} {c.funding_method === 'credit_line' ? '(credit line)' : ''}
+                           {manilaDate(c.funded_at)} · {usd(c.loan_amount, 0)} · {c.username ?? '?'}{' '}
+                           {c.funding_method === 'credit_line' ? '(credit line)' : ''}
                         </option>
                      ))}
                   </select>
@@ -726,7 +759,9 @@ function LoansTable({
                                        </div>
                                        <div>
                                           <dt className="text-[#a89bb8]">KYC document</dt>
-                                          <dd className="text-white">{l.borrower.kyc_passed ? (l.borrower.kyc_document ?? '(no doc on file)') : 'none'}</dd>
+                                          <dd className="text-white">
+                                             {l.borrower.kyc_passed ? (l.borrower.kyc_document ?? '(no doc on file)') : 'none'}
+                                          </dd>
                                        </div>
                                        <div>
                                           <dt className="text-[#a89bb8]">Disbursed</dt>
@@ -736,7 +771,13 @@ function LoansTable({
                                        </div>
                                        <div>
                                           <dt className="text-[#a89bb8]">Repaid</dt>
-                                          <dd>{l.status === 'Closed' ? <TxLinks txs={l.repaymentTxs} /> : <span className="text-[#7a6b8f]">—</span>}</dd>
+                                          <dd>
+                                             {l.status === 'Closed' ? (
+                                                <TxLinks txs={l.repaymentTxs} />
+                                             ) : (
+                                                <span className="text-[#7a6b8f]">—</span>
+                                             )}
+                                          </dd>
                                        </div>
                                        {l.outstanding ? (
                                           <div>
@@ -746,7 +787,9 @@ function LoansTable({
                                        ) : null}
                                     </dl>
                                     <div>
-                                       <p className="text-xs font-bold uppercase tracking-wide text-[#a89bb8]">Why approved (sent to the lender)</p>
+                                       <p className="text-xs font-bold uppercase tracking-wide text-[#a89bb8]">
+                                          Why approved (sent to the lender)
+                                       </p>
                                        <textarea
                                           className="mt-1 min-h-28 w-full rounded-lg border border-[#2a1453] bg-[#1a0838] p-3 text-sm text-white"
                                           onChange={(e) => setDrafts((d) => ({ ...d, [l.id]: e.target.value }))}
@@ -766,7 +809,13 @@ function LoansTable({
                                              onClick={() =>
                                                 setDrafts((d) => ({
                                                    ...d,
-                                                   [l.id]: draftRationale(l, hist?.prior ?? 0, hist?.repaid ?? 0, hist?.late ?? 0, hist?.creditLimit ?? null)
+                                                   [l.id]: draftRationale(
+                                                      l,
+                                                      hist?.prior ?? 0,
+                                                      hist?.repaid ?? 0,
+                                                      hist?.late ?? 0,
+                                                      hist?.creditLimit ?? null
+                                                   )
                                                 }))
                                              }
                                              type="button"
@@ -777,7 +826,11 @@ function LoansTable({
                                              className="ml-auto rounded-full border border-red-400 px-3 py-1 text-xs text-red-300"
                                              disabled={busy}
                                              onClick={() => {
-                                                if (window.confirm(`Remove ${l.tracking_id} from ${facility.name}? The loan itself is not changed.`))
+                                                if (
+                                                   window.confirm(
+                                                      `Remove ${l.tracking_id} from ${facility.name}? The loan itself is not changed.`
+                                                   )
+                                                )
                                                    void run(() => removeFacilityLoan(facility.id, l.id));
                                              }}
                                              type="button"
@@ -834,8 +887,8 @@ function LedgerTab({
          title="Fund-flow ledger"
       >
          <p className="-mt-2 mb-4 text-xs text-[#a89bb8]">
-            The advance, transfers, draws, interest paid and principal returned, newest first. Loan disbursements and repayments come from the loans
-            themselves.
+            The advance, transfers, draws, interest paid and principal returned, newest first. Loan disbursements and repayments come from
+            the loans themselves.
          </p>
          {adding ? (
             <form
@@ -859,7 +912,15 @@ function LedgerTab({
                         tx_hash: entry.tx_hash.trim() || null,
                         loan_id: null
                      });
-                     setEntry({ occurred_at: '', kind: 'draw', description: '', from_label: '', to_label: '', amount_usd: '', tx_hash: '' });
+                     setEntry({
+                        occurred_at: '',
+                        kind: 'draw',
+                        description: '',
+                        from_label: '',
+                        to_label: '',
+                        amount_usd: '',
+                        tx_hash: ''
+                     });
                      setAdding(false);
                   });
                }}
@@ -912,7 +973,11 @@ function LedgerTab({
                      placeholder="0x tx hash"
                      value={entry.tx_hash}
                   />
-                  <button className="rounded-full bg-[#8336f0] px-3 text-sm font-black text-white disabled:opacity-40" disabled={busy} type="submit">
+                  <button
+                     className="rounded-full bg-[#8336f0] px-3 text-sm font-black text-white disabled:opacity-40"
+                     disabled={busy}
+                     type="submit"
+                  >
                      Add
                   </button>
                </div>
@@ -935,7 +1000,11 @@ function LedgerTab({
                   {rows.map((r) => (
                      <tr className="border-t border-[#2a1453]" key={r.id}>
                         <td className="py-2.5 pr-3 text-[#a89bb8]">
-                           {new Date(r.occurred_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}
+                           {new Date(r.occurred_at).toLocaleString('en-PH', {
+                              timeZone: 'Asia/Manila',
+                              dateStyle: 'medium',
+                              timeStyle: 'short'
+                           })}
                         </td>
                         <td className="py-2.5 pr-3">
                            <Pill tone="neutral">{r.kind.replace('_', ' ')}</Pill>
@@ -944,7 +1013,9 @@ function LedgerTab({
                         <td className="py-2.5 pr-3 text-xs text-[#a89bb8]">
                            {r.from_label} → {r.to_label}
                         </td>
-                        <td className={`py-2.5 pr-3 text-right font-bold tabular-nums ${r.amount_usd < 0 ? 'text-red-300' : 'text-emerald-300'}`}>
+                        <td
+                           className={`py-2.5 pr-3 text-right font-bold tabular-nums ${r.amount_usd < 0 ? 'text-red-300' : 'text-emerald-300'}`}
+                        >
                            {r.amount_usd.toFixed(2)}
                         </td>
                         <td className="py-2.5 pr-3">{r.tx_hash ? <TxLinks txs={[r.tx_hash]} /> : '—'}</td>

@@ -72,7 +72,7 @@ export default function SinceLastLooked() {
                      {event.status ? <AdminStatusBadge status={event.status} /> : null}
                      {event.userId ? (
                         <PersonLink className="font-bold text-white underline-offset-4 hover:underline" trail={trail} userId={event.userId}>
-                           {event.username ? `@${event.username}` : 'Open person'}
+                           {event.name || (event.username ? `@${event.username}` : 'Open person')}
                         </PersonLink>
                      ) : null}
                      <span className="min-w-0 text-white">{event.label}</span>
