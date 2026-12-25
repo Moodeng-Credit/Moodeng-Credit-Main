@@ -9,6 +9,7 @@ import { draftAsk, loadWaiting, notClosedYet, runMoves, type SortMove, type Sort
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bangkokToday, clock, dayBefore, dayLabel, isDay, loadApplicants } from '@/app/admin/newApplicants';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../../supabase/functions/_shared/newApplicantsList';
 
@@ -17,8 +18,6 @@ import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../..
 // Never recorded: names, pay and papers.
 
 const SortBoard = lazy(() => import('@/app/admin/sortBoard/SortBoard'));
-
-const personUrl = (a: Applicant) => `/admin/user/${a.userId}`;
 
 function Notes({ title, tone, notes }: { title: string; tone: 'good' | 'warn'; notes: string[] }) {
    if (!notes.length) return null;
@@ -36,7 +35,7 @@ function Notes({ title, tone, notes }: { title: string; tone: 'good' | 'warn'; n
    );
 }
 
-function Person({ a, face }: { a: Applicant; face?: AdminCallFace }) {
+function Person({ a, face, trail }: { a: Applicant; face?: AdminCallFace; trail: PersonLinkTrail }) {
    const says = [a.earns, a.loanFor ? `loan for: ${a.loanFor}` : null].filter(Boolean).join(' · ');
    return (
       <li className="bento-box" data-testid="applicant" data-tone={a.group === 'no' || a.group === 'started' ? 'white' : undefined}>
@@ -50,9 +49,9 @@ function Person({ a, face }: { a: Applicant; face?: AdminCallFace }) {
             <div className="min-w-0 flex-1">
                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <h3 className="min-w-0 text-xl">
-                     <Link className="break-words text-inherit no-underline hover:underline" to={personUrl(a)}>
+                     <PersonLink className="break-words text-inherit no-underline hover:underline" trail={trail} userId={a.userId}>
                         {a.name}
-                     </Link>
+                     </PersonLink>
                   </h3>
                   <BentoState pill tone={a.standing.tone}>
                      {a.standing.text}
@@ -91,9 +90,9 @@ function Person({ a, face }: { a: Applicant; face?: AdminCallFace }) {
                   Open their answers
                </Link>
             ) : null}
-            <Link className="bento-link" to={personUrl(a)}>
+            <PersonLink className="bento-link" trail={trail} userId={a.userId}>
                Open the person
-            </Link>
+            </PersonLink>
             <span className="bento-dim">{a.appliedAt ? `Sent at ${clock(a.appliedAt)}` : `Signed up at ${clock(a.signedUpAt)}`}</span>
          </div>
       </li>
@@ -101,14 +100,14 @@ function Person({ a, face }: { a: Applicant; face?: AdminCallFace }) {
 }
 
 /** Nothing to judge yet: names in one box. */
-function OnlySignedUp({ people }: { people: Applicant[] }) {
+function OnlySignedUp({ people, trail }: { people: Applicant[]; trail: PersonLinkTrail }) {
    return (
       <ul className="bento-box grid gap-x-6 gap-y-1 sm:grid-cols-2" data-tone="white">
          {people.map((a) => (
             <li className="min-w-0" key={a.userId}>
-               <Link className="bento-link max-w-full" to={personUrl(a)}>
+               <PersonLink className="bento-link max-w-full" trail={trail} userId={a.userId}>
                   <span className="min-w-0 break-words">{a.name}</span>
-               </Link>
+               </PersonLink>
                <span className="bento-dim -mt-2 block break-words pb-2">
                   {[clock(a.signedUpAt), a.messenger ? 'on Messenger' : 'not on Messenger', ...a.good, ...a.bad].join(' · ')}
                </span>
@@ -249,6 +248,11 @@ export default function NewApplicantsSection() {
 
    const ready = got?.day === day ? got : null;
    const list = ready?.people ?? [];
+   // The people as the page shows them: group after group.
+   const trail: PersonLinkTrail = {
+      label: 'New applicants',
+      ids: GROUPS.flatMap((group) => list.filter((a) => a.group === group.id).map((a) => a.userId))
+   };
    const faces = useCallFaces(list.filter((a) => a.group !== 'signed_up').map((a) => a.userId));
    // The day buttons stay while another day loads. Today, and the day asked for, always have one.
    const counts = new Map((got?.days ?? []).map((d) => [d.day, d.people]));
@@ -354,11 +358,11 @@ export default function NewApplicantsSection() {
                         <p className="bento-dim mt-1">{group.about}</p>
                         <div className="bento-tray mt-3">
                            {group.id === 'signed_up' ? (
-                              <OnlySignedUp people={people} />
+                              <OnlySignedUp people={people} trail={trail} />
                            ) : (
                               <ol className="space-y-3">
                                  {people.map((a) => (
-                                    <Person a={a} face={faces[a.userId]} key={a.userId} />
+                                    <Person a={a} face={faces[a.userId]} key={a.userId} trail={trail} />
                                  ))}
                               </ol>
                            )}

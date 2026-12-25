@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 
 import {
    Archive,
-   ArrowLeft,
    BadgeCheck,
    Check,
    ChevronDown,
@@ -37,6 +36,7 @@ import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import StuckLine from '@/app/admin/stuck/StuckLine';
 import TeamNotes from '@/app/admin/TeamNotes';
+import { noteRecentPerson } from '@/app/admin/trail/recentPeople';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
@@ -80,6 +80,8 @@ import {
    rejectReasonText,
    verifiedConflict
 } from '@/app/admin/user/personFacts';
+import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
+import PersonTopBar from '@/app/admin/user/PersonTopBar';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import { ReachBlock } from '@/app/admin/user/ReachBlock';
 import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
@@ -314,6 +316,9 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
    const overdue = loanStats(d.loans).overdue;
    const sheetName = d.call_screenings[0]?.answers?.fullName;
    const realName = kyc?.full_name ?? (typeof sheetName === 'string' ? sheetName : null);
+   // Remembered in this browser, so the search box and Home can offer them again.
+   const shownName = realName || u.display_name || u.username;
+   useEffect(() => noteRecentPerson({ id: u.id, name: shownName }), [u.id, shownName]);
    const fb = facebookLinks(u);
    const contacts = [
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app')
@@ -1503,9 +1508,7 @@ export default function UserDossierPage() {
       <AdminLiveProvider>
          <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8">
             <div className="mx-auto max-w-[1400px]">
-               <Link to="/admin/users" className={`${LINK} mb-4`}>
-                  <ArrowLeft aria-hidden="true" className="size-4" /> All users
-               </Link>
+               <PersonTopBar userId={userId} search={<AdminQuickSearch />} />
                <DossierBody key={userId} userId={userId} />
             </div>
          </main>

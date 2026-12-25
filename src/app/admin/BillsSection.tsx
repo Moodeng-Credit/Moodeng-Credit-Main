@@ -6,6 +6,8 @@ import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { useAccount } from 'wagmi';
 
 import { markPayoutsPaid } from '@/app/admin/affiliatePayouts';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { type Bill, type BillsDue, billsTotal, buildBills, usdText } from '@/lib/bills';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { txExplorerUrl } from '@/lib/txExplorer';
@@ -19,6 +21,9 @@ import { payBills, usdcBalanceOf } from '@/lib/web3/payBills';
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const errorText = (err: unknown, fallback: string) =>
    (err as { shortMessage?: string })?.shortMessage || (err as Error)?.message || fallback;
+
+/** Who the bill is paid to: the affiliate or the lender. Nobody for a vault loan. */
+const billPerson = (b: Bill): string | null => b.ref.affiliate?.user_id ?? b.ref.cover?.lender_user_id ?? null;
 
 async function loadBills(): Promise<{ data: BillsDue; bills: Bill[] }> {
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_bills_due');
@@ -145,12 +150,14 @@ export default function BillsSection() {
             if (partial && Object.keys(partial).length) {
                const failed = await recordPaid(chosen, partial, address);
                setDone({ paid: partial, unrecorded: chosen.filter((b) => failed.includes(b.key)), payer: address });
+               homeWorkDone('bills');
                await load();
             }
             throw err;
          }
          const failed = await recordPaid(chosen, paid, address);
          setDone({ paid, unrecorded: chosen.filter((b) => failed.includes(b.key)), payer: address });
+         homeWorkDone('bills');
          await load();
       } catch (err) {
          setError(errorText(err, 'The payment didn’t go through. Nothing was sent.'));
@@ -165,6 +172,7 @@ export default function BillsSection() {
       const failed = await recordPaid(done.unrecorded, done.paid, done.payer);
       setDone({ ...done, unrecorded: done.unrecorded.filter((b) => failed.includes(b.key)) });
       setBusy(false);
+      homeWorkDone('bills');
       await load();
    };
 
@@ -215,7 +223,13 @@ export default function BillsSection() {
                            />
                            <div className="min-w-0 flex-1">
                               <p className="text-sm font-semibold text-white">
-                                 {b.title}
+                                 <PersonLink
+                                    userId={billPerson(b)}
+                                    trail={{ label: 'Bills', ids: bills.map(billPerson) }}
+                                    className={billPerson(b) ? 'hover:underline' : undefined}
+                                 >
+                                    {b.title}
+                                 </PersonLink>
                                  {b.due ? (
                                     <span className="ml-2 rounded bg-amber-400/15 px-1.5 py-0.5 text-xs text-amber-300">due</span>
                                  ) : null}

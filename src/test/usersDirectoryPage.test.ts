@@ -74,9 +74,7 @@ describe('Admin → Users, as drawn', () => {
                   handlers: {} as never,
                   loaded: true,
                   loans: [loan('u1', -4, 66.5), loan('u2', 9, 80)],
-                  needsYou: [],
                   onClearSearch: () => undefined,
-                  onOpenTab: () => undefined,
                   onSelectUser,
                   scores: {
                      ready: true,

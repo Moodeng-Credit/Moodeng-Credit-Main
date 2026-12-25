@@ -2,6 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
+import { directoryNames, partyName } from '@/app/admin/directoryLoanFilter';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 import AdminDeadline, { formatAdminDeadline } from './AdminDeadline';
@@ -134,7 +135,7 @@ export default function LoanExtensionSection({
       if (!q) return loans.slice(0, 40);
       return loans
          .filter((l) => {
-            const fields = [l.tracking_id, l.borrower?.username, l.lender?.username, l.reason];
+            const fields = [l.tracking_id, ...directoryNames(l.borrower), ...directoryNames(l.lender), l.reason];
             return fields.some((f) => (f ?? '').toLowerCase().includes(q));
          })
          .slice(0, 40);
@@ -240,7 +241,7 @@ export default function LoanExtensionSection({
                               </span>
                            </div>
                            <div className="mt-1 text-sm font-bold text-white">
-                              {l.borrower?.username ?? '—'} <span className="text-[#a89bb8]">→</span> {l.lender?.username ?? '—'}
+                              {partyName(l.borrower)} <span className="text-[#a89bb8]">→</span> {partyName(l.lender)}
                            </div>
                            <div className="text-xs font-medium text-[#a89bb8]">{money(l.outstanding)} outstanding</div>
                         </button>
@@ -269,8 +270,8 @@ export default function LoanExtensionSection({
                         label={selected.part ? `Last due day (now: ${selected.part})` : 'Current due'}
                         value={<AdminDeadline dueDate={selected.due_date} dueTimezone={selected.due_timezone} />}
                      />
-                     <Field label="Borrower" value={selected.borrower?.username ?? '—'} />
-                     <Field label="Lender" value={selected.lender?.username ?? '—'} />
+                     <Field label="Borrower" value={partyName(selected.borrower)} />
+                     <Field label="Lender" value={partyName(selected.lender)} />
                      <Field label="Borrower contact" value={contactLine(selected.borrower)} />
                      <Field label="Outstanding" value={money(selected.outstanding)} />
                   </div>

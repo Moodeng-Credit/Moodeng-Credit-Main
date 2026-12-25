@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { Link } from 'react-router-dom';
+
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import {
    addDays,
    type CallOutcome,
@@ -113,7 +116,17 @@ function NumberNote({
 }
 
 /** The row's one main action: call, else message on their line, else open their account. */
-function MainAction({ row, compact = false, helper = false }: { row: CallRow; compact?: boolean; helper?: boolean }) {
+function MainAction({
+   row,
+   trail,
+   compact = false,
+   helper = false
+}: {
+   row: CallRow;
+   trail: PersonLinkTrail;
+   compact?: boolean;
+   helper?: boolean;
+}) {
    const cls = compact ? `${MAIN_BTN} !min-h-[44px] whitespace-nowrap !text-base` : MAIN_BTN;
    if (row.phone) {
       return (
@@ -131,19 +144,31 @@ function MainAction({ row, compact = false, helper = false }: { row: CallRow; co
       );
    }
    const target = messageTarget(row);
-   return target ? (
-      <a
-         className={cls}
-         href={target.href}
-         {...(target.line === 'messenger' ? { target: '_blank', rel: 'noreferrer' } : {})}
-         data-testid="call-message"
-      >
+   if (!target) {
+      return (
+         <PersonLink className={cls} trail={trail} userId={row.user_id}>
+            Open account
+         </PersonLink>
+      );
+   }
+   return target.line === 'messenger' ? (
+      <a className={cls} href={target.href} target="_blank" rel="noreferrer" data-testid="call-message">
          {target.label}
       </a>
    ) : (
-      <a className={cls} href={`/admin/user/${row.user_id}`}>
-         Open account
-      </a>
+      <Link className={cls} to={target.href} data-testid="call-message">
+         {target.label}
+      </Link>
+   );
+}
+
+/** Opens their page for the team. Plain text for the follow-up helper, who has no admin pages. */
+function Name({ row, trail, helper }: { row: CallRow; trail: PersonLinkTrail; helper: boolean }) {
+   if (helper) return <>{row.name}</>;
+   return (
+      <PersonLink className="hover:underline" trail={trail} userId={row.user_id}>
+         {row.name}
+      </PersonLink>
    );
 }
 
@@ -354,6 +379,7 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
    };
 
    const rows = state?.rows ?? [];
+   const trail: PersonLinkTrail = { label: 'Call today', ids: rows.map((r) => r.user_id) };
    return (
       <section className="ph-no-capture mx-auto max-w-[1100px] space-y-4" data-clarity-mask="true" data-testid="call-today">
          <div>
@@ -408,7 +434,9 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                         <div className="flex items-start justify-between gap-3">
                            <div className="min-w-0 space-y-1">
                               <Tag row={row} />
-                              <p className="break-words text-xl font-black text-white">{row.name}</p>
+                              <p className="break-words text-xl font-black text-white">
+                                 <Name helper={helper} row={row} trail={trail} />
+                              </p>
                            </div>
                            <p className="shrink-0 text-xl font-black text-white">{usd(row.owed)}</p>
                         </div>
@@ -416,7 +444,7 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                            <Facts row={row} today={today} />
                            <NumberNote busy={busy === row.loan_id} onUndo={undoWrong} row={row} undo={row.user_id in undo} />
                         </div>
-                        <MainAction helper={helper} row={row} />
+                        <MainAction helper={helper} row={row} trail={trail} />
                         <Outcomes busy={busy === row.loan_id} onTap={onTap} row={row} />
                         {rowError === row.loan_id ? <p className="text-sm font-bold text-red-300">Could not save. Try again.</p> : null}
                      </li>
@@ -437,7 +465,9 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                      {rows.map((row) => (
                         <tr className="bg-[#1c0a3a] align-top" data-testid="call-table-row" key={row.loan_id}>
                            <td className="rounded-l-2xl border-y border-l border-[#2a1453] px-4 py-3">
-                              <p className="text-lg font-black text-white">{row.name}</p>
+                              <p className="text-lg font-black text-white">
+                                 <Name helper={helper} row={row} trail={trail} />
+                              </p>
                               <Tag row={row} />
                            </td>
                            <td className="border-y border-[#2a1453] px-4 py-3 text-lg font-black text-white">{usd(row.owed)}</td>
@@ -452,7 +482,7 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
                                  row={row}
                                  undo={row.user_id in undo}
                               />
-                              <MainAction compact helper={helper} row={row} />
+                              <MainAction compact helper={helper} row={row} trail={trail} />
                            </td>
                            <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
                               <Outcomes busy={busy === row.loan_id} compact onTap={onTap} row={row} />

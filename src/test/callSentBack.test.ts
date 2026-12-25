@@ -3,6 +3,7 @@
 import { act, createElement as h } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CallSentBack from '@/app/admin/CallSentBack';
@@ -67,7 +68,7 @@ afterEach(() => {
 
 async function render(callStartsAt: string | null) {
    await act(async () => {
-      root.render(h(CallSentBack, { userId: 'u1', callStartsAt }));
+      root.render(h(MemoryRouter, null, h(CallSentBack, { userId: 'u1', callStartsAt })));
    });
    await act(async () => {
       await new Promise((r) => setTimeout(r, 0));

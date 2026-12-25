@@ -2,13 +2,20 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 
+import { useSearchParams } from 'react-router-dom';
+
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import { deriveLoanStatus } from '@/app/admin/adminStatus';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
+import { directoryNames, partyName } from '@/app/admin/directoryLoanFilter';
 import { dueNow, partText } from '@/app/admin/lateRule';
 import LoanBehaviourExport from '@/app/admin/LoanBehaviourExport';
-import { dueWording, summarizeLoans } from '@/app/admin/loanExplorerModel';
+import { countAdminLoans, LOAN_READ_LIMIT } from '@/app/admin/loanExplorerCount';
+import { cappedNote, dueWording, LOAN_SORTS, type LoanSort, sortLoans, summarizeLoans } from '@/app/admin/loanExplorerModel';
+import { countsLate, loadLoanLabels, type LoanLabels, NO_LABELS } from '@/app/admin/loanLabels';
+import PersonLink from '@/app/admin/trail/PersonLink';
+import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 import AdminDeadline from './AdminDeadline';
@@ -37,12 +44,22 @@ export default function LoanExplorerSection() {
    const [loans, setLoans] = useState<AdminLoanRecord[]>([]);
    const [loading, setLoading] = useState(false);
    const [error, setError] = useState<string | null>(null);
-   const [filter, setFilter] = useState<LoanExplorerStatus>('all');
-   const [search, setSearch] = useState('');
-   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+   const [params] = useSearchParams();
+   const [filter, setFilter] = useState<LoanExplorerStatus>(() => FILTERS.find((f) => f.id === params.get('show'))?.id ?? 'all');
+   const [search, setSearch] = useState(() => params.get('find') ?? '');
+   const [sortOrder, setSortOrder] = useState<LoanSort>(() => LOAN_SORTS.find((s) => s === params.get('order')) ?? 'newest');
+   useKeepInAddress({
+      show: filter === 'all' ? '' : filter,
+      find: search.trim(),
+      order: sortOrder === 'newest' ? '' : sortOrder
+   });
+   // Loans the database has for this filter; the table reads the newest 500.
+   const [total, setTotal] = useState<number | null>(null);
    const [hideTest, setHideTest] = useState(true);
    const [busy, setBusy] = useState<string | null>(null);
    const [removing, setRemoving] = useState<AdminLoanRecord | null>(null);
+   // The team's "not counted" marks, so the overdue number here and People late can be told apart. Unread = not said.
+   const [labels, setLabels] = useState<LoanLabels>(NO_LABELS);
    // The one row whose details (tracking, lender, dates, test tag) are open.
    const [openId, setOpenId] = useState<string | null>(null);
 
@@ -50,7 +67,12 @@ export default function LoanExplorerSection() {
       setLoading(true);
       setError(null);
       try {
-         setLoans(await listAdminLoans(status, { includeTest }));
+         const [rows, count] = await Promise.all([
+            listAdminLoans(status, { includeTest, limit: LOAN_READ_LIMIT }),
+            countAdminLoans(status, includeTest).catch(() => null)
+         ]);
+         setLoans(rows);
+         setTotal(count);
       } catch (err) {
          setError(err instanceof Error ? err.message : 'Could not load loans.');
       } finally {
@@ -61,6 +83,15 @@ export default function LoanExplorerSection() {
    useEffect(() => {
       void load(filter, !hideTest);
    }, [filter, hideTest, load]);
+   const readLabels = useCallback(
+      () =>
+         loadLoanLabels()
+            .then(setLabels)
+            .catch(() => undefined),
+      []
+   );
+   useEffect(() => void readLabels(), [readLabels]);
+   useAdminLiveReload(['admin_audit_logs'], readLabels);
    useAdminLiveReload(['loans', 'loan_refunds'], () => load(filter, !hideTest));
 
    const toggleTest = useCallback(async (loan: AdminLoanRecord) => {
@@ -83,8 +114,8 @@ export default function LoanExplorerSection() {
          : loans.filter((l) => {
               const fields = [
                  l.tracking_id,
-                 l.borrower?.username,
-                 l.lender?.username,
+                 ...directoryNames(l.borrower),
+                 ...directoryNames(l.lender),
                  l.borrower_wallet,
                  l.lender_wallet,
                  l.reason,
@@ -93,26 +124,26 @@ export default function LoanExplorerSection() {
               ];
               return fields.some((f) => (f ?? '').toLowerCase().includes(q));
            });
-      // Sort by Requested date (created_at); newest first by default, oldest when toggled.
-      const dir = sortOrder === 'newest' ? -1 : 1;
-      return [...filtered].sort((a, b) => {
-         const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-         const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-         return (ta - tb) * dir;
-      });
+      return sortLoans(filtered, sortOrder);
    }, [loans, search, sortOrder]);
 
-   // One line over the table, counted from the rows on screen. Parts at zero are left out.
+   const capped = cappedNote(total, loans.length, LOAN_READ_LIMIT);
+   const trail = useMemo(() => ({ label: 'All loans', ids: shown.map((l) => l.borrower_user_id) }), [shown]);
+
+   // One line over the table: every loan that matches the filter and the search. Parts at zero are left out.
    const summaryParts = useMemo(() => {
       const summary = summarizeLoans(shown);
+      const leftOut = summarizeLoans(shown.filter((loan) => !countsLate(loan, labels))).overdue;
       return [
-         summary.overdue ? { text: `${summary.overdue} overdue`, className: 'text-red-300' } : null,
+         summary.overdue
+            ? { text: `${summary.overdue} overdue${leftOut ? ` (${leftOut} not counted)` : ''}`, className: 'text-red-300' }
+            : null,
          summary.active ? { text: `${summary.active} active`, className: 'text-blue-300' } : null,
          summary.requested ? { text: `${summary.requested} requested`, className: 'text-purple-300' } : null,
          summary.repaid ? { text: `${summary.repaid} paid back`, className: 'text-emerald-300' } : null,
          summary.outNow > 0 ? { text: `${money(summary.outNow)} still out`, className: 'text-white' } : null
       ].filter((part): part is { text: string; className: string } => part !== null);
-   }, [shown]);
+   }, [shown, labels]);
 
    return (
       <div className="space-y-4">
@@ -135,10 +166,20 @@ export default function LoanExplorerSection() {
                <button
                   type="button"
                   onClick={() => setSortOrder((v) => (v === 'newest' ? 'oldest' : 'newest'))}
+                  aria-pressed={sortOrder !== 'due'}
                   title="Sort by requested date"
-                  className="rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]"
+                  className={`rounded-full px-4 py-1.5 text-sm font-black ${sortOrder !== 'due' ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
                >
-                  {sortOrder === 'newest' ? 'Newest first ↓' : 'Oldest first ↑'}
+                  {sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
+               </button>
+               <button
+                  type="button"
+                  onClick={() => setSortOrder('due')}
+                  aria-pressed={sortOrder === 'due'}
+                  title="Most late first, then the soonest due"
+                  className={`rounded-full px-4 py-1.5 text-sm font-black ${sortOrder === 'due' ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+               >
+                  By due date
                </button>
                <button
                   type="button"
@@ -167,13 +208,14 @@ export default function LoanExplorerSection() {
 
          {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div> : null}
 
-         {summaryParts.length ? (
+         {summaryParts.length || capped ? (
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-black">
                {summaryParts.map((part) => (
                   <span key={part.text} className={part.className}>
                      {part.text}
                   </span>
                ))}
+               {capped ? <span className="text-amber-300">{capped}</span> : null}
             </p>
          ) : null}
 
@@ -207,7 +249,9 @@ export default function LoanExplorerSection() {
                                  </td>
                                  <td className="px-4 py-3 text-sm font-bold text-white">
                                     <span className="inline-flex items-center gap-1.5">
-                                       {l.borrower?.username ?? '—'}
+                                       <PersonLink userId={l.borrower_user_id} trail={trail} className="hover:underline">
+                                          {partyName(l.borrower, 'No name')}
+                                       </PersonLink>
                                        {l.market === 'ID' ? <IndonesiaBadge compact /> : null}
                                     </span>
                                  </td>
@@ -258,7 +302,10 @@ export default function LoanExplorerSection() {
                                              Tracking <span className="font-mono text-[#cfc6dd]">{l.tracking_id}</span>
                                           </span>
                                           <span>
-                                             Lender <span className="text-white">{l.lender?.username ?? '—'}</span>
+                                             Lender{' '}
+                                             <PersonLink userId={l.lender_user_id} className="text-white hover:underline">
+                                                {partyName(l.lender)}
+                                             </PersonLink>
                                           </span>
                                           <span>
                                              Interest <span className="text-white">{money(l.total_repayment_amount - l.loan_amount)}</span>

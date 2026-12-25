@@ -2,13 +2,15 @@
 
 import type { ReactNode } from 'react';
 
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import type { AdminCallFace, AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
 import { MONEY_VIEW, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { type OldLoanPlanRow, planMark, planState } from '@/app/admin/oldLoanPlans';
+import { saveTrail } from '@/app/admin/trail/adminTrail';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
 import type { PersonTags, RowCell } from '@/app/admin/usersDirectory/personRowModel';
 
@@ -56,14 +58,17 @@ export interface PersonRowProps {
    /** Whose money their open loans are, and any "not counted" mark (loanLabels.ts). */
    tags?: PersonTags;
    face: AdminCallFace | undefined;
+   /** The list as shown, so their page can go back to it and on to the next person. */
+   trail: PersonLinkTrail;
    open: boolean;
    onToggleManage: () => void;
    /** The Manage panel, shown under the row while open. */
    manage: ReactNode;
 }
 
-export default function PersonRow({ user, who, cells, late, plan, tags, face, open, onToggleManage, manage }: PersonRowProps) {
+export default function PersonRow({ user, who, cells, late, plan, tags, face, trail, open, onToggleManage, manage }: PersonRowProps) {
    const name = directoryName(user);
+   const location = useLocation();
    // Tabs without a Due column still say it in words, never by the pink alone.
    const lateWords = cells.some((cell) => cell.kind === 'late') ? null : late;
    const panelId = `admin-manage-${user.id}`;
@@ -80,9 +85,9 @@ export default function PersonRow({ user, who, cells, late, plan, tags, face, op
                <BentoPhoto className="bento-ur-photo" face={face} name={name} />
                <div className="bento-ur-who">
                   <h3>
-                     <Link title={name} to={`/admin/user/${user.id}`}>
+                     <PersonLink title={name} trail={trail} userId={user.id}>
                         {name}
-                     </Link>
+                     </PersonLink>
                   </h3>
                   {who || lateWords ? (
                      <p data-testid="row-who" title={who}>
@@ -118,7 +123,14 @@ export default function PersonRow({ user, who, cells, late, plan, tags, face, op
                <Cell cell={cells[1]} place="b" />
                <Cell cell={cells[2]} place="c" />
                <div className="bento-ur-acts">
-                  <Link aria-label={`Open ${name}`} className="bento-btn" data-kind="ink" to={`/admin/user/${user.id}`}>
+                  {/* The same as PersonLink, which cannot carry this button's label and look. */}
+                  <Link
+                     aria-label={`Open ${name}`}
+                     className="bento-btn"
+                     data-kind="ink"
+                     onClick={() => saveTrail({ ...trail, path: `${location.pathname}${location.search}`, scrollY: window.scrollY })}
+                     to={`/admin/user/${user.id}`}
+                  >
                      Open
                   </Link>
                   <button

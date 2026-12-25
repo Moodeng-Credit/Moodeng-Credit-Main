@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import { Check } from 'lucide-react';
 
@@ -27,6 +27,7 @@ export default function CallFollowupsPanel({
    firstName,
    notes,
    redFlags,
+   decision,
    onBack,
    onFinish
 }: {
@@ -35,6 +36,8 @@ export default function CallFollowupsPanel({
    firstName: string | null;
    notes: string;
    redFlags: string;
+   /** The decision buttons for this call, shown under the asks. */
+   decision?: ReactNode;
    /** Back to the sheet (keep it open). */
    onBack: () => void;
    /** Close the whole sheet. */
@@ -195,6 +198,7 @@ export default function CallFollowupsPanel({
                   </div>
                </>
             )}
+            {decision ? <div className="mt-5 border-t border-[#e7e1f4] pt-4">{decision}</div> : null}
          </div>
       </div>
    );

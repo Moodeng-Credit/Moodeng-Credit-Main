@@ -1,0 +1,226 @@
+import { getAdminCallApprovals, listInterestRefunds, listReferralClaims, listRequestPipeline } from '@/app/admin/adminSupabase';
+import {
+   loadIncomePapersToDecide,
+   loadPreScreeningsToDecide,
+   loadProofsToReview,
+   type PaperToDecide
+} from '@/app/admin/approvals/papersToDecide';
+import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
+import type { HomeWorkGroup, HomeWorkItem } from '@/app/admin/home/homeWorkModel';
+import { groupOf, type PipelineFacts, pipelineRow, rowWords } from '@/app/admin/requestPipeline';
+import { type BillsDue, buildBills } from '@/lib/bills';
+import { fetchAdminCreatorApplications } from '@/lib/creatorApplication';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// Admin → Home, the worklist's reads. One loader per source, so one failed read never blanks the rest, and a
+// loader throws when it fails: homeWorkStore.ts then shows "Couldn't load", never a zero.
+//
+// Left out on purpose:
+// - Fraud alerts: about 175 are open, mostly weak signs, with no severity to pick the strong ones by.
+// - Open team notes and reminder answers: the browser may not read those tables (no row-level security policy), and
+//   a blocked read comes back empty, which would look like "none". They need a small database function first.
+
+type GroupInfo = Pick<HomeWorkGroup, 'key' | 'title' | 'short' | 'seeAllHref' | 'tone' | 'planned'>;
+
+const GROUPS = {
+   requests: { key: 'requests', title: 'Loan requests to decide', short: 'Loan requests', seeAllHref: '/admin/requests', tone: 'now' },
+   calls: { key: 'calls', title: 'Calls to decide', short: 'Calls to decide', seeAllHref: '/admin/calls', tone: 'now' },
+   callsToday: { key: 'calls-today', title: 'Calls later today', seeAllHref: '/admin/calls', tone: 'now', planned: true },
+   preScreening: {
+      key: 'pre-screening',
+      title: 'Pre-screenings to decide',
+      short: 'Pre-screenings',
+      seeAllHref: '/admin/pre-screening',
+      tone: 'soon'
+   },
+   incomePapers: {
+      key: 'income-docs',
+      title: 'Income papers to decide',
+      short: 'Income papers',
+      seeAllHref: '/admin/income-docs',
+      tone: 'soon'
+   },
+   proofs: {
+      key: 'proof-requests',
+      title: 'Proof sent in, to check',
+      short: 'Proof to check',
+      seeAllHref: '/admin/proof-requests',
+      tone: 'soon'
+   },
+   bills: { key: 'bills', title: 'Bills to pay', short: 'Bills', seeAllHref: '/admin/bills', tone: 'soon' },
+   refunds: {
+      key: 'interest-refunds',
+      title: 'Interest refunds to send',
+      short: 'Interest refunds',
+      seeAllHref: '/admin/referrals',
+      tone: 'soon'
+   },
+   claims: { key: 'referral-claims', title: 'Friends people say they invited', seeAllHref: '/admin/referrals', tone: 'plain' },
+   creators: { key: 'creators', title: 'Creator applications', seeAllHref: '/admin/affiliates', tone: 'plain' },
+   lessons: { key: 'ai-lessons', title: 'AI lessons waiting for a yes', seeAllHref: '/admin/ai-brain', tone: 'plain' }
+} satisfies Record<string, GroupInfo>;
+
+const ready = (info: GroupInfo, items: HomeWorkItem[]): HomeWorkGroup => ({ ...info, items, total: items.length, state: 'ready' });
+
+const BANGKOK = 'Asia/Bangkok';
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: BANGKOK });
+const timeOf = (iso: string) =>
+   new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: BANGKOK }).toLowerCase();
+const dayWords = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: BANGKOK });
+
+type CallRows = Awaited<ReturnType<typeof getAdminCallApprovals>>;
+
+/** Calls that still need a yes or no (the same number as the Calls page), and the ones that start later today. Pure. */
+export function callGroups(rows: CallRows, now: number): HomeWorkGroup[] {
+   const { needsDecision, upcoming } = groupCallApprovals(rows, now);
+   const item = (row: CallRows[number]): HomeWorkItem => {
+      const start = row.callStartsAt;
+      const when = start
+         ? `${dayOf(Date.parse(start)) === dayOf(now) ? 'Call at' : `Call on ${dayWords(start)},`} ${timeOf(start)}`
+         : 'Asked for access';
+      return {
+         id: row.userId,
+         title: row.name,
+         detail: when,
+         userId: row.userId,
+         waitingSince: start ?? row.request?.createdAt ?? null,
+         href: `/admin/calls?sheet=${row.userId}`
+      };
+   };
+   return [
+      ready(GROUPS.calls, needsDecision.map(item)),
+      ready(GROUPS.callsToday, upcoming.filter((row) => row.callStartsAt && dayOf(Date.parse(row.callStartsAt)) === dayOf(now)).map(item))
+   ];
+}
+
+/** The requests the Loan requests page lists under "Needs you": the same rule, so the same number. Pure. */
+export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup {
+   const rows = facts.map((fact) => pipelineRow(fact, now)).filter((row) => groupOf(row) === 'us');
+   return ready(
+      GROUPS.requests,
+      rows.map((row) => ({
+         id: row.userId,
+         title: row.name,
+         detail: [row.amount ? `$${Number.isInteger(row.amount) ? row.amount : row.amount.toFixed(2)} request` : 'Request', rowWords(row)]
+            .filter(Boolean)
+            .join(' · '),
+         userId: row.userId,
+         waitingSince: row.since,
+         href: `/admin/requests?user=${row.userId}`
+      }))
+   );
+}
+
+const paperGroup = (info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup =>
+   ready(
+      info,
+      papers.map((paper) => ({ id: paper.id, title: paper.name, userId: paper.userId, waitingSince: paper.waitingSince, href: paper.href }))
+   );
+
+/**
+ * What we owe people now: affiliate payouts and lenders whose borrower is late. A bill we cannot pay yet (no wallet)
+ * is left out. BitRepo vault loans need a read of the blockchain, so only the Bills page shows those. Pure.
+ */
+export function billsGroup(due: BillsDue): HomeWorkGroup {
+   return ready(
+      GROUPS.bills,
+      buildBills({ ...due, vault_loans: [] }, {})
+         .filter((bill) => bill.due)
+         .map((bill) => ({
+            id: bill.key,
+            title: bill.title,
+            detail: `$${(Number(bill.amount) / 1e6).toFixed(2)} to pay`,
+            href: GROUPS.bills.seeAllHref
+         }))
+   );
+}
+
+async function rpc<T>(name: string): Promise<T> {
+   const { data, error } = await getSupabaseBrowserClient().rpc(name as never);
+   if (error) throw new Error((error as { message: string }).message);
+   return data as T;
+}
+
+const nameOf = (person: { display_name: string | null; username: string | null } | null) =>
+   person?.display_name?.trim() || (person?.username ? `@${person.username}` : 'Unknown');
+
+export interface HomeWorkLoader {
+   groups: GroupInfo[];
+   /** Changes with loans, requests or people, which are on the live channel. The others are read again now and then. */
+   live: boolean;
+   load: () => Promise<HomeWorkGroup[]>;
+}
+
+export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
+   {
+      groups: [GROUPS.requests],
+      live: true,
+      load: async () => [requestGroup(await listRequestPipeline(7), Date.now())]
+   },
+   {
+      groups: [GROUPS.calls, GROUPS.callsToday],
+      live: true,
+      load: async () => callGroups(await getAdminCallApprovals(), Date.now())
+   },
+   // The paper tables are not on the live channel. A decision in this browser is read at once (homeWorkDone); one by
+   // somebody else comes in with the next change of a person, or within 5 minutes.
+   { groups: [GROUPS.preScreening], live: true, load: async () => [paperGroup(GROUPS.preScreening, await loadPreScreeningsToDecide())] },
+   { groups: [GROUPS.incomePapers], live: true, load: async () => [paperGroup(GROUPS.incomePapers, await loadIncomePapersToDecide())] },
+   { groups: [GROUPS.proofs], live: true, load: async () => [paperGroup(GROUPS.proofs, await loadProofsToReview())] },
+   { groups: [GROUPS.bills], live: false, load: async () => [billsGroup(await rpc<BillsDue>('admin_bills_due'))] },
+   {
+      groups: [GROUPS.refunds],
+      live: false,
+      load: async () => [
+         ready(
+            GROUPS.refunds,
+            (await listInterestRefunds())
+               .filter((refund) => refund.status === 'pending')
+               .map((refund) => ({
+                  id: refund.id,
+                  title: nameOf(refund.user),
+                  detail: `$${Number(refund.amount_usd).toFixed(2)} to send`,
+                  userId: refund.user?.id ?? null,
+                  waitingSince: refund.created_at,
+                  href: GROUPS.refunds.seeAllHref
+               }))
+         )
+      ]
+   },
+   {
+      groups: [GROUPS.claims],
+      live: false,
+      load: async () => [
+         ready(
+            GROUPS.claims,
+            (await listReferralClaims())
+               .filter((claim) => claim.status === 'pending')
+               .map((claim) => ({ id: claim.id, title: claim.friend_name, waitingSince: claim.created_at, href: GROUPS.claims.seeAllHref }))
+         )
+      ]
+   },
+   {
+      groups: [GROUPS.creators],
+      live: false,
+      load: async () => [
+         ready(
+            GROUPS.creators,
+            (await fetchAdminCreatorApplications())
+               .filter((application) => application.status === 'pending')
+               .map((application) => ({ id: application.id, title: application.full_name, href: GROUPS.creators.seeAllHref }))
+         )
+      ]
+   },
+   {
+      groups: [GROUPS.lessons],
+      live: false,
+      load: async () => [
+         ready(
+            GROUPS.lessons,
+            ((await rpc<Array<{ id: string; lesson: string; status: string; created_at: string }> | null>('admin_ai_brain_list')) ?? [])
+               .filter((lesson) => lesson.status === 'proposed')
+               .map((lesson) => ({ id: lesson.id, title: lesson.lesson, waitingSince: lesson.created_at, href: GROUPS.lessons.seeAllHref }))
+         )
+      ]
+   }
+];

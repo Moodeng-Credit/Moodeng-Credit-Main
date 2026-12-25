@@ -2,8 +2,7 @@ import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
-import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
-import { daysPastDue, dueNow, isLateAt, isLoanLate, type LateLoan, lateOwed, partText } from '@/app/admin/lateRule';
+import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
@@ -20,7 +19,6 @@ export type RestrictionStatus = 'active' | 'watchlist' | 'banned';
 export type AccountStatus = 'active' | 'blocked' | 'banned';
 export type RiskLevel = 'low' | 'medium' | 'high';
 export type UserRole = 'borrower' | 'lender' | 'unset';
-export type RecoveryPath = 'repay_now' | 'extension' | 'payment_plan' | 'bridge_loan' | 'manual';
 
 export interface AdminUser {
    id: string;
@@ -159,11 +157,11 @@ export interface AdminLoanRecord {
    market: 'ID' | null;
    borrower: Pick<
       AdminDirectoryUser,
-      'id' | 'username' | 'wallet_address' | 'user_role' | 'account_status' | 'is_world_id' | 'is_didit'
+      'id' | 'username' | 'display_name' | 'facebook_name' | 'wallet_address' | 'user_role' | 'account_status' | 'is_world_id' | 'is_didit'
    > | null;
    lender: Pick<
       AdminDirectoryUser,
-      'id' | 'username' | 'wallet_address' | 'user_role' | 'account_status' | 'is_world_id' | 'is_didit'
+      'id' | 'username' | 'display_name' | 'facebook_name' | 'wallet_address' | 'user_role' | 'account_status' | 'is_world_id' | 'is_didit'
    > | null;
 }
 
@@ -185,39 +183,6 @@ export interface AdminLoanRequest extends AdminLoanRecord {
    /** Why lenders can't see it yet ('awaiting_proof', 'awaiting_call', 'over_cap'…); null = on the board. */
    hold: string | null;
    review: AdminLoanRequestReview | null;
-}
-
-export interface AdminDefaultCase {
-   id: string;
-   source: 'recovery_case' | 'overdue_loan';
-   case_id: string | null;
-   loan_id: string | null;
-   borrower_user_id: string | null;
-   lender_user_id: string | null;
-   borrower: string;
-   lender: string;
-   amount_due: number;
-   due_date: string | null;
-   days_late: number;
-   status: string;
-   recovery_path: RecoveryPath | null;
-   borrower_explanation: string | null;
-   evidence_summary: string | null;
-   admin_note: string | null;
-   created_at: string | null;
-   updated_at: string | null;
-}
-
-export interface AdminOverview {
-   allUserCount: number;
-   openLoanRequestCount: number;
-   activeLoanCount: number;
-   defaultedLoanCount: number;
-   recoveryReviewCount: number;
-   bannedUserCount: number;
-   watchlistUserCount: number;
-   loanRequestReviewCount: number;
-   highRiskProfileCount: number;
 }
 
 export interface AdminIntegrityRun {
@@ -261,22 +226,6 @@ async function optionalOk<T>(request: PromiseLike<{ data: T; error: unknown }>, 
    return data ?? fallback;
 }
 
-/** Loans the team left out of the late numbers (loan_not_counted, see loanLabels.ts). Unreadable = none left out. */
-async function leftOutLoanIds(): Promise<ReadonlySet<string>> {
-   const rows = await optionalOk<AnyRow[]>(getSupabaseBrowserClient().from('loan_not_counted').select('loan_id'), []);
-   return new Set(rows.map((row) => row.loan_id as string));
-}
-
-async function optionalCount(request: PromiseLike<{ count: number | null; error: unknown }>): Promise<number> {
-   const { count, error } = await request;
-   if (error) return 0;
-   return count ?? 0;
-}
-
-function countFromResult(count: number | null): number {
-   return count ?? 0;
-}
-
 function toNumber(value: unknown): number {
    const numberValue = Number(value ?? 0);
    return Number.isFinite(numberValue) ? numberValue : 0;
@@ -287,16 +236,14 @@ function shortUser(row: AdminDirectoryUser | undefined | null) {
    return {
       id: row.id,
       username: row.username,
+      display_name: row.display_name,
+      facebook_name: row.facebook_name,
       wallet_address: row.wallet_address,
       user_role: row.user_role,
       account_status: row.account_status,
       is_world_id: row.is_world_id,
       is_didit: row.is_didit
    };
-}
-
-function daysLate(dueDate: string | null | undefined, dueTimezone?: string | null) {
-   return Math.max(0, daysPastDue(dueDate, dueTimezone) ?? 0);
 }
 
 function outstandingDue(loan: Pick<AdminLoanRecord, 'total_repayment_amount' | 'repaid_amount'>) {
@@ -415,7 +362,7 @@ async function fetchUsersByIds(userIds: string[]): Promise<Map<string, AdminDire
       getSupabaseBrowserClient()
          .from('users')
          .select(
-            'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at'
+            'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at,display_name,facebook_name'
          )
          .in('id', uniqueIds)
    );
@@ -554,113 +501,6 @@ export async function getCurrentAdmin(fallbackUserId?: string | null): Promise<A
    return requireOk(
       supabase.from('admin_users').select('id,user_id,role,active,display_name').eq('user_id', userId).eq('active', true).maybeSingle()
    );
-}
-
-export async function getAdminOverview(): Promise<AdminOverview> {
-   // One request for all nine counts (admin_overview_counts, 20261117150000); per-count HEADs as fallback.
-   const { data: counts, error: countsError } = await getSupabaseBrowserClient().rpc('admin_overview_counts');
-   if (!countsError && counts && typeof counts === 'object') {
-      const c = counts as Record<string, unknown>;
-      return {
-         allUserCount: toNumber(c.all_users),
-         openLoanRequestCount: toNumber(c.open_requests),
-         activeLoanCount: toNumber(c.active_loans),
-         defaultedLoanCount: toNumber(c.defaulted_loans),
-         recoveryReviewCount: toNumber(c.recovery_reviews),
-         bannedUserCount: toNumber(c.banned_users),
-         watchlistUserCount: toNumber(c.watchlist_users),
-         loanRequestReviewCount: toNumber(c.loan_request_reviews),
-         highRiskProfileCount: toNumber(c.high_risk_profiles)
-      };
-   }
-   return getAdminOverviewByCount();
-}
-
-async function getAdminOverviewByCount(): Promise<AdminOverview> {
-   const supabase = getSupabaseBrowserClient();
-   const now = Date.now();
-
-   const [
-      allUsers,
-      openRequests,
-      activeLoans,
-      defaultedLoans,
-      recoveryReviews,
-      bannedUsers,
-      watchlistUsers,
-      loanRequestReviews,
-      highRiskProfiles,
-      leftOut
-   ] = await Promise.all([
-      supabase.from('users').select('id', { count: 'exact', head: true }),
-      supabase.from('loans').select('id', { count: 'exact', head: true }).eq('loan_status', 'Requested'),
-      supabase
-         .from('loans')
-         .select('id', { count: 'exact', head: true })
-         .eq('loan_status', 'Lent')
-         .in('repayment_status', ['Unpaid', 'Partial']),
-      supabase
-         .from('loans')
-         .select('id,due_date,due_timezone,repaid_amount,repayment_schedule')
-         .eq('loan_status', 'Lent')
-         .in('repayment_status', ['Unpaid', 'Partial'])
-         .limit(5000),
-      optionalCount(
-         supabase.from('default_recovery_cases').select('id', { count: 'exact', head: true }).in('status', ['needs_review', 'active'])
-      ),
-      optionalCount(supabase.from('admin_account_restrictions').select('id', { count: 'exact', head: true }).eq('status', 'banned')),
-      optionalCount(supabase.from('admin_account_restrictions').select('id', { count: 'exact', head: true }).eq('status', 'watchlist')),
-      optionalCount(
-         supabase
-            .from('admin_loan_request_reviews')
-            .select('id', { count: 'exact', head: true })
-            .in('status', ['needs_review', 'reported', 'duplicate'])
-      ),
-      optionalCount(supabase.from('admin_risk_profiles').select('id', { count: 'exact', head: true }).eq('risk_level', 'high')),
-      leftOutLoanIds()
-   ]);
-
-   const failed = [allUsers, openRequests, activeLoans, defaultedLoans].find((response: any) => response.error);
-   if ((failed as any)?.error) throw (failed as any).error;
-
-   return {
-      allUserCount: countFromResult((allUsers as any).count),
-      openLoanRequestCount: countFromResult((openRequests as any).count),
-      activeLoanCount: countFromResult((activeLoans as any).count),
-      defaultedLoanCount: ((defaultedLoans as any).data as AnyRow[]).filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id))
-         .length,
-      recoveryReviewCount: recoveryReviews,
-      bannedUserCount: bannedUsers,
-      watchlistUserCount: watchlistUsers,
-      loanRequestReviewCount: loanRequestReviews,
-      highRiskProfileCount: highRiskProfiles
-   };
-}
-
-/**
- * Two small counts for Admin → Home, matching each tool's own "to check" number: the tools list the latest
- * 100 rows, so these read the decision columns of the same 100 and count the undecided ones. 0 if a read fails.
- */
-export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number; incomeDocs: number }> {
-   const supabase = getSupabaseBrowserClient();
-   const [screens, docs] = await Promise.all([
-      optionalOk<AnyRow[]>(
-         supabase.from('pre_screenings').select('team_decision').neq('status', 'open').order('created_at', { ascending: false }).limit(100),
-         []
-      ),
-      optionalOk<AnyRow[]>(
-         supabase
-            .from('income_documents')
-            .select('decision, verdict, risk, user:users!income_documents_user_id_fkey(loan_access_status)')
-            .order('created_at', { ascending: false })
-            .limit(100),
-         []
-      )
-   ]);
-   return {
-      preScreenings: screens.filter((row) => !row.team_decision).length,
-      incomeDocs: docs.filter((row) => incomeDocWaiting(row as Parameters<typeof incomeDocWaiting>[0])).length
-   };
 }
 
 /** Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. */
@@ -901,6 +741,7 @@ export async function setEntityTest(entity: 'user' | 'loan', id: string, isTest:
 export interface ComingDueParty {
    id: string;
    username: string | null;
+   display_name?: string | null;
    email: string | null;
    telegram_username: string | null;
    wallet_address: string | null;
@@ -984,7 +825,9 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
       const contacts = await requireOk<AnyRow[]>(
          supabase
             .from('users')
-            .select('id,username,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url,created_at')
+            .select(
+               'id,username,display_name,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url,created_at'
+            )
             .in('id', userIds)
       );
       for (const contact of contacts) {
@@ -996,6 +839,7 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
             wallet_address: contact.wallet_address ?? null,
             whatsapp_number: contact.whatsapp_number ?? null,
             facebook_name: contact.facebook_name ?? null,
+            display_name: contact.display_name ?? null,
             facebook_profile_url: contact.facebook_profile_url ?? null,
             created_at: contact.created_at ?? null
          });
@@ -1205,540 +1049,6 @@ export async function extendLoanPaid(input: {
    return { result, notify, notifyError };
 }
 
-// Growth analytics — current-state breakdowns plus a weekly registration trend. Computed
-// client-side from lightweight row sets (small user/loan tables); no aggregation RPC needed.
-// Category keys that a stat card can drill into. `null` means the card has no
-// underlying list to show (e.g. the volume totals).
-export type AnalyticsUserCategory =
-   | 'totalUsers'
-   | 'borrowers'
-   | 'lenders'
-   | 'unsetRole'
-   | 'blockedUsers'
-   | 'worldIdVerified'
-   | 'diditVerified'
-   | 'anyVerified';
-export type AnalyticsLoanCategory = 'totalLoans' | 'requestedLoans' | 'activeLoans' | 'overdueLoans' | 'repaidLoans';
-
-export interface AnalyticsUserRow {
-   id: string;
-   username: string;
-   wallet: string | null;
-   role: string | null;
-   status: string | null;
-   world: boolean;
-   didit: boolean;
-   createdAt: string | null;
-}
-
-export interface AnalyticsLoanRow {
-   id: string;
-   trackingId: string | null;
-   amount: number; // principal
-   repaid: number;
-   owed: number; // remaining owed incl. interest (0 once paid)
-   bucket: 'requested' | 'active' | 'overdue' | 'repaid' | 'other';
-   status: string | null;
-   repaymentStatus: string | null;
-}
-
-// Acquisition funnel — each stage is a subset of the one before it. The last two
-// count *distinct borrowers* who reached that stage, not loans.
-export interface AnalyticsFunnel {
-   signedUp: number;
-   roleSet: number; // picked borrower or lender
-   verified: number; // World ID or Didit
-   borrowedOut: number; // distinct borrowers with at least one funded loan
-   repaid: number; // distinct borrowers who fully repaid at least one loan
-}
-
-// One borrower cohort keyed by the month of their FIRST funded loan. `retention[k]`
-// is the count of the cohort's borrowers who took a loan k months after their first
-// (retention[0] === size). UI renders these as % of `size`.
-export interface AnalyticsCohort {
-   cohortMonth: string;
-   label: string;
-   size: number;
-   retention: number[];
-}
-
-// One growth period's activity, used for period-over-period growth targets and the
-// milestone tracker. A period runs from the 15th of one month to the 15th of the
-// next (Moodeng launched mid-month, so calendar months split the launch in half).
-// `monthKey` is the UTC ISO date of the period's opening 15th, e.g. `2026-07-15`;
-// `label` is a human "Jul 15 – Aug 15" and `shortLabel` a compact "Jul 15".
-export interface AnalyticsMonth {
-   monthKey: string;
-   label: string;
-   shortLabel: string;
-   newUsers: number;
-   newBorrowers: number;
-   newLenders: number;
-   loansOut: number; // loans funded (funded_at) that month
-   loansRepaid: number; // loans marked Paid (repaid_at) that month
-   volumeOut: number; // principal disbursed that month
-   volumeRepaid: number; // cash repaid that month
-}
-
-export interface GrowthAnalytics {
-   totalUsers: number;
-   borrowers: number;
-   lenders: number;
-   unsetRole: number;
-   blockedUsers: number;
-   worldIdVerified: number;
-   diditVerified: number;
-   anyVerified: number;
-   verifiedRate: number; // 0..1 of all users with at least one verification
-   registrationsByWeek: Array<{ weekStart: string; count: number; cumulative: number }>;
-   // Calendar-month activity (continuous, chronological) driving the doubling
-   // targets and milestone tracker in the growth dashboard.
-   monthly: AnalyticsMonth[];
-   // Acquisition funnel + borrower cohort-retention grid.
-   funnel: AnalyticsFunnel;
-   cohorts: AnalyticsCohort[];
-   totalLoans: number;
-   requestedLoans: number;
-   activeLoans: number;
-   overdueLoans: number;
-   repaidLoans: number;
-   volumeLent: number;
-   volumeRepaid: number;
-   volumeOutstanding: number;
-   repaymentRate: number; // repaid loans / (funded loans)
-   // Underlying rows so stat cards can drill into the exact records they count.
-   // Already-fetched here, so drill-downs need no extra query.
-   userRows: AnalyticsUserRow[];
-   loanRows: AnalyticsLoanRow[];
-}
-
-function isoWeekStart(dateStr: string): string {
-   const d = new Date(dateStr);
-   const day = (d.getUTCDay() + 6) % 7; // Monday = 0
-   d.setUTCDate(d.getUTCDate() - day);
-   d.setUTCHours(0, 0, 0, 0);
-   return d.toISOString().slice(0, 10);
-}
-
-// Period bucket key for a timestamp: the ISO date of the opening 15th of the
-// 15th-to-15th period the timestamp falls in (null when missing/invalid). A date
-// before the 15th belongs to the period that opened on the previous month's 15th.
-function monthKeyOf(dateStr: string | null | undefined): string | null {
-   if (!dateStr) return null;
-   const d = new Date(dateStr);
-   if (Number.isNaN(d.getTime())) return null;
-   let y = d.getUTCFullYear();
-   let m = d.getUTCMonth(); // 0-based
-   if (d.getUTCDate() < 15) {
-      m -= 1;
-      if (m < 0) {
-         m = 11;
-         y -= 1;
-      }
-   }
-   return `${y}-${String(m + 1).padStart(2, '0')}-15`;
-}
-
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// "Jul 15 – Aug 15" for a period key of `2026-07-15`.
-function monthLabelOf(monthKey: string): string {
-   const [, m] = monthKey.split('-').map(Number);
-   const startM = (m || 1) - 1;
-   const endM = (startM + 1) % 12;
-   return `${MONTH_NAMES[startM]} 15 – ${MONTH_NAMES[endM]} 15`;
-}
-// Compact "Jul 15" for chart axes.
-function monthShortLabelOf(monthKey: string): string {
-   const [, m] = monthKey.split('-').map(Number);
-   return `${MONTH_NAMES[(m || 1) - 1]} 15`;
-}
-
-// Team + internal test accounts to keep out of growth stats. Active admins
-// (admin_users) are excluded automatically; this list catches the founders'
-// throwaway borrower/lender test accounts, which are NOT admins. Match is a
-// case-insensitive substring against both email and username — edit freely.
-const GROWTH_EXCLUDED_MATCHERS = ['emmadawg', 'atomicmail'];
-
-function isExcludedByMatcher(user: AnyRow): boolean {
-   const hay = `${String(user.email ?? '')} ${String(user.username ?? '')}`.toLowerCase();
-   return GROWTH_EXCLUDED_MATCHERS.some((needle) => needle && hay.includes(needle.toLowerCase()));
-}
-
-export async function getGrowthAnalytics({ includeTest = false }: { includeTest?: boolean } = {}): Promise<GrowthAnalytics> {
-   const supabase = getSupabaseBrowserClient();
-   const now = Date.now();
-
-   let usersQuery = supabase
-      .from('users')
-      .select('id,username,email,wallet_address,created_at,user_role,is_world_id,is_didit,account_status')
-      .limit(5000);
-   let loansQuery = supabase
-      .from('loans')
-      .select(
-         'id,tracking_id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,loan_status,repayment_status,due_date,due_timezone,repayment_schedule,created_at,funded_at,repaid_at,refunded_at'
-      )
-      .limit(5000);
-   if (!includeTest) {
-      usersQuery = usersQuery.eq('is_test', false);
-      loansQuery = loansQuery.eq('is_test', false);
-   }
-
-   const [allUsers, allLoans, adminRows] = await Promise.all([
-      requireOk<AnyRow[]>(usersQuery),
-      requireOk<AnyRow[]>(loansQuery),
-      // Best-effort: if the admin roster can't be read we still exclude by matcher.
-      optionalOk<AnyRow[]>(supabase.from('admin_users').select('user_id').eq('active', true), [])
-   ]);
-
-   // Build the excluded-user set: every active admin, plus anyone matching the
-   // internal/test-account patterns. Their loans are dropped too (either side).
-   const excludedUserIds = new Set<string>();
-   for (const a of adminRows) if (a.user_id) excludedUserIds.add(String(a.user_id));
-   for (const u of allUsers) if (isExcludedByMatcher(u)) excludedUserIds.add(String(u.id));
-
-   const users = allUsers.filter((u) => !excludedUserIds.has(String(u.id)));
-   const loans = allLoans.filter(
-      (l) => !excludedUserIds.has(String(l.borrower_user_id ?? '')) && !excludedUserIds.has(String(l.lender_user_id ?? ''))
-   );
-
-   const isActive = (v: unknown) => String(v ?? '').toUpperCase() === 'ACTIVE';
-   let borrowers = 0;
-   let lenders = 0;
-   let unsetRole = 0;
-   let blockedUsers = 0;
-   let worldIdVerified = 0;
-   let diditVerified = 0;
-   let anyVerified = 0;
-   const userRows: AnalyticsUserRow[] = [];
-
-   for (const u of users) {
-      if (u.user_role === 'borrower') borrowers += 1;
-      else if (u.user_role === 'lender') lenders += 1;
-      else unsetRole += 1;
-      const status = String(u.account_status ?? '').toLowerCase();
-      if (status === 'blocked' || status === 'banned') blockedUsers += 1;
-      const world = isActive(u.is_world_id);
-      const didit = isActive(u.is_didit);
-      if (world) worldIdVerified += 1;
-      if (didit) diditVerified += 1;
-      if (world || didit) anyVerified += 1;
-      userRows.push({
-         id: String(u.id),
-         username: (u.username as string) ?? 'Unnamed user',
-         wallet: (u.wallet_address as string) ?? null,
-         role: (u.user_role as string) ?? null,
-         status: (u.account_status as string) ?? null,
-         world,
-         didit,
-         createdAt: (u.created_at as string) ?? null
-      });
-   }
-
-   // Weekly registration buckets, chronological, with a running cumulative total.
-   const weekCounts = new Map<string, number>();
-   for (const u of users) {
-      if (!u.created_at) continue;
-      const wk = isoWeekStart(u.created_at);
-      weekCounts.set(wk, (weekCounts.get(wk) ?? 0) + 1);
-   }
-   const sortedWeeks = [...weekCounts.keys()].sort();
-   let running = 0;
-   const registrationsByWeek = sortedWeeks.map((weekStart) => {
-      const count = weekCounts.get(weekStart) ?? 0;
-      running += count;
-      return { weekStart, count, cumulative: running };
-   });
-
-   let requestedLoans = 0;
-   let activeLoans = 0;
-   let overdueLoans = 0;
-   let repaidLoans = 0;
-   let volumeLent = 0;
-   let volumeRepaid = 0;
-   let volumeOutstanding = 0;
-   const loanRows: AnalyticsLoanRow[] = [];
-
-   for (const l of loans) {
-      const amount = toNumber(l.loan_amount);
-      const repaid = l.repaid_amount == null ? 0 : toNumber(l.repaid_amount);
-      // What the borrower actually owes is the total repayment (principal + interest),
-      // falling back to principal when a loan has no interest schedule recorded.
-      const totalOwed = l.total_repayment_amount == null ? amount : toNumber(l.total_repayment_amount);
-      let bucket: AnalyticsLoanRow['bucket'] = 'other';
-      let owed = 0;
-      if (l.loan_status === 'Requested') {
-         requestedLoans += 1;
-         bucket = 'requested';
-      } else if (l.loan_status === 'Lent') {
-         volumeLent += amount;
-         volumeRepaid += repaid;
-         if (l.repayment_status === 'Paid') {
-            repaidLoans += 1;
-            bucket = 'repaid';
-         } else {
-            // Outstanding now reflects interest still owed, not just remaining principal.
-            owed = Math.max(totalOwed - repaid, 0);
-            volumeOutstanding += owed;
-            if (isLoanLate(l, now)) {
-               overdueLoans += 1;
-               bucket = 'overdue';
-            } else {
-               activeLoans += 1;
-               bucket = 'active';
-            }
-         }
-      }
-      loanRows.push({
-         id: String(l.id),
-         trackingId: (l.tracking_id as string) ?? null,
-         amount,
-         repaid,
-         owed,
-         bucket,
-         status: (l.loan_status as string) ?? null,
-         repaymentStatus: (l.repayment_status as string) ?? null
-      });
-   }
-
-   const fundedLoans = activeLoans + overdueLoans + repaidLoans;
-
-   // Monthly activity for the doubling targets + milestone tracker. Users are
-   // bucketed by sign-up month; a loan counts as "out" in its funding month and
-   // "repaid" in its repayment month, so the two can fall in different months.
-   const monthMap = new Map<string, AnalyticsMonth>();
-   const monthFor = (key: string): AnalyticsMonth => {
-      let m = monthMap.get(key);
-      if (!m) {
-         m = {
-            monthKey: key,
-            label: monthLabelOf(key),
-            shortLabel: monthShortLabelOf(key),
-            newUsers: 0,
-            newBorrowers: 0,
-            newLenders: 0,
-            loansOut: 0,
-            loansRepaid: 0,
-            volumeOut: 0,
-            volumeRepaid: 0
-         };
-         monthMap.set(key, m);
-      }
-      return m;
-   };
-   for (const u of users) {
-      const key = monthKeyOf(u.created_at);
-      if (!key) continue;
-      const m = monthFor(key);
-      m.newUsers += 1;
-      if (u.user_role === 'borrower') m.newBorrowers += 1;
-      else if (u.user_role === 'lender') m.newLenders += 1;
-   }
-   for (const l of loans) {
-      if (l.loan_status === 'Lent') {
-         const outKey = monthKeyOf(l.funded_at ?? l.created_at);
-         if (outKey) {
-            const m = monthFor(outKey);
-            m.loansOut += 1;
-            m.volumeOut += toNumber(l.loan_amount);
-         }
-         if (l.repayment_status === 'Paid' && !l.refunded_at) {
-            const paidKey = monthKeyOf(l.repaid_at ?? l.funded_at ?? l.created_at);
-            if (paidKey) {
-               const m = monthFor(paidKey);
-               m.loansRepaid += 1;
-               m.volumeRepaid += l.repaid_amount == null ? toNumber(l.loan_amount) : toNumber(l.repaid_amount);
-            }
-         }
-      }
-   }
-   // Emit a continuous period range from earliest activity through the current
-   // period, so gaps read as zeros and "this period" is always the last bucket.
-   const monthly: AnalyticsMonth[] = [];
-   if (monthMap.size) {
-      const keys = [...monthMap.keys()].sort();
-      const [startY, startM] = keys[0].split('-').map(Number);
-      const cursor = new Date(Date.UTC(startY, startM - 1, 15));
-      const nowKey = monthKeyOf(new Date().toISOString()) ?? keys[keys.length - 1];
-      const [endY, endM] = nowKey.split('-').map(Number);
-      const endBound = Date.UTC(endY, endM - 1, 15);
-      while (cursor.getTime() <= endBound) {
-         const key = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, '0')}-15`;
-         monthly.push(monthMap.get(key) ?? monthFor(key));
-         cursor.setUTCMonth(cursor.getUTCMonth() + 1);
-      }
-   }
-   const monthIndex = new Map(monthly.map((m, i) => [m.monthKey, i]));
-
-   // Per-borrower loan activity, used for both the funnel (distinct borrowers who
-   // borrowed / repaid) and the cohort grid (retention by first-loan month).
-   const borrowerActiveMonths = new Map<string, Set<number>>();
-   const borrowersWhoRepaid = new Set<string>();
-   for (const l of loans) {
-      if (l.loan_status !== 'Lent') continue;
-      const uid = l.borrower_user_id ? String(l.borrower_user_id) : null;
-      if (!uid) continue;
-      const idx = monthIndex.get(monthKeyOf(l.funded_at ?? l.created_at) ?? '');
-      if (idx != null) {
-         let set = borrowerActiveMonths.get(uid);
-         if (!set) borrowerActiveMonths.set(uid, (set = new Set<number>()));
-         set.add(idx);
-      }
-      if (l.repayment_status === 'Paid' && !l.refunded_at) borrowersWhoRepaid.add(uid);
-   }
-
-   const funnel: AnalyticsFunnel = {
-      signedUp: users.length,
-      roleSet: borrowers + lenders,
-      verified: anyVerified,
-      borrowedOut: borrowerActiveMonths.size,
-      repaid: borrowersWhoRepaid.size
-   };
-
-   // Cohort retention: bucket each borrower by the month of their first loan, then
-   // count how many of that cohort took a loan k months later.
-   const cohortBuckets = new Map<number, { size: number; retained: Map<number, number> }>();
-   for (const [, monthsActive] of borrowerActiveMonths) {
-      const sorted = [...monthsActive].sort((a, b) => a - b);
-      const first = sorted[0];
-      let bucket = cohortBuckets.get(first);
-      if (!bucket) cohortBuckets.set(first, (bucket = { size: 0, retained: new Map() }));
-      bucket.size += 1;
-      for (const idx of sorted) {
-         const offset = idx - first;
-         bucket.retained.set(offset, (bucket.retained.get(offset) ?? 0) + 1);
-      }
-   }
-   const cohorts: AnalyticsCohort[] = [...cohortBuckets.keys()]
-      .sort((a, b) => a - b)
-      .map((firstIdx) => {
-         const bucket = cohortBuckets.get(firstIdx)!;
-         const span = monthly.length - firstIdx; // months observable for this cohort
-         const retention = Array.from({ length: span }, (_, k) => bucket.retained.get(k) ?? 0);
-         return { cohortMonth: monthly[firstIdx].monthKey, label: monthly[firstIdx].label, size: bucket.size, retention };
-      });
-
-   return {
-      totalUsers: users.length,
-      borrowers,
-      lenders,
-      unsetRole,
-      blockedUsers,
-      worldIdVerified,
-      diditVerified,
-      anyVerified,
-      verifiedRate: users.length ? anyVerified / users.length : 0,
-      registrationsByWeek,
-      monthly,
-      funnel,
-      cohorts,
-      totalLoans: loans.length,
-      requestedLoans,
-      activeLoans,
-      overdueLoans,
-      repaidLoans,
-      volumeLent,
-      volumeRepaid,
-      volumeOutstanding,
-      repaymentRate: fundedLoans ? repaidLoans / fundedLoans : 0,
-      userRows,
-      loanRows
-   };
-}
-
-export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
-   const supabase = getSupabaseBrowserClient();
-   const now = Date.now();
-
-   const [dueLoans, recoveryCases, recoveryCaseLoans, leftOut] = await Promise.all([
-      requireOk<AnyRow[]>(
-         supabase
-            .from('loans')
-            .select(
-               'id,tracking_id,borrower_user_id,lender_user_id,borrower_wallet,lender_wallet,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,repayment_schedule,reason,coin,loan_status,repayment_status,created_at,funded_at'
-            )
-            .eq('loan_status', 'Lent')
-            .in('repayment_status', ['Unpaid', 'Partial'])
-            .or(`due_date.lt.${new Date(now + 86_400_000).toISOString()},repayment_schedule.not.is.null`)
-            .order('due_date', { ascending: true })
-            .limit(100)
-      ),
-      optionalOk<AnyRow[]>(supabase.from('default_recovery_cases').select('*').in('status', ['needs_review', 'active']), []),
-      optionalOk<AnyRow[]>(supabase.from('default_recovery_case_loans').select('*').in('status', ['unresolved', 'in_recovery']), []),
-      leftOutLoanIds()
-   ]);
-
-   // Due is not late yet: only loans whose due day (or next part's day) is over where the borrower lives. A loan the team
-   // left out of the late numbers is not listed, so this list matches its count; one with a recovery case still is.
-   const overdueLoans = dueLoans.filter((loan) => isLoanLate(loan, now) && !leftOut.has(loan.id));
-   const userIds = [
-      ...overdueLoans.flatMap((loan) => [loan.borrower_user_id, loan.lender_user_id]),
-      ...recoveryCases.flatMap((row) => [row.borrower_user_id, row.case_manager_user_id]),
-      ...recoveryCaseLoans.flatMap((row) => [row.borrower_user_id, row.original_lender_user_id])
-   ].filter(Boolean);
-   const usersById = await fetchUsersByIds(userIds);
-   const recoveryById = new Map(recoveryCases.map((row) => [row.id, row]));
-   const loanIdsInRecovery = new Set(recoveryCaseLoans.map((row) => row.loan_id).filter(Boolean));
-
-   const fromRecovery = recoveryCaseLoans.map((row) => {
-      const recovery = recoveryById.get(row.case_id) ?? {};
-      const borrower = row.borrower_user_id ? usersById.get(row.borrower_user_id) : null;
-      const lender = row.original_lender_user_id ? usersById.get(row.original_lender_user_id) : null;
-
-      return {
-         id: row.id,
-         source: 'recovery_case' as const,
-         case_id: row.case_id ?? null,
-         loan_id: row.loan_id ?? null,
-         borrower_user_id: row.borrower_user_id ?? recovery.borrower_user_id ?? null,
-         lender_user_id: row.original_lender_user_id ?? null,
-         borrower: borrower?.username ?? 'Unknown borrower',
-         lender: lender?.username ?? 'No lender on file',
-         amount_due: toNumber(row.amount_due),
-         due_date: row.due_date ?? null,
-         days_late: daysLate(row.due_date),
-         status: recovery.status ?? row.status ?? 'needs_review',
-         recovery_path: recovery.recovery_path ?? null,
-         borrower_explanation: recovery.borrower_explanation ?? null,
-         evidence_summary: recovery.evidence_summary ?? null,
-         admin_note: recovery.admin_note ?? null,
-         created_at: recovery.created_at ?? row.created_at ?? null,
-         updated_at: recovery.updated_at ?? null
-      };
-   });
-
-   const fromOverdueLoans = overdueLoans
-      .filter((loan) => !loanIdsInRecovery.has(loan.id))
-      .map((loan) => {
-         const borrower = loan.borrower_user_id ? usersById.get(loan.borrower_user_id) : null;
-         const lender = loan.lender_user_id ? usersById.get(loan.lender_user_id) : null;
-
-         return {
-            id: `loan:${loan.id}`,
-            source: 'overdue_loan' as const,
-            case_id: null,
-            loan_id: loan.id,
-            borrower_user_id: loan.borrower_user_id ?? null,
-            lender_user_id: loan.lender_user_id ?? null,
-            borrower: borrower?.username ?? 'Unknown borrower',
-            lender: lender?.username ?? 'No lender on file',
-            amount_due: lateOwed(loan, now),
-            due_date: dueNow(loan),
-            days_late: daysLate(dueNow(loan), loan.due_timezone),
-            status: 'needs_review',
-            recovery_path: null,
-            borrower_explanation: loan.reason ?? null,
-            evidence_summary: partText(loan)
-               ? `Live overdue loan ${loan.tracking_id}, paid back in parts. ${partText(loan)}, and $${outstandingDue(mapLoan(loan, usersById)).toFixed(2)} left on the whole loan.`
-               : `Live overdue loan ${loan.tracking_id}`,
-            admin_note: null,
-            created_at: loan.created_at ?? null,
-            updated_at: loan.updated_at ?? null
-         };
-      });
-
-   return [...fromRecovery, ...fromOverdueLoans].sort((a, b) => b.days_late - a.days_late);
-}
-
 export async function logAdminAction(input: {
    action: string;
    target_table?: string | null;
@@ -1760,38 +1070,6 @@ export async function logAdminAction(input: {
             target_user_id: input.target_user_id ?? null,
             metadata: input.metadata ?? {}
          })
-         .select()
-         .single()
-   );
-}
-
-export async function upsertLoanRequestReview(input: {
-   loan_id: string;
-   borrower_user_id?: string | null;
-   status: 'needs_review' | 'reported' | 'duplicate' | 'kept' | 'deleted';
-   reason: 'spam' | 'duplicate' | 'unsafe' | 'bad_data' | 'manual';
-   risk_level: RiskLevel;
-   evidence_summary?: string | null;
-   admin_note?: string | null;
-   reviewed_by?: string | null;
-}) {
-   return requireOk(
-      getSupabaseBrowserClient()
-         .from('admin_loan_request_reviews')
-         .upsert(
-            {
-               loan_id: input.loan_id,
-               borrower_user_id: input.borrower_user_id ?? null,
-               status: input.status,
-               reason: input.reason,
-               risk_level: input.risk_level,
-               evidence_summary: input.evidence_summary ?? null,
-               admin_note: input.admin_note ?? null,
-               reviewed_by: input.reviewed_by ?? null,
-               reviewed_at: new Date().toISOString()
-            },
-            { onConflict: 'loan_id' }
-         )
          .select()
          .single()
    );
@@ -1884,91 +1162,6 @@ export async function upsertAccountRestrictionByUsername(input: {
    const user = await findUserByUsername(input.username);
    if (!user) throw new Error(`Could not find user "${input.username}".`);
    return upsertAccountRestrictionByUserId({ ...input, user_id: user.id });
-}
-
-export async function saveDefaultRecoveryPlan(input: {
-   item: AdminDefaultCase;
-   recovery_path: RecoveryPath;
-   note: string;
-   actor_user_id?: string | null;
-   payload?: Record<string, unknown>;
-}) {
-   const supabase = getSupabaseBrowserClient();
-   let caseId = input.item.case_id;
-
-   if (!caseId) {
-      if (!input.item.borrower_user_id) throw new Error('This overdue loan has no borrower profile attached.');
-
-      const createdCase = await requireOk<AnyRow>(
-         supabase
-            .from('default_recovery_cases')
-            .insert({
-               borrower_user_id: input.item.borrower_user_id,
-               case_manager_user_id: input.actor_user_id ?? null,
-               status: 'active',
-               recovery_path: input.recovery_path,
-               borrower_explanation: input.item.borrower_explanation ?? null,
-               evidence_summary: input.item.evidence_summary ?? null,
-               admin_note: input.note || null
-            })
-            .select()
-            .single()
-      );
-
-      caseId = createdCase.id;
-      await requireOk(
-         supabase
-            .from('default_recovery_case_loans')
-            .insert({
-               case_id: caseId,
-               loan_id: input.item.loan_id,
-               borrower_user_id: input.item.borrower_user_id,
-               original_lender_user_id: input.item.lender_user_id,
-               amount_due: input.item.amount_due,
-               due_date: input.item.due_date,
-               status: 'in_recovery'
-            })
-            .select()
-            .single()
-      );
-   } else {
-      await requireOk(
-         supabase
-            .from('default_recovery_cases')
-            .update({
-               case_manager_user_id: input.actor_user_id ?? null,
-               status: 'active',
-               recovery_path: input.recovery_path,
-               admin_note: input.note || null
-            })
-            .eq('id', caseId)
-            .select()
-            .single()
-      );
-   }
-
-   return requireOk(
-      supabase
-         .from('default_recovery_actions')
-         .insert({
-            case_id: caseId,
-            admin_user_id: input.actor_user_id ?? null,
-            action_type:
-               input.recovery_path === 'extension'
-                  ? 'extend_loan'
-                  : input.recovery_path === 'payment_plan'
-                    ? 'create_payment_plan'
-                    : input.recovery_path === 'bridge_loan'
-                      ? 'create_bridge_loan'
-                      : input.recovery_path === 'manual'
-                        ? 'manual_resolution'
-                        : 'approve_recovery',
-            payload: input.payload ?? {},
-            note: input.note || null
-         })
-         .select()
-         .single()
-   );
 }
 
 // ---------------------------------------------------------------------------
@@ -2450,26 +1643,6 @@ export async function removeFromWhitelist(userId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Login geo points for the hotspot map (admin_get_login_geo RPC)
-// ---------------------------------------------------------------------------
-export interface LoginGeoPoint {
-   lat: number;
-   lon: number;
-   city: string | null;
-   country: string | null;
-   is_hosting: boolean;
-   account_count: number;
-   accounts: Array<{ user_id: string; username: string | null; role?: UserRole | null }>;
-}
-
-export async function getLoginGeo(): Promise<LoginGeoPoint[]> {
-   const supabase = getSupabaseBrowserClient();
-   const { data, error } = await supabase.rpc('admin_get_login_geo');
-   if (error) throw error;
-   return (data ?? []) as LoginGeoPoint[];
-}
-
-// ---------------------------------------------------------------------------
 // Mule risk — per-borrower 0..100 score over the on-chain loan_fund_flow graph
 // (MULE_HUNTER-style 2-hop fraud density). Read-only RPC; each row carries the
 // human-readable reasons behind its score for explainability.
@@ -2505,42 +1678,6 @@ export async function getMuleRiskScores(topN = 50): Promise<{ rows: MuleRiskRow[
       destinations: Array.isArray(r.destinations) ? (r.destinations as string[]) : []
    }));
    return { rows, notDeployed: false };
-}
-
-// ---------------------------------------------------------------------------
-// UX Health — friction metrics pulled from PostHog via the admin-ux-metrics
-// edge function (last 30 days). Aggregate numbers only; the PostHog personal
-// API key stays server-side.
-// ---------------------------------------------------------------------------
-export interface UxFunnelStep {
-   name: string;
-   count: number;
-}
-
-export interface UxDeviceSplit {
-   landed: number;
-   reached: number;
-}
-
-export interface UxMetrics {
-   configured: boolean;
-   reason?: string;
-   windowDays: number;
-   generatedAt: string;
-   dashboardUrl: string;
-   signin: { steps: UxFunnelStep[]; byDevice?: { mobile: UxDeviceSplit; desktop: UxDeviceSplit } };
-   onboarding: { steps: UxFunnelStep[] };
-   rageClicks: number;
-   deadClicks: number;
-   errors: { total: number; sessions: number };
-}
-
-export async function getUxMetrics(): Promise<UxMetrics> {
-   const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-ux-metrics', { body: {} });
-   if (error) throw new Error(error.message || 'Could not load UX metrics.');
-   const result = data as Partial<UxMetrics> & { error?: string };
-   if (result?.error) throw new Error(result.error);
-   return result as UxMetrics;
 }
 
 // Admin search bar's AI answer: DeepSeek (server-side, in admin-ux-metrics) picks the tabs that answer a
@@ -3632,7 +2769,7 @@ export interface AdminIncomeDocument {
    } | null;
 }
 
-const INCOME_DOC_SELECT =
+export const INCOME_DOC_SELECT =
    'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, doc_checks, requested_amount, tier, questions, answers, messenger_confirmed_at, loan_id, file_hashes, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income, loan_access_status)';
 
 export async function listIncomeDocuments(): Promise<AdminIncomeDocument[]> {
@@ -3829,7 +2966,15 @@ export interface AdminProofRequest {
    ai_ask?: (ProofAskRound & { past?: ProofAskRound[] }) | null;
    /** Links of the papers rule: every paper checked. `file` (income-docs) = sent on the loan form, our AI could not read it. */
    papers?: Array<{ id: string; label?: string; file?: string | null }> | null;
-   user: { id: string; username: string | null; display_name: string | null } | null;
+   /** The status fields say whether this person already has an answer (approvals/papersToDecide.ts). */
+   user: {
+      id: string;
+      username: string | null;
+      display_name: string | null;
+      loan_access_status?: string | null;
+      account_status?: string | null;
+      blocked_for_good_at?: string | null;
+   } | null;
 }
 
 export type ProofAskRound = {
@@ -3838,8 +2983,8 @@ export type ProofAskRound = {
    done_at?: string;
 };
 
-const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+export const PROOF_REQUEST_SELECT =
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name, loan_access_status, account_status, blocked_for_good_at)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

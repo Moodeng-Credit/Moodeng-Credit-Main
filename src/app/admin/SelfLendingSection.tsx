@@ -1,22 +1,22 @@
 'use client';
 
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+   addToWhitelist,
    type DetectionAccount,
    type DetectionLinkType,
    type DetectionOverview,
-   type HostingIp,
-   type SelfLendingLoan,
-   addToWhitelist,
    getDetectionOverview,
-   removeFromWhitelist
-} from './adminSupabase';
+   type HostingIp,
+   removeFromWhitelist,
+   type SelfLendingLoan
+} from '@/app/admin/adminSupabase';
+import PersonLink from '@/app/admin/trail/PersonLink';
 
-// Heavy libs — code-split so they only load when this tab is opened.
-const SelfLendingGraph = lazy(() => import('./SelfLendingGraph'));
-const SelfLendingMap = lazy(() => import('./SelfLendingMap'));
-const FraudAlertQueue = lazy(() => import('./FraudAlertQueue'));
+// Accounts that may be lending to themselves: loans whose two sides are linked, then groups of accounts
+// that share a wallet, email or connection. Part of Admin → Fraud alerts. "Mute" is for our own team's
+// accounts: the daily scan skips a finding only when everyone in it is muted.
 
 type ToggleWhitelist = (account: DetectionAccount) => void;
 
@@ -45,18 +45,24 @@ function splitByRole(accounts: DetectionAccount[]) {
 
 function AccountChip({
    account,
+   trailIds,
    onToggleWhitelist
 }: {
    account: DetectionAccount;
+   trailIds: string[];
    onToggleWhitelist?: ToggleWhitelist;
 }) {
    return (
       <span className="inline-flex items-center gap-2 rounded-full bg-[#241044] px-3 py-1 text-base font-bold text-white">
-         {account.username ?? account.user_id.slice(0, 8)}
+         <PersonLink
+            className="underline underline-offset-4 hover:decoration-2"
+            trail={{ label: 'Fraud alerts', ids: trailIds }}
+            userId={account.user_id}
+         >
+            {account.username ?? account.user_id.slice(0, 8)}
+         </PersonLink>
          {account.whitelisted ? (
-            <span className="rounded-full bg-[#1c053d] px-2 py-0.5 text-xs font-black uppercase text-purple-300">
-               team
-            </span>
+            <span className="rounded-full bg-[#1c053d] px-2 py-0.5 text-xs font-black uppercase text-purple-300">team</span>
          ) : null}
          {onToggleWhitelist ? (
             <button
@@ -75,9 +81,11 @@ function AccountChip({
 // Two-column borrower | lender split, the core "who's on each side" view.
 function RoleSplit({
    accounts,
+   trailIds,
    onToggleWhitelist
 }: {
    accounts: DetectionAccount[];
+   trailIds: string[];
    onToggleWhitelist?: ToggleWhitelist;
 }) {
    const { borrowers, lenders, other } = splitByRole(accounts);
@@ -91,13 +99,11 @@ function RoleSplit({
          ) : null}
          <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl bg-[#241044] p-4">
-               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                  Borrowers ({borrowers.length})
-               </p>
+               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Borrowers ({borrowers.length})</p>
                <div className="mt-2 flex flex-wrap gap-2">
                   {borrowers.length ? (
                      borrowers.map((a) => (
-                        <AccountChip key={a.user_id} account={a} onToggleWhitelist={onToggleWhitelist} />
+                        <AccountChip key={a.user_id} account={a} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                      ))
                   ) : (
                      <span className="text-base font-bold text-[#6f6385]">none</span>
@@ -105,13 +111,11 @@ function RoleSplit({
                </div>
             </div>
             <div className="rounded-2xl bg-[#241044] p-4">
-               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                  Lenders ({lenders.length})
-               </p>
+               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Lenders ({lenders.length})</p>
                <div className="mt-2 flex flex-wrap gap-2">
                   {lenders.length ? (
                      lenders.map((a) => (
-                        <AccountChip key={a.user_id} account={a} onToggleWhitelist={onToggleWhitelist} />
+                        <AccountChip key={a.user_id} account={a} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                      ))
                   ) : (
                      <span className="text-base font-bold text-[#6f6385]">none</span>
@@ -121,12 +125,10 @@ function RoleSplit({
          </div>
          {other.length ? (
             <div className="mt-3 rounded-2xl bg-[#1c0a3a] p-3">
-               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                  Role unset ({other.length})
-               </p>
+               <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Role unset ({other.length})</p>
                <div className="mt-2 flex flex-wrap gap-2">
                   {other.map((a) => (
-                     <AccountChip key={a.user_id} account={a} onToggleWhitelist={onToggleWhitelist} />
+                     <AccountChip key={a.user_id} account={a} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                   ))}
                </div>
             </div>
@@ -135,17 +137,21 @@ function RoleSplit({
    );
 }
 
-function LoanCard({ loan, onToggleWhitelist }: { loan: SelfLendingLoan; onToggleWhitelist?: ToggleWhitelist }) {
+function LoanCard({
+   loan,
+   trailIds,
+   onToggleWhitelist
+}: {
+   loan: SelfLendingLoan;
+   trailIds: string[];
+   onToggleWhitelist?: ToggleWhitelist;
+}) {
    const strong = loan.strongest === 'strong';
    return (
-      <article
-         className={`rounded-3xl border bg-[#1c0a3a] p-6 ${strong ? 'border-red-800' : 'border-amber-800/60'}`}
-      >
+      <article className={`rounded-3xl border bg-[#1c0a3a] p-6 ${strong ? 'border-red-800' : 'border-amber-800/60'}`}>
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-               <h3 className="break-words text-3xl font-black">
-                  Loan {loan.tracking_id ?? loan.loan_id.slice(0, 8)}
-               </h3>
+               <h3 className="break-words text-3xl font-black">Loan {loan.tracking_id ?? loan.loan_id.slice(0, 8)}</h3>
                <p className="mt-1 text-lg font-bold text-[#a89bb8]">
                   {loan.loan_amount != null ? `${loan.loan_amount} ${loan.coin ?? ''}`.trim() : '—'}
                   {loan.loan_status ? ` · ${loan.loan_status}` : ''}
@@ -163,20 +169,16 @@ function LoanCard({ loan, onToggleWhitelist }: { loan: SelfLendingLoan; onToggle
             <div className="rounded-2xl bg-[#241044] p-4">
                <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Borrower</p>
                <div className="mt-2">
-                  <AccountChip account={loan.borrower} onToggleWhitelist={onToggleWhitelist} />
+                  <AccountChip account={loan.borrower} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                </div>
-               {loan.borrower.email ? (
-                  <p className="mt-2 break-all text-sm font-bold text-[#6f6385]">{loan.borrower.email}</p>
-               ) : null}
+               {loan.borrower.email ? <p className="mt-2 break-all text-sm font-bold text-[#6f6385]">{loan.borrower.email}</p> : null}
             </div>
             <div className="rounded-2xl bg-[#241044] p-4">
                <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Lender</p>
                <div className="mt-2">
-                  <AccountChip account={loan.lender} onToggleWhitelist={onToggleWhitelist} />
+                  <AccountChip account={loan.lender} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                </div>
-               {loan.lender.email ? (
-                  <p className="mt-2 break-all text-sm font-bold text-[#6f6385]">{loan.lender.email}</p>
-               ) : null}
+               {loan.lender.email ? <p className="mt-2 break-all text-sm font-bold text-[#6f6385]">{loan.lender.email}</p> : null}
             </div>
          </div>
 
@@ -238,15 +240,16 @@ export default function SelfLendingSection() {
    const hostingIps = useMemo(() => data?.hosting_ips ?? [], [data]);
    const loans = useMemo(() => data?.self_lending_loans ?? [], [data]);
 
+   const loanTrail = useMemo(() => [...new Set(loans.flatMap((l) => [l.borrower.user_id, l.lender.user_id]))], [loans]);
+
    return (
       <section className="space-y-6">
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-               <h2 className="break-words text-2xl font-black sm:text-3xl">Self-lending?</h2>
+               <h3 className="text-3xl font-black">Self-lending</h3>
                <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                  Is anyone lending to themselves? Realized self-deals first (a loan whose two sides are
-                  linked accounts), then groups of accounts that share a wallet, IP, network block, or
-                  email — split into who&apos;s borrowing vs lending.
+                  Is anyone lending to themselves? Realized self-deals first (a loan whose two sides are linked accounts), then groups of
+                  accounts that share a wallet, IP, network block, or email — split into who&apos;s borrowing vs lending.
                </p>
             </div>
             <button
@@ -260,70 +263,29 @@ export default function SelfLendingSection() {
          </div>
 
          {error ? (
-            <div className="rounded-3xl border border-red-900 bg-red-950/60 p-6 text-2xl font-black text-red-300">
-               {error}
-            </div>
-         ) : null}
-
-         {/* 0. Hotspot map — the whole detection graph at a glance */}
-         {data ? (
-            <Suspense
-               fallback={
-                  <div className="rounded-3xl border border-[#2a1453] bg-[#160a2e] p-6 text-xl font-black text-[#a89bb8]">
-                     Loading graph…
-                  </div>
-               }
-            >
-               <SelfLendingGraph data={data} />
-            </Suspense>
+            <div className="rounded-3xl border border-red-900 bg-red-950/60 p-6 text-2xl font-black text-red-300">{error}</div>
          ) : null}
 
          {/* 1. Realized self-lending — actual loans linking two accounts */}
          <div className="space-y-4">
-            <h3 className="text-3xl font-black">
-               Realized self-lending{' '}
-               <span className="text-xl font-bold text-[#a89bb8]">({loans.length})</span>
-            </h3>
+            <h4 className="text-xl font-black">
+               Loans between linked accounts <span className="text-base font-bold text-[#a89bb8]">({loans.length})</span>
+            </h4>
             {loans.length ? (
                <div className="grid gap-5 xl:grid-cols-2">
                   {loans.map((loan) => (
-                     <LoanCard key={loan.loan_id} loan={loan} onToggleWhitelist={toggleWhitelist} />
+                     <LoanCard key={loan.loan_id} loan={loan} trailIds={loanTrail} onToggleWhitelist={toggleWhitelist} />
                   ))}
                </div>
             ) : (
                <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 text-2xl font-black">
-                  {loading ? 'Checking loans…' : 'No loans found where the borrower and lender are linked. 🎉'}
+                  {loading
+                     ? 'Checking loans…'
+                     : error
+                       ? 'Could not check the loans.'
+                       : 'No loans found where the borrower and lender are linked.'}
                </div>
             )}
-         </div>
-
-         {/* Alert queue — triage the daily scan's findings */}
-         <Suspense
-            fallback={
-               <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">
-                  Loading alerts…
-               </div>
-            }
-         >
-            <FraudAlertQueue />
-         </Suspense>
-
-         {/* Login map — geographic hotspots from GeoLite2 */}
-         <div className="space-y-3">
-            <h3 className="text-3xl font-black">Login map</h3>
-            <p className="-mt-1 text-lg font-bold text-[#a89bb8]">
-               Where accounts log in from. <span className="text-[#ff6b7a]">Red</span> = multiple accounts one spot,{' '}
-               <span className="text-[#f5a524]">amber</span> = datacenter/VPN.
-            </p>
-            <Suspense
-               fallback={
-                  <div className="flex h-[300px] items-center justify-center rounded-2xl border border-[#2a1453] bg-[#160a2e] text-xl font-black text-[#a89bb8]">
-                     Loading map…
-                  </div>
-               }
-            >
-               <SelfLendingMap />
-            </Suspense>
          </div>
 
          {/* 2. Linked account clusters — borrower vs lender split per shared thing */}
@@ -382,20 +344,14 @@ export default function SelfLendingSection() {
    );
 }
 
-function HostingSection({
-   hostingIps,
-   onToggleWhitelist
-}: {
-   hostingIps: HostingIp[];
-   onToggleWhitelist: ToggleWhitelist;
-}) {
+function HostingSection({ hostingIps, onToggleWhitelist }: { hostingIps: HostingIp[]; onToggleWhitelist: ToggleWhitelist }) {
+   const trailIds = [...new Set(hostingIps.map((h) => h.user_id))];
    return (
-      <div className="space-y-4">
-         <h3 className="text-3xl font-black">
-            Datacenter / hosting logins{' '}
-            <span className="text-xl font-bold text-[#a89bb8]">({hostingIps.length})</span>
-         </h3>
-         <p className="-mt-2 text-lg font-bold text-[#a89bb8]">
+      <details className="space-y-4">
+         <summary className="cursor-pointer text-xl font-black">
+            Datacenter / hosting logins <span className="text-base font-bold text-[#a89bb8]">({hostingIps.length})</span>
+         </summary>
+         <p className="text-base font-bold text-[#a89bb8]">
             Accounts logging in from a hosting/cloud ASN — a &ldquo;personal&rdquo; account on a datacenter IP is a flag.
          </p>
          {hostingIps.length ? (
@@ -406,7 +362,6 @@ function HostingSection({
                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4"
                   >
                      <div className="min-w-0">
-                        <div className="text-xl font-black">{h.username ?? h.user_id.slice(0, 8)}</div>
                         <div className="break-words text-base font-bold text-[#a89bb8]">
                            {h.asn_org ?? 'unknown ASN'}
                            {h.country ? ` · ${h.country}` : ''} · {h.login_count}×
@@ -414,17 +369,16 @@ function HostingSection({
                      </div>
                      <AccountChip
                         account={{ user_id: h.user_id, username: h.username, whitelisted: h.whitelisted }}
+                        trailIds={trailIds}
                         onToggleWhitelist={onToggleWhitelist}
                      />
                   </article>
                ))}
             </div>
          ) : (
-            <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">
-               None
-            </div>
+            <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">None</div>
          )}
-      </div>
+      </details>
    );
 }
 
@@ -457,12 +411,14 @@ function ClusterGroup({
       });
    }, [items]);
 
+   const trailIds = useMemo(() => [...new Set(sorted.flatMap((item) => item.accounts.map((a) => a.user_id)))], [sorted]);
+
    return (
-      <div className="space-y-4">
-         <h3 className="text-3xl font-black">
-            {title} <span className="text-xl font-bold text-[#a89bb8]">({count})</span>
-         </h3>
-         <p className="-mt-2 text-lg font-bold text-[#a89bb8]">{subtitle}</p>
+      <details className="space-y-4">
+         <summary className="cursor-pointer text-xl font-black">
+            {title} <span className="text-base font-bold text-[#a89bb8]">({count})</span>
+         </summary>
+         <p className="text-base font-bold text-[#a89bb8]">{subtitle}</p>
          {sorted.length ? (
             <div className="space-y-4">
                {sorted.map((item) => (
@@ -475,15 +431,13 @@ function ClusterGroup({
                            </span>
                         ) : null}
                      </div>
-                     <RoleSplit accounts={item.accounts} onToggleWhitelist={onToggleWhitelist} />
+                     <RoleSplit accounts={item.accounts} trailIds={trailIds} onToggleWhitelist={onToggleWhitelist} />
                   </article>
                ))}
             </div>
          ) : (
-            <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">
-               None
-            </div>
+            <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">None</div>
          )}
-      </div>
+      </details>
    );
 }

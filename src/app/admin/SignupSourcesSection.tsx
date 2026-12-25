@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import PersonLink from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // One row per account from admin_signup_sources (supabase/migrations/20261016170000_signup_sources.sql).
@@ -209,7 +210,15 @@ export default function SignupSourcesSection() {
                   {rows.slice(0, 100).map((r) => (
                      <tr key={r.id} className="border-t border-[#2a1453] text-[#e8defa]">
                         <td className="whitespace-nowrap px-3 py-2">{bangkok(r.created_at)}</td>
-                        <td className="px-3 py-2 font-semibold text-white">{r.username ?? '—'}</td>
+                        <td className="px-3 py-2 font-semibold text-white">
+                           <PersonLink
+                              className="underline underline-offset-4 hover:decoration-2"
+                              trail={{ label: 'Sign-ups', ids: rows.slice(0, 100).map((row) => row.id) }}
+                              userId={r.id}
+                           >
+                              {r.username ?? 'No name yet'}
+                           </PersonLink>
+                        </td>
                         <td className="px-3 py-2">{r.method ?? '—'}</td>
                         <td className="px-3 py-2">{r.browser ?? NOT_TAGGED}</td>
                         <td className="px-3 py-2">{r.os ?? '—'}</td>

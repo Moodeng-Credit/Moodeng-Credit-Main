@@ -11,6 +11,7 @@ import {
    removeFacilityLoan,
    setFacilityLoanRationale
 } from '@/app/admin/adminFinance';
+import { CreditLineChart } from '@/app/admin/charts/lazyCharts';
 import BitrepoReturnCard from '@/app/admin/BitrepoReturnCard';
 import {
    buildFacilityLoans,
@@ -300,6 +301,8 @@ export function CreditLineDashboard({
                <p className="text-sm font-bold text-emerald-300">All square. Nothing to pay, send or record.</p>
             )}
          </Panel>
+
+         <CreditLineChart facilityId={facility.id} />
 
          <div className="grid gap-4 lg:grid-cols-2">
             <Panel aside={<span className="text-xs text-[#a89bb8]">live on Base</span>} title="BitRepo vault">

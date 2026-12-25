@@ -8,18 +8,31 @@ import {
    incomeDocumentUrl,
    listParkedForInfo,
    listProofRequests,
+   PROOF_REQUEST_SELECT,
    proofFileUrl,
    resendProofRequest,
    reviewProofRequest
 } from '@/app/admin/adminSupabase';
+import {
+   loadProofsToReview,
+   type PaperToDecide,
+   proofNeedsReview,
+   rowsInQueue,
+   waitingText,
+   withOlderRows
+} from '@/app/admin/approvals/papersToDecide';
+import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { PaperWarnings, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import UserPicker from '@/app/admin/UserPicker';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import { linkBet } from '../../../supabase/functions/_shared/betFind';
 
-// Admin → People → Proof requests: every link sent to a new applicant after their call. "To review"
+// Admin → People → Proof requests: every link sent to a new applicant after their call. "Needs a decision"
 // shows what they answered and uploaded, item by item; "Looks good" closes it, "Ask again" opens the
 // link again with what's still missing and tells them. No automatic checks — the team decides.
 
@@ -29,11 +42,12 @@ const personLabel = (p: AdminProofRequest['user']) =>
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-type Filter = 'submitted' | 'open' | 'reviewed';
+type Filter = 'submitted' | 'open' | 'reviewed' | 'all';
 const FILTERS: Array<{ id: Filter; label: string }> = [
-   { id: 'submitted', label: 'To review' },
+   { id: 'submitted', label: 'Needs a decision' },
    { id: 'open', label: 'Waiting on them' },
-   { id: 'reviewed', label: 'Done' }
+   { id: 'reviewed', label: 'Done' },
+   { id: 'all', label: 'Everything' }
 ];
 
 function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
@@ -88,11 +102,14 @@ function RequestCard({
    newSince,
    inSheet,
    parked,
-   warnings
+   warnings,
+   trail
 }: {
    r: AdminProofRequest;
    /** Their loan request is off the board until this is OK ($). */
    parked?: number;
+   /** The list this card sits on: the name then opens the person's page. */
+   trail?: PersonLinkTrail;
    onChanged: () => void;
    /** Call sheet: sent back after this time (ms) = NEW. */
    newSince?: number;
@@ -112,6 +129,7 @@ function RequestCard({
       setError(null);
       try {
          await fn();
+         homeWorkDone('proof-requests');
          onChanged();
       } catch (err) {
          setError(errorMessage(err));
@@ -157,7 +175,18 @@ function RequestCard({
             <div className="min-w-0">
                <p className="text-lg font-black text-white">
                   {isNew ? <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span> : null}
-                  {personLabel(r.user)}
+                  {trail && r.user ? (
+                     <PersonLink className="underline underline-offset-4" trail={trail} userId={r.user.id}>
+                        {personLabel(r.user)}
+                     </PersonLink>
+                  ) : (
+                     personLabel(r.user)
+                  )}
+                  {trail && proofNeedsReview(r) ? (
+                     <span className="ml-2 rounded-lg bg-amber-500 px-2 py-0.5 text-sm font-black text-[#1a0f2e]">
+                        {waitingText(r.submitted_at ?? r.created_at)}
+                     </span>
+                  ) : null}
                   {r.submit_count > 1 ? (
                      <span className="ml-2 rounded-lg bg-[#34234f] px-2 py-0.5 text-sm text-[#cfc6dd]">sent #{r.submit_count}</span>
                   ) : null}
@@ -401,13 +430,25 @@ export default function ProofRequestsSection({
    userId,
    since,
    newSince,
-   onCount
-}: { userId?: string; since?: string; newSince?: number; onCount?: (n: number) => void } = {}) {
+   onCount,
+   onCountChange
+}: {
+   userId?: string;
+   since?: string;
+   newSince?: number;
+   onCount?: (n: number) => void;
+   /** The full list only: how many were sent in and not reviewed, each time that is read. */
+   onCountChange?: (toReview: number) => void;
+} = {}) {
    const [rows, setRows] = useState<AdminProofRequest[]>([]);
    const [parked, setParked] = useState<Record<string, number>>({});
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
-   const [filter, setFilter] = useState<Filter>('submitted');
+   // Sent in and not reviewed (papersToDecide.ts), the longest wait first; null until it has loaded.
+   const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
+   const [show, setShow] = useShowParam();
+   const filter = FILTERS.find((f) => f.id === show)?.id ?? 'submitted';
+   const setFilter = (id: Filter) => setShow(id === 'submitted' ? null : id);
    const [picking, setPicking] = useState(false);
    const [composeFor, setComposeFor] = useState<AdminUserOption | null>(null);
 
@@ -415,8 +456,28 @@ export default function ProofRequestsSection({
       setLoading(true);
       try {
          // The parked line is extra: without it the page still works.
-         const [list, parkedNow] = await Promise.all([listProofRequests(userId), listParkedForInfo().catch(() => ({}))]);
-         setRows(list);
+         const [list, parkedNow, waiting] = await Promise.all([
+            listProofRequests(userId),
+            listParkedForInfo().catch(() => ({})),
+            userId ? null : loadProofsToReview()
+         ]);
+         setRows(
+            waiting
+               ? await withOlderRows(
+                    list,
+                    waiting.map((p) => p.id),
+                    async (ids) => {
+                       const { data, error: olderError } = await getSupabaseBrowserClient()
+                          .from('proof_requests')
+                          .select(PROOF_REQUEST_SELECT)
+                          .in('id', ids);
+                       if (olderError) throw olderError;
+                       return (data ?? []) as unknown as AdminProofRequest[];
+                    }
+                 )
+               : list
+         );
+         setQueue(waiting);
          setParked(parkedNow);
          setError(null);
       } catch (err) {
@@ -429,14 +490,28 @@ export default function ProofRequestsSection({
    useEffect(() => {
       void load();
    }, [load]);
+   usePaperQueueLive(!userId, queue, loadProofsToReview, load);
 
-   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, rows.filter((r) => r.status === f.id).length])) as Record<Filter, number>;
+   useEffect(() => {
+      if (queue) onCountChange?.(queue.length);
+   }, [queue, onCountChange]);
+
+   const counts = Object.fromEntries(
+      FILTERS.map((f) => [f.id, f.id === 'all' ? rows.length : rows.filter((r) => r.status === f.id).length])
+   ) as Record<Filter, number>;
+   // The same people as the list under it: someone closed or turned down has nothing left to decide.
+   if (!userId && queue) counts.submitted = queue.length;
    const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
       ? Number.isNaN(sinceMs)
          ? rows
          : rows.filter((r) => afterSince(r, sinceMs))
-      : rows.filter((r) => r.status === filter);
+      : filter === 'submitted'
+        ? rowsInQueue(rows, queue ?? [])
+        : filter === 'all'
+          ? rows
+          : rows.filter((r) => r.status === filter);
+   const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
    // Only for cards that still have the button.
    const warnings = usePaperWarnings(shown.flatMap((r) => (r.user && r.status !== 'reviewed' ? [r.user.id] : [])));
@@ -456,7 +531,10 @@ export default function ProofRequestsSection({
             <>
                <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
-                     <h2 className="break-words text-2xl font-black sm:text-3xl">Proof requests</h2>
+                     <h2 className="break-words text-2xl font-black sm:text-3xl">
+                        Proof requests{' '}
+                        {queue ? <span className="text-base font-bold text-[#a89bb8]">({queue.length} need a decision)</span> : null}
+                     </h2>
                      <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                         After a call, ask a new applicant to back up what they said — work ID, visa abroad, business permit, a few answers.
                         They get one link, no sign-in. You can also start one from the Call sheet.
@@ -488,7 +566,8 @@ export default function ProofRequestsSection({
                         onClick={() => setFilter(f.id)}
                         type="button"
                      >
-                        {f.label} ({counts[f.id]})
+                        {f.label}
+                        {queue ? ` (${counts[f.id]})` : ''}
                      </button>
                   ))}
                   <button
@@ -503,8 +582,14 @@ export default function ProofRequestsSection({
          )}
 
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
-         {!shown.length && !loading ? (
-            <p className="text-base font-bold text-[#6f6385]">{userId ? 'No proof requests sent to them.' : 'Nothing here.'}</p>
+         {!shown.length && !loading && !error ? (
+            <p className="text-base font-bold text-[#6f6385]">
+               {userId
+                  ? 'No proof requests sent to them.'
+                  : filter === 'submitted'
+                    ? 'Nothing is waiting for a decision.'
+                    : 'Nothing here.'}
+            </p>
          ) : null}
          <ul className="space-y-3">
             {shown.map((r) => (
@@ -521,6 +606,7 @@ export default function ProofRequestsSection({
                   }
                   r={r}
                   warnings={r.user ? warnings[r.user.id] : undefined}
+                  trail={trail}
                />
             ))}
          </ul>

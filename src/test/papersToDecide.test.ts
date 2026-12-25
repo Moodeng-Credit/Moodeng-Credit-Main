@@ -1,0 +1,141 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+   incomePaperNeedsDecision,
+   incomePapersToDecide,
+   loadPapersToDecide,
+   personUndecided,
+   preScreeningNeedsDecision,
+   preScreeningsToDecide,
+   proofNeedsReview,
+   proofsToReview,
+   rowsInQueue,
+   waitingText,
+   withOlderRows
+} from '@/app/admin/approvals/papersToDecide';
+
+const reads: Record<string, { data: unknown; error: unknown }> = {};
+vi.mock('@/lib/supabase/client', () => ({
+   getSupabaseBrowserClient: () => ({
+      from: (table: string) => {
+         const chain: Record<string, unknown> = {};
+         for (const m of ['select', 'is', 'eq', 'neq', 'order']) chain[m] = () => chain;
+         chain.limit = () => Promise.resolve(reads[table]);
+         return chain;
+      }
+   })
+}));
+
+const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const person = { id: 'u1', username: 'ana_test', display_name: 'Ana Test', loan_access_status: 'none', account_status: 'active' };
+const paper = { id: 'd1', created_at: '2026-12-10T00:00:00Z', decision: null, verdict: 'needs_review', risk: 'orange', user: person };
+const screen = {
+   id: 's1',
+   name: 'Ben Test',
+   user_id: 'u2',
+   status: 'graded',
+   created_at: '2026-12-10T00:00:00Z',
+   team_decision: null,
+   user: { loan_access_status: 'none', account_status: 'active' }
+};
+
+describe('people who already have an answer', () => {
+   const approved = { ...person, loan_access_status: 'approved' };
+   const rejected = { ...person, loan_access_status: 'rejected' };
+
+   it('an approved person: only an income paper that looks fake still needs a look', () => {
+      expect(incomePaperNeedsDecision({ ...paper, risk: 'red', user: approved })).toBe(true);
+      expect(incomePaperNeedsDecision({ ...paper, risk: 'orange', user: approved })).toBe(false);
+      expect(incomePaperNeedsDecision({ ...paper, risk: 'red', user: rejected })).toBe(false);
+      expect(incomePaperNeedsDecision({ ...paper, risk: 'red', user: { ...approved, account_status: 'banned' } })).toBe(false);
+   });
+
+   it('a proof from an approved person needs review, from a rejected or blocked one it does not', () => {
+      expect(proofNeedsReview({ status: 'submitted', user: approved })).toBe(true);
+      expect(proofNeedsReview({ status: 'submitted', user: rejected })).toBe(false);
+      expect(proofNeedsReview({ status: 'submitted', user: { ...approved, blocked_for_good_at: '2026-12-01T00:00:00Z' } })).toBe(false);
+      expect(proofNeedsReview({ status: 'submitted', user: null })).toBe(true);
+   });
+});
+
+describe('who is still undecided', () => {
+   it('nobody said yes or no yet, or no account yet', () => {
+      for (const s of [null, 'none', 'pending']) expect(personUndecided({ loan_access_status: s, account_status: 'active' })).toBe(true);
+      expect(personUndecided(null)).toBe(true);
+   });
+   it('approved, rejected, banned, blocked and deleted people are settled', () => {
+      for (const s of ['approved', 'rejected']) expect(personUndecided({ loan_access_status: s })).toBe(false);
+      for (const s of ['banned', 'blocked', 'deleted'])
+         expect(personUndecided({ loan_access_status: 'none', account_status: s })).toBe(false);
+      expect(personUndecided({ loan_access_status: 'none', blocked_for_good_at: '2026-12-01T00:00:00Z' })).toBe(false);
+   });
+});
+
+describe('which papers need a decision', () => {
+   it('pre-screenings: sent in, undecided, person undecided', () => {
+      expect(preScreeningNeedsDecision(screen)).toBe(true);
+      expect(preScreeningNeedsDecision({ ...screen, user: null })).toBe(true);
+      expect(preScreeningNeedsDecision({ ...screen, status: 'open' })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, team_decision: 'good' })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: { loan_access_status: 'rejected' } })).toBe(false);
+   });
+   it('income papers: undecided, person undecided, not waiting on the borrower', () => {
+      expect(incomePaperNeedsDecision(paper)).toBe(true);
+      expect(incomePaperNeedsDecision({ ...paper, decision: 'declined' })).toBe(false);
+      expect(incomePaperNeedsDecision({ ...paper, user: { ...person, loan_access_status: 'approved' } })).toBe(false);
+      expect(incomePaperNeedsDecision({ ...paper, verdict: 'resend' })).toBe(false);
+      expect(incomePaperNeedsDecision({ ...paper, verdict: 'resend', risk: 'red' })).toBe(true);
+      expect(incomePaperNeedsDecision({ ...paper, user: null })).toBe(false);
+   });
+   it('proof requests: only the ones sent in', () => {
+      expect(['open', 'submitted', 'reviewed'].filter((status) => proofNeedsReview({ status }))).toEqual(['submitted']);
+   });
+});
+
+describe('the lists', () => {
+   it('are oldest first and link to where each is decided', () => {
+      const list = preScreeningsToDecide([screen, { ...screen, id: 's2', user_id: null, user: null, created_at: '2026-12-01T00:00:00Z' }]);
+      expect(list.map((p) => p.id)).toEqual(['s2', 's1']);
+      expect(list[1]).toMatchObject({ userId: 'u2', name: 'Ben Test', href: '/admin/pre-screening?screen=s1' });
+      expect(incomePapersToDecide([paper])[0]).toMatchObject({ userId: 'u1', name: 'Ana Test', href: '/admin/income-docs?doc=d1' });
+   });
+   it('a proof waits since it was sent back, not since we asked', () => {
+      const row = { id: 'p1', status: 'submitted', created_at: '2026-12-01T00:00:00Z', submitted_at: '2026-12-09T00:00:00Z', user: person };
+      expect(proofsToReview([row])[0].waitingSince).toBe('2026-12-09T00:00:00Z');
+   });
+   it('says how long in plain words', () => {
+      const now = Date.parse('2026-12-10T12:00:00Z');
+      expect(waitingText('2026-12-10T01:00:00Z', now)).toBe('came in today');
+      expect(waitingText('2026-12-09T01:00:00Z', now)).toBe('waiting 1 day');
+      expect(waitingText('2026-12-01T01:00:00Z', now)).toBe('waiting 9 days');
+   });
+   it('keeps the queue order and skips rows that are gone', () => {
+      const queue = incomePapersToDecide([paper, { ...paper, id: 'd2', created_at: '2026-12-02T00:00:00Z' }]);
+      expect(rowsInQueue([{ id: 'd1' }, { id: 'x' }, { id: 'd2' }], queue).map((r) => r.id)).toEqual(['d2', 'd1']);
+      expect(rowsInQueue([{ id: 'd1' }], queue).map((r) => r.id)).toEqual(['d1']);
+   });
+   it('fetches only waiting papers too old for the page, and ignores a broken link', async () => {
+      const read = vi.fn(async (ids: string[]) => ids.map((x) => ({ id: x, created_at: '2026-11-01T00:00:00Z' })));
+      const rows = [{ id: id(1), created_at: '2026-12-01T00:00:00Z' }];
+      expect((await withOlderRows(rows, [id(1), id(2), null, 'broken'], read)).map((r) => r.id)).toEqual([id(1), id(2)]);
+      expect(read).toHaveBeenCalledExactlyOnceWith([id(2)]);
+   });
+});
+
+describe('loadPapersToDecide', () => {
+   beforeEach(() => {
+      reads.pre_screenings = { data: [screen], error: null };
+      reads.income_documents = { data: [paper], error: null };
+      reads.proof_requests = { data: [], error: null };
+   });
+   it('names a read that failed instead of passing it off as zero', async () => {
+      reads.income_documents = { data: null, error: { message: 'down' } };
+      const got = await loadPapersToDecide();
+      expect(got.failed).toEqual(['income-paper']);
+      expect(got.preScreenings).toHaveLength(1);
+      expect(got.incomePapers).toEqual([]);
+   });
+   it('reports nothing failed when all is well', async () => {
+      expect(await loadPapersToDecide()).toMatchObject({ failed: [], proofs: [], incomePapers: [{ id: 'd1' }] });
+   });
+});

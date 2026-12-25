@@ -19,6 +19,7 @@ import {
    type WhatsAppMessageRow,
    type WhatsAppTemplateRow
 } from '@/app/admin/adminSupabase';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import WhatsAppPersonCard, { aboutLine, daysLate, LoanBadge, personName } from '@/app/admin/WhatsAppPersonCard';
 
 type Filter = 'all' | 'unread' | 'loan' | 'late' | 'linked' | 'unlinked';
@@ -110,7 +111,9 @@ export default function WhatsAppInboxSection() {
    const [chatsError, setChatsError] = useState<string | null>(null);
    const [loadingChats, setLoadingChats] = useState(true);
    // ?q= opens the inbox already searched for one person (the "Call today" page's "Message on WhatsApp").
-   const [search, setSearch] = useState(() => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 80)));
+   const [search, setSearch] = useState(() =>
+      typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 80)
+   );
    const [selectedId, setSelectedId] = useState<string | null>(null);
    const [newChat, setNewChat] = useState(false);
    const [newChatPhone, setNewChatPhone] = useState('');
@@ -190,6 +193,11 @@ export default function WhatsAppInboxSection() {
       () => Object.fromEntries(FILTERS.map((f) => [f.id, chats.filter(f.test).length])) as Record<Filter, number>,
       [chats]
    );
+
+   const trail: PersonLinkTrail = {
+      label: 'WhatsApp',
+      ids: [...filtered.map((c) => c.person?.userId), ...(search.trim().length >= 2 ? otherPeople.map((p) => p.userId) : [])]
+   };
 
    const pickPerson = (p: PersonCard) => {
       const chat = chatByUser.get(p.userId);
@@ -402,6 +410,7 @@ export default function WhatsAppInboxSection() {
                         whatsappName={null}
                         phone={pickedPerson.phone}
                         person={pickedPerson}
+                        trail={trail}
                         onMessage={() => startChatWith(pickedPerson.phone)}
                      />
                   </div>
@@ -409,6 +418,7 @@ export default function WhatsAppInboxSection() {
                   <ThreadPanel
                      key={selected.contactId}
                      chat={selected}
+                     trail={trail}
                      templates={templates}
                      onBack={() => setSelectedId(null)}
                      onSent={() => void loadChats()}
@@ -430,6 +440,7 @@ export default function WhatsAppInboxSection() {
                      whatsappName={selected.name}
                      phone={selected.phone}
                      person={selected.person}
+                     trail={trail}
                      matchedBy={selected.matchedBy}
                      lastWhatsAppAt={selected.lastActivityAt}
                   />
@@ -442,11 +453,13 @@ export default function WhatsAppInboxSection() {
 
 function ThreadPanel({
    chat,
+   trail,
    templates,
    onBack,
    onSent
 }: {
    chat: WhatsAppChatRow;
+   trail: PersonLinkTrail;
    templates: WhatsAppTemplateRow[] | null;
    onBack: () => void;
    onSent: () => void;
@@ -546,10 +559,10 @@ function ThreadPanel({
                   {chat.person ? (
                      <>
                         {' · '}
-                        <span className="font-bold text-[#c9a4ff]">
+                        <PersonLink userId={chat.person.userId} trail={trail} className="font-bold text-[#c9a4ff] hover:underline">
                            {personName(chat.person)}
                            {chat.person.username ? ` · @${chat.person.username}` : ''}
-                        </span>
+                        </PersonLink>
                      </>
                   ) : (
                      ' · not linked to a Moodeng account'

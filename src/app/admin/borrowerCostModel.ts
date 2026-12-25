@@ -67,6 +67,7 @@ export interface CostLoan {
    id: string;
    trackingId: string;
    borrower: string;
+   borrowerId?: string | null; // opens their page
    currency: LocalCurrency;
    principal: number; // USDC
    repayment: number; // USDC owed in total

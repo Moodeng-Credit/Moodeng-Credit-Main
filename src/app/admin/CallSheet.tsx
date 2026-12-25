@@ -6,6 +6,7 @@ import { Check, CircleCheck, Ear, ExternalLink, Paperclip, TriangleAlert, Video 
 import { Link } from 'react-router-dom';
 
 import { type AdminCallApprovalRow, recheckAdminCallForm, rejectAdminUser, sendAdminCallFacebookSteps } from '@/app/admin/adminSupabase';
+import CallDecisionBar, { type CallSheetDecision } from '@/app/admin/call/CallDecisionBar';
 import { Fold, INPUT, MAIN_BUTTON, Part, Question, QUIET_BUTTON, Segments, TEXT_LINK, Tick } from '@/app/admin/call/callParts';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
@@ -41,6 +42,7 @@ import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardM
 import { sharedDossier } from '@/app/admin/sharedLoads';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import TeamNotes from '@/app/admin/TeamNotes';
+import { clearTrail } from '@/app/admin/trail/adminTrail';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
 import { CARD } from '@/app/admin/user/pageParts';
@@ -52,8 +54,8 @@ import { saidPayText } from '../../../supabase/functions/_shared/saidPay';
 
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
 // one place — who they are (bio, checks, loans), the screening questions to fill in while talking
-// (the old Fillout "Screening Questions" form, now saved to the borrower), and the host's notes. The
-// Showed up / No-show buttons stay on the call row.
+// (the old Fillout "Screening Questions" form, now saved to the borrower), and the host's notes. Opened from the
+// Calls list it also has that row's decision buttons, once the call has started or Done is pressed.
 
 const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
 const label = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ') : '—');
@@ -504,7 +506,16 @@ function LoanCapBox({ userId }: { userId: string }) {
    );
 }
 
-export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow; onClose: () => void }) {
+export default function CallSheet({
+   row,
+   onClose,
+   decision
+}: {
+   row: AdminCallApprovalRow;
+   onClose: () => void;
+   /** The decision on this call, as on its row of the Calls list. Left out where there is no such row. */
+   decision?: CallSheetDecision;
+}) {
    const [profile, setProfile] = useState<CallSheetProfile | null>(null);
    const [screening, setScreening] = useState<CallScreening | null>(null);
    const [answers, setAnswers] = useState<ScreeningAnswers>({});
@@ -527,9 +538,19 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const [referralMsg, setReferralMsg] = useState<{ ok: boolean; text: string } | null>(null);
    /** Their sign-up answers, from the same dossier the scorecard reads: what they said they earn (saidPay.ts). */
    const [signUp, setSignUp] = useState<unknown>(null);
-   const savingRef = useRef(false);
+   // Done was pressed: offer the decision even when the call was only due to start later.
+   const [donePressed, setDonePressed] = useState(false);
+   /** The save under way, if any. It never fails: false means it did not save. */
+   const savingRef = useRef<Promise<boolean> | null>(null);
+   /** Something was typed since the last save started. */
+   const unsavedRef = useRef(false);
+   const leavingRef = useRef(false);
    const questionsRef = useRef<HTMLDivElement>(null);
    const idRef = useRef<string | null>(null);
+   /** What is on the sheet right now, so a save that had to wait writes the latest words. */
+   const formRef = useRef({ answers, notes, redFlags, score });
+   formRef.current = { answers, notes, redFlags, score };
+   const loaded = profile !== null;
 
    useEffect(() => {
       let cancelled = false;
@@ -561,15 +582,10 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       };
    }, [row.userId, row.callStartsAt]);
 
-   useEffect(() => {
-      // Esc closes what is on top first: with one of their files open, it closes the file, never the sheet under it.
-      const onKey = (e: KeyboardEvent) =>
-         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && onClose();
-      window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
-   }, [onClose, askingProof, followingUp]);
-
-   const touch = () => setStatus('dirty');
+   const touch = () => {
+      unsavedRef.current = true;
+      setStatus('dirty');
+   };
    const set = <K extends keyof ScreeningAnswers>(key: K, value: ScreeningAnswers[K]) => {
       setAnswers((a) => ({ ...a, [key]: value }));
       touch();
@@ -603,38 +619,84 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
             : [...(answers.exchanges ?? []), name]
       );
 
-   const save = useCallback(async () => {
-      if (savingRef.current) return;
-      savingRef.current = true;
+   const { userId, callStartsAt } = row;
+   const write = useCallback(async (): Promise<boolean> => {
+      unsavedRef.current = false;
       setStatus('saving');
       setError('');
       try {
-         const saved = await saveCallScreening({
-            id: idRef.current,
-            userId: row.userId,
-            callStartsAt: row.callStartsAt,
-            answers,
-            notes,
-            redFlags,
-            score
-         });
+         const saved = await saveCallScreening({ id: idRef.current, userId, callStartsAt, ...formRef.current });
          idRef.current = saved.id;
          setScreening((s) => ({ ...(s as CallScreening), id: saved.id, updatedAt: saved.updatedAt }));
          setStatus((current) => (current === 'saving' ? 'saved' : current));
+         return true;
       } catch (err) {
+         unsavedRef.current = true;
          setStatus('dirty');
          setError(err instanceof Error ? err.message : 'Could not save.');
+         return false;
       } finally {
-         savingRef.current = false;
+         savingRef.current = null;
       }
-   }, [row.userId, row.callStartsAt, answers, notes, redFlags, score]);
+   }, [userId, callStartsAt]);
+   // One save at a time. A save asked for while another is under way waits for it and then writes what was typed since;
+   // it used to be dropped, and those words were only saved if the host typed again.
+   const save = useCallback(async (): Promise<boolean> => {
+      // Not loaded yet (or it could not load): there is nothing of theirs to save, and an empty sheet must not be made.
+      if (!loaded) return true;
+      let waited = false;
+      while (savingRef.current) {
+         waited = true;
+         await savingRef.current;
+      }
+      if (waited && !unsavedRef.current) return true;
+      savingRef.current = write();
+      return savingRef.current;
+   }, [loaded, write]);
 
    // Autosave a moment after the host stops typing, so nothing is lost if they forget to press Done.
    useEffect(() => {
       if (status !== 'dirty') return undefined;
       const timer = window.setTimeout(() => void save(), AUTOSAVE_MS);
       return () => window.clearTimeout(timer);
-   }, [status, save]);
+   }, [status, save, answers, notes, redFlags, score]);
+
+   // The sheet was swapped for another person's (a link opened from search) or the page was left: save the last words.
+   const saveRef = useRef(save);
+   saveRef.current = save;
+   useEffect(
+      () => () => {
+         if (unsavedRef.current) void saveRef.current();
+      },
+      []
+   );
+
+   // Every way out of the sheet (Close, Esc, Next call) saves the last words first: they used to be lost when the sheet
+   // was closed within a second of typing. A second press while it is saving leaves at once; the save still finishes.
+   const leave = useCallback(
+      async (go: () => void) => {
+         if (!leavingRef.current && (unsavedRef.current || savingRef.current)) {
+            leavingRef.current = true;
+            const saved = await save();
+            // They pressed again while it was saving, and are gone already.
+            if (!leavingRef.current) return;
+            leavingRef.current = false;
+            if (!saved && !window.confirm('Your last changes did not save. Leave the sheet anyway?')) return;
+         }
+         leavingRef.current = false;
+         go();
+      },
+      [save]
+   );
+   const close = useCallback(() => void leave(onClose), [leave, onClose]);
+
+   useEffect(() => {
+      // Esc closes what is on top first: with one of their files open, it closes the file, never the sheet under it.
+      const onKey = (e: KeyboardEvent) =>
+         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && close();
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+   }, [close, askingProof, followingUp]);
 
    // "Lend to them?" = 1 is a rejection (George, 2026-11-15): one confirm, then the same Reject as
    // Telegram — request closed, rejected message sent, booked call cancelled.
@@ -649,6 +711,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       try {
          const result = await rejectAdminUser(row.userId);
          setRejectNote(result.summary);
+         if (result.ok) decision?.onRejectedOnSheet(result.summary);
          // Not rejected (e.g. already approved): don't leave a 1 on the sheet that didn't happen.
          if (!result.ok) {
             setScore(before);
@@ -747,6 +810,10 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const callAt = row.callStartsAt ?? screening?.callStartsAt ?? null;
    const hasFace = Boolean(face && (face.avatar || face.clip || face.photos.length || face.proof?.length));
    const oneToFive = [1, 2, 3, 4, 5];
+   const decisionBar =
+      decision && (decision.notice || (decision.actions.length && (decision.due || donePressed))) ? (
+         <CallDecisionBar decision={decision} onClose={close} onNext={() => void leave(decision.onNext)} />
+      ) : null;
 
    return (
       <div
@@ -762,6 +829,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                      {/* New tab: leaving the sheet mid-call would lose unsaved notes. */}
                      <Link
                         className="rounded text-[#1c1530] no-underline hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6d3cff]"
+                        onClick={clearTrail}
                         rel="noopener"
                         target="_blank"
                         title="Open everything about this person (new tab)"
@@ -825,17 +893,21 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                      className="inline-flex min-h-9 items-center justify-center rounded-lg bg-[#1f1f1f] px-4 text-[13px] font-semibold text-white hover:bg-[#3a3a3a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6d3cff] disabled:opacity-50"
                      disabled={status === 'saving'}
                      onClick={async () => {
-                        await save();
-                        // Rejected (1) or no-show: nothing to ask. Otherwise show what to ask them for before closing.
-                        if (score === 1 || row.outcome === 'no_show') onClose();
-                        else setFollowingUp(true);
+                        // Not saved: stay here, the reason is at the top of the sheet.
+                        if (!(await save())) return;
+                        setDonePressed(true);
+                        // Rejected or no-show: nothing to ask. Otherwise show what to ask them for before closing.
+                        const turnedDown = score === 1 || row.outcome === 'no_show' || (decision && !decision.open);
+                        if (!turnedDown) setFollowingUp(true);
+                        // Just decided here, with another call waiting: the bar below offers it.
+                        else if (!decision?.notice || !decision.nextName) onClose();
                      }}
                      title="Save, then see what to ask them for next (bank statement, payslips, GScore, the bill, your ask: lines)"
                      type="button"
                   >
                      Done
                   </button>
-                  <button className={QUIET_BUTTON} onClick={onClose} type="button">
+                  <button className={QUIET_BUTTON} onClick={close} type="button">
                      Close
                   </button>
                </div>
@@ -1114,7 +1186,11 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                               </p>
                            </Question>
                            <Question
-                              hint="1 rejects them, 5 is great. For the rest, also mark Showed up on the Calls screen."
+                              hint={
+                                 decision
+                                    ? '1 rejects them, 5 is great. For the rest, also press Showed up at the bottom.'
+                                    : '1 rejects them, 5 is great. For the rest, also mark Showed up on the Calls screen.'
+                              }
                               title="Lend to them?"
                            >
                               <Segments
@@ -1134,13 +1210,19 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                </div>
             </div>
          </div>
+         {decisionBar && !followingUp ? (
+            <div className="sticky bottom-0 z-10 border-t border-[#e7e1f4] bg-white">
+               <div className="mx-auto max-w-[1400px] px-5 py-2.5">{decisionBar}</div>
+            </div>
+         ) : null}
          {followingUp ? (
             <CallFollowupsPanel
+               decision={decisionBar}
                firstName={(answers.fullName || profile?.displayName || '').trim().split(/\s+/)[0] || null}
                name={name}
                notes={notes}
                onBack={() => setFollowingUp(false)}
-               onFinish={onClose}
+               onFinish={close}
                redFlags={redFlags}
                userId={row.userId}
             />

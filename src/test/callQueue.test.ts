@@ -2,6 +2,7 @@
 import { act, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
@@ -162,7 +163,7 @@ let root: Root;
 const render = async (props: { helper?: boolean } = {}) => {
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
-   await act(async () => root.render(createElement(CallTodaySection, props)));
+   await act(async () => root.render(createElement(MemoryRouter, null, createElement(CallTodaySection, props))));
 };
 const button = (text: string, within: ParentNode = box) => {
    const b = [...within.querySelectorAll('button')].find((x) => x.textContent === text);
@@ -200,6 +201,15 @@ describe('call page', () => {
       await render({ helper: true });
       expect(db.calls.at(-1)?.[0]).toBe('followup_call_list');
       expect(cards()).toHaveLength(4);
+   });
+   it('names open the person for the team; the follow-up helper gets no link into the admin pages', async () => {
+      await render();
+      expect(cards()[0].querySelector('a[href^="/admin/user/"]')?.textContent).toBe(previewCallRows(NOW)[0].name);
+      await act(async () => root.unmount());
+      box.remove();
+      await render({ helper: true });
+      expect(cards()).toHaveLength(4);
+      expect(box.querySelector('a[href^="/admin"]')).toBeNull();
    });
    it('switch off: says so, no rows', async () => {
       db.list = { allowed: true, on: false, rows: [] };

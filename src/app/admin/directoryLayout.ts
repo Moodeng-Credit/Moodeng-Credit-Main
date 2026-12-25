@@ -1,42 +1,6 @@
-// Admin → Directory layout helpers: the "Needs you" strip, the Filters count and the one-line row.
+// Admin → Directory layout helpers: the Filters count and the one-line row.
 // Built only from numbers the page has already loaded.
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
-
-export interface NeedsYouChip {
-   id: 'requests' | 'overdue' | 'calls' | 'daily';
-   label: string;
-   count: number;
-   /** Admin tab the chip opens; null = nothing to open (just a number). */
-   tab: 'requests' | 'defaults' | 'calls' | null;
-   tone: 'danger' | 'warning' | 'default';
-}
-
-export interface NeedsYouInput {
-   openRequests: number;
-   overdueLoans: number;
-   /** Known only after the Calls screen has loaded; 0 until then. */
-   callDecisions: number;
-   dailyCheckIssues: number;
-   /** Status of the latest daily data check, if one has run. */
-   dailyCheckStatus: string | null | undefined;
-}
-
-/** Chips for the strip, most urgent first. Anything at zero is left out. */
-export function needsYouChips(input: NeedsYouInput): NeedsYouChip[] {
-   const chips: NeedsYouChip[] = [
-      { id: 'overdue', label: 'Overdue loans', count: input.overdueLoans, tab: 'defaults', tone: 'danger' },
-      { id: 'calls', label: 'Call decisions', count: input.callDecisions, tab: 'calls', tone: 'warning' },
-      { id: 'requests', label: 'Open requests', count: input.openRequests, tab: 'requests', tone: 'default' },
-      {
-         id: 'daily',
-         label: 'Daily check',
-         count: input.dailyCheckStatus && input.dailyCheckStatus !== 'success' ? input.dailyCheckIssues : 0,
-         tab: null,
-         tone: 'warning'
-      }
-   ];
-   return chips.filter((chip) => chip.count > 0);
-}
 
 /** How many of the five dropdown filters are set (the stage tabs are not counted). */
 export function activeDirectoryFilterCount(filters: {

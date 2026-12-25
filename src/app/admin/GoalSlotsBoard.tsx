@@ -10,8 +10,7 @@ type Slots = ReturnType<typeof goalSlots>;
 const usd = (n: number) => `$${Math.round(n).toLocaleString()}`;
 const shortDate = (d: string) =>
    new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const userLink = (id: string, username: string | null) =>
-   `/admin?${new URLSearchParams({ ...(username ? { q: username } : {}), user: id }).toString()}`;
+const userLink = (id: string) => `/admin/user/${id}`;
 
 export default function GoalSlotsBoard({
    slots,
@@ -50,7 +49,7 @@ export default function GoalSlotsBoard({
             {done.map((d) => (
                <a
                   className="flex min-w-0 flex-col items-center justify-center overflow-hidden border-r-2 border-[#12052a] bg-[#8336f0] px-1 text-center text-[11px] leading-tight text-white"
-                  href={userLink(d.userId, d.username)}
+                  href={userLink(d.userId)}
                   key={d.loanId}
                   style={{ width: width(d.amount) }}
                   title={`${d.name}: ${usd(d.amount)} on ${shortDate(d.date)}`}
@@ -112,7 +111,7 @@ export default function GoalSlotsBoard({
                <ul className="mt-2 divide-y divide-[#2a1453] text-sm">
                   {done.map((d) => (
                      <li className="flex justify-between gap-2 py-1.5" key={d.loanId}>
-                        <a className="truncate underline decoration-[#4a3a66]" href={userLink(d.userId, d.username)}>
+                        <a className="truncate underline decoration-[#4a3a66]" href={userLink(d.userId)}>
                            {d.name}
                         </a>
                         <span className="text-[#a89bb8]">
@@ -134,7 +133,7 @@ export default function GoalSlotsBoard({
                      <ul className="mt-2 divide-y divide-[#2a1453] text-sm">
                         {comeback.map((c) => (
                            <li className="flex items-center justify-between gap-2 py-1.5" key={c.userId}>
-                              <a className="truncate underline decoration-[#4a3a66]" href={userLink(c.userId, c.username)}>
+                              <a className="truncate underline decoration-[#4a3a66]" href={userLink(c.userId)}>
                                  {c.name}
                               </a>
                               <span className="whitespace-nowrap text-[#a89bb8]">

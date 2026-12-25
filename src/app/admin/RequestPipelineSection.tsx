@@ -60,6 +60,10 @@ type Props = {
    findRequestId?: string | null;
    /** The search is used up. here = false: it isn't in these lists (a test account), the page shows it in the full list. */
    onFindDone?: (loanId: string, here: boolean) => void;
+   /** A person picked somewhere else (Home, the search, /admin/requests?user=…): open their request. */
+   findUserId?: string | null;
+   /** How many requests wait for us ("Needs you"), each time it is known. The menu and Home show the same number. */
+   onNeedsYou?: (count: number) => void;
 };
 
 /**
@@ -75,7 +79,9 @@ export default function RequestPipelineSection({
    onRemoveRequest,
    version = 0,
    findRequestId,
-   onFindDone
+   onFindDone,
+   findUserId,
+   onNeedsYou
 }: Props) {
    const [facts, setFacts] = useState<PipelineFacts[]>(given ?? []);
    const [loading, setLoading] = useState(!given);
@@ -150,7 +156,13 @@ export default function RequestPipelineSection({
 
    // The person a link asked for, until they are open or the reader picks someone else.
    const [params] = useSearchParams();
-   const askedPerson = useRef(params.get('person'));
+   const asked = findUserId ?? params.get('person');
+   const askedPerson = useRef(asked);
+   const lastAsked = useRef(asked);
+   if (asked !== lastAsked.current) {
+      lastAsked.current = asked;
+      askedPerson.current = asked;
+   }
 
    useEffect(() => {
       if (!findRequestId || loading || error) return;
@@ -166,7 +178,7 @@ export default function RequestPipelineSection({
       setOpen({ id: hit.userId, auto: false });
    }, [findRequestId, loading, error, rows, onFindDone]);
 
-   // A link to one person (/admin/requests?person=<user id>, from Stuck people): their list, and them open. Not here:
+   // A link to one person (?user= from Home, ?person= from Stuck people): their list, and them open. Not here:
    // the page says so, and keeps looking until the reader picks someone else (Refresh can bring them).
    useEffect(() => {
       const id = askedPerson.current;
@@ -180,7 +192,15 @@ export default function RequestPipelineSection({
       setTab(inTab('closed', hit) ? 'closed' : 'open');
       setWhole(false);
       setOpen({ id, auto: false });
-   }, [loading, error, rows]);
+   }, [asked, loading, error, rows]);
+
+   // The menu badge and Home count the same requests this page lists under "Needs you".
+   const needsYou = useMemo(() => rows.filter((r) => groupOf(r) === 'us').length, [rows]);
+   const tellNeedsYou = useRef(onNeedsYou);
+   tellNeedsYou.current = onNeedsYou;
+   useEffect(() => {
+      if (loaded) tellNeedsYou.current?.(needsYou);
+   }, [loaded, needsYou]);
 
    // Never an empty half of the screen: the first one, which is the one that waits for us the longest. It steps back for
    // someone the two effects above opened in this same pass: `open` here is still the one from before them.
@@ -351,6 +371,7 @@ export default function RequestPipelineSection({
                         <RequestPanel
                            key={row.userId}
                            row={row}
+                           trail={{ label: 'Loan requests', ids: groups.flatMap((g) => g.rows.map((r) => r.userId)) }}
                            face={faces[row.userId]}
                            now={now}
                            closed={inTab('closed', row)}

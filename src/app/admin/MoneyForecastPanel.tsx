@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
+import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { Panel, secondaryButton, usd } from '@/app/admin/creditLineUi';
 import { loadForecast } from '@/app/admin/moneyForecastData';
 import { FORECAST_LABEL, type ForecastLine, LAST_DAYS, type MoneyForecast, moneyForecast } from '@/app/admin/moneyForecastModel';
@@ -113,21 +112,11 @@ export function MoneyForecastView({ forecast, onComingDue }: { forecast: MoneyFo
 }
 
 export default function MoneyForecastPanel({ onComingDue }: { onComingDue?: () => void }) {
-   const [forecast, setForecast] = useState<MoneyForecast | null>(null);
-   const [failed, setFailed] = useState(false);
-   useEffect(() => {
-      let alive = true;
-      loadForecast()
-         .then((input) => moneyForecast(input, Date.now()))
-         .then((next) => alive && setForecast(next))
-         .catch((error) => {
-            console.error('Money forecast failed to load', error);
-            if (alive) setFailed(true);
-         });
-      return () => {
-         alive = false;
-      };
-   }, []);
+   // Also reads again when a loan changes, a loan is marked "not counted", and when a new day starts.
+   const { data: forecast, state } = useLiveSeries(['loans', 'admin_audit_logs'], async () =>
+      moneyForecast(await loadForecast(), Date.now())
+   );
+   const failed = state === 'failed';
    return (
       <Panel title="Money we can expect back">
          {forecast ? (

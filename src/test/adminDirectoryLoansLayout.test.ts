@@ -1,36 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeDirectoryFilterCount, directoryRowFacts, needsYouChips } from '@/app/admin/directoryLayout';
-import { dueWording, summarizeLoans } from '@/app/admin/loanExplorerModel';
-
-describe('directory "Needs you" strip', () => {
-   it('leaves out anything at zero and puts overdue first', () => {
-      const chips = needsYouChips({ openRequests: 3, overdueLoans: 2, callDecisions: 0, dailyCheckIssues: 0, dailyCheckStatus: 'success' });
-      expect(chips.map((chip) => [chip.id, chip.count, chip.tab])).toEqual([
-         ['overdue', 2, 'defaults'],
-         ['requests', 3, 'requests']
-      ]);
-   });
-
-   it('shows the daily check only when the last run was not clean, and it opens nothing', () => {
-      const clean = needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 0, dailyCheckIssues: 4, dailyCheckStatus: 'success' });
-      expect(clean).toEqual([]);
-      const warned = needsYouChips({
-         openRequests: 0,
-         overdueLoans: 0,
-         callDecisions: 1,
-         dailyCheckIssues: 4,
-         dailyCheckStatus: 'warning'
-      });
-      expect(warned.map((chip) => [chip.id, chip.count, chip.tab])).toEqual([
-         ['calls', 1, 'calls'],
-         ['daily', 4, null]
-      ]);
-      expect(needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 0, dailyCheckIssues: 0, dailyCheckStatus: null })).toEqual(
-         []
-      );
-   });
-});
+import { activeDirectoryFilterCount, directoryRowFacts } from '@/app/admin/directoryLayout';
+import { cappedNote, dueWording, sortLoans, summarizeLoans } from '@/app/admin/loanExplorerModel';
 
 describe('directory filters count', () => {
    it('counts only the dropdowns that are set', () => {
@@ -85,6 +56,63 @@ describe('loans summary line', () => {
          now
       );
       expect(summary).toEqual({ requested: 1, active: 1, overdue: 1, repaid: 1, outNow: 80 });
+   });
+});
+
+describe('loans order', () => {
+   const now = new Date('2026-10-11T12:00:00Z');
+   const loan = (id: string, created: string, due: string | null, more: Record<string, unknown> = {}) => ({
+      id,
+      created_at: created,
+      due_date: due,
+      loan_status: 'Lent',
+      repayment_status: 'Unpaid',
+      total_repayment_amount: 20,
+      repaid_amount: 0,
+      ...more
+   });
+   const loans = [
+      loan('soon', '2026-10-01', '2026-10-13'),
+      loan('repaid', '2026-09-01', '2026-09-10', { repayment_status: 'Paid', repaid_amount: 20 }),
+      loan('late', '2026-09-20', '2026-10-05'),
+      loan('asked', '2026-10-10', '2026-10-06', { loan_status: 'Requested' }),
+      loan('very late', '2026-09-05', '2026-09-15'),
+      loan('undated', '2026-10-09', null)
+   ];
+   const ids = (order: 'newest' | 'oldest' | 'due') => sortLoans(loans, order, now).map((l) => l.id);
+
+   it('goes by the day they asked, both ways', () => {
+      expect(ids('newest')).toEqual(['asked', 'undated', 'soon', 'late', 'very late', 'repaid']);
+      expect(ids('oldest')).toEqual([...ids('newest')].reverse());
+   });
+
+   it('by due date: most late, then soonest, then loans with nothing to pay', () => {
+      expect(ids('due')).toEqual(['very late', 'late', 'soon', 'asked', 'undated', 'repaid']);
+   });
+
+   it('by due date: a loan paid in parts goes by its next unpaid part', () => {
+      const parts = loan('parts', '2026-09-01', '2026-11-30', {
+         total_repayment_amount: 40,
+         repayment_schedule: [
+            { due: '2026-10-01', amount: 20 },
+            { due: '2026-11-30', amount: 20 }
+         ]
+      });
+      expect(
+         sortLoans([...loans, parts], 'due', now)
+            .map((l) => l.id)
+            .slice(0, 3)
+      ).toEqual(['very late', 'parts', 'late']);
+   });
+});
+
+describe('loans capped note', () => {
+   it('speaks up only when some loans were not read', () => {
+      expect(cappedNote(155, 155, 500)).toBeNull();
+      expect(cappedNote(500, 500, 500)).toBeNull();
+      expect(cappedNote(null, 155, 500)).toBeNull();
+      expect(cappedNote(null, 500, 500)).toBe('Counts only the newest 500 loans');
+      expect(cappedNote(812, 90, 500)).toBe('Counts only the newest 500 loans of 812');
    });
 });
 

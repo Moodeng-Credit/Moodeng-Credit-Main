@@ -21,10 +21,21 @@ import {
    undoLimit,
    usd
 } from '@/app/admin/oldLoanPlans';
+import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 // Money → Mahjid program (/admin/old-loan-plans). Never recorded: names and amounts.
 
-function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: (id: string, action: 'start' | 'cancel') => void }) {
+function Row({
+   row,
+   trail,
+   busy,
+   onSet
+}: {
+   row: OldLoanPlanRow;
+   trail: PersonLinkTrail;
+   busy: boolean;
+   onSet: (id: string, action: 'start' | 'cancel') => void;
+}) {
    const [ask, setAsk] = useState<'start' | 'cancel' | null>(null);
    const state = planState(row);
    const open = row.status === 'offered';
@@ -36,9 +47,9 @@ function Row({ row, busy, onSet }: { row: OldLoanPlanRow; busy: boolean; onSet: 
          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
                <h3 className="text-xl">
-                  <Link className="break-words text-inherit no-underline hover:underline" to={`/admin/user/${row.user_id}`}>
+                  <PersonLink className="break-words text-inherit no-underline hover:underline" trail={trail} userId={row.user_id}>
                      {row.name}
-                  </Link>
+                  </PersonLink>
                </h3>
                <p className="mt-1">{oldLoanLine(row)}</p>
                {limitLine(row) ? <p className="bento-dim">{limitLine(row)}</p> : null}
@@ -122,6 +133,7 @@ export default function OldLoanPlansSection() {
       if (find.trim() && (await run(() => addOldLoanPlan(find)))) setFind('');
    };
    const totals = planTotals(rows ?? []);
+   const trail: PersonLinkTrail = { label: 'Mahjid program', ids: (rows ?? []).map((r) => r.user_id) };
 
    return (
       <section className="bento ph-no-capture mx-auto max-w-[900px]" data-clarity-mask="true" data-testid="old-loan-plans">
@@ -157,6 +169,7 @@ export default function OldLoanPlansSection() {
                            key={`${row.id}-${row.status}`}
                            onSet={(id, action) => void run(() => setOldLoanPlan(id, action))}
                            row={row}
+                           trail={trail}
                         />
                      ))}
                   </ul>

@@ -100,10 +100,6 @@
 .bento-users-tools [data-tone='warning'] b {
    color: var(--bento-warn);
 }
-.bento-users-needs {
-   display: flex;
-   gap: 20px;
-}
 .bento-fill {
    display: inline-flex;
    align-items: center;
@@ -436,9 +432,6 @@
    }
    .bento-users-tools .bento-link {
       font-size: 15px;
-   }
-   .bento-users-needs {
-      gap: 18px;
    }
    .bento-ur-head,
    .bento-ur-line {
