@@ -71,4 +71,23 @@ describe('Vercel image strips', () => {
       expect((await bad({ mime: 'image/jpeg', image: 'x' }, 5 * 1024 * 1024)).status).toBe(413);
       expect((await bad({ mime: 'image/jpeg', image: Buffer.from('not a picture').toString('base64') })).status).toBe(422);
    }, 60_000);
+
+   it('goes by what the picture really is, not the type the caller claims', async () => {
+      const send = (mime: string, image: Buffer) =>
+         handleStrips(
+            { method: 'POST', key: 'made-up-secret', size: image.length, body: { mime, image: image.toString('base64') } },
+            'made-up-secret'
+         );
+      const plain = () => sharp({ create: { width: 60, height: 120, channels: 3, background: '#ffcc00' } });
+      const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="120"><rect width="60" height="120"/></svg>');
+      for (const other of [svg, await plain().gif().toBuffer(), await plain().tiff().toBuffer()]) {
+         const out = await send('image/png', other);
+         expect(out.status).toBe(422);
+         expect(out.body.error).toBe('only JPEG, PNG or WebP pictures');
+      }
+      expect((await send('image/png', await plain().png().toBuffer())).status).toBe(200);
+      expect((await send('image/webp', await plain().webp().toBuffer())).status).toBe(200);
+      // A real JPEG with the wrong label still works.
+      expect((await send('image/png', shot(1))).status).toBe(200);
+   }, 60_000);
 });

@@ -14,6 +14,13 @@ if ! vercel env ls $TARGET_ENV >/dev/null 2>&1; then
   exit 1
 fi
 
+printf 'This DELETES every variable of the Vercel environment %s. Type its name to continue: ' "$TARGET_ENV"
+read -r TYPED || TYPED=""
+if [ -z "$TYPED" ] || [ "$TYPED" != "$TARGET_ENV" ]; then
+  echo "Stopped. Nothing was changed."
+  exit 1
+fi
+
 # List the variables for the environment, skip header, extract the KEY (first column), and remove them
 vercel env ls $TARGET_ENV | tail -n +2 | awk '{print $1}' | \
   while IFS= read -r key; do
