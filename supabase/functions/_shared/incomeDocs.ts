@@ -78,6 +78,7 @@ import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, keepBackupFinds, ph
 import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
+import { receiptFind, type ReceiptRead, tellReceiptBets } from './receiptBets.ts';
 import { oldLoanLeft } from './loanAccess.ts';
 import { closedLoanForAi, earlierOpinions, OLD_LOAN_RULE } from './oldLoanForAi.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
@@ -4087,9 +4088,17 @@ export const analyseIncomeDocument = async (
    };
    // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a reply saying
    // what it is and what to send instead (photoNotProofWhy.ts), then the document is removed — no team post, nothing on the call sheet or in proof history.
-   const dropNotProof = async (what: string, institution: string | null = null) => {
+   // Betting on it is told to the team before the row goes (receiptBets.ts): with the row gone, nothing else would say it.
+   const dropNotProof = async (what: string, read: ReceiptRead) => {
+      const institution = read.institution ?? null;
+      const betting = tellReceiptBets(
+         supabase,
+         () => receiptFind(read, { merchants, own: [kyc?.full_name, user?.display_name], paths: files.map((f) => f.path), at: new Date().toISOString() }),
+         { userId: row.user_id, who, chat: chat?.value, request: loan?.loan_status === 'Requested' ? { amount: loan.loan_amount } : null, hashes, uploads }
+      );
       // Unasked: the photo is already in their support ticket and they got no reply yet. Just remove it.
       if (unasked) {
+         await betting;
          await logRefusal(supabase, { userId: row.user_id, unasked: true, reason: what, files: files.length, told: 'none' });
          const { error } = await supabase.from('income_documents').delete().eq('id', id);
          if (error) console.error('income doc: unasked not-proof delete failed', error.message);
@@ -4113,6 +4122,7 @@ export const analyseIncomeDocument = async (
       );
       const told = await replyPhotoWhy(supabase, row.user_id, { reason: what, files: files.length, institution });
       await logRefusal(supabase, { userId: row.user_id, unasked: false, reason: what, files: files.length, told: told.told, lessonId: told.lessonId });
+      await betting;
       const { error } = await supabase.from('income_documents').delete().eq('id', id);
       if (error) console.error('income doc: not-proof delete failed', error.message);
       return { ok: true, skipped: 'not_proof', reason: what };
@@ -4488,6 +4498,14 @@ export const analyseIncomeDocument = async (
          );
       }
    }
+   // What a photo that is not proof shows, for the betting look on its way out (dropNotProof). The photos' betting read
+   // started with the read above and is nearly always done by now.
+   const receiptRead = async (): Promise<ReceiptRead> => ({
+      words: doc.unreadable_reason,
+      institution: doc.institution,
+      rows: doc.transactions,
+      photos: await within(photosBacked.catch(() => null), 20_000)
+   });
    if (!doc.readable) {
       // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
       // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
@@ -4497,7 +4515,7 @@ export const analyseIncomeDocument = async (
       const note = `${garbledRed ? 'garbled print' : doc.doc_type === 'other' && !doc.photo_unread ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
       if (!teamOnly && !garbledRed && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
-         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
+         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', await receiptRead());
       }
       keepCopy();
       const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
@@ -4516,7 +4534,7 @@ export const analyseIncomeDocument = async (
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
-      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
+      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`, await receiptRead());
    }
    keepCopy();
    // Signs from the printed balance, before anything is counted (the copy above keeps the reader's own rows).

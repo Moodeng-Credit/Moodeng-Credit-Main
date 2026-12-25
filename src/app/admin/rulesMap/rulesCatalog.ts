@@ -389,6 +389,14 @@ export const RULES: Rule[] = [
       mark: /may be betting|gambling on|backup reader saw|gambl|gaming/
    },
    {
+      id: 'betreceipt',
+      group: 'gambling',
+      name: 'Betting on a photo from Messenger',
+      when: 'They send one receipt or a screenshot on Messenger. It is not proof of income, but it shows betting.',
+      effect: 'note',
+      then: 'The team gets a post with the photo. Nothing is automatic: it may be another person’s account.'
+   },
+   {
       id: 'betblind',
       group: 'gambling',
       name: 'Could not check for betting',

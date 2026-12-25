@@ -166,3 +166,24 @@ describe('the lines for the team’s post', () => {
       expect((await loadDoubtInput(set.client, 'u1')).video?.answers).toHaveLength(1);
    });
 });
+
+describe('betting on a photo from Messenger', () => {
+   const find = {
+      at: '2026-12-25T10:00:00Z',
+      names: [{ name: 'TestBingo', count: 1 }],
+      php: 3000,
+      open: 0,
+      paths: ['u/messenger-a.jpg'],
+      counts: false
+   };
+   it('is in the post about a loan request, as one to look at', async () => {
+      const { client } = svc({ ...people, receipt_bets: ok({ bet_find: find }) });
+      const lines = (await loadDoubtLines(client, 'u1')).join('\n');
+      expect(lines).toContain('TestBingo, ₱3,000 bet in all, on a photo they sent on Messenger');
+   });
+   it('a table that cannot be read costs nothing else', async () => {
+      const { client } = svc({ ...people, receipt_bets: { data: null, error: { message: 'down' } } });
+      expect((await loadDoubtInput(client, 'u1')).bets).toBeNull();
+      expect(await loadDoubtLines(client, 'u1')).toEqual(await loadDoubtLines(svc(people).client, 'u1'));
+   });
+});
