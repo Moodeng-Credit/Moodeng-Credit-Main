@@ -8,7 +8,7 @@ createdb "$db"
 trap 'dropdb "$db"' EXIT
 run() { psql -qX -v ON_ERROR_STOP=1 -d "$db" "$@"; }
 # cut <migration> <function>: one function as it is in its own migration
-cut_fn() { awk -v f="create or replace function $2(" 'index($0, f) == 1 { on = 1 } on { print } on && /^\$\$( language .*)?;$/ { exit }' "supabase/migrations/$1"; }
+cut_fn() { awk -v f="create or replace function $2(" 'index(tolower($0), f) == 1 { on = 1 } on { print } on && /^\$\$( language .*)?;$/ { exit }' "supabase/migrations/$1"; }
 run -f supabase/tests/users_server_only_marks.test.sql
 {
    cut_fn 20261002170000_security_round_3.sql public.borrower_has_active_loan
@@ -17,6 +17,9 @@ run -f supabase/tests/users_server_only_marks.test.sql
    cut_fn 20261202190000_whatsapp_one_account.sql public.whatsapp_taken_by
    cut_fn 20261202190000_whatsapp_one_account.sql public.keep_whatsapp_one_account
    cut_fn 20261121210000_whatsapp_follows_blocked_only.sql public.reject_when_whatsapp_rejected
+   cut_fn 20260922000000_messenger_contact_verification.sql public.start_contact_verification
+   cut_fn 20260922000000_messenger_contact_verification.sql public.start_whatsapp_verification
+   cut_fn 20261025150000_reuse_messenger_code.sql public.start_or_reuse_messenger_code
    cut_fn 20261203120000_username_from_facebook_name.sql app_private.username_from_name
    cut_fn 20261203120000_username_from_facebook_name.sql app_private.username_from_facebook_name
 } | run

@@ -86,6 +86,28 @@ select pg_temp.check('the new trigger runs before every users_* trigger',
 select pg_temp.check('the guard runs as the caller, with an empty search path',
   (select not prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'app_private.keep_user_block_marks_server_only()'::regprocedure));
 
+-- 3b. A blocked person cannot move the account to another WhatsApp or Facebook with a new code.
+\set e '''eeeeeeee-0000-4000-8000-000000000005'''
+\set f '''ffffffff-0000-4000-8000-000000000006'''
+insert into public.users (id, username, email, blocked_for_good_at, ghosted_at, whatsapp_verified_at, messenger_verified_at) values
+  (:e, 'usere', 'e@example.com', now(), now(), now(), now()), (:f, 'userf', 'f@example.com', null, null, now(), now());
+create or replace function pg_temp.codes(p_id uuid) returns int language sql as $$ select count(*)::int from public.contact_verification_codes where user_id = p_id $$;
+create or replace function pg_temp.asks(p_id text, p_call text) returns text language sql as $$ select pg_temp.as_who('authenticated', p_id, 'select public.' || p_call) $$;
+select pg_temp.check('blocked and confirmed: no new code, whichever way it is asked for',
+  (select bool_and(pg_temp.asks(:e, c) = 'P0001') from unnest(array['start_contact_verification(''whatsapp'')', 'start_contact_verification(''messenger'')',
+    'start_whatsapp_verification()', 'start_or_reuse_messenger_code()']) c) and pg_temp.codes(:e) = 0);
+select pg_temp.check('confirmed and not blocked: a new code, as before',
+  pg_temp.asks(:f, 'start_whatsapp_verification()') = 'ok' and pg_temp.asks(:f, 'start_contact_verification(''messenger'')') = 'ok' and pg_temp.codes(:f) = 2);
+select pg_temp.check('asking again replaces the unused code', pg_temp.asks(:f, 'start_whatsapp_verification()') = 'ok' and pg_temp.codes(:f) = 2);
+select pg_temp.check('nothing confirmed yet: a code', pg_temp.asks(:c, 'start_whatsapp_verification()') = 'ok' and pg_temp.codes(:c) = 1);
+update public.users set whatsapp_verified_at = null where id = :e;
+select pg_temp.check('blocked, this channel never confirmed: still a code there, not on the other one',
+  pg_temp.asks(:e, 'start_whatsapp_verification()') = 'ok' and pg_temp.asks(:e, 'start_contact_verification(''messenger'')') = 'P0001' and pg_temp.codes(:e) = 1);
+update public.users set blocked_for_good_at = null where id = :e;
+select pg_temp.check('unblocked: codes work again', pg_temp.asks(:e, 'start_contact_verification(''messenger'')') = 'ok');
+select pg_temp.check('visitors still cannot ask for a code',
+  not has_function_privilege('anon', 'public.start_contact_verification(text)', 'EXECUTE') and has_function_privilege('authenticated', 'public.start_contact_verification(text)', 'EXECUTE'));
+
 -- 4. Usernames.
 create or replace function pg_temp.name_in(p_id text, p_name text) returns text language plpgsql as $$
 declare r text;
@@ -142,6 +164,8 @@ create trigger users_reject_when_whatsapp_rejected before insert or update of wh
 create trigger zz_username_from_facebook_name before insert or update of facebook_name on public.users
   for each row when (new.facebook_name is not null and new.username like 'moodeng-%') execute function app_private.username_from_facebook_name();
 revoke all on function public.borrower_has_active_loan(uuid), public.get_public_credit_limit(uuid) from public;
+revoke all on function public.start_contact_verification(text), public.start_whatsapp_verification(), public.start_or_reuse_messenger_code() from public;
+grant execute on function public.start_contact_verification(text), public.start_whatsapp_verification(), public.start_or_reuse_messenger_code() to authenticated, service_role;
 grant execute on function public.borrower_has_active_loan(uuid), public.get_public_credit_limit(uuid) to anon, authenticated, service_role;
 -- Stands in for the merge functions: security definer, owned by the database owner, called by a signed-in person.
 create function public.stand_in_merge(p_id uuid) returns void language sql security definer set search_path = '' as $$
@@ -173,7 +197,10 @@ create table public.users (
   cs integer default 15, credit_progression_paused boolean, is_test boolean default false,
   loan_access_status text default 'none', loan_access_retry_at timestamptz, loan_access_reject_reason text,
   blocked_for_good_at timestamptz, ghosted_at timestamptz, ghosted_by text,
-  whatsapp_number text, whatsapp_verified_at timestamptz, whatsapp_contact_id text, notif_whatsapp boolean);
+  whatsapp_number text, whatsapp_verified_at timestamptz, whatsapp_contact_id text, notif_whatsapp boolean, messenger_verified_at timestamptz);
+create table public.contact_verification_codes (id uuid primary key default gen_random_uuid(), user_id uuid not null, channel text not null, code text not null,
+  created_at timestamptz not null default now(), expires_at timestamptz not null default now() + interval '30 minutes', verified_at timestamptz);
+create unique index on public.contact_verification_codes (user_id, channel) where verified_at is null;
 create table public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid, loan_status text, repayment_status text, created_at timestamptz default now());
 create table storage.buckets (id text primary key, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 insert into storage.buckets (id, public) values ('avatars', true), ('income-docs', false);
