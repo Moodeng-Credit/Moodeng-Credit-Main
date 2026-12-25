@@ -364,17 +364,26 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    return out;
 }
 
-const sinceMs = (r: StuckRow) => (r.since ? new Date(r.since).getTime() : Infinity);
-/** The longest waiting first; the ones with no date last. */
-const oldestFirst = (a: StuckRow, b: StuckRow) => sinceMs(a) - sinceMs(b) || a.name.localeCompare(b.name);
+/**
+ * The list keeps people for this many days after they stopped (George, 2026-12-25: "most recent first", "anyone older
+ * than 7 days removed"). It only leaves them out here: the person page, Pre-screenings and the daily post still have them.
+ */
+export const LIST_DAYS = 7;
+/** Stopped in the last 7 days. Someone with no date is kept: we cannot say they are old. Pure. */
+export const onList = (r: Pick<StuckRow, 'since'>, now: number): boolean =>
+   !r.since || now - new Date(r.since).getTime() <= LIST_DAYS * 24 * HOUR;
+
 /** The ones who stopped most lately first; the ones with no date last. */
 const newestFirst = (a: StuckRow, b: StuckRow) =>
    (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
    a.name.localeCompare(b.name);
 
-/** Every row, the longest waiting first. Pure. */
+/** Everyone who stopped in the last 7 days, the newest first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
-   return facts.map((f) => stuckRow(f, now)).sort(oldestFirst);
+   return facts
+      .map((f) => stuckRow(f, now))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst);
 }
 
 /** Joined in the last `days` days. Someone with no join date is kept: we cannot say they are old. Pure. */
@@ -424,13 +433,11 @@ export type StuckPick = {
    /** Only people who joined in the last so many days (needs `now`). */
    joinedDays?: number | null;
    now?: number;
-   /** The ones who stopped most lately on top, instead of the longest waiting. */
-   newest?: boolean;
 };
 
 /**
  * What the page shows: the tab's people who match the search, the join date and the picked step, in their lists (ours
- * first), each list oldest first. `stages` counts those people before the step is picked, so a step's number is what a
+ * first), in the order the rows came: newest first. `stages` counts those people before the step is picked, so a step's number is what a
  * tap on it shows. Pure.
  */
 export function stuckView(
@@ -446,22 +453,19 @@ export function stuckView(
    const stages = stageCounts(inScope);
    // A step picked on another tab that nobody here stands at: show everyone, not an empty page.
    const stage = pick.stage && stages.some((s) => s.key === pick.stage) ? pick.stage : null;
-   const shown = (stage ? inScope.filter((r) => r.stage === stage) : inScope).sort(pick.newest ? newestFirst : oldestFirst);
+   const shown = stage ? inScope.filter((r) => r.stage === stage) : inScope;
    const groups = LISTS.map((l) => ({ ...l, rows: shown.filter((r) => r.list === l.key) })).filter((g) => g.rows.length > 0);
    return { groups, stages, stage, shown: shown.length };
 }
 
-/** Admin Home: the numbers and the three people who wait for us the longest. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; oldest: StuckRow[] } {
+/** Admin Home: the same numbers as the page, and the three newest people who wait for us. Takes `stuckRows`. Pure. */
+export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; newest: StuckRow[] } {
    const counts = tabCounts(rows);
    const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
    return {
       line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
       counts,
-      oldest: rows
-         .filter((r) => r.list === 'us')
-         .sort(oldestFirst)
-         .slice(0, 3)
+      newest: rows.filter((r) => r.list === 'us').slice(0, 3)
    };
 }
 
