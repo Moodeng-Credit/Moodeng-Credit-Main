@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { limitCeilingAnswerQuery } from '@/hooks/useLimitCeiling';
+
 import { isOpenOverdueLoan } from '@/utils/loanOverdue';
 
 import { fetchIncomeDocStatus } from '@/app/documents/incomeDocUpload';
@@ -42,16 +44,15 @@ export function useIncomeAsk(options: {
    const inPhilippines = isLikelyPhilippines(options.locale);
    const on = enabled && Boolean(userId) && verified && inPhilippines;
 
-   const { data: ceiling } = useQuery({
-      queryKey: ['income-ask-ceiling', userId],
-      queryFn: async (): Promise<IncomeAskCeiling> => {
-         const { data, error } = await getSupabaseBrowserClient().rpc('my_limit_ceiling');
-         return error ? { known: false } : incomeAskCeiling(data);
-      },
+   // The same question as useLimitCeiling (one request for both), but never on an answer over a minute old.
+   const { data: ceiling, failureCount } = useQuery({
+      ...limitCeilingAnswerQuery(userId),
+      select: incomeAskCeiling,
       enabled: on,
       staleTime: 60_000
    });
-   const knownCeiling: IncomeAskCeiling = ceiling ?? { known: false };
+   // A read that fails means "don't ask", also when an older answer is still there.
+   const knownCeiling: IncomeAskCeiling = failureCount === 0 && ceiling ? ceiling : { known: false };
    // The server switch (my_limit_ceiling `income_ask`) gates every prompt, the freshness one included: off,
    // or not sent at all, and none of the reads below run.
    const switchOn = on && knownCeiling.known && knownCeiling.incomeAsk === true;
