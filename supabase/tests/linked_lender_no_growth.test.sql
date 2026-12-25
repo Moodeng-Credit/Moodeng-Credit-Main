@@ -1,5 +1,5 @@
--- Behaviour tests for migration 20261225210300_linked_lender_no_growth.sql: a loan funded by the borrower's own other
--- account earns no limit step and no on-time points. Run by supabase/tests/linked_lender_no_growth.sh on a THROWAWAY
+-- Behaviour tests for migrations 20261225210300_linked_lender_no_growth.sql and 20261225210310_linked_lender_no_milestones.sql:
+-- a loan funded by the borrower's own other account earns no limit step, no on-time points and no milestone. Run by supabase/tests/linked_lender_no_growth.sh on a THROWAWAY
 -- local database only (never production). Everyone here is made up (numbered).
 --
 -- Without a variable: stand-ins, on top of ladder5.test.sql's. With snap=1: the answers for ordinary lenders (the .sh
@@ -108,6 +108,7 @@ begin
   perform private.award_repayment_pandesal(new.id);
   return new;
 end $$;
+create table public.user_milestone_completions (user_id uuid, milestone_id text, unique (user_id, milestone_id));
 create trigger award_repayment_pandesal_on_loans after insert or update of repayment_status, repaid_amount, total_repayment_amount, repaid_at, refunded_at
   on public.loans for each row when (new.repayment_status::text = 'Paid') execute function private.award_repayment_pandesal_from_loan();
 
@@ -148,6 +149,13 @@ create function pg_temp.grow(n int, p_roll numeric default 0, p_kind text defaul
   from public.loans l join public.users u on u.id = l.borrower_user_id where l.id = pg_temp.l(n) $$;
 create function pg_temp.pts(p int) returns numeric language sql as $$
   select coalesce((select points_total / 1000000 from public.user_trust_points where user_id = pg_temp.u(p)), 0) $$;
+create function pg_temp.streaks(p int) returns text language sql as $$
+  select coalesce(string_agg(event_type || '@' || right(source_id::text, 3), ' ' order by id), 'none') from public.trust_point_events
+  where user_id = pg_temp.u(p) and event_type like 'on_time_streak%' $$;
+-- The milestones p has reached.
+create function pg_temp.ms(p int) returns text language sql as $$
+  select coalesce(string_agg(m, ' ' order by o), 'none') from unnest(array['verify-identity','first-loan-request','first-funded-loan','first-on-time-repayment','two-on-time-streak','full-limit-credit-builder','two-unique-lenders','repay-100-total','reach-level-three','trusted-borrower-candidate']) with ordinality x(m, o)
+  where private.is_trust_milestone_complete(pg_temp.u(p), m) $$;
 -- Everything the growth step can write for loan n's borrower p, and the limit.
 create function pg_temp.written(n int, p int) returns text language sql as $$
   select concat_ws(' ', (select count(*) from public.loan_progressions where loan_id = pg_temp.l(n)), (select count(*) from public.limit_boost_spins where loan_id = pg_temp.l(n)),
@@ -173,6 +181,29 @@ select 16, pg_temp.grow(16, 0, 'step', 25), pg_temp.written(16, 16), pg_temp.pts
 select pg_temp.person(17, 15, 'g3') \g /dev/null
 select pg_temp.loan(100 + k, 17, 1, make_interval(days => 10 + k)) from generate_series(1, 10) k \g /dev/null
 select event_type, delta / 1000000, count(*) from public.trust_point_events where user_id = pg_temp.u(17) group by 1, 2 order by 1;
+-- the same streak broken by a late loan (the 4th), then three on time again
+select pg_temp.person(18, 15, 'g3') \g /dev/null
+select pg_temp.loan(130 + k, 18, 1, make_interval(days => 10 + k)) from generate_series(1, 3) k \g /dev/null
+select pg_temp.loan(134, 18, 1, '40 days') \g /dev/null
+select pg_temp.loan(134 + k, 18, 1, make_interval(days => 40 + k)) from generate_series(1, 3) k \g /dev/null
+update public.loans set due_date = due_date + interval '60 days' where id in (pg_temp.l(135), pg_temp.l(136), pg_temp.l(137));
+update public.loans set repaid_amount = repaid_amount where id in (pg_temp.l(135), pg_temp.l(136), pg_temp.l(137));
+select pg_temp.streaks(18), pg_temp.pts(18);
+-- the milestones, one more ordinary loan at a time, up to all of them; and a borrower with test loans only
+select pg_temp.person(2), pg_temp.person(3), pg_temp.person(19, 35, 'g3'), pg_temp.person(9, 15, 'g3') \g /dev/null
+select pg_temp.ms(19);
+select pg_temp.loan(141, 19, 1) \g /dev/null
+select pg_temp.ms(19);
+update public.loans set credit_limit_at_repayment = 35 where id = pg_temp.l(141);
+select pg_temp.ms(19);
+select pg_temp.loan(142, 19, 2) \g /dev/null
+select pg_temp.ms(19);
+select pg_temp.loan(143, 19, 3), pg_temp.loan(144, 19, 1) \g /dev/null
+select pg_temp.ms(19);
+select pg_temp.loan(145, 19, 1) \g /dev/null
+select pg_temp.ms(19);
+select pg_temp.loan(146, 9, 1, '25 days', true) \g /dev/null
+select pg_temp.ms(9);
 rollback;
 
 \else
@@ -200,6 +231,16 @@ select public.admin_allow_loan_growth(pg_temp.l(20), 'checked: two people in one
 select set_config('request.jwt.claim.sub', '', true) \g /dev/null
 select pg_temp.check('A31: allowed by the team: the step is applied', pg_temp.grow(20)->>'status' = 'applied');
 select pg_temp.check('A32: and only once', pg_temp.grow(20)->>'status' = 'already' and (select count(*) = 1 from public.loan_progressions where loan_id = pg_temp.l(20)));
+
+-- The permission stays when another hold overwrites the row's reason (paused, not approved, failed) before the re-run.
+select pg_temp.person(31, 15, 'g3'), pg_temp.link(31, 1), pg_temp.loan(31, 31, 1) \g /dev/null
+select set_config('request.jwt.claim.sub', pg_temp.u(1)::text, true) \g /dev/null
+select public.admin_allow_loan_growth(pg_temp.l(31), 'checked: two people in one house') \g /dev/null
+select set_config('request.jwt.claim.sub', '', true) \g /dev/null
+update public.loan_growth_holds set reason = 'paused' where loan_id = pg_temp.l(31);
+select pg_temp.check('A33: allowed, then held for another reason: the re-run still applies the step', pg_temp.grow(31)->>'status' = 'applied');
+select pg_temp.person(32, 15, 'g3'), pg_temp.link(32, 1), pg_temp.loan(32, 32, 1) \g /dev/null
+select pg_temp.check('A34: the permission is for one loan and one borrower', pg_temp.grow(32)->>'reason' = 'lender_linked');
 
 -- The lookup is down: held, and the re-run works once it is back.
 select pg_temp.loan(28, 28, 1) \g /dev/null
@@ -237,6 +278,41 @@ select public.record_loan_payment(pg_temp.l(n), 'repay', pg_temp.u(n), array['0x
 select pg_temp.check('B8: record_loan_payment records both repayments; points only for the ordinary lender',
   (select count(*) = 2 and bool_and(repayment_status = 'Paid' and repaid_amount = 16.5) from public.loans where id in (pg_temp.l(41), pg_temp.l(42)))
   and (select count(*) = 2 from public.used_payment_hashes where hash in ('0xtest41', '0xtest42')) and pg_temp.pts(41) = 0 and pg_temp.pts(42) = 10);
+
+-- Loans in a row: a linked loan is not one of them, wherever it stands.
+select pg_temp.person(2), pg_temp.person(43, 15, 'g3'), pg_temp.person(44, 15, 'g3'), pg_temp.person(45, 15, 'g3'), pg_temp.person(46, 15, 'g3'), pg_temp.link(43, 2), pg_temp.link(44, 2) \g /dev/null
+select pg_temp.loan(431, 43, 2, '10 days'), pg_temp.loan(432, 43, 43, '11 days'), pg_temp.loan(433, 43, 1, '12 days') \g /dev/null
+update public.loans set repaid_amount = repaid_amount where id = pg_temp.l(433);
+select pg_temp.check('B10: two self-funded loans, then an ordinary one: 10 and no bonus, also when it is saved again', pg_temp.pts(43) = 10 and pg_temp.streaks(43) = 'none', pg_temp.pts(43) || ' ' || pg_temp.streaks(43));
+select pg_temp.loan(434, 43, 1, '13 days'), pg_temp.loan(435, 43, 1, '14 days') \g /dev/null
+select pg_temp.check('B11: the third ordinary loan gets the bonus', pg_temp.streaks(43) = 'on_time_streak_3@435' and pg_temp.pts(43) = 45, pg_temp.streaks(43));
+select pg_temp.loan(441, 44, 1, '10 days'), pg_temp.loan(442, 44, 1, '11 days'), pg_temp.loan(443, 44, 2, '12 days'), pg_temp.loan(444, 44, 1, '13 days') \g /dev/null
+select pg_temp.check('B12: a linked loan in third place does not eat the bonus', pg_temp.streaks(44) = 'on_time_streak_3@444', pg_temp.streaks(44));
+-- The lender is linked only afterwards (45: four on time; 46: two on time, one late, three on time): no bonus twice.
+select pg_temp.loan(450 + k, 45, case when k = 1 then 2 else 1 end, make_interval(days => 10 + k)) from generate_series(1, 4) k \g /dev/null
+select pg_temp.link(45, 2) \g /dev/null
+update public.loans set repaid_amount = repaid_amount where borrower_user_id = pg_temp.u(45);
+select pg_temp.check('B13: linked after the points were given: every loan keeps its place, no second bonus', pg_temp.streaks(45) = 'on_time_streak_3@453' and pg_temp.pts(45) = 55, pg_temp.streaks(45));
+select pg_temp.loan(461, 46, 1, '10 days'), pg_temp.loan(462, 46, 1, '11 days'), pg_temp.loan(463, 46, 2, '40 days') \g /dev/null
+insert into public.loans (id, borrower_user_id, lender_user_id, loan_amount, total_repayment_amount, loan_status, funded_at, due_date, due_timezone, repayment_status, repaid_amount, repaid_at)
+select pg_temp.l(463 + k), pg_temp.u(46), pg_temp.u(1), 15, 16.5, 'Lent', '2026-12-10 10:00+08', '2027-03-10 10:00+08', 'Asia/Manila', 'Paid', 16.5, timestamptz '2027-01-20 10:00+08' + make_interval(days => k) from generate_series(1, 3) k;
+select pg_temp.link(46, 2) \g /dev/null
+update public.loans set repaid_amount = repaid_amount where borrower_user_id = pg_temp.u(46);
+select pg_temp.check('B14: a late loan still ends the row when its lender is linked afterwards', pg_temp.streaks(46) = 'on_time_streak_3@466', pg_temp.streaks(46));
+
+-- ════ D. the milestones ═════════════════════════════════════════════════════════════════════════════════
+select pg_temp.person(3), pg_temp.person(4), pg_temp.person(50, 35, 'g3'), pg_temp.person(51, 15, 'g3'), pg_temp.link(50, 2), pg_temp.link(50, 3), pg_temp.link(50, 4) \g /dev/null
+select pg_temp.loan(500 + k, 50, case when k = 5 then 50 else 2 + k % 3 end, make_interval(days => 10 + k)) from generate_series(1, 5) k \g /dev/null
+update public.loans set credit_limit_at_repayment = 35 where borrower_user_id = pg_temp.u(50);
+select pg_temp.check('D1: five loans from own accounts: only the three no loan is counted for', pg_temp.ms(50) = 'verify-identity first-loan-request reach-level-three', pg_temp.ms(50));
+update public.test_link_mode set mode = 'down';
+select pg_temp.check('D2: links unreadable: counted as before (the loan they funded themselves is still left out)',
+  pg_temp.ms(50) = 'verify-identity first-loan-request first-funded-loan first-on-time-repayment two-on-time-streak full-limit-credit-builder two-unique-lenders repay-100-total reach-level-three', pg_temp.ms(50));
+update public.test_link_mode set mode = 'up';
+select pg_temp.loan(506, 50, 1, '20 days') \g /dev/null
+select pg_temp.check('D3: one ordinary loan more: only what that loan earns', pg_temp.ms(50) = 'verify-identity first-loan-request first-funded-loan first-on-time-repayment reach-level-three', pg_temp.ms(50));
+insert into public.user_milestone_completions values (pg_temp.u(50), 'two-unique-lenders');
+select pg_temp.check('D4: a milestone they already have stays', private.is_trust_milestone_complete(pg_temp.u(50), 'two-unique-lenders'));
 
 -- ════ C. the functions are still server only ══════════════════════════════════════════════════════════════
 select pg_temp.check('C1: borrowers cannot call the growth step, and it still runs as its owner with an empty search path',

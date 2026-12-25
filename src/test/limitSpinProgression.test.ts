@@ -3307,6 +3307,9 @@ describe('review fixes S1-S5', () => {
       expect(held.result.levelUp).toBeNull();
       expect(held.alerts).toHaveLength(1);
       expect(held.alerts[0]).toContain('lender_linked');
+      expect(held.alerts[0]).toContain('admin_allow_loan_growth');
+      // The borrower's browser gets `errors`: it must not say that we linked the lender.
+      expect(held.result.errors).toEqual([{ type: 'credit_progression', message: 'level-up held' }]);
       expect(held.db.holds).toHaveLength(1);
       expect(held.db.loan_progressions).toHaveLength(0);
       expect(held.db.limit_sure_events).toHaveLength(0);
@@ -3315,6 +3318,7 @@ describe('review fixes S1-S5', () => {
       Object.assign(held.db.loans[0], paidLoan(SECOND5));
       const again = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
       expect(again.outcome).toBe('held');
+      expect(again.summary).toContain('admin_allow_loan_growth');
       expect(held.db.users[0].cs).toBe(15);
 
       // public.admin_allow_loan_growth: one hold row per loan, its reason becomes team_checked.
