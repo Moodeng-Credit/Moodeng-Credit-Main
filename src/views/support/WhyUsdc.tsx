@@ -389,7 +389,7 @@ export default function WhyUsdc(): JSX.Element {
                   <h2>The words, in plain English</h2>
                   <p>Staking and yield get mixed up a lot — so do payments and DeFi. Here is what each one really means.</p>
                </div>
-               <img src="/hippos/journal-hippo.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/journal-hippo.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="why-usdc-glossary">
                {glossary.map((item) => (

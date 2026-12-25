@@ -6,6 +6,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import ArticleView from '@/content/ArticleView';
+import { pagePicture } from '@/content/pagePicture';
 import { findPostArticle } from '@/content/registry';
 import { relatedBlogCards } from '@/views/blogs/blogCards';
 import { findBlogPost, getBlogPostIsoDate } from '@/views/blogs/blogPosts';
@@ -145,7 +146,7 @@ function LegacyBlogDetail({ slug }: { slug: string | undefined }): JSX.Element {
                   ) : null}
                </div>
                <div className="blog-article__image">
-                  <img src={post.image} alt={post.imageAlt} />
+                  <img src={pagePicture(post.image)} alt={post.imageAlt} />
                </div>
             </header>
 
