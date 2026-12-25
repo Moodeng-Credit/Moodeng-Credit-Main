@@ -196,6 +196,20 @@ Since 2026-12-25 the 30-minute sweep finds those histories (the last 60 days) an
 - The Fund window makes a fresh risk check when photos were read after the saved one, and the Users page works its
   numbers out again.
 
+## Screens too full for the line read (2026-12-25)
+
+One phone screenshot of a GCash PDF holds about 70 small rows. The line read got two of those at a time, with "medium"
+thinking, and gave no answer in 45 seconds, twice. A month of betting on six such screens was then only "not checked",
+while the copy of the same screens had every betting row and the AI's own read of the link said "heavy gambling".
+
+- The line read now gets **one screenshot at a time** with "low" thinking, like every other reader of these screens (more
+  than 12 = two at a time; a pair that fails is read again one by one). A reply that was cut off keeps its lines and is
+  "not read".
+- On a proof link the **copy** of the same files (`document_scans`) is checked too, by code, when the line read found
+  nothing or could not read everything. Its rows count like the text of a PDF, with the same ₱1,000 rule.
+- Still not read, and the AI's few lines about the link say there is betting: the post says **"🎰 May be betting, please
+  look"** with those words, and the Approve card and the person page show it. Nothing happens by itself on words alone.
+
 ## Photos on proof of income and proof links nobody checked
 
 The same gap was open on the two other ways in: proofs of income and proof links with history photos nobody had read for

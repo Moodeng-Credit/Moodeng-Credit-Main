@@ -493,6 +493,7 @@ export const GAMBLING_SEED: readonly string[] = [
    'ArionPlay',
    'Arion Play',
    'Playmate Leisure',
+   'AB Leisure', // AB Leisure Exponent Inc, the company behind BingoPlus: winnings come in under this name
    'Gamemaster Integrated',
    'DigiPlus',
    'PeryaGame',

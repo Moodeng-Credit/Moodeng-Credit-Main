@@ -101,6 +101,8 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
       if (c.table === 'users')
          return c.single ? { username: 'lito_r', display_name: 'Lito R', profession: 'Cook', monthly_income: '18000' } : [];
       if (c.table === 'kyc_identities') return c.single ? { full_name: 'Lito Ramos' } : [];
+      // The copy is there at once, so the betting check does not wait for it.
+      if (c.table === 'document_scans') return [{ doc_type: 'gcash_history', paths: ROW.files.map((f) => f.path), rows: [] }];
       if (c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in'))
          return [
             { key: 'kyc_alert_chat_id', value: '-100' },
@@ -177,8 +179,8 @@ Deno.test({
       assertEquals(off.gemini.length, 2);
       assert(off.gemini[0].includes('You copy numbers from documents'));
       assert(off.gemini[1].includes('You check documents a new borrower sent'));
-      // The history's two photos are checked for betting, the payslip is not one.
-      assertEquals(off.betting.length, 2);
+      // Every photo is read for betting on its own: two of the history, one of the payslip.
+      assertEquals(off.betting.length, 3);
       // The read was saved for the team.
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);

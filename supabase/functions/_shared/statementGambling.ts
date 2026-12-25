@@ -283,9 +283,17 @@ export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[
 /**
  * One Gemini read of a few history screenshots: every line, betting ones marked. Throws when nothing usable came back
  * (an empty reply too: the model answers {"lines": []} for a page that is not a history, so silence is not "clean").
- * `feature`: the name it is counted under in ai_usage.
+ * `feature`: the name it is counted under in ai_usage. `cut` = the reply stopped before its end, so rows are missing.
+ *
+ * Low thinking, like every other reader of these screens. With "medium" one phone screenshot of a GCash PDF (70 small
+ * rows) got no answer in 45 s, twice: a month of betting was then "not checked" (2026-12-25).
  */
-export async function readHistoryLines(key: string, images: readonly GamblingFile[], timeoutMs = 80_000, feature = 'prescreen_gambling'): Promise<AiLine[]> {
+export async function readHistoryLines(
+   key: string,
+   images: readonly GamblingFile[],
+   timeoutMs = 80_000,
+   feature = 'prescreen_gambling'
+): Promise<{ lines: AiLine[]; cut: boolean }> {
    const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
    images.forEach((f, i) => {
       parts.push({ text: `Screenshot ${i + 1}:` });
@@ -298,28 +306,31 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },
          contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'medium' } }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'low' } }
       })
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
-   const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+   const json = (await res.json()) as { candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage(feature, GEMINI_MODEL, geminiTokens(json));
    const text = (json.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
    if (!text.trim()) throw new Error('gemini: empty reply');
+   const cut = json.candidates?.[0]?.finishReason === 'MAX_TOKENS';
    try {
-      return toAiLines(JSON.parse(text));
+      return { lines: toAiLines(JSON.parse(text)), cut };
    } catch (err) {
       const salvaged = salvageLines(text);
-      if (salvaged.length) return salvaged;
+      if (salvaged.length) return { lines: salvaged, cut };
       throw err;
    }
 }
 
-/** Screenshots per AI read: small groups read side by side are faster, and each reply stays short. */
-export const IMAGES_PER_READ = 2;
+/** One screenshot per AI read: a phone screenshot of a PDF holds 70 rows, and two of those never came back in time. */
+export const IMAGES_PER_READ = 1;
+/** A long scan goes two pages at a time, so one check starts with 20 reads at most. */
+export const MANY_IMAGES = 12;
 /** Groups of screenshots, in order. Pure. */
 export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    const out: T[][] = [];
@@ -327,22 +338,40 @@ export const chunk = <T>(list: readonly T[], size: number): T[][] => {
    return out;
 };
 
-/** Each group read once; a group that fails is read once more. Lines from the groups that worked are kept. */
+/**
+ * Each group read once. A group that fails is read once more, now one screenshot at a time: what was too much for one
+ * answer is half of it then. Lines from everything that worked are kept, also those of a reply that was cut off.
+ */
 async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number, feature?: string) {
-   const groups = chunk(images, IMAGES_PER_READ);
-   const settled = await Promise.allSettled(
-      groups.map((g) => readHistoryLines(key, g, timeoutMs, feature).catch(() => readHistoryLines(key, g, Math.round(timeoutMs * 0.6), feature)))
-   );
+   const groups = chunk(images, images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ);
    const lines: AiLine[] = [];
    const unread: string[] = [];
    let error: string | null = null;
-   settled.forEach((r, i) => {
-      if (r.status === 'fulfilled') lines.push(...r.value);
-      else {
-         unread.push(...groups[i].map((f) => f.name));
-         error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
-      }
-   });
+   const failed = (group: readonly GamblingFile[], why: unknown) => {
+      unread.push(...group.map((f) => f.name));
+      error = why instanceof Error ? why.message.slice(0, 160) : String(why);
+   };
+   const read = async (group: readonly GamblingFile[], ms: number) => {
+      const r = await readHistoryLines(key, group, ms, feature);
+      if (r.cut) failed(group, new Error('gemini: the reply was cut off'));
+      return r.lines;
+   };
+   const parts = await Promise.all(
+      groups.map((group) =>
+         read(group, timeoutMs).catch(async () => {
+            const again = await Promise.all(
+               group.map((f) =>
+                  read([f], Math.round(timeoutMs * 0.6)).catch((err) => {
+                     failed([f], err);
+                     return [];
+                  })
+               )
+            );
+            return again.flat();
+         })
+      )
+   );
+   lines.push(...parts.flat());
    return { lines, read: images.length - unread.length, error, failedImages: unread.length, unread };
 }
 

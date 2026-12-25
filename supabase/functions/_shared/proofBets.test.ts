@@ -4,7 +4,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { PDFDocument } from 'npm:@cantoo/pdf-lib@2.11.1';
 
 import type { BetFind } from './betFind.ts';
-import { betPost, checkProofBets, isHistoryItem, looksLikeHistory, sameFind, toBetFind } from './proofBets.ts';
+import { betPost, checkProofBets, copyScans, isHistoryItem, looksLikeHistory, sameFind, saysBetting, toBetFind } from './proofBets.ts';
 
 const pdf = async (lines: string[]) => {
    const doc = await PDFDocument.create();
@@ -22,7 +22,7 @@ const HISTORY = [
 const PAYSLIP = ['LUCKY TEST BET CORPORATION', 'Payslip for December 2026', 'Employee: Ana Sample', 'Basic pay 9,000.00', 'Net pay 8,500.00'];
 
 const REQ = '00000000-0000-0000-0000-0000000000c1';
-type Opts = { file: Uint8Array; item?: string; label?: string; before?: Partial<BetFind> | null; holder?: string | null; setting?: string };
+type Opts = { rows?: unknown; read?: { at: string; lines: string[] } | null; mime?: string; file: Uint8Array; item?: string; label?: string; before?: Partial<BetFind> | null; holder?: string | null; setting?: string };
 const fake = (o: Opts) => {
    const saved: BetFind[] = [];
    const rpcs: string[] = [];
@@ -32,7 +32,9 @@ const fake = (o: Opts) => {
             id: REQ,
             user_id: 'u1',
             items: [{ id: o.item ?? 'wallet', label: o.label ?? 'GCash history' }],
-            files: [{ item: o.item ?? 'wallet', path: 't/a.pdf', name: 'a.pdf', mime: 'application/pdf', size: 9 }],
+            files: [{ item: o.item ?? 'wallet', path: 't/a.pdf', name: o.mime ? 'a.png' : 'a.pdf', mime: o.mime ?? 'application/pdf', size: 9 }],
+            ai_read: o.read ?? null,
+            submitted_at: '2026-12-10T00:00:00Z',
             bet_find: o.before ?? null
          };
       if (table === 'telegram_bot_settings') {
@@ -44,7 +46,7 @@ const fake = (o: Opts) => {
          return filters.some((f) => f[0] === 'maybeSingle') ? all[0] : all;
       }
       if (table === 'kyc_identities') return { full_name: 'Ana Sample' };
-      if (table === 'document_scans') return [{ doc_type: 'gcash_history', paths: ['t/a.pdf'], holder_name: o.holder ?? null }];
+      if (table === 'document_scans') return [{ doc_type: 'gcash_history', paths: ['t/a.pdf'], holder_name: o.holder ?? null, rows: o.rows ?? null }];
       if (table === 'users') return { username: 'ana_sample', display_name: 'Ana', loan_access_status: 'approved' };
       if (table === 'loans') return { loan_amount: 29 };
       return null;
@@ -164,4 +166,50 @@ Deno.test('words: AI-only names, unread files, the biggest paper', () => {
    assert(betPost(blind, 'Ana', { asked: 'GCash history' })?.title.startsWith('⚪ Betting not checked'));
    assertEquals(betPost(toBetFind([], [], 'T'), 'Ana', { asked: 'x' }), null);
    assertEquals([sameFind(two, two), sameFind(ai, two), sameFind(null, two)], [true, false, false]);
+});
+
+// ── A screen the line read could not do (2026-12-25): the copy of the same file, then the AI's own words ───────────
+const PNG = { file: new Uint8Array([1, 2, 3]), mime: 'image/png' };
+const bet = (time: string, amount: number) => ({
+   date: '2026-12-03',
+   description: amount < 0 ? 'Payment to Lucky Test Bet' : 'Received GCash from Lucky Test Bet',
+   amount,
+   source_text: `2026-12-03 ${time} Lucky Test Bet 1000002 ${Math.abs(amount)}.00 10.00`
+});
+
+Deno.test('a photo nobody read line by line: the rows kept in its copy are checked, and count', async () => {
+   // The first two are one row on two screenshots; money back is a line, not a bet.
+   const rows = [bet('09:10 PM', -700), bet('09:10 PM', -700), bet('09:40 PM', -690), bet('10:00 PM', 900), { date: '2026-12-04', description: 'Payment to Sample Load Inc', amount: -30 }];
+   const f = fake({ ...PNG, rows });
+   const r = await checkProofBets(f.svc, REQ, { dry: true });
+   assertEquals([r.find?.names, r.find?.php, r.find?.counts, r.find?.from], [[{ name: 'Lucky Test Bet', count: 4 }], 1390, true, '2026-12-03']);
+   assert(r.post?.title.startsWith('🎰 GAMBLING FOUND'));
+   assertEquals(f.saved, []);
+   // Someone else's history: told, nothing automatic, as for a PDF.
+   const other = await checkProofBets(fake({ ...PNG, rows, holder: 'Berto Example' }).svc, REQ, { dry: true });
+   assertEquals([other.find?.counts, other.find?.other_name], [false, true]);
+});
+
+Deno.test('no copy either, but the AI that read the link said it: loud, and nothing automatic', async () => {
+   const lines = ['Statement: Heavy gambling with dozens of cash-ins to Lucky Test Bet.', 'No payslip was sent.'];
+   const r = await checkProofBets(fake({ ...PNG, read: { at: '2026-12-10T00:01:00Z', lines } }).svc, REQ, { dry: true });
+   assertEquals([r.find?.names, r.find?.maybe, r.find?.counts, r.find?.php], [[], ['Lucky Test Bet'], false, 0]);
+   assert(r.post?.title.startsWith('🎰 May be betting'));
+   assert(r.post?.lines.some((l) => l.includes('Heavy gambling')));
+   // Its read of an earlier send, or a read that says there is none: only "not checked".
+   for (const read of [{ at: '2026-12-09T00:00:00Z', lines }, { at: '2026-12-10T00:01:00Z', lines: ['No gambling seen in the history.'] }]) {
+      const quiet = await checkProofBets(fake({ ...PNG, read }).svc, REQ, { dry: true });
+      assertEquals(quiet.find?.maybe, undefined);
+      assert(quiet.post?.title.startsWith('⚪ Betting not checked'));
+   }
+});
+
+Deno.test('rows of a copy: by the list only, signs say the way, no printed time = every row counts', () => {
+   const day = (amount: number, description = 'Payment to Lucky Test Bet') => ({ date: '2026-12-03', description, amount, source_text: null });
+   const scan = (rows: unknown) => copyScans([{ doc_type: 'bank_statement', paths: ['a'], rows }], ['Lucky Test Bet'], ['Ana Casino'], () => false);
+   assertEquals(scan([day(-50), day(-50), day(80)])[0].g?.bet, { php: 100, open: 0, days: [{ d: '2026-12-03', php: 100 }] });
+   assertEquals(scan([day(-50, 'Transfer to Ana Casino'), day(-20, 'Payment to Test Grocery')]), []);
+   assertEquals([scan(null), scan('x'), scan([null, 3])], [[], [], []]);
+   assertEquals(saysBetting({ lines: ['Bets on Test Bingo daily.', 'No gambling found.', 'Pay lands on the 15th.', 4] }), ['Bets on Test Bingo daily.']);
+   assertEquals(saysBetting(null), []);
 });

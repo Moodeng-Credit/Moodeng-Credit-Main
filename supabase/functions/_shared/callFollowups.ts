@@ -380,7 +380,7 @@ export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[] }
 export const WORRY_ICON: Record<FollowupRead['worry'], string> = { none: '🟢', some: '🟡', serious: '🔴' };
 
 const GAME_LINE = /^game top-ups\s*:/i;
-const BETTING_WORDS = /gambl|casino|\bbet(s|ting|tor)?\b|sabong|lotto|bingo|okbet|arena ?plus|perya|game ?zone|jackpot|\bslots?\b/i;
+export const BETTING_WORDS = /gambl|casino|\bbet(s|ting|tor)?\b|sabong|lotto|bingo|okbet|arena ?plus|perya|game ?zone|jackpot|\bslots?\b/i;
 // Any of these and a line is (or may be) a concern. Broad on purpose: a false hit only keeps the AI's worry.
 const CONCERN_WORDS = new RegExp(
    [

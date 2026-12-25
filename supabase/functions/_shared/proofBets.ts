@@ -13,16 +13,33 @@
 //
 // Only the team is told when it may not be their betting: a history in another person's name, a general word alone
 // ("casino"), a name only the AI calls betting, or betting lines on something that is not a money history.
-// A file nobody could read is said to be unread, never "no betting".
+// A file nobody could read is said to be unread, never "no betting". But first the other two reads of the same files are
+// asked (2026-12-25: a month of betting timed out here, and the check said only "not checked", while the copy of the same
+// screens had every betting row and the AI's own read said "heavy gambling"):
+//   - the copy (document_scans): every row of it goes through the same list of names, by code. It counts like a PDF's text;
+//   - the AI's few lines about the link: words, no rows, so the team looks and nothing happens by itself.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWords } from './betFind.ts';
 import { type BetSize, biggestBet, isSmallBetting } from './betSize.ts';
+import { BETTING_WORDS } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { DOCUMENT_SCANS_KEY, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { BET_BUSINESS_ITEM, rejectForGambling } from './incomeDocGambling.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { whoseName } from './notAddingUp.ts';
-import { gamblingInLines, type GamblingFile, hasPdfText, loadGamblingMerchants, pdfLines, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import {
+   cleanLine,
+   gamblingInLines,
+   type GamblingFile,
+   type GamblingHit,
+   gamblingName,
+   hasPdfText,
+   loadGamblingMerchants,
+   pdfLines,
+   scanForGambling,
+   type StatementGambling,
+   summarizeGambling
+} from './statementGambling.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -54,9 +71,10 @@ const historyPaths = (row: { items: Item[]; files: FileRow[] }): string[] => {
 };
 const uniq = <T>(v: T[]) => [...new Set(v)];
 
+type BetScan = { paths: string[]; history: boolean; g: StatementGambling | null; days?: string[] };
 /** What one send shows → what is kept on the request. The biggest history counts, never the sum (betSize.ts). Pure. */
 export const toBetFind = (
-   scans: ReadonlyArray<{ paths: string[]; history: boolean; g: StatementGambling | null; days?: string[] }>,
+   scans: ReadonlyArray<BetScan>,
    unread: readonly string[],
    at: string
 ): BetFind => {
@@ -98,6 +116,7 @@ export const betPost = (
    const lines = [
       f.names.length ? `${namesWords(f.names)}. ${sizeWords({ php: f.php, open: f.open })}${daysWords(f) ? `, ${daysWords(f)}` : ''}.` : '',
       f.maybe?.length ? `Not sure about: ${f.maybe.join(', ')}.` : '',
+      f.said ? `The AI that read the whole link said: “${f.said}”` : '',
       `Seen in: ${opts.asked}, sent on their proof link.`,
       f.other_name ? 'The history is in another person’s name, so nothing was done automatically.' : '',
       f.unread ? `Not everything could be checked: ${f.unread}.` : '',
@@ -116,8 +135,58 @@ export const sameFind = (a: Pick<BetFind, 'names' | 'maybe' | 'php'> | null | un
 const DAY = /\b(20\d\d-\d\d-\d\d)\b/;
 const MAX_BYTES = 14 * 1024 * 1024;
 
-/** Checks one request's files. Nothing is saved or told. */
-export const findBets = async (svc: Svc, row: { id: string; user_id: string; items: Item[]; files: FileRow[] }): Promise<BetFind> => {
+export type CopyRow = { doc_type: string | null; paths: string[] | null; rows: unknown };
+const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement']);
+const CLOCK = /\d:\d\d/;
+/**
+ * The rows kept in the copy of the same files → betting lines, by the team's list only. A row's sign says which way the
+ * money went. The same row on two screenshots that overlap counts once when its printed time is there. Pure.
+ */
+export const copyScans = (copies: readonly CopyRow[], merchants: readonly string[], own: readonly string[], isHistory: (path: string) => boolean): BetScan[] =>
+   copies.flatMap((c) => {
+      const paths = c.paths ?? [];
+      const hits: GamblingHit[] = [];
+      const days: string[] = [];
+      for (const raw of Array.isArray(c.rows) ? c.rows : []) {
+         const t = (raw ?? {}) as { date?: unknown; description?: unknown; amount?: unknown; source_text?: unknown };
+         const words = typeof t.description === 'string' ? t.description : '';
+         const name = gamblingName(cleanLine(words), merchants, own);
+         if (!name) continue;
+         const date = typeof t.date === 'string' ? t.date : '';
+         const printed = typeof t.source_text === 'string' ? t.source_text.trim() : '';
+         const amount = typeof t.amount === 'number' && Number.isFinite(t.amount) && t.amount !== 0 ? t.amount : null;
+         const day = DAY.exec(date)?.[1];
+         if (day) days.push(day);
+         hits.push({
+            name,
+            line: cleanLine(`${date} ${words}`),
+            from: 'ai_read',
+            amount,
+            ...(amount != null ? { dir: amount < 0 ? 'out' : 'in' } : {}),
+            ...(CLOCK.test(printed) ? { when: printed } : {})
+         });
+      }
+      if (!hits.length) return [];
+      return [
+         {
+            paths,
+            history: HISTORY_TYPES.has(c.doc_type ?? '') || paths.some(isHistory),
+            g: summarizeGambling(hits, { pdfs: 0, images: 0, lines: hits.length, skipped: 0 }),
+            days
+         }
+      ];
+   });
+
+const SAYS_NONE = /\b(?:no|not|none|never|without|nothing)\b|n['’]t\b/i;
+/** The AI's lines about the link that say there is betting ("No gambling seen" is not one). Pure. */
+export const saysBetting = (read: unknown): string[] => {
+   const lines = (read as { lines?: unknown } | null)?.lines;
+   return (Array.isArray(lines) ? lines : []).filter((l): l is string => typeof l === 'string' && BETTING_WORDS.test(l) && !SAYS_NONE.test(l));
+};
+
+type BetRow = { id: string; user_id: string; items: Item[]; files: FileRow[] };
+/** Reads one request's files. Nothing is saved or told. `photos` = the histories that only an AI could read. */
+const readBets = async (svc: Svc, row: BetRow) => {
    const [merchants, { data: key }, name] = await Promise.all([
       loadGamblingMerchants(svc),
       svc.rpc('gemini_api_key'),
@@ -184,7 +253,19 @@ export const findBets = async (svc: Svc, row: { id: string; user_id: string; ite
          };
       })
    );
-   return toBetFind(scans, unread, new Date().toISOString());
+   for (const s of scans) if (s.g?.error) console.warn('proof bets: not everything read', row.id, s.g.error);
+   const photos = scans.filter((s) => s.history).flatMap((s) => s.paths).filter((p) => !textOf.has(p));
+   return { scans, unread, photos, merchants, own: name ? [name] : [] };
+};
+
+/** The copies of these files, once every one of them has one (it is saved a minute or two after they press send). */
+const copiesOf = async (svc: Svc, id: string, paths: readonly string[], waitMs: number): Promise<CopyRow[]> => {
+   for (const until = Date.now() + waitMs; ; ) {
+      const { data } = await svc.from('document_scans').select('doc_type, paths, rows:extracted->transactions').eq('origin', 'proof_request').eq('slot', id);
+      const mine = ((data ?? []) as CopyRow[]).filter((c) => (c.paths ?? []).some((p) => paths.includes(p)));
+      if (paths.every((p) => mine.some((c) => (c.paths ?? []).includes(p))) || Date.now() >= until) return mine;
+      await new Promise((r) => setTimeout(r, 8_000));
+   }
 };
 
 const HOLDER_WAIT_MS = 150_000;
@@ -210,6 +291,7 @@ const holderOn = async (svc: Svc, id: string, paths: string[], waitMs: number): 
  * Never throws: the team's other posts about the send must go out whatever happens here.
  */
 export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean; waitMs?: number } = {}): Promise<{ ok: boolean; find?: BetFind; post?: { title: string; lines: string[] } | null; error?: string }> => {
+   const began = Date.now();
    try {
       // Before the files are looked up: one sent while this read runs was not read by it.
       const readAt = new Date().toISOString();
@@ -222,19 +304,38 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       row.files = ((row.files ?? []) as FileRow[]).filter((f) => f.item !== BET_BUSINESS_ITEM);
       if (!row.files.length) return { ok: true, post: null };
       const before = (row.bet_find ?? null) as BetFind | null;
-      const find: BetFind = { ...(await findBets(svc, row)), read_at: readAt };
+      const read = await readBets(svc, row);
+      const find: BetFind = { ...toBetFind(read.scans, read.unread, new Date().toISOString()), read_at: readAt };
       const save = async () => {
          if (opts.dry) return;
          const { error } = await svc.from('proof_requests').update({ bet_find: find }).eq('id', id);
          if (error) console.error('proof bets: not saved', id, error.message);
       };
+      const waitMs = opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS);
+      if (read.photos.length && (find.unread || !find.names.length)) {
+         // On the page at once, in case this run is stopped while it waits for the copy.
+         await save();
+         const isHistory = (path: string) => isHistoryItem((row.items ?? []).find((i: Item) => i.id === row.files.find((f: FileRow) => f.path === path)?.item));
+         const copied = copyScans(await copiesOf(svc, id, read.photos, waitMs), read.merchants, read.own, isHistory);
+         if (copied.length) Object.assign(find, toBetFind([...read.scans, ...copied], read.unread, find.at));
+         if (find.unread && !find.names.length) {
+            const { data: now } = await svc.from('proof_requests').select('ai_read, submitted_at').eq('id', id).maybeSingle();
+            // An older send's read says nothing about these files.
+            const fresh = Date.parse(now?.ai_read?.at ?? '') >= Date.parse(now?.submitted_at ?? '');
+            const said = fresh ? saysBetting(now?.ai_read) : [];
+            if (said.length) {
+               find.maybe = uniq([...(find.maybe ?? []), ...said.map((l) => gamblingName(l, read.merchants, read.own) ?? 'betting')]).slice(0, 5);
+               find.said = said[0].slice(0, 220);
+               if (!find.paths.length) find.paths = historyPaths(row);
+            }
+         }
+      }
       const counted = find.counts;
       if (counted) {
          // On the page at once; the rule waits to know whose history it is.
          find.counts = false;
          await save();
-         const wait = opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS);
-         const [holder, own] = await Promise.all([holderOn(svc, id, find.paths, wait), loadAccountHolderName(svc, row.user_id).catch(() => null)]);
+         const [holder, own] = await Promise.all([holderOn(svc, id, find.paths, waitMs), loadAccountHolderName(svc, row.user_id).catch(() => null)]);
          if (whoseName(holder.name, holder.type, own) === 'other') find.other_name = true;
          else find.counts = true;
       }
@@ -254,7 +355,10 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       const handle = user?.username ? `@${user.username}` : null;
       const who = [user?.display_name?.trim(), handle && `(${handle})`].filter(Boolean).join(' ') || row.user_id.slice(0, 8);
       const post = betPost(find, who, { asked, done: done?.line, request: loan ? { amount: loan.loan_amount } : null });
-      if (opts.dry) return { ok: true, find, post };
+      if (opts.dry) {
+         console.log(`[proofBets] dry ${id} names ${find.names.length} php ${find.php}${find.said ? ' said' : ''}${find.unread ? ' unread' : ''} ${Date.now() - began} ms`);
+         return { ok: true, find, post };
+      }
       if (post && !told) {
          const text = [post.title, ...post.lines].join('\n');
          const chat = ((settings ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value;
