@@ -176,7 +176,7 @@ function RequestCard({
       : '🔗 Link only';
 
    return (
-      <li className={`rounded-2xl border border-[#3a2d4f] bg-[#1c0a3a] p-4 ${focused ? 'ring-4 ring-[#f5c542]' : ''}`}>
+      <li className={`rounded-2xl border border-[#3a2d4f] bg-[#1c0a3a] p-4 ${focused ? 'outline outline-4 outline-[#f5c542]' : ''}`}>
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
                <p className="text-lg font-black text-white">

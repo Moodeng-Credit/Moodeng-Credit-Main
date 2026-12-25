@@ -314,7 +314,7 @@ export default function IncomeDocsSection({
                   <li
                      key={doc.id}
                      id={`income-doc-${doc.id}`}
-                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[shownRisk(doc) ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'ring-4 ring-[#f5c542]' : ''}`}
+                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[shownRisk(doc) ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'outline outline-4 outline-[#f5c542]' : ''}`}
                   >
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">

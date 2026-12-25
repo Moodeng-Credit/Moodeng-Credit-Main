@@ -155,7 +155,7 @@ export const incomePapersToDecide = (rows: IncomePaperLight[]): PaperToDecide[] 
          name: personName(r.user),
          waitingSince: r.created_at,
          later: !personUndecided(r.user),
-         why: personUndecided(r.user) ? NO_ANSWER_YET : 'Can already borrow, but this paper is marked red',
+         why: personUndecided(r.user) ? NO_ANSWER_YET : 'Already approved, but this paper is marked red',
          href: `/admin/income-docs?doc=${r.id}`
       }))
    );
@@ -174,7 +174,7 @@ export const proofsToReview = (rows: ProofLight[], asking: ReadonlySet<string> |
             name: personName(r.user),
             waitingSince: r.submitted_at ?? r.created_at,
             later,
-            why: asks ? 'Asking for a loan now' : undecided ? NO_ANSWER_YET : later ? 'Can already borrow, no request open' : undefined,
+            why: asks ? 'Asking for a loan now' : undecided ? NO_ANSWER_YET : later ? 'Already approved, no request open' : undefined,
             href: `/admin/proof-requests?request=${r.id}`
          };
       })

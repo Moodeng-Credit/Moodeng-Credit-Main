@@ -111,7 +111,7 @@ describe('who is held up comes first', () => {
          ['d1', false],
          ['old', true]
       ]);
-      expect(list[1].why).toBe('Can already borrow, but this paper is marked red');
+      expect(list[1].why).toBe('Already approved, but this paper is marked red');
    });
    it('proofs: an open loan request goes above an older proof nothing waits on', () => {
       const row = { status: 'submitted', submitted_at: null, user: approved };
@@ -121,7 +121,7 @@ describe('who is held up comes first', () => {
       ];
       expect(proofsToReview(rows, new Set(['u8'])).map((p) => [p.id, p.why])).toEqual([
          ['asks', 'Asking for a loan now'],
-         ['old', 'Can already borrow, no request open']
+         ['old', 'Already approved, no request open']
       ]);
       // We could not read who is asking: the longest wait first, and nobody is said to be fine.
       expect(proofsToReview(rows).map((p) => [p.id, p.later, p.why])).toEqual([
