@@ -3,11 +3,13 @@ import { type ChangeEvent, useRef, useState } from 'react';
 import { toLocalDateString } from '@/utils/dateFormatters';
 
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
-import OpenLoanFirstCard from '@/views/dashboard/components/OpenLoanFirstCard';
+import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
+import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { loanDealSample } from '@/lib/loanDeal';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { openLoanFirst } from '@/lib/openLoanFirst';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
@@ -87,9 +89,19 @@ export default function LoanRequestPreview() {
    const owed = openLoanFirst(PREVIEW_OWED[params.get('owe') ?? ''] ?? []);
    // ?oldloan: $1 for their old loan on top; with ?owe, the offer to close that loan.
    const oldLoan = params.has('oldloan');
+   // ?deal: a small extra they agreed to; ?deal=sign, its agreement before the form.
+   const deal = params.has('deal') ? loanDealSample(params.get('deal')) : null;
    if (owed) {
       const offer = oldLoan ? <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoanSample('offered')} preview /> : null;
       return <OpenLoanFirstCard offer={offer} onClose={() => {}} onRepay={() => {}} open={owed} />;
+   }
+
+   if (deal?.contract) {
+      return (
+         <OldLoanFirst onClose={() => {}}>
+            <LoanDealCard deal={deal} locale={locale} preview />
+         </OldLoanFirst>
+      );
    }
 
    return (
@@ -117,7 +129,8 @@ export default function LoanRequestPreview() {
                handleSubmit={() => setSubmitted(true)}
                isSubmitting={false}
                availableCreditLimit={Number(params.get('left') ?? 15)}
-               oldLoanExtra={oldLoan ? 1 : 0}
+               extraAgreed={deal !== null}
+               oldLoanExtra={oldLoan ? 1 : (deal?.extra ?? 0)}
                creditInUse={params.has('left')}
                canUseReferralBoost={withReferral}
                requireBorrowerContextStep
