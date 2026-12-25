@@ -2,7 +2,7 @@
 -- planMoneyQuestions (src/lib/prescreenV2.ts) fails open: off, slow or failed → the page carries on
 -- without them. But the server may still have written money_q1/money_q2 into the row, and
 -- pre_screening_submit then raised 'missing_answer' on every Next: the borrower saw "Could not send.
--- Check your connection" forever (one borrower, 18 tries, 2026-11-27). Now a missing money_q* answer is
+-- Check your connection" forever (one borrower tried again and again). Now a missing money_q* answer is
 -- skipped, and its question dropped from the row so the graders see what the borrower saw.
 -- Every other question still raises missing_answer. Base = the live definition on 2026-11-28.
 

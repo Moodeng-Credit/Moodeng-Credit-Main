@@ -8,8 +8,8 @@ type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 (globalThis as ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
 
 // moodeng.app/continue from the Messenger bot. On Android Messenger opens it in a browser that isn't
-// signed in; the page used to say "go back to where you started", and a borrower gave up there
-// (2026-11-23). Signed out, it now shows the code sign-in (mobile number first in the Philippines),
+// signed in; the page used to say "go back to where you started", and people gave up there.
+// Signed out, it now shows the code sign-in (mobile number first in the Philippines),
 // and remembers /continue so signing in comes back here and on to their next step. Signed in, it
 // sends them on with the pre-screening answer too, so pre-screening people go to /screen.
 const auth = vi.hoisted(() => ({ user: null as null | { id: string; userRole: string } }));

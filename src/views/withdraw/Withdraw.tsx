@@ -1155,7 +1155,7 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
    );
    const stepText = 'text-[13px] leading-[18px] text-[var(--text-muted)]';
    // PDAX often credits USDC on Base straight into the peso balance, so "0 USDC" there can mean it
-   // already arrived (2026-11-05: a borrower's $20 showed up as PHP). Check that first, on PDAX only.
+   // already arrived (a borrower's USDC showed up as PHP). Check that first, on PDAX only.
    const pesoFirst = exchange === 'PDAX';
    const n = pesoFirst ? 1 : 0;
 

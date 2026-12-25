@@ -30,7 +30,7 @@ Deno.test('only real questions become tickets', () => {
    assert(!isSupportMessage(msg('"menu"')));
    assert(isSupportMessage(msg('menu for repaying?')));
    assert(!isSupportMessage(msg('  ')));
-   assert(!isSupportMessage(msg('MDNG-3D66AD', { codes: ['MDNG-3D66AD'] })));
+   assert(!isSupportMessage(msg('MDNG-7E22BE', { codes: ['MDNG-7E22BE'] })));
    assert(!isSupportMessage(msg("I'll be there", { isButtonTap: true })));
 });
 

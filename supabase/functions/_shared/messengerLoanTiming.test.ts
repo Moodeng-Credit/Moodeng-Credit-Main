@@ -113,9 +113,9 @@ Deno.test('loanRuleFor: the rule comes from the group and the funding date; unre
 });
 
 Deno.test('how to repay: "repayment" passes the word check, "how long" stays a term question', () => {
-   assert(mentionsLoanTiming('What are the steps to do to make repayment'));
+   assert(mentionsLoanTiming('What steps do I follow for my repayment'));
    assert(mentionsLoanTiming('paano magbayad'));
-   assertEquals(guessIntent('What are the steps to do to make repayment'), 'how');
+   assertEquals(guessIntent('What steps do I follow for my repayment'), 'how');
    assertEquals(guessIntent('paano magbayad?'), 'how');
    assertEquals(guessIntent('how can I pay now'), 'how');
    assertEquals(guessIntent('how long before I pay'), 'term');

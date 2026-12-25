@@ -147,8 +147,8 @@ describe('passwordless OTP thunks', () => {
       expect(localStorage.getItem('persist:root')).toBe('their data');
    });
 
-   // Oct 16 2026: a guest back on /sign-in typed her pending email; the session was signed out
-   // first, then the code was refused (422), and she was locked out of her guest account.
+   // A guest back on /sign-in typed their pending email; the session was signed out
+   // first, then the code was refused (422), and they were locked out of the guest account.
    it('a guest (anonymous) session survives a code request, refused or sent', async () => {
       h.session = { user: { id: 'guest-1', is_anonymous: true } };
       localStorage.setItem('persist:root', 'guest progress');
@@ -162,15 +162,15 @@ describe('passwordless OTP thunks', () => {
 
    it('email code for an email a guest account is waiting on: code for that guest, checked as an email change', async () => {
       h.rpc.mockImplementation(async (name: string) => ({ data: name === 'guest_awaiting_email', error: null }));
-      await run(requestOtpCode({ channel: 'email', email: 'Carms@Example.com', mode: 'signup' }));
+      await run(requestOtpCode({ channel: 'email', email: 'Pinky@Example.com', mode: 'signup' }));
       expect(h.signInWithOtp).not.toHaveBeenCalled();
-      expect(h.invoke).toHaveBeenCalledWith('forgot-password', { body: { action: 'guest_code', email: 'Carms@Example.com' } });
-      h.authUser = { id: 'guest-1', email: 'carms@example.com', user_metadata: {}, app_metadata: { provider: 'email' } };
-      await run(verifyOtpCode({ channel: 'email', email: 'Carms@Example.com', token: '12345678' }));
-      expect(h.verifyOtp).toHaveBeenCalledWith({ email: 'carms@example.com', token: '12345678', type: 'email_change' });
+      expect(h.invoke).toHaveBeenCalledWith('forgot-password', { body: { action: 'guest_code', email: 'Pinky@Example.com' } });
+      h.authUser = { id: 'guest-1', email: 'pinky@example.com', user_metadata: {}, app_metadata: { provider: 'email' } };
+      await run(verifyOtpCode({ channel: 'email', email: 'Pinky@Example.com', token: '12345678' }));
+      expect(h.verifyOtp).toHaveBeenCalledWith({ email: 'pinky@example.com', token: '12345678', type: 'email_change' });
       // Used up: the next code for this email is a normal one.
-      await run(verifyOtpCode({ channel: 'email', email: 'carms@example.com', token: '12345678' }));
-      expect(h.verifyOtp).toHaveBeenLastCalledWith({ email: 'carms@example.com', token: '12345678', type: 'email' });
+      await run(verifyOtpCode({ channel: 'email', email: 'pinky@example.com', token: '12345678' }));
+      expect(h.verifyOtp).toHaveBeenLastCalledWith({ email: 'pinky@example.com', token: '12345678', type: 'email' });
    });
 
    it('no guest waiting (or the guest code fails): the normal sign-in code, checked as type email', async () => {
@@ -326,9 +326,9 @@ describe('passwordless OTP thunks', () => {
    });
 
    it('email sign-up with a username in its metadata: no fake Telegram username (it is unique)', async () => {
-      h.authUser = { id: 'u-3', email: 'gayporn123@atomicmail.io', user_metadata: { username: 'gayporn123' }, app_metadata: { provider: 'email' } };
-      await run(verifyOtpCode({ channel: 'email', email: 'gayporn123@atomicmail.io', token: '87654321' }));
-      expect(h.inserts[0]).toMatchObject({ email: 'gayporn123@atomicmail.io' });
+      h.authUser = { id: 'u-3', email: 'naughty123@atomicmail.io', user_metadata: { username: 'naughty123' }, app_metadata: { provider: 'email' } };
+      await run(verifyOtpCode({ channel: 'email', email: 'naughty123@atomicmail.io', token: '87654321' }));
+      expect(h.inserts[0]).toMatchObject({ email: 'naughty123@atomicmail.io' });
       expect(h.inserts[0]).not.toHaveProperty('telegram_username');
    });
 

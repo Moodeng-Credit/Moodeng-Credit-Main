@@ -136,7 +136,7 @@ async function tellGoodFit(svc: SupabaseClient, userId: string): Promise<string>
    } | null;
    if (!u?.prescreen_path) return 'Shows on their call card.';
    // Already approved to borrow (prescreen_path stays true after approval): a "book your call" message
-   // would confuse them (2026-12-02: a late ✅ tap on an old card re-sent it to someone who had repaid a loan).
+   // would confuse them (a late ✅ tap on an old card re-sent it to someone who had repaid a loan).
    const status = await borrowerStatus(svc, userId);
    if (status) return `${status.line} — nothing sent to them.`;
    const [msg, wa, push, sms] = await Promise.all([

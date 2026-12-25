@@ -3,14 +3,14 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import { MAX_FILES } from './messengerPhotoIntake.ts';
 import { MAX_MESSAGE_PHOTOS, parseSendPulseEvents } from './sendpulseEvents.ts';
 
-const NOW = Date.parse('2026-09-29T07:23:00Z');
+const NOW = Date.parse('2026-09-15T06:23:00Z');
 
 const subscribe = {
    service: 'messenger',
    title: 'new_subscriber',
    bot: { id: '81acb48b-e32c-4c85-b29f-0efae2ca2716', external_id: '1148756028310286', name: 'Moodeng Credit' },
-   contact: { id: 'sp-contact-1', name: 'Aya Albarracin', last_message: 'Get started', variables: {} },
-   date: Date.parse('2026-09-29T07:22:40Z')
+   contact: { id: 'sp-contact-1', name: 'Lia Santarrosa', last_message: 'Get started', variables: {} },
+   date: Date.parse('2026-09-15T06:22:40Z')
 };
 
 Deno.test('a first-time "Get Started" without a code', () => {
@@ -21,10 +21,10 @@ Deno.test('a first-time "Get Started" without a code', () => {
          botId: '81acb48b-e32c-4c85-b29f-0efae2ca2716',
          pageId: '1148756028310286',
          contactId: 'sp-contact-1',
-         contactName: 'Aya Albarracin',
+         contactName: 'Lia Santarrosa',
          codes: [],
          typedCodes: [],
-         at: Date.parse('2026-09-29T07:22:40Z'),
+         at: Date.parse('2026-09-15T06:22:40Z'),
          fromPerson: true,
          text: null,
          hasAttachment: false,
@@ -44,31 +44,31 @@ Deno.test('a single object (not an array) is accepted too', () => {
 });
 
 Deno.test('codes from a typed message, the raw info, or the mdng_code the link set', () => {
-   const typed = { ...subscribe, title: 'incoming_message', contact: { ...subscribe.contact, last_message: 'mdng 3d66ad' } };
-   assertEquals(parseSendPulseEvents([typed], NOW)[0].codes, ['MDNG-3D66AD']);
-   const info = { ...subscribe, title: 'incoming_message', info: { message: { text: 'code MDNG-95BC0D' } } };
-   assertEquals(parseSendPulseEvents([info], NOW)[0].codes, ['MDNG-95BC0D']);
-   const variable = { ...subscribe, contact: { ...subscribe.contact, variables: { mdng_code: 'MDNG-4CC380' } } };
-   assertEquals(parseSendPulseEvents([variable], NOW)[0].codes, ['MDNG-4CC380']);
+   const typed = { ...subscribe, title: 'incoming_message', contact: { ...subscribe.contact, last_message: 'mdng 7e22be' } };
+   assertEquals(parseSendPulseEvents([typed], NOW)[0].codes, ['MDNG-7E22BE']);
+   const info = { ...subscribe, title: 'incoming_message', info: { message: { text: 'code MDNG-84AE0C' } } };
+   assertEquals(parseSendPulseEvents([info], NOW)[0].codes, ['MDNG-84AE0C']);
+   const variable = { ...subscribe, contact: { ...subscribe.contact, variables: { mdng_code: 'MDNG-6FF290' } } };
+   assertEquals(parseSendPulseEvents([variable], NOW)[0].codes, ['MDNG-6FF290']);
 });
 
 Deno.test('the saved mdng_code is not a typed code: a later "YES" is still just YES', () => {
    const yes = {
       ...subscribe,
       title: 'incoming_message',
-      contact: { ...subscribe.contact, last_message: 'YES', variables: { mdng_code: 'MDNG-4CC380' } },
+      contact: { ...subscribe.contact, last_message: 'YES', variables: { mdng_code: 'MDNG-6FF290' } },
       info: { message: { channel_data: { message: { text: 'YES', attachments: [] } } } }
    };
    const [event] = parseSendPulseEvents([yes], NOW);
    assertEquals(event.text, 'YES');
-   assertEquals(event.codes, ['MDNG-4CC380']);
+   assertEquals(event.codes, ['MDNG-6FF290']);
    assertEquals(event.typedCodes, []);
-   const typed = { ...yes, contact: { ...yes.contact, last_message: 'MDNG-3D66AD' }, info: {} };
-   assertEquals(parseSendPulseEvents([typed], NOW)[0].typedCodes, ['MDNG-3D66AD']);
+   const typed = { ...yes, contact: { ...yes.contact, last_message: 'MDNG-7E22BE' }, info: {} };
+   assertEquals(parseSendPulseEvents([typed], NOW)[0].typedCodes, ['MDNG-7E22BE']);
 });
 
 Deno.test("the bot's own outgoing messages never count as the person", () => {
-   const outgoing = { ...subscribe, title: 'outgoing_message', contact: { ...subscribe.contact, last_message: 'MDNG-3D66AD' } };
+   const outgoing = { ...subscribe, title: 'outgoing_message', contact: { ...subscribe.contact, last_message: 'MDNG-7E22BE' } };
    const [event] = parseSendPulseEvents([outgoing], NOW);
    assertEquals(event.fromPerson, false);
    assertEquals(event.codes, []);
@@ -83,7 +83,7 @@ Deno.test('other channels, junk and odd dates', () => {
    assertEquals(parseSendPulseEvents(null, NOW), []);
    assertEquals(parseSendPulseEvents(['x', 3], NOW), []);
    // Seconds are converted; the future is clamped to now; missing → now.
-   assertEquals(parseSendPulseEvents([{ ...subscribe, date: 1790666560 }], NOW)[0].at, 1790666560000);
+   assertEquals(parseSendPulseEvents([{ ...subscribe, date: 1789453360 }], NOW)[0].at, 1789453360000);
    assertEquals(parseSendPulseEvents([{ ...subscribe, date: NOW + 60_000 }], NOW)[0].at, NOW);
    assertEquals(parseSendPulseEvents([{ ...subscribe, date: undefined }], NOW)[0].at, NOW);
 });

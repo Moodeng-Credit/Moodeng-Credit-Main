@@ -1,6 +1,6 @@
 // A paper our AI could not read because OUR side failed waits and is read again by itself (George 2026-12-21: "okay
-// improve"). On 12-19 both AI accounts ran out of credit: 15 sends of proof of income were saved as "read failed", the
-// people on the loan form were told to send it again (one did, 10 times), and nothing read them once there was credit.
+// improve"). Once both AI accounts ran out of credit: proofs of income were saved as "read failed", the
+// people on the loan form were told to send it again (one did, many times), and nothing read them once there was credit.
 //
 // This file is the small part incomeDocs.ts needs; the runner is paperRetry.ts. While a paper waits, its row says
 // status 'failed' as before, with read_retry_at = when to try again. Only a read made with the switch on sets that

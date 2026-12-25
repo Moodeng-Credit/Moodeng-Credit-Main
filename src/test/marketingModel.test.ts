@@ -135,7 +135,7 @@ describe('goalSlots', () => {
       user('due', '2026-08-01', { display_name: 'Due Dee', credit_limit: 20, account_status: 'active', loan_access_status: 'approved' }),
       user('late', '2026-08-01', { display_name: 'Late Lou', credit_limit: 20 }),
       user('nov', '2026-08-01', { display_name: 'Nov Nan', credit_limit: 20 }),
-      user('belle', '2026-08-01', { display_name: 'Belle', credit_limit: 100 })
+      user('bea', '2026-08-01', { display_name: 'Bea', credit_limit: 100 })
    ];
    const loans: MarketingLoan[] = [
       loan('done', '2026-10-05', 30),
@@ -143,11 +143,11 @@ describe('goalSlots', () => {
       loan('due', '2026-09-20', 20, { due_date: '2026-10-20T00:00:00Z' }),
       loan('late', '2026-09-01', 20, { due_date: '2026-10-01T00:00:00Z' }),
       loan('nov', '2026-10-02', 20, { due_date: '2026-11-02T00:00:00Z' }),
-      loan('belle', '2026-09-01', 100, { due_date: '2026-10-31T00:00:00Z' })
+      loan('bea', '2026-09-01', 100, { due_date: '2026-10-31T00:00:00Z' })
    ];
 
    it('fills the goal by name: lent, who can come back (next limit), and new borrowers for the rest', () => {
-      const s = goalSlots(loans, users, new Set(['belle']), '2026-10', '2026-10-12', 500, 5);
+      const s = goalSlots(loans, users, new Set(['bea']), '2026-10', '2026-10-12', 500, 5);
       expect(s.done.map((d) => d.name)).toEqual(['Nov Nan', 'Done Dana']);
       expect(s.lent).toBe(50);
       // Free now at their limit; Due Dee took a full-limit $20 loan, so she comes back at the next tier ($40).
@@ -157,7 +157,7 @@ describe('goalSlots', () => {
             ['Free Fe', 20, null]
          ].sort((a, b) => String(a[2] ?? '').localeCompare(String(b[2] ?? '')))
       );
-      expect(s.leftOut.map((l) => l.name)).toEqual(['Belle']);
+      expect(s.leftOut.map((l) => l.name)).toEqual(['Bea']);
       expect(s.comebackSum).toBe(60);
       expect(s.gap).toBe(390);
       expect(s.need).toBe(Math.ceil(390 / s.firstLoan));

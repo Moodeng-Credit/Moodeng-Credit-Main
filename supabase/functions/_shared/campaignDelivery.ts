@@ -39,7 +39,7 @@ const PUSH_BODY_MAX = 180;
 // Resend allows 2 requests/second; callers send people one after another.
 export const EMAIL_GAP_MS = 600;
 
-// KYC names come off the document, often in capitals ("JOAN MAE") — show them the way people write them.
+// KYC names come off the document, often in capitals ("JUANA MARIA") — show them the way people write them.
 export const titleCase = (value: string) =>
    value
       .toLowerCase()

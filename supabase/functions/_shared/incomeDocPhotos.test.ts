@@ -504,7 +504,7 @@ e2e('still open after their answers: asked again in the app, up to three rounds,
    }
 });
 
-// The same day, on the live system: "a one time deduction", and two payslips took it. The re-read said nothing.
+// They say "one time", and more than one payslip took it. The re-read alone says nothing.
 e2e('an answer their payslips speak against: the team is told and proof is asked for, on a paper approved by itself too', async () => {
    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
    const q = { id: 'd_debts_payslip', team: 'They say they owe nobody.', en: 'Your payslip shows ₱1,000 taken for “Demo Salary Loan”. How much is left to pay, and when is the last payment?', local: null, kind: 'text' };

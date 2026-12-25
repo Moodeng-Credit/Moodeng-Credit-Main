@@ -168,8 +168,8 @@ const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: '
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
 // When they tapped "I sent it" (the guide's last card). $0 in the wallet always shows "No USDC yet"; for 30 min
-// after "I sent it" it also says "can take up to 30 minutes" (12-08: a borrower tapped "I sent it" without
-// sending, then got "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
+// after "I sent it" it also says "can take up to 30 minutes" (a borrower tapped "I sent it" without
+// sending, then got "Waiting for your USDC" on every Repay Now and thought the button was broken).
 const repaySentMemoryKey = (loanId: string) => `moodeng-repay-sent:${loanId}`;
 const GUIDE_SOURCES: FundSourceId[] = ['gcrypto', 'pdax', 'coinsph', 'binance', 'moneybees', 'reku', 'tokocrypto', 'indodax', 'pintu'];
 /** This phone remembers them past the first card of some app's steps for this loan. */

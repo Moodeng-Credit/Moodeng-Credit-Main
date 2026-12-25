@@ -19,7 +19,7 @@ export const NET: Record<Net, { c: string }> = {
 export const WRONG: Net[] = ['Worldchain', 'Polygon', 'Solana', 'Avalanche', 'BNB', 'Ethereum'];
 
 // PDAX shows Worldchain (owner's screenshot). GCrypto: plain USDC (= Ethereum) and USDCPOL, the two that take a
-// 0x address and lose the money (2026-12-02 a borrower repaid on Ethereum from GCrypto; Solana can't take a 0x
+// 0x address and lose the money (a borrower repaid on Ethereum from GCrypto; Solana can't take a 0x
 // address, so it was the least useful wrong pick). GCrypto is the default.
 export const wrongNets = (app: BaseApp | null | undefined): Net[] => (app === 'PDAX' ? ['Worldchain', 'Polygon'] : ['Ethereum', 'Polygon']);
 

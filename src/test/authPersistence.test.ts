@@ -10,7 +10,7 @@ describe('auth persistence', () => {
             id: 'stale-user',
             username: 'stale',
             email: 'stale@example.com',
-            walletAddress: '0xc00Faf87cfC411675edAc57CD6a46A1385b9C45D',
+            walletAddress: '0x34395CEFDcDB85787665E00CE70a72017B7c0202',
             walletProvider: 'unknown',
             isWorldId: WorldId.INACTIVE,
             mal: 3,

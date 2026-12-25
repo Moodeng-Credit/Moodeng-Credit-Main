@@ -11,7 +11,7 @@
 -- Needs 20261220030000_followup_board.sql first. Run alone, stop here.
 -- Rollback: drop function public.team_followup_updates(); drop function app_private.followup_person_label(text, text);
 
--- "Kaye" from "Kaye June Calacat"; the username when the first word is only initials or there is no name.
+-- "Ana" from "Ana Maria Santos"; the username when the first word is only initials or there is no name.
 create or replace function app_private.followup_person_label(p_display text, p_username text)
 returns text
 language sql

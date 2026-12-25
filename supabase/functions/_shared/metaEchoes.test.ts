@@ -7,7 +7,7 @@ import { META_APP_ID } from './metaMessenger.ts';
 
 // What the Page itself sent, as Meta tells our app (message_echoes). Every id here is made up.
 const PAGE = '1148756028310286';
-const ANA = '36467993596124868';
+const ANA = '36409497456289244';
 const BEN = '22222222222222222';
 const INBOX_APP = '263902037430900'; // any app that is not ours: a person typing in Meta's own inbox
 const T = 1766200000000;

@@ -116,9 +116,9 @@ Deno.test('note-takers are caught, including brand-only names', () => {
 });
 
 Deno.test('a teammate is not mistaken for a borrower who shares their first name', () => {
-   const georgeJimmy = { display_name: 'George Jimmy', username: 'georgej', email: 'gj@example.com' };
-   assertEquals(classifyParticipant({ name: 'George Lerner', email: '' }, georgeJimmy), 'team');
-   assertEquals(classifyParticipant({ name: 'George Jimmy', email: '' }, georgeJimmy), 'borrower');
+   const otherGeorge = { display_name: 'George Dimaano', username: 'georged', email: 'gd@example.com' };
+   assertEquals(classifyParticipant({ name: 'George Lerner', email: '' }, otherGeorge), 'team');
+   assertEquals(classifyParticipant({ name: 'George Dimaano', email: '' }, otherGeorge), 'borrower');
    // A bare shared first name can't be told apart: a maybe, decided by a human.
    assertEquals(classifyParticipant({ name: 'Emma', email: '' }, { display_name: 'EMMA', username: 'emma1', email: null }), 'unknown');
 });
@@ -144,6 +144,6 @@ Deno.test('classifyTranscriptEvent: finds the audio transcript file and download
 });
 
 Deno.test('vttToText: speaker lines, merged per speaker', () => {
-   const vtt = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nEmma Moodeng: Hi Alvin!\n\n2\n00:00:03.000 --> 00:00:05.000\nEmma Moodeng: How are you?\n\n3\n00:00:05.000 --> 00:00:08.000\nAlvin Noe: Good, I work as a healthcare assistant.';
-   assertEquals(vttToText(vtt), 'Emma Moodeng: Hi Alvin! How are you?\nAlvin Noe: Good, I work as a healthcare assistant.');
+   const vtt = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nEmma Moodeng: Hi Ramil!\n\n2\n00:00:03.000 --> 00:00:05.000\nEmma Moodeng: How are you?\n\n3\n00:00:05.000 --> 00:00:08.000\nRamil Tan: Good, I work as a store cashier.';
+   assertEquals(vttToText(vtt), 'Emma Moodeng: Hi Ramil! How are you?\nRamil Tan: Good, I work as a store cashier.');
 });

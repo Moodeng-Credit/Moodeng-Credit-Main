@@ -1,11 +1,11 @@
 // Pay on the days they said they're paid (George, 2026-12-04, after a statement read put a ₱25k+ earner on tier 1).
-// A salary often reaches the statement as a transfer of a different amount each payday (₱16,811 on the 14th,
-// ₱8,520 on the 30th), so "the same amount in two months" never finds it. They told us their payday: the
+// A salary often reaches the statement as a transfer of a different amount each payday (₱17,240 on the 14th,
+// ₱9,310 on the 30th), so "the same amount in two months" never finds it. They told us their payday: the
 // biggest deposit within a few days of each payday in the statement is their pay. Worked out on the server
 // from the rows (intakeRead.toIntakeRead) and saved on the read as payday_php; the income questions pick the
 // figure for the payday they answered (intakeCards.statementShownPhp). Pure.
 //
-// 2026-12-24 (a clerk on ₱25k was read as ₱12k, two more the same week):
+// 2026-12-24 (some people were read at about half their pay):
 //   - A payday with no deposit is "no pay" only when their papers SHOW those days. Days no paper shows say nothing.
 //   - Deposits that say payroll / salary are pay on whatever day they land (the 5th and 20th, the 10th and 25th),
 //     and two payroll lines for one payday are added up. A 13th-month payday is left out of the month.

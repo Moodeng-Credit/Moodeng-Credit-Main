@@ -64,8 +64,8 @@ function buildPreviewPendingLoan(): Loan {
    };
 }
 
-// Dev-only: a fully-repaid loan seen from the lender's side, with real-shaped wallet addresses and a
-// genuine Base repayment tx hash, so the "Repayment destination" card (incl. explorer link + the
+// Dev-only: a fully-repaid loan seen from the lender's side, with made-up wallet addresses and a
+// made-up repayment tx hash, so the "Repayment destination" card (incl. explorer link + the
 // connected-wallet-mismatch note) can be reviewed in the preview harness. Not used in production.
 function buildPreviewLenderLoan(): Loan {
    return {
@@ -73,8 +73,8 @@ function buildPreviewLenderLoan(): Loan {
       trackingId: 'preview-lender-repaid',
       borrowerUser: 'preview-borrower',
       lenderUser: 'preview-lender',
-      borrowerWallet: '0xF39c560E550469E31D16c55fBEf83561664Fd24F',
-      lenderWallet: '0x13D697Ff8ABcE2dCa07857C286A075C7164A3699',
+      borrowerWallet: '0xfB16E78562aB58Fdcb52E263fB63688c35B72037',
+      lenderWallet: '0x61F03301c95C131B184fFb7c797BDb91881266e3',
       loanAmount: 20,
       repaidAmount: 23,
       totalRepaymentAmount: 23,
@@ -83,11 +83,11 @@ function buildPreviewLenderLoan(): Loan {
       repaymentStatus: RepaymentStatus.PAID,
       dueDate: '2026-07-31T00:00:00.000Z',
       coin: 'USDC',
-      hash: ['0x542a5de4420b3355e97991db7a29303af207e648fc28c86fc27f41cba4b38b35'],
+      hash: ['0xfde02670b100792f17106b0c70a35a577d67d1d4481a4c238b2c0a901fb896c3'],
       createdAt: '2026-07-22T00:00:00.000Z',
-      updatedAt: '2026-07-27T04:01:09.000Z',
-      fundedAt: '2026-07-22T13:55:27.000Z',
-      repaidAt: '2026-07-27T04:01:09.000Z'
+      updatedAt: '2026-07-27T04:00:00.000Z',
+      fundedAt: '2026-07-22T12:00:00.000Z',
+      repaidAt: '2026-07-27T04:00:00.000Z'
    };
 }
 
@@ -753,7 +753,7 @@ export default function TransactionDetail() {
    const repaymentWallet = loan.lenderWallet ?? '';
    // In the lender preview, stand in a different connected wallet so the mismatch note is visible.
    const connectedWallet = previewAsLender
-      ? '0xDC1DF130710bCA7A617A867FBccF97a7dA1253CC'
+      ? '0xeAF38051c74Eab81ef1C80D30A88DD2341F22417'
       : (account.address ?? user?.walletAddress ?? '');
    const walletMismatch =
       !!repaymentWallet && !!connectedWallet && repaymentWallet.toLowerCase() !== connectedWallet.toLowerCase();

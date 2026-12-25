@@ -98,7 +98,7 @@ export const smallBetNote = (under: number = SMALL_BETS_UNDER): string => `Not o
 const MONEY = /(?<![\d.,])(?:₱|PHP|Php|P)?\s?-?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.,])/g;
 const CAME_IN = /\b(?:received|refund|winnings?|withdraw(?:al|n)?|cash ?out|payout)\b/i;
 /**
- * The pesos on one line of a PDF's text: "2026-12-06 02:21 PM Payment to Play Zone # 10.00 93.51" is an amount and then
+ * The pesos on one line of a PDF's text: "2026-12-05 03:40 PM Payment to Play Zone # 20.00 88.40" is an amount and then
  * the balance after it. With one number there is no telling which of the two it is, so it counts as not read. Pure.
  */
 export const amountOnLine = (line: string): number | null => {

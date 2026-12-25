@@ -42,8 +42,8 @@ Deno.test('every listed gambling line in a GCash history is found, normal lines 
 });
 
 Deno.test('a surname like Casiño/Casino is not a casino', () => {
-   assertEquals(gamblingName('Account name: LARA MAE CASINO', GAMBLING_SEED, ['Lara Mae Casiño']), null);
-   assertEquals(gamblingName('Payment to Casino Plus', GAMBLING_SEED, ['Lara Mae Casiño']), 'Casino Plus');
+   assertEquals(gamblingName('Account name: TALA ROSE CASINO', GAMBLING_SEED, ['Tala Rose Casiño']), null);
+   assertEquals(gamblingName('Payment to Casino Plus', GAMBLING_SEED, ['Tala Rose Casiño']), 'Casino Plus');
    assertEquals(gamblingName('Elizabeth Santos', GAMBLING_SEED), null);
 });
 
@@ -289,6 +289,6 @@ Deno.test('the example answer shows a betting line with its amount, and an amoun
    const example = LINES_PROMPT.slice(LINES_PROMPT.lastIndexOf('{"lines"'));
    const bet = JSON.parse(example).lines.find((l: { betting: boolean }) => l.betting);
    assertEquals(Object.keys(bet), ['text', 'betting', 'name', 'amount', 'dir', 'when']);
-   assertEquals([1200, '1,200.00', '₱50', '-10.00', 'PHP 9,615.5'].map(toPesos), [1200, 1200, 50, 10, 9615.5]);
+   assertEquals([1200, '1,200.00', '₱50', '-10.00', 'PHP 9,420.5'].map(toPesos), [1200, 1200, 50, 10, 9420.5]);
    assertEquals([null, '', 'n/a', '12/06', '1.200.00', NaN].map(toPesos), [null, null, null, null, null, null]);
 });

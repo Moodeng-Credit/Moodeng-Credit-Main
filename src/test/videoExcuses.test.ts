@@ -27,7 +27,7 @@ describe('video excuses', () => {
    it.each([
       '16 and 30 per cut off',
       'Anytime',
-      'They pay me with cash after 2 hour sessions.',
+      'I get paid in cash after each lesson.',
       'Working as a chef and my payday is every 15 and 30 of the month.',
       'I don’t have a monthly payment, I just pay for my sari-sari store',
       'nakukuha ko araw-araw sa benta, mga 900 to 2000',

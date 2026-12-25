@@ -10,8 +10,8 @@ import {
 
 describe('reminders-stuck', () => {
    it("doesn't send a phone that can't do reminders back to retry: Messenger takes over", () => {
-      const android = buildRemindersStuckMessage('failed', 'android', 'Joy Gallano');
-      expect(android.startsWith('Hi Joy!')).toBe(true);
+      const android = buildRemindersStuckMessage('failed', 'android', 'Luz Marikit');
+      expect(android.startsWith('Hi Luz!')).toBe(true);
       expect(android).toContain('wala ka nang kailangang gawin');
       expect(android).toContain('Messenger');
       expect(android).not.toContain('Chrome');
@@ -31,8 +31,8 @@ describe('reminders-stuck', () => {
    });
 
    it("never sends a guest (no confirmed email) to Chrome to sign in: they'd have no way back in", () => {
-      const android = buildRemindersStuckMessage('in_app', 'android', 'Neneria Bautista', 'none');
-      expect(android.startsWith('Hi Neneria!')).toBe(true);
+      const android = buildRemindersStuckMessage('in_app', 'android', 'Luningning Bituin', 'none');
+      expect(android.startsWith('Hi Luningning!')).toBe(true);
       expect(android).not.toContain('Mag-sign in');
       expect(android).toContain('huwag lumipat sa Chrome');
       expect(android).toContain('https://moodeng.app/continue?via=bot');
@@ -52,15 +52,15 @@ describe('reminders-stuck', () => {
 
    it('tells the team why, how many taps, and whether the bot reached them', () => {
       const alert = buildRemindersStuckAlert(
-         { display_name: 'Mary Joy Gallano', username: 'maryjoy', email: 'joy@example.com' },
+         { display_name: 'Maria Luz Marikit', username: 'marialuz', email: 'luz@example.com' },
          'failed',
          'android',
          'sent',
          2,
          { stage: 'subscribe', errorName: 'AbortError', errorMessage: 'Registration failed - push service not available' }
       );
-      expect(alert).toContain("🔕 Reminders didn't turn on — Mary Joy Gallano");
-      expect(alert).toContain('@maryjoy · joy@example.com');
+      expect(alert).toContain("🔕 Reminders didn't turn on — Maria Luz Marikit");
+      expect(alert).toContain('@marialuz · luz@example.com');
       expect(alert).toContain('tapped 2×');
       expect(alert).toContain('Bot messaged them on Messenger');
       expect(alert).toContain('(phone-side) — AbortError: Registration failed - push service not available');

@@ -223,9 +223,9 @@ export const STUCK_FIXTURES: StuckFacts[] = [
    // Approved, never opened the loan form.
    {
       ...blank,
-      user_id: 'u-kaye',
+      user_id: 'u-kara',
       username: 'borrower-k',
-      name: 'Kaye Soriano',
+      name: 'Kara Soriano',
       joined_at: '2026-12-01T03:00:00Z',
       stage: 'form',
       since: '2026-12-16T05:00:00Z',

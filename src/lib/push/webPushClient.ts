@@ -134,8 +134,8 @@ let registrationPromise: Promise<ServiceWorkerRegistration | null> | null = null
 
 /**
  * Why the last sync came back 'failed', so the caller can tell a phone that can't do push (Chrome
- * refused to subscribe) from our own bug (the save to Supabase failed). A borrower on 2026-10-15
- * got 'failed' 22 times and we couldn't tell which it was.
+ * refused to subscribe) from our own bug (the save to Supabase failed). A borrower
+ * got 'failed' again and again and we couldn't tell which it was.
  */
 export type PushFailure = { stage: 'service-worker' | 'subscribe' | 'save'; errorName?: string; errorMessage?: string };
 

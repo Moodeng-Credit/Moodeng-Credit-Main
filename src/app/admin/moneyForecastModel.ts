@@ -13,7 +13,7 @@ const LEAN = 5;
 /** Low and high are this many steps each way: roughly 8 times in 10, if the past repeats. */
 const STEPS = 1.28;
 
-/** First 8 characters of the id. Our own team, and one borrower whose loan George pays himself. */
+/** First 8 characters of the id. Our own team, and accounts that say nothing about whether borrowers pay. */
 const NOT_COUNTED = new Set(['56c16e1c', '57c83280', '866534c9', 'fc6f633e', '023a2836']);
 export const notCounted = (userId: string) => NOT_COUNTED.has(userId.slice(0, 8));
 export const isNewBorrower = (joinedAt: string | null | undefined) =>

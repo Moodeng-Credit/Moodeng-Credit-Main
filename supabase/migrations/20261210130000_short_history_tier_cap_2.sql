@@ -16,8 +16,8 @@
 --    most 2. "No regular pay" can't be told from the stored intake reads, so longer statements are unchanged
 --    here; the team reviews those by hand.
 --
--- On 2026-12-10 this moves one production borrower down (an 8-day GCash statement in the income questions:
--- tier 4 -> tier 2; no loans yet, limit $15 is under the tier 2 cap, so no limit is cut). Nobody else moves.
+-- On 2026-12-10 this moves one production borrower down (a short GCash statement in the income questions;
+-- no loans yet, so no limit is cut). Nobody else moves.
 -- Tests: supabase/tests/short_history_tier_cap.test.sql. Rollback: re-run 20261210120000 and the
 -- limit_intake_evidence body from git history (20261129200000_income_intake.sql or later).
 

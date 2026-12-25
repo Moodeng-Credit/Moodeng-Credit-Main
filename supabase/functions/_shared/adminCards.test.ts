@@ -23,24 +23,24 @@ import {
 import { loanAccessStampHeader } from './loanAccess.ts';
 import { voucherDecidedBy, voucherStampHeader } from './voucherClaims.ts';
 
-const USER_ID = 'b5e3f979-6f66-45c7-9af1-c56133e6c1b4';
+const USER_ID = 'c4d2e860-bad9-41e4-9205-d7a23f7e0818';
 const AT = new Date('2026-10-11T08:04:00Z'); // 3:04 PM in Bangkok
 
 Deno.test('decided card: status header first, then the original card, then who and when (Bangkok)', () => {
-   const text = renderDecidedCard('📞 New borrower booked their intro call\nWho: Irish', {
-      header: loanAccessStampHeader('approved', 'Irish'),
+   const text = renderDecidedCard('📞 New borrower booked their intro call\nWho: Tala', {
+      header: loanAccessStampHeader('approved', 'Tala'),
       by: '@george',
       at: AT
    });
    assertEquals(
       text,
-      '🔓 CAN BORROW — Irish is approved and can now apply for a loan\n\n📞 New borrower booked their intro call\nWho: Irish\n\nDecided by @george · Oct 11, 3:04 PM Bangkok'
+      '🔓 CAN BORROW — Tala is approved and can now apply for a loan\n\n📞 New borrower booked their intro call\nWho: Tala\n\nDecided by @george · Oct 11, 3:04 PM Bangkok'
    );
 });
 
 Deno.test('decided card: a huge card is cut to Telegram’s 4096 limit, header and footer kept', () => {
    const text = renderDecidedCard('x'.repeat(10_000), {
-      header: '❌ NO-SHOW — Irish was asked to book a new call',
+      header: '❌ NO-SHOW — Tala was asked to book a new call',
       detail: 'held',
       by: '@george',
       at: AT
@@ -117,7 +117,7 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
       return Promise.resolve(new Response(JSON.stringify({ ok: true, result: true })));
    }) as typeof fetch;
    try {
-      const n = await stampDecisionCards(svc, 'loan_access', USER_ID, '❌ NO-SHOW — Irish was asked to book a new call', {
+      const n = await stampDecisionCards(svc, 'loan_access', USER_ID, '❌ NO-SHOW — Tala was asked to book a new call', {
          by: '@george',
          at: AT
       });
@@ -130,7 +130,7 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
       ]);
       // Both Telegram cards edited; the Discord ref's webhook env ('kyc') isn't set, so it's skipped.
       assertEquals(edits.map((e) => e.message_id).sort(), [11, 12]);
-      assertEquals(String(edits[0].text).startsWith('❌ NO-SHOW — Irish was asked to book a new call'), true);
+      assertEquals(String(edits[0].text).startsWith('❌ NO-SHOW — Tala was asked to book a new call'), true);
       assertEquals('reply_markup' in edits[0], false); // no links → keyboard removed
    } finally {
       globalThis.fetch = realFetch;
@@ -139,18 +139,18 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
 });
 
 Deno.test('every card type has a header that says what it means for the person', () => {
-   assertEquals(loanAccessStampHeader('approved', 'Irish', { call: true }), '✅ SHOWED UP → 🔓 CAN BORROW — Irish is approved and can now apply for a loan');
-   assertEquals(loanAccessStampHeader('rejected', 'Irish'), "🚫 REJECTED — Irish's application is closed");
-   assertEquals(loanAccessStampHeader('no_show', 'Irish'), '❌ NO-SHOW — Irish was asked to book a new call');
+   assertEquals(loanAccessStampHeader('approved', 'Tala', { call: true }), '✅ SHOWED UP → 🔓 CAN BORROW — Tala is approved and can now apply for a loan');
+   assertEquals(loanAccessStampHeader('rejected', 'Tala'), "🚫 REJECTED — Tala's application is closed");
+   assertEquals(loanAccessStampHeader('no_show', 'Tala'), '❌ NO-SHOW — Tala was asked to book a new call');
    assertEquals(
-      voucherStampHeader('sent', { full_name: 'Irish Cruz', amount_php: '150.00' }),
-      '🎟 VOUCHER SENT — Irish Cruz got their ₱150 food voucher'
+      voucherStampHeader('sent', { full_name: 'Tala Cruz', amount_php: '150.00' }),
+      '🎟 VOUCHER SENT — Tala Cruz got their ₱150 food voucher'
    );
    assertEquals(voucherDecidedBy('sent by @george via Telegram'), '@george');
    assertEquals(voucherDecidedBy('wrong number'), null);
-   assertEquals(kycVerdictStamp('✅ Approved — user is now verified', 'Irish')?.header, '✅ DIDIT APPROVED — Irish is ID-verified');
-   assertEquals(kycVerdictStamp('❌ Declined — Document expired', 'Irish')?.detail, 'Reason: Document expired');
-   assertEquals(kycVerdictStamp('👀 IN MANUAL REVIEW — check the Didit dashboard to expedite', 'Irish'), null);
+   assertEquals(kycVerdictStamp('✅ Approved — user is now verified', 'Tala')?.header, '✅ DIDIT APPROVED — Tala is ID-verified');
+   assertEquals(kycVerdictStamp('❌ Declined — Document expired', 'Tala')?.detail, 'Reason: Document expired');
+   assertEquals(kycVerdictStamp('👀 IN MANUAL REVIEW — check the Didit dashboard to expedite', 'Tala'), null);
    assertEquals(classifyKycOutcome('🚫 Duplicate face — blocked'), 'duplicate');
 });
 

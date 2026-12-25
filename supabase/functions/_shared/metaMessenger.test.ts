@@ -34,7 +34,7 @@ Deno.test('summarizeMetaWebhook: lane, kind, ref prefix, echo app; never message
             id: '1148756028310286',
             time: 1,
             standby: [
-               { sender: { id: '36467993596124868' }, message: { mid: 'm1', text: 'secret words' } },
+               { sender: { id: '36409497456289244' }, message: { mid: 'm1', text: 'secret words' } },
                { sender: { id: '1148756028310286' }, message: { mid: 'm2', text: 'hi', is_echo: true, app_id: 995342600637408 } }
             ]
          },
@@ -43,7 +43,7 @@ Deno.test('summarizeMetaWebhook: lane, kind, ref prefix, echo app; never message
       ]
    });
    assertEquals(lines, [
-      'standby message from=3646…',
+      'standby message from=3640…',
       'standby message from=1148… echo app=995342600637408',
       'messaging referral from=2843… ref=3598d58c-7ade',
       'other fields=changes'

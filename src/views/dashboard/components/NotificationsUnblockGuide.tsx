@@ -6,7 +6,7 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 
 // Picture guide for turning notifications back on once the browser has blocked them. One red line
 // ("Allow them for moodeng.app in your browser settings") left borrowers to find a three-level menu
-// on their own; a borrower on 2026-10-13 spent 17 minutes on it. Each step shows what they'll see.
+// on their own; a borrower spent a long time on it. Each step shows what they'll see.
 
 const isSamsungInternet = () => typeof navigator !== 'undefined' && /SamsungBrowser/i.test(navigator.userAgent);
 const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);

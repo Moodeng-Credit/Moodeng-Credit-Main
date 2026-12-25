@@ -63,10 +63,10 @@ Deno.test('cleanQuestions keeps good ones', () => {
 
 Deno.test('texts', () => {
    const qs = [{ team: 't', en: 'How much is left after deductions?', local: 'Magkano ang natitira?' }];
-   assertEquals(draftText('Kim Jay', qs, false).includes('   Magkano ang natitira?'), true);
-   assertEquals(messengerText('Kim Jay Calleja', qs, 'fil').startsWith('Hi Kim!'), true);
-   assertEquals(messengerText('Kim Jay', qs, 'fil').endsWith('1. Magkano ang natitira?'), true);
-   assertEquals(messengerText('Kim Jay', qs, 'en').endsWith('1. How much is left after deductions?'), true);
+   assertEquals(draftText('Leo Jay', qs, false).includes('   Magkano ang natitira?'), true);
+   assertEquals(messengerText('Leo Jay Makisig', qs, 'fil').startsWith('Hi Leo!'), true);
+   assertEquals(messengerText('Leo Jay', qs, 'fil').endsWith('1. Magkano ang natitira?'), true);
+   assertEquals(messengerText('Leo Jay', qs, 'en').endsWith('1. How much is left after deductions?'), true);
 });
 
 Deno.test('isWaitingForReply: 24h, undecided, with a card', () => {

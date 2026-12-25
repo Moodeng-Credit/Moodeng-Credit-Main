@@ -37,7 +37,7 @@ Deno.test('job plan: the fallback list picks the job', () => {
    assertEquals(fallbackPlan('Day care teacher under CSWD').category, 'teacher');
    assertEquals(fallbackPlan('Math tutor').category, 'teacher');
    // A sport / skill instructor is not a school teacher: no "what grade", no classroom photo, no COE.
-   for (const job of ['Surfing Teacher/Instructor', 'gym instructor', 'Zumba instructor', 'driving instructor', 'swimming teacher', 'Dive instructor'])
+   for (const job of ['Surf teacher / instructor', 'gym instructor', 'Zumba instructor', 'driving instructor', 'swimming teacher', 'Dive instructor'])
       assert(fallbackPlan(job).category !== 'teacher', job);
    assertEquals(fallbackPlan('Lalamove rider').category, 'driver_app');
    assertEquals(fallbackPlan('tricycle driver').category, 'driver');

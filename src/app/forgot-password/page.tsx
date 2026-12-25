@@ -37,7 +37,7 @@ export default function ForgotPasswordPage(): JSX.Element {
 
       // Supabase answers "OK" and sends nothing for an email with no account (enumeration-safe),
       // so a mistyped address left people waiting on a code that was never coming: a borrower
-      // on 2026-10-10 waited ~4 minutes through two silent requests before a resend to the right
+      // waited through silent requests before a resend to the right
       // address worked. Sign-in already tells people when an email has no account (email_exists),
       // so say so here too. A failed check never blocks the send.
       // auth_email_exists checks the login itself: email_exists only sees profile rows, and a few real

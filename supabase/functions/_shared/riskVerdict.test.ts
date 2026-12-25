@@ -20,7 +20,7 @@ const clean = {
          risk: 'green',
          flags: ['name_matched_after_id'],
          repay_chance: 83,
-         monthly_php: 16216
+         monthly_php: 16450
       }
    ],
    call: { outcome: 'attended', moves: 0, no_shows: 0, sheet: { score: 4, notes: 'BPO agent, 2 years' } },
@@ -45,9 +45,9 @@ Deno.test('a clean borrower: every check in order, GO', () => {
 
 Deno.test('a history says money coming in, a payslip says pay: never one figure for both', () => {
    const history = { ...clean.income_documents[0], type: 'bank_statement', monthly_php: 24000 };
-   assertStringIncludes(byKey(clean).income.lines[0], ', payslip shows ~₱16,216/month');
+   assertStringIncludes(byKey(clean).income.lines[0], ', payslip shows ~₱16,450/month');
    const both = byKey({ ...clean, income_documents: [history, clean.income_documents[0]] }).income.lines[0];
-   assertStringIncludes(both, ', payslip shows ~₱16,216/month, ~₱24,000/month coming in (can be more than pay)');
+   assertStringIncludes(both, ', payslip shows ~₱16,450/month, ~₱24,000/month coming in (can be more than pay)');
    const none = byKey({ ...clean, income_documents: [{ ...history, monthly_php: null }] }).income.lines[0];
    assert(!none.includes('/month'));
 });
@@ -320,7 +320,7 @@ Deno.test('AI output is cleaned; the AI never sees usernames, names or ids', () 
          {
             username: 'real-name-123',
             name: 'Juan Dela Cruz',
-            user_id: '2b8f97d0-7b36-4ea6-99ac-140ca814e40c',
+            user_id: '7cf73263-fdfd-4acb-8e96-21e7ebb7b969',
             status: 'approved',
             loans: 1,
             owed: 0,
@@ -331,7 +331,7 @@ Deno.test('AI output is cleaned; the AI never sees usernames, names or ids', () 
    const text = JSON.stringify(aiInput(riskChecks(f), f));
    assert(!text.includes('real-name-123'));
    assert(!text.includes('Juan'));
-   assert(!text.includes('2b8f97d0'));
+   assert(!text.includes('7cf73263'));
    assertStringIncludes(text, 'same WhatsApp number');
    // The borrower's own name inside older AI write-ups is replaced too.
    const named = {
@@ -480,7 +480,7 @@ Deno.test('a payslip in another name: its pay is not said, and alone it is at le
    assertStringIncludes(first({ ...other, other_name_asked: 'answered' }, { ...other, other_name_asked: 'asked' }).lines[0], 'no answer yet');
    // Their own payslip beside it still says its pay, and a red line still stops it.
    const both = riskChecks({ ...clean, income_documents: [other, clean.income_documents[0]] });
-   assertStringIncludes(both.find((c) => c.key === 'income')!.lines[1], 'payslip shows ~₱16,216/month');
+   assertStringIncludes(both.find((c) => c.key === 'income')!.lines[1], 'payslip shows ~₱16,450/month');
    assertEquals(ruleVerdict([...checks, { key: 'x', title: 'x', status: 'stop', lines: [] }]), 'stop');
    // The flag on its own (the team approved it, or the name turned out theirs) does not.
    assertEquals(

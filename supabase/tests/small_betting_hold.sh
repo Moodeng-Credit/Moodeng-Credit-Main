@@ -71,12 +71,12 @@ check 'one row each' "select count(*) from public.request_declines" '3'
 # An old paper flag has its amount only in its words; a new one has it as a number.
 run -c "insert into public.income_documents (user_id, flags) values
   ('$(id 0e)', '[{\"code\": \"gambling\", \"severity\": \"red\", \"detail\": \"1 line. PHP 80 out\"}]'),
-  ('$(id 0f)', '[{\"code\": \"gambling\", \"severity\": \"red\", \"detail\": \"9 lines. PHP 9,615.50 out\"}]'),
+  ('$(id 0f)', '[{\"code\": \"gambling\", \"severity\": \"red\", \"detail\": \"9 lines. PHP 9,420.50 out\"}]'),
   ('$(id 10)', '[{\"code\": \"gambling\", \"severity\": \"red\", \"detail\": \"10 lines\"}]'),
   ('$(id 11)', '[{\"code\": \"gambling\", \"severity\": \"red\", \"bet\": {\"php\": 1200, \"open\": 1}}]')"
 ins e 0e; ins f 0f; ins g 10; ins h 11
 check 'old words, ₱80' "$(held e)" 'team_check'
-check 'old words, ₱9,615' "$(held f)" 'not_sent'
+check 'old words, ₱9,420' "$(held f)" 'not_sent'
 check 'old words, no amount' "$(held g)" 'team_check'
 check 'number, ₱1,200' "$(held h)" 'not_sent'
 

@@ -73,7 +73,7 @@ import { streetKey } from './address.ts';
 //   🔴 same_document        same ID number
 //   🔴 same_person          same name + date of birth
 //   🔴 same_address         same street line + RT/RW, or geocodes within 50 m
-//   🔴 multiple_ids         ONE account submitted IDs with different ID numbers (dio tried Christofer's)
+//   🔴 multiple_ids         ONE account submitted IDs with different ID numbers (tried somebody else's)
 //   🔴 outside_market       the ID isn't from the Philippines or Indonesia (loans blocked by the DB)
 //   🔴 didit_warning        Didit flagged a duplicate face / device / blocklist hit on the session
 //   🟠 similar_address      street line ≥55% alike (OCR-tolerant) in the same NIK district; ≥72% + same RT/RW = 🔴
@@ -148,10 +148,10 @@ const norm = (value: string | null | undefined) =>
 
 const docKey = (value: string | null) => (value ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase() || null;
 
-// KTP OCR mangles street names ("Ciater Permai Blok D.3/17" came back as "Ciatlnplrmaiblok D V17"),
+// KTP OCR mangles street names ("Melati Indah Blok C.5/21" can come back as "Mellnlndahblok C V21"),
 // so exact matching misses real households. Dice similarity over character bigrams of the compacted
-// street line tolerates that: on the Suganda cards the same house scored 0.59–0.89, unrelated streets
-// 0.06–0.32. Only applied within the same NIK district, which keeps "Jl. Raya …" lookalikes apart.
+// street line tolerates that: on real cards the same house scored about 0.6–0.9, unrelated streets
+// 0.3 at most. Only applied within the same NIK district, which keeps "Jl. Raya …" lookalikes apart.
 const SIMILAR_STREET = 0.55;
 const SAME_STREET = 0.72;
 const compactStreet = (address: string | null) => norm(address?.split(',')[0]).replace(/ /g, '');

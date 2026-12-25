@@ -6,8 +6,8 @@ const NOW = Date.parse('2026-09-24T00:00:00Z');
 
 Deno.test('existing late payer: name, handle, Facebook name and repayment record', () => {
    const text = buildFacebookConnectedAlert(
-      { username: 'jaja-reyes', display_name: 'Jaja', email: 'jaja@example.com' },
-      'Jaja Reyes',
+      { username: 'bebang-reyes', display_name: 'Bebang', email: 'bebang@example.com' },
+      'Bebang Reyes',
       [
          { funded_at: '2026-08-01', due_date: '2026-08-15T00:00:00Z', repaid_at: '2026-08-19T00:00:00Z' },
          { funded_at: '2026-09-01', due_date: '2026-09-15T00:00:00Z', repaid_at: null },
@@ -17,7 +17,7 @@ Deno.test('existing late payer: name, handle, Facebook name and repayment record
    );
    assertEquals(
       text,
-      '✅ Facebook connected — Jaja\n@jaja-reyes · jaja@example.com\nFacebook name: Jaja Reyes\nExisting borrower · 2 funded loans · repaid late ×1 · ⚠️ overdue now ×1\nMessage them from Admin → Borrower contacts.'
+      '✅ Facebook connected — Bebang\n@bebang-reyes · bebang@example.com\nFacebook name: Bebang Reyes\nExisting borrower · 2 funded loans · repaid late ×1 · ⚠️ overdue now ×1\nMessage them from Admin → Borrower contacts.'
    );
 });
 
@@ -30,11 +30,11 @@ Deno.test('brand-new borrower without a Facebook name', () => {
 });
 
 Deno.test('flags a Facebook that is already linked to other Moodeng accounts', () => {
-   const text = buildFacebookConnectedAlert({ username: 'new-one', display_name: null, email: null }, 'Jaja Reyes', [], NOW, [
-      '@jaja-reyes',
-      '@jaja2'
+   const text = buildFacebookConnectedAlert({ username: 'new-one', display_name: null, email: null }, 'Bebang Reyes', [], NOW, [
+      '@bebang-reyes',
+      '@bebang2'
    ]);
-   assertEquals(text.includes('⚠️ Same Facebook is already linked to @jaja-reyes, @jaja2'), true);
+   assertEquals(text.includes('⚠️ Same Facebook is already linked to @bebang-reyes, @bebang2'), true);
 });
 
 Deno.test('a declined ID check is flagged so the team reaches out', () => {

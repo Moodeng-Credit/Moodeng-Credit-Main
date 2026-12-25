@@ -303,13 +303,13 @@ describe('Late right now', () => {
    it('adds up what is late from everyone, most days late first', () => {
       const users = [
          owes('m', 'Marites Kalabaw', 44),
-         owes('j', 'Jomar Bituin', 96.5, { activeLoanCount: 2 }),
+         owes('j', 'Danilo Bituin', 96.5, { activeLoanCount: 2 }),
          owes('l', 'Lovely Sampaguita', 80, { overdueLoanCount: 0 })
       ];
       const loans = [loan('m', '2026-12-21', 44), loan('j', '2026-12-18', 66.5), loan('j', '2027-01-10', 30), loan('l', '2026-12-28', 80)];
       const late = lateNow(users, dueByPerson(loans, NOW));
       expect(late?.total).toBe(110.5);
-      expect(lateNames(late!.people)).toBe('Jomar, 4 days · Marites, 1 day');
+      expect(lateNames(late!.people)).toBe('Danilo, 4 days · Marites, 1 day');
    });
 
    it('names three, then how many more', () => {
@@ -338,19 +338,19 @@ describe('loans the team left out of the late number', () => {
       person(id, { display_name: name, activeLoanCount: 1, overdueLoanCount: 1, outstandingDue: owed, ...over });
    const users = [
       owes('a', 'Ana Mangga', 20),
-      owes('b', 'Belle Kalamansi', 100),
+      owes('b', 'Bea Kalamansi', 100),
       owes('c', 'Carlo Bayabas', 16.5),
       owes('d', 'Dee Atis', 16.5)
    ];
-   // Belle pays in parts and missed one of 20; the rest of her 100 is not due yet.
+   // Bea pays in parts and missed one of 20; the rest of her 100 is not due yet.
    const parts = [
-      { due: '2026-11-22', amount: 20 },
-      { due: '2026-12-11', amount: 20 },
-      { due: '2027-01-11', amount: 80 }
+      { due: '2026-11-20', amount: 20 },
+      { due: '2026-12-10', amount: 20 },
+      { due: '2027-01-12', amount: 80 }
    ];
    const loans = [
       loan('a', '2026-12-18', 20, { id: 'la' }),
-      loan('b', '2027-01-11', 120, { id: 'lb', repaid_amount: 20, repayment_status: 'Partial', repayment_schedule: parts }),
+      loan('b', '2027-01-12', 120, { id: 'lb', repaid_amount: 20, repayment_status: 'Partial', repayment_schedule: parts }),
       loan('c', '2026-12-02', 16.5, { id: 'lc' }),
       loan('d', '2026-12-03', 16.5, { id: 'ld' })
    ];
@@ -395,12 +395,12 @@ describe('loans the team left out of the late number', () => {
       const out = notCountedLate(users, loans, labels, NOW);
       expect(out?.total).toBe(53);
       expect(out?.people).toEqual([
-         { id: 'b', name: 'Belle', kind: 'separate', amount: 20 },
+         { id: 'b', name: 'Bea', kind: 'separate', amount: 20 },
          { id: 'c', name: 'Carlo', kind: 'written_down', amount: 16.5 },
          { id: 'd', name: 'Dee', kind: 'scam', amount: 16.5 }
       ]);
       expect(notCountedNames(out!.people, { separate: 'separate', written_down: 'written down', scam: 'scam' })).toBe(
-         'Belle, separate · Carlo, written down · Dee, scam'
+         'Bea, separate · Carlo, written down · Dee, scam'
       );
       // Marked but not late yet, nothing marked, or no labels read: no line.
       expect(notCountedLate(users, [loan('b', '2026-12-28', 100, { id: 'lb' })], labels, NOW)).toBeNull();

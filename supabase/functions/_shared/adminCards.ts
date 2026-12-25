@@ -6,7 +6,7 @@
 // event (Zoom auto no-show, a Didit verdict, the bot confirming a Messenger code) — EVERY card about
 // that decision is edited to:
 //
-//    ✅ APPROVED — Irish can now apply for a loan      ← what it means for the person
+//    ✅ APPROVED — Tala can now apply for a loan      ← what it means for the person
 //    <optional detail line(s)>
 //
 //    <the original card text>
@@ -362,6 +362,6 @@ export const claimCard = async (svc: SupabaseClient, chatId: number | string, me
    }
 };
 
-// A short name for headers: "Irish", else "@irish", else "They".
+// A short name for headers: "Tala", else "@tala", else "They".
 export const personName = (u: { display_name?: string | null; username?: string | null } | null | undefined, fallback?: string | null) =>
    fallback?.trim() || u?.display_name?.trim() || (u?.username ? `@${u.username}` : '') || 'They';

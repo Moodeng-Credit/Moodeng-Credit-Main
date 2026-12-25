@@ -186,8 +186,8 @@ const submit = async (req: Request, svc: any, body: Record<string, unknown>) => 
    if (!channel) return json({ ok: false, error: 'contact_not_verified' }, 400);
 
    // Passed the pre-screening: they already said what the loan is for there, so the booking link
-   // can open straight on the calendar without a "your goal" page (2026-11-23: a pre-screened
-   // borrower got stuck before booking).
+   // can open straight on the calendar without a "your goal" page (pre-screened
+   // people got stuck there before booking).
    let reason = clip(body.reason, MAX_REASON);
    if (reason.length < 3) reason = clip(await prescreenPurpose(svc, userId), MAX_REASON);
    if (reason.length < 3) return json({ ok: false, error: 'reason_required' }, 400);

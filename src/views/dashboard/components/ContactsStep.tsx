@@ -116,7 +116,7 @@ const secondsSince = (startedAt: number | null) => (startedAt === null ? null : 
 const SHOW_TYPED_CODE_AFTER_MS = 60_000;
 // Coming back from Messenger still unconfirmed: give the bot a few seconds to land, then offer the
 // backups right away instead of making them sit out the full minute. Meta doesn't guarantee the m.me
-// code arrives (a first-time "Get Started", some Android Messenger versions), and Aya on 2026-09-29
+// code arrives (a first-time "Get Started", some Android Messenger versions), and one borrower
 // left without ever seeing the backups.
 const RETURN_GRACE_MS = 4_000;
 // Messenger didn't really open: the page was hidden for less than this (a tab or app flashing open
@@ -245,7 +245,7 @@ export default function ContactsStep({
    const [verifyError, setVerifyError] = useState('');
    const pollRef = useRef<number | null>(null);
    // Backup when the m.me link never reaches our bot (Facebook Lite, Messenger Lite, no Messenger app:
-   // Brian tapped "Open Messenger" ~30 times on 2026-09-26 and our Page never heard from him). After a
+   // one borrower kept tapping "Open Messenger" and our Page never heard from them). After a
    // minute, show the code itself: sending it to the Page from anywhere runs the SendPulse "Confirm
    // Facebook (typed code)" flow (keyword trigger MDNG), which confirms the same Facebook account. The
    // poll below picks it up exactly like the link path.
@@ -261,7 +261,7 @@ export default function ContactsStep({
    // Android: code first, then a direct tap on "Copy code & open Messenger" (see the comment at the top).
    const androidMessenger = isAndroidBrowser();
    // iPhone inside Facebook's / Instagram's own browser: the m.me link never reaches our bot there
-   // (userbuds, 2026-10-14: tapped, Messenger never came up, left). So it gets the Android card instead:
+   // (tapped, Messenger never came up, left). So it gets the Android card instead:
    // the code first, then "Copy code & open Messenger", plus a way out to Safari, where m.me works.
    const inAppInfo = useMemo(() => detectInAppBrowser(), []);
    const iosInAppMessenger =
@@ -270,7 +270,7 @@ export default function ContactsStep({
    // iPhone, the Facebook app itself (not Messenger, which says the same FBAN/FBIOS; see metaIosHost).
    // There the Messenger app link does nothing: George, 2026-10-18, tapped "Open Messenger" 9 times and
    // the page never left (auto-open ignored, contact_verify_not_opened each time); m.me didn't either
-   // (userbuds, 10-14). Copying does work there. So it gets copy → switch apps yourself → paste.
+   // for a borrower. Copying does work there. So it gets copy → switch apps yourself → paste.
    // Messenger's own browser keeps the card below unchanged: there the same link works.
    const fbAppIos = iosInAppMessenger && metaIosHost() === 'facebook';
    // Facebook app: the picture guide for getting to our chat by hand (opens on its own after Copy).
@@ -355,7 +355,7 @@ export default function ContactsStep({
    const pushOn = push.isSupported && push.permission === 'granted' && push.isSubscribed;
    // Blocked in the browser (they tapped "Block" on Chrome's prompt, often the one that pops up on its
    // own after sign-in): the site can't ask again, so a tap only ever said "blocked" and Continue stayed
-   // locked. A borrower on 2026-10-13 tapped ~30 times over 17 minutes. Reminders become optional
+   // locked. A borrower in October tapped it again and again. Reminders become optional
    // here, the card says how to unblock, and Messenger and email still reach them.
    // Some Android phones (Oppo, 2026-11-30) answer "denied" when asked while the site setting still reads
    // "ask" (notifications off for Chrome itself), so pushBlocked never turned true: reminders stayed
@@ -365,8 +365,8 @@ export default function ContactsStep({
    const pushBlocked = push.isSupported && push.permission !== 'granted' && (push.permission === 'denied' || pushRefused);
    // Allowed, but this phone can't actually subscribe (Chrome's push service unreachable — e.g. no
    // working Google Play services). Every tap returns 'failed' before reaching our server, so
-   // Continue stayed locked: a borrower on 2026-10-15 tapped 22 times, gave up before booking her
-   // call, and messaged the Page "the reminder won't turn on". Two failures → reminders are optional.
+   // Continue stayed locked: a borrower in October kept tapping, gave up before booking the
+   // call, and told the Page that reminders would not turn on. Two failures → reminders are optional.
    const [pushFailures, setPushFailures] = useState(0);
    // Why the last tap failed (Chrome refused vs. our save failed), for PostHog and the team alert.
    const lastPushFailureRef = useRef<PushFailure | null>(null);
@@ -415,7 +415,7 @@ export default function ContactsStep({
    }, []);
    // No-code (guest) sign-ups are anonymous sessions: they can't sign back in outside Facebook's browser
    // until their email is confirmed after approval, and confirming WhatsApp / Telegram / Viber sends them
-   // to another app (2026-11-05: a guest confirmed WhatsApp and never found her way back). Messenger is
+   // to another app (a guest confirmed WhatsApp and never found the way back). Messenger is
    // their reminder line, so they get no "remind me on another app" card here.
    const [isGuest, setIsGuest] = useState(false);
    useEffect(() => {
@@ -443,7 +443,7 @@ export default function ContactsStep({
    // Not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
    const requireWhatsAppLine = requireAllLines && whatsappRemindersEnabled && !isGuest;
    // requireReminders: where push can't work, WhatsApp becomes required, with "I don't have WhatsApp" as
-   // the way out so nobody is locked in (2026-10-13: ~30 taps on a reminder that could never turn on).
+   // the way out so nobody is locked in (people kept tapping a reminder that could never turn on).
    // Without the WhatsApp card on, there's nothing else to ask for, so it's the old rule.
    const [skippedNoWhatsApp, setSkippedNoWhatsApp] = useState(false);
    // Onboarding (George, 18 Oct): we need one way to remind every borrower. Where notifications can't
@@ -465,7 +465,7 @@ export default function ContactsStep({
    // app), then the bot sends the Facebook steps on WhatsApp. Facebook stays required, and unlocks once
    // WhatsApp is connected or they say they don't have it.
    // The bot only sends those steps to an Indonesian (+62) number or a test account. Someone in
-   // Indonesia with another country's number (a +61 visitor in Bali, 2026-11-18) got "Keep going on
+   // Indonesia with another country's number (a visitor from abroad) got "Keep going on
    // WhatsApp" and no messages, so once their WhatsApp is confirmed they get the normal Facebook card.
    // No number known yet = keep the bot path (unchanged behaviour); only a known non-+62 number leaves it.
    const botWalksFacebook = !whatsappLine?.number || whatsappLine.isTest || whatsappLine.number.replace(/\D/g, '').startsWith('62');

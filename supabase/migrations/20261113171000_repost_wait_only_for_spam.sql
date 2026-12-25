@@ -1,6 +1,6 @@
 -- Repost wait only for spam (2026-11-13).
 -- Before: a 2nd deleted request in 24 h → 30-minute wait. Borrowers who delete a request to fix the
--- amount/date and post again hit it right away (Kyle, Jasnah). Now: fixing a request is free up to
+-- amount/date and post again hit it right away (seen more than once). Now: fixing a request is free up to
 -- 5 deletes in 24 h; the 30-minute wait only starts at the 5th, so delete/repost loops that would
 -- spam lenders are still stopped. The credit-limit trigger still caps how much can be live at once.
 

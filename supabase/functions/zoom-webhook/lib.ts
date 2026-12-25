@@ -85,9 +85,9 @@ export const classifyZoomEvent = (body: ZoomBody): ZoomEvent => {
 };
 
 // Who a non-host participant is. Zoom only tells us the host apart, so on the shared team account the
-// other teammate and any AI note-taker joining also looked like "the borrower is here" (a borrower,
-// 2026-10-01: George, Emma and two note-taker bots joined, she never did — and the false sighting
-// also marked her as attended, hiding the no-show).
+// other teammate and any AI note-taker joining also looked like "the borrower is here" (once
+// George, Emma and two note-taker bots joined, the borrower never did — and the false sighting
+// also marked them as attended, hiding the no-show).
 //   * bot      — a note-taker/recorder; ignored.
 //   * team     — a Moodeng teammate; ignored.
 //   * borrower — clearly the borrower; counts.
@@ -96,7 +96,7 @@ export const classifyZoomEvent = (body: ZoomBody): ZoomEvent => {
 //                no-show is held off, so a human decides; it never sets joined/left times.
 // Order matters: a real borrower must never be dropped as a bot (review 2026-10-01: "Harry Potter",
 // "Krispin", "Bot Santos" were), and a teammate must never pass as a borrower who shares their first
-// name ("George Jimmy").
+// name ("George Dimaano").
 export type ParticipantKind = 'bot' | 'team' | 'borrower' | 'unknown';
 
 // Unmistakable note-taker names, checked before anything else.

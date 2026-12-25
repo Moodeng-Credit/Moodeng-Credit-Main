@@ -16,8 +16,8 @@ import { messengerTakenBy } from './messengerOneAccount.ts';
 //
 // Why: Meta doesn't guarantee the m.me ref reaches the bot (first-time "Get Started", some Android
 // Messenger versions, Facebook Lite, no Messenger app). The borrower is stuck on the contact step
-// and nobody knows unless they happen to open the Page inbox — Aya on 2026-09-29, Merry the same
-// morning, joanni on 09-28, Brian on 09-26.
+// and nobody knows unless they happen to open the Page inbox. It happened to
+// several borrowers in one week in September.
 
 // How long a code may sit unconfirmed before we call the borrower stuck. The bot normally
 // confirms within seconds, and the app offers the typed-code backup as soon as they come back.

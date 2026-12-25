@@ -25,7 +25,7 @@ contract LoanManagerTest is Test {
     LoanManager internal manager;
 
     address internal moodeng = makeAddr("moodeng"); // admin + originator (fronts loans)
-    address internal borrower = makeAddr("borrower"); // Rosebelle
+    address internal borrower = makeAddr("borrower");
     address internal lender = makeAddr("lender");
     address internal stranger = makeAddr("stranger");
 

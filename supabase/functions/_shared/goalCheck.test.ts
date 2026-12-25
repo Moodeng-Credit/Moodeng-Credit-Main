@@ -218,9 +218,9 @@ Deno.test('agreed: more than half of the judges, else not settled and not proven
 });
 
 Deno.test('bigMoneyFlag: a lot of money through an account is said whatever the AI says; a high salary is not', () => {
-   const bank = (over: Partial<IncomeProofRead> = {}) => paperRead({ doc_type: 'bank_statement', monthly_in: 490_808, ...over });
+   const bank = (over: Partial<IncomeProofRead> = {}) => paperRead({ doc_type: 'bank_statement', monthly_in: 480_300, ...over });
    // Also when only one of our reads saw the whole statement.
-   assertStringIncludes(bigMoneyFlag([bank({ monthly_in: 9_000 }), null, bank()]) ?? '', "money doesn't fit them: about ₱490,808 a month");
+   assertStringIncludes(bigMoneyFlag([bank({ monthly_in: 9_000 }), null, bank()]) ?? '', "money doesn't fit them: about ₱480,300 a month");
    for (const fine of [bank({ monthly_in: 99_999 }), bank({ monthly_in: null }), bank({ currency: 'IDR' }), bank({ readable: false }), bank({ doc_type: 'payslip' })]) assertEquals(bigMoneyFlag([fine]), null);
    assert(stops([bigMoneyFlag([bank()])!]));
 });
@@ -561,7 +561,7 @@ Deno.test('switch on, a high score but the income is not shown: the grade carrie
 });
 
 Deno.test('switch on: ₱490,000 a month for a small job is a warning even when the judges call everything proven', async () => {
-   const papers = { ...(usual.papers as object), read: slip({ doc_type: 'bank_statement', net_pay: null, employer: null, monthly_in: 490_808, period_start: '2026-11-02', period_end: '2026-12-01', transactions: 109 }) };
+   const papers = { ...(usual.papers as object), read: slip({ doc_type: 'bank_statement', net_pay: null, employer: null, monthly_in: 480_300, period_start: '2026-11-02', period_end: '2026-12-01', transactions: 109 }) };
    const db = dbWith(person(), 'on');
    await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), { papers });
    const flags = gradeOf(db.row).flags ?? [];
@@ -578,7 +578,7 @@ Deno.test('switch on: ₱490,000 a month for a small job is a warning even when 
 });
 
 Deno.test('a PDF opened with their password counts as money passing through; a payslip next to it still shows their pay', async () => {
-   const lockedPdfRead = { doc_type: 'bank_statement', currency: 'PHP', monthly_in: 490_808 };
+   const lockedPdfRead = { doc_type: 'bank_statement', currency: 'PHP', monthly_in: 480_300 };
    const about = async (over: object) => {
       const { out } = await world(() => gradeByGoals('g', input({ lockedPdfRead, ...over })));
       return [out.reads[0].flags as string[], out.check.goals.filter((g) => g.result === 'missing').map((g) => g.goal)];
@@ -591,7 +591,7 @@ Deno.test('a PDF opened with their password counts as money passing through; a p
 Deno.test('odd money: the best guess is on the card, its question is asked once, and a small shop is not held for it', async () => {
    const money = { kind: 'load', why: ['bought load 25 times for 19 different numbers'], ask: 'Do you sell load?', or: null };
    const check = async (monthly_in: number) => (await world(() => gradeByGoals('g', input({ incomeFiles: [], lockedPdfRead: { doc_type: 'bank_statement', currency: 'PHP', monthly_in, money } })))).out;
-   const big = await check(490_808);
+   const big = await check(480_300);
    assertEquals([(big.reads[0].flags as string[])[1], (big.reads[1].flags as string[]).length], ['not clear yet, ask: Do you sell load?', 0]);
    assertEquals(goalCardLines(big.check).checks[0], 'Most likely selling load: bought load 25 times for 19 different numbers.');
    const small = await check(40_000);

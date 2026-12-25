@@ -1,5 +1,5 @@
--- Due dates on payday + 1 (George, 2026-12-13, after a borrower paid on the 20th had parts due Dec 15 / Jan 15:
--- "we need to improve the system so it matches your payday +1"). Her saved payday said 1st-5th; the ranges from
+-- Due dates on payday + 1 (George, 2026-12-13, after a borrower had parts due before the payday they told us:
+-- "we need to improve the system so it matches your payday +1"). The ranges from
 -- the old "About you" form are not paydays, so the request form now asks for the exact day once.
 --
 --   * users.payday_days: their payday(s) as days of the month, 1 or 2 of them (31 = the last day of the month).

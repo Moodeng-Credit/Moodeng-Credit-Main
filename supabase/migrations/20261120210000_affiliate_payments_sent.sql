@@ -1,7 +1,7 @@
 -- Money actually sent to an affiliate (one transfer can cover several friends, or be paid ahead).
 --
--- Before this, "Paid so far" on /affiliate only added up the friends marked paid, so a $20 sent when
--- $5 was owed (Irish, 2026-11-20) showed as $5 and the other $15 was invisible to her and to the team.
+-- Before this, "Paid so far" on /affiliate only added up the friends marked paid, so money sent ahead of what
+-- was owed showed only as the owed part and the rest was invisible to them and to the team.
 -- Now each transfer is a row here. Money paid ahead = what was sent minus what it has covered since the
 -- first recorded transfer; the admin pay card uses it up before anyone sends again.
 

@@ -70,7 +70,7 @@ import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 // send it to the person on Messenger.
 //   1. It carries an MDNG code (typed in any form, or the mdng_code their link set) → hand it to
 //      sendpulse-messenger-verify, exactly as the SendPulse flows do. Catches typed codes the
-//      keyword trigger missed ("mdng 3d66ad"). Idempotent with the flows: whichever lands first wins.
+//      keyword trigger missed ("mdng 7e22be"). Idempotent with the flows: whichever lands first wins.
 //   2. No code, and exactly one borrower tapped "Open Messenger" on Android in the last minute →
 //      connect them by timing (_shared/messengerTimingMatch.ts): Android Messenger won't take our code.
 //   3. Otherwise compare the Facebook name (read back from SendPulse's API, never trusted from the

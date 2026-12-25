@@ -22,7 +22,7 @@ export type SendPulseEvent = {
    codes: string[];
    // Only the codes in what they sent (not the mdng_code their link saved on the contact). That saved
    // code stays on the contact forever, so it must not make every later message look like a code
-   // attempt: a linked borrower's "YES" got no cash-out steps because of it (2026-11-25).
+   // attempt: a linked borrower's "YES" got no cash-out steps because of it.
    typedCodes: string[];
    at: number;
    // A subscribe or a message FROM the person — never the bot's own outgoing messages.
@@ -68,8 +68,8 @@ const FROM_PERSON = /subscri|incoming|message/i;
 
 const PAYLOAD_MAX_CHARS = 4000;
 /**
- * Photos kept from one message. It was 6: a borrower sent 17 bank screenshots in one message and 11 were dropped without
- * a word (2026-12-23). The same number as messengerPhotoIntake.MAX_FILES and the income_documents trigger.
+ * Photos kept from one message. It was 6: a borrower sent many bank screenshots in one message and the rest were dropped without
+ * a word. The same number as messengerPhotoIntake.MAX_FILES and the income_documents trigger.
  */
 export const MAX_MESSAGE_PHOTOS = 30;
 const MAX_MESSAGE_FILES = 10;
