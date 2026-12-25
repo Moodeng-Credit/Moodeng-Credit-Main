@@ -222,7 +222,7 @@ describe('the app asks for itself', () => {
    it('but not after the small notes every start sends', async () => {
       await openAndCount();
       const client = app.client.getSupabaseBrowserClient();
-      for (const fn of ['set_my_timezone', 'record_signup_source', 'sync_user_rewards', 'card_switches', 'my_pace', 'get_my_rewards', 'account_merge_offer', 'reminder_answer_state']) await client.rpc(fn as never);
+      for (const fn of ['set_my_timezone', 'record_signup_source', 'sync_user_rewards', 'card_switches', 'my_pace', 'get_my_rewards', 'account_merge_offer', 'reminder_answer_state', 'register_push_subscription']) await client.rpc(fn as never);
       await client.functions.invoke('record-session-ip', { body: {} });
       asked.length = 0;
       await readLoans(app);
