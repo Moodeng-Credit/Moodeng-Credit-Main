@@ -84,6 +84,29 @@
    .st-b--us { max-width: 70%; border-radius: 30px 30px 9px 30px; padding: 20px 26px 21px; font-size: 1.16rem; line-height: 1.42; }
 }
 
+/* ---------- Two fuller stories: a chat each, names blurred ---------- */
+.st-two-list { margin-top: 34px; display: grid; gap: 52px; }
+.st-story .st-note { margin-top: 8px; }
+.st-card { margin-top: 20px; border-radius: 28px; background: #fffdf8; padding: 16px 16px 22px; box-shadow: 0 20px 40px rgb(20 18 22 / 0.09); }
+.st-who { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; border-bottom: 1px solid var(--lm-line); padding: 0 2px 14px; font-size: 17px; font-weight: 700; }
+.st-face { flex: none; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; background: #cdb9a2; }
+.st-face::before { content: ''; display: block; width: 100%; height: 100%; background: radial-gradient(circle at 50% 44%, #d9a984 0 24%, transparent 25%), radial-gradient(circle at 50% 38%, #3a2c28 0 36%, transparent 37%), radial-gradient(circle at 50% 106%, #7f8fa6 0 44%, transparent 45%); filter: blur(5px); }
+.st-face--b { background: #b9c4bd; }
+.st-face--b::before { background: radial-gradient(circle at 48% 46%, #c99673 0 24%, transparent 25%), radial-gradient(circle at 52% 40%, #57392b 0 38%, transparent 39%), radial-gradient(circle at 50% 108%, #d9b44a 0 46%, transparent 47%); }
+/* The word under the smudge is ours, not theirs: there is nothing to un-blur. */
+.st-blur { position: relative; white-space: nowrap; -webkit-user-select: none; user-select: none; }
+.st-blur::before { content: 'Noeanoam'; display: inline-block; filter: blur(0.34em); }
+.st-b--us .st-blur::before { filter: blur(0.32em) brightness(1.5); }
+.st-card .st-b { padding: 14px 18px 15px; font-size: 1.12rem; }
+.st-card .st-b--us { font-size: 1rem; }
+@media (min-width: 900px) {
+   .st-two-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; margin-top: 48px; }
+   .st-story { display: grid; grid-template-rows: auto auto 1fr; }
+   .st-card { margin-top: 26px; border-radius: 36px; padding: 24px 26px 34px; }
+   .st-card .st-b { padding: 20px 26px 22px; border-radius: 30px 30px 30px 9px; font-size: clamp(1.24rem, 1.75vw, 1.5rem); line-height: 1.34; }
+   .st-card .st-b--us { max-width: 84%; border-radius: 28px 28px 9px 28px; padding: 17px 23px 18px; font-size: 1.1rem; line-height: 1.42; }
+}
+
 /* ---------- One message, big ---------- */
 .st-big-title { font-size: 1.12rem; font-weight: 700; line-height: 1.3; color: #463b12; }
 .st-chat--big { margin: 22px 0 24px; }
