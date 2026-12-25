@@ -25,6 +25,7 @@ import {
    type Line,
    linkAnswerText,
    linkParts,
+   listed,
    type Matter,
    matterOf,
    type Move,
@@ -386,7 +387,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const row = {
       ...base,
       matter,
-      goals,
+      goals: listed(goals, covered),
       rounds,
       questions: saved?.questions ?? 0,
       asked_at: saved?.asked_at ?? null,
@@ -457,7 +458,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    async function end(ended: Ended, asksSent: number): Promise<GoalRun> {
       const closes = ended.how === 'done' && !!link && !papersOpen;
       const newFlags = flagsAfter(flags, matter as Matter, goals, moneySeen(s!.intake_reads));
-      const post = teamPost({ who, matter: matter as Matter, goals, ended, rounds: asksSent, papersOpen });
+      const post = teamPost({ who, matter: matter as Matter, goals: listed(goals, covered), ended, rounds: asksSent, papersOpen });
       const why = ended.how === 'person' ? ended.why : undefined;
       if (o.dry) return { ...result, why, post, closesLink: closes, flags: newFlags, talk: lines };
       if (!(await take({ state: ended.how === 'done' ? 'done' : 'person', rounds: asksSent, ended_at: iso(now) })))
