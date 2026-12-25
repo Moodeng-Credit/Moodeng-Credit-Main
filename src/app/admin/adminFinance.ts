@@ -1,7 +1,7 @@
 // Data for admin → Finance → Credit line and Growth → Marketing. Reads go straight to tables the admin's RLS
 // allows; the numbers are computed in creditLineModel / marketingModel.
 import type { CreditFacility, FacilityLedgerRow, FacilityLoanInput } from '@/app/admin/creditLineModel';
-import { loadLoanLabels, type LoanLabels, NO_LABELS } from '@/app/admin/loanLabels';
+import { type LoanLabels, loanLabelsOrLast } from '@/app/admin/loanLabels';
 import type { MarketingLoan, MarketingSpendRow, MarketingUser, MonthlyGoals, ReferralCodeRow } from '@/app/admin/marketingModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -227,7 +227,7 @@ export interface MarketingData {
    goals: MonthlyGoals;
    // Borrowers left out of the month's goal plan (set aside or no longer lent to).
    excluded: Set<string>;
-   /** The team's marks on loans; empty when they could not be read. */
+   /** The team's marks on loans; empty when they could never be read. */
    labels: LoanLabels;
 }
 
@@ -258,7 +258,7 @@ export async function loadMarketing(month: string): Promise<MarketingData> {
       optionalOk<AnyRow[]>(supabase.from('referral_codes').select('id,code,channel,label'), []),
       optionalOk<AnyRow[]>(supabase.from('monthly_goals').select('metric,target').eq('month', `${month}-01`), []),
       optionalOk<AnyRow[]>(supabase.from('goal_excluded_users').select('user_id'), []),
-      loadLoanLabels().catch(() => NO_LABELS)
+      loanLabelsOrLast()
    ]);
    const goalMap = Object.fromEntries(goals.map((g) => [g.metric, num(g.target)]));
    return {

@@ -3,7 +3,7 @@ import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/cale
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
-import { labelOf, loadLoanLabels, type LoanLabels, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
+import { labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
@@ -2069,8 +2069,8 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
       optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), []),
       // Empty until the read-state migration is applied; the list works without it.
       optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), []),
-      // Without the marks every late loan counts: the list itself must still open.
-      loadLoanLabels().catch(() => NO_LABELS)
+      // Never read them at all = every late loan counts: the list itself must still open.
+      loanLabelsOrLast()
    ]);
    const readByUser = messengerReadByUser(readStates);
    const reachByUser = new Map<string, AdminReminderReach>();

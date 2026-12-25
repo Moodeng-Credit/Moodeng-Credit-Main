@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
@@ -64,7 +64,11 @@ export default function LoanExplorerSection() {
    // The one row whose details (tracking, lender, dates, test tag) are open.
    const [openId, setOpenId] = useState<string | null>(null);
 
+   // Another filter can be picked while a read is still under way: only the newest one fills the table.
+   const newest = useRef(0);
    const load = useCallback(async (status: LoanExplorerStatus, includeTest: boolean) => {
+      newest.current += 1;
+      const mine = newest.current;
       setLoading(true);
       setError(null);
       try {
@@ -74,13 +78,14 @@ export default function LoanExplorerSection() {
             // With the loans, never after them: the overdue number would first have the marked loans in it.
             loadLoanLabels().catch(() => null)
          ]);
+         if (mine !== newest.current) return;
          setLoans(rows);
          setTotal(count);
          if (read) setMarks(read);
       } catch (err) {
-         setError(err instanceof Error ? err.message : 'Could not load loans.');
+         if (mine === newest.current) setError(err instanceof Error ? err.message : 'Could not load loans.');
       } finally {
-         setLoading(false);
+         if (mine === newest.current) setLoading(false);
       }
    }, []);
 

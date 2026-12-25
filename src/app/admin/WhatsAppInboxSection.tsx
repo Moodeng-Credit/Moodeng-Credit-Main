@@ -117,6 +117,12 @@ const reasonText = (reason: string, detail?: string) => {
    return map[reason] ?? `Couldn’t send (${reason}${detail ? `: ${detail.slice(0, 160)}` : ''}).`;
 };
 
+/** Who is late only on loans marked "not counted". Null when the loans or the marks can't be read. */
+const readMarked = (): Promise<ReadonlySet<string> | null> =>
+   loadLateBook({ people: false })
+      .then((book) => (book.labelsMissing ? null : lateOnlyMarked(book)))
+      .catch(() => null);
+
 export default function WhatsAppInboxSection() {
    const [chats, setChats] = useState<WhatsAppChatRow[]>([]);
    const [chatsError, setChatsError] = useState<string | null>(null);
@@ -137,19 +143,12 @@ export default function WhatsAppInboxSection() {
    const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
    const [marksFailed, setMarksFailed] = useState(false);
 
-   const loadMarked = useCallback(async () => {
-      const book = await loadLateBook({ people: false }).catch(() => null);
-      setMarksFailed(!book || book.labelsMissing);
-      if (book && !book.labelsMissing) setMarked(lateOnlyMarked(book));
-   }, []);
-   useEffect(() => void loadMarked(), [loadMarked]);
-   useAdminLiveReload(['loans', 'admin_audit_logs'], loadMarked);
-
    const chatsInFlight = useRef(false);
    const loadChats = useCallback(async () => {
       if (chatsInFlight.current) return;
       chatsInFlight.current = true;
-      const res = await getWhatsAppChats().finally(() => {
+      // The marks with the chats, never after them: the Late list would first have the marked people in it.
+      const [res, late] = await Promise.all([getWhatsAppChats(), readMarked()]).finally(() => {
          chatsInFlight.current = false;
       });
       setLoadingChats(false);
@@ -159,7 +158,11 @@ export default function WhatsAppInboxSection() {
       }
       setChatsError(null);
       setChats(res.chats);
+      setMarksFailed(!late);
+      if (late) setMarked(late);
    }, []);
+   // Marking a loan "not counted" only writes to the log.
+   useAdminLiveReload(['loans', 'admin_audit_logs'], loadChats);
 
    useEffect(() => {
       void loadChats();

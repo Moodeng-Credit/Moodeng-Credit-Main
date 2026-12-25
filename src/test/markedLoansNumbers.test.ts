@@ -3,6 +3,8 @@ import { act, createElement as h } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getAdminHomeLoans } from '@/app/admin/adminSupabase';
+import BorrowerContactsSection from '@/app/admin/BorrowerContactsSection';
+import CallTodaySection from '@/app/admin/CallTodaySection';
 import LoansFlowChart from '@/app/admin/charts/LoansFlowChart';
 import MoneyOutChart from '@/app/admin/charts/MoneyOutChart';
 import { loadLateBook } from '@/app/admin/collect/collectData';
@@ -14,6 +16,7 @@ import { homeChipCounts, type HomeWorkGroup, workStatus } from '@/app/admin/home
 import { setLoanNotCounted } from '@/app/admin/loanLabels';
 import { loadForecast } from '@/app/admin/moneyForecastData';
 import { moneyForecast } from '@/app/admin/moneyForecastModel';
+import { previewCallRows } from '@/lib/callQueue';
 
 import { COUNTED_DOLLARS, db, draw, NOW, scene } from './lateLoansScene';
 
@@ -22,10 +25,14 @@ import { COUNTED_DOLLARS, db, draw, NOW, scene } from './lateLoansScene';
 // quietly 15 or "nobody".
 
 vi.mock('@/lib/supabase/client', async () => (await import('./lateLoansScene')).client);
-const live = vi.hoisted(() => ({ tables: [] as string[][] }));
+// Each page's live updates: which tables it follows, and what it does when one of them changes.
+const live = vi.hoisted(() => ({ tables: [] as string[][], reload: () => undefined as unknown }));
 vi.mock('@/app/admin/useAdminLive', () => ({
    AdminLiveRow: ({ children }: { children?: unknown }) => children ?? null,
-   useAdminLiveReload: (tables: string[]) => void live.tables.push(tables)
+   useAdminLiveReload: (tables: string[], reload: () => unknown) => {
+      live.tables.push(tables);
+      live.reload = reload;
+   }
 }));
 
 beforeEach(() => {
@@ -166,6 +173,57 @@ describe('what else is built on the marks', () => {
    ])('%s reads again when a loan is marked', async (_, Chart) => {
       const page = await draw(h(Chart));
       expect(live.tables).toContainEqual(['loans', 'admin_audit_logs']);
+      await page.end();
+   });
+
+   it('Borrower contacts reads again when a loan is marked', async () => {
+      const page = await draw(h(BorrowerContactsSection));
+      expect(await page.shows('Late / overdue (12)')).toBe(true);
+      await setLoanNotCounted('l1', 'written_down');
+      await act(async () => live.reload());
+      expect(await page.shows('Late / overdue (11)')).toBe(true);
+      expect(live.tables.at(-1)).toEqual(['users', 'loans', 'admin_audit_logs']);
+      await page.end();
+   });
+});
+
+describe('Call today while it is open', () => {
+   const people = previewCallRows(new Date(NOW));
+   /** The server's list: everybody but these. */
+   const list = (without: string[] = []) => ({ allowed: true, on: true, rows: people.filter((row) => !without.includes(row.loan_id)) });
+   const cards = (box: HTMLElement) => box.querySelectorAll('[data-testid="call-row"]').length;
+
+   it('somebody whose loan is marked leaves the list by itself', async () => {
+      db.rpc.call_queue_list = () => list();
+      const page = await draw(h(CallTodaySection));
+      expect(cards(page.box)).toBe(people.length);
+      expect(live.tables.at(-1)).toEqual(['loans', 'admin_audit_logs']);
+      db.rpc.call_queue_list = () => list([people[0].loan_id]);
+      await act(async () => live.reload());
+      expect(cards(page.box)).toBe(people.length - 1);
+      expect(page.text()).not.toContain(people[0].name);
+      await page.end();
+   });
+
+   it('a list read before "No answer" was tapped does not put that person back', async () => {
+      db.rpc.call_queue_list = () => list();
+      const page = await draw(h(CallTodaySection));
+      let arrive: () => void = () => undefined;
+      const wait = new Promise<void>((done) => (arrive = done));
+      db.rpc.call_queue_list = async () => {
+         await wait;
+         return list();
+      };
+      // A live update starts reading; before it is in, the first person is called and does not answer.
+      await act(async () => void live.reload());
+      db.rpc.call_queue_mark = () => 'saved';
+      db.rpc.call_queue_list = () => list([people[0].loan_id]);
+      const first = page.box.querySelector('[data-testid="call-row"]') as HTMLElement;
+      const noAnswer = [...first.querySelectorAll('button')].find((b) => b.textContent === 'No answer');
+      await act(async () => noAnswer?.click());
+      await act(async () => arrive());
+      expect(page.text()).toContain(`${people[0].name}: back tomorrow.`);
+      expect(cards(page.box)).toBe(people.length - 1);
       await page.end();
    });
 });

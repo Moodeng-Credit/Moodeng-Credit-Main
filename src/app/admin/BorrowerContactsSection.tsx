@@ -202,7 +202,8 @@ export default function BorrowerContactsSection() {
    useEffect(() => {
       void load();
    }, [load]);
-   useAdminLiveReload(['users'], load);
+   // "Overdue now" is in here too, and marking a loan "not counted" only writes to the log.
+   useAdminLiveReload(['users', 'loans', 'admin_audit_logs'], load);
 
    const visible = useMemo(() => {
       const q = search.trim().toLowerCase();
