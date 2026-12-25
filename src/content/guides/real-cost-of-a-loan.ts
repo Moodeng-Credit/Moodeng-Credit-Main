@@ -166,7 +166,7 @@ export default defineArticle({
                   [
                      'SSS Salary Loan',
                      '8% **per year** on the diminishing balance, plus a 1% service fee',
-                     'The fee and the first days of interest are taken out before you get the money. About ₱6.67 a month for each ₱1,000 you still owe. The rate can be 10% if your past penalties were condoned.'
+                     'The fee and about one to two months of interest are taken out before you get the money. About ₱6.67 a month for each ₱1,000 you still owe. The rate can be 10% if your past penalties were condoned.'
                   ],
                   [
                      'SSS micro-loan (LoanLite)',

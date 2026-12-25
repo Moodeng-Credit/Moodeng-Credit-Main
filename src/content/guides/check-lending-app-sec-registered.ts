@@ -178,7 +178,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  '**Banks, pawnshops and e-wallets:** search the [BSP Verifier](https://www.bsp.gov.ph/SitePages/FinancialStability/BSPVerifier.aspx) of the Bangko Sentral ng Pilipinas.',
+                  '**Banks, pawnshops and e-wallets:** search the [BSP Verifier](https://www.bsp.gov.ph/SitePages/FinancialStability/BSPVerifier.aspx) of the Bangko Sentral ng Pilipinas. A loan inside an e-wallet app can come from a separate lending or financing company. Find the name of the lender in the loan terms, and check that company at the SEC.',
                   '**Cooperatives:** ask the Cooperative Development Authority (CDA), which registers and supervises them.',
                   '**Insurance companies:** ask the Insurance Commission.'
                ]

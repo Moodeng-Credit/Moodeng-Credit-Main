@@ -46,7 +46,7 @@ export default defineArticle({
             { type: 'h3', text: '1. You cannot find the company behind the app' },
             {
                type: 'p',
-               text: 'Look at the bottom of the website, the "About" page and the store description. SEC rules, as reported by the law firm ACCRALAW, say lending ads and platforms must clearly show the **corporate name, SEC registration number and Certificate of Authority number**. An app name with no company under it is a reason to stop.'
+               text: 'Look at the bottom of the website, the "About" page and the store description. SEC rules, as reported by the law firm ACCRALAW, say the ads and platforms of lending and financing companies must clearly show the **corporate name, SEC registration number and Certificate of Authority number**. An app name with no company under it is a reason to stop.'
             },
             { type: 'h3', text: '2. An "agent" sends you a file or a link' },
             {
@@ -126,7 +126,7 @@ export default defineArticle({
             { type: 'h3', text: '8. Nameless collectors, threats and messages to your contacts' },
             {
                type: 'p',
-               text: 'Read the reviews for this before you borrow. Sort them by newest, and search for words like "contacts", "threat" and "hiya". SEC Memorandum Circular 18 of 2019 bans threats of violence, insults, publishing the names of borrowers, and contacting people in your contact list who are not your guarantors or co-makers. Collectors must also tell you who they really are.'
+               text: 'Read the reviews for this before you borrow. Sort them by newest, and search for words like "contacts", "threat" and "hiya". For lending and financing companies and their collectors, SEC Memorandum Circular 18 of 2019 bans threats of violence, insults, publishing the names of borrowers, and contacting people in your contact list who are not your guarantors or co-makers. Collectors must also tell you who they really are.'
             },
             {
                type: 'p',

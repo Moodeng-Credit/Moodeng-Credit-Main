@@ -64,7 +64,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Rent and loans sometimes can, if you ask early. Electricity can too, but not once you have a disconnection notice.'
+               text: 'Rent and loans sometimes can, if you ask early. Electricity can too, but not once you have a disconnection notice. Does your home use 200 kWh or less a month? Ask your electric company about the 2026 relief. The power regulator (ERC) told companies not to cut these homes for unpaid November and December 2026 bills, and to let them pay in parts over at least three months. Older unpaid bills can still get you cut off.'
             },
             {
                type: 'table',
@@ -126,7 +126,7 @@ export default defineArticle({
          blocks: [
             {
                type: 'p',
-               text: 'Ask for help before you go to a lender. The Department of Social Welfare and Development (DSWD) has a program called AICS (Assistance to Individuals in Crisis Situations). It can help with food and transport, and in 2026 DSWD said minimum wage and middle-class earners can ask too. Go to the nearest DSWD office, open Monday to Friday, 8 a.m. to 5 p.m. Bring a valid ID and a certificate from your barangay that you live there or need help. A social worker will interview you, and help is not automatic.'
+               text: 'Ask for help before you go to a lender. The Department of Social Welfare and Development (DSWD) has a program called AICS (Assistance to Individuals in Crisis Situations). It can help with food and transport, and in 2026 DSWD said minimum wage and middle-class earners can ask too. Go to the nearest DSWD office, open Monday to Friday, 8 a.m. to 5 p.m. Some areas take online appointments, so ask first before you spend on fare. Bring one valid government ID and any paper that shows your problem. In November 2026 DSWD said a certificate of indigency is no longer needed. A social worker will interview you, and help is not automatic.'
             }
          ]
       },
@@ -185,7 +185,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'A loan from Moodeng Credit is borrowing too, so judge it the same way. A first loan is usually $15 and you pay back $16.50 on a date you pick. More time costs extra, and only if you choose it. You see the fee first. A person has to fund your request, so it is not instant, and not everyone is approved. A late payment stays on your record, so if you might be late, message Moodeng before the date. Here is [how it handles the gap before payday](/payday-gap).'
+               text: 'A loan from Moodeng Credit is borrowing too, so borrow only what you are short and look at the total you pay back. A first loan is usually $15 and you pay back $16.50 on a date you pick. More time costs extra, and only if you choose it. You see the fee first. A person has to fund your request, so it is not instant, and not everyone is approved. A late payment stays on your record, so if you might be late, message Moodeng before the date. Here is [how it handles the gap before payday](/payday-gap).'
             }
          ]
       },
@@ -261,6 +261,18 @@ export default defineArticle({
       {
          label: 'GMA News, SEC lowers interest rate caps for loans up to ₱10,000 (SEC Memorandum Circular No. 14, series of 2025)',
          href: 'https://www.gmanetwork.com/news/money/economy/969232/sec-lowers-interest-rate-caps-for-loans-up-to-p10-000/story/'
+      },
+      {
+         label: 'Meralco, regulatory FAQs: ERC relief on November and December 2026 bills for homes using 200 kWh or less',
+         href: 'https://www.meralco.com.ph/help/faqs/regulatory-faqs'
+      },
+      {
+         label: 'SunStar, no disconnection for low-use homes: who is covered and payment in parts (2026)',
+         href: 'https://www.sunstar.com.ph/cebu/no-disconnection-for-low-use-homes'
+      },
+      {
+         label: 'Daily Tribune, DSWD: one valid ID, no certificate of indigency needed for AICS (November 2026)',
+         href: 'https://tribune.net.ph/2026/11/12/dswd-clarifies-primary-basis-of-aics-aid'
       },
       { label: 'Social Security System, SSS LoanLite', href: 'https://www.sss.gov.ph/sss-loanlite/' },
       {

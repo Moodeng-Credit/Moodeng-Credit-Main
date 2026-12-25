@@ -40,7 +40,7 @@ export default defineArticle({
                   'The lender is a lending company or a financing company, or an app one of them runs.',
                   'The loan is ₱10,000 or less.',
                   'You have up to 4 months to pay it.',
-                  'It is unsecured, meaning you gave no collateral.',
+                  'It is unsecured, meaning the lender required no collateral and no guarantor.',
                   'It is a general-purpose loan, the usual kind for bills and daily needs.'
                ]
             },
@@ -134,7 +134,10 @@ export default defineArticle({
             {
                type: 'steps',
                items: [
-                  { title: 'Find the cost', text: 'Total to pay back, minus the money you received.' },
+                  {
+                     title: 'Find the cost',
+                     text: 'Total to pay back, minus the money you received. Leave out late penalties, because they have their own limit.'
+                  },
                   { title: 'Divide by what you received', text: 'Multiply by 100 to get a percent.' },
                   { title: 'Divide by the number of days', text: 'You now have the cost per day.' },
                   {
@@ -167,7 +170,7 @@ export default defineArticle({
                items: [
                   '**Splitting** one loan into several small ones.',
                   '**Renaming a fee** so it does not look like part of the cost.',
-                  '**Restructuring or repackaging** the loan.',
+                  '**Restructuring or repackaging** the loan to get around the limits. An honest payment plan that you ask for is not a trick.',
                   '**Changing the length** of the loan.',
                   '**Fake collateral or a fake guarantee**, so the loan no longer looks unsecured.'
                ]

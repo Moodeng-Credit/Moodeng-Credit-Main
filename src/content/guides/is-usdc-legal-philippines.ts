@@ -105,11 +105,11 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'It also has one line about customers. Direct access by retail customers living in the Philippines to offshore providers **"is not allowed"**, unless the provider is registered with BSP or the SEC. A licence in the provider\'s own country does not change that.'
+               text: 'It also has one line about customers. Direct access by retail customers living in the Philippines to offshore providers **"is not allowed"**, unless the provider is registered with BSP or the SEC. For the SEC, the memo means a crypto-asset service provider that the SEC has registered and authorized. A paper that only shows the company exists is not the same thing. A licence in the provider\'s own country does not change that.'
             },
             {
                type: 'p',
-               text: 'The memo does not say what happens to a customer who already has such an account. If that is you, ask BSP through the channels below. Your bank or e-wallet may also limit large transfers to unknown exchanges abroad. The memo gives that as an example of a control.'
+               text: 'The memo does not say what happens to a customer who already has such an account. But on 8 May 2026 BSP warned the public not to deal with unauthorized providers. It said you could lose your money, have nowhere to complain, and lose access when the government acts against the provider. If you have money in such an app, do not add more. The last section says where to report the provider. Your bank or e-wallet may also limit large transfers to unknown exchanges abroad. The memo gives that as an example of a control.'
             }
          ]
       },
@@ -194,6 +194,7 @@ export default defineArticle({
                items: [
                   '**The provider first.** Use its official support, ask for a case number, and keep screenshots.',
                   '**Then BSP, if BSP supervises that provider.** Chat with BOB, the robot on the BSP website or its official Facebook page, until you get a reference number. No access to BOB? Email the complaint form and proof of your first complaint to consumeraffairs@bsp.gov.ph. BSP does not need your PIN or password.',
+                  '**If the provider has no BSP authority, report it to BSP by email.** Write to BSPMail@bsp.gov.ph, with a copy to TRISD@bsp.gov.ph.',
                   '**For a scam, the police side.** BSP points victims to the PNP, the NBI, or the Cybercrime Investigation and Coordinating Center (hotline 1326).'
                ]
             },
@@ -258,6 +259,10 @@ export default defineArticle({
          href: 'https://www.bsp.gov.ph/Lists/Directories/Attachments/19/VASP.pdf'
       },
       { label: 'BSP Verifier', href: 'https://www.bsp.gov.ph/SitePages/FinancialStability/BSPVerifier.aspx' },
+      {
+         label: 'BSP, public warning against unauthorized virtual asset service providers, 8 May 2026',
+         href: 'https://www.bsp.gov.ph/SitePages/MediaAndResearch/MediaDisp.aspx?ItemId=7900'
+      },
       {
          label: 'BSP, FAQs on the Guidelines for Virtual Asset Service Providers (written for Circular No. 1108, 2021)',
          href: 'https://www.bsp.gov.ph/Media_and_Research/Primers%20Faqs/FAQs_VASP.pdf'

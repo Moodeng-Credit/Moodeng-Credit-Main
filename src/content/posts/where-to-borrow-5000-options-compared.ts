@@ -22,7 +22,7 @@ export default defineArticle({
    ],
    quickAnswer: [
       'Ask your **employer or family** first. A cash advance can cost ₱0.',
-      'Have **12 posted SSS contributions**? LoanLite costs up to about ₱246 on ₱5,000 for 30 days. To be offered the full ₱5,000 that early, your contributions must be based on pay of about ₱12,500 a month.',
+      'Have **12 posted SSS contributions**? LoanLite costs up to about ₱246 on ₱5,000 for 30 days. To be offered the full ₱5,000 that early, 6 of them must be from the last 12 months and based on pay of about ₱12,500 a month.',
       'Have **36 contributions** and need time? An SSS Salary Loan of ₱5,000 is about ₱226 a month for two years.',
       'Leave 5-6 for last. ₱5,000 becomes ₱6,000. And walk away from any lender that asks you to pay before you receive the money.'
    ],
@@ -126,7 +126,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  '**LoanLite** is for a gap that your next sweldo or two can close. Your posted months decide the offer. With 12 to 23 months, 6 of them recent, you need contributions based on about ₱12,500 a month to reach ₱5,000. With 24 to 35 months, about ₱6,000 is enough. The contribution table and app steps are in [our LoanLite guide](/blogs/sss-loanlite-microloan-guide).',
+                  '**LoanLite** is for a gap that your next sweldo or two can close. Your posted months decide the offer. With 12 to 23 months, 6 of them recent, you need contributions based on about ₱12,500 a month to reach ₱5,000. With 24 to 35 months, also with 6 of them recent, about ₱6,000 is enough. The contribution table and app steps are in [our LoanLite guide](/blogs/sss-loanlite-microloan-guide).',
                   '**Salary Loan** is for when you need months. On ₱5,000 the interest is about ₱427 over two years. A ₱50 fee and one to two months of interest, about ₱33 to ₱67, are also taken out at the start. If you leave your job, your employer deducts the whole balance from your final pay.',
                   '**Emergency Loan** opens only when there is a declared national calamity or emergency, for one year at most. Check My.SSS to see if it is open today. Interest still runs during the 6-month break.',
                   '**Self-employed or voluntary?** For the Salary and Emergency loans, you also need 6 months posted under your current type of membership.'
@@ -159,7 +159,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'So here, the 30-day loan with the smaller cost is the riskier one. Do this sum before you compare lenders.'
+               text: 'So here, the 30-day loan costs less but is the riskier one. It works only if you save ₱2,500 from each of the two paydays before the date, which leaves you just ₱300 each time. Do this sum before you compare lenders.'
             }
          ]
       },
