@@ -12,10 +12,11 @@ const seen = vi.hoisted(() => [] as Array<[string, Record<string, unknown>]>);
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => seen.push([e, p]) } }));
 
 const supa = vi.hoisted(() => {
-   const state: { link: unknown; next: unknown; submitError: string | null; submits: Array<{ p_files: Array<{ item: string }> }> } = {
+   const state: { link: unknown; next: unknown; submitError: string | null; submitCode: string; submits: Array<{ p_files: Array<{ item: string }> }> } = {
       link: null,
       next: null,
       submitError: null,
+      submitCode: '',
       submits: []
    };
    const upload = vi.fn((_path: string, _file: File): Promise<{ error: { message: string } | null }> => Promise.resolve({ error: null }));
@@ -24,7 +25,7 @@ const supa = vi.hoisted(() => {
          if (fn === 'get_proof_request') return Promise.resolve({ data: state.link, error: null });
          if (fn === 'submit_proof_request') {
             state.submits.push(args);
-            const error = state.submitError ? { message: state.submitError } : null;
+            const error = state.submitError ? { message: state.submitError, code: state.submitCode } : null;
             // The list changed on the server before this send.
             if (state.next) state.link = state.next;
             return Promise.resolve({ data: null, error });
@@ -67,7 +68,7 @@ describe('proof link events', () => {
    let box: HTMLElement;
    let root: Root;
    beforeEach(() => {
-      Object.assign(supa.state, { link: null, next: null, submitError: null, submits: [] });
+      Object.assign(supa.state, { link: null, next: null, submitError: null, submitCode: '', submits: [] });
       window.localStorage.clear();
       seen.length = 0;
       supa.upload.mockReset().mockResolvedValue({ error: null });
@@ -160,6 +161,24 @@ describe('proof link events', () => {
          { item: 'work', path: again[0] },
          { item: 'p_x7k2ab', path: other[0] }
       ]);
+   });
+
+   it('the last step fails: a clear no keeps the file for the next tap, no answer sends it up fresh', async () => {
+      const uploads = async (code: string, message: string) => {
+         supa.state.link = link({ items: [WORK] });
+         Object.assign(supa.state, { submitError: message, submitCode: code });
+         await open();
+         await pick('work');
+         await send();
+         supa.upload.mockClear();
+         await send();
+         act(() => root.unmount());
+         root = createRoot(box);
+         return supa.upload.mock.calls.length;
+      };
+      expect(await uploads('P0001', 'answer every question')).toBe(0);
+      expect(await uploads('', 'TypeError: Failed to fetch')).toBe(1);
+      expect(await uploads('P0001', 'link closed')).toBe(1);
    });
 
    it('says which thing by our own code only', () => {

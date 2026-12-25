@@ -217,6 +217,20 @@ describe('a video that does not go up', () => {
       expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: null, audio: paths(/\.wav$/)[0] });
       expect(events('video_not_sent').at(-1)).toEqual({ q: 'intro', sound: true, went_on: true });
    });
+   it('first nothing goes up, then only the sound: that the video is missing is still said before it goes on', async () => {
+      await start();
+      failing(/./, 99);
+      await record();
+      await click('Next', 2 * TRIES);
+      expect(text()).toContain(FAILED);
+      failing(/\.mp4$/, 99);
+      await click('Next', TRIES);
+      expect(text()).toContain(FAILED);
+      expect(savedAnswers()).toEqual([]);
+      await click('Next', TRIES);
+      expect(text()).toContain('What is this loan for?');
+      expect(savedAnswers().at(-1)).toMatchObject({ q: 'intro', video: null, audio: paths(/\.wav$/).at(-1) });
+   }, 15_000);
    it('nothing goes up: as before, they are told every time and never go on', async () => {
       await start();
       failing(/./, 99);

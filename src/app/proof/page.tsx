@@ -36,7 +36,7 @@ import {
 } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
-import { forgetKept, keptUpload } from '@/lib/upload/keptUpload';
+import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 import { isApplicantAsk } from '../../../supabase/functions/_shared/applicantAskWords';
@@ -589,8 +589,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          if (a) clean[item.id] = { text: a.text?.trim() || undefined, missing: item.kind === 'proof' ? Boolean(a.missing) : undefined };
       }
       const { error: submitError } = await supabase.rpc('submit_proof_request', { p_token: token, p_answers: clean, p_files: files });
-      // Any other failure: the files that are up are used for the next try (a link that was recorded takes no second send).
-      if (!submitError || /closed|file not found/i.test(submitError.message)) forgetKept(good.map((p) => p.file));
+      // Kept only when the database said no. Closed can mean that the send before this one was recorded: they go up fresh.
+      if (!submitError || !stillUsable(submitError) || /closed/i.test(submitError.message)) forgetKept(good.map((p) => p.file));
       if (submitError) {
          trackProofLink('proof_link_failed', { why: /closed/i.test(submitError.message) ? 'closed' : 'submit' });
          if (await refreshed().catch(() => false)) return;

@@ -51,6 +51,7 @@ export const forgetKept = (files: readonly Blob[]) => files.forEach((file) => ke
  * After a send that failed at its last step: may the files that are up be used for the next try? Only when the database
  * itself said no (its own error code: nothing was saved) and not because it could not find a file. No answer = we can't
  * tell if the send was recorded, and a second record on the same files would mix the two up: they go up fresh.
+ * The same for a connection to the database that broke on the way (PGRST00x, 08xxx, 57Pxx).
  */
 export const stillUsable = (error: { code?: string; message?: string } | null): boolean =>
-   /^(PGRST\d+|[0-9A-Z]{5})$/.test(error?.code ?? '') && !/file.not.found/i.test(error?.message ?? '');
+   /^(PGRST[1-9]\d\d|(?!08|57P)[0-9A-Z]{5})$/.test(error?.code ?? '') && !/file.not.found/i.test(error?.message ?? '');

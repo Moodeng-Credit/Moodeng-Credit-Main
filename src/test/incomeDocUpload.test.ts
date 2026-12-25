@@ -140,6 +140,10 @@ describe('uploadIncomeDocuments', () => {
       expect(await tries({ code: 'P0001', message: 'too many sends today' })).toBe(0);
       expect(await tries({ code: '', message: 'TypeError: Failed to fetch' })).toBe(1);
       expect(await tries({ code: 'P0001', message: 'file not found' })).toBe(1);
+      expect(await tries({ code: 'PGRST301', message: 'JWT expired' })).toBe(0);
+      // The connection to the database broke on the way: it may have been recorded.
+      expect(await tries({ code: 'PGRST001', message: 'Database client error' })).toBe(1);
+      expect(await tries({ code: '08006', message: 'connection failure' })).toBe(1);
    });
 
    it('a second batch that was refused does not go up again; the first batch is not kept', async () => {

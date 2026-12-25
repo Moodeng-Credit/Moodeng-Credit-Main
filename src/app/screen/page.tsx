@@ -1625,7 +1625,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       nextAfter(save({ ...blank(question.id), doc: tip.path, doc_mime: tip.mime }));
    };
 
-   // The clip whose video did not go up on the last tap (its sound did).
+   // The clip whose video did not go up on a tap where its sound was up: only that is said once and then let go.
    const videoNotSent = useRef<Blob | null>(null);
    const acceptClip = async (clip: Clip) => {
       const question = questions[index];
@@ -1654,7 +1654,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       // up must not hold them here for ever, so that tap goes on with the sound, as before.
       const askAgain = Boolean(video && !answer.video && answer.audio && videoNotSent.current !== video);
       if (video && !answer.video) {
-         videoNotSent.current = video;
+         if (answer.audio) videoNotSent.current = video;
          trackPrescreenStep('video_not_sent', { q: question.id, sound: Boolean(answer.audio), went_on: Boolean(answer.audio) && !askAgain });
       }
       if ((!answer.audio && !answer.video) || askAgain) {
@@ -1662,6 +1662,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setError('Could not send. Check your connection and tap Next again.');
          return;
       }
+      // From here the answer holds the paths: a clip the server asks for again later goes up fresh.
+      forgetKept([clip.audio, clip.video].filter((part) => part !== null));
       // The choppy-audio test: which group this clip was recorded in, and where it is, to listen to both later.
       if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not
