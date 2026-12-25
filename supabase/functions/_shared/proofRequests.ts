@@ -13,6 +13,7 @@ import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoRead
 import { checkProofBets } from './proofBets.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
+import { loadPayLandingInputs } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -398,20 +399,14 @@ export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    ]);
 };
 
-/** The bank and wallet histories they sent on the documents page (last 120 days), for the payday check. */
-const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promise<PayHistory[]> => {
-   const { data } = await supabase
-      .from('income_documents')
-      .select('extracted')
-      .eq('user_id', userId)
-      .eq('status', 'done')
-      .in('doc_type', ['gcash_history', 'maya_history', 'bank_statement'])
-      .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
-      .order('created_at', { ascending: false })
-      .limit(8);
-   return ((data ?? []) as Array<{ extracted: Extracted | null }>).flatMap((r) =>
-      [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e) ?? [])
-   );
+/**
+ * Every bank and wallet history we hold (last 120 days), for the payday check: the documents page, sign-up, the pre-screening
+ * and earlier links, from the same loader as "did the pay land" (payLanding.ts), so the two can't disagree about what was sent.
+ * Each read stays apart: pages are never joined here, so a gap between two never reads as covered.
+ */
+export const historiesOnFile = async (supabase: Pick<SupabaseClient, 'from'>, userId: string): Promise<PayHistory[]> => {
+   const { reads } = await loadPayLandingInputs(supabase, userId);
+   return reads.flatMap((r) => [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e as Extracted | null) ?? []));
 };
 
 /**
