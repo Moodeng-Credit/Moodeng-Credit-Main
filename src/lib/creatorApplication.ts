@@ -144,7 +144,6 @@ export interface CreatorStatus {
    status: 'pending' | 'approved' | 'rejected';
    firstName: string;
    submittedAt: string | null;
-   partnerLink: string | null;
    code: string | null;
 }
 
@@ -161,7 +160,6 @@ export async function fetchCreatorStatus(appNumber: string, email: string): Prom
       status: (r.status as CreatorStatus['status']) ?? 'pending',
       firstName: String(r.first_name ?? ''),
       submittedAt: typeof r.submitted_at === 'string' ? r.submitted_at : null,
-      partnerLink: typeof r.partner_link === 'string' ? r.partner_link : null,
       code: typeof r.code === 'string' ? r.code : null
    };
 }
