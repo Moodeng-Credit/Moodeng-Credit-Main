@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { checkCredential, isTestEnvironment, nullifierForms, proofToVerify } from './worldIdProof.ts';
+import { checkCredential, isTestEnvironment, nullifierForms, portalNamesAnother, proofToVerify } from './worldIdProof.ts';
 
 // CI runs the fuller list in src/test/worldIdProof.test.ts.
 const ACTION = 'verify-borrower';
@@ -31,4 +31,9 @@ Deno.test('test environments and nullifier spellings', () => {
    assertEquals(isTestEnvironment('production', undefined), false);
    assertEquals(nullifierForms('0xAB').same.includes('0xab'), true);
    assertEquals(nullifierForms('0xab').store, nullifierForms('0x00AB').store);
+});
+
+Deno.test("the portal's number wins only when it really is another number", () => {
+   assertEquals(portalNamesAnother('0xab', { results: [{ nullifier: '0xcd' }] }), true);
+   assertEquals(portalNamesAnother('0xab', { nullifier: '0x00AB', results: [{}] }), false);
 });
