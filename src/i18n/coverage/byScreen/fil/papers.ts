@@ -59,5 +59,18 @@ export const filPapers: Record<string, string> = {
    'Finish your sign-up': 'Tapusin ang sign-up mo',
    'There are still steps left for you.': 'May mga step ka pang kailangang gawin.',
    'Our team can look at your papers when you finish them.': 'Matitingnan ng team ang mga papel mo kapag natapos mo ang mga ito.',
-   'Finish my sign-up': 'Tapusin ang sign-up ko'
+   'Finish my sign-up': 'Tapusin ang sign-up ko',
+   'Receipts from your players': 'Mga resibo mula sa mga player mo',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Pinili namin ang mga bayad na ito mula sa history mo. Sa bawat isa, i-send ang GCash receipt ng player na nagpadala sa iyo ng perang iyon.',
+   'Receipts for paying your players': 'Mga resibo ng ibinayad mo sa mga player mo',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Dumating sa iyo ang perang ito mula sa site. I-send ang resibo na nagpapakitang ibinigay mo ito sa player.',
+   'Your agent page': 'Ang agent page mo',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Screenshot na nakikita ang pangalan o number mo, at kung magkano ang kinita mo.',
+   'Your account on the site': 'Ang account mo sa site',
+   'A screenshot of the profile page, with the name or number on it.': 'Screenshot ng profile page, na may pangalan o number.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Sinabi mo sa amin na agent ka. Ipakita sa amin na para sa mga player mo ang perang ito. Mga 5 minuto lang ito.'
 };

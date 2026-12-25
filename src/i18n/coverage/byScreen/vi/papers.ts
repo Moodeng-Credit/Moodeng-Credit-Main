@@ -857,5 +857,18 @@ export const viPapers: Record<string, string> = {
    'Finish your sign-up': 'Hoàn tất đăng ký của bạn',
    'There are still steps left for you.': 'Bạn vẫn còn vài bước cần làm.',
    'Our team can look at your papers when you finish them.': 'Đội ngũ của chúng tôi có thể xem giấy tờ của bạn khi bạn làm xong.',
-   'Finish my sign-up': 'Hoàn tất đăng ký của tôi'
+   'Finish my sign-up': 'Hoàn tất đăng ký của tôi',
+   'Receipts from your players': 'Biên lai từ người chơi của bạn',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Chúng tôi chọn các khoản thanh toán này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người chơi đã gửi số tiền đó cho bạn.',
+   'Receipts for paying your players': 'Biên lai bạn trả tiền cho người chơi',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Số tiền này được chuyển cho bạn từ trang đó. Hãy gửi biên lai cho thấy bạn đã đưa tiền cho người chơi.',
+   'Your agent page': 'Trang đại lý của bạn',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Ảnh chụp màn hình có tên hoặc số của bạn và số tiền bạn kiếm được.',
+   'Your account on the site': 'Tài khoản của bạn trên trang đó',
+   'A screenshot of the profile page, with the name or number on it.': 'Ảnh chụp màn hình trang hồ sơ, có tên hoặc số điện thoại.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Bạn đã cho chúng tôi biết bạn là đại lý. Hãy cho chúng tôi thấy số tiền này là của người chơi của bạn. Mất khoảng 5 phút.'
 };

@@ -19,12 +19,13 @@
 //   - the copy (document_scans): every row of it goes through the same list of names, by code. It counts like a PDF's text;
 //   - the AI's few lines about the link: words, no rows, so the team looks and nothing happens by itself.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
+import { notAgentFiles } from './agentProof.ts';
 import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWords } from './betFind.ts';
 import { type BetSize, biggestBet, cameIn, isSmallBetting } from './betSize.ts';
 import { BETTING_WORDS } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { DOCUMENT_SCANS_KEY, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { BET_BUSINESS_ITEM, rejectForGambling } from './incomeDocGambling.ts';
+import { rejectForGambling } from './incomeDocGambling.ts';
 import { type ExtractedTransaction, signsFromBalance } from './incomeDocs.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { whoseName } from './notAddingUp.ts';
@@ -390,7 +391,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       ]);
       if (!row) return { ok: false, error: 'not found' };
       // What they send to show who paid them for it has betting on it by nature: a person looks at that one.
-      row.files = ((row.files ?? []) as FileRow[]).filter((f) => f.item !== BET_BUSINESS_ITEM);
+      row.files = notAgentFiles(row.items, (row.files ?? []) as FileRow[]);
       if (!row.files.length) return { ok: true, post: null };
       const before = (row.bet_find ?? null) as BetFind | null;
       const read = await readBets(svc, row);

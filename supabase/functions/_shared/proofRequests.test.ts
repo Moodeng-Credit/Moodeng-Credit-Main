@@ -189,3 +189,17 @@ Deno.test('a statement from sign-up or the pre-screening is on file for the payd
    });
    assertEquals((await historiesOnFile(svc as never, 'u1')).map((h) => [h.institution, h.money_in[0].amount]), [['GCash', 17000], ['UnionBank', 17000]]);
 });
+
+Deno.test('an agent: what to show and why, and nothing about how the application stands', () => {
+   const items = [
+      { id: 'bet_business', kind: 'proof' as const, label: 'Receipts from your players' },
+      { id: 'agent_page', kind: 'proof' as const, label: 'Your agent page' }
+   ];
+   for (const by of ['Agent check', 'George']) {
+      const said = sendMessage(items, null, by);
+      assert(said.title.includes('agent') && said.body.includes('it was for your players'));
+      assert(!/reject|approved|waiting|the call/i.test(said.title + said.body));
+   }
+   // Asked again: the team's own words, as on any link.
+   assert(sendMessage(items, 'Please send the receipt for ₱500.', 'Agent check').body.includes('Please send the receipt for ₱500.'));
+});

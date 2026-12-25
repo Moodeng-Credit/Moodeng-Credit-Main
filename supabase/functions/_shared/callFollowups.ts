@@ -297,6 +297,10 @@ const askAi = async (
    }
 };
 
+/** Pictures and PDFs read for something of its own (agentProofCheck.ts): Gemini, or the backup when it can't answer. */
+export const askPapersAi = async (svc: SupabaseClient, system: string, parts: AiPart[], until: number): Promise<unknown> =>
+   askAi(svc, await readersFor(svc), system, parts, 90_000, 8000, until);
+
 /** Done on the call sheet: what to ask them for. notes/redFlags = what is on screen right now. */
 export const pickCallFollowups = async (
    svc: SupabaseClient,

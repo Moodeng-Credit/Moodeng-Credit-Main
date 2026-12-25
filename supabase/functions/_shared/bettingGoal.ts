@@ -501,7 +501,16 @@ export const goalLine = (g: Goal): string =>
 
 export type Ended = { how: 'done' } | { how: 'person'; why: Stopped };
 /** The one post when the list is settled, or when we stop asking. Pure. */
-export const teamPost = (o: { who: string; matter: Matter; goals: Goal[]; ended: Ended; rounds: number; papersOpen: boolean }): string => {
+export const teamPost = (o: {
+   who: string;
+   matter: Matter;
+   goals: Goal[];
+   ended: Ended;
+   rounds: number;
+   papersOpen: boolean;
+   /** An agent we now ask for receipts (agentProof.ts askedWords): nothing for the team to decide yet. */
+   proof?: string | null;
+}): string => {
    const betting = o.goals.some(isBetting);
    const open = openGoals(o.goals).map((g) => g.label);
    const own = byKey(o.goals, 'own');
@@ -513,7 +522,7 @@ export const teamPost = (o: { who: string; matter: Matter; goals: Goal[]; ended:
    };
    const head =
       o.ended.how === 'done'
-         ? `${betting ? '🎰' : '💬'} ${o.who} answered ${betting ? 'all our betting questions' : 'your question on Messenger'}. ${o.papersOpen ? 'Still waiting for the papers you asked for' : 'Your yes or no now'}`
+         ? `${betting ? '🎰' : '💬'} ${o.who} answered ${betting ? 'all our betting questions' : 'your question on Messenger'}. ${o.proof ? 'Now they have to show it' : o.papersOpen ? 'Still waiting for the papers you asked for' : 'Your yes or no now'}`
          : `${betting ? '🎰' : '💬'} ${o.who} has not said everything${betting ? ' about betting' : ''}. ${o.papersOpen ? 'The papers you asked for are open too' : 'Your call'}`;
    const rule =
       o.matter !== 'agent' || own?.state !== 'answered'
@@ -526,6 +535,7 @@ export const teamPost = (o: { who: string; matter: Matter; goals: Goal[]; ended:
       ...o.goals.filter((g) => g.state !== 'open').map(goalLine),
       ...(open.length ? [`❓ Still not said: ${open.join(', ')}`] : []),
       ...(o.ended.how === 'person' ? [why[o.ended.why]] : []),
+      ...(o.proof ? [o.proof] : []),
       ...(rule ? [rule] : [])
    ].join('\n');
 };

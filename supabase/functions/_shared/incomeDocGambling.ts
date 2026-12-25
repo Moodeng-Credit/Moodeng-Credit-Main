@@ -50,8 +50,6 @@ import { rejectUser, stopNewLoans } from './loanAccess.ts';
 
 export const GAMBLING_REJECT_KEY = 'income_doc_gambling_reject';
 export const BETTING_AGENTS_KEY = 'betting_agents';
-/** On a proof link: "Proof that people sent you the money" (app_private.bet_gate puts it there). */
-export const BET_BUSINESS_ITEM = 'bet_business';
 /** income_documents.decided_by for a send declined by this rule. */
 export const GAMBLING_DECIDED_BY = 'auto (gambling)';
 
