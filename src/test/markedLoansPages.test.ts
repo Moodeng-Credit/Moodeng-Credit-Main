@@ -121,6 +121,15 @@ describe('Home, "Are people paying us back?"', () => {
       expect(share).toBeTruthy();
       await before.end();
    });
+
+   it('marks that cannot be read take none of the four numbers away, and leave nobody out of the list', async () => {
+      db.fail.add('admin_loan_labels');
+      const page = await money();
+      expect(await page.shows('Late now, biggest first 11')).toBe(true);
+      expect(page.text()).toMatch(/Loans paid back.*New borrowers late.*Money back.*On auto-pay/s);
+      expect(page.text()).not.toMatch(/Couldn't load|not counted/);
+      await page.end();
+   });
 });
 
 describe('Borrower contacts', () => {
