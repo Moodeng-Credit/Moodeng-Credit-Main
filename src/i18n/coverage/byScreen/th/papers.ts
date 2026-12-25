@@ -794,5 +794,10 @@ export const thPapers: Record<string, string> = {
    'Example: My boss doesn’t give payslips': 'ตัวอย่าง: นายจ้างไม่ออกสลิปเงินเดือน',
    'Tell the team': 'บอกทีมงาน',
    'Thank you. Our team can read this now.': 'ขอบคุณ ตอนนี้ทีมของเราอ่านได้แล้ว',
-   'If you get it later, you can still send it here.': 'ถ้าหาได้ภายหลัง คุณยังส่งที่นี่ได้'
+   'If you get it later, you can still send it here.': 'ถ้าหาได้ภายหลัง คุณยังส่งที่นี่ได้',
+   'But your sign-up is not finished yet.': 'แต่การสมัครของคุณยังไม่เสร็จ',
+   'Finish your sign-up': 'ทำการสมัครให้เสร็จ',
+   'There are still steps left for you.': 'คุณยังมีขั้นตอนที่ต้องทำ',
+   'Our team can look at your papers when you finish them.': 'ทีมของเราจะดูเอกสารของคุณได้เมื่อคุณทำครบทุกขั้นตอน',
+   'Finish my sign-up': 'ทำการสมัครของฉันให้เสร็จ'
 };
