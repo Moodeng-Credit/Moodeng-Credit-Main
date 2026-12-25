@@ -57,7 +57,8 @@ import { readNameAgain, withSecondName } from './secondName.ts';
 import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
 import { notTheirOwn, ownAccountFlag } from './ownAccounts.ts';
-import { askOnPayslip, withoutSameAsk } from './payslipLoanAsk.ts';
+import { UNNAMED_ASK, UNNAMED_PAYS, unnamedRuns, unnamedText } from './unnamedPays.ts';
+import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
@@ -74,7 +75,7 @@ import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, pape
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
 // The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
-import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
+import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, isSaidBet, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, saidBetFlag, within, withPhotoNotes } from './incomeDocPhotos.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
@@ -1177,6 +1178,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({ code: 'business_wallet', severity: 'info', detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱').map((l) => l.replace(/^\S+\s/, '')).join(' ') });
    }
    const money = oddMoneyReason(doc, metrics);
+   // The same round amount to QR codes with no name on them: a question for the team and for them, no points and no hold.
+   const unnamed = (doc.currency ?? 'PHP').toUpperCase() === 'PHP' && countsForGambling(doc) ? unnamedRuns(doc.transactions) : [];
+   if (unnamed.length) flags.push({ code: UNNAMED_PAYS, severity: 'info', detail: `${unnamedText(unnamed)} ${UNNAMED_ASK}` });
    if (money) flags.push({ code: 'money_pattern', severity: 'info', detail: `${moneyReasonLine(money)}${money.ask ? ` Ask: ${money.ask}` : ''}` });
    // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
    // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
@@ -3040,7 +3044,7 @@ export const payslipAskDry = async (supabase: SupabaseClient, id: string) => {
    const [earlier, prescreen, loans] = await Promise.all([
       halfRowsOf(supabase, row.user_id, row.id, row.created_at),
       savedPrescreenSlips(supabase, row.user_id),
-      askOnPayslip(supabase, row.user_id, null)
+      askOnPaper(supabase, row.user_id, null)
    ]);
    const saved = Array.isArray(row.questions) ? (row.questions as BorrowerQuestion[]) : [];
    return { ok: true, ask: otherHalfAsks(doc, earlier, prescreen, countryOf(null, doc.currency), manilaToday()), loan_ask: loans, asked_then: saved.find((q) => q.id === 'p0')?.en ?? null };
@@ -4838,12 +4842,13 @@ export const analyseIncomeDocument = async (
    const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
-   // A loan it takes while they said "no debts", or a deduction nobody can name: asked now, not only with a loan request
+   // A loan it takes while they said "no debts", or a deduction nobody can name, and on a history the same round amount to
+   // QR codes with no name (unnamedPays.ts): asked now, not only with a loan request
    // (payslipLoanAsk.ts). A few seconds at most: a slow or failed look asks nothing, and the request still does.
    const loanAsk =
-      doc.doc_type === 'payslip' && canAsk && !rejectedNow && !otherName && risk !== 'red' && requestQuestionsOn(settingOf(chatRows, REQUEST_QUESTIONS_SWITCH))
+      canAsk && !rejectedNow && !otherName && risk !== 'red' && requestQuestionsOn(settingOf(chatRows, REQUEST_QUESTIONS_SWITCH))
          ? ((await within(
-              askOnPayslip(supabase, row.user_id, { doc_type: doc.doc_type, created_at: String(row.created_at), files: row.files, extracted: full, doc_checks: docChecks }),
+              askOnPaper(supabase, row.user_id, { doc_type: doc.doc_type, created_at: String(row.created_at), files: row.files, extracted: full, doc_checks: docChecks }),
               6_000
            )) ?? [])
          : [];
@@ -5093,6 +5098,15 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       gamblingHeld(claimed.flags as Flag[] | null) ||
       (countsForGambling(doc) && photosLeftUnchecked(claimed.files as Array<{ path?: string; name?: string; mime?: string }> | null, claimed.checks as CheckSection[] | null, GAMBLING_FLAG));
    const photosLine = photosOpen && !gambling && claimed.decision == null ? PHOTOS_OPEN_LINE : null;
+   // Their own answer names a betting site ("Who did you pay?" "BingoPlus"): a mark for the team. A person decides: never an
+   // automatic no on what somebody typed, and no automatic yes either.
+   const saidBet = gambling || ((claimed.flags ?? []) as Flag[]).some(isSaidBet) ? null : saidBetFlag(pairs.map((p) => p.answer), merchants);
+   if (saidBet) {
+      const flags = [...((claimed.flags ?? []) as Flag[]), saidBet];
+      const { error } = await supabase.from('income_documents').update({ flags }).eq('id', id);
+      if (error) console.error('income doc answers: betting mark not saved', error.message);
+      claimed.flags = flags;
+   }
    // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
    // with the first read already ran it then.
    const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user, 'proof of income', newGambling.bet) : null;
@@ -5176,6 +5190,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !gambling &&
       // Nor with photos nobody checked for it: the team looks first.
       !photosOpen &&
+      // Nor when they told us a betting site themselves.
+      !saidBet &&
       // Two accounts in one send are for the team, with their answers too (as on the first read).
       !otherAccounts(doc).length &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
@@ -5216,7 +5232,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // their papers: the rest of what the AI wonders is not worth another round there.
    const undecided = claimed.decision == null;
    const byItself = claimed.decision === 'approved' && String(claimed.decided_by ?? '').startsWith('auto');
-   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
+   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && !saidBet && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
       const max = askRounds(settingOf(chatRows, ASK_ROUNDS_SWITCH));
       if (roundOf(questions) < max) {
          const ours = requestQuestions({ lines: against } as Parameters<typeof requestQuestions>[0], [], []);
@@ -5247,6 +5263,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,
       newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
+      saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
       source ? sourceLine(source.read, source.flag) : null

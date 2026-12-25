@@ -120,7 +120,8 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .from('document_scans')
             .select('doc_type, created_at, origin, paths, facts')
             .eq('user_id', userId)
-            .eq('doc_type', 'payslip')
+            // Payslips, and any history with payments that carry no name (unnamedPays.ts).
+            .or('doc_type.eq.payslip,facts->unnamed_pays.not.is.null')
             .order('created_at', { ascending: false })
             .limit(20)
       ),

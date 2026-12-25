@@ -2,7 +2,7 @@
 // time?" then "Do you earn anything from that, or from online games or entertainment?". A betting / casino /
 // e-sabong answer, or money from online games, is a plain red flag: never auto ✅, the team reads it.
 // Pure: no AI, no database.
-import { GAMBLING_GENERIC, matchGambling } from './intakeInterviewSignals.ts';
+import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 
 export const FREETIME_IDS = ['freetime', 'freetime_money'] as const;
 
@@ -63,6 +63,14 @@ const saidYes = (answer: string, match: Match): string | null => {
    }
    return null;
 };
+
+/** The betting site an answer names, unless they are denying it. General words ("casino") don't count: somebody can work
+ *  at one. `merchants` = the team's list next to the built-in one. Pure. */
+export const betNamedIn = (answer: string | null | undefined, merchants: readonly string[] = GAMBLING_SEED): string | null =>
+   saidYes(String(answer ?? ''), (text) => {
+      const hit = matchGambling(text, merchants);
+      return hit && !GAMBLING_GENERIC.includes(hit.toLowerCase()) ? hit : null;
+   });
 
 /** Does the answer open with a no? Then a bare mention of games is not "earns from games". */
 const opensWithNo = (s: string) => new RegExp(`^\\s*(?:${NEG.source})`, 'i').test(s.replace(/[’‘]/g, "'"));

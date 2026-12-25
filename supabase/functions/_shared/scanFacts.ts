@@ -8,7 +8,9 @@
 // Pure: no I/O, deterministic, never throws (odd input gives empty facts). Money as numbers, dates YYYY-MM-DD.
 // Server-only; nothing here decides, scores or changes what a borrower sees.
 import { isLoanLine } from './deductionType.ts';
+import { nameLevel } from './nameLevel.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
+import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
 /**
  * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
@@ -16,6 +18,7 @@ import { type Payslip, slipPeriod } from './payslipMath.ts';
  */
 type Extracted = {
    doc_type: string;
+   currency?: string | null;
    holder_name: string | null;
    period_start: string | null;
    period_end: string | null;
@@ -47,6 +50,8 @@ export type ScanFacts = {
       period_end: string | null;
    };
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
+   /** The same round amount to a QR code with no name, 3 times or more on one day (unnamedPays.ts). Only when there is one. */
+   unnamed_pays?: UnnamedRun[];
 };
 
 export const EMPTY_FACTS: ScanFacts = { top_in: [], cash_in: [], senders: [], pay_sender: null, months_with_pay: [], payslip: null, sss: null };
@@ -276,6 +281,13 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
    };
 };
 
+/** Pesos only, and never from a history in another person's name. */
+const unnamedFacts = (doc: Extracted, holderName: string | null | undefined): Pick<ScanFacts, 'unnamed_pays'> => {
+   if (!/^php$/i.test(str(doc.currency) || 'PHP') || nameLevel(doc.holder_name, holderName) === 'different') return {};
+   const runs = unnamedRuns(doc.transactions).slice(0, 12);
+   return runs.length ? { unnamed_pays: runs } : {};
+};
+
 // ── All of it ──────────────────────────────────────────────────────────────────────────────────────────────
 type Row = { php: number; date: string | null; text: string; sender: string | null; cashIn: boolean; via: string | null; i: number };
 const biggestFirst = (a: Row, b: Row) => b.php - a.php || str(a.date).localeCompare(str(b.date)) || a.i - b.i;
@@ -322,7 +334,8 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          pay_sender: payer?.sender ?? null,
          months_with_pay: payer ? [...payer.months].sort() : [],
          payslip: payslipFacts(doc),
-         sss: doc.doc_type === 'sss_contributions' ? sssFacts(doc) : null
+         sss: doc.doc_type === 'sss_contributions' ? sssFacts(doc) : null,
+         ...unnamedFacts(doc, opts.holderName)
       };
    } catch {
       return { ...EMPTY_FACTS };

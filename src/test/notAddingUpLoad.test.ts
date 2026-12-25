@@ -9,7 +9,7 @@ const svc = (tables: Record<string, Reply>) => {
    const from = (table: string) => {
       asked.push(table);
       const q: Record<string, unknown> = {};
-      for (const k of ['select', 'eq', 'in', 'not', 'order', 'limit']) q[k] = () => q;
+      for (const k of ['select', 'eq', 'in', 'or', 'not', 'order', 'limit']) q[k] = () => q;
       q.then = (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => {
          const t = tables[table] ?? { data: [], error: null };
          return (t === 'throws' ? Promise.reject(new Error('down')) : Promise.resolve(t)).then(ok, no);

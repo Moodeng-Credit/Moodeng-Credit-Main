@@ -235,6 +235,8 @@ export type IntakeRead = {
       };
       /** Round unnamed payments between midnight and 6 AM, when it is a habit: a question for the call only. */
       night_pays?: { count: number; total: number; nights: number };
+      /** The same round amount to QR codes with no name, 3 times or more a day: a question for the call only. */
+      unnamed_pays?: Array<{ d: string; php: number; n: number }>;
    } | null;
    /**
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the

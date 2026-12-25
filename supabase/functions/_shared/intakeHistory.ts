@@ -19,6 +19,7 @@ import {
    nightPays,
    type TxLine
 } from './intakeInterviewSignals.ts';
+import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
 /** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
 export const HISTORY_MAX_FILES = 6;
@@ -41,6 +42,8 @@ export type HistoryFacts = {
    bet: BettingRead;
    /** Round unnamed payments between midnight and 6 AM, when it is a habit (team-only question; absent = none). */
    night_pays?: NightPays;
+   /** The same round amount to QR codes with no name, 3 times or more a day (unnamedPays.ts). Team only; absent = none. */
+   unnamed_pays?: UnnamedRun[];
 };
 export type Lists = { merchants: readonly string[]; lenders: readonly string[] };
 export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
@@ -127,6 +130,7 @@ export const historyFacts = (
    const dates = lines.map((l) => l.date).sort();
    const ins = lines.filter((l) => l.dir === 'in');
    const night = nightPays(lines, lists.merchants);
+   const unnamed = unnamedRuns(doc.transactions).slice(0, 6);
    return {
       lines: lines.length,
       from: dates[0] ?? null,
@@ -143,7 +147,8 @@ export const historyFacts = (
          .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
       money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0)),
       bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
-      ...(night ? { night_pays: night } : {})
+      ...(night ? { night_pays: night } : {}),
+      ...(unnamed.length ? { unnamed_pays: unnamed } : {})
    };
 };
 

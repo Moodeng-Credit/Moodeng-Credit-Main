@@ -46,6 +46,8 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app      | `_shared/receiptBets.ts`                              |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
+| Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find     | `_shared/unnamedPays.ts`                              |
+| Their own answers     | a betting site they name when we ask about a paper                                  | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)          |
 | Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
 
 ## What a find does
@@ -88,6 +90,29 @@ on it went with it: a receipt to a betting site only said "not proof of income" 
 - A photo our AI could not read for betting, with nothing in the reader's words, gives no post.
 - Try one photo: `kyc-cross-check` `{"receipt_bets_try": "<path in income-docs>", "start": true}` writes what it finds in
   the function's log. It saves and sends nothing.
+
+## Payments with no name
+
+George, 2026-12-25: "how to flag it correctly". The checks above look for a name. A line like "Qr Payment", "Pay via Scanned
+QR" or "Payment to Bancnet P2M Send" (how GCash writes a QR payment to a shop at another bank) has none, so "Betting: ₱0" was
+true and said nothing. Most of those payments are food and shopping. `_shared/unnamedPays.ts` only looks at one pattern:
+
+- the **same round amount** (₱500 or more, a multiple of ₱100), **3 times or more on one day**, in pesos, in their own history;
+- a line that names somebody does not count, a payment that came back ("Reversal", "Refund") takes one away, and the same line
+  on two screenshots is one payment.
+
+Tried on every saved history on the day it was made: most people with such payments do not have the pattern. Some who do were
+betting by name in other papers, and for the others we do not know. So it is **a question, never a find**:
+
+- They are asked, in neutral words, who they paid and what for: when the paper is read as proof of income, and again with a loan
+  request if it is still open. Same question id (`d_unnamed_pays`), so nobody is asked twice.
+- The team sees "Payments with no name" with the days and amounts in "What doesn't add up" (90 days back), on the statement card
+  and in the lines for the call. Once they answered, their words are in it.
+- It is not called betting, its pesos are not added to what was bet, it takes no points, and it holds or turns down nobody.
+- If their answer names a site on the betting list, the paper gets the orange `gambling_maybe` mark: a 🎰 line for the team, no
+  automatic yes, and no automatic no.
+- Not covered: other amounts every time, two a day, amounts under ₱500, a day split over two screenshots, and a sign-up
+  history before any paper or loan request (the team sees it, the app does not ask yet).
 
 ## How much was bet
 
