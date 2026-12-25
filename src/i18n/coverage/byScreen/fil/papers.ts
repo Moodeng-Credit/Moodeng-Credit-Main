@@ -54,5 +54,10 @@ export const filPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'Sa loan na $60 pataas, kailangan ng dalawang buwan pataas na history. Mga 5 linggo ang nakikita sa huling na-send mo. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
    'We’re still reading the document you sent. Please try again in a minute.':
-      'Binabasa pa namin ang document na na-send mo. Subukan ulit pagkalipas ng isang minuto.'
+      'Binabasa pa namin ang document na na-send mo. Subukan ulit pagkalipas ng isang minuto.',
+   'But your sign-up is not finished yet.': 'Pero hindi pa tapos ang sign-up mo.',
+   'Finish your sign-up': 'Tapusin ang sign-up mo',
+   'There are still steps left for you.': 'May mga step ka pang kailangang gawin.',
+   'Our team can look at your papers when you finish them.': 'Matitingnan ng team ang mga papel mo kapag natapos mo ang mga ito.',
+   'Finish my sign-up': 'Tapusin ang sign-up ko'
 };
