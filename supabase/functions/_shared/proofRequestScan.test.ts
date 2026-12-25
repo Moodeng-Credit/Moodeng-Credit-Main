@@ -186,9 +186,10 @@ Deno.test({
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);
       // The team chat comes from the one settings query (with document_scans folded in); the betting check has its own.
-      // Both posts reach it.
+      // Both posts reach it, and "Betting not checked": not one line came back for the history, and that is no check.
       assertEquals(off.calls.filter((c) => c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in')).length, 2);
-      assertEquals(off.other.filter((o) => o.includes('sendMessage') && o.includes('"chat_id":"-100"')).length, 2);
+      const posts = off.other.filter((o) => o.includes('sendMessage') && o.includes('"chat_id":"-100"'));
+      assertEquals([posts.length, posts.filter((o) => o.includes('Betting not checked')).length], [3, 1]);
    }
 });
 
