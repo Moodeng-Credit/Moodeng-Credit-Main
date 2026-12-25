@@ -544,5 +544,8 @@ export function parseChecklist(raw: unknown): Checklist | null {
 export const isChecklistMissing = (error: unknown): boolean => {
    const e = (error ?? {}) as { code?: string; message?: string };
    if (e.code === 'PGRST202') return true;
-   return /admin_person_checklist/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
+   return (
+      /admin_person_checklist/.test(e.message ?? '') &&
+      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
+   );
 };

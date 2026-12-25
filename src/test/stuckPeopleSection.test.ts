@@ -224,7 +224,9 @@ describe('Stuck people page', () => {
    it('someone who looks like a no is off the list, named above it, and a link to them says why', async () => {
       const no = {
          ...STUCK_FIXTURES.find((f) => f.user_id === 'u-ana')!,
-         detail: { flags: ['🎰 Small betting in their statement: Some Casino (2 lines, ₱1,200)', 'borrowing to repay other loans (a loan app)'] }
+         detail: {
+            flags: ['🎰 Small betting in their statement: Some Casino (2 lines, ₱1,200)', 'borrowing to repay other loans (a loan app)']
+         }
       };
       loadStuckPeople.mockResolvedValue({ on: true, facts: STUCK_FIXTURES.map((f) => (f.user_id === 'u-ana' ? no : f)), at: STUCK_NOW });
       await show('/admin/stuck?person=u-ana');
