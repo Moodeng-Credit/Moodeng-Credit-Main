@@ -151,6 +151,53 @@ Deno.test('three of five answered in the chat: only the two others are asked, th
    assertEquals(w.tables.proof_requests[0].status, 'open');
 });
 
+Deno.test('the second read, after the night: what they said on the first one is not asked again', async () => {
+   const w = world({
+      link: {
+         items: [
+            {
+               id: 'applicant_ask',
+               kind: 'question',
+               label: '1. How much do you earn there, and which account does it go to? 2. Do you bet there too?'
+            }
+         ]
+      }
+   });
+   // Like the real one: it can only name the points it was shown.
+   const reads: string[][] = [];
+   const real = (feature: string, sys: string, user: string) => {
+      const got = JSON.parse(user);
+      if (feature === 'betting_goal_check') return ai(three)(feature, sys, user);
+      const shown: string[] = [...got.points, ...got.known_points].map((x: { key: string }) => x.key);
+      reads.push(shown);
+      const open = got.points.map((x: { key: string }) => x.key);
+      return ai(
+         (t) => three(t).filter((x) => open.includes(x.key)),
+         [
+            { key: 't1', said: 'open', same_as: ['earns', 'money'].filter((k) => shown.includes(k)), covered: false },
+            { key: 't2', said: 'open', same_as: ['own'], covered: true }
+         ]
+      )(feature, sys, user);
+   };
+   // They wrote at 6:30 AM in Manila; read at 7, asked at noon.
+   const night = NOW - 5 * 3_600_000;
+   const chat = [say(390, false, 'Which site do you work for?'), say(330, true, CHAT[1].text!)];
+   w.due.last_wrote = w.due.news_at = ago(330);
+   w.tables.pre_screenings[0].graded_at = ago(600);
+   w.tables.proof_requests[0].created_at = ago(400);
+   const before = deps(chat, real);
+   await runBettingGoal(w.svc, { now: night }, before.d);
+   assertEquals([before.sent.length, w.goal().state, w.goal().rounds], [0, 'open', 0]);
+   const after = deps(chat, real);
+   await runBettingGoal(w.svc, { now: NOW }, after.d);
+   assertEquals(reads.length, 2);
+   assert(reads[1].includes('earns'));
+   assertEquals(after.sent.length, 1);
+   assertEquals(/how much do you earn/i.test(after.sent[0]), false);
+   assertStringIncludes(after.sent[0], 'whose account');
+   assertEquals(after.sent[0].match(/^\d\. /gm)?.length, 2);
+});
+
 Deno.test('all answered: the link is closed with their words, the flag says what they said, one post, nobody is approved', async () => {
    const chat = [...CHAT, say(20, true, 'the money goes to the site, i dont bet')];
    const all = (talk: string) => {
