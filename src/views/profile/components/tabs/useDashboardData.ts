@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -156,6 +156,16 @@ export const useDashboardData = (activeRole: RoleType) => {
    const hasFreshDashboardData =
       userLoansFetchedFor === userId && userLoansFetchedAt !== null && Date.now() - userLoansFetchedAt < DASHBOARD_REFRESH_INTERVAL_MS;
    const [isReady, setIsReady] = useState(() => Boolean(userId && hasCachedDashboardData));
+   // Coming back to the page draws it once, which looks at the age of the loans above and reads them again when they are
+   // old. Until Dec 2026 that happened by luck: the whole app was redrawn on every profile read.
+   const [, lookAgain] = useReducer((looks: number) => looks + 1, 0);
+   useEffect(() => {
+      const onReturn = () => {
+         if (document.visibilityState === 'visible') lookAgain();
+      };
+      document.addEventListener('visibilitychange', onReturn);
+      return () => document.removeEventListener('visibilitychange', onReturn);
+   }, []);
 
    useEffect(() => {
       if (!userId) {

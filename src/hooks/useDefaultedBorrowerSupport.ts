@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
    EMPTY_DEFAULTED_BORROWER_SUPPORT,
    calculateDefaultedBorrowerSupport,
+   isSameOverdue,
    type DefaultableLoan,
    type DefaultedBorrowerSupport
 } from '@/lib/defaultedBorrowerSupport';
@@ -68,13 +69,26 @@ type DefaultedBorrowerSupportResult = {
    checked: boolean;
 };
 
-export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportResult {
+/**
+ * `refreshKey`: asks again whenever it changes. `readFromStore` (keep it stable): what the loans the app has just read say
+ * (overdueFromMyLoans). When that is what the last good check answered, nothing changed and the server is not asked again.
+ * Anything else asks, as without it: a different sum, no loans to compare with, a check that failed or is still on its way.
+ */
+export function useDefaultedBorrowerSupport(
+   userId?: string | null,
+   refreshKey?: unknown,
+   readFromStore?: () => DefaultedBorrowerSupport | null
+): DefaultedBorrowerSupportResult {
    const [state, setState] = useState<DefaultedBorrowerSupportState>({
       support: EMPTY_DEFAULTED_BORROWER_SUPPORT,
       isLoading: false,
       error: null,
       checkedUserId: null
    });
+   const lastCheck = useRef(state);
+   useEffect(() => {
+      lastCheck.current = state;
+   }, [state]);
 
    useEffect(() => {
       let isMounted = true;
@@ -102,6 +116,10 @@ export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?:
             isMounted = false;
          };
       }
+
+      const last = lastCheck.current;
+      const fromStore = last.checkedUserId === userId && !last.isLoading && !last.error ? readFromStore?.() : null;
+      if (fromStore && isSameOverdue(fromStore, last.support)) return;
 
       setState((current) => ({
          ...current,
@@ -144,7 +162,7 @@ export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?:
       };
       // refreshKey deliberately re-runs this fetch when loan data changes elsewhere (e.g. after
       // a repayment), since overdueAmount would otherwise stay stale for the rest of the session.
-   }, [userId, refreshKey]);
+   }, [userId, refreshKey, readFromStore]);
 
    if (userId && state.checkedUserId !== userId) {
       return {
