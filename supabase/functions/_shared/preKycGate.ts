@@ -18,7 +18,7 @@ export const needsPreKycGate = async (svc: SupabaseClient, userId: string): Prom
    return data === true;
 };
 
-// ID already checked, but the team said yes to a call only (migration 20261225235000_call_comes_first.sql).
+// ID already checked, but the team said yes to a call only (migration 20261225235500_call_comes_first.sql).
 // An error reads as "no": the booking is then refused as it was before.
 export const callComesFirst = async (svc: SupabaseClient, userId: string): Promise<boolean> => {
    const { data, error } = await svc.rpc('call_comes_first', { p_user_id: userId });
