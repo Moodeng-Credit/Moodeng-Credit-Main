@@ -858,7 +858,11 @@ export default function Repay() {
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
    // Inside Messenger / Facebook the app link breaks our page (Android) or may do nothing (iPhone), so say it instead.
    const openAppNote = activeSource.deepLink && appLinksUnreliable(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
-   const sourceApp = useOpenSourceApp(activeSource, (app) => trackRepay('repay_open_app_not_opened', { app }));
+   const sourceApp = useOpenSourceApp(
+      activeSource,
+      (app) => trackRepay('repay_open_app_not_opened', { app }),
+      (app, ms) => trackRepay('repay_open_app_opened_late', { app, ms })
+   );
    const openAppYourself = OPEN_APP_YOURSELF[activeSource.id];
    // GCrypto only exists inside the GCash app: its website can't help them.
    const openAppHelp =

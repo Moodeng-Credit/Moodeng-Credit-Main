@@ -10,8 +10,9 @@ type Source = { id: string; href: string; deepLink: string | null };
  * a button that looked dead. Now, if this page is still in front after the tap, `failed` turns on and the screen says
  * what to do instead (OpenAppHelp).
  */
-export function useOpenSourceApp(source: Source, onFailed: (id: string) => void) {
+export function useOpenSourceApp(source: Source, onFailed: (id: string) => void, onOpenedLate?: (id: string, ms: number) => void) {
    const [failedId, setFailedId] = useState<string | null>(null);
+   const failedAt = useRef(0);
    const stopWatching = useRef<(() => void) | null>(null);
    const clear = useCallback(() => {
       stopWatching.current?.();
@@ -20,14 +21,19 @@ export function useOpenSourceApp(source: Source, onFailed: (id: string) => void)
    }, []);
    useEffect(() => () => stopWatching.current?.(), []);
 
-   // The app was only slow: once the page goes behind it, there is nothing left to help with.
+   // The app was only slow, or the phone asked "Open in PDAX?" first: once the page goes behind it, there is nothing
+   // left to help with. Reported too, so the "did not open" count can be read without these.
    useEffect(() => {
       if (failedId === null) return undefined;
       const onHide = () => {
-         if (document.visibilityState === 'hidden') setFailedId(null);
+         if (document.visibilityState !== 'hidden') return;
+         onOpenedLate?.(failedId, Date.now() - failedAt.current);
+         setFailedId(null);
       };
       document.addEventListener('visibilitychange', onHide);
       return () => document.removeEventListener('visibilitychange', onHide);
+      // Only when the note comes and goes, not when the callback is a new function.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [failedId]);
 
    const open = () => {
@@ -37,6 +43,7 @@ export function useOpenSourceApp(source: Source, onFailed: (id: string) => void)
          return;
       }
       stopWatching.current = watchForFailedHandOff(() => {
+         failedAt.current = Date.now();
          setFailedId(source.id);
          onFailed(source.id);
       });

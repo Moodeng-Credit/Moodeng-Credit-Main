@@ -16,9 +16,10 @@ describe('useOpenSourceApp', () => {
    let root: Root;
    let api: ReturnType<typeof useOpenSourceApp>;
    const onFailed = vi.fn();
+   const onLate = vi.fn();
    const openSpy = vi.fn();
    const Probe = ({ source }: { source: Parameters<typeof useOpenSourceApp>[0] }) => {
-      api = useOpenSourceApp(source, onFailed);
+      api = useOpenSourceApp(source, onFailed, onLate);
       return h('span', null, api.failed ? 'failed' : 'fine');
    };
    const show = (source: Parameters<typeof useOpenSourceApp>[0]) => act(() => root.render(h(Probe, { source })));
@@ -27,6 +28,7 @@ describe('useOpenSourceApp', () => {
    beforeEach(() => {
       vi.useFakeTimers();
       onFailed.mockClear();
+      onLate.mockClear();
       openSpy.mockClear();
       vi.stubGlobal('open', openSpy);
       setVisibility('visible');
@@ -70,6 +72,7 @@ describe('useOpenSourceApp', () => {
          setVisibility('hidden');
          document.dispatchEvent(new Event('visibilitychange'));
       });
+      expect(onLate).toHaveBeenCalledExactlyOnceWith('pdax', expect.any(Number));
       expect(container.textContent).toBe('fine');
    });
 

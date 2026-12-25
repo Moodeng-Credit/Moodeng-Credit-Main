@@ -1095,8 +1095,8 @@ export const filipinoCoverageG: Record<string, string> = {
    'My Instant Wallet payment failed': 'Hindi natuloy ang bayad mula sa Instant Wallet ko',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
    'Confirm 1 hour before your call': 'Kumpirmahin 1 oras bago ang call mo',
-   "The “I'll be there” button shows up here 1 hour before. If you don't tap it, the call is cancelled.":
-      'Lalabas dito ang “Pupunta ako” na button 1 oras bago ang call. Kapag hindi mo ito na-tap, maka-cancel ang call.',
+   "We'll message you 1 hour before. Tap “I'll be there” then, or the call is cancelled.":
+      'Magme-message kami 1 oras bago ang call. I-tap ang “Pupunta ako” sa oras na iyon, kung hindi, maka-cancel ang call.',
    'Your call is in under an hour — tap “I’ll be there” now to keep it.':
       'Wala nang isang oras bago ang call mo — i-tap ang “Pupunta ako” ngayon para hindi ito ma-cancel.',
    'You’re booked! You can apply right after the call.': 'Naka-book ka na! Puwede kang mag-apply pagkatapos ng call.',
