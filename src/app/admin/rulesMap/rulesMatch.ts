@@ -317,6 +317,7 @@ const DOC_RULE: Record<string, string> = {
    same_file_other_account: 'f_edit',
    same_rows_other_account: 'f_edit',
    same_id_other_account: 'f_edit',
+   sent_on_own_account: 'f_edit',
    gambling: 'd_bet',
    gambling_maybe: 'i_bet',
    gambling_not_checked: 'i_bet',

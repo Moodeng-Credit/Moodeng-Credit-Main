@@ -593,7 +593,7 @@ export const RULES: Rule[] = [
       id: 'f_edit',
       group: 'fit',
       name: 'Edited, or used before',
-      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account.',
+      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account (their own second account does not count, when it is proven theirs and never borrowed).',
       effect: 'hold',
       then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL.',
       on: isOn('paper_checks')

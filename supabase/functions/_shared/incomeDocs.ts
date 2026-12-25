@@ -56,6 +56,7 @@ import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paper
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
+import { notTheirOwn, ownAccountFlag } from './ownAccounts.ts';
 import { askOnPayslip, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
@@ -4469,7 +4470,8 @@ export const analyseIncomeDocument = async (
       if (sales) {
          // The same file on another account: it waits for the team as a fraud sign, never as a plain sales record.
          const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
-         if (others?.length) sales = salesRecordPatch(sales.extracted as Extracted, true, others.length) ?? sales;
+         const strangers = await notTheirOwn(supabase, row.user_id, (others ?? []).map((r) => r.user_id));
+         if (strangers.size) sales = salesRecordPatch(sales.extracted as Extracted, true, strangers.size) ?? sales;
          keepCopy();
          return finish(
             { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
@@ -4537,6 +4539,9 @@ export const analyseIncomeDocument = async (
          .order('created_at', { ascending: false })
          .limit(8)
    ]);
+   // Their own second account is not "somebody else" (ownAccounts.ts).
+   const seenOn = [...(dupes ?? []), ...(sameRows ?? []), ...(sameIds ?? [])].map((r: { user_id: string }) => r.user_id);
+   const strangers = await notTheirOwn(supabase, row.user_id, seenOn);
    const otherDocs = [
       ...others,
       ...((mine ?? []) as Array<{ extracted: Extracted | null }>)
@@ -4560,9 +4565,9 @@ export const analyseIncomeDocument = async (
       pdfs,
       step,
       files: facts,
-      rowMatches: (sameRows ?? []).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
-      duplicateOf: dupes ?? [],
-      idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id)).size,
+      rowMatches: (sameRows ?? []).filter((r) => strangers.has(r.user_id)).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
+      duplicateOf: (dupes ?? []).filter((r) => strangers.has(r.user_id)),
+      idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id).filter((u: string) => strangers.has(u))).size,
       otherDocs,
       kycName: kyc?.full_name ?? null,
       statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
@@ -4570,6 +4575,7 @@ export const analyseIncomeDocument = async (
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
       phones: [user?.whatsapp_number, user?.viber_number]
    });
+   if (seenOn.some((u) => !strangers.has(u))) flags.push(ownAccountFlag());
    if (halfHold) {
       flags.push({
          code: HALF_MONTH_FLAG,
