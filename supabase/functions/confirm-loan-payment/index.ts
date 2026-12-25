@@ -10,6 +10,7 @@ import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } fr
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
+import { repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
 import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
@@ -357,15 +358,20 @@ serve(async (req) => {
    // A vault loan repaid straight into BitRepo's vault (Instant Wallet → vault.repay): the vault's
    // Repaid event for this loan id is the proof, and the vault is the recipient instead of lender_wallet.
    // An RPC failure reading it is "not confirmed yet" (retry), never a rejection of a real payment.
+   // Only our real vault's event counts, whatever address the loan row carries (_shared/repaySender.ts).
+   const vault = action === 'repay' && method === 'wallet' ? trustedVault(loan.vault_address) : null;
+   let viaVault = false;
    let transfer: VerifiedTransfer;
    try {
-      const vaultRepay =
-         action === 'repay' && loan.vault_address && method === 'wallet'
-            ? await findVaultRepay(hash, loan.vault_address, loan.id, [loan.lender_wallet, VAULT_OPERATOR]).catch(() => {
-                 throw new PaymentNotConfirmedError();
-              })
-            : null;
-      if (vaultRepay) expectedRecipient = String(loan.vault_address);
+      const vaultRepay = vault
+         ? await findVaultRepay(hash, vault, loan.id, [loan.lender_wallet, VAULT_OPERATOR]).catch(() => {
+              throw new PaymentNotConfirmedError();
+           })
+         : null;
+      if (vaultRepay) {
+         viaVault = true;
+         expectedRecipient = vault as string;
+      }
       transfer = vaultRepay ?? (await verifyPayment(method, hash, expectedRecipient));
    } catch (err) {
       if (err instanceof PaymentNotConfirmedError) {
@@ -426,13 +432,16 @@ serve(async (req) => {
    // Claim check (security review 2026-11-16). A repayment counts from ANY sender, and some lender
    // wallets (BitRepo, the team's lender wallets) receive repayments from many borrowers, so a borrower
    // could paste the hash of SOMEONE ELSE's payment to that wallet (or a team top-up) and close their
-   // own loan. When the sender isn't one of this borrower's wallets AND (the lender wallet is shared OR
-   // the sender is another Moodeng user's wallet), hold it for the team instead of recording it. The
+   // own loan. When the payment isn't proven to be this borrower's (_shared/repaySender.ts: it came from the
+   // wallet this loan was paid out to, or the vault's event names this loan) AND (the lender wallet is shared OR
+   // the sender is another Moodeng user's wallet), hold it for the team instead of recording it. The other
+   // wallets on file (senderIsKnown) don't lift the hold: the borrower types those in. The
    // hash stays unspent, so the real payer can still confirm it, and the team can record it via the
    // admin replay (X-Admin-Token) once they've checked it. Exchange payments to a lender wallet only
    // this borrower uses still record as before.
    const senderIsKnown = action === 'repay' ? await isKnownBorrowerWallet(admin, loan.borrower_user_id, transfer.from) : true;
-   if (action === 'repay' && !presentedAdminToken && !senderIsKnown) {
+   const senderIsProven = action !== 'repay' || repaySenderIsProven({ viaVault, from: transfer.from, payoutWallet: loan.borrower_wallet });
+   if (action === 'repay' && !presentedAdminToken && !senderIsProven) {
       const [shared, otherUsersWallet] = await Promise.all([
          isSharedLenderWallet(admin, expectedRecipient, callerId),
          walletBelongsToAnotherUser(admin, transfer.from, callerId)
@@ -441,7 +450,7 @@ serve(async (req) => {
          // One alert per payment, however often it's resubmitted.
          const { error: firstTime } = await admin.from('orphan_payment_alerts').insert({ tx_hash: `held:${recordHash}` });
          if (!firstTime) {
-            const why = otherUsersWallet ? "it came from ANOTHER Moodeng user's wallet" : 'it came from a wallet not on file, sent to a lender wallet several borrowers repay to';
+            const why = otherUsersWallet ? "it came from ANOTHER Moodeng user's wallet" : 'it came from a different wallet than the one this loan was paid out to, and several borrowers repay to that lender wallet';
             await postDiscord(
                {
                   content:
@@ -455,7 +464,7 @@ serve(async (req) => {
             {
                held: true,
                error:
-                  "We got your payment, don't pay again. It came from a wallet that isn't on your account, so our team will check it and mark your loan paid, usually within a few hours."
+                  "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours."
             },
             409
          );
@@ -577,7 +586,7 @@ serve(async (req) => {
          method,
          from: transfer.from,
          senderIsKnown,
-         viaVault: Boolean(loan.vault_address) && expectedRecipient === String(loan.vault_address),
+         viaVault,
          closedLoan: (updatedLoan as { repayment_status?: string }).repayment_status === 'Paid'
       });
       // Guarded on action, not just status: a return-interest call also leaves the loan 'Paid', and
