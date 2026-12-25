@@ -32,7 +32,11 @@ const WHY_USDC_CARD: GuideCard = {
 function firstLine(body: string): string {
    const flat = body.replace(/\s+/g, ' ').trim();
    if (flat.length <= 120) return flat;
-   return `${flat.slice(0, 117).replace(/\s+\S*$/, '')}…`;
+   // The cut can fall right after a full stop: "credit.…" would show four dots.
+   return `${flat
+      .slice(0, 117)
+      .replace(/\s+\S*$/, '')
+      .replace(/[\s.,;:!?]+$/, '')}…`;
 }
 
 /**
