@@ -13,7 +13,7 @@ import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminde
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
-import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
+import { download as downloadMessengerPhoto, handleProofKeyword, intakeExpectedPhotos, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
 import { isHelpScreen, photoLabels } from '../_shared/messengerScreenHelp.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
@@ -491,7 +491,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          const reason = expected && (await isHelpScreen(svc, { contactId, userId: known.userId, reason: expected, labels })) ? null : expected;
          const taken =
             reason &&
-            (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
+            (await intakeExpectedPhotos(svc, known.userId, contactId, event.imageUrls, reason, labels).catch((err) => {
                console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
                return false;
             }));
@@ -509,8 +509,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
          const taken =
             reason &&
-            reason !== 'payslip_screenshot' &&
-            (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
+            // A PDF is never the screenshot of a chat: a statement or the payslip itself, read like any paper.
+            (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason === 'payslip_screenshot' ? 'docs' : reason).catch((err) => {
                console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
                return false;
             }));

@@ -112,3 +112,17 @@ Deno.test('the loans cannot be read: the usual reply', async () => {
    const down = { from: () => { throw new Error('down'); } };
    assertEquals(await isHelpScreen(down, { contactId: 'psid', userId: 'u', reason: 'opted_in', labels }), false);
 });
+
+Deno.test('each() waits for the word on every photo, not only the first paper', async () => {
+   const labels = photoLabels([url(1), url(2)]);
+   labels.add(url(1), 'payslip');
+   setTimeout(() => labels.add(url(2), 'money_history'), 5);
+   assertEquals(await labels.wait(), ['payslip', null]);
+   const of = await labels.each();
+   assertEquals([of(url(1)), of(url(2)), of(url(3))], ['payslip', 'money_history', null]);
+   // The archive stopped, or it takes too long: no word.
+   const down = photoLabels([url(1)]);
+   setTimeout(() => down.done(), 5);
+   assertEquals((await down.each())(url(1)), null);
+   assertEquals((await photoLabels([url(1)]).each(5))(url(1)), null);
+});
