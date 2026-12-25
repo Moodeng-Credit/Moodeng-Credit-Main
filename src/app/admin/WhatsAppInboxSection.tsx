@@ -19,18 +19,26 @@ import {
    type WhatsAppMessageRow,
    type WhatsAppTemplateRow
 } from '@/app/admin/adminSupabase';
+import { loadLateBook } from '@/app/admin/collect/collectData';
+import { lateOnlyMarked } from '@/app/admin/collect/lateBook';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import WhatsAppPersonCard, { aboutLine, daysLate, LoanBadge, personName } from '@/app/admin/WhatsAppPersonCard';
 
 type Filter = 'wrote' | 'all' | 'unread' | 'loan' | 'late' | 'linked' | 'unlinked';
 /** The message the app writes for them when they link WhatsApp: nobody has to read or answer it. */
 const isLinkCode = (c: WhatsAppChatRow) => /^\s*verify my moodeng account\b/i.test(c.lastText);
-const FILTERS: Array<{ id: Filter; label: string; test: (c: WhatsAppChatRow) => boolean }> = [
+/** `marked` = people late only on loans the team left out of the late lists (loanLabels.ts): they are not under Late here. */
+const FILTERS: Array<{ id: Filter; label: string; test: (c: WhatsAppChatRow, marked: ReadonlySet<string>) => boolean }> = [
    { id: 'wrote', label: 'Wrote to us', test: (c) => !isLinkCode(c) },
    { id: 'unread', label: 'Unread', test: (c) => c.unread > 0 && !isLinkCode(c) },
    { id: 'all', label: 'All', test: () => true },
    { id: 'loan', label: 'Loan out', test: (c) => Boolean(c.person?.activeLoan) },
-   { id: 'late', label: 'Late', test: (c) => (daysLate(c.person?.activeLoan) ?? 0) > 0 },
+   {
+      id: 'late',
+      label: 'Late',
+      test: (c, marked) => (daysLate(c.person?.activeLoan) ?? 0) > 0 && !marked.has(c.person?.userId ?? '')
+   },
    { id: 'linked', label: 'Moodeng users', test: (c) => Boolean(c.person) },
    { id: 'unlinked', label: 'Not linked', test: (c) => !c.person }
 ];
@@ -126,6 +134,16 @@ export default function WhatsAppInboxSection() {
    const [people, setPeople] = useState<PersonCard[] | null>(null);
    const [searchingPeople, setSearchingPeople] = useState(false);
    const [templates, setTemplates] = useState<WhatsAppTemplateRow[] | null>(null);
+   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+   const [marksFailed, setMarksFailed] = useState(false);
+
+   const loadMarked = useCallback(async () => {
+      const book = await loadLateBook({ people: false }).catch(() => null);
+      setMarksFailed(!book || book.labelsMissing);
+      if (book && !book.labelsMissing) setMarked(lateOnlyMarked(book));
+   }, []);
+   useEffect(() => void loadMarked(), [loadMarked]);
+   useAdminLiveReload(['loans', 'admin_audit_logs'], loadMarked);
 
    const chatsInFlight = useRef(false);
    const loadChats = useCallback(async () => {
@@ -161,7 +179,7 @@ export default function WhatsAppInboxSection() {
       const qDigits = q.replace(/\D/g, '');
       return chats.filter((c) => {
          // A search looks in every chat, unless another filter was picked.
-         if (!test(c) && !(q && filter === 'wrote')) return false;
+         if (!test(c, marked) && !(q && filter === 'wrote')) return false;
          if (!q) return true;
          const p = c.person;
          return (
@@ -171,7 +189,7 @@ export default function WhatsAppInboxSection() {
             (qDigits.length >= 3 && (c.phone ?? '').includes(qDigits))
          );
       });
-   }, [chats, search, filter]);
+   }, [chats, search, filter, marked]);
 
    // Everyone in Moodeng matching the search — including people we've never chatted with.
    useEffect(() => {
@@ -194,8 +212,8 @@ export default function WhatsAppInboxSection() {
    const shownUserIds = new Set(filtered.map((c) => c.person?.userId).filter(Boolean));
    const otherPeople = (people ?? []).filter((p) => !shownUserIds.has(p.userId));
    const counts = useMemo(
-      () => Object.fromEntries(FILTERS.map((f) => [f.id, chats.filter(f.test).length])) as Record<Filter, number>,
-      [chats]
+      () => Object.fromEntries(FILTERS.map((f) => [f.id, chats.filter((c) => f.test(c, marked)).length])) as Record<Filter, number>,
+      [chats, marked]
    );
 
    const trail: PersonLinkTrail = {
@@ -290,6 +308,9 @@ export default function WhatsAppInboxSection() {
                   <p className="mt-2 px-1 text-xs font-bold text-[#a89bb8]">
                      {filtered.length} of {chats.length} chats
                      {filter === 'wrote' && chats.some(isLinkCode) ? ' · chats with only a sign-up code are under All' : ''}
+                     {filter === 'late' && marksFailed && !marked.size
+                        ? ' · could not read the “not counted” marks, so those are in here too'
+                        : ''}
                   </p>
                </div>
                <div className="flex-1 overflow-y-auto">
