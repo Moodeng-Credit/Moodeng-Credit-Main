@@ -10,5 +10,6 @@ Deno.test('only a session that skipped its own authenticator app is stopped', ()
    assertEquals(needsAuthenticatorCode(token('aal2'), [app]), false);
    assertEquals(needsAuthenticatorCode(token('aal1'), []), false);
    assertEquals(needsAuthenticatorCode(token('aal1'), [{ ...app, status: 'unverified' }]), false);
-   assertEquals(needsAuthenticatorCode('garbage', [app]), false);
+   assertEquals(needsAuthenticatorCode('garbage', [app]), true);
+   assertEquals(needsAuthenticatorCode('garbage', []), false);
 });

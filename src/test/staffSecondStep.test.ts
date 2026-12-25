@@ -16,7 +16,7 @@ const NOT_STAFF_WORK = ['_shared/messengerSpinReply.ts', 'stableyard-deposit-add
 const files = readdirSync(ROOT, { recursive: true, encoding: 'utf8' })
    .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('node_modules'))
    .map((f) => ({ name: f, code: readFileSync(join(ROOT, f), 'utf8') }))
-   .filter((f) => f.code.includes(".from('admin_users')") || f.code.includes("svc.from('admin_users')"));
+   .filter((f) => /from\(\s*['"`]admin_users/.test(f.code));
 
 describe('staff second step', () => {
    it('is asked wherever a person is let in as staff', () => {

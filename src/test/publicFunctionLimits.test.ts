@@ -109,7 +109,10 @@ describe('admin-reset-mfa', () => {
       for (const factors of [undefined, null, [], [{ ...app, status: 'unverified' }], [{ ...app, factor_type: 'phone' }]]) {
          expect(needsAuthenticatorCode(first, factors)).toBe(false);
       }
-      for (const odd of ['', 'x', 'x.%%%.x', token({})]) expect(needsAuthenticatorCode(odd, [app])).toBe(false);
+      for (const odd of ['', 'x', 'x.%%%.x', token({})]) {
+         expect(needsAuthenticatorCode(odd, [])).toBe(false);
+         expect(needsAuthenticatorCode(odd, [app])).toBe(true);
+      }
    });
 
    it('lets only an owner reset a team member, after the wallet actions and never for the server token', () => {
