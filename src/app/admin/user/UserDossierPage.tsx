@@ -62,6 +62,7 @@ import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { dueMoveLine, useLoanDueMoves } from '@/app/admin/user/loanDueMoves';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
+import LoanDealLine from '@/app/admin/LoanDealLine';
 import OldLoanPlanCard from '@/app/admin/user/OldLoanPlanCard';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import PaceRow from '@/app/admin/user/PaceRow';
@@ -499,6 +500,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
          <UnsentLoanRequestsSection userId={u.id} />
          <CanBorrowCard userId={u.id} />
          <OldLoanPlanCard userId={u.id} />
+         <LoanDealLine className="mt-5 border-t border-[#2a1453] pt-4 text-[#cfc6dd]" userId={u.id} />
          <Journey d={d} />
       </section>
    );

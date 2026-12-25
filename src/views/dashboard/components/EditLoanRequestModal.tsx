@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 
 import OldLoanLine from '@/components/OldLoanLine';
 
+import { fetchLoanDeal } from '@/lib/loanDeal';
 import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
@@ -50,8 +51,9 @@ export default function EditLoanRequestModal({
    const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
    // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
    const paydays = usePaydayDue(Boolean(loan))?.paydays ?? [];
-   // An old loan plan adds $1 to what they pay back; 0 for everyone else.
+   // An old loan plan adds $1 to what they pay back, or an extra they agreed to (src/lib/loanDeal.ts); 0 for everyone else.
    const [oldLoanExtra, setOldLoanExtra] = useState(0);
+   const [extraAgreed, setExtraAgreed] = useState(false);
 
    const [amount, setAmount] = useState('');
    const [dueDay, setDueDay] = useState('');
@@ -79,8 +81,13 @@ export default function EditLoanRequestModal({
       let live = true;
       setOldLoanExtra(0);
       if (loanId) {
-         fetchOldLoanPlan(loanId).then(
-            (plan) => live && setOldLoanExtra(plan?.extra ?? 0),
+         Promise.all([fetchOldLoanPlan(loanId), fetchLoanDeal(loanId)]).then(
+            ([plan, deal]) => {
+               if (!live) return;
+               // Not signed: the server adds nothing to this request.
+               setOldLoanExtra(plan?.extra || (deal && !deal.contract ? deal.extra : 0));
+               setExtraAgreed(!plan?.extra);
+            },
             () => undefined
          );
       }
@@ -273,7 +280,7 @@ export default function EditLoanRequestModal({
                         </>
                      )}
                      .
-                     <OldLoanLine total={total} extra={splitOn ? 0 : oldLoanExtra} />
+                     <OldLoanLine agreed={extraAgreed} extra={splitOn ? 0 : oldLoanExtra} total={total} />
                   </div>
                ) : null}
 

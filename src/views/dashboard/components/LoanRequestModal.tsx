@@ -153,6 +153,8 @@ interface LoanRequestModalProps {
    availableCreditLimit: number;
    /** Their old loan plan adds this to what they pay back (src/lib/oldLoanPlan.ts); 0 for everyone else. */
    oldLoanExtra?: number;
+   /** That extra is one they agreed to (src/lib/loanDeal.ts), not for an old loan. */
+   extraAgreed?: boolean;
    /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
    creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
@@ -893,6 +895,7 @@ export default function LoanRequestModal({
    isSubmitting,
    availableCreditLimit,
    oldLoanExtra = 0,
+   extraAgreed = false,
    creditInUse = false,
    topNotice = null,
    whichLoan = null,
@@ -3482,7 +3485,11 @@ export default function LoanRequestModal({
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
-                                             <OldLoanLine total={fixedTermTotal - feeDiscount} extra={splitOn ? 0 : oldLoanExtra} />
+                                             <OldLoanLine
+                                                agreed={extraAgreed}
+                                                extra={splitOn ? 0 : oldLoanExtra}
+                                                total={fixedTermTotal - feeDiscount}
+                                             />
                                              <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
                                           </>
                                        ) : null}
