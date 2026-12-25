@@ -4,6 +4,7 @@ import {
    incomePaperNeedsDecision,
    incomePapersToDecide,
    loadPapersToDecide,
+   loadPreScreeningsToDecide,
    personUndecided,
    preScreeningNeedsDecision,
    preScreeningsToDecide,
@@ -14,6 +15,8 @@ import {
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
 
+const stuck = vi.hoisted(() => ({ load: async (): Promise<unknown> => ({ on: false }) }));
+vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load() }));
 const reads: Record<string, { data: unknown; error: unknown }> = {};
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
@@ -158,6 +161,42 @@ describe('the lists', () => {
       const rows = [{ id: id(1), created_at: '2026-12-01T00:00:00Z' }];
       expect((await withOlderRows(rows, [id(1), id(2), null, 'broken'], read)).map((r) => r.id)).toEqual([id(1), id(2)]);
       expect(read).toHaveBeenCalledExactlyOnceWith([id(2)]);
+   });
+});
+
+describe('whose turn it is, from Stuck people', () => {
+   const now = Date.parse('2026-12-25T00:00:00Z');
+   const asked = (since: string) => new Map([['u2', { stage: 'asked', whose: 'them', since }]]);
+   const scored = { ...screen, score: 80 };
+
+   it('someone we asked something is not waiting for us, until a week went by without an answer', () => {
+      expect(preScreeningsToDecide([scored], asked('2026-12-23T00:00:00Z'), now)).toEqual([]);
+      expect(preScreeningsToDecide([scored], asked('2026-12-17T00:00:00Z'), now)[0].why).toBe(
+         'AI score 80 of 100 · we asked them something 8 days ago, no answer'
+      );
+   });
+   it('names the score, their answer and the warning, and waits since we could decide', () => {
+      const standing = {
+         stage: 'decision',
+         whose: 'us',
+         since: '2026-12-24T08:00:00Z',
+         detail: { answered: true },
+         team_line: 'They answered your question Dec 24: waiting 16 hours for your yes or no. To look at: borrowing to repay other loans.'
+      };
+      expect(preScreeningsToDecide([scored], new Map([['u2', standing]]), now)[0]).toMatchObject({
+         why: 'AI score 80 of 100 · they answered your question · look at: borrowing to repay other loans',
+         waitingSince: '2026-12-24T08:00:00Z'
+      });
+   });
+   it('leaves nobody out when that list cannot be read', async () => {
+      reads.pre_screenings = { data: [scored], error: null };
+      stuck.load = async () => {
+         throw new Error('down');
+      };
+      expect((await loadPreScreeningsToDecide()).map((p) => p.why)).toEqual(['AI score 80 of 100']);
+      stuck.load = async () => ({ on: true, facts: [{ user_id: 'u2', stage: 'asked', whose: 'them', since: new Date().toISOString() }] });
+      expect(await loadPreScreeningsToDecide()).toEqual([]);
+      stuck.load = async () => ({ on: false });
    });
 });
 
