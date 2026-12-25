@@ -3,6 +3,7 @@
 import { act, createElement, StrictMode } from 'react';
 
 import { readFileSync } from 'node:fs';
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,8 @@ const sessionOf = (id: string): FakeSession => ({
 
 const h = vi.hoisted(() => ({
    current: null as unknown,
+   readError: null as unknown,
+   clearPrevious: vi.fn(),
    link: null as unknown,
    linkError: null as null | { message: string },
    mainVerify: vi.fn(),
@@ -35,7 +38,7 @@ vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true,
    getSupabaseBrowserClient: () => ({
       auth: {
-         getSession: async () => ({ data: { session: h.current }, error: null }),
+         getSession: async () => (h.readError ? { data: { session: null }, error: h.readError } : { data: { session: h.current }, error: null }),
          onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
          verifyOtp: h.mainVerify,
          setSession: h.setSession,
@@ -49,7 +52,7 @@ vi.mock('react-redux', () => {
    const dispatch = () => ({ unwrap: async () => ({ userRole: 'borrower' }) });
    return { useDispatch: () => dispatch };
 });
-vi.mock('@/store/slices/authSlice', () => ({ fetchUser: () => ({}) }));
+vi.mock('@/store/slices/authSlice', () => ({ fetchUser: () => ({}), clearPreviousAccountData: h.clearPrevious }));
 vi.mock('@/components/ThemeToggle', () => ({ ThemeToggle: () => null }));
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/components/Loading', () => ({ default: () => createElement('p', null, 'loading') }));
@@ -101,6 +104,7 @@ describe('sign-in links', () => {
       sessionStorage.clear();
       localStorage.clear();
       h.current = null;
+      h.readError = null;
       h.link = sessionOf('new');
       h.linkError = null;
       const verify = async () =>
@@ -165,6 +169,7 @@ describe('sign-in links', () => {
       h.current = sessionOf('new');
       expect(await open('/auth/confirm?token_hash=abc&type=email_change')).toBe('at /dashboard');
       expect(h.setSession).toHaveBeenCalledWith({ access_token: 'a-new', refresh_token: 'r-new' });
+      expect(h.clearPrevious).not.toHaveBeenCalled();
       expect(await open('/reset-password?token_hash=abc&type=recovery')).toContain('This reset link is ready');
    });
 
@@ -180,8 +185,32 @@ describe('sign-in links', () => {
       expect(h.mainVerify).not.toHaveBeenCalled();
       expect(h.throwawayVerify).toHaveBeenCalledTimes(1);
       expect(h.setSession).not.toHaveBeenCalled();
+      expect(h.clearPrevious).not.toHaveBeenCalled();
       expect(await tap('Continue')).toContain(after);
       expect(h.current).toEqual(sessionOf('new'));
+      expect(h.clearPrevious).toHaveBeenCalledTimes(1);
+      expect(h.clearPrevious.mock.invocationCallOrder[0]).toBeGreaterThan(h.setSession.mock.invocationCallOrder[0]);
+      // the pages write this after the old data is gone
+      expect(sessionStorage.getItem('moodeng_password_recovery_ready')).toBe(url.includes('type=recovery') ? '1' : null);
+   });
+
+   it('signed in but the session could not be renewed (no connection): asks too', async () => {
+      h.current = sessionOf('mine');
+      h.readError = new AuthRetryableFetchError('Failed to fetch', 0);
+      expect(await open('/auth/confirm?token_hash=abc&type=email')).toContain('Switch account?');
+      expect(h.mainVerify).not.toHaveBeenCalled();
+      expect(h.setSession).not.toHaveBeenCalled();
+   });
+
+   it('an old session that can no longer be renewed counts as nobody signed in', async () => {
+      h.readError = new AuthApiError('Invalid Refresh Token', 400, 'refresh_token_not_found');
+      h.mainVerify.mockImplementation(async () => {
+         h.readError = null;
+         h.current = h.link;
+         return { data: { session: h.link }, error: null };
+      });
+      expect(await open('/auth/confirm?token_hash=abc&type=email')).toBe('at /dashboard');
+      expect(h.throwawayVerify).not.toHaveBeenCalled();
    });
 
    it.each(['/auth/confirm?token_hash=abc&type=email', '/reset-password?token_hash=abc&type=recovery'])(
@@ -192,6 +221,7 @@ describe('sign-in links', () => {
          expect(await tap('Cancel')).toBe('at /dashboard');
          expect(h.setSession).not.toHaveBeenCalled();
          expect(h.throwawaySignOut).toHaveBeenCalledWith({ scope: 'local' });
+         expect(h.clearPrevious).not.toHaveBeenCalled();
          expect(h.current).toEqual(sessionOf('mine'));
       }
    );

@@ -1,6 +1,7 @@
-import type { EmailOtpType } from '@supabase/supabase-js';
+import { type EmailOtpType, isAuthRetryableFetchError } from '@supabase/supabase-js';
 
 import { createThrowawayAuthClient, getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { clearPreviousAccountData } from '@/store/slices/authSlice';
 
 export type EmailLinkResult =
    /** The link worked and this browser is in its account (or it worked and gives no session of its own). */
@@ -12,10 +13,12 @@ export type EmailLinkResult =
 
 async function spendToken(tokenHash: string, type: EmailOtpType): Promise<EmailLinkResult> {
    const supabase = getSupabaseBrowserClient();
-   const { data: before } = await supabase.auth.getSession();
+   const { data: before, error: readError } = await supabase.auth.getSession();
    const current = before.session;
+   // No connection while renewing the session: somebody is signed in here, only not known who. Asked, like another account.
+   const unknownAccount = !current && isAuthRetryableFetchError(readError);
 
-   if (!current) {
+   if (!current && !unknownAccount) {
       const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
       if (!error) return { status: 'done' };
       const { data: after } = await supabase.auth.getSession();
@@ -24,7 +27,7 @@ async function spendToken(tokenHash: string, type: EmailOtpType): Promise<EmailL
 
    const throwaway = createThrowawayAuthClient();
    const { data, error } = await throwaway.auth.verifyOtp({ token_hash: tokenHash, type });
-   if (error) return { status: 'failed', message: error.message, signedIn: true };
+   if (error) return { status: 'failed', message: error.message, signedIn: Boolean(current) };
 
    const session = data.session;
    if (!session) return { status: 'done' };
@@ -37,7 +40,7 @@ async function spendToken(tokenHash: string, type: EmailOtpType): Promise<EmailL
       return { error: storeError?.message ?? null };
    };
 
-   if (session.user.id === current.user.id) {
+   if (session.user.id === current?.user.id) {
       const { error: storeError } = await store();
       return storeError ? { status: 'failed', message: storeError, signedIn: true } : { status: 'done' };
    }
@@ -45,8 +48,13 @@ async function spendToken(tokenHash: string, type: EmailOtpType): Promise<EmailL
    return {
       status: 'other-account',
       email: session.user.email ?? '',
-      accept: store,
+      accept: async () => {
+         const stored = await store();
+         if (!stored.error) clearPreviousAccountData();
+         return stored;
+      },
       decline: async () => {
+         opened.delete(tokenHash);
          await throwaway.auth.signOut({ scope: 'local' }).catch(() => undefined);
       }
    };

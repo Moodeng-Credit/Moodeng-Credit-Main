@@ -745,6 +745,10 @@ const KEEP_THROUGH_OTP_LOCAL = [
 const GUEST_CODE_EMAIL_KEY = 'moodeng.guestCodeEmail';
 const KEEP_THROUGH_OTP_SESSION = [PENDING_SHARED_REQUEST_KEY, GUEST_CODE_EMAIL_KEY];
 
+/** This browser moved to another account: forget what the one before left here (its profile, its Instant Wallet login). */
+export const clearPreviousAccountData = (): void =>
+   clearClientAuthState({ keepLocal: KEEP_THROUGH_OTP_LOCAL, keepSession: KEEP_THROUGH_OTP_SESSION });
+
 const writeGuestCodeEmail = (email: string | null) => {
    try {
       if (email) sessionStorage.setItem(GUEST_CODE_EMAIL_KEY, email.trim().toLowerCase());
