@@ -148,11 +148,14 @@ const askedDays = (standing: Standing | undefined, now: number): number | null =
 function screeningWhy(row: PreScreeningLight, standing: Standing | undefined, now: number): string | undefined {
    const asked = askedDays(standing, now);
    const warning = standing?.team_line?.match(/To look at: (.+?)\.?$/)?.[1];
-   const answered = standing?.stage === 'decision' && Boolean(standing.detail?.answered || standing.detail?.answered_at);
+   // The same meaning as stage_team_line: only a saved day of an answer is "they answered your question".
+   const deciding = standing?.stage === 'decision' ? standing.detail : null;
+   const answered = Boolean(deciding?.answered_at);
+   const silent = !answered && Boolean(deciding?.asked_at) && !deciding?.answered;
    const parts = [
       typeof row.score === 'number' ? `AI score ${row.score} of 100` : row.status === 'sent' ? 'Our AI has not scored it yet' : null,
       asked === null ? null : `we asked them something ${Math.floor(asked)} days ago, no answer`,
-      answered ? 'they answered your question' : null,
+      answered ? 'they answered your question' : silent ? 'asked on Messenger, never answered' : null,
       warning ? `look at: ${warning}` : null
    ];
    return parts.filter(Boolean).join(' · ') || undefined;
@@ -185,6 +188,10 @@ export const preScreeningsToDecide = (
    );
 
 const NO_ANSWER_YET = 'No yes or no yet';
+const PAPER_SAYS: Record<string, string> = {
+   looks_good: 'Looks good to the AI',
+   needs_review: 'The AI wants a person to look'
+};
 
 export const incomePapersToDecide = (rows: IncomePaperLight[]): PaperToDecide[] =>
    mostHeldUpFirst(
@@ -195,7 +202,7 @@ export const incomePapersToDecide = (rows: IncomePaperLight[]): PaperToDecide[] 
          name: personName(r.user),
          waitingSince: r.created_at,
          later: !personUndecided(r.user),
-         why: personUndecided(r.user) ? NO_ANSWER_YET : 'Already approved, but this paper is marked red',
+         why: personUndecided(r.user) ? (PAPER_SAYS[r.verdict ?? ''] ?? NO_ANSWER_YET) : 'Already approved, but this paper is marked red',
          href: `/admin/income-docs?doc=${r.id}`
       }))
    );

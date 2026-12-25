@@ -141,6 +141,14 @@ describe('the lists', () => {
       expect(list[1]).toMatchObject({ userId: 'u2', name: 'Ben Test', href: '/admin/pre-screening?screen=s1' });
       expect(incomePapersToDecide([paper])[0]).toMatchObject({ userId: 'u1', name: 'Ana Test', href: '/admin/income-docs?doc=d1' });
    });
+   it('an income paper says what the AI thought of it', () => {
+      const says = (verdict: string | null) => incomePapersToDecide([{ ...paper, verdict }])[0].why;
+      expect(['looks_good', 'needs_review', null].map(says)).toEqual([
+         'Looks good to the AI',
+         'The AI wants a person to look',
+         'No yes or no yet'
+      ]);
+   });
    it('a proof waits since it was sent back, not since we asked', () => {
       const row = { id: 'p1', status: 'submitted', created_at: '2026-12-01T00:00:00Z', submitted_at: '2026-12-09T00:00:00Z', user: person };
       expect(proofsToReview([row])[0].waitingSince).toBe('2026-12-09T00:00:00Z');
@@ -180,13 +188,19 @@ describe('whose turn it is, from Stuck people', () => {
          stage: 'decision',
          whose: 'us',
          since: '2026-12-24T08:00:00Z',
-         detail: { answered: true },
+         detail: { answered_at: '2026-12-24T08:00:00Z' },
          team_line: 'They answered your question Dec 24: waiting 16 hours for your yes or no. To look at: borrowing to repay other loans.'
       };
       expect(preScreeningsToDecide([scored], new Map([['u2', standing]]), now)[0]).toMatchObject({
          why: 'AI score 80 of 100 · they answered your question · look at: borrowing to repay other loans',
          waitingSince: '2026-12-24T08:00:00Z'
       });
+   });
+   it('never says somebody answered when no answer is saved', () => {
+      const why = (detail: Record<string, unknown>) =>
+         preScreeningsToDecide([scored], new Map([['u2', { stage: 'decision', whose: 'us', since: null, detail }]]), now)[0].why;
+      expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: true })).toBe('AI score 80 of 100');
+      expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: false })).toBe('AI score 80 of 100 · asked on Messenger, never answered');
    });
    it('leaves nobody out when that list cannot be read', async () => {
       reads.pre_screenings = { data: [scored], error: null };
