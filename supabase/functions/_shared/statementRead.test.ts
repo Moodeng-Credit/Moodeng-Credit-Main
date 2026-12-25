@@ -786,6 +786,22 @@ Deno.test('a long PDF: a listed gambling name past the page limit is still found
    assertEquals(state.saved[1].summary.bet_names, ['BingoPlus']);
 });
 
+Deno.test('a long PDF whose text cannot be searched: said on the row for the team, never in the reply', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const { deps, state } = world({ files: { [P('long.pdf')]: manyPagePdf(lines) }, reads: { LONGPDF: doc({ transactions: clean }) } });
+   for (const search of [async () => null, async () => Promise.reject(new Error('cannot open'))]) {
+      deps.gamblingNames = search;
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+      assert(r.ok);
+      assertEquals(state.saved.at(-1)!.files.at(-1)!.names_unchecked, true);
+      assertEquals('names_unchecked' in r.files[0], false);
+   }
+   deps.gamblingNames = async () => [];
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] })).ok);
+   assertEquals(state.saved.at(-1)!.files.at(-1)!.names_unchecked, undefined);
+});
+
 Deno.test('a short PDF is not scanned a second time; no dep = as before', async () => {
    let calls = 0;
    const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);

@@ -25,12 +25,12 @@ describe('pipelineRow', () => {
       const r = row('u-bea');
       expect(r.stage).toBe('our_check');
       expect(r.whose).toBe('us');
-      expect(r.since).toBe('2026-12-17T15:44:00Z');
+      expect(r.since).toBe('2026-12-17T13:52:00Z');
       expect(r.steps.find((s) => s.state === 'now')?.key).toBe('check');
       expect(r.approve?.label).toBe('Approve: put it on the board');
       expect(r.requestId).toBe('L-bea');
       expect(r.canClose).toBe(false);
-      expect(r.linkLines).toContain('Sent back Dec 17, 10:44 PM');
+      expect(r.linkLines).toContain('Sent back Dec 17, 8:52 PM');
    });
 
    it('asked again and sent again: waiting for us, not "looked at"', () => {
@@ -68,7 +68,7 @@ describe('pipelineRow', () => {
       const r = row('u-cris');
       expect(r.stage).toBe('papers');
       expect(r.whose).toBe('borrower');
-      expect(r.headline).toContain('Asked Dec 17, 10:04 PM, not opened');
+      expect(r.headline).toContain('Asked Dec 17, 7:33 PM, not opened');
       expect(r.steps.find((s) => s.key === 'papers')?.words).toBe('To fix or answer: Payslips');
    });
 

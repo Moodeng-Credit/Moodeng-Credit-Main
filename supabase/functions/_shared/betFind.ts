@@ -5,7 +5,10 @@ import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 
 /** proof_requests.bet_find, written by proofBets.ts. `counts` = the rule applies to it (app_private.betting_finds reads it). */
 export type BetFind = {
+   /** When this find was first seen: the same find on a later read keeps it. */
    at: string;
+   /** When the files were last read: what they sent after it was not. Absent = saved before 2026-12-25. */
+   read_at?: string;
    /** Names on the team's list, most lines first. */
    names: Array<{ name: string; count: number }>;
    /** Names only the AI calls betting, and general words alone: the team looks. */

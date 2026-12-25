@@ -31,19 +31,19 @@ const photo = (n: number, extra: Partial<RecheckFile> = {}): RecheckFile => ({
    path: `${U}/statement-a1-${n}.jpg`,
    mime: 'image/jpeg',
    problem: null,
-   from: '2026-11-24',
-   to: '2026-11-25',
+   from: '2026-11-06',
+   to: '2026-11-11',
    ...extra
 });
 const row = (extra: Partial<RecheckRow> = {}): RecheckRow => ({
    id: S,
    user_id: U,
-   status: 'partial',
-   source_app: 'bpi',
+   status: 'complete',
+   source_app: 'tonik',
    files: [photo(1), photo(2)],
    bet_names: [],
-   created_at: new Date(NOW - 23 * DAY).toISOString(),
-   submitted_at: new Date(NOW - 23 * DAY + HOUR).toISOString(),
+   created_at: new Date(NOW - 11 * DAY).toISOString(),
+   submitted_at: new Date(NOW - 11 * DAY + 3 * HOUR).toISOString(),
    photo_check_tries: 0,
    photo_check_at: null,
    ...extra
@@ -69,7 +69,7 @@ Deno.test('which photos still need the check', () => {
 });
 
 Deno.test('when a history is due', () => {
-   assert(recheckDue(row(), NOW), 'never tried, sent weeks ago');
+   assert(recheckDue(row(), NOW), 'never tried, sent days ago');
    assert(!recheckDue(row({ files: [photo(1, { gambling: { ok: true } })] }), NOW), 'all read');
    assert(!recheckDue(row({ created_at: new Date(NOW - 61 * DAY).toISOString() }), NOW), 'too old');
    // Never one that is not sent, however old: the next upload would copy a late find into bet_names.
@@ -120,7 +120,7 @@ Deno.test('only what is new is a find', () => {
    const text = findText('Ana Reyes', r, { listed: ['OKBet'], ai: ['Jili'] })!;
    assert(
       text.startsWith(
-         '🎰 Late betting check: Ana Reyes\nBPI history photos, sent Dec 2. Found on our list: OKBet. Also our AI says it may be betting: Jili.'
+         '🎰 Late betting check: Ana Reyes\nTonik history photos, sent Dec 14. Found on our list: OKBet. Also our AI says it may be betting: Jili.'
       ),
       text
    );

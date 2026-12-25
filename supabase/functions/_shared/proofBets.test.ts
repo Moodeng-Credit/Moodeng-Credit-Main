@@ -121,6 +121,19 @@ Deno.test('told once for the same find', async () => {
    assertEquals([r.find?.done, r.find?.told_at, r.find?.at], ['stopped', '2026-12-22T00:01:00Z', '2026-12-22T00:00:00Z']);
 });
 
+Deno.test('when the files were read is saved on every check, never an earlier read’s', async () => {
+   const file = await pdf(HISTORY);
+   const start = new Date().toISOString();
+   const old = '2026-01-09T00:00:30Z';
+   const same = { at: '2026-01-09T00:00:00Z', read_at: old, names: [{ name: 'Lucky Test Bet', count: 2 }], php: 1390, told_at: '2026-01-09T00:01:00Z' };
+   for (const o of [{ file }, { file, before: same }, { file: await pdf(HISTORY.filter((l) => !/Lucky/.test(l))) }]) {
+      const { svc, saved } = fake(o);
+      await checkProofBets(svc, REQ, { waitMs: 0 });
+      assert(saved.length > 0);
+      for (const f of saved) assert(f.read_at >= start, `${f.read_at}`);
+   }
+});
+
 Deno.test('which items are money histories, and what reads as one', () => {
    assert(isHistoryItem({ id: 'wallet' }));
    assert(isHistoryItem({ id: 'x1', label: 'Maya transactions, 30 days' }));

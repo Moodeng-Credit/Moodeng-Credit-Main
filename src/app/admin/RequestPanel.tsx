@@ -9,7 +9,8 @@ import { type AdminCallFace, adminRequestApprove, turnDownRequest } from '@/app/
 import { afterAsk } from '@/app/admin/askPapers';
 import { BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import { papersSummary } from '@/app/admin/documentChecks';
-import { APPROVE_ANYWAY, approveWarnings } from '@/app/admin/paperCheckLines';
+import { APPROVE_ANYWAY } from '@/app/admin/paperCheckLines';
+import { CHECKING, usePaperWarnings } from '@/app/admin/PaperWarnings';
 import RequestAnswers from '@/app/admin/RequestAnswers';
 import RequestAskForm from '@/app/admin/RequestAskForm';
 import RequestCallInfo from '@/app/admin/RequestCallInfo';
@@ -102,6 +103,9 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    // On a phone the keyboard would cover the one-tap reasons.
    const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
+   // Read again when the Approve form opens: the list may have been open for hours.
+   const warnings = usePaperWarnings(doing?.what === 'approve' ? [row.userId] : [])(row.userId);
+
    const run = async (work: () => Promise<void>) => {
       setBusy(true);
       setFailed(null);
@@ -116,7 +120,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    const approve = () =>
       run(async () => {
          if (!row.approve || note.trim().length < 3) return;
-         const r = await adminRequestApprove(row.userId, note.trim());
+         const r = await adminRequestApprove(row.userId, note.trim(), warnings.at);
          const held = r.request?.hold;
          await onDone(
             row.requestId
@@ -174,7 +178,6 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
    // Papers nobody checked (photos not read for betting, a paper our AI could not read): said next to the decision,
    // and again at the yes. The full list is "What our checks found", further down.
    const open = closed ? [] : row.checks.filter((c) => c.open);
-   const warnings = approveWarnings(open);
    const onARow = !closed && (currentStep(row)?.key === 'papers' || ON_A_ROW.test(words));
    // Only once lenders could fund it too: before that, our check comes first. A started payout keeps it (it may have failed).
    const pay = indonesian && (groupOf(row) === 'board' || row.paying) && requestId && onWhole;
@@ -282,9 +285,14 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                         <p className="bento-dim mt-2">
                            Saved with your name. Anything still open is kept as a team note. Their proof link is marked as looked at.
                         </p>
-                        {warnings.length ? (
+                        {warnings.loading ? (
+                           <p className="bento-dim mt-3" role="status">
+                              {CHECKING}
+                           </p>
+                        ) : null}
+                        {warnings.lines.length ? (
                            <div className="mt-3 grid gap-1">
-                              {warnings.map((w) => (
+                              {warnings.lines.map((w) => (
                                  <p key={w}>
                                     <BentoState tone="warn">{w}</BentoState>
                                  </p>
@@ -293,7 +301,12 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                            </div>
                         ) : null}
                         <div className="mt-3 grid gap-3">
-                           <button type="submit" disabled={busy || note.trim().length < 3} className="bento-btn" data-kind="go">
+                           <button
+                              type="submit"
+                              disabled={busy || warnings.loading || note.trim().length < 3}
+                              className="bento-btn"
+                              data-kind="go"
+                           >
                               {busy ? 'Approving…' : row.approve.label}
                            </button>
                            <button type="button" onClick={closeForm} className="bento-btn">

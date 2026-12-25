@@ -23,7 +23,7 @@ import {
 } from '@/app/admin/approvals/papersToDecide';
 import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
-import { PaperWarnings, usePaperWarnings } from '@/app/admin/PaperWarnings';
+import { PaperWarnings, usePaperWarnings, type Warnings } from '@/app/admin/PaperWarnings';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import UserPicker from '@/app/admin/UserPicker';
@@ -116,7 +116,7 @@ function RequestCard({
    /** Call sheet's "Since the call" card (Messenger photos are listed under it). */
    inSheet?: boolean;
    /** What nobody checked on their papers: said above "Looks good", which can put their request on the board. */
-   warnings?: string[];
+   warnings: Warnings;
 }) {
    const [busy, setBusy] = useState(false);
    const [asking, setAsking] = useState(false);
@@ -380,13 +380,13 @@ function RequestCard({
                   </>
                ) : (
                   <div className="flex flex-wrap gap-2">
-                     <PaperWarnings ask="Is it still OK?" lines={warnings} />
+                     <PaperWarnings ask="Is it still OK?" warnings={warnings} />
                      {/* Only they can sign a promise. */}
                      {r.items.some((i) => i.kind === 'promise') ? null : (
                         <button
                            className="rounded-xl bg-emerald-600 px-4 py-2 text-base font-black text-white disabled:opacity-50"
-                           disabled={busy}
-                           onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null))}
+                           disabled={busy || warnings.loading}
+                           onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null, warnings.at))}
                            type="button"
                         >
                            {r.status === 'submitted' ? '✅ Looks good' : '✅ We have what we need'}
@@ -513,8 +513,8 @@ export default function ProofRequestsSection({
           : rows.filter((r) => r.status === filter);
    const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
-   // Only for cards that still have the button.
-   const warnings = usePaperWarnings(shown.flatMap((r) => (r.user && r.status !== 'reviewed' ? [r.user.id] : [])));
+   // Only for cards that still have the button. Empty while the list loads: Refresh and every action read them again.
+   const warningsOf = usePaperWarnings(loading ? [] : shown.flatMap((r) => (r.user && r.status !== 'reviewed' ? [r.user.id] : [])));
 
    useEffect(() => {
       if (!loading) onCount?.(shown.length);
@@ -605,7 +605,7 @@ export default function ProofRequestsSection({
                         : undefined
                   }
                   r={r}
-                  warnings={r.user ? warnings[r.user.id] : undefined}
+                  warnings={{ ...warningsOf(r.user?.id ?? ''), ...(loading ? { loading } : {}) }}
                   trail={trail}
                />
             ))}
