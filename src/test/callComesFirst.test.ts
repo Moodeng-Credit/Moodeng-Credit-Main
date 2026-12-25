@@ -2,7 +2,7 @@
 // form. Everyone here is made up.
 import { act, createElement as h } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -67,13 +67,13 @@ vi.mock('@/views/dashboard/components/VideoAnswersStep', () => ({ default: () =>
 let container: HTMLDivElement;
 let root: Root;
 const see = (id: string) => container.querySelector(`[data-testid=${id}]`);
-const open = async () => {
-   await act(async () =>
-      root.render(
-         h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(ConnectBeforeKyc))
-      )
-   );
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const settle = async () => {
    for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 40))));
+};
+const open = async (client = newClient()) => {
+   await act(async () => root.render(h(QueryClientProvider, { client }, h(ConnectBeforeKyc))));
+   await settle();
 };
 const again = async () => {
    await act(async () => root.unmount());
@@ -81,6 +81,7 @@ const again = async () => {
    at.calls.length = 0;
 };
 const answer = (data: unknown) => () => Promise.resolve({ data, error: null });
+const failures = [() => Promise.resolve({ data: null, error: { message: 'timeout' } }), () => Promise.reject(new Error('offline'))];
 
 beforeEach(() => {
    container = document.createElement('div');
@@ -140,6 +141,38 @@ describe('booking link for someone whose ID is checked and whose call was approv
          await open();
          expect(see('navigate')?.getAttribute('data-to')).toBe('/request-board');
          expect(see('navigate')?.getAttribute('data-form')).toBe('true');
+         await again();
+      }
+   });
+   it('back from Messenger on a weak line: the calendar stays open', async () => {
+      for (const fail of failures) {
+         at.callFirst = answer(true);
+         await open();
+         at.calls.length = 0;
+         at.callFirst = fail;
+         await act(async () => {
+            focusManager.setFocused(false);
+            focusManager.setFocused(true);
+         });
+         await settle();
+         focusManager.setFocused(undefined);
+         expect(at.calls).toContain('my_call_comes_first');
+         expect(see('navigate')).toBeNull();
+         expect(see('connect')?.getAttribute('data-page')).toBe('call');
+         await again();
+      }
+   });
+   it('just booked and the next look fails: their call, not the loan form', async () => {
+      for (const fail of failures) {
+         const client = newClient();
+         at.user = { ...at.user, loanAccessStatus: 'none' };
+         at.callFirst = answer(true);
+         await open(client);
+         at.callFirst = fail;
+         at.user = { ...at.user, loanAccessStatus: 'pending' };
+         await open(client);
+         expect(see('navigate')).toBeNull();
+         expect(see('pending')).not.toBeNull();
          await again();
       }
    });
