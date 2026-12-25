@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/adminCards.ts';
+import { runBettingGoal } from '../_shared/bettingGoalRun.ts';
 import { runChatAnswers } from '../_shared/chatAnswers.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { sendEmail } from '../_shared/email.ts';
@@ -56,6 +57,9 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // pg_cron job 'chat-answers-5min'): _shared/chatAnswers.ts. `start: true` answers at once and works on; `dry: true` with
 // contactIds + since saves nothing and gives back what it would save.
 //
+// Also asks applicants on Messenger until every betting question is answered (body `betting_goal: true`, its own pg_cron
+// job 'betting-goal-5min'): _shared/bettingGoalRun.ts. Same `start` and `dry`; dry needs ids (pre-screenings).
+//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
@@ -77,10 +81,13 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   if (body?.chat_answers === true) {
-      const work = runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since });
+   if (body?.chat_answers === true || body?.betting_goal === true) {
+      const work =
+         body.betting_goal === true
+            ? runBettingGoal(svc, { dry: body.dry === true, ids: body.ids })
+            : runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since });
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
-         EdgeRuntime.waitUntil(work.then((r) => console.log('[chat answers]', JSON.stringify(r))));
+         EdgeRuntime.waitUntil(work.then((r) => console.log(body.betting_goal === true ? '[betting goal]' : '[chat answers]', JSON.stringify(r))));
          return json({ ok: true, started: true });
       }
       return json(await work);

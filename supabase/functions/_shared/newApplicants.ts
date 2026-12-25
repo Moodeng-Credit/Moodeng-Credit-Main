@@ -288,6 +288,32 @@ export const withAsks = (list: Applicant[], links: AskLink[], now: number): Appl
    });
 };
 
+/** public.betting_goals: the betting questions our AI asks on Messenger until all are answered (bettingGoal.ts). */
+export type BettingRow = {
+   user_id: string;
+   matter: string;
+   state: 'open' | 'asked' | 'done' | 'person';
+   goals: Array<{ label: string; state: string }> | null;
+   asked_at: string | null;
+   ended_at: string | null;
+};
+/** Never "your yes or no" alone while a betting question is open. A newer question of the team goes first. Pure. */
+export const withBetting = (list: Applicant[], rows: BettingRow[], links: AskLink[], now: number): Applicant[] =>
+   list.map((a) => {
+      const r = rows.find((x) => x.user_id === a.userId && x.matter !== 'link' && x.matter !== 'none');
+      const left = (r?.goals ?? []).filter((g) => g.state === 'open').map((g) => g.label).join(', ');
+      if (!r || !left || (a.group !== 'good' && a.group !== 'ask')) return a;
+      const last = Date.parse(r.ended_at ?? r.asked_at ?? '') || 0;
+      if (r.state !== 'open' && links.some((l) => l.user_id === a.userId && linkIsOpen(l, now) && Date.parse(linkAskedAt(l)) > last)) return a;
+      const text = {
+         open: `Betting questions still open: ${left}. Our AI asks them on Messenger next`,
+         asked: `Asked on Messenger ${r.asked_at ? askedWhen(r.asked_at, now) : ''}, no answer yet. Betting questions still open: ${left}`,
+         person: `Betting questions not answered: ${left}. Your yes or no`,
+         done: ''
+      }[r.state];
+      return text ? { ...a, standing: { tone: r.state === 'person' ? ('warn' as const) : ('plain' as const), text } } : a;
+   });
+
 const earnsOf = (i: IntakeAnswers | null | undefined) => (i?.band && BANDS[i.band as BandId] ? `says ${BANDS[i.band as BandId].short} a month` : null);
 
 /** Everyone of the day, best first inside each group. Pure. */

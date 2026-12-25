@@ -95,6 +95,36 @@ they are an agent, and ₱20,000 or more a month that is not pay comes in over 3
 board and a person decides. Saying "agent" with no players' money in the history changes nothing.
 Switch: `telegram_bot_settings.betting_agents` = `on` or `off` (turned down as before).
 
+## The goal: every betting question answered
+
+George, 2026-12-26: "people answer but the application is still stuck ... there should be a goal, which is to completely answer
+all the gambling related questions ... if they are not answered, ask more, via Messenger". Before this day an answer typed in
+the chat never reached the "Ask them" link it belonged to, and a link sent back without the betting part was never asked
+again.
+
+`_shared/bettingGoal.ts` (rules, no AI, no database) and `_shared/bettingGoalRun.ts`, run by `messenger-stuck-alerts`
+`{"betting_goal": true}` every 5 minutes, only when `public.betting_goal_due()` has somebody. One row per pre-screening in
+`public.betting_goals`.
+
+| What we know about them                 | What must be answered                                                                   |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| Agent for a betting site, they say so   | what they do, which site, how much they earn, whose account the money uses, own betting |
+| Bets, by their own answers              | which site, own betting and how much                                                    |
+| Betting in their history, and we asked  | what those payments were, own betting and how much                                      |
+| Nothing found, but we asked if they bet | own betting, and how much when yes                                                      |
+
+- **Read:** their words from the sign-up, the follow-up rounds, the links and Messenger. An answer counts only when the words
+  are really in a message of theirs (checked in code) and a second AI question agrees.
+- **Ask:** only what is open, at most 3 of our own fixed questions in one message, at most 3 times, 8 AM to 10 PM Manila time,
+  inside Messenger's 24 hours, never in the first hour after a person of the team typed there. Never why we ask.
+- **Settled:** the open "Ask them" link gets their words and counts as answered, the 🎰 line says what they said, and the team
+  gets one post. When we stop asking (3 times, 2 days without a word, or the chat closed), one post says what is not said.
+- **A person decides, always.** Nothing here approves or turns anyone down. The automatic follow-up goes first for 24 hours.
+- Stuck people and New applicants say "3 of 5 betting questions answered, still open: ...".
+
+Switch: `telegram_bot_settings.betting_goal_since` = the time to start from; no row = off. Look without doing anything:
+`{"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}`.
+
 ## Receipts sent on Messenger
 
 George, 2026-12-25: "build the betting alert for messenger receipts". A photo from Messenger that is not proof of income
