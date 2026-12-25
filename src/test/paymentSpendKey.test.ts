@@ -89,6 +89,23 @@ describe('one USDC transfer spends one key', () => {
       await expect(base(logs, OP2)).rejects.toThrow('No USDC transfer found');
    });
 
+   it('counts one payment once when two EntryPoint versions wrap it', async () => {
+      const [v6, v7] = [...ENTRY_POINTS];
+      const logs = [begin(v6), begin(v7), pay(ANA, LENDER, 1), opDone(OP2, ANA, { address: v7 }), opDone(OP1, ANA, { address: v6 })];
+      const [outer, inner] = [await base(logs, OP1), await base(logs, OP2)];
+      expect(outer.paid.position).toBe(inner.paid.position);
+      const record = ledger();
+      expect(record(outer.spendHashes)).toBe(true);
+      expect(record(inner.spendHashes)).toBe(false);
+      expect(record((await wallet(logs)).spendHashes)).toBe(false);
+   });
+
+   it('gives a transfer made outside every operation to none of them', async () => {
+      const logs = [pay(ANA, LENDER, 1), begin(), opDone(OP1, ANA), opDone(OP2, ANA)];
+      await expect(base(logs, OP1)).rejects.toThrow('No USDC transfer found');
+      await expect(base(logs, OP2)).rejects.toThrow('No USDC transfer found');
+   });
+
    it('records two borrowers whose payments share a transaction', async () => {
       const logs = [begin(), pay(ANA, LENDER, 22), opDone(OP1, ANA), pay(BEN, LENDER, 30), opDone(OP2, BEN)];
       const [ana, ben] = [await base(logs, OP1), await base(logs, OP2, BEN)];
@@ -178,6 +195,7 @@ describe('every function that records a transfer spends the shared key', () => {
       expect(read('admin-refund-loan')).toContain('...transfer.spendHashes');
       expect(read('admin-refund-loan')).not.toContain('eth_getUserOperationReceipt');
       expect(read('admin-fund-loan')).toContain('transferSpendKey(receipt.transactionHash ?? txHash, paid.position)');
+      expect(read('admin-fund-loan')).toContain('drawUsed && drawUsed.loan_id !== loanId');
    });
 });
 

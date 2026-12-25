@@ -312,6 +312,14 @@ serve(async (req) => {
       const draw = await verifyVaultDraw(String(txHash), String(borrowerWallet), amountBase)
       if ('problem' in draw) return json({ error: draw.problem }, 422)
       drawKey = draw.spendKey
+      // One draw funds one loan. (A retry for this same loan was already answered above.)
+      const { data: drawUsed, error: drawUsedError } = await supabase
+        .from('used_payment_hashes')
+        .select('loan_id')
+        .eq('hash', drawKey)
+        .maybeSingle()
+      if (drawUsedError) return json({ error: 'Failed to check the draw', details: drawUsedError.message }, 500)
+      if (drawUsed && drawUsed.loan_id !== loanId) return json({ error: 'This transaction has already been used to update a loan' }, 409)
     }
 
     const updates: Record<string, unknown> = {
@@ -377,8 +385,8 @@ serve(async (req) => {
     if (error) return json({ error: 'Failed to record funding', details: error.message }, 500)
     if (!data) return json({ error: 'This loan was funded by someone else a moment ago' }, 409)
     if (drawKey) {
-      // This draw is this loan's: confirm-loan-payment and admin-refund-loan can't record it for another one. The
-      // money has moved, so a failure here (the draw is already on another loan) is only logged.
+      // This draw is this loan's: it can't be recorded for another one. The money has moved and the loan is saved,
+      // so a failure here is only logged.
       const { error: spendError } = await supabase.from('used_payment_hashes').insert({ hash: drawKey, loan_id: loanId })
       if (spendError) console.error(`admin-fund-loan: draw key not saved for ${loanId}: ${spendError.message}`)
     }
