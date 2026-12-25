@@ -354,8 +354,9 @@ function watchPage() {
 }
 
 const appIsUp = () => {
+   // The first asks come before the page has arrived: no #root yet.
    const root = document.getElementById('root');
-   return !document.getElementById('static-page') && !root.querySelector('.loading') && Boolean(root.querySelector('h1'));
+   return Boolean(root) && !document.getElementById('static-page') && !root.querySelector('.loading') && Boolean(root.querySelector('h1'));
 };
 const hasPainted = () => performance.getEntriesByName('first-contentful-paint').length > 0;
 

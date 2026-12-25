@@ -305,9 +305,18 @@ async function snapshotOnce(browser, route, ownScripts) {
       // Wait only for the document + scripts, NOT networkidle — external connections the app
       // opens on load never idle in the sandbox. The ready-flag/body waits below are the real gate.
       await page.goto(`http://127.0.0.1:${PORT}${route}`, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT });
-      // Every prerendered route calls usePageSeo, which sets this flag once it has
-      // applied its <head>. Require it — proceeding early is what produced thin shells.
-      await page.waitForFunction((flag) => window[flag] === true, READY_FLAG, { timeout: READY_TIMEOUT });
+      // usePageSeo sets this flag once it has applied the page's <head>. A page that writes its own <head> without
+      // that hook (/learn/how-credit-levels-work) shows it is done by a canonical link to itself: index.html has none.
+      // One of the two is required: proceeding early is what produced thin shells.
+      await page.waitForFunction(
+         ({ flag, path }) => {
+            if (window[flag] === true) return true;
+            const canonical = document.querySelector('link[rel="canonical"]')?.href;
+            return Boolean(canonical) && new URL(canonical).pathname === path;
+         },
+         { flag: READY_FLAG, path: route },
+         { timeout: READY_TIMEOUT }
+      );
       // Belt-and-braces: also wait until the body actually has rendered content, so large
       // pages that mount after the flag aren't snapshotted half-built.
       await page
