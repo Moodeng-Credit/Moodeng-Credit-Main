@@ -20,12 +20,23 @@ vi.mock('@/lib/supabase/client', () => ({
       rpc: (...a: unknown[]) => Promise.resolve(rpc(...a))
    })
 }));
+const workDone = vi.fn();
+vi.mock('@/app/admin/home/homeWorkStore', () => ({ homeWorkDone: (...a: unknown[]) => workDone(...a) }));
 const { callStepOf } = await import('@/app/admin/approveFor');
 const { default: ApproveButtons } = await import('@/app/admin/ApproveButtons');
 
 // Made-up people.
-const NO_CALL = { video_call_booking_uid: null, video_call_starts_at: null, video_call_outcome: null };
-const OPEN = { id: 's1', status: 'graded', team_decision: null, team_decided_at: null, team_decided_by: null, user: { loan_access_status: 'none' } };
+const NO_CALL = { loan_access_status: 'none', video_call_booking_uid: null, video_call_starts_at: null, video_call_outcome: null };
+const OPEN = {
+   id: 's1',
+   status: 'graded',
+   team_decision: null,
+   team_decided_at: null,
+   team_decided_by: null,
+   user: { loan_access_status: 'none' }
+};
+
+const BOOKED = { ...NO_CALL, video_call_booking_uid: 'b', video_call_starts_at: '2026-01-05T20:00:00Z' };
 
 describe('may this person be approved for a call now', () => {
    it('only while nobody decided and no call is booked or done', () => {
@@ -39,9 +50,11 @@ describe('may this person be approved for a call now', () => {
       expect(callStepOf({ ...OPEN, team_decision: 'good' }, { ...NO_CALL, video_call_outcome: 'no_show' })).toMatchObject({
          text: expect.stringContaining('can book again')
       });
-      expect(
-         callStepOf(OPEN, { video_call_booking_uid: 'b', video_call_starts_at: '2026-01-05T20:00:00Z', video_call_outcome: null })
-      ).toEqual({ kind: 'said', text: 'Call booked: 6 Jan, 03:00 Bangkok' });
+      expect(callStepOf(OPEN, BOOKED, Date.parse('2026-01-05T19:00:00Z'))).toEqual({
+         kind: 'said',
+         text: 'Call booked: 6 Jan, 03:00 Bangkok'
+      });
+      expect(callStepOf(OPEN, { ...NO_CALL, loan_access_status: 'rejected' })).toMatchObject({ kind: 'said', called: false });
       expect(callStepOf(OPEN, { ...NO_CALL, video_call_outcome: 'attended' })).toEqual({ kind: 'none' });
    });
 });
@@ -60,6 +73,7 @@ describe('the two buttons', () => {
       user = NO_CALL;
       approveLoan.mockReset().mockResolvedValue({ ok: true, summary: 'ok' });
       rpc.mockReset().mockReturnValue({ error: null });
+      workDone.mockReset();
       confirm.mockReset().mockReturnValue(true);
       run.mockClear();
       vi.stubGlobal('confirm', confirm);
@@ -78,6 +92,7 @@ describe('the two buttons', () => {
       expect(confirm.mock.calls[0][0]).toContain("can't borrow yet");
       expect(rpc.mock.calls).toEqual([['decide_pre_screening', { p_id: 's1', p_decision: 'good', p_reason: null }]]);
       expect(run.mock.calls[0][0]).toBe('call');
+      expect(workDone).toHaveBeenCalledWith('pre-screening');
       expect(approveLoan).not.toHaveBeenCalled();
    });
 
@@ -95,6 +110,14 @@ describe('the two buttons', () => {
       await press('Approve for call');
       await press('Approve for loan');
       expect(run).not.toHaveBeenCalled();
+   });
+
+   it('a call whose time passed is not "without a call", although nobody marked it', async () => {
+      user = BOOKED;
+      await draw();
+      expect(box.textContent).toContain('Nobody marked if they came');
+      await press('Approve for loan');
+      expect(confirm.mock.calls[0][0]).not.toContain('without a call');
    });
 
    it('after their call only the loan is left to approve', async () => {

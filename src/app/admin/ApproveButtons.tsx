@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { approveAdminUser } from '@/app/admin/adminSupabase';
-import { approveForCall, type CallStep, loadCallStep } from '@/app/admin/approveFor';
+import { approveForCall, type CallStep, hadCall, loadCallStep } from '@/app/admin/approveFor';
 
 type Result = { ok: boolean; summary: string };
 
@@ -56,8 +56,10 @@ export default function ApproveButtons({
                className={`${LOOK[size]} ${MAIN}`}
                disabled={busy}
                onClick={() =>
-                  void press('call', `Approve ${name} for a CALL?\n\nThey're told to book their 15-minute call. They can't borrow yet.`, () =>
-                     approveForCall(userId, call.screenId, name)
+                  void press(
+                     'call',
+                     `Approve ${name} for a CALL?\n\nThey're told to book their 15-minute call. They can't borrow yet.`,
+                     () => approveForCall(userId, call.screenId, name)
                   )
                }
                type="button"
@@ -71,7 +73,7 @@ export default function ApproveButtons({
             onClick={() =>
                void press(
                   'loan',
-                  `Approve ${name} for a LOAN${call?.kind === 'none' ? '' : ' without a call'}?\n\nThey're told now that they can borrow.`,
+                  `Approve ${name} for a LOAN${hadCall(call) ? '' : ' without a call'}?\n\nThey're told now that they can borrow.`,
                   () => approveAdminUser(userId)
                )
             }
