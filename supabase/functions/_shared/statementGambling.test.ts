@@ -336,3 +336,29 @@ Deno.test('dates without a year or in numbers: different days are different bets
    assertEquals([count('12/03/2026', '12/3'), count('Dec 3', 'Dec 3, 2026'), count('2026-12-03', 'December 3'), count('Dec 3', '')], [1, 1, 1, 1]);
    assertEquals(daySigns('no date 9:10 PM'), { day: null, monthDay: null, numbers: null });
 });
+
+Deno.test('a slow read goes on while the second one starts, and the first full answer counts', async () => {
+   const real = globalThis.fetch;
+   const run = async (ms: number[], timeoutMs: number) => {
+      let calls = 0;
+      globalThis.fetch = ((_u: string, init: RequestInit) => {
+         const wait = ms[calls++] ?? 0;
+         return new Promise((ok, no) => {
+            const t = setTimeout(() => ok(copied(['Payment to ArionPlay', 'ArionPlay'])()), wait);
+            init.signal?.addEventListener('abort', () => (clearTimeout(t), no(new Error('Signal timed out.'))));
+         });
+      }) as typeof fetch;
+      const g = await scanForGambling({ files: [shot('a.jpg')], geminiKey: 'k', merchants: GAMBLING_SEED, timeoutMs });
+      return [g?.count, calls, !!g?.error];
+   };
+   try {
+      // In time; slow but ends before the limit; stuck, and the second one answers; both stuck.
+      assertEquals(await run([5], 100), [1, 1, false]);
+      assertEquals(await run([130, 900], 100), [1, 2, false]);
+      assertEquals(await run([900, 5], 100), [1, 2, false]);
+      assertEquals(await run([900, 900], 100), [0, 2, true]);
+      await new Promise((r) => setTimeout(r, 200));
+   } finally {
+      globalThis.fetch = real;
+   }
+});
