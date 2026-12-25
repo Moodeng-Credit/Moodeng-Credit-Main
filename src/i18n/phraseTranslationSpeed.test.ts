@@ -12,25 +12,30 @@ const oldPattern = (phrase: string) => {
    const end = /[A-Za-z0-9]$/.test(phrase) ? '($|[^\\p{L}\\p{N}])' : '()';
    return new RegExp(`${start}(${escapePattern(phrase).replace(/\s+/g, '\\s+')})${end}`, 'gu');
 };
-const oldTranslator = (phraseMap: Map<string, string>) => {
-   const patterns = [...phraseMap.entries()]
+// One pattern at a time over all the texts, then the next one: kept together, the thousands of compiled patterns of a
+// language need more memory than Node gives a test (2026-12-25).
+const oldTranslateAll = (phraseMap: Map<string, string>, values: string[]) => {
+   const phrases = [...phraseMap.entries()]
       .filter(([english, translated]) => english.length >= 4 && english !== translated && /\s/.test(english))
-      .sort(([left], [right]) => right.length - left.length)
-      .map(([english, translated]): [RegExp, string] => [oldPattern(english), translated]);
-   return (value: string) => {
-      if (normalizePhrase(value).length > 96) return null;
-      // Kept apart until the end: it used to translate its own words again ("mula sa ang ang authenticator app").
-      const done: string[] = [];
-      let out = value;
-      for (const [pattern, translated] of patterns) {
-         out = out.replace(
+      .sort(([left], [right]) => right.length - left.length);
+   // Kept apart until the end: it used to translate its own words again ("mula sa ang ang authenticator app").
+   const texts = [...new Set(values)].map((value) => ({ value, out: value, done: [] as string[] }));
+   const short = texts.filter(({ value }) => normalizePhrase(value).length <= 96);
+   for (const [english, translated] of phrases) {
+      const pattern = oldPattern(english);
+      for (const text of short) {
+         text.out = text.out.replace(
             pattern,
-            (_match, before: string, _phrase, after: string) => `${before}\uE010${done.push(translated) - 1}\uE011${after}`
+            (_match, before: string, _phrase, after: string) => `${before}\uE010${text.done.push(translated) - 1}\uE011${after}`
          );
       }
-      out = out.replace(/\uE010(\d+)\uE011/g, (_match, at: string) => done[Number(at)]);
-      return out === value ? null : out;
-   };
+   }
+   return new Map(
+      texts.map(({ value, out, done }): [string, string | null] => {
+         const words = out.replace(/\uE010(\d+)\uE011/g, (_match, at: string) => done[Number(at)]);
+         return [value, words === value ? null : words];
+      })
+   );
 };
 
 /** Plain facts, odd spacing, phrases inside other text, two phrases together, phrases glued to letters. */
@@ -75,17 +80,17 @@ describe('the faster translator says what the old one said', () => {
       '%s',
       async (locale, step) => {
          const phraseMap = buildPhraseMap(locale, await loadScreenCoverage(locale));
-         const old = oldTranslator(phraseMap);
          const list = samples(phraseMap, step);
+         const old = oldTranslateAll(phraseMap, list);
          // One sentence each: with two, one may be swapped and the other not.
          const oneSentence = list.filter((value) => !/[.!?…]\s/.test(value));
          const now = oneSentence
             .map((value) => [value, translateKnownPhrases(phraseMap, value)] as const)
             .filter(([, words]) => words !== null);
-         expect(now.map(([, words]) => words)).toEqual(now.map(([value]) => old(value)));
+         expect(now.map(([, words]) => words)).toEqual(now.map(([value]) => old.get(value)));
          expect(now.length).toBeGreaterThan(100);
          // Nothing new is swapped that the old one left alone.
-         for (const value of list) if (old(value) === null) expect(translateKnownPhrases(phraseMap, value)).toBeNull();
+         for (const value of list) if (old.get(value) === null) expect(translateKnownPhrases(phraseMap, value)).toBeNull();
       },
       240_000
    );

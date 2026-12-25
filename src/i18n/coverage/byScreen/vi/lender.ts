@@ -15,12 +15,5 @@ export const viLender: Record<string, string> = {
    'Too many tries — please wait 15 minutes and try again.': 'Bạn thử quá nhiều lần — vui lòng chờ 15 phút rồi thử lại.',
    'Couldn’t load the report. Please try again in a moment.': 'Không tải được báo cáo. Vui lòng thử lại sau giây lát.',
    'Reading payments on Base…': 'Đang đọc các khoản thanh toán trên Base…',
-   'Why Lend reading progress 11%': 'Đã đọc 11% trang Vì sao nên cho vay',
-   'Korea, Taiwan, Japan': 'Hàn Quốc, Đài Loan, Nhật Bản',
-   'Anonymous Lending comparison': 'So sánh: Cho vay ẩn danh',
-   'No Fees for Moo-lenders, Ever comparison': 'So sánh: Moo-lender không bao giờ mất phí',
-   'Advanced Security comparison': 'So sánh: Bảo mật nâng cao',
-   'Borrower Transaction History 100% Transparent comparison': 'So sánh: Lịch sử giao dịch của người vay minh bạch 100%',
-   'Recurring Verification to Prove Borrower is Real comparison': 'So sánh: Xác minh định kỳ để chứng minh người vay là người thật',
-   'Data Protected comparison': 'So sánh: Dữ liệu được bảo vệ'
+   'Why Lend reading progress 11%': 'Đã đọc 11% trang Vì sao nên cho vay'
 };

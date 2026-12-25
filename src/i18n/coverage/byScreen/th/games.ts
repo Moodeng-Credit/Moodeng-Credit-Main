@@ -110,7 +110,6 @@ export const thGames: Record<string, string> = {
       'คุณตอบถูก 4 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ให้กู้ให้เสร็จเพื่อไปต่อ',
    'You scored 5 of 5. Log in and finish the lender flow to keep going.':
       'คุณตอบถูก 5 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ให้กู้ให้เสร็จเพื่อไปต่อ',
-   'Full $15 = Credit-Building': 'เต็ม $15 = Credit-Building',
    '+4 more': 'และอีก 4',
    'Loading the Base check…': 'กำลังโหลดการตรวจสอบ Base…',
    'Welcome! Trade your Pandesal here.': 'ยินดีต้อนรับ! แลก Pandesal ของคุณที่นี่',

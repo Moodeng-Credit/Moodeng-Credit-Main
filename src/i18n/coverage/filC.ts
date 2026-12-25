@@ -375,8 +375,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'Most borrowers use both — trust loans to stay active, credit loans to climb.':
       'Karamihan ng borrower ay gumagamit ng pareho — Trust-Building Loan para manatiling aktibo, Credit-Building Loan para umakyat.',
    'Trust is the currency before the credit.': 'Tiwala muna bago credit.',
-   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is what gets your next request funded faster.':
-      'Bawat loan na malinis mong nababayaran — kahit maliit na Trust-Building Loan — ay nagdadagdag ng reputasyong nakikita ng mga moo-lender. Ang tiwalang iyon ang nagpapabilis ng pagpopondo sa susunod mong request.',
+   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see.':
+      'Bawat loan na malinis mong nababayaran — kahit maliit na Trust-Building Loan — ay nagdadagdag ng reputasyong nakikita ng mga moo-lender.',
    'Level up faster': 'Mag-level up nang mas mabilis',
    'Do this, not that': 'Gawin ito, huwag iyon',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
@@ -441,11 +441,11 @@ export const filipinoCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Hindi. Paisa-isang level ang pag-akyat sa Moodeng. Hindi ka makakalaktaw ng hakbang dahil sa sobra o maagang bayad — nakukuha ang bawat bagong limit sa pagbabayad sa level bago nito.',
    'Why does the limit start small?': 'Bakit maliit ang panimulang limit?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record. Habang pinapatunayan mong maaasahan ka sa pagbabayad, sabay na lumalaki ang limit mo at ang tiwala ng mga moo-lender.',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record.',
    'How long does it take to reach a higher limit?': 'Gaano katagal bago maabot ang mas mataas na limit?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
-      'Walang takdang timeline. Isang full-limit loan na nabayaran on time ang kailangan sa bawat level, kaya nakadepende ang bilis sa kung gaano ka kabilis humiram at magbayad. Puwedeng makaakyat sa loob lang ng ilang loan cycle ang mga borrower na malinis magbayad.',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'Walang takdang timeline, at hindi namin ipinapangako ang mas mataas na limit. Ang mahalaga ay magbayad ka on time. Laging nakikita sa Dashboard mo ang limit mo.',
    'What happens if I miss a repayment?': 'Ano ang mangyayari kung ma-miss ko ang isang bayad?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Nababawasan ang Pandesal points mo at puwedeng mahinto ang progress mo kapag late o na-miss ang bayad. Malaki ang timbang ng na-miss na bayad sa mga moo-lender, kaya mas mahalaga ang pagbabayad on time kaysa sa laki ng hinihiram.',

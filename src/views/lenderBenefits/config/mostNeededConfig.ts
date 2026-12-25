@@ -36,9 +36,9 @@ export const mostNeededCards: CardData[] = [
    {
       id: 'overseas-filipinos',
       regionLabel: 'PH',
-      regionDetail: 'first corridor',
+      regionDetail: 'where we start',
       regionSymbols: [{ label: 'Philippines', value: '🇵🇭' }],
-      title: 'Overseas Filipino workers',
+      title: 'Workers in the Philippines',
       titleColor: 'text-emerald-500',
       accentColor: '#10b981',
       accentSoftColor: '#ecfdf5',
@@ -47,16 +47,16 @@ export const mostNeededCards: CardData[] = [
       subtitle: 'market',
       features: [
          {
-            title: 'Working abroad',
-            description: 'Filipinos and Southeast Asians often earn away from home in Korea, Taiwan, Japan, Singapore, and beyond.'
+            title: 'Waiting for payday',
+            description: 'They have a job. Payday is days away or their pay is late, and a bill is due now.'
          },
          {
             title: 'Small urgent gaps',
             description: 'A loan may be for a bill, transport, family support, or a short emergency before payday.'
          },
          {
-            title: 'Credit does not follow',
-            description: 'Repayment discipline abroad rarely becomes a portable credit record they can use later.'
+            title: 'A credit record to build',
+            description: 'Every loan paid back adds to a record the borrower can share with a link.'
          }
       ],
       opportunitySection: {
@@ -65,7 +65,7 @@ export const mostNeededCards: CardData[] = [
          items: [
             {
                title: 'USDC microloans',
-               description: 'Small amounts with transparent borrower-proposed terms.'
+               description: 'Small amounts. You see the expected payback and the date before you choose.'
             },
             {
                title: 'Real repayment history',
@@ -76,33 +76,27 @@ export const mostNeededCards: CardData[] = [
    },
    {
       id: 'world-id-corridors',
-      regionLabel: 'ORB',
-      regionDetail: 'Korea, Taiwan, Japan',
-      regionSymbols: [
-         { label: 'South Korea', value: '🇰🇷' },
-         { label: 'Taiwan', value: '🇹🇼' },
-         { label: 'Japan', value: '🇯🇵' },
-         { label: 'Singapore', value: '🇸🇬' }
-      ],
-      title: 'Worker corridors',
+      regionLabel: 'ID',
+      regionDetail: 'one-time check',
+      regionSymbols: [{ label: 'ID card', value: '/icons/national-id-3d.webp', type: 'image' }],
+      title: 'One person, one account',
       titleColor: 'text-indigo-500',
       accentColor: '#6366f1',
       accentSoftColor: '#eef2ff',
-      mainNumber: 'SEA',
+      mainNumber: 'ID + selfie',
       mainNumberColor: 'text-zinc-900',
-      subtitle: 'abroad',
       features: [
          {
             title: 'Verified borrowers first',
-            description: 'Every borrower completes a one-time identity check before requesting a loan.'
+            description: 'Every borrower completes a one-time identity check before they can borrow.'
          },
          {
-            title: 'Korea, Taiwan, Japan',
-            description: 'Early borrower communities are likely to be in East and Southeast Asian worker hubs.'
+            title: 'A call with a real person',
+            description: 'The first time, borrowers join a short video call with our team.'
          },
          {
-            title: 'Singapore and beyond',
-            description: 'Identity checks help us start with users who can prove they are unique, real borrowers.'
+            title: 'Income papers',
+            description: 'Moodeng also asks for proof of income, like a payslip.'
          }
       ],
       opportunitySection: {
@@ -114,7 +108,7 @@ export const mostNeededCards: CardData[] = [
                description: 'Verification helps moo-lenders evaluate people they have never met.'
             },
             {
-               title: 'Better than quick-loan apps',
+               title: 'Instead of illegal lending apps',
                description: 'Transparent loans can help borrowers avoid predatory emergency options.'
             }
          ]
@@ -126,7 +120,7 @@ export const mostNeededCards: CardData[] = [
       regionLabel: 'USDC',
       regionDetail: 'small emergency loans',
       regionSymbols: [{ label: 'USDC', value: '/icons/usdc-logo.png', type: 'image' }],
-      title: 'Portable credit builders',
+      title: 'Credit builders',
       titleColor: 'text-amber-500',
       accentColor: '#f59e0b',
       accentSoftColor: '#fffbeb',
@@ -144,7 +138,7 @@ export const mostNeededCards: CardData[] = [
          },
          {
             title: 'Independent credit',
-            description: 'The long-term goal is credit the borrower owns, not a score trapped in one country.'
+            description: 'The record belongs to the borrower, not to where they work.'
          }
       ],
       opportunitySection: {

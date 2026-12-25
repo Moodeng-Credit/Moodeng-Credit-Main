@@ -715,8 +715,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'Most borrowers use both — trust loans to stay active, credit loans to climb.':
       'Sebagian besar peminjam menggunakan keduanya — Trust-Building Loan untuk tetap aktif, Credit-Building Loan untuk naik level.',
    'Trust is the currency before the credit.': 'Kepercayaan adalah mata uang sebelum kredit.',
-   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is what gets your next request funded faster.':
-      'Setiap pinjaman yang kamu bayar kembali dengan lancar — bahkan Trust-Building Loan yang kecil — menambah reputasi yang bisa dilihat moo-lender. Kepercayaan itulah yang membuat permintaanmu berikutnya lebih cepat didanai.',
+   'Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see.':
+      'Setiap pinjaman yang kamu bayar kembali dengan lancar — bahkan Trust-Building Loan yang kecil — menambah reputasi yang bisa dilihat moo-lender.',
    'Level up faster': 'Naik level lebih cepat',
    'Do this, not that': 'Lakukan ini, bukan itu',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
@@ -782,11 +782,11 @@ export const indonesianCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Tidak. Moodeng menaikkan level satu per satu. Membayar ekstra atau lebih awal tidak melompati satu langkah pun — setiap limit baru didapat dengan melunasi level sebelumnya.',
    'Why does the limit start small?': 'Kenapa limitnya mulai dari yang kecil?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya. Seiring kamu membuktikan pembayaran yang bisa diandalkan, limitmu dan kepercayaan moo-lender tumbuh bersama.',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya.',
    'How long does it take to reach a higher limit?': 'Berapa lama waktu yang dibutuhkan untuk mencapai limit yang lebih tinggi?',
-   'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
-      'Tidak ada jangka waktu yang pasti. Setiap level membutuhkan satu pinjaman senilai limit penuh yang dibayar tepat waktu, jadi kecepatannya tergantung seberapa cepat kamu meminjam dan membayar kembali. Peminjam yang membayar dengan lancar bisa naik level hanya dalam beberapa siklus pinjaman.',
+   'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
+      'Tidak ada jangka waktu yang pasti, dan limit yang lebih tinggi tidak dijanjikan. Yang penting adalah membayar tepat waktu. Dasbor kamu selalu menampilkan limitmu.',
    'What happens if I miss a repayment?': 'Apa yang terjadi kalau aku telat membayar?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
       'Pembayaran yang telat atau terlewat mengurangi poin Pandesal kamu dan bisa menghentikan progresmu. Moo-lender sangat mempertimbangkan keterlambatan pembayaran, jadi membayar tepat waktu lebih penting daripada besarnya pinjaman.',

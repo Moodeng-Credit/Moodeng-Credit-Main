@@ -1,6 +1,5 @@
 import { type JSX } from 'react';
 
-
 import { Link } from 'react-router-dom';
 
 export default function OurMissionSection(): JSX.Element {
@@ -33,7 +32,7 @@ export default function OurMissionSection(): JSX.Element {
                            predatory apps that overcharge. We're restoring trust in personal finance, one transaction at a time.
                         </div>
                         <div className="overflow-hidden self-start px-7 py-3.5 mt-16 text-2xl leading-none text-center bg-indigo-500 rounded-[100px] text-neutral-100 max-md:px-5 max-md:mt-10">
-                           <Link to="/">Get started</Link>
+                           <Link to="/sign-up">Get started</Link>
                         </div>
                      </div>
                   </div>
@@ -42,7 +41,7 @@ export default function OurMissionSection(): JSX.Element {
                         <img
                            alt=""
                            loading="lazy"
-                           src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/b2c51438d1210e817aaed45564e6153b0440ad073629369776a57a641c0c172d?apiKey=e485b3dc4b924975b4554885e21242bb"
+                           src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/b2c51438d1210e817aaed45564e6153b0440ad073629369776a57a641c0c172d?width=800&format=webp"
                            className="object-cover absolute inset-0 size-full"
                            width={418}
                            height={418}
@@ -50,7 +49,7 @@ export default function OurMissionSection(): JSX.Element {
                         <img
                            alt=""
                            loading="lazy"
-                           src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/d6479afde9cb46f4426ae44142747454e05d7017ae1741d248c8d8e56468a602?apiKey=e485b3dc4b924975b4554885e21242bb"
+                           src="https://cdn.builder.io/api/v1/image/assets/e485b3dc4b924975b4554885e21242bb/d6479afde9cb46f4426ae44142747454e05d7017ae1741d248c8d8e56468a602?width=800&format=webp"
                            className="object-contain z-10 max-w-full aspect-[0.84] rounded-[50px] w-[323px]"
                            width={323}
                            height={271}

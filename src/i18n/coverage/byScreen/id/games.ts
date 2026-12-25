@@ -106,7 +106,6 @@ export const idGames: Record<string, string> = {
    'You scored 3 of 5. Score 4 of 5 to unlock your Academy score.': 'Skormu 3 dari 5. Raih 4 dari 5 untuk membuka skor Academy-mu.',
    'You scored 4 of 5. Log in and finish the lender flow to keep going.': 'Skormu 4 dari 5. Masuk dan selesaikan alur lender untuk lanjut.',
    'You scored 5 of 5. Log in and finish the lender flow to keep going.': 'Skormu 5 dari 5. Masuk dan selesaikan alur lender untuk lanjut.',
-   'Full $15 = Credit-Building': '$15 penuh = Credit-Building',
    '+4 more': '+4 lagi',
    'Loading the Base check…': 'Memuat cek Base…',
    'Welcome! Trade your Pandesal here.': 'Hai! Tukar Pandesal-mu di sini.',

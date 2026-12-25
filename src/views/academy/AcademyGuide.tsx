@@ -15,7 +15,7 @@ type AcademyStep = {
    title: string;
    body: string;
    action: string;
-   screen: 'signup' | 'wallet' | 'verify' | 'choose' | 'request' | 'board' | 'repay' | 'grow';
+   screen: 'signup' | 'call' | 'verify' | 'wallet' | 'request' | 'board' | 'repay' | 'grow';
    id: string;
 };
 
@@ -37,46 +37,47 @@ type MechaMessage = {
 const quizSecondsPerQuestion = 12;
 const quizPassingScore = 4;
 const baseWalletOnboardingPath = '/onboarding/wallet?returnTo=academy';
-const worldIdOrbUrl = 'https://world.org/find-orb';
+const verifyGuidePath = '/academy/money/verify';
+const firstLoanGuidePath = '/learn/how-to-request-your-first-loan';
 
 const steps: AcademyStep[] = [
    {
       id: 'signup',
       eyebrow: 'Step 1',
       title: 'Create your account',
-      body: 'Sign up with email so Moodeng can save your borrower profile, loans, repayments, and credit progress.',
+      body: 'Sign up with Facebook or your mobile number. It takes about 1 minute, and there is no password to remember.',
       action: 'Create account',
       screen: 'signup'
    },
    {
-      id: 'verify',
+      id: 'call',
       eyebrow: 'Step 2',
-      title: 'Verify with World ID',
-      body: 'Verify once to prove you are unique. After that, moo-lenders can trust that your request is tied to one real borrower.',
-      action: 'Verify',
+      title: 'Send your papers and join a call',
+      body: 'Watch 3 short videos and tell us about your work. Moodeng also asks for proof of income. Then join a 15-minute video call with a real person. Not everyone is approved.',
+      action: 'See what you need',
+      screen: 'call'
+   },
+   {
+      id: 'verify',
+      eyebrow: 'Step 3',
+      title: 'Verify your ID',
+      body: 'Take a photo of your ID and a quick selfie in the app. You do it one time, before your first request goes out. It shows moo-lenders that a real person is asking.',
+      action: 'How it works',
       screen: 'verify'
    },
    {
       id: 'wallet',
-      eyebrow: 'Step 3',
+      eyebrow: 'Step 4',
       title: 'Add your wallet',
       body: 'Set up your Instant Wallet from your Moodeng login (or connect a Base Account if you prefer), so moo-lenders can fund loans directly there and Moodeng can track repayment history.',
       action: 'Set up wallet',
       screen: 'wallet'
    },
    {
-      id: 'choose',
-      eyebrow: 'Step 4',
-      title: 'Your amount sets the loan type',
-      body: 'If your request is below your credit limit, it is trust-building. If it is for your full credit limit, it is credit-building.',
-      action: 'Amount decides',
-      screen: 'choose'
-   },
-   {
       id: 'request',
       eyebrow: 'Step 5',
       title: 'Submit a loan request',
-      body: 'Pick your amount, choose when you will repay, and explain why you need support before posting to moo-lenders.',
+      body: 'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.',
       action: 'Request',
       screen: 'request'
    },
@@ -92,15 +93,15 @@ const steps: AcademyStep[] = [
       id: 'repay',
       eyebrow: 'Step 7',
       title: 'Repay clearly',
-      body: 'Pay back the agreed amount on time. Moodeng tracks repayment progress clearly in your account.',
+      body: 'Buy USDC with your pesos, send it to your own Moodeng wallet, then pay on the Repay screen. You are finished only when your loan shows as paid.',
       action: 'Repay',
       screen: 'repay'
    },
    {
       id: 'grow',
       eyebrow: 'Step 8',
-      title: 'Grow your next limit',
-      body: 'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.',
+      title: 'Build your credit record',
+      body: 'Every loan you pay back builds your credit record. Repay on time and your limit will probably go up.',
       action: 'Grow',
       screen: 'grow'
    }
@@ -108,45 +109,125 @@ const steps: AcademyStep[] = [
 
 const pathLinks = [
    { label: 'Sign up', stepId: 'signup' },
+   { label: 'Your call', stepId: 'call' },
    { label: 'Verify', stepId: 'verify' },
    { label: 'Wallet', stepId: 'wallet' },
-   { label: 'Loan amount', stepId: 'choose' },
    { label: 'Request', stepId: 'request' },
    { label: 'Repay', stepId: 'repay' },
-   { label: 'Level up', stepId: 'grow' },
-   { label: 'Quiz', stepId: 'quiz' }
+   { label: 'Your record', stepId: 'grow' },
+   { label: 'Quiz', stepId: 'quiz' },
+   { label: 'More lessons', stepId: 'lessons' }
 ];
 
 const quizQuestions: QuizQuestion[] = [
    {
       id: 'verify',
-      question: 'Why do borrowers verify with World ID?',
-      options: ['To prove they are unique', 'To skip repayment', 'To hide from moo-lenders'],
-      answer: 'To prove they are unique'
+      question: 'Why do borrowers verify their ID?',
+      options: ['To show that a real person is asking', 'To skip repayment', 'To hide from moo-lenders'],
+      answer: 'To show that a real person is asking'
    },
    {
       id: 'wallet',
       question: 'Why do borrowers set up a wallet (Instant Wallet or Base Account)?',
-      options: ['To receive USDC loans and build onchain reputation', 'To hide repayment history', 'To skip World ID'],
-      answer: 'To receive USDC loans and build onchain reputation'
+      options: ['To receive their loan in USDC', 'To hide repayment history', 'To skip the ID check'],
+      answer: 'To receive their loan in USDC'
    },
    {
-      id: 'loan-type',
-      question: 'Your credit limit is $15. What is a $10 request?',
-      options: ['Trust-building', 'Credit-building', 'A moo-lender loan'],
-      answer: 'Trust-building'
+      id: 'pay-back',
+      question: 'You borrow $15. How much do you pay back on your date?',
+      options: ['$15.50', '$16.50', '$30'],
+      answer: '$16.50'
    },
    {
-      id: 'credit-loan',
-      question: 'Your credit limit is $15. What is a $15 request?',
-      options: ['Trust-building', 'Credit-building', 'Already repaid'],
-      answer: 'Credit-building'
+      id: 'sent-is-not-paid',
+      question: 'You sent USDC to your Moodeng wallet. Is your loan paid?',
+      options: ['Yes, always', 'Not yet. I finish on the Repay screen', 'Yes, after one day'],
+      answer: 'Not yet. I finish on the Repay screen'
    },
    {
       id: 'repay',
       question: 'What helps a borrower build a stronger record?',
       options: ['Repaying clearly and on time', 'Changing names often', 'Ignoring the request board'],
       answer: 'Repaying clearly and on time'
+   }
+];
+
+const repayMessage: MechaMessage = {
+   title: 'Strong repayment move.',
+   body: 'Paying on time builds your credit record. Paying late is serious. It stays on your record and can cost you your next loan. If you see a problem coming, message Moodeng before your date.'
+};
+
+const recordMessage: MechaMessage = {
+   title: 'This is how you grow.',
+   body: 'Your record shows how many loans you repaid, how many on time and how many late. It is Moodeng’s own record, not a credit score. After your first repayment and your ID check, you can share it with a link.'
+};
+
+type Lesson = { slug: string; title: string; line: string };
+
+/**
+ * Articles from src/content/guides, by hand: importing src/content/registry would load the text of every article with
+ * this page. A slug here must be a file there. The rest are one tap away on /learn.
+ */
+const lessonGroups: { heading: string; lessons: Lesson[] }[] = [
+   {
+      heading: 'Money basics',
+      lessons: [
+         {
+            slug: 'budget-sweldo-15th-30th',
+            title: 'Budget your sweldo on the 15th and 30th',
+            line: 'Two paydays, two lists of bills, and one daily amount for food and fare.'
+         },
+         {
+            slug: 'emergency-fund-small-income',
+            title: 'Start an emergency fund with ₱50',
+            line: 'How much to save on a small income, and where to keep it.'
+         },
+         {
+            slug: 'which-debt-to-pay-first',
+            title: 'Maraming utang? Which debt to pay first',
+            line: 'Put your debts in one list, pick an order, and stop tapal.'
+         }
+      ]
+   },
+   {
+      heading: 'Your credit record',
+      lessons: [
+         {
+            slug: 'credit-score-philippines-explained',
+            title: 'Credit scores in the Philippines, explained',
+            line: 'Who makes each score, and what yours means.'
+         },
+         {
+            slug: 'how-to-get-cic-credit-report',
+            title: 'How to get your CIC credit report',
+            line: 'The official ways to get it, what each one costs, and the steps.'
+         },
+         {
+            slug: 'proof-of-income-without-payslip',
+            title: 'Proof of income without a payslip',
+            line: 'What freelancers and VAs can show.'
+         }
+      ]
+   },
+   {
+      heading: 'Staying safe',
+      lessons: [
+         {
+            slug: 'ola-harassment-what-to-do-where-to-report',
+            title: 'OLA harassment: what to do now',
+            line: 'What proof to keep, and which office to report to.'
+         },
+         {
+            slug: 'loan-processing-fee-scam',
+            title: 'Asked to pay a fee before your loan?',
+            line: 'How the trick works, and what to do if you already paid.'
+         },
+         {
+            slug: 'how-to-check-it-is-really-moodeng-credit',
+            title: 'Is it really Moodeng Credit?',
+            line: 'How to check a message that uses our name.'
+         }
+      ]
    }
 ];
 
@@ -169,9 +250,9 @@ const SignupScreen = (): JSX.Element => (
             <span>Moodeng Credit</span>
          </div>
          <h3>Create your Moodeng Account</h3>
-         <p>Enter the same email you will use for your borrower account.</p>
-         <div className="academy-field">Email address</div>
-         <div className="academy-field">Create your password</div>
+         <p>Use Facebook, your mobile number or your email.</p>
+         <div className="academy-field">Continue with Facebook</div>
+         <div className="academy-field">Mobile number</div>
          <Link className="academy-primary academy-primary--dark" to="/sign-up">
             Create An Account
          </Link>
@@ -200,7 +281,7 @@ const WalletScreen = (): JSX.Element => (
                Set Up Your Wallet
             </Link>
          </div>
-         <small>Gasless transactions are supported on Base.</small>
+         <small>Moodeng covers the network cost when you send from your Instant Wallet.</small>
       </div>
    </div>
 );
@@ -209,122 +290,93 @@ const VerifyScreen = (): JSX.Element => (
    <div className="academy-screen academy-screen--verify">
       <ProgressDots active={1} />
       <div className="academy-modal-card">
-         <div className="academy-world-lockup">
-            <img src="/brand/world-full-logo.svg" alt="" />
+         <div className="academy-id-lockup">
+            <img src="/icons/national-id-3d.webp" width={84} height={84} alt="" />
          </div>
-         <h3>Verify World ID</h3>
-         <p>Prove you are a real person. This is a one-time step before larger borrowing limits.</p>
-         <a className="academy-primary academy-primary--dark" href={worldIdOrbUrl} target="_blank" rel="noreferrer">
-            Verify with World ID
-         </a>
+         <h3>Verify with your ID</h3>
+         <p>A photo of your ID and a quick selfie.</p>
+         <Link className="academy-primary academy-primary--dark" to={verifyGuidePath}>
+            Continue with my ID
+         </Link>
       </div>
    </div>
 );
 
-const LoanChoiceScreen = (): JSX.Element => (
+const PapersAndCallScreen = (): JSX.Element => (
    <div className="academy-screen academy-screen--choose">
       <div className="academy-choice-header">
-         <span>Available credit limit</span>
-         <strong>$15</strong>
-      </div>
-      <div className="academy-choice-rule">
-         <span>Below $15 = Trust-Building</span>
-         <span>Full $15 = Credit-Building</span>
+         <span>Video call</span>
+         <strong>15 minutes</strong>
       </div>
       <div className="academy-choice-grid">
          <div className="academy-choice-card academy-choice-card--trust">
-            <div className="academy-choice-card__amount">$10 request</div>
-            <h3>Trust-Building Loan</h3>
-            <p>Any request below your $15 credit limit becomes a trust-building loan.</p>
+            <div className="academy-choice-card__amount">Your papers</div>
+            <h3>Proof of income</h3>
+            <p>Have two things ready: a paper that says what you earn, and the account your pay goes into.</p>
             <ul>
-               <li>$10 is below your $15 limit</li>
-               <li>Builds repayment history</li>
-               <li>Does not raise Credit Level</li>
+               <li>Your payslip or earnings screen</li>
+               <li>30 days of your GCash, Maya or bank history</li>
             </ul>
          </div>
          <div className="academy-choice-card academy-choice-card--credit">
-            <div className="academy-choice-card__amount">$15 request</div>
-            <h3>Credit-Building Loan</h3>
-            <p>A request for your full $15 credit limit is a credit-building loan.</p>
+            <div className="academy-choice-card__amount">Your call</div>
+            <h3>Talk to a real person</h3>
+            <p>You pick the time. You need a phone with a camera.</p>
             <ul>
-               <li>$15 is your full limit</li>
-               <li>Your limit will probably go up</li>
-               <li>Best when repayment is clear</li>
+               <li>Have your ID ready</li>
+               <li>It takes about 15 minutes</li>
             </ul>
          </div>
       </div>
    </div>
 );
 
-// The page translation only changes page text, so the example answers typed into the practice form are picked here.
-const EXAMPLE_ANSWERS: Record<LocaleCode, { timeline: string; reason: string }> = {
-   en: { timeline: '2 days', reason: 'groceries before payday' },
-   fil: { timeline: '2 araw', reason: 'groceries bago ang sahod' },
-   id: { timeline: '2 hari', reason: 'belanja kebutuhan sebelum gajian' },
-   th: { timeline: '2 วัน', reason: 'ซื้อของกินของใช้ก่อนเงินเดือนออก' },
-   vi: { timeline: '2 ngày', reason: 'mua đồ ăn trước ngày lĩnh lương' }
+// The page translation only changes page text, so the days shown inside the practice form are worded here.
+const DAYS: Record<LocaleCode, (days: number) => string> = {
+   en: (days) => `${days} days`,
+   fil: (days) => `${days} araw`,
+   id: (days) => `${days} hari`,
+   th: (days) => `${days} วัน`,
+   vi: (days) => `${days} ngày`
 };
+// A loan runs 7 to 40 days.
+const PRACTICE_DAYS = [7, 14, 21, 40];
+// In English in every language: the real form only takes a reason written in English, 40 letters or more.
+const EXAMPLE_REASON = 'Groceries for my family until payday on the 30th.';
 
 const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage) => void }): JSX.Element => {
-   const example = EXAMPLE_ANSWERS[useOptionalLocalization()?.locale ?? 'en'];
-   const [amount, setAmount] = useState('15');
-   // null until they type. Mecha's sentence keeps the English example: its translation is found by the whole sentence.
-   const [timeline, setTimeline] = useState<string | null>(null);
-   const [payback, setPayback] = useState('17');
-   const [reason, setReason] = useState<string | null>(null);
+   const inDays = DAYS[useOptionalLocalization()?.locale ?? 'en'];
+   const [days, setDays] = useState(14);
+   const [reason, setReason] = useState(EXAMPLE_REASON);
 
    return (
       <div className="academy-screen academy-screen--request">
          <div className="academy-request-modal">
-            <div className="academy-request-header">Set Your Own Terms</div>
+            <div className="academy-request-header">Ask for a loan</div>
             <div className="academy-request-body">
                <div className="academy-limit">Your available credit limit: $15</div>
                <label className="academy-input-label">
                   <span>Borrow amount</span>
-                  <input
-                     value={amount}
-                     onChange={(event) => setAmount(event.target.value)}
-                     inputMode="decimal"
-                     aria-label="Borrow amount"
-                  />
+                  <input readOnly value="$15" aria-label="Borrow amount" />
+               </label>
+               <label className="academy-input-label">
+                  <span>Repayment timeline</span>
+                  <input readOnly value={inDays(days)} aria-label="Repayment timeline" />
                </label>
                <div className="academy-chips">
-                  {['10', '15', '20', '40'].map((value) => (
-                     <button
-                        className={amount === value ? 'is-active' : undefined}
-                        key={value}
-                        type="button"
-                        onClick={() => setAmount(value)}
-                     >
-                        ${value}
+                  {PRACTICE_DAYS.map((value) => (
+                     <button className={days === value ? 'is-active' : undefined} key={value} type="button" onClick={() => setDays(value)}>
+                        {inDays(value)}
                      </button>
                   ))}
                </div>
                <label className="academy-input-label">
-                  <span>Repayment timeline</span>
-                  <input
-                     value={timeline ?? example.timeline}
-                     onChange={(event) => setTimeline(event.target.value)}
-                     aria-label="Repayment timeline"
-                  />
+                  <span>Payback amount (filled in for you)</span>
+                  <input readOnly value="$16.50" aria-label="Payback amount" />
                </label>
                <label className="academy-input-label">
-                  <span>Payback amount</span>
-                  <input
-                     value={payback}
-                     onChange={(event) => setPayback(event.target.value)}
-                     inputMode="decimal"
-                     aria-label="Payback amount"
-                  />
-               </label>
-               <label className="academy-input-label">
-                  <span>Reason</span>
-                  <textarea
-                     value={reason ?? example.reason}
-                     onChange={(event) => setReason(event.target.value)}
-                     aria-label="Reason"
-                     rows={2}
-                  />
+                  <span>Reason (write it in English)</span>
+                  <textarea value={reason} onChange={(event) => setReason(event.target.value)} aria-label="Reason" rows={2} />
                </label>
                <button
                   className="academy-primary"
@@ -332,7 +384,7 @@ const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessag
                   onClick={() =>
                      onMechaAction({
                         title: 'Nice practice request.',
-                        body: `Nice! Although you will need to verify and submit the real loan application in the app, it is great to see you try the flow. Mecha likes the practice: $${amount || '0'} for ${(timeline ?? EXAMPLE_ANSWERS.en.timeline) || 'your timeline'}, with $${payback || '0'} paid back.`
+                        body: 'This was only practice, so nothing was sent. In the app, your papers and your call come first. You also verify your ID one time before your real request goes out.'
                      })
                   }
                >
@@ -354,17 +406,17 @@ const BoardScreen = (): JSX.Element => (
          <img src="/hippos/welcome.webp" width={330} height={288} alt="" />
          <div>
             <strong>Moodeng Cute</strong>
-            <span>Needs $15 • 2 days</span>
+            <span>Needs $15 • 14 days</span>
          </div>
-         <b>$18</b>
+         <b>$16.50</b>
       </div>
       <div className="academy-request-row">
          <img src="/hippos/thinking.png" alt="" />
          <div>
             <strong>Moodeng's Sister</strong>
-            <span>Needs money before Friday</span>
+            <span>Needs $15 • 21 days</span>
          </div>
-         <b>$25</b>
+         <b>$16.50</b>
       </div>
       <div className="academy-filter-row">
          <span>Verified</span>
@@ -377,22 +429,13 @@ const BoardScreen = (): JSX.Element => (
 const RepayScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage) => void }): JSX.Element => (
    <div className="academy-screen academy-screen--repay">
       <h3>Loan Repayment</h3>
-      <div className="academy-repay-total">$18.00</div>
-      <p>$13 repaid / $18 total</p>
+      <div className="academy-repay-total">$16.50</div>
+      <p>$10 repaid / $16.50 total</p>
       <div className="academy-progress">
-         <span style={{ width: '72%' }} />
+         <span style={{ width: '61%' }} />
       </div>
       <div className="academy-field">Repayment amount</div>
-      <button
-         className="academy-primary"
-         type="button"
-         onClick={() =>
-            onMechaAction({
-               title: 'Strong repayment move.',
-               body: 'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.'
-            })
-         }
-      >
+      <button className="academy-primary" type="button" onClick={() => onMechaAction(repayMessage)}>
          Repay Now
       </button>
    </div>
@@ -400,30 +443,21 @@ const RepayScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage)
 
 const GrowScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage) => void }): JSX.Element => (
    <div className="academy-screen academy-screen--grow">
-      <h3>Borrower Insights</h3>
+      <h3>Your credit record</h3>
       <div className="academy-insight-row">
-         <span>Usual loan size</span>
-         <strong>$33</strong>
+         <span>Loans repaid</span>
+         <strong>2</strong>
       </div>
       <div className="academy-insight-row">
-         <span>Typical payment time</span>
-         <strong>0 days</strong>
+         <span>Late</span>
+         <strong>0</strong>
       </div>
       <div className="academy-level">
-         <span>Credit Level</span>
-         <b>Level 2</b>
+         <span>On time</span>
+         <b>2</b>
       </div>
-      <button
-         className="academy-primary academy-grow-action"
-         type="button"
-         onClick={() =>
-            onMechaAction({
-               title: 'This is how you grow.',
-               body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.'
-            })
-         }
-      >
-         See How Growth Works
+      <button className="academy-primary academy-grow-action" type="button" onClick={() => onMechaAction(recordMessage)}>
+         See how your record works
       </button>
    </div>
 );
@@ -442,8 +476,8 @@ const StepScreen = ({
          return <WalletScreen />;
       case 'verify':
          return <VerifyScreen />;
-      case 'choose':
-         return <LoanChoiceScreen />;
+      case 'call':
+         return <PapersAndCallScreen />;
       case 'request':
          return <RequestScreen onMechaAction={onMechaAction} />;
       case 'board':
@@ -471,7 +505,7 @@ export default function AcademyGuide(): JSX.Element {
    usePageSeo({
       title: 'Moodeng Academy | Moodeng Credit',
       description:
-         'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.',
+         'How to use Moodeng Credit, step by step: sign up, send your papers, verify your ID, ask for a loan, pay back, and build your credit record.',
       canonicalPath: '/academy'
    });
 
@@ -486,8 +520,6 @@ export default function AcademyGuide(): JSX.Element {
    const activeAnswer = activeQuestion ? quizAnswers[activeQuestion.id] : '';
    const quizPassed = quizStatus === 'score' && quizScore >= quizPassingScore;
    const quizReward = 'your Academy score';
-   const quizClaimPath = quizRole === 'borrower' ? '/verify-world-id' : '/sign-up';
-   const quizClaimLabel = quizRole === 'borrower' ? 'Verify World ID' : 'Register';
 
    const resetQuiz = () => {
       setQuizAnswers({});
@@ -631,11 +663,11 @@ export default function AcademyGuide(): JSX.Element {
          );
       }
 
-      if (step.id === 'verify') {
+      if (step.id === 'call' || step.id === 'verify') {
          return (
-            <a className="academy-step__action" href={worldIdOrbUrl} target="_blank" rel="noreferrer">
+            <Link className="academy-step__action" to={step.id === 'call' ? firstLoanGuidePath : verifyGuidePath}>
                {step.action}
-            </a>
+            </Link>
          );
       }
 
@@ -665,16 +697,7 @@ export default function AcademyGuide(): JSX.Element {
 
       if (step.id === 'repay') {
          return (
-            <button
-               className="academy-step__action"
-               type="button"
-               onClick={() =>
-                  showMechaMessage({
-                     title: 'Strong repayment move.',
-                     body: 'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.'
-                  })
-               }
-            >
+            <button className="academy-step__action" type="button" onClick={() => showMechaMessage(repayMessage)}>
                {step.action}
             </button>
          );
@@ -682,16 +705,7 @@ export default function AcademyGuide(): JSX.Element {
 
       if (step.id === 'grow') {
          return (
-            <button
-               className="academy-step__action"
-               type="button"
-               onClick={() =>
-                  showMechaMessage({
-                     title: 'This is how you grow.',
-                     body: 'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.'
-                  })
-               }
-            >
+            <button className="academy-step__action" type="button" onClick={() => showMechaMessage(recordMessage)}>
                {step.action}
             </button>
          );
@@ -734,7 +748,7 @@ export default function AcademyGuide(): JSX.Element {
                <h1>How to use Moodeng Credit</h1>
                <p>
                   A simple walkthrough of the borrower flow. Start here if you want to know what to click, what moo-lenders see, and how
-                  repayment grows your limit.
+                  repaying builds your credit record.
                </p>
                <div className="academy-path" aria-label="Academy path">
                   {pathLinks.map((link) => (
@@ -874,8 +888,8 @@ export default function AcademyGuide(): JSX.Element {
                               : `You scored ${quizScore} of ${quizQuestions.length}. Score ${quizPassingScore} of ${quizQuestions.length} to unlock ${quizReward}.`}
                         </p>
                         {quizPassed && (
-                           <Link className="academy-quiz-claim" to={quizClaimPath}>
-                              {quizClaimLabel}
+                           <Link className="academy-quiz-claim" to="/sign-up">
+                              Create account
                            </Link>
                         )}
                         <button type="button" onClick={resetQuiz}>
@@ -885,6 +899,31 @@ export default function AcademyGuide(): JSX.Element {
                   )}
                </div>
             </article>
+         </section>
+
+         <section className="academy-lessons" id="academy-step-lessons" aria-labelledby="academy-lessons-title">
+            <h2 id="academy-lessons-title">More lessons</h2>
+            <p>Short lessons in plain English. Free to read, and you do not need an account.</p>
+            <div className="academy-lessons__groups">
+               {lessonGroups.map((group) => (
+                  <div className="academy-lessons__group" key={group.heading}>
+                     <h3>{group.heading}</h3>
+                     <ul>
+                        {group.lessons.map((lesson) => (
+                           <li key={lesson.slug}>
+                              <Link to={`/learn/${lesson.slug}`}>
+                                 <strong>{lesson.title}</strong>
+                                 <span>{lesson.line}</span>
+                              </Link>
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               ))}
+            </div>
+            <Link className="academy-lessons__all" to="/learn">
+               See all guides and lessons
+            </Link>
          </section>
       </main>
    );

@@ -95,7 +95,7 @@ const relatedGuides = [
    {
       slug: 'understanding-your-trust-score',
       title: 'Understanding your Pandesal points',
-      blurb: 'How reliable repayment becomes a portable reputation moo-lenders trust.'
+      blurb: 'What Pandesal points are and how you earn them.'
    },
    {
       slug: 'trust-building-vs-credit-building-loans',
@@ -105,7 +105,7 @@ const relatedGuides = [
    {
       slug: 'how-repayments-affect-your-trust-score',
       title: 'How repayments affect your Pandesal points',
-      blurb: 'Exactly how on-time, partial, and late repayments are scored.'
+      blurb: 'What paying on time or late means for your points.'
    }
 ];
 
@@ -128,19 +128,19 @@ const faqsFor = (timing: TimingCopy) => [
    },
    {
       q: 'Why does the limit start small?',
-      a: 'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.'
+      a: 'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.'
    },
    {
       q: 'How long does it take to reach a higher limit?',
-      a: 'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.'
+      a: 'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.'
    },
    {
       q: 'What happens if I miss a repayment?',
-      a: 'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.'
+      a: 'A late or missed repayment stays on your Moodeng record, and future moo-lenders can see it. It earns no Pandesal points, and your limit can go down. If you see a problem coming, message us before your due date.'
    },
    {
       q: 'Does my Credit Level ever reset?',
-      a: 'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.'
+      a: 'Your limit can go down. If you repay late or do not repay, we may lower or remove your limit and pause your access. The late payment also stays on your Moodeng record.'
    }
 ];
 
@@ -583,10 +583,13 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <div className="credit-leveling-hero__copy">
                <div className="hclw-eyebrow-row">
                   <span className="credit-leveling-kicker">Moodeng Academy</span>
-                  <span className="hclw-meta-pill">Updated Jun 2026 · 5 min read</span>
+                  <span className="hclw-meta-pill">Updated Dec 2026 · 5 min read</span>
                </div>
                <h1>How Credit Levels work</h1>
-               <p>Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little.</p>
+               <p>
+                  Your Credit Level is your borrowing limit. Your first limit is small. Borrow your full limit, pay on time, and it will
+                  probably go up, little by little.
+               </p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">Request a loan</Link>
                   <Link to="/credit-leveling-guide">Deep dive</Link>
@@ -631,7 +634,10 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The basics</div>
                   <h2>Three things to know</h2>
-                  <p>Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go up.</p>
+                  <p>
+                     Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit will probably go
+                     up.
+                  </p>
                </div>
                <img src="/hippos/thinking.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -739,8 +745,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   loading="lazy"
                />
                <figcaption>
-                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust
-                  is what gets your next request funded faster.
+                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see.
                </figcaption>
             </figure>
          </section>
@@ -792,11 +797,22 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <h2>Related guides</h2>
                   <p>Credit Levels work hand in hand with your Pandesal points and repayment history.</p>
                </div>
-               <img src="/hippos/community.webp" width={326} height={185} alt="" className="hclw-section-mascot hclw-section-mascot--wide" loading="lazy" />
+               <img
+                  src="/hippos/community.webp"
+                  width={326}
+                  height={185}
+                  alt=""
+                  className="hclw-section-mascot hclw-section-mascot--wide"
+                  loading="lazy"
+               />
             </div>
             <div className="hclw-related-grid">
                {relatedGuides.map((item) => (
-                  <Link key={item.slug} to={`/support/guides/${item.slug}`} className="hclw-related-card">
+                  <Link
+                     key={item.slug}
+                     to={`${variant === 'public' ? '/learn' : '/support/guides'}/${item.slug}`}
+                     className="hclw-related-card"
+                  >
                      <strong>{item.title}</strong>
                      <span>{item.blurb}</span>
                      <em aria-hidden="true">Read guide →</em>

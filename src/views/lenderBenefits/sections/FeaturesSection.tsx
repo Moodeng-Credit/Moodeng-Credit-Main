@@ -1,13 +1,14 @@
-import { Landmark, type LucideIcon } from 'lucide-react';
 import { type JSX } from 'react';
 
-import { featuresConfig } from '@/views/lenderBenefits/config/featuresConfig';
+import { Landmark, type LucideIcon } from 'lucide-react';
+
+import { featuresConfig, LENDER_NAME_NOTE } from '@/views/lenderBenefits/config/featuresConfig';
 import { FeatureRow } from '@/views/lenderBenefits/sections/FeatureRow';
 
 const MoodengFeatureLogo = (): JSX.Element => {
    return (
       <span className="lender-feature-column-logo lender-feature-column-logo--moodeng" aria-hidden="true">
-         <img src="/hippos/referral-boost.png" alt="" />
+         <img src="/hippos/referral-boost.webp" alt="" loading="lazy" decoding="async" />
       </span>
    );
 };
@@ -49,6 +50,7 @@ export default function FeaturesSection(): JSX.Element {
          {featuresConfig.map((feature) => (
             <FeatureRow key={feature.title} feature={feature} />
          ))}
+         <p className="mt-8 max-w-[900px] px-5 text-center text-lg leading-snug text-neutral-700">{LENDER_NAME_NOTE}</p>
       </div>
    );
 }
