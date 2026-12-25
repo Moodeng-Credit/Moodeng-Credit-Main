@@ -13,7 +13,7 @@ drop policy if exists goal_excluded_users_admin_all on public.goal_excluded_user
 create policy goal_excluded_users_admin_all on public.goal_excluded_users
   for all to authenticated using (app_private.is_moodeng_admin()) with check (app_private.is_moodeng_admin());
 
--- George, 2026-10-12: Belle's $100 is set-aside money; Jaja is out.
+-- George, 2026-10-12: two accounts that do not count toward the goal.
 insert into public.goal_excluded_users (user_id, reason)
 select u.id, v.reason
 from (values ('d.rosebellejane-28cd3b', 'Set-aside money (Belle)'), ('jollysakura19-2b8f97', 'Out: repaid late twice')) as v(username, reason)

@@ -24,7 +24,7 @@ describe('end-of-request steps: who gets the Facebook card and who gets the vide
       ).toEqual({ contacts: true, videoCall: false });
    });
 
-   it('both of Belle’s accounts skip everything', () => {
+   it('the exempt accounts skip everything', () => {
       expect(BELLE).toHaveLength(2);
       for (const userId of BELLE) {
          expect(requestContactSteps({ userId, isExistingBorrower: true, hasAppliedReferral: false })).toEqual({ contacts: false, videoCall: false });

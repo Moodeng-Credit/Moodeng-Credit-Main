@@ -42,8 +42,8 @@ describe('Moo affiliate stages', () => {
    });
 
    it('keeps team-made codes as before', () => {
-      const belle = friend({ personal: false, payout_amount: 10, payout_status: 'unpaid' });
-      expect(referralStage(belle, false)).toBe('owed');
+      const teamCode = friend({ personal: false, payout_amount: 10, payout_status: 'unpaid' });
+      expect(referralStage(teamCode, false)).toBe('owed');
    });
 
    it('reads an older server answer (no unlocked/voucher keys) safely', () => {

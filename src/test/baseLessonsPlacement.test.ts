@@ -60,7 +60,7 @@ describe('decideBaseLessons: returning borrowers', () => {
          expect(ok(st, 'repay')).not.toContain('reminder');
    });
    it('cashed out before launch but never repaid: the quiz AND both games at the first repayment', () => {
-      // 2026-12-02: a borrower who cashed out before launch got only the basket, never the quiz, and repaid on Ethereum.
+      // A borrower who cashed out before launch got only the basket, never the quiz, and repaid on Ethereum.
       expect(ok({ history_cashout: true }, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
       expect(ok({ history_cashout: true }, 'cashout')).toEqual(['tick']);
    });

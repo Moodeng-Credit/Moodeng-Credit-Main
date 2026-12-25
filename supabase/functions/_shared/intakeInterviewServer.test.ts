@@ -649,7 +649,7 @@ Deno.test(
       assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
       assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
       // Asked once; a message after it gets the step-by-step guide, not the ask again; the next one is the team's.
-      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'I cant send gcash transactions'), true);
+      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'I cannot send my gcash history'), true);
       assertEquals(
          p.sent[1].text,
          `Not sure how? Here is a step-by-step guide 👉 https://example.test/guide/history/${TOKEN}\n\nStill stuck? Reply here and our team will help.`

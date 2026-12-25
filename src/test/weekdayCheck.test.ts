@@ -1,5 +1,5 @@
-// Typed messages may not name a weekday that doesn't match the date beside it (a borrower was told
-// "Thursday Dec 4" on 2026-12-03; it was a Friday).
+// Typed messages may not name a weekday that doesn't match the date beside it (a borrower was once told
+// the wrong weekday).
 import { describe, expect, it } from 'vitest';
 
 import { findWeekdayMistakes, weekdayProblem } from '../../supabase/functions/_shared/weekdayCheck';

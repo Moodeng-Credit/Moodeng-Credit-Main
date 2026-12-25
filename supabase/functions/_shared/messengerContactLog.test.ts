@@ -71,12 +71,12 @@ Deno.test('rememberMessengerContact: a stranger is new once, keeps their name, c
    let lookups = 0;
    const lookup = () => {
       lookups += 1;
-      return Promise.resolve('JE Rem');
+      return Promise.resolve('Tala Bukid');
    };
    const first = await rememberMessengerContact(svc, 'c1', 'message', Date.parse('2026-10-22T14:00:00Z'), null, lookup);
-   assertEquals(first, { isNew: true, facebookName: 'JE Rem' });
+   assertEquals(first, { isNew: true, facebookName: 'Tala Bukid' });
    const second = await rememberMessengerContact(svc, 'c1', 'message', Date.parse('2026-10-22T15:00:00Z'), null, lookup);
-   assertEquals(second, { isNew: false, facebookName: 'JE Rem' });
+   assertEquals(second, { isNew: false, facebookName: 'Tala Bukid' });
    assertEquals(lookups, 1); // the name is only looked up while we don't have it
    assertEquals(rows.get('c1')?.message_count, 2);
    assertEquals(rows.get('c1')?.user_id, null);
@@ -118,9 +118,9 @@ const fromSender = (senderId: string) => ({ info: { message: { channel_data: { s
 
 Deno.test('logMessengerContact: someone confirmed through our own app is recognised when SendPulse first reports them', async () => {
    const { logMessengerContact } = await import('./messengerContactLog.ts');
-   const users = [{ id: 'user-own-app', messenger_psid: '36467993596124868', facebook_name: 'Test Borrower', video_call_starts_at: null }];
+   const users = [{ id: 'user-own-app', messenger_psid: '36409497456289244', facebook_name: 'Test Borrower', video_call_starts_at: null }];
    const { svc, events } = fakeUsersDb(users);
-   const known = await logMessengerContact(svc, 'sp-contact-new', 'message', Date.now(), fromSender('36467993596124868'));
+   const known = await logMessengerContact(svc, 'sp-contact-new', 'message', Date.now(), fromSender('36409497456289244'));
    assertEquals(known, { userId: 'user-own-app', facebookName: 'Test Borrower' });
    // Their SendPulse contact id is on file from now on, and the message is logged as theirs.
    assertEquals(users[0].messenger_psid, 'sp-contact-new');

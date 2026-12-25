@@ -438,7 +438,7 @@ Deno.test('a 2-week document is made monthly (x2), a few days never more than x2
 });
 
 Deno.test('story mismatch: only-the-amount is info, anything else stays orange', () => {
-   assertEquals(storyMismatchSeverity(['Says 33,000/month income, payslip net pay is 5,608.10']), 'info');
+   assertEquals(storyMismatchSeverity(['Says 30,000/month income, payslip net pay is 6,200.50']), 'info');
    assertEquals(storyMismatchSeverity(['Says ₱20k salary, remittance shows ₱15k']), 'info');
    assertEquals(storyMismatchSeverity(['Says teacher, but GCash shows only sari-sari sales']), 'orange');
    assertEquals(storyMismatchSeverity(['Payslip name differs from ID name']), 'orange');
@@ -600,19 +600,19 @@ Deno.test('monthly income: a twice-monthly salary counts both paydays', () => {
 });
 
 Deno.test('monthly income: a tiny "payroll" line on a busy statement is not the income', () => {
-   // 2026-12-03: a ₱1,170 transfer read as payroll (Nov 6 and Dec 1) on a statement with ~₱45k in, most of it two
+   // 2026-12-03: a small transfer read as payroll on a statement with a lot more coming in, most of it two
    // payday transfers, became the whole income. Synthetic rows only.
    const doc = base({
       period_start: '2026-11-01',
       period_end: '2026-12-01',
       transactions: [
          tx('2026-11-02', 5000, 5500, 'Transfer from K. Santos'),
-         tx('2026-11-06', 1170, 6670, 'Payroll transfer'),
-         tx('2026-11-14', 16800, 23470, 'Transfer from own bank'),
-         tx('2026-11-19', 3000, 26470, 'Transfer from J. Cruz'),
-         tx('2026-11-20', -20000, 6470),
-         tx('2026-11-30', 8500, 14970, 'Transfer from own bank'),
-         tx('2026-12-01', 1170, 16140, 'Payroll transfer')
+         tx('2026-11-06', 1260, 6760, 'Payroll transfer'),
+         tx('2026-11-14', 17200, 23960, 'Transfer from own bank'),
+         tx('2026-11-19', 3000, 26960, 'Transfer from J. Cruz'),
+         tx('2026-11-20', -20000, 6960),
+         tx('2026-11-30', 9300, 16260, 'Transfer from own bank'),
+         tx('2026-12-01', 1260, 17520, 'Payroll transfer')
       ]
    });
    const m = computeMetrics(doc);
@@ -622,7 +622,7 @@ Deno.test('monthly income: a tiny "payroll" line on a busy statement is not the 
    // The same payroll line is still pay when it is a real part of the money in (10%+).
    const rows = doc.transactions.filter((t) => !/own bank/.test(t.description));
    const m2 = computeMetrics({ ...doc, transactions: rows });
-   assertEquals(m2.pay?.monthly, 1170);
+   assertEquals(m2.pay?.monthly, 1260);
 });
 
 Deno.test('monthly income: a salary without a payroll label still counts when it is most of the money in', () => {
@@ -1249,12 +1249,12 @@ Deno.test('pay paper ask: a history with no paper that says the pay gets the one
    assert(payPaperAskOn(null) && payPaperAskOn('on') && !payPaperAskOn(' OFF '));
 });
 
-// 2026-12-13: a real UnionBank history (newest first, an Angkas charge reversed three times) was called "edited"
+// 2026-12-13: an honest bank history (newest first, a charge reversed several times) was called "edited"
 // because the reader wrote its own sums into visual_anomalies. Only what it SAW counts.
 Deno.test('seenAnomalies: the reader\'s arithmetic and a bad screenshot are not "looks edited"', () => {
-   const sums = "Page 3's rows are not in date order and balances do not run continuously between rows (repeated balances of PHP 275.51 and PHP 133.51, dates 11/11/26 and 11/10/26 interleaved), so amounts cannot be reconciled to the running balance";
-   const dates = "GCash history: date column shows 2026-11-13/2026-11-14 while the descriptions' timestamps read 2026-11-14 06:10 AM; running balance does not reconcile with the printed rows";
-   const overlay = "Bottom table partly obscured by an 'Ask ChatGPT' overlay covering amounts and references";
+   const sums = "Page 3's rows are not in date order and balances do not run continuously between rows (repeated balances of PHP 350.25 and PHP 200.25, dates 11/09/26 and 11/08/26 interleaved), so amounts cannot be reconciled to the running balance";
+   const dates = "GCash history: date column shows 2026-11-08/2026-11-09 while the descriptions' timestamps read 2026-11-09 07:20 AM; running balance does not reconcile with the printed rows";
+   const overlay = "Bottom table partly obscured by an 'Open in app' overlay covering amounts and references";
    const cut = 'Rows in bottom table are cut off mid-page with balances wrapping to next line';
    assertEquals(seenAnomalies([sums, dates, overlay, cut]), []);
 });
@@ -1262,13 +1262,13 @@ Deno.test('seenAnomalies: the reader\'s arithmetic and a bad screenshot are not 
 Deno.test('seenAnomalies: what the reader saw stays, also next to a sum', () => {
    const seen = [
       'Mixed fonts in the amount column',
-      'The 11/26 credit is pasted over a lighter background',
+      'The 11/21 credit is pasted over a lighter background',
       'Digits in the net pay line are misaligned',
       'Closing balance is in a different font and does not add up',
       'Amount covered by a white rectangle',
       'Employer name looks typed over',
       'Digits in the Balance column are a different size and darker than the rest',
-      'The 7,650.99 credit looks typed over; the balance after it was changed',
+      'The 7,480.50 credit looks typed over; the balance after it was changed',
       'The pay date printed is 31 November'
    ];
    assertEquals(seenAnomalies(seen), seen);
@@ -1280,6 +1280,6 @@ Deno.test('normalizeExtracted drops the reader\'s balance opinion, keeps the fon
 });
 
 Deno.test('balanceBreakRefs: a charge reversed three times (same two balances repeating) adds up', () => {
-   const rows = [tx('2026-11-11', 600, 604.51), tx('2026-11-11', -119, 485.51), tx('2026-11-11', -210, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51)];
+   const rows = [tx('2026-11-11', 600, 700.25), tx('2026-11-11', -130, 570.25), tx('2026-11-11', -220, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25), tx('2026-11-11', -150, 200.25), tx('2026-11-11', 150, 350.25)];
    assertEquals(balanceBreakRefs(rows), []);
 });

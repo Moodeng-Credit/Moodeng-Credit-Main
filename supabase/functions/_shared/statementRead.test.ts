@@ -858,10 +858,10 @@ Deno.test('a long scanned PDF: every page photo is read for listed names; unread
    assertEquals(calls, 1);
 });
 
-// Jed, BPI, 2026-12-14: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
+// Some bank apps: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
 // date on it and was called "a photo".
 Deno.test('a list page with no date on it is not a wrong document: unreadable on its own, kept beside a dated page', async () => {
-   const said = 'OTHER: Deposit account transaction list screen showing only amounts and descriptions with no dates, running balance, or account holder name — cannot be dated to the last 30 days';
+   const said = 'OTHER: Bank app transaction list showing amounts and descriptions with no dates, balance, or holder name — cannot be dated to the last 30 days';
    assert(undatedList(said) && undatedList('NODATE: rows of a bank app list, the date line is not on this page'));
    assert(!undatedList('HOME: GCash home screen, no history') && !undatedList('RECEIPT: one transfer, no date'));
    const noDate = doc({ readable: false, doc_type: 'other', unreadable_reason: said, holder_name: null });

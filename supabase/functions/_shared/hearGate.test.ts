@@ -18,7 +18,7 @@ const deps = (words: string, clear: boolean | null = true, wav: Uint8Array | nul
 
 Deno.test('words: marks are not words, digits are', () => {
    assertEquals(wordsIn('[unclear] (music)'), []);
-   assertEquals(wordsIn('15, 30. 16,000.').length, 4);
+   assertEquals(wordsIn('12, 45. 18,000.').length, 4);
    assertEquals(wordsIn('Ako si Ana, 28 taong gulang').length, 6);
 });
 
@@ -78,20 +78,20 @@ Deno.test('the sound test line: three of its five words, however the speech AI s
    assertEquals(soundLineHits(''), 0);
 });
 
-Deno.test('gibberish is told from speech without any AI (what the speech AI wrote on real clips, 2026-12-20)', async () => {
-   assertEquals(readsAsSpeech('Cain reaganas, meigis asers o, sersers dot o no.'), false);
+Deno.test('gibberish is told from speech without any AI (the shape of what the speech AI writes on hard clips)', async () => {
+   assertEquals(readsAsSpeech('Dain meaganas, reigis osers o, tersers dot o no.'), false);
    assertEquals(readsAsSpeech('Mae hen wlad fy nhadau yn annwyl i mi'), false);
    for (const clear of [
-      'My name is Maribeth Tubanman and I have small business.',
-      'My name is Eliria D. Borja, a surfing instructor. I\'m 34.',
-      'Hi, my name is Liza Nibaylon, owning a silogad and earning of 20,000 per month.',
-      '15, 30. 16,000.',
-      'Ako si Ana, 28 taong gulang, nagtatrabaho bilang nail tech sa Angono.',
+      'My name is Marikit Bukid and I have small business.',
+      'My name is Amihan D. Bituin, a swimming instructor. I\'m 29.',
+      'Hi, my name is Tala Makisig, owning a carinderia and earning of 18,000 per month.',
+      '12, 45. 18,000.',
+      'Ako si Ana, 26 taong gulang, nagtatrabaho bilang kahera sa Makati.',
       'Nama saya Budi, umur 30 tahun, saya bekerja sebagai sopir.'
    ])
       assertEquals(readsAsSpeech(clear), true, clear);
    // The text AI is down and is not even asked: gibberish is still sent back.
-   const d = deps('Cain reaganas, meigis asers o, sersers dot o no.', null);
+   const d = deps('Dain meaganas, reigis osers o, tersers dot o no.', null);
    assertEquals([(await hearSound(d, 't/intro-1.wav', 7))?.verdict, d.asked], ['hard', 0]);
 });
 

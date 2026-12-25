@@ -53,9 +53,9 @@ export const COMMON_MIN = 3;
 export const COMMON_SHARE = 0.25;
 
 /**
- * Does what was written down read as a person talking, judged without any AI? On a real hard clip the speech AI wrote
- * "Cain reaganas, meigis asers o, sersers dot o no." (1 common word of 9); the clear intros tried on 2026-12-20 all
- * had 5 or more. Numbers count: "15, 30. 16,000." was a real answer. Pure.
+ * Does what was written down read as a person talking, judged without any AI? On a hard clip the speech AI writes
+ * something like "Dain meaganas, reigis osers o, tersers dot o no." (1 common word of 9); clear intros all
+ * have 5 or more. Numbers count: "12, 45. 18,000." can be an answer. Pure.
  */
 export const readsAsSpeech = (words: string): boolean => {
    const all = wordsIn(words).map((w) => w.toLowerCase());

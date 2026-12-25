@@ -2252,7 +2252,7 @@ export interface EmailableUserRow {
    firstName: string;
 }
 
-// KYC names come off the document, often in capitals ("JOAN MAE").
+// KYC names come off the document, often in capitals ("JUANA MARIA").
 export const titleCaseName = (value: string) =>
    value
       .toLowerCase()

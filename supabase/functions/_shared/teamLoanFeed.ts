@@ -57,7 +57,7 @@ type FeedPerson = { id: string; username: string | null; telegram_username: stri
 const PEOPLE_COLUMNS = 'id, username, telegram_username, messenger_psid';
 
 // Borrower handle plus who they are on Facebook, so the team knows whom to message:
-// "kiddo.lepalam-c01c66 (FB: Kiddo Lepalam)", or "(no Facebook)" when Messenger isn't connected.
+// "moonlit42-7a1b2c (FB: Moonlit Ramos)", or "(no Facebook)" when Messenger isn't connected.
 // The name is the one SendPulse holds for their Messenger contact; a failed lookup says "FB connected".
 const facebookLabel = async (person: FeedPerson | null | undefined): Promise<string> => {
    if (!person?.messenger_psid) return '(no Facebook)';

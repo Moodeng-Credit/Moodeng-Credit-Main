@@ -1,10 +1,9 @@
 -- Separate real customers/loans from test & team data so admin analytics reflect reality.
 --
--- Confirmed with George (2026-07-18): the only REAL borrowers are the Filipino customers
--- Belle (d.rosebellejane), Jaja (jollysakura19), and Princess (cabantuganprincess20).
--- jeramie (jeramiesaito@gmail.com) is a real lender. Everything else — team/staff accounts
--- (Emma_Moodeng, george22, Anthony, Menno, moodengcredit), $1 self-loan test loops, $0.10
--- smoke tests, and the ~88 signups that never touched a funded loan — is test.
+-- Confirmed with George (2026-07-18): the only REAL borrowers are three Filipino customers,
+-- and one account is a real lender (all listed below). Everything else — team/staff accounts,
+-- $1 self-loan test loops, $0.10
+-- smoke tests, and the signups that never touched a funded loan — is test.
 --
 -- `is_test` is an admin-DISPLAY flag only: it drives "hide test data" in the admin dashboards.
 -- It does NOT touch RLS, the money-lock triggers, or anyone's app experience. New rows default
@@ -19,10 +18,10 @@ CREATE INDEX IF NOT EXISTS idx_loans_is_test ON public.loans (is_test);
 -- Real people, matched by their (stable) sign-up email.
 CREATE TEMP TABLE _real_emails (email TEXT) ON COMMIT DROP;
 INSERT INTO _real_emails (email) VALUES
-  ('d.rosebellejane@gmail.com'),  -- Belle (borrower)
-  ('jollysakura19@gmail.com'),    -- Jaja (borrower)
-  ('cabantuganprincess20@gmail.com'), -- Princess (borrower)
-  ('jeramiesaito@gmail.com');     -- jeramie (real lender)
+  ('d.rosebellejane@gmail.com'),  -- borrower
+  ('jollysakura19@gmail.com'),    -- borrower
+  ('cabantuganprincess20@gmail.com'), -- borrower
+  ('jeramiesaito@gmail.com');     -- real lender
 
 -- Users: everything test, then un-flag the four confirmed-real accounts.
 UPDATE public.users SET is_test = true WHERE is_test = false;
@@ -30,8 +29,8 @@ UPDATE public.users u SET is_test = false
 WHERE lower(u.email) IN (SELECT email FROM _real_emails);
 
 -- Loans: a loan is real when a real Filipino CUSTOMER borrowed (regardless of who funded it —
--- a team/jeramie lender funding Belle is still a real loan to Belle). jeramie is a lender only,
--- so no loan is real via jeramie.
+-- a team lender funding a real borrower is still a real loan). The real lender is a lender only,
+-- so no loan is real through that account.
 UPDATE public.loans SET is_test = true WHERE is_test = false;
 UPDATE public.loans l SET is_test = false
 WHERE l.borrower_user_id IN (

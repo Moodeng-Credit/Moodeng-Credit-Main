@@ -14,10 +14,10 @@ const pdf = async (lines: string[]) => {
 };
 const HISTORY = [
    'GCash Transaction History',
-   '2026-12-01 11:15 AM Payment to Sample Load Inc 1000001 30.00 1656.46',
-   '2026-12-03 09:10 PM Payment to Lucky Test Bet 1000002 700.00 956.46',
-   '2026-12-05 08:10 PM Payment to Lucky Test Bet 1000003 690.00 266.46',
-   '2026-12-06 08:10 PM Received GCash from Sample Bank 1000004 500.00 766.46'
+   '2026-12-01 11:15 AM Payment to Sample Load Inc 1000001 30.00 1700.25',
+   '2026-12-03 09:10 PM Payment to Lucky Test Bet 1000002 700.00 1000.25',
+   '2026-12-05 08:10 PM Payment to Lucky Test Bet 1000003 690.00 310.25',
+   '2026-12-06 08:10 PM Received GCash from Sample Bank 1000004 500.00 810.25'
 ];
 const PAYSLIP = ['LUCKY TEST BET CORPORATION', 'Payslip for December 2026', 'Employee: Ana Sample', 'Basic pay 9,000.00', 'Net pay 8,500.00'];
 

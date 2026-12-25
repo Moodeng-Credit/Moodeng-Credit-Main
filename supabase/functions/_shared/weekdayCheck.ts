@@ -1,5 +1,5 @@
-// A message that names a weekday next to a date must name the right one. On 2026-12-03 a hand-written
-// Messenger message told a borrower "due tomorrow, Thursday Dec 4" (Dec 4, 2026 was a Friday). The
+// A message that names a weekday next to a date must name the right one. A hand-written
+// Messenger message once told a borrower a due date with the wrong weekday. The
 // automatic messages format both from one date and can't disagree; typed ones can, so the typed send
 // paths (admin-messenger, admin-send-email, admin-campaigns) refuse a message this check flags. Only a
 // weekday written right beside a date with a month name counts ("Thursday Dec 4", "Huwebes, 4 Dec",

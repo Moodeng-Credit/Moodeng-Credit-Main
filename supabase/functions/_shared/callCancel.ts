@@ -1,7 +1,7 @@
 // 🗑️ Cancel call, inside Telegram: the team drops a borrower's booked call without leaving the chat.
 //
 //    🗑️ Cancel call (on the booking card, the moved-call card and the "📋 Call in N min" card)
-//      → "Cancel Jiji's call (Sat 18 Oct, 4:15 PM)?" ✅ Yes, cancel it / ✖ Keep it
+//      → "Cancel Tala's call (Sat 18 Oct, 4:15 PM)?" ✅ Yes, cancel it / ✖ Keep it
 //      → ✅ → Cal.com cancels the booking (its Zoom meeting and calendar events go with it)
 //
 // Quiet on our side: the borrower gets no "your call was cancelled, rebook" message from us (Cal.com

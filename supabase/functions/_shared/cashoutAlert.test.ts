@@ -2,7 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { buildCashoutAlert, describeWho } from './cashoutAlert.ts';
 
-const USER_ID = 'b5e3f979-6f66-45c7-9af1-c56133e6c1b4';
+const USER_ID = 'c4d2e860-bad9-41e4-9205-d7a23f7e0818';
 
 Deno.test('cash-out alert: amount, who, how, where, when in Bangkok', () => {
    const text = buildCashoutAlert({

@@ -74,7 +74,7 @@ const buildEmail = (
    const name = username?.trim() || 'there';
    const ending = addressEnding(destinationAddress);
    // PDAX often credits USDC on Base straight into the peso balance, so "0 USDC" can mean it already
-   // arrived (2026-11-05: a borrower's $20 showed up as PHP, not USDC). Check that first, there only.
+   // arrived (a borrower's USDC showed up as PHP). Check that first, there only.
    const pesoFirst = /pdax/i.test(exchange);
    const steps = [
       ...(pesoFirst ? ['Check your peso (PHP) balance first. PDAX often changes USDC on Base into pesos for you.'] : []),

@@ -5,7 +5,7 @@ begin;
 create temp table results (name text, ok boolean);
 insert into public.users (id, username, loan_access_status) select ('00000000-0000-0000-0000-00000000000' || n)::uuid, 'u' || n, 'none' from generate_series(1, 7) n;
 update public.users set is_test = true where username = 'u6';
-insert into public.pay_landings select id, 'not_landed', '2026-11-15', 9014.25, now() from public.users where username in ('u1', 'u4', 'u6', 'u7');
+insert into public.pay_landings select id, 'not_landed', '2026-11-15', 9120.25, now() from public.users where username in ('u1', 'u4', 'u6', 'u7');
 insert into public.paid_in_cash_says select id, now() from public.users where username = 'u1';
 insert into public.income_documents (user_id, doc_type, flags, metrics) select id, 'bank_statement',
   '[{"code":"no_regular_income","severity":"orange","detail":"x"}]', '{"total_in":13494,"not_income":[{"kind":"in_and_out","total":7000}]}' from public.users where username in ('u1', 'u2');
@@ -15,7 +15,7 @@ insert into public.income_documents (user_id, doc_type, flags) select id, 'paysl
 insert into public.paper_passes (user_id, given_by, reason) values ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', 'paid on time');
 insert into results select 'pass writes one note with reason and who', count(*) = 1 and min(reason) = 'paid on time' and min(made_by::text) like '%5' from public.team_notes where user_id::text like '%1';
 insert into results select 'its lines', (select array_agg(l->>'key' order by n) from jsonb_array_elements(lines) with ordinality x(l, n)) = '{pay_not_found,papers,passing,ai_label}' from public.team_notes where user_id::text like '%1';
-insert into results select 'cash is said', lines->0->>'text' = 'Pay not proven: ₱9,014 from payday 15 Nov is not in the history they sent. They say they are paid in cash.' from public.team_notes where user_id::text like '%1';
+insert into results select 'cash is said', lines->0->>'text' = 'Pay not proven: ₱9,120 from payday 15 Nov is not in the history they sent. They say they are paid in cash.' from public.team_notes where user_id::text like '%1';
 insert into results select 'papers in words', lines->1->>'text' = 'Papers not finished: electric bill, Where their pay goes.' from public.team_notes where user_id::text like '%1';
 -- same tap: a held request let go = still one note
 insert into public.request_declines (user_id) values ('00000000-0000-0000-0000-000000000001');

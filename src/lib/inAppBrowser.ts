@@ -70,8 +70,8 @@ export function detectInAppBrowser(userAgent?: string, options: { standalone?: b
    const isAndroidWebView = os === 'android' && /;\s*wv\b/i.test(ua);
    // iOS equivalent: a WebKit view with no "Safari/" token and no other browser's marker is an
    // app's embedded browser — typically an email app opening a sign-in link. Those don't keep you
-   // signed in, so a borrower who always signed in from email links (Lo Rraine, 8 email-link logins
-   // on 2026-09-22/24) had to log in again on every visit. The Home Screen app (standalone) has the
+   // signed in, so a borrower who always signed in from email links (one did, again and again)
+   // had to log in again on every visit. The Home Screen app (standalone) has the
    // same UA shape, so it is excluded.
    const isStandalone = options.standalone ?? isStandaloneDisplay();
    const isIosWebView =
@@ -141,7 +141,7 @@ export function watchInAppNoticeHidden(onChange: (hidden: boolean) => void): () 
  * iPhone only: which Meta app's browser this is. Both say FBAN/FBIOS (so appName is 'Facebook' for
  * both), but PostHog pageviews from Sept–Oct 2026 split cleanly on two more markers:
  * - The Facebook app: FBOP/5, and on current versions also "Safari/604.1" + IABMV/1. Arrives from
- *   facebook.com with ?fbclid (posts and ads). userbuds' 10-14 sign-up was this one.
+ *   facebook.com with ?fbclid (posts and ads).
  * - Messenger: FBOP/80, no Safari/ token. Arrives direct (links in our chat, the bot's /continue).
  * Anything else (unknown FBOP, a future format) returns null, and callers keep today's behaviour.
  */
@@ -269,8 +269,8 @@ export function isNamedInAppBrowser(info: InAppBrowserInfo): boolean {
 /**
  * True where a link like `gcash://` can't be trusted to open the app, so people are told to open it themselves.
  * - Android in-app browsers (Messenger, Facebook, any "; wv" WebView) swap our page for "Web page not available,
- *   ERR_UNKNOWN_URL_SCHEME" (a borrower on the repay guide, 2026-12-17).
- * - iPhone ones can ignore the tap: one borrower tapped Open PDAX three times and nothing happened (2026-11-08).
+ *   ERR_UNKNOWN_URL_SCHEME" (seen on the repay guide).
+ * - iPhone ones can ignore the tap: a tap on Open PDAX did nothing for one borrower.
  * Normal browsers keep the link.
  */
 export function appLinksUnreliable(info: InAppBrowserInfo): boolean {

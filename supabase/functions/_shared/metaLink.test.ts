@@ -8,7 +8,7 @@ import { handleMetaInbound, type MetaLinkDeps, OWN_APP_CONNECTED_TEXT } from './
 // (any fetch at all fails the test).
 
 const PAGE = '1148756028310286';
-const PSID = '36467993596124868';
+const PSID = '36409497456289244';
 const post = (events: unknown[], lane = 'standby') => JSON.stringify({ object: 'page', entry: [{ id: PAGE, time: 1, [lane]: events }] });
 const typed = (text: string, mid = 'm_abc123def456', sender = PSID) => ({ sender: { id: sender }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid, text } });
 
@@ -60,26 +60,26 @@ const noNetwork = async <T>(run: () => Promise<T>): Promise<T> => {
 };
 
 Deno.test('dry run: a typed code on standby links through our app, SendPulse not involved', async () => {
-   const body = post([typed('Verify my Moodeng account: mdng-3d66ad')]);
+   const body = post([typed('Verify my Moodeng account: mdng-7e22be')]);
    const { deps, calls } = world({
       mode: 'link',
-      graph: { m_abc123def456: { fromId: PSID, fromName: 'Test Borrower', text: 'Verify my Moodeng account: mdng-3d66ad' } },
-      pending: ['MDNG-3D66AD']
+      graph: { m_abc123def456: { fromId: PSID, fromName: 'Test Borrower', text: 'Verify my Moodeng account: mdng-7e22be' } },
+      pending: ['MDNG-7E22BE']
    });
    const outcome = await noNetwork(() => handleMetaInbound(body, null, deps));
    assertEquals(outcome.linked, 1);
    assertEquals(outcome.signature, 'not_checked');
    assertEquals(calls.readBack, ['m_abc123def456']);
    // Confirmed with Facebook's own id and the name Meta returned, not anything from the post.
-   assertEquals(calls.confirm, [['MDNG-3D66AD', PSID, 'Test Borrower']]);
+   assertEquals(calls.confirm, [['MDNG-7E22BE', PSID, 'Test Borrower']]);
    // 'link': quiet, SendPulse's flow answers them while it is the default app.
    assertEquals(calls.reply, []);
    console.log(`      dry run → ${JSON.stringify(outcome)}`);
 });
 
 Deno.test("'full' also replies from our own app, once", async () => {
-   const body = post([typed('MDNG-3D66AD')]);
-   const { deps, calls } = world({ mode: 'full', graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } }, pending: ['MDNG-3D66AD'] });
+   const body = post([typed('MDNG-7E22BE')]);
+   const { deps, calls } = world({ mode: 'full', graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-7E22BE' } }, pending: ['MDNG-7E22BE'] });
    await noNetwork(() => handleMetaInbound(body, null, deps));
    assertEquals(calls.reply, [[PSID, OWN_APP_CONNECTED_TEXT]]);
    // Meta redelivers the same post: the code is used up, so nothing more is said.
@@ -89,8 +89,8 @@ Deno.test("'full' also replies from our own app, once", async () => {
 });
 
 Deno.test('switch off (the default): nothing is read back, confirmed or sent', async () => {
-   const { deps, calls } = world({ mode: 'off', pending: ['MDNG-3D66AD'] });
-   const outcome = await noNetwork(() => handleMetaInbound(post([typed('MDNG-3D66AD')]), null, deps));
+   const { deps, calls } = world({ mode: 'off', pending: ['MDNG-7E22BE'] });
+   const outcome = await noNetwork(() => handleMetaInbound(post([typed('MDNG-7E22BE')]), null, deps));
    assertEquals(outcome, { mode: 'off', signature: 'not_checked', events: 0, linked: 0, notes: [] });
    assertEquals([calls.readBack, calls.confirm, calls.reply], [[], [], []]);
 });
@@ -104,23 +104,23 @@ Deno.test('ordinary chat never even looks the switch up', async () => {
 
 Deno.test('a forged post is not acted on: Meta does not confirm the message', async () => {
    // Someone posts to our public webhook URL claiming a made-up Facebook id typed their code.
-   const forged = post([typed('MDNG-3D66AD', 'm_made_up_message_id', '99999999999999999')]);
-   const unknown = world({ mode: 'full', pending: ['MDNG-3D66AD'] });
+   const forged = post([typed('MDNG-7E22BE', 'm_made_up_message_id', '99999999999999999')]);
+   const unknown = world({ mode: 'full', pending: ['MDNG-7E22BE'] });
    assertEquals((await noNetwork(() => handleMetaInbound(forged, null, unknown.deps))).linked, 0);
    assertEquals(unknown.calls.confirm, []);
    // A real message id borrowed from someone else's chat: Meta names the real sender, so no match.
-   const borrowed = world({ mode: 'full', pending: ['MDNG-3D66AD'], graph: { m_made_up_message_id: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } } });
+   const borrowed = world({ mode: 'full', pending: ['MDNG-7E22BE'], graph: { m_made_up_message_id: { fromId: PSID, fromName: 'T', text: 'MDNG-7E22BE' } } });
    assertEquals((await noNetwork(() => handleMetaInbound(forged, null, borrowed.deps))).linked, 0);
    assertEquals(borrowed.calls.confirm, []);
 });
 
 Deno.test('app secret set: a bad or missing signature drops the whole post', async () => {
-   const body = post([typed('MDNG-3D66AD')]);
-   const graph = { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } };
-   const bad = world({ mode: 'link', secret: 's3cret', graph, pending: ['MDNG-3D66AD'] });
+   const body = post([typed('MDNG-7E22BE')]);
+   const graph = { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-7E22BE' } };
+   const bad = world({ mode: 'link', secret: 's3cret', graph, pending: ['MDNG-7E22BE'] });
    const outcome = await noNetwork(() => handleMetaInbound(body, 'sha256=00', bad.deps));
    assertEquals([outcome.signature, outcome.linked, bad.calls.readBack.length], ['bad', 0, 0]);
-   const good = world({ mode: 'link', secret: 's3cret', graph, pending: ['MDNG-3D66AD'] });
+   const good = world({ mode: 'link', secret: 's3cret', graph, pending: ['MDNG-7E22BE'] });
    const ok = await noNetwork(async () => handleMetaInbound(body, await sign(body, 's3cret'), good.deps));
    assertEquals([ok.signature, ok.linked], ['ok', 1]);
 });

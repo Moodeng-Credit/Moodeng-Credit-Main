@@ -314,7 +314,7 @@ Deno.test('typed amounts map to ranges by value; a bare "5" is asked about', asy
 Deno.test('a time or "not available" is not saved as a typed answer; real job answers still are', async () => {
    for (const key of ['job', 'loanUse']) {
       const c = await toQuestion(key);
-      for (const t of ['10am po', 'I am not available po am still at the training', 'Monday po']) {
+      for (const t of ['10am po', 'I am not available po, still in class then', 'Monday po']) {
          await c.send(t);
          assertEquals(c.state.answers[key], undefined, `${key}: ${t}`);
          assertEquals(c.state.asked[c.state.asked.length - 1], key, `${key}: re-asked after ${t}`);
@@ -849,7 +849,7 @@ Deno.test('wantsMovedCall: another day for a booked call', () => {
    assertEquals(wantsMovedCall('see you Wednesday', today, booked), false);
    assertEquals(wantsMovedCall("I'll pay tomorrow", today, booked), false);
    assertEquals(wantsMovedCall('I will send the photo tomorrow', today, booked), false);
-   assertEquals(wantsMovedCall('About the 15,000. Thru cash. Given by my partner.', today, booked), false);
+   assertEquals(wantsMovedCall('About the 12,000. In cash. From my cousin.', today, booked), false);
    assertEquals(wantsMovedCall("I'll be there", today, booked), false);
    assertEquals(wantsMovedCall('payday is Friday', today, booked), false);
    assertEquals(wantsMovedCall('I work Monday to Friday', today, booked), false);

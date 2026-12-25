@@ -57,8 +57,8 @@ export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
 const monthlyInOwnCurrency = (input: DocMonthlyInput): number | null => {
    const net = countedPay(input.gross_pay, input.net_pay) ?? 0;
    if (input.doc_type === 'payslip' && net > 0) {
-      // Never multiplied up from under ~12 days (0.4 month): a 9-day "Oct 1–9" payslip showing ₱20.5k net
-      // was read as ₱68k a month and put someone on the top tier (2026-12-03). A half-month cutoff still doubles.
+      // Never multiplied up from under ~12 days (0.4 month): a payslip for a week or so
+      // was read as three times the pay and put someone on the top tier (2026-12-03). A half-month cutoff still doubles.
       const months = Number(input.months_covered ?? 0);
       return months >= MIN_SCALE_MONTHS && months <= 3 ? net / months : net;
    }

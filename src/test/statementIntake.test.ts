@@ -128,16 +128,16 @@ describe('1b. payday pay, and a statement figure that does not add up (2026-12-0
    };
 
    it('the deposits on their paydays are the figure, not all the money in', async () => {
-      const reads: IntakeReads = { gcash: busy(45_000, { pay_source: 'money_in', payday_php: { d1530: 25_300, end: 8_500 } }) };
+      const reads: IntakeReads = { gcash: busy(45_000, { pay_source: 'money_in', payday_php: { d1530: 26_500, end: 9_300 } }) };
       for (const x of await both()) {
-         expect(x.statementIncomeRead(a, reads)?.monthly_php).toBe(25_300);
-         // Paid at month end: ₱8,500 then, against ₱44k in and ₱25k+ said, doesn't add up (set aside, see below).
+         expect(x.statementIncomeRead(a, reads)?.monthly_php).toBe(26_500);
+         // Paid at month end: ₱9,300 then, against ₱44k in and ₱25k+ said, doesn't add up (set aside, see below).
          expect(x.statementIncomeRead({ ...a, payday: 'end' } as IntakeAnswers, reads)).toBeUndefined();
-         expect(x.statementIncomeRead({ ...a, band: 'b14', payday: 'end' } as IntakeAnswers, reads)?.monthly_php).toBe(8_500);
+         expect(x.statementIncomeRead({ ...a, band: 'b14', payday: 'end' } as IntakeAnswers, reads)?.monthly_php).toBe(9_300);
          // Paid weekly: no payday figure, the read's own.
          expect(x.statementIncomeRead({ ...a, payday: 'week' } as IntakeAnswers, reads)?.monthly_php).toBe(45_000);
          const r = x.evaluateIntake(a, reads);
-         expect([r.shownPhp, r.group]).toEqual([25_300, 'g4']);
+         expect([r.shownPhp, r.group]).toEqual([26_500, 'g4']);
       }
    });
 
@@ -147,8 +147,8 @@ describe('1b. payday pay, and a statement figure that does not add up (2026-12-0
    });
 
    it("a tiny figure beside ₱45k coming in is set aside: proof card asked, never tier 1, the team told why", async () => {
-      // A read from before the payday figures (no payday_php): ₱1,170 shown.
-      const reads: IntakeReads = { gcash: busy(1_170) };
+      // A read from before the payday figures (no payday_php): ₱1,260 shown.
+      const reads: IntakeReads = { gcash: busy(1_260) };
       for (const x of await both()) {
          expect(x.statementIncomeRead(a, reads)).toBeUndefined();
          expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('proof');
@@ -157,7 +157,7 @@ describe('1b. payday pay, and a statement figure that does not add up (2026-12-0
          expect(r.tier).toBe('b10');
          expect(r.group).toBe('g2');
          expect(r.holds).toContain('incomplete');
-         expect(r.flags.some((f) => f.startsWith("Statement figure doesn't add up: ₱1,170 a month, but ₱44,129 came in"))).toBe(true);
+         expect(r.flags.some((f) => f.startsWith("Statement figure doesn't add up: ₱1,260 a month, but ₱44,129 came in"))).toBe(true);
          expect(r.flags).not.toContain('Proof could not be read');
          // The statement is still their history (kept in the answers, not dropped).
          expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('gcash');

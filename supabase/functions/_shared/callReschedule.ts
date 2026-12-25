@@ -3,7 +3,7 @@
 //    🔄 Change time (on a call card, or /move @username)
 //      → the bot posts a picker: the days that have free times
 //      → tap a day → its free times (Bangkok)
-//      → tap a time → "Move Jiji's call to Sat 18 Oct, 4:15 PM?" ✅ Move it / ◀ Back
+//      → tap a time → "Move Tala's call to Sat 18 Oct, 4:15 PM?" ✅ Move it / ◀ Back
 //      → ✅ → Cal.com reschedules the booking (same host, same Zoom flow)
 // Cal.com then fires BOOKING_RESCHEDULED and calcom-webhook does the rest: new time on the borrower's
 // row, reminders restart, the borrower is told on Messenger, and the call-changes group is posted.

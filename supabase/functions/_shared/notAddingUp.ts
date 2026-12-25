@@ -279,7 +279,7 @@ const PAPER_WORD: Record<string, string> = {
    sss_contributions: 'SSS record'
 };
 /**
- * A proof of income with somebody else's name on it (2026-12-17: a payslip in another woman's name was flagged on the
+ * A proof of income with somebody else's name on it (a payslip in another person's name was flagged on the
  * paper itself, and no box, post or screen about the loan request said so). One line for each other name, the newest
  * paper first. What whoseName cannot tell is not compared.
  */

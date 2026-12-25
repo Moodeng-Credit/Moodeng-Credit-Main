@@ -1,6 +1,6 @@
 // Wrong-network recovery: the ONE transaction a borrower's Instant Wallet signs to bring USDC home.
 //
-// Why this works (checked on-chain 2026-12-02, a borrower's USDC sent from GCrypto on Ethereum):
+// Why this works (checked on-chain with USDC sent from GCrypto on Ethereum):
 //   * An Instant Wallet is an Openfort smart account made by OPENFORT_FACTORY through ERC-4337
 //     EntryPoint v0.6. The factory, the account code and the EntryPoint sit at the SAME addresses on
 //     Ethereum, Polygon, Arbitrum, Optimism and Avalanche (World Chain: we deploy the factory + account code

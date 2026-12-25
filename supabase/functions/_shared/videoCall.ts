@@ -25,7 +25,7 @@ const CHANGE_TIME = '🔄 Change time';
 
 // The 🔄 Change time button goes through video-call-confirm first (?change=), so an old card still
 // works after the call was cancelled or moved: Cal.com's page refuses a cancelled booking ("This event
-// is canceled", a borrower on 2026-11-15). `c` is their SendPulse contact id (users.messenger_psid), which
+// is canceled"). `c` is their SendPulse contact id (users.messenger_psid), which
 // finds them even once the booking on the card is gone.
 export const buildChangeTimeUrl = (bookingUid: string, contactId: string) =>
    `${SUPABASE_URL}/functions/v1/video-call-confirm?change=${encodeURIComponent(bookingUid)}&c=${encodeURIComponent(contactId)}`;

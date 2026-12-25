@@ -1,6 +1,6 @@
--- A MISREAD YEAR MADE ONE PHOTO A WHOLE MONTH (2026-12-02, found 2026-12-21).
+-- A MISREAD YEAR MADE ONE PHOTO A WHOLE MONTH (found 2026-12-21).
 --
--- One GCash screenshot of 28 Nov to 2 Dec was read as "28 Nov 2025" to "2 Dec 2026". The statement step counts
+-- One screenshot of a few days was read as if it began a year earlier. The statement step counts
 -- the days each file spans, so that one photo filled the whole 30-day window: days_covered 30, status 'complete',
 -- and papers_history_ok() has passed that borrower ever since, with about a week of history really shown.
 --
@@ -18,9 +18,8 @@
 --   * The loan form's history check (papers_history_ok) needs days_covered >= 28, so a fixed row no longer passes
 --     it on its own: that borrower is asked for a real 30-day history on the next request.
 --
--- On 2026-12-21 this matched 2 rows: the one above (30 → 8 days; that borrower passed the history check through
--- this row only) and one 'partial' row (26 → 9; it passes through another paper, unchanged). It changes nothing
--- else. A copy of the old count kept in a pre-screening read (shown_days, 26 on the second row) is left as it is:
+-- On 2026-12-21 this matched 2 rows: the one above and one 'partial' row. It changes nothing
+-- else. A copy of the old count kept in a pre-screening read (shown_days) is left as it is:
 -- under 28, it never passed anything. Re-running it is harmless: a fixed photo is no longer longer than 120 days.
 
 create or replace function app_private.statement_days_from_files(p_files jsonb, p_today date)

@@ -3,8 +3,8 @@
 -- Why: the gate opened 2026-12-01 09:13 Bangkok (ladder_deploy_state.functions_deployed_at). A loan funded
 -- before ladder5_from() (2026-12-08) still grows by its old rule, and until 2026-12-08 that rule was NOT cut
 -- to the tier's monthly cap, so a repayment in that week gave the full old +$10 step (cut only at the
--- ceiling). First case: a tier-3 borrower went $15 -> $25 on 2026-12-01; George set her to $20 by hand
--- (tier 3: one step of +$5) and asked that nobody else gets the oversized step.
+-- ceiling). First case: a borrower got the oversized step; George corrected it by hand
+-- and asked that nobody else gets the oversized step.
 --
 -- Change: app_private.month_cap_from() = the earlier of ladder5_from() and the gate-open time. The three
 -- places that started the monthly cap at ladder5_from() now start it there:

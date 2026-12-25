@@ -111,7 +111,7 @@ describe('stuck people: one row', () => {
       // Bangkok days: 18:30 UTC is already the next day there.
       expect(toldWords('2026-12-23T18:30:00Z', 'push')).toBe('Told Dec 24 by Push');
       // No day only means this list has none on record: "You're approved" goes out and is not in it.
-      for (const id of ['u-gino', 'u-ana', 'u-carlo', 'u-kaye'])
+      for (const id of ['u-gino', 'u-ana', 'u-carlo', 'u-kara'])
          expect([row(id).told, row(id).toldAt], id).toEqual(['No reminder on record', 'No reminder on record']);
       expect(row('u-jun').toldAt).toBe('Dec 24, 9:00 AM by Messenger');
       expect(seenWords('2026-12-24T11:20:00Z', NOW)).toBe('Seen 18 h ago');

@@ -3,7 +3,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { languageContent, menuActionFor, menuContent, menuPayload, messengerProfileBody, metaPostbacks, metaTaps, type OwnMenuDeps, ownMenuMode, quickReplyAction, runOwnMenu } from './metaMenu.ts';
 
 const PAGE = '1148756028310286';
-const PSID = '36467993596124868';
+const PSID = '36409497456289244';
 const post = (postback: Record<string, unknown>, lane: 'messaging' | 'standby' = 'messaging', sender = PSID) => ({
    object: 'page',
    entry: [{ id: PAGE, [lane]: [{ sender: { id: sender }, recipient: { id: PAGE }, timestamp: 1765700000000, postback }] }]

@@ -328,7 +328,7 @@ function OpenVerifyYourselfModal({ isOpen, onClose, returnTo }: VerifyYourselfMo
                   </div>
                </div>
 
-               {/* Which IDs work (2026-11-26: a borrower with a UMID thought hers wasn't accepted — the screen
+               {/* Which IDs work (a borrower with a UMID thought it wasn't accepted — the screen
                    only said "National ID"). Matches Didit's live workflow for the Philippines. The 8-country flag
                    grid is gone (George, 2026-11-26: borrowers are nearly all Filipino); the Academy guide keeps it. */}
                <div className="flex flex-col gap-2 border-t border-md-neutral-300 pt-3" data-testid="accepted-ids">

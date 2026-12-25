@@ -548,8 +548,8 @@ export const sendMessengerMessage = async (contactId: string | null | undefined,
          return { ok: false, reason: content.humanAgent ? 'outside_7_days' : 'send_failed' };
       }
       if (useHumanAgent) console.log(`[sendpulse] human reply past 24h: sending with HUMAN_AGENT tag`);
-      // Otherwise our 24h check is advisory only. On 2026-10-01 it said "closed" for every send to a
-      // borrower who had messaged the Page 34 seconds earlier, so funded, no-show and reminder messages
+      // Otherwise our 24h check is advisory only. In October it said "closed" for every send to a
+      // borrower who had messaged the Page moments earlier, so funded, no-show and reminder messages
       // were all silently dropped. Near the edge (or with an odd status/unsubscribe) SendPulse and Meta
       // decide (postSend logs their answer); log what the contact looked like when our check disagreed.
       if (!isInsideMessagingWindow(contact)) {

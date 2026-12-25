@@ -59,7 +59,7 @@ const money = (n: number, currency: string | null) => {
    return c === 'PHP' ? `₱${s}` : c === 'IDR' ? `Rp ${s}` : `${c} ${s}`;
 };
 
-/** One line for the team: "Payslip Nov 16 - Nov 30: ₱35,296.55 pay minus ₱4,663.41 …". Pure. */
+/** One line for the team: "Payslip Nov 16 - Nov 30: ₱30,000.00 pay minus ₱4,000.00 …". Pure. */
 export const sumOffLine = (s: SumOff, currency: string | null) =>
    `Payslip${daysOf(s) ? ` ${daysOf(s)}` : ''}: ${money(s.gross, currency)} pay minus ${money(s.deductions, currency)} deductions is ${money(round2(s.gross - s.deductions), currency)}, but the take-home pay says ${money(s.net, currency)} (read twice, same result).`;
 

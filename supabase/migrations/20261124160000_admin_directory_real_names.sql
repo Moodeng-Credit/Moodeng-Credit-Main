@@ -1,5 +1,5 @@
 -- Admin ⌘K search finds people by their real name. Facebook sign-ups get a placeholder username
--- (user-xxxxxx) and email, so "Rochelle" matched nothing. The directory bundle now returns display_name
+-- (user-xxxxxx) and email, so a real name matched nothing. The directory bundle now returns display_name
 -- and facebook_name, and its server-side search also matches them. Same function otherwise.
 
 create or replace function public.admin_directory_bundle(p_search text default null)

@@ -140,7 +140,7 @@ Deno.test('pre-screening: no proof of income sent = no income part', () => {
 import { borrowerLine, confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
 
 Deno.test('pre-screening: decision buttons parse, and nothing else does', () => {
-   const id = '0df3967b-1633-48ed-a5a6-17df9940e020';
+   const id = '5e9a922c-1007-4878-aa98-612bd5887eda';
    assertEquals(parsePreScreeningCallback(`ps:good:${id}`), { step: 'good', id, reason: null });
    assertEquals(parsePreScreeningCallback(`ps:no_yes:${id}`), { step: 'no_yes', id, reason: null });
    assertEquals(parsePreScreeningCallback(`ps:nr:family:${id}`), { step: 'no_yes', id, reason: 'Loan for sick family' });

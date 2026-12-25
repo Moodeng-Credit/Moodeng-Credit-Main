@@ -30,7 +30,7 @@ export const REFRESH_DAYS_DEFAULT = 30;
 export const RECENT_DAYS = 7;
 
 /**
- * QUIET DAYS between two pages (Jed, BPI, 2026-12-14): one screenshot ends on 23 Nov, the next starts on 25 Nov,
+ * QUIET DAYS between two pages (a bank app's screenshots): one screenshot ends on 23 Nov, the next starts on 25 Nov,
  * and nothing happened on the 24th, so no page can ever "span" it. A gap of at most this many days with covered
  * days on BOTH sides counts as covered. Longer gaps, and the days before the first or after the last page, never do.
  */
@@ -185,8 +185,8 @@ export const PROOF_MIN_DAYS = 14;
 export const PROOF_MAX_AGE_DAYS = 14;
 export type Thin = { why: 'short' | 'old'; days: number };
 /**
- * TOO THIN TO BE THE PROOF (2026-12-13: six screenshots of two days, a month old, were read as "about ₱39,808 a
- * month" and counted as proven income). `spanDays` = days from the first row to the last, `lastDay` = the last
+ * TOO THIN TO BE THE PROOF (a few screenshots of two days, a month old, were read as a full
+ * month's pay and counted as proven income). `spanDays` = days from the first row to the last, `lastDay` = the last
  * row's date. Short wins over old (days = the days covered); old: days = how long ago it ends. Null = fine. Pure.
  */
 export const thinStatement = (spanDays: number | null | undefined, lastDay: string | null | undefined, today: string): Thin | null => {

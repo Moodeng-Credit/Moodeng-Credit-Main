@@ -1,5 +1,5 @@
 -- The Fund popup's AI read said "no proof of income" for a borrower who had sent (and got approved) a
--- payslip the evening before (2026-12-03): the read was the nightly one, made before the document and her
+-- payslip just before: the read was the nightly one, made before the document and the
 -- repayment. review.stale = the read is older than their newest document, funded loan, repayment or team
 -- tier change; the panel (BorrowerTierPanel) then reads again by itself. Only the 'stale' key is new.
 create or replace function public.admin_borrower_tier_panel(p_user uuid)

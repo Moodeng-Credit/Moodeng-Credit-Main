@@ -56,7 +56,7 @@ const docOf = (transactions: ReturnType<typeof row>[]): Extracted => ({
 Deno.test('walletParty: the other number on a wallet-to-wallet row, nothing for banks and names', () => {
    assertEquals(walletParty(fromN(day(1), 3, 500)), '9000000103');
    assertEquals(walletParty(toN(day(1), 3, 500)), '9000000103');
-   assertEquals(walletParty(row(day(1), 500, 'Received GCash from BPI with account ending in 4676')), null);
+   assertEquals(walletParty(row(day(1), 500, 'Received GCash from BPI with account ending in 1234')), null);
    assertEquals(walletParty(row(day(1), -500, 'Payment to Globe Telecom')), null);
    // +63 and 09 are the same wallet.
    assertEquals(walletParty(row(day(1), 500, `Transfer from +63 900 000 0103 to ${OWN}`)), '9000000103');

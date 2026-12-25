@@ -37,7 +37,7 @@ const TEAM_CC = ['emma@moodeng.app', 'george@moodeng.app'];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// KYC names come off the document, often in capitals ("JOAN MAE") — show them the way people write them.
+// KYC names come off the document, often in capitals ("JUANA MARIA") — show them the way people write them.
 const titleCase = (value: string) =>
    value
       .toLowerCase()

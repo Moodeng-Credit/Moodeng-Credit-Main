@@ -994,7 +994,7 @@ export function contactLine(row: FollowUpRow, now: Date = new Date()): FollowUpC
    return { text, warn: false, needsResult: !result, canAddResult, hint };
 }
 
-/** "by Kaye" / "by you" for the contact line on an admin's page; null on a helper's page. */
+/** "by Ana" / "by you" for the contact line on an admin's page; null on a helper's page. */
 export function contactBy(row: FollowUpRow): string | null {
    if (!row.last_by || !row.last_contact_at) return null;
    // The wrong-number line can come from an older contact by someone else: name nobody then.

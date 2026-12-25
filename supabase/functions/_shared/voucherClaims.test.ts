@@ -18,7 +18,7 @@ import {
    voucherStampHeader
 } from './voucherClaims.ts';
 
-const CLAIM_ID = '0274e575-7921-4a25-b4f3-722fba3c2da6';
+const CLAIM_ID = 'a3b2f72a-4f26-4e1d-8b1d-6e64113830b9';
 
 Deno.test('voucher card buttons round-trip', () => {
    assertEquals(parseVoucherCallback(buildVoucherCallback('sent', CLAIM_ID)), { decision: 'sent', claimId: CLAIM_ID });
@@ -56,7 +56,7 @@ Deno.test('who decided, read from the admin note', () => {
 });
 
 Deno.test('stamp headers say food voucher', () => {
-   assertStringIncludes(voucherStampHeader('sent', { full_name: 'Irish Cruz', amount_php: 100 }), '₱100 (~$1.56) food voucher');
+   assertStringIncludes(voucherStampHeader('sent', { full_name: 'Tala Cruz', amount_php: 100 }), '₱100 (~$1.56) food voucher');
 });
 
 Deno.test('receipt message: got it vs didn’t arrive, naming the pick', async () => {
@@ -129,9 +129,9 @@ Deno.test('admin side: 💬 button opens their SendPulse chat; outcome line says
 
 Deno.test('WhatsApp fallback: template says what was sent and where; card line says who reached them', async () => {
    const { buildRewardWhatsAppTemplate } = await import('./voucherClaims.ts');
-   const t = buildRewardWhatsAppTemplate('Irish', { what: '₱50 food voucher', sentTo: 'your email' });
+   const t = buildRewardWhatsAppTemplate('Tala', { what: '₱50 food voucher', sentTo: 'your email' });
    assertEquals(t.name, 'moodeng_reward_sent');
-   assertEquals(t.components?.[0].parameters.map((p) => p.text), ['Irish', '₱50 food voucher', 'your email']);
+   assertEquals(t.components?.[0].parameters.map((p) => p.text), ['Tala', '₱50 food voucher', 'your email']);
    assertEquals(buildRewardWhatsAppTemplate('  ', { what: 'x', sentTo: 'y' }).components?.[0].parameters[0].text, 'there');
    assertStringIncludes(messengerOutcomeLine('send_failed', 'sent'), 'WhatsApp: told them where it went ✓');
    assertStringIncludes(messengerOutcomeLine('no_contact', 'sent'), 'WhatsApp: told them');
@@ -241,10 +241,10 @@ Deno.test('nudge drafts fit Telegram and match the situation', () => {
 
 Deno.test('WhatsApp links: PH and Indonesian numbers, message already typed', async () => {
    const { whatsappUrl } = await import('./voucherClaims.ts');
-   assertEquals(whatsappUrl('09173197764', 'Hi!'), 'https://wa.me/639173197764?text=Hi!');
-   assertEquals(whatsappUrl('+63 991 362 3059', 'Hi'), 'https://wa.me/639913623059?text=Hi');
-   assertEquals(whatsappUrl('081910649183', 'Hi'), 'https://wa.me/6281910649183?text=Hi');
-   assertEquals(whatsappUrl('+62 895636700137', 'a b'), 'https://wa.me/62895636700137?text=a%20b');
+   assertEquals(whatsappUrl('09170001234', 'Hi!'), 'https://wa.me/639170001234?text=Hi!');
+   assertEquals(whatsappUrl('+63 917 000 1235', 'Hi'), 'https://wa.me/639170001235?text=Hi');
+   assertEquals(whatsappUrl('081900001236', 'Hi'), 'https://wa.me/6281900001236?text=Hi');
+   assertEquals(whatsappUrl('+62 895000001237', 'a b'), 'https://wa.me/62895000001237?text=a%20b');
    assertEquals(whatsappUrl(null, 'Hi'), null);
    assertEquals(whatsappUrl('12', 'Hi'), null);
 });
@@ -259,7 +259,7 @@ Deno.test('digest keyboard: WhatsApp button for people with a phone', () => {
 });
 
 Deno.test('📤 Send on Messenger button round-trips', () => {
-   const id = '5f266893-85db-4970-9832-cb6f192f7d7e';
+   const id = '130ded87-f455-45bb-b96c-40c4556a2a1e';
    assertEquals(parseMessengerNudgeCallback(buildMessengerNudgeCallback(id)), { userId: id });
    assert(buildMessengerNudgeCallback(id).length <= 64);
    assertEquals(parseMessengerNudgeCallback('vo:s:' + id), null);
@@ -275,9 +275,9 @@ Deno.test('team amounts show dollars next to pesos; borrower drafts stay in peso
 
 Deno.test('voucher email buttons use the tracked moodeng.app link; step 1 still names the real site', async () => {
    const { trackedVoucherUrl } = await import('./voucherClaims.ts');
-   const tracked = trackedVoucherUrl('0274e575-7921-4a25-b4f3-722fba3c2da6');
-   assertEquals(tracked, 'https://moodeng.app/v/0274e575-7921-4a25-b4f3-722fba3c2da6');
-   const email = buildVoucherCodeEmail({ fullName: 'Irish', amountPhp: 50, reward: 'first_on_time_repayment', links: ['https://plum.gift/abc'], trackedLinks: [tracked] });
+   const tracked = trackedVoucherUrl('a3b2f72a-4f26-4e1d-8b1d-6e64113830b9');
+   assertEquals(tracked, 'https://moodeng.app/v/a3b2f72a-4f26-4e1d-8b1d-6e64113830b9');
+   const email = buildVoucherCodeEmail({ fullName: 'Tala', amountPhp: 50, reward: 'first_on_time_repayment', links: ['https://plum.gift/abc'], trackedLinks: [tracked] });
    assertStringIncludes(email.html, `href="${tracked}"`);
    assert(!email.html.includes('href="https://plum.gift/abc"'));
    assertStringIncludes(email.text, `Your voucher: ${tracked}`);
@@ -308,9 +308,9 @@ Deno.test('card tracking lines: delivered, opened, tapped, I got it — in Bangk
 
 Deno.test('seen pings: opened, tapped, bounced', async () => {
    const { buildVoucherSeenMessage } = await import('./voucherClaims.ts');
-   const claim = { full_name: 'Irish Delos Santos', amount_php: 50, email: 'irish@example.com' };
-   assertStringIncludes(buildVoucherSeenMessage('opened', claim), '👀 Irish Delos Santos opened their ₱50');
+   const claim = { full_name: 'Ligaya Makisig', amount_php: 50, email: 'ligaya@example.com' };
+   assertStringIncludes(buildVoucherSeenMessage('opened', claim), '👀 Ligaya Makisig opened their ₱50');
    assertStringIncludes(buildVoucherSeenMessage('tapped', claim), "they've seen it");
-   assertStringIncludes(buildVoucherSeenMessage('bounced', claim), 'irish@example.com');
+   assertStringIncludes(buildVoucherSeenMessage('bounced', claim), 'ligaya@example.com');
    assertStringIncludes(buildVoucherSeenMessage('opened', {}), 'The borrower');
 });

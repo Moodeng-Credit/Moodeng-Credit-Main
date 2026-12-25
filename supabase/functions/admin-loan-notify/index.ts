@@ -117,7 +117,7 @@ serve(async (req) => {
    let telegramText: string;
    const signOff = '— The Moodeng Credit team';
    // Prefer a real first name for the greeting (display name), then username, then "there" — the
-   // raw username slug (e.g. "jessacalipes41-25eb47") reads badly in a human check-in email.
+   // raw username slug (e.g. "moonlit42-7a1b2c") reads badly in a human check-in email.
    const firstName = borrower?.display_name?.trim().split(/\s+/)[0] || borrower?.username || 'there';
    const name = borrower?.username ?? 'there';
 

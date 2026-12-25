@@ -160,11 +160,11 @@ describe('the sum', () => {
       expect(at(500, {})).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, internetPhp: null, leftAfterBills: 10200 });
    });
    it('internet is a cost of its own, next to what they typed', () => {
-      expect(sum(5000, { biller: 'Converge ICT Solutions Inc.', amount_due: 1082.04 })).toMatchObject({
+      expect(sum(5000, { biller: 'Converge ICT Solutions Inc.', amount_due: 1094.03 })).toMatchObject({
          billsUsed: { php: 5000, photo: null },
-         internetPhp: 1082,
+         internetPhp: 1094,
          billOver: false,
-         leftAfterBills: 15000 - 3000 - 5000 - 1082
+         leftAfterBills: 15000 - 3000 - 5000 - 1094
       });
    });
    it.each([

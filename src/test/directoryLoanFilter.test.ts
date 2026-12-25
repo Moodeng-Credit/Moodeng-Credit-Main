@@ -32,8 +32,8 @@ describe('directory Loans filter', () => {
    });
 
    it('shows the real name instead of a placeholder username', () => {
-      expect(directoryName({ username: 'user-5038e6', display_name: 'Ana Cruz', facebook_name: null })).toBe('Ana Cruz');
-      expect(directoryName({ username: 'user-5038e6', display_name: 'user-5038e6', facebook_name: 'Ana C' })).toBe('Ana C');
+      expect(directoryName({ username: 'user-fdfef8', display_name: 'Ana Cruz', facebook_name: null })).toBe('Ana Cruz');
+      expect(directoryName({ username: 'user-fdfef8', display_name: 'user-fdfef8', facebook_name: 'Ana C' })).toBe('Ana C');
       expect(directoryName({ username: 'anacruz', display_name: null, facebook_name: null })).toBe('anacruz');
    });
 });

@@ -6,8 +6,8 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 
 // Receives Openfort's low-gas-balance webhook and tells George (Telegram admin group + email) so the
 // sponsored-gas tank gets topped up before Instant Wallets stop working. When it's empty, every
-// Instant Wallet repay and cash-out fails with a gas error (Nov 22 2026: $0.01 left, a borrower
-// couldn't repay on his due date and nobody knew).
+// Instant Wallet repay and cash-out fails with a gas error (November: the tank was empty, a borrower
+// couldn't repay on the due date and nobody knew).
 //
 // Openfort owns the threshold: `balance.project` events (POST /v1/events {topic, threshold: "0.30"})
 // fire to the `balance.project` subscription whose webhook trigger points here (?token=…). Openfort

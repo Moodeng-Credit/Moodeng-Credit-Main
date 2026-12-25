@@ -3,7 +3,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { confirmedTypedCodes, isMetaPsid, ownAppMode, parseMetaWebhook, pickStoredMessengerId, shouldAdoptSendPulseId, verifyMetaSignature } from './metaInbound.ts';
 
 const PAGE = '1148756028310286';
-const PSID = '36467993596124868';
+const PSID = '36409497456289244';
 const SP_ID = '6ad3f1c2-0b7e-4f7a-9c55-2f1d8a4e9b10';
 const page = (lane: 'messaging' | 'standby', events: unknown[]) => ({ object: 'page', entry: [{ id: PAGE, time: 1, [lane]: events }] });
 
@@ -13,7 +13,7 @@ Deno.test('isMetaPsid: all digits only; a SendPulse contact id never is', () => 
    assertEquals(isMetaPsid('6ad10bbcbd345e7b0f09c494'), false);
    assertEquals(isMetaPsid('1234'), false);
    assertEquals(isMetaPsid(null), false);
-   assertEquals(isMetaPsid(36467993596124868), false);
+   assertEquals(isMetaPsid(36409497456289244), false);
 });
 
 Deno.test('ownAppMode: off unless exactly link or full (plain or JSON-quoted)', () => {
@@ -42,9 +42,9 @@ Deno.test('adopting the SendPulse id: only over nothing or a PSID, never over an
 });
 
 Deno.test('typed code on standby (what reaches our app today)', () => {
-   const [ev, ...rest] = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid: 'm_abc123def456', text: 'my code is mdng 3d66ad' } }]));
+   const [ev, ...rest] = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid: 'm_abc123def456', text: 'my code is mdng 7e22be' } }]));
    assertEquals(rest.length, 0);
-   assertEquals({ lane: ev.lane, kind: ev.kind, psid: ev.psid, mid: ev.mid, codes: ev.codes }, { lane: 'standby', kind: 'message', psid: PSID, mid: 'm_abc123def456', codes: ['MDNG-3D66AD'] });
+   assertEquals({ lane: ev.lane, kind: ev.kind, psid: ev.psid, mid: ev.mid, codes: ev.codes }, { lane: 'standby', kind: 'message', psid: PSID, mid: 'm_abc123def456', codes: ['MDNG-7E22BE'] });
 });
 
 Deno.test('link codes: Get Started postback and a referral on an existing chat', () => {
@@ -65,22 +65,22 @@ Deno.test('dropped: echoes, the Page itself, other pages, reads, attachments wit
    assertEquals(
       parseMetaWebhook(
          page('standby', [
-            { sender: { id: PAGE }, message: { mid: 'm1', text: 'MDNG-3D66AD', is_echo: true, app_id: 1 } },
-            { sender: { id: PAGE }, message: { mid: 'm2', text: 'MDNG-3D66AD' } },
+            { sender: { id: PAGE }, message: { mid: 'm1', text: 'MDNG-7E22BE', is_echo: true, app_id: 1 } },
+            { sender: { id: PAGE }, message: { mid: 'm2', text: 'MDNG-7E22BE' } },
             { sender: { id: PSID }, read: { watermark: 1 } },
             { sender: { id: PSID }, message: { mid: 'm3', attachments: [{ type: 'image', payload: { url: 'https://x' } }] } },
-            { sender: { id: 'not-a-psid' }, message: { mid: 'm4', text: 'MDNG-3D66AD' } }
+            { sender: { id: 'not-a-psid' }, message: { mid: 'm4', text: 'MDNG-7E22BE' } }
          ])
       ),
       []
    );
-   assertEquals(parseMetaWebhook({ object: 'page', entry: [{ id: '999', standby: [{ sender: { id: PSID }, message: { mid: 'm', text: 'MDNG-3D66AD' } }] }] }), []);
+   assertEquals(parseMetaWebhook({ object: 'page', entry: [{ id: '999', standby: [{ sender: { id: PSID }, message: { mid: 'm', text: 'MDNG-7E22BE' } }] }] }), []);
    assertEquals(parseMetaWebhook({ object: 'instagram', entry: [] }), []);
    assertEquals(parseMetaWebhook(null), []);
 });
 
 Deno.test('a wildcard or near-miss never becomes a code', () => {
-   const texts = ['MDNG-%', 'MDNG-______', 'mdng', 'MDNG-3D66ADX', 'MDNG-ZZZZZZ'];
+   const texts = ['MDNG-%', 'MDNG-______', 'mdng', 'MDNG-7E22BEX', 'MDNG-ZZZZZZ'];
    for (const text of texts) {
       const events = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, message: { mid: 'm_abc123def456', text } }]));
       assertEquals(events.flatMap((e) => e.codes), [], text);
@@ -88,10 +88,10 @@ Deno.test('a wildcard or near-miss never becomes a code', () => {
 });
 
 Deno.test('read-back: only codes Meta confirms that person sent', () => {
-   const [ev] = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, message: { mid: 'm_abc123def456', text: 'MDNG-3D66AD' } }]));
-   assertEquals(confirmedTypedCodes(ev, { fromId: PSID, fromName: 'A Person', text: 'MDNG-3D66AD' }), ['MDNG-3D66AD']);
+   const [ev] = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, message: { mid: 'm_abc123def456', text: 'MDNG-7E22BE' } }]));
+   assertEquals(confirmedTypedCodes(ev, { fromId: PSID, fromName: 'A Person', text: 'MDNG-7E22BE' }), ['MDNG-7E22BE']);
    // Forged post: Meta says someone else sent that message, or it says something else, or doesn't know it.
-   assertEquals(confirmedTypedCodes(ev, { fromId: '22222222222222222', fromName: null, text: 'MDNG-3D66AD' }), []);
+   assertEquals(confirmedTypedCodes(ev, { fromId: '22222222222222222', fromName: null, text: 'MDNG-7E22BE' }), []);
    assertEquals(confirmedTypedCodes(ev, { fromId: PSID, fromName: null, text: 'hello' }), []);
    assertEquals(confirmedTypedCodes(ev, null), []);
    // The code Meta holds wins over the one in the post.

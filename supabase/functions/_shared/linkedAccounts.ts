@@ -7,7 +7,7 @@
 //   linkedSweep (every 30 min, kyc-cross-check {"linked_sweep":true}, "dry":true previews)
 //                              new accounts (last 3 days) linked to a bad one → ⚠️ once to the admin chat
 //   autoRejectLinked           strong evidence it's the SAME PERSON as a bad account → rejected on its own
-//                              (George 2026-11-21, after a 4th account from someone rejected 3 times).
+//                              (George 2026-11-21).
 //                              Runs in the sweep and when a pre-screening card is posted.
 //   autoBlockLinked            any other link to a bad account → 🚫 blocked for good on its own (George 2026-12-03:
 //                              "make the blocks automatic without requiring me to see it"). Quiet: nothing sent to

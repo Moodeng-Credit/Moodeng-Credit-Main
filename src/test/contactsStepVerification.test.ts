@@ -423,12 +423,12 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       it('back from Chrome with ?nomsgr=1: says Messenger is missing, keeps the same code, offers the Play Store', async () => {
          window.sessionStorage.setItem(
             'moodeng.messengerVerifyPending',
-            JSON.stringify({ userId: 'user-1', code: 'MDNG-EB9C01', link: 'intent://x', at: Date.now() })
+            JSON.stringify({ userId: 'user-1', code: 'MDNG-DA8B02', link: 'intent://x', at: Date.now() })
          );
          window.history.replaceState(null, '', '/onboarding/connect?nomsgr=1');
          await render();
          expect(container.textContent).toContain("This phone doesn't have the Messenger app.");
-         expect(container.textContent).toContain('MDNG-EB9C01');
+         expect(container.textContent).toContain('MDNG-DA8B02');
          const getMessenger = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Get Messenger');
          expect(getMessenger?.getAttribute('href')).toBe(MESSENGER_PLAY_STORE_LINK);
          // The marker is gone, so a reload doesn't show the card again.

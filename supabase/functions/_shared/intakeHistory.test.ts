@@ -173,17 +173,17 @@ Deno.test('several screenshots of one history: overlapping rows are kept once', 
 Deno.test('overlapping screenshots: the same timed row worded two ways is counted once; two real payments stay two', () => {
    // The reader put the time in the wording on one screenshot and not on the next.
    const first = {
-      transactions: [tx(day(14), 3002, '2:45 PM Cashin from Bank A', '2:45 PM'), tx(day(14), -1000, 'Pay via Scanned QR', '2:57 PM')]
+      transactions: [tx(day(14), 3100, '1:15 PM Cashin from Bank A', '1:15 PM'), tx(day(14), -1000, 'Pay via Scanned QR', '1:30 PM')]
    };
    const second = {
-      transactions: [tx(day(14), 3002, 'Cashin from Bank A', '2:45 PM'), tx(day(14), 9434, 'Cashin from Bank A', '4:11 PM')]
+      transactions: [tx(day(14), 3100, 'Cashin from Bank A', '1:15 PM'), tx(day(14), 9250, 'Cashin from Bank A', '3:20 PM')]
    };
    const merged = mergeTransactions([first, second]);
    assertEquals(merged.length, 3);
-   assertEquals(historyFacts({ transactions: merged }, DEFAULT_LISTS, null, TODAY).money_in, 3002 + 9434);
+   assertEquals(historyFacts({ transactions: merged }, DEFAULT_LISTS, null, TODAY).money_in, 3100 + 9250);
    // Two payments of the same amount in the same minute, both on one screenshot: two real payments, also after the overlap.
    const twice = {
-      transactions: [tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM'), tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM')]
+      transactions: [tx(day(15), -1000, 'Pay via Scanned QR', '5:30 AM'), tx(day(15), -1000, 'Pay via Scanned QR', '5:30 AM')]
    };
    assertEquals(mergeTransactions([twice, twice]).length, 2);
    // No time printed: the old rule, so several same-amount payments on a day with different wording all stay.
@@ -197,7 +197,7 @@ Deno.test('unnamed payments between midnight and 6 AM: counted only when it is a
       {
          transactions: [
             ...night(14, ['12:09 AM', '12:25 AM', '12:43 AM', '1:16 AM']),
-            ...night(15, ['4:41 AM', '4:58 AM', '5:17 AM', '5:21 AM'])
+            ...night(15, ['4:41 AM', '4:58 AM', '5:30 AM', '5:21 AM'])
          ]
       },
       DEFAULT_LISTS,

@@ -5,9 +5,9 @@ import { dropInterestTable, type Extracted, type Flag, type Metrics, otherAccoun
 // Saved income documents, their sums checked again with today's rules (2026-12-15).
 //
 // A document is graded once and keeps its flags. When the reader gets better, older documents keep the mistakes:
-// both borrowers funded on 2026-12-15 were called "red-flagged for math errors" by the AI borrower read, and both
-// papers were fine. One statement was read before the 2026-12-13 fix (a real repeat row dropped, the bank's daily
-// interest table read as transactions), one payslip minutes before the fix for tax printed outside the deductions.
+// borrowers were called "red-flagged for math errors" by the AI borrower read when their
+// papers were fine: read before a fix (a real repeat row dropped, the bank's daily
+// interest table read as transactions, tax printed outside the deductions).
 //
 // So the AI borrower read (borrowerAiReview.ts) gets each document's sums as they stand under today's rules.
 // READ ONLY: nothing is saved. The stored flags, score and risk (which limits and the proof gate read) stay as they

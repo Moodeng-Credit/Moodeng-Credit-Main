@@ -19,17 +19,17 @@ describe('hasStoredSession', () => {
 
 describe('Facebook ⋯ → Open in external browser (?fbcode=)', () => {
    it('adds and removes the code on the current address, keeping the rest', () => {
-      const armed = buildArmedUrl('https://moodeng.app/onboarding/connect?src=fb-post#top', 'MDNG-EC3424');
-      expect(armed).toBe('/onboarding/connect?src=fb-post&fbcode=MDNG-EC3424#top');
+      const armed = buildArmedUrl('https://moodeng.app/onboarding/connect?src=fb-post#top', 'MDNG-DB4535');
+      expect(armed).toBe('/onboarding/connect?src=fb-post&fbcode=MDNG-DB4535#top');
       expect(stripFbCode(`https://moodeng.app${armed}`)).toBe('/onboarding/connect?src=fb-post#top');
    });
 
    it('sends Safari (not signed in) to the code page', () => {
-      expect(resolveFbCodeAddress('https://moodeng.app/onboarding/connect?fbcode=mdng-ec3424', false)).toBe('/fb/MDNG-EC3424?from=fb');
+      expect(resolveFbCodeAddress('https://moodeng.app/onboarding/connect?fbcode=mdng-db4535', false)).toBe('/fb/MDNG-DB4535?from=fb');
    });
 
    it('just tidies the address where they are signed in', () => {
-      expect(resolveFbCodeAddress('https://moodeng.app/onboarding/connect?fbcode=MDNG-EC3424', true)).toBe('/onboarding/connect');
+      expect(resolveFbCodeAddress('https://moodeng.app/onboarding/connect?fbcode=MDNG-DB4535', true)).toBe('/onboarding/connect');
    });
 
    it('drops a code that is not one of ours', () => {

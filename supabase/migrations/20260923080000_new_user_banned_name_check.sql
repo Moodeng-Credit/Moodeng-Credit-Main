@@ -1,15 +1,15 @@
 -- #new-users: flag sign-ups whose names overlap a banned account.
 --
 -- At sign-up there's no KYC and no IP yet — only username, display name, email and Telegram handle.
--- Ban evaders keep reusing their names (diosuganda / sugandadio85@gmail.com / @diosuganda after
--- "Dio Suganda" and "Yoshua Suganda" were banned). Each banned account contributes name words of 6+
+-- Ban evaders keep reusing their names (the same surname in a new username, email or Telegram handle
+-- after an account with it was banned). Each banned account contributes name words of 6+
 -- letters (display name, Telegram handle, and the full name on every KYC attempt in kyc_identities);
 -- words that also belong to any non-banned account are dropped, since those are ordinary first names
--- ("vincent", "christian"), not a family marker. The new account's handles are searched for the rest
--- with separators stripped ("sugandadio85" contains "suganda").
+-- (common first names), not a family marker. The new account's handles are searched for the rest
+-- with separators stripped ("santosben85" contains "santos").
 --
--- Tested against every existing account: all Suganda accounts hit, plus one active user
--- ("christoferjonquinto", via the Christofer KTP dio tried) — so a hit is 🟠 "check this one", not
+-- Tested against every existing account: all accounts of a banned family hit, plus one active user
+-- (through a first name) — so a hit is 🟠 "check this one", not
 -- proof. The check is wrapped so it can never fail a sign-up; on any error the post goes out without it.
 
 create or replace function private.notify_new_user()

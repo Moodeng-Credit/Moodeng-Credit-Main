@@ -1,8 +1,8 @@
 -- Recovering borrowers whose Facebook (Messenger) confirmation stalls.
 --
 -- Some phones never pass the m.me link on to the SendPulse bot, so the borrower sits on the contact
--- step and nobody knows unless they happen to open the Page inbox (Aya, Merry, joanni and Brian,
--- 2026-09-26..29). The messenger-stuck-alerts function (every 5 min) finds codes left unconfirmed
+-- step and nobody knows unless they happen to open the Page inbox (several people
+-- in one week). The messenger-stuck-alerts function (every 5 min) finds codes left unconfirmed
 -- for 10+ minutes, emails the borrower a link + code (and keeps that code alive for 24 h), and posts
 -- a card to the KYC Telegram group with a "Mark Facebook verified" button, plus a line in Discord #kyc.
 --

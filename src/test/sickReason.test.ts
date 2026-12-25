@@ -44,15 +44,15 @@ describe('does the reason mention illness?', () => {
       'Maintenance meds ng nanay ko',
       'Pambili ng gamot',
       'May sakit ang anak ko',
-      'Medicine for my pregnancy',
+      'Medicine while I am pregnant',
       'My brother had surgery last week',
-      'I need extra funds for additional lab tests and blood work.',
+      'I need money for more lab tests and a blood test.',
       'Ultrasound for my wife',
       'X-ray and dentist for my son'
    ])('asks: %s', (reason) => expect(mentionsSickness(reason)).toBe(true));
    it.each([
       'Uniform and books for hospital duty',
-      'School hospital materials and emergency fund',
+      'Hospital school project and emergency fund',
       'Medical requirements for my new job',
       'Fare to my work in a hospital',
       'Ill pay on time, for groceries',
@@ -68,9 +68,9 @@ describe('does the reason mention illness?', () => {
 describe('does the reason only say "emergency"?', () => {
    // Made-up reasons, in the ways people write them.
    it.each([
-      'I need this loan for an emergency expense.',
-      'Emergency expenses - To cover unexpected financial needs.',
-      'for paying unexpected bills thank you',
+      'The loan is for an emergency expense.',
+      'Emergency expenses - for unexpected needs at home.',
+      'to pay unexpected bills, thanks',
       'urgent personal expenses until my next pay cycle',
       'For emergency purposes and my daily expenses',
       'Biglaang gastos'

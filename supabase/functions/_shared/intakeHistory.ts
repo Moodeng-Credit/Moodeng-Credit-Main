@@ -81,7 +81,7 @@ export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
 /**
  * Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure.
  * A row that prints its time is the same row when the date, the time and the signed amount match, however the
- * reader worded it (2026-12-13: one ₱3,002 cash-in read as "2:45 PM Cashin from GoTyme Bank" on one screenshot and
+ * reader worded it (one cash-in read as "1:15 PM Cashin from GoTyme Bank" on one screenshot and
  * "Cashin from GoTyme Bank" on the next was counted twice). Two such rows inside ONE read are two real payments,
  * so a row is kept as many times as the read that shows it most. A row without a time keeps the old rule (same
  * date, amount, wording and balance), so several ₱1,000 payments on one day never collapse into one.

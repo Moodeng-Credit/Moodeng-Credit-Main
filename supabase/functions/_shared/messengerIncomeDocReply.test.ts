@@ -77,7 +77,7 @@ Deno.test('borrower questions: cleaned, capped at 2, ids q1/q2', () => {
 
 Deno.test('team post lists each question with the answer', () => {
    const pairs = pairAnswers([Q1, Q2], [{ id: 'q1', a: 'Salary from my boss', at: '2026-11-17', via: 'messenger' }]);
-   const text = answersText('Louiz', pairs, null);
+   const text = answersText('Lito', pairs, null);
    assertStringIncludes(text, 'Salary from my boss · on Messenger');
    assertStringIncludes(text, '(no answer)');
 });

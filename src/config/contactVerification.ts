@@ -20,10 +20,10 @@ export const WHATSAPP_BUSINESS_NUMBER_DISPLAY = import.meta.env.VITE_WHATSAPP_BU
 export const WHATSAPP_VERIFY_ENABLED = import.meta.env.VITE_WHATSAPP_VERIFY_ENABLED === 'true';
 
 // Borrowers the team already knows well — they skip the "how can we reach you" (Facebook) card at
-// request time. Both of Belle's accounts (George, 2026-09-24).
+// request time (George, 2026-09-24).
 export const CONTACT_STEP_EXEMPT_USER_IDS: ReadonlySet<string> = new Set([
-   '28cd3b3e-a975-48ab-9db3-a23f74c01d42', // d.rosebellejane
-   'a629dfa3-ebe0-4365-b267-294b19a6ead1' // enadrosebellejane
+   '28cd3b3e-a975-48ab-9db3-a23f74c01d42',
+   'a629dfa3-ebe0-4365-b267-294b19a6ead1'
 ]);
 
 // Which end-of-request steps a borrower gets:
@@ -31,7 +31,7 @@ export const CONTACT_STEP_EXEMPT_USER_IDS: ReadonlySet<string> = new Set([
 //   * existing borrower    → Facebook card only (had a funded loan before — no call needed);
 //   * already had the call → Facebook card only (an admin marked them Showed up once; deleting a
 //                            request and making a new one never asks for another call);
-//   * exempt (Belle)       → neither.
+//   * exempt (list above)  → neither.
 // ContactsStep skips itself with a checkmark when Facebook is already verified.
 export const requestContactSteps = ({
    userId,
@@ -124,8 +124,8 @@ export const MESSENGER_APP_CHAT_LINK = `fb-messenger://user-thread/${MESSENGER_P
 
 // Android, Indonesia only: the same chat link wrapped in an intent, so Chrome itself picks the way.
 // With the Messenger app installed it opens the chat exactly like the link above; without it, Chrome
-// loads `fallbackUrl` (our page with ?nomsgr=1) instead of doing nothing. Sandi, our first Indonesian
-// borrower (2026-10-25), tapped the plain link three times and nothing opened. Every Filipino Android
+// loads `fallbackUrl` (our page with ?nomsgr=1) instead of doing nothing. An Indonesian
+// borrower tapped the plain link and nothing opened. Every Filipino Android
 // borrower so far had Messenger, so they keep the plain link (George: don't touch what works).
 export const NO_MESSENGER_PARAM = 'nomsgr';
 export const buildMessengerIntentLink = (fallbackUrl: string) =>

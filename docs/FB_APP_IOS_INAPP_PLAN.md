@@ -11,7 +11,7 @@ pageviews split cleanly:
 |---|---|---|
 | Marker | `FBOP/5`; current versions also `Safari/604.1` + `IABMV/1` | `FBOP/80`, no `Safari/` |
 | Arrives from | facebook.com, with `?fbclid` (posts, ads) | direct (links in our chat, the bot's `/continue`) |
-| Seen | George 10-18 06:18 UTC, userbuds 10-14 | Emma 10-16/17, George 10-18 06:10 UTC |
+| Seen | George in October, a borrower in October | Emma 10-16/17, George 10-18 06:10 UTC |
 
 `metaIosHost()` in `src/lib/inAppBrowser.ts` returns `'facebook' | 'messenger' | null`. Unknown
 formats return `null` and keep today's behaviour, so a future Facebook update can't break
@@ -25,7 +25,7 @@ The same card ran in both (George, 10-18, PostHog):
 |---|---|---|
 | Copy code (`execCommand`) | ✅ | ✅ (11/11) |
 | Open our chat (`fb-messenger://`, auto or tapped) | ✅ left for Messenger in 1 s | ❌ ignored: auto-open ignored, then 7× `not_opened` |
-| m.me link with the code | ❌ (already inside Messenger) | ❌ userbuds, 10-14 |
+| m.me link with the code | ❌ (already inside Messenger) | ❌ (a borrower, October) |
 | Bot reply + `/continue` link | ✅ | n/a (never got to Messenger) |
 | WhatsApp reminders (tapped wa.me) | ✅ | not tried yet |
 | First screen "open in Safari" | ✅ | ✅ shown on the home page, George chose "Continue here" |
