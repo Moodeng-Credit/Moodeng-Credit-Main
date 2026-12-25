@@ -22,7 +22,7 @@ const HISTORY = [
 const PAYSLIP = ['LUCKY TEST BET CORPORATION', 'Payslip for December 2026', 'Employee: Ana Sample', 'Basic pay 9,000.00', 'Net pay 8,500.00'];
 
 const REQ = '00000000-0000-0000-0000-0000000000c1';
-type Opts = { rows?: unknown; read?: { at: string; lines: string[] } | null; mime?: string; file: Uint8Array; item?: string; label?: string; before?: Partial<BetFind> | null; holder?: string | null; setting?: string };
+type Opts = { rows?: unknown; read?: { at: string; lines: string[] } | null; mime?: string; file: Uint8Array; item?: string; label?: string; before?: Partial<BetFind> | null; holder?: string | null; setting?: string; copy?: Record<string, unknown>; review?: Record<string, unknown>; now?: Partial<BetFind> };
 const fake = (o: Opts) => {
    const saved: BetFind[] = [];
    const rpcs: string[] = [];
@@ -35,7 +35,8 @@ const fake = (o: Opts) => {
             files: [{ item: o.item ?? 'wallet', path: 't/a.pdf', name: o.mime ? 'a.png' : 'a.pdf', mime: o.mime ?? 'application/pdf', size: 9 }],
             ai_read: o.read ?? null,
             submitted_at: '2026-12-10T00:00:00Z',
-            bet_find: o.before ?? null
+            bet_find: (filters.some((f) => String(f[1]).startsWith('bet_find,')) && o.now) || (o.before ?? null),
+            ...o.review
          };
       if (table === 'telegram_bot_settings') {
          const all = [
@@ -46,7 +47,7 @@ const fake = (o: Opts) => {
          return filters.some((f) => f[0] === 'maybeSingle') ? all[0] : all;
       }
       if (table === 'kyc_identities') return { full_name: 'Ana Sample' };
-      if (table === 'document_scans') return [{ doc_type: 'gcash_history', paths: ['t/a.pdf'], holder_name: o.holder ?? null, rows: o.rows ?? null }];
+      if (table === 'document_scans') return [{ id: 's1', doc_type: 'gcash_history', paths: ['t/a.pdf'], holder_name: o.holder ?? null, rows: o.rows ?? null, ...o.copy }];
       if (table === 'users') return { username: 'ana_sample', display_name: 'Ana', loan_access_status: 'approved' };
       if (table === 'loans') return { loan_amount: 29 };
       return null;
@@ -174,15 +175,16 @@ const bet = (time: string, amount: number) => ({
    date: '2026-12-03',
    description: amount < 0 ? 'Payment to Lucky Test Bet' : 'Received GCash from Lucky Test Bet',
    amount,
+   page: 1,
    source_text: `2026-12-03 ${time} Lucky Test Bet 1000002 ${Math.abs(amount)}.00 10.00`
 });
 
 Deno.test('a photo nobody read line by line: the rows kept in its copy are checked, and count', async () => {
    // The first two are one row on two screenshots; money back is a line, not a bet.
-   const rows = [bet('09:10 PM', -700), bet('09:10 PM', -700), bet('09:40 PM', -690), bet('10:00 PM', 900), { date: '2026-12-04', description: 'Payment to Sample Load Inc', amount: -30 }];
+   const rows = [bet('09:10 PM', -700), { ...bet('9:10 PM', -700), description: 'Lucky Test Bet', page: 2 }, bet('09:40 PM', -690), bet('10:00 PM', 900), { date: '2026-12-04', description: 'Payment to Sample Load Inc', amount: -30 }];
    const f = fake({ ...PNG, rows });
    const r = await checkProofBets(f.svc, REQ, { dry: true });
-   assertEquals([r.find?.names, r.find?.php, r.find?.counts, r.find?.from], [[{ name: 'Lucky Test Bet', count: 4 }], 1390, true, '2026-12-03']);
+   assertEquals([r.find?.names, r.find?.php, r.find?.counts, r.find?.from], [[{ name: 'Lucky Test Bet', count: 3 }], 1390, true, '2026-12-03']);
    assert(r.post?.title.startsWith('🎰 GAMBLING FOUND'));
    assertEquals(f.saved, []);
    // Someone else's history: told, nothing automatic, as for a PDF.
@@ -204,12 +206,84 @@ Deno.test('no copy either, but the AI that read the link said it: loud, and noth
    }
 });
 
-Deno.test('rows of a copy: by the list only, signs say the way, no printed time = every row counts', () => {
-   const day = (amount: number, description = 'Payment to Lucky Test Bet') => ({ date: '2026-12-03', description, amount, source_text: null });
-   const scan = (rows: unknown) => copyScans([{ doc_type: 'bank_statement', paths: ['a'], rows }], ['Lucky Test Bet'], ['Ana Casino'], () => false);
-   assertEquals(scan([day(-50), day(-50), day(80)])[0].g?.bet, { php: 100, open: 0, days: [{ d: '2026-12-03', php: 100 }] });
-   assertEquals(scan([day(-50, 'Transfer to Ana Casino'), day(-20, 'Payment to Test Grocery')]), []);
+const row = (amount: number, over: Record<string, unknown> = {}) => ({ date: '2026-12-03', description: 'Payment to Lucky Test Bet', amount, page: 1, source_text: null, ...over });
+const scan = (rows: unknown, over: Record<string, unknown> = {}) =>
+   copyScans([{ type: 'bank_statement', currency: 'PHP', holder: null, paths: ['a'], rows, ...over }], ['Lucky Test Bet'], ['Ana Casino']);
+
+Deno.test('rows of a copy: by the list only, and each row once', () => {
+   assertEquals(scan([row(-50), row(-50), row(80, { description: 'Received from Lucky Test Bet' })])[0].g?.bet, { php: 100, open: 0, days: [{ d: '2026-12-03', php: 100 }] });
+   assertEquals(scan([row(-50, { description: 'Transfer to Ana Casino' }), row(-20, { description: 'Payment to Test Grocery' })]), []);
    assertEquals([scan(null), scan('x'), scan([null, 3])], [[], [], []]);
-   assertEquals(saysBetting({ lines: ['Bets on Test Bingo daily.', 'No gambling found.', 'Pay lands on the 15th.', 4] }), ['Bets on Test Bingo daily.']);
+   // Two screenshots that overlap, no time printed: as many as the fullest one shows.
+   assertEquals(scan([row(-600), row(-600), row(-600, { page: 2, description: 'Lucky Test Bet' })])[0].g?.bet?.php, 1200);
+   // With a time: the same time is one row on two screenshots, another time is another bet.
+   const at = (t: string, page: number) => row(-600, { page, source_text: `${t} Lucky Test Bet` });
+   assertEquals(scan([at('9:10 PM', 1), at('21:10', 2)])[0].g?.bet?.php, 600);
+   assertEquals(scan([at('9:10 PM', 1), at('9:12 PM', 2)])[0].g?.bet?.php, 1200);
+});
+
+Deno.test('rows of a copy that must not count as money bet', () => {
+   const size = (rows: unknown, over = {}) => scan(rows, over)[0].g?.bet;
+   // The words say it came in, or the printed balance does: never a bet, whatever sign the reader gave.
+   assertEquals(size([row(-1200, { description: 'Received GCash from Lucky Test Bet' })])?.php ?? 0, 0);
+   assertEquals(size([row(-10, { description: 'Payment to Test Grocery', balance: 100 }), row(-1200, { description: 'Lucky Test Bet', balance: 1300 })])?.php ?? 0, 0);
+   // A plus sign on "Payment to": nobody knows, so an amount not read. Another currency the same.
+   assertEquals(size([row(1200)]), { php: 0, open: 1 });
+   assertEquals(size([row(-1500)], { currency: 'JPY' }), { php: 0, open: 1 });
+   // A payslip in the history slot: the team looks, nothing counts.
+   const slip = toBetFind(scan([row(-1500, { description: 'Lucky Test Bet Employees Coop' })], { type: 'payslip' }), [], 'T');
+   assertEquals([slip.names, slip.maybe, slip.counts, slip.php], [[], ['Lucky Test Bet'], false, 0]);
+});
+
+Deno.test('which of the AI’s words say betting', () => {
+   const names = ['Lucky Test Bet', 'OddPlay'];
+   const yes = [
+      'Bets on Test Bingo daily.',
+      'GCash history: 31 OddPlay payments in Nov, 8,400 total; no salary seen.',
+      'Heavy gambling, not only small bets',
+      '12 OddPlay cash-ins',
+      'No salary, heavy gambling',
+      'OddPlay payments not counted as income',
+      'No payslip but gambling every week'
+   ];
+   const no = ['No gambling found.', 'Gambling: none', 'No salary, loans or gambling seen', 'Gambling was not seen', 'Pay lands on the 15th.', 'Never any OddPlay here'];
+   assertEquals(saysBetting({ lines: [...yes, ...no, 4] }, names), yes);
    assertEquals(saysBetting(null), []);
+});
+
+Deno.test('while we wait nothing says it counts, and a newer look is never written over', async () => {
+   const rows = [bet('09:10 PM', -700), bet('09:40 PM', -690)];
+   const f = fake({ ...PNG, rows, holder: 'Berto Example' });
+   await checkProofBets(f.svc, REQ, { waitMs: 0 });
+   assert(f.saved.length > 0);
+   assertEquals(f.saved.filter((s) => s.counts), []);
+   const late = fake({ ...PNG, rows, before: { at: '2026-12-10T00:00:30Z', read_at: '2026-12-10T00:00:30Z', names: [], php: 0 }, now: { read_at: '2999-01-01T00:00:00Z' } });
+   const r = await checkProofBets(late.svc, REQ, { waitMs: 0 });
+   assertEquals([r.post, late.saved], [null, []]);
+});
+
+Deno.test('a person passed these files: told what is new, and the rule leaves them alone', async () => {
+   const before = { at: '2026-12-10T00:00:30Z', read_at: '2026-12-10T00:00:30Z', names: [], php: 0, unread: 'x', told_at: '2026-12-10T00:01:00Z' };
+   const review = { review: 'ok', reviewed_by: 'Sample Teammate', reviewed_at: '2026-12-10T05:00:00Z' };
+   const f = fake({ ...PNG, rows: [bet('09:10 PM', -700), bet('09:40 PM', -690)], before, review });
+   const r = await checkProofBets(f.svc, REQ, { waitMs: 0 });
+   assertEquals([r.find?.at, r.find?.done, r.find?.php], [before.at, undefined, 1390]);
+   assert(r.post?.lines.some((l) => l.includes('Looks good')));
+   // Still nothing to say: quiet.
+   const quiet = fake({ ...PNG, before, review });
+   assertEquals((await checkProofBets(quiet.svc, REQ, { waitMs: 0 })).find?.told_at, before.told_at);
+});
+
+Deno.test('the same files sent on an earlier link: their copy is found by the file itself', async () => {
+   const print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', PNG.file))].map((b) => b.toString(16).padStart(2, '0')).join('');
+   const rows = [bet('09:10 PM', -700), bet('09:40 PM', -690)];
+   const found = async (copy: Record<string, unknown>) => (await checkProofBets(fake({ ...PNG, rows, copy }).svc, REQ, { dry: true })).find?.php;
+   assertEquals([await found({ paths: ['old/z.png'], file_hashes: [print] }), await found({ paths: ['old/z.png'], file_hashes: ['f'.repeat(64)] })], [1390, 0]);
+});
+
+Deno.test('the AI’s words again on a new send are news; on the same files they are not', async () => {
+   const read = { at: '2026-12-10T00:01:00Z', lines: ['Heavy gambling seen.'] };
+   const before = { at: '2026-12-01T00:00:00Z', names: [], maybe: ['betting'], php: 0, told_at: '2026-12-01T00:01:00Z' };
+   const told = async (read_at: string) => (await checkProofBets(fake({ ...PNG, read, before: { ...before, read_at } }).svc, REQ, { dry: true })).find?.told_at;
+   assertEquals([await told('2026-12-01T00:00:00Z'), await told('2026-12-10T00:02:00Z')], [undefined, before.told_at]);
 });

@@ -97,7 +97,8 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
    const deepseek: Array<{ system: string; files: number }> = [];
    const other: string[] = [];
    const answer = (c: Call): unknown => {
-      if (c.table === 'proof_requests' && c.op === 'select') return ROW;
+      // What was saved is what the next look reads: the betting check waits for the AI's own read.
+      if (c.table === 'proof_requests' && c.op === 'select') return calls.reduce((r, x) => (x.table === c.table && x.op === 'update' ? { ...r, ...(x.payload as object) } : r), ROW);
       if (c.table === 'users')
          return c.single ? { username: 'lito_r', display_name: 'Lito R', profession: 'Cook', monthly_income: '18000' } : [];
       if (c.table === 'kyc_identities') return c.single ? { full_name: 'Lito Ramos' } : [];

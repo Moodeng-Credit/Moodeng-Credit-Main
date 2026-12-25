@@ -628,7 +628,7 @@ export const benchScore = (rows: readonly BenchResult[]) => {
    };
 };
 
-export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | null) {
+export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | null, onRow: (r: BenchResult) => void = () => {}) {
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_benchmark').maybeSingle();
    let cases: BenchCase[] = [];
    try {
@@ -641,6 +641,8 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
    const [{ data: keyData }, merchants] = await Promise.all([svc.rpc('gemini_api_key'), loadGamblingMerchants(svc)]);
    const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
    const rows: BenchResult[] = [];
+   // Told as each case ends: a run that is stopped half way keeps what it has.
+   const told = (r: BenchResult): BenchResult => (onRow(r), r);
    // Two at a time: each image read takes a while, and the function has a time limit.
    for (let i = 0; i < cases.length; i += 2) {
       rows.push(
@@ -660,7 +662,7 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                   ).filter((f) => !!f) as GamblingFile[];
                   const g = await scanForGambling({ files, geminiKey, merchants, ownNames: [(row as { name?: string } | null)?.name ?? ''] });
                   const found = g?.count ?? 0;
-                  return {
+                  return told({
                      id: c.id,
                      expected: c.gambling,
                      found,
@@ -669,9 +671,9 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                      error: g?.error ?? null,
                      ok: c.gambling === found > 0,
                      bet: g?.bet ?? null
-                  };
+                  });
                } catch (err) {
-                  return { id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false };
+                  return told({ id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false });
                }
             })
          ))

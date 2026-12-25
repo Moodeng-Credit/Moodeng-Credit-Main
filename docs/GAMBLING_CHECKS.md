@@ -209,6 +209,10 @@ while the copy of the same screens had every betting row and the AI's own read o
   nothing or could not read everything. Its rows count like the text of a PDF, with the same ₱1,000 rule.
 - Still not read, and the AI's few lines about the link say there is betting: the post says **"🎰 May be betting, please
   look"** with those words, and the Approve card and the person page show it. Nothing happens by itself on words alone.
+- A row on two screenshots counts once. Money that came in, another currency, or a sign that says the opposite of the words
+  is never money bet. A copy that is not a money history (a payslip) only tells the team.
+- While the check waits for the copy, nothing on the page says the betting counts. A newer look at the same link is never
+  written over, and after a person pressed "Looks good" a new find is told but does nothing by itself.
 
 ## Photos on proof of income and proof links nobody checked
 

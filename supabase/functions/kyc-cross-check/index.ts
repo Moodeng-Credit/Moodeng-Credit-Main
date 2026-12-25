@@ -501,11 +501,12 @@ serve(async (req) => {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
       if (typeof body.reader === 'string')
          return jsonResponse(await gamblingBenchText(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.reader, ids));
-      const bench = gamblingBench(svc, ids);
+      // In the log one line per case as it ends, so a run that is stopped half way keeps what it has.
+      const bench = gamblingBench(svc, ids, ({ bet, ...r }) => console.log(`[gamblingBench] ${JSON.stringify({ ...r, php: bet?.php ?? null })}`));
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
          EdgeRuntime.waitUntil(
             bench.then(
-               (r) => console.log(`[gamblingBench] ${JSON.stringify(r).slice(0, 6000)}`),
+               (r) => console.log(`[gamblingBench] score ${JSON.stringify('score' in r ? r.score : r)}`),
                (err) => console.error('[gamblingBench] failed', err instanceof Error ? err.message : err)
             )
          );

@@ -19,12 +19,13 @@
 //   - the copy (document_scans): every row of it goes through the same list of names, by code. It counts like a PDF's text;
 //   - the AI's few lines about the link: words, no rows, so the team looks and nothing happens by itself.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
-import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWords } from './betFind.ts';
-import { type BetSize, biggestBet, isSmallBetting } from './betSize.ts';
+import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, passedByPerson, sizeWords } from './betFind.ts';
+import { type BetSize, biggestBet, cameIn, isSmallBetting } from './betSize.ts';
 import { BETTING_WORDS } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { DOCUMENT_SCANS_KEY, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { BET_BUSINESS_ITEM, rejectForGambling } from './incomeDocGambling.ts';
+import { type ExtractedTransaction, signsFromBalance } from './incomeDocs.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { whoseName } from './notAddingUp.ts';
 import {
@@ -135,57 +136,113 @@ export const sameFind = (a: Pick<BetFind, 'names' | 'maybe' | 'php'> | null | un
 const DAY = /\b(20\d\d-\d\d-\d\d)\b/;
 const MAX_BYTES = 14 * 1024 * 1024;
 
-export type CopyRow = { doc_type: string | null; paths: string[] | null; rows: unknown };
+/** One saved copy (document_scans): `paths` = the files of this request it is a copy of. */
+export type Copy = { type: string | null; currency: string | null; holder: string | null; paths: string[]; rows: unknown };
 const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement']);
-const CLOCK = /\d:\d\d/;
+const CLOCK = /\b(\d{1,2}):(\d\d)\b/;
+/** Words that say money went out: next to a plus sign, the sign and the words disagree. */
+const WENT_OUT = /^(?:payment|paid|pay|sent|send|transfer(?:red)? to|cash ?in to|bills? pay)/i;
+type RowHit = GamblingHit & { page: number; clock: string | null; same: string };
 /**
- * The rows kept in the copy of the same files → betting lines, by the team's list only. A row's sign says which way the
- * money went. The same row on two screenshots that overlap counts once when its printed time is there. Pure.
+ * The same row on two screenshots that overlap is one row, however the two reads worded it: same name, amount and day,
+ * and the same printed time. When a time is missing, as many as the fullest page shows. Pure.
  */
-export const copyScans = (copies: readonly CopyRow[], merchants: readonly string[], own: readonly string[], isHistory: (path: string) => boolean): BetScan[] =>
+const oncePerRow = (hits: readonly RowHit[]): RowHit[] => {
+   const by = new Map<string, RowHit[]>();
+   for (const h of hits) by.set(h.same, [...(by.get(h.same) ?? []), h]);
+   return [...by.values()].flatMap((group) => {
+      const parts = group.every((h) => h.clock) ? [...new Set(group.map((h) => h.clock))].map((c) => group.filter((h) => h.clock === c)) : [group];
+      return parts.flatMap((part) => {
+         const pages = [...new Set(part.map((h) => h.page))].map((p) => part.filter((h) => h.page === p));
+         return pages.reduce((x, y) => (y.length > x.length ? y : x));
+      });
+   });
+};
+/**
+ * The rows kept in the copy of the same files → betting lines, by the team's list only. Only a copy the reader calls a
+ * money history counts: a payslip can print the name of the casino they work for, so there the names go to the team.
+ * An amount we can't be sure of (another currency, a sign that says the opposite of the words) is an amount not read. Pure.
+ */
+export const copyScans = (copies: readonly Copy[], merchants: readonly string[], own: readonly string[]): BetScan[] =>
    copies.flatMap((c) => {
-      const paths = c.paths ?? [];
-      const hits: GamblingHit[] = [];
-      const days: string[] = [];
-      for (const raw of Array.isArray(c.rows) ? c.rows : []) {
-         const t = (raw ?? {}) as { date?: unknown; description?: unknown; amount?: unknown; source_text?: unknown };
-         const words = typeof t.description === 'string' ? t.description : '';
-         const name = gamblingName(cleanLine(words), merchants, own);
+      const rows = (Array.isArray(c.rows) ? c.rows : [])
+         .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+         .map((r) => ({
+            ...r,
+            date: typeof r.date === 'string' ? r.date : '',
+            description: typeof r.description === 'string' ? r.description : '',
+            source_text: typeof r.source_text === 'string' ? r.source_text : '',
+            amount: typeof r.amount === 'number' && Number.isFinite(r.amount) ? r.amount : 0,
+            balance: typeof r.balance === 'number' && Number.isFinite(r.balance) ? r.balance : null,
+            page: typeof r.page === 'number' ? r.page : 0
+         }));
+      const foreign = !!c.currency && !/^(?:php|₱)$/i.test(c.currency.trim());
+      const hits: RowHit[] = [];
+      for (const t of signsFromBalance(rows as unknown as ExtractedTransaction[]).transactions as unknown as typeof rows) {
+         const words = cleanLine(t.description);
+         const name = gamblingName(words, merchants, own);
          if (!name) continue;
-         const date = typeof t.date === 'string' ? t.date : '';
-         const printed = typeof t.source_text === 'string' ? t.source_text.trim() : '';
-         const amount = typeof t.amount === 'number' && Number.isFinite(t.amount) && t.amount !== 0 ? t.amount : null;
-         const day = DAY.exec(date)?.[1];
-         if (day) days.push(day);
+         const wayIn = cameIn(words) || (t.amount > 0 && !WENT_OUT.test(words));
+         const sure = t.amount !== 0 && !foreign && !(t.amount > 0 && !wayIn);
+         const time = CLOCK.exec(t.source_text);
+         // 9:10 PM and 21:10 are one time; the same bet at 9:10 AM too is rare, and one page showing both keeps both.
+         const clock = time ? `${Number(time[1]) % 12}:${time[2]}` : null;
          hits.push({
             name,
-            line: cleanLine(`${date} ${words}`),
+            line: cleanLine(`${t.date} ${words}`),
             from: 'ai_read',
-            amount,
-            ...(amount != null ? { dir: amount < 0 ? 'out' : 'in' } : {}),
-            ...(CLOCK.test(printed) ? { when: printed } : {})
+            amount: sure ? Math.abs(t.amount) : null,
+            dir: wayIn ? 'in' : 'out',
+            page: t.page,
+            clock,
+            same: `${name}|${Math.abs(t.amount)}|${t.date}|${wayIn}`
          });
       }
       if (!hits.length) return [];
+      const kept = oncePerRow(hits);
+      const g = summarizeGambling(kept, { pdfs: 0, images: 0, lines: kept.length, skipped: 0 });
+      const history = HISTORY_TYPES.has(c.type ?? '');
       return [
          {
-            paths,
-            history: HISTORY_TYPES.has(c.doc_type ?? '') || paths.some(isHistory),
-            g: summarizeGambling(hits, { pdfs: 0, images: 0, lines: hits.length, skipped: 0 }),
-            days
+            paths: c.paths,
+            history,
+            g: history ? g : { ...g, ai_names: g.names.map((n) => n.name) },
+            days: kept.flatMap((h) => DAY.exec(h.line)?.[1] ?? [])
          }
       ];
    });
 
-const SAYS_NONE = /\b(?:no|not|none|never|without|nothing)\b|n['’]t\b/i;
-/** The AI's lines about the link that say there is betting ("No gambling seen" is not one). Pure. */
-export const saysBetting = (read: unknown): string[] => {
+const NONE = /\b(?:no|not|none|never|without|nothing|nor)\b(?! only)|n['’]t\b/i;
+/** "gambling: none", "betting was not seen": the none that comes after it. */
+const NONE_AFTER = /^[^,]{0,60}?(?:[:–-] ?(?:no|none)\b|\bnone\b|\bnothing\b|\b(?:not|n['’]t|never) (?:\w+ ){0,2}?(?:seen|found|visible|shown|detected|present|evident|an issue|a concern)\b)/i;
+/** Says something is there: "No salary, heavy gambling" against "No salary, loans or gambling". */
+const THERE = /\d|\b(?:heavy|many|much|lots?|dozens?|frequent|regular|daily|weekly|often|mostly|serious|big|large|several|some|only|has|have|shows?|there (?:is|are)|but)\b/i;
+/**
+ * The AI's lines about the link that say there is betting. "No gambling seen" and "gambling: none" are not; "BingoPlus
+ * payments every day; no salary seen" is. A name on the team's list is enough: the AI often writes just that. Pure.
+ */
+export const saysBetting = (read: unknown, merchants: readonly string[] = [], own: readonly string[] = []): string[] => {
    const lines = (read as { lines?: unknown } | null)?.lines;
-   return (Array.isArray(lines) ? lines : []).filter((l): l is string => typeof l === 'string' && BETTING_WORDS.test(l) && !SAYS_NONE.test(l));
+   const says = (part: string): boolean => {
+      // Where the betting starts: its word, or the first word after which a listed name is there.
+      const words = part.trim().split(/\s+/);
+      const text = words.join(' ');
+      const upTo = words.findIndex((_, i) => gamblingName(words.slice(0, i + 1).join(' '), merchants, own) !== null);
+      const starts = [BETTING_WORDS.exec(text)?.index ?? -1, upTo < 0 ? -1 : words.slice(0, upTo).join(' ').length].filter((n) => n >= 0);
+      if (!starts.length) return false;
+      const start = Math.min(...starts);
+      const before = text.slice(0, start);
+      const none = NONE.exec(before);
+      const comma = before.lastIndexOf(',');
+      // A "no" in an earlier clause goes on over a plain list, and ends where something is said to be there.
+      const denied = !!none && !(comma > none.index && (THERE.test(before.slice(comma)) || THERE.test(text.slice(start).split(',')[0])));
+      return !denied && !NONE_AFTER.test(text.slice(start));
+   };
+   return (Array.isArray(lines) ? lines : []).filter((l): l is string => typeof l === 'string' && l.split(/[;.](?!\d)|\bbut\b/i).some(says));
 };
 
 type BetRow = { id: string; user_id: string; items: Item[]; files: FileRow[] };
-/** Reads one request's files. Nothing is saved or told. `photos` = the histories that only an AI could read. */
+/** Reads one request's files. Nothing is saved or told. `photos` = the histories only an AI could read; `prints` = each file's SHA-256. */
 const readBets = async (svc: Svc, row: BetRow) => {
    const [merchants, { data: key }, name] = await Promise.all([
       loadGamblingMerchants(svc),
@@ -197,6 +254,7 @@ const readBets = async (svc: Svc, row: BetRow) => {
    /** The text lines of each PDF, by path. */
    const textOf = new Map<string, string[]>();
    const seen = new Set<string>();
+   const prints = new Map<string, string>();
    for (const f of row.files) {
       const label = f.name ?? f.path.split('/').pop() ?? 'file';
       const history = isHistoryItem(row.items.find((i) => i.id === f.item));
@@ -214,7 +272,8 @@ const readBets = async (svc: Svc, row: BetRow) => {
          continue;
       }
       // The same file sent twice is one history.
-      const print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].join('.');
+      const print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      prints.set(f.path, print);
       if (seen.has(print)) continue;
       seen.add(print);
       const pdf = mime === 'application/pdf' || /\.pdf$/i.test(label);
@@ -227,7 +286,8 @@ const readBets = async (svc: Svc, row: BetRow) => {
          }
          // A scan somewhere we did not ask for a history: the AI's own read of the link looks at it.
          if (!history && !(lines && hasPdfText(lines))) continue;
-         if (lines) textOf.set(f.path, lines);
+         // A scan has no text lines: it is a photo like any other.
+         if (lines && hasPdfText(lines)) textOf.set(f.path, lines);
       }
       // Its path as its name: two files called "image.jpg" stay two.
       byItem.set(f.item, [...(byItem.get(f.item) ?? []), { name: f.path, mime: pdf ? 'application/pdf' : mime, bytes, path: f.path }]);
@@ -253,37 +313,55 @@ const readBets = async (svc: Svc, row: BetRow) => {
          };
       })
    );
-   for (const s of scans) if (s.g?.error) console.warn('proof bets: not everything read', row.id, s.g.error);
-   const photos = scans.filter((s) => s.history).flatMap((s) => s.paths).filter((p) => !textOf.has(p));
-   return { scans, unread, photos, merchants, own: name ? [name] : [] };
-};
-
-/** The copies of these files, once every one of them has one (it is saved a minute or two after they press send). */
-const copiesOf = async (svc: Svc, id: string, paths: readonly string[], waitMs: number): Promise<CopyRow[]> => {
-   for (const until = Date.now() + waitMs; ; ) {
-      const { data } = await svc.from('document_scans').select('doc_type, paths, rows:extracted->transactions').eq('origin', 'proof_request').eq('slot', id);
-      const mine = ((data ?? []) as CopyRow[]).filter((c) => (c.paths ?? []).some((p) => paths.includes(p)));
-      if (paths.every((p) => mine.some((c) => (c.paths ?? []).includes(p))) || Date.now() >= until) return mine;
-      await new Promise((r) => setTimeout(r, 8_000));
+   for (const s of scans) {
+      if (s.g?.error) console.warn('proof bets: not everything read', row.id, s.g.error);
+      // Not one line on the photos of a history: that read saw nothing, and that is not a check.
+      else if (s.history && s.g?.checked.images && !s.g.checked.lines) unread.push('no line could be read on a photo');
    }
+   const photos = scans.filter((s) => s.history).flatMap((s) => s.paths).filter((p) => !textOf.has(p));
+   return { scans, unread, photos, prints, merchants, own: name ? [name] : [] };
 };
 
 const HOLDER_WAIT_MS = 150_000;
-/**
- * The name printed on the history, from the copy kept of the same files (document_scans): that read ends a minute or
- * two after they press send. Null = no name on it, or no copy came. A wallet's own export often has no name.
- */
-const holderOn = async (svc: Svc, id: string, paths: string[], waitMs: number): Promise<{ name: string | null; type: string | null }> => {
-   for (const until = Date.now() + waitMs; ; ) {
-      const { data } = await svc.from('document_scans').select('doc_type, paths, holder_name:extracted->>holder_name').eq('origin', 'proof_request').eq('slot', id);
-      const mine = ((data ?? []) as Array<{ doc_type: string | null; paths: string[] | null; holder_name: string | null }>).filter((s) => (s.paths ?? []).some((p) => paths.includes(p)));
-      if (mine.length) {
-         const named = mine.find((s) => s.holder_name);
-         return { name: named?.holder_name ?? null, type: named?.doc_type ?? mine[0].doc_type };
-      }
-      if (Date.now() >= until) return { name: null, type: null };
-      await new Promise((r) => setTimeout(r, 8_000));
+/** Looks every 8 s until `get` has an answer or the time is over. */
+const waitFor = async <T>(until: number, get: () => Promise<T | null>): Promise<T | null> => {
+   for (;;) {
+      const got = await get();
+      if (got !== null || Date.now() >= until) return got;
+      await new Promise((r) => setTimeout(r, Math.min(8_000, Math.max(1, until - Date.now()))));
    }
+};
+
+/**
+ * The copies kept of these files (document_scans), once every one has its copy or the time is over: that read ends a
+ * minute or two after they press send. The same files sent on an earlier link have one copy, under that link: found by
+ * the files themselves, never only by the link.
+ */
+const copiesOf = async (svc: Svc, userId: string, paths: readonly string[], prints: ReadonlyMap<string, string>, until: number): Promise<Array<Copy & { id: string }>> => {
+   type Row = { id: string; doc_type: string | null; paths: string[] | null; file_hashes: string[] | null; holder_name: string | null; currency: string | null };
+   let found: Array<Copy & { id: string }> = [];
+   await waitFor(until, async () => {
+      const { data } = await svc
+         .from('document_scans')
+         .select('id, doc_type, paths, file_hashes, holder_name:extracted->>holder_name, currency:extracted->>currency')
+         .eq('user_id', userId)
+         .eq('origin', 'proof_request')
+         .order('created_at', { ascending: false })
+         .limit(60);
+      found = ((data ?? []) as Row[]).flatMap((r) => {
+         const mine = paths.filter((p) => (r.paths ?? []).includes(p) || (r.file_hashes ?? []).includes(prints.get(p) ?? '-'));
+         return mine.length ? [{ id: r.id, type: r.doc_type, currency: r.currency, holder: r.holder_name, paths: mine, rows: null }] : [];
+      });
+      return paths.every((p) => found.some((c) => c.paths.includes(p))) ? true : null;
+   });
+   return found;
+};
+/** The same copies with their rows. */
+const withRows = async (svc: Svc, copies: ReadonlyArray<Copy & { id: string }>): Promise<Copy[]> => {
+   if (!copies.length) return [];
+   const { data } = await svc.from('document_scans').select('id, rows:extracted->transactions').in('id', copies.map((c) => c.id));
+   const rows = new Map(((data ?? []) as Array<{ id: string; rows: unknown }>).map((r) => [r.id, r.rows]));
+   return copies.map((c) => ({ ...c, rows: rows.get(c.id) ?? null }));
 };
 
 /**
@@ -296,7 +374,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       // Before the files are looked up: one sent while this read runs was not read by it.
       const readAt = new Date().toISOString();
       const [{ data: row }, { data: settings }] = await Promise.all([
-         svc.from('proof_requests').select('id, user_id, items, files, bet_find').eq('id', id).maybeSingle(),
+         svc.from('proof_requests').select('id, user_id, items, files, bet_find, submitted_at, review, reviewed_by, reviewed_at').eq('id', id).maybeSingle(),
          svc.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
       ]);
       if (!row) return { ok: false, error: 'not found' };
@@ -311,37 +389,53 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          const { error } = await svc.from('proof_requests').update({ bet_find: find }).eq('id', id);
          if (error) console.error('proof bets: not saved', id, error.message);
       };
-      const waitMs = opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS);
+      // One time limit for everything that is waited for: the function is stopped at about 400 s.
+      const until = Date.now() + (opts.dry || !scansFromRows(settings) ? 0 : (opts.waitMs ?? HOLDER_WAIT_MS));
+      const submitted = Date.parse(row.submitted_at ?? '') || 0;
+      // Nothing is saved while we wait: until then the page says these files were not read, which is so.
       if (read.photos.length && (find.unread || !find.names.length)) {
-         // On the page at once, in case this run is stopped while it waits for the copy.
-         await save();
-         const isHistory = (path: string) => isHistoryItem((row.items ?? []).find((i: Item) => i.id === row.files.find((f: FileRow) => f.path === path)?.item));
-         const copied = copyScans(await copiesOf(svc, id, read.photos, waitMs), read.merchants, read.own, isHistory);
+         const copied = copyScans(await withRows(svc, await copiesOf(svc, row.user_id, read.photos, read.prints, until)), read.merchants, read.own);
          if (copied.length) Object.assign(find, toBetFind([...read.scans, ...copied], read.unread, find.at));
-         if (find.unread && !find.names.length) {
-            const { data: now } = await svc.from('proof_requests').select('ai_read, submitted_at').eq('id', id).maybeSingle();
+      }
+      if (find.unread && !find.names.length) {
+         const lines = await waitFor(until, async () => {
+            const { data: now } = await svc.from('proof_requests').select('ai_read').eq('id', id).maybeSingle();
             // An older send's read says nothing about these files.
-            const fresh = Date.parse(now?.ai_read?.at ?? '') >= Date.parse(now?.submitted_at ?? '');
-            const said = fresh ? saysBetting(now?.ai_read) : [];
-            if (said.length) {
-               find.maybe = uniq([...(find.maybe ?? []), ...said.map((l) => gamblingName(l, read.merchants, read.own) ?? 'betting')]).slice(0, 5);
-               find.said = said[0].slice(0, 220);
-               if (!find.paths.length) find.paths = historyPaths(row);
-            }
+            return Date.parse(now?.ai_read?.at ?? '') >= submitted ? saysBetting(now?.ai_read, read.merchants, read.own) : null;
+         });
+         if (lines?.length) {
+            find.maybe = uniq([...(find.maybe ?? []), ...lines.map((l) => gamblingName(l, read.merchants, read.own) ?? 'betting')]).slice(0, 5);
+            find.said = lines[0].slice(0, 220);
+            if (!find.paths.length) find.paths = historyPaths(row);
          }
       }
       const counted = find.counts;
       if (counted) {
-         // On the page at once; the rule waits to know whose history it is.
+         // On the page at once; the rule waits to know whose history it is. What an earlier look found stays until we do.
          find.counts = false;
-         await save();
-         const [holder, own] = await Promise.all([holderOn(svc, id, find.paths, waitMs), loadAccountHolderName(svc, row.user_id).catch(() => null)]);
-         if (whoseName(holder.name, holder.type, own) === 'other') find.other_name = true;
+         if (!before) await save();
+         const [copies, own] = await Promise.all([copiesOf(svc, row.user_id, find.paths, read.prints, until), loadAccountHolderName(svc, row.user_id).catch(() => null)]);
+         const holder = copies.find((c) => c.holder) ?? copies[0];
+         if (whoseName(holder?.holder ?? null, holder?.type ?? null, own) === 'other') find.other_name = true;
          else find.counts = true;
       }
-      const told = before?.told_at && sameFind(before, find) ? before : null;
-      // Never its old read_at: these files were read now.
-      if (told) Object.assign(find, { at: told.at, told_at: told.told_at, ...(told.done ? { done: told.done } : {}) });
+      let latest = row;
+      if (!opts.dry) {
+         const { data: now } = await svc.from('proof_requests').select('bet_find, review, reviewed_by, reviewed_at').eq('id', id).maybeSingle();
+         // They sent more, or opened a locked file, while we waited: that newer look had more files, so it stands.
+         if ((now?.bet_find?.read_at ?? '') > readAt) return { ok: true, find, post: null };
+         latest = now ?? row;
+      }
+      // A person said "Looks good" to these same files after the last look: the rule leaves them alone, whatever a new
+      // read adds. Something they were not told about is still told.
+      const passed = !!before && passedByPerson(latest) && Date.parse(latest.reviewed_at ?? '') > submitted;
+      // The AI's words are no count: another send with the same words is news.
+      const same = !!before?.told_at && sameFind(before, find) && (!find.said || Date.parse(before.read_at ?? '') >= submitted);
+      const told = same || (passed && !find.names.length && !find.maybe?.length);
+      if (before && (told || passed)) {
+         // Never its old read_at: these files were read now.
+         Object.assign(find, { at: before.at, ...(told && before.told_at ? { told_at: before.told_at } : {}), ...(before.done ? { done: before.done } : {}) });
+      }
       // Saved before the rule runs: betting_size reads it, and a reject that fails leaves the find on the page.
       await save();
 
@@ -349,12 +443,12 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          svc.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', row.user_id).maybeSingle(),
          svc.from('loans').select('loan_amount').eq('borrower_user_id', row.user_id).eq('loan_status', 'Requested').is('funded_at', null).order('created_at', { ascending: false }).limit(1).maybeSingle()
       ]);
-      const done = !opts.dry && !told && find.counts ? await rejectForGambling(svc, row.user_id, user, 'proof link history', { php: find.php, open: find.open, ...(find.days ? { days: find.days } : {}) }) : null;
+      const done = !opts.dry && !told && !passed && find.counts ? await rejectForGambling(svc, row.user_id, user, 'proof link history', { php: find.php, open: find.open, ...(find.days ? { days: find.days } : {}) }) : null;
       if (done) find.done = done.done;
       const asked = askedWords(row, find.paths.length ? find.paths : historyPaths(row));
       const handle = user?.username ? `@${user.username}` : null;
       const who = [user?.display_name?.trim(), handle && `(${handle})`].filter(Boolean).join(' ') || row.user_id.slice(0, 8);
-      const post = betPost(find, who, { asked, done: done?.line, request: loan ? { amount: loan.loan_amount } : null });
+      const post = betPost(find, who, { asked, done: passed ? 'You said “Looks good” to this link before, so nothing was done automatically: you decide.' : done?.line, request: loan ? { amount: loan.loan_amount } : null });
       if (opts.dry) {
          console.log(`[proofBets] dry ${id} names ${find.names.length} php ${find.php}${find.said ? ' said' : ''}${find.unread ? ' unread' : ''} ${Date.now() - began} ms`);
          return { ok: true, find, post };
