@@ -6,6 +6,7 @@ import { openPageCache } from '@/app/admin/adminPageCache';
 import { listBorrowerContacts } from '@/app/admin/adminSupabase';
 import BorrowerContactsSection from '@/app/admin/BorrowerContactsSection';
 import LoanExplorerSection from '@/app/admin/LoanExplorerSection';
+import RepaymentPanel from '@/app/admin/RepaymentPanel';
 import WhatsAppInboxSection from '@/app/admin/WhatsAppInboxSection';
 
 import { db, draw, loan, LOANS, NOW, scene } from './lateLoansScene';
@@ -91,6 +92,34 @@ describe('All loans', () => {
       expect(await page.shows('15 overdue')).toBe(true);
       expect(page.text()).toContain('Could not read the “not counted” marks, so those loans are in the overdue number for now.');
       await page.end();
+   });
+});
+
+describe('Home, "Are people paying us back?"', () => {
+   const money = async () => {
+      const page = await draw(h(RepaymentPanel));
+      expect(await page.shows('1 of 12 that came due')).toBe(true);
+      await act(async () => page.box.querySelector<HTMLButtonElement>('[data-testid="repay-tile-money"]')?.click());
+      return page;
+   };
+
+   // Given since 1 November: eleven of the fifteen late loans, two of them marked.
+   it('"Late now" leaves the marked loans out and names them; the share that came back still has them', async () => {
+      const page = await money();
+      expect(await page.shows('Late now, biggest first 9')).toBe(true);
+      expect(page.text()).toContain(
+         '2 not counted as late, but still in the share above: zelda_mangga, separate · wigan_santol, written down'
+      );
+      const share = /Everyone ?(\d+%)/.exec(page.text())?.[1];
+      await page.end();
+
+      scene({ marks: {} });
+      const before = await money();
+      expect(await before.shows('Late now, biggest first 11')).toBe(true);
+      expect(before.text()).not.toContain('not counted');
+      expect(/Everyone ?(\d+%)/.exec(before.text())?.[1]).toBe(share);
+      expect(share).toBeTruthy();
+      await before.end();
    });
 });
 

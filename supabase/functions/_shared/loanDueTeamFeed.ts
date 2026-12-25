@@ -5,6 +5,7 @@
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { postDiscord } from './discord.ts';
 import { formatDeadlineForTeam, formatPastDueForTeam, isUsableTimezone, loanTimezone, pastDueAt, resolveTimezone } from './loanDeadline.ts';
+import { loadNotCountedLoanIds } from './teamLoansDueRows.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
 
@@ -148,7 +149,12 @@ export const postDueTeamFeed = async (
          .eq('notification_type', kind);
       if (sentError) throw new Error(sentError.message);
       const alreadySent = new Set(((sent ?? []) as Array<{ loan_id: string }>).map((row) => row.loan_id));
-      const pending = loans.filter((loan) => !alreadySent.has(loan.id) && loan.borrower_user_id && loan.due_date);
+      const unsent = loans.filter((loan) => !alreadySent.has(loan.id) && loan.borrower_user_id && loan.due_date);
+      if (!unsent.length) return 0;
+      // A loan the team marked "not counted" is not announced. It isn't recorded as announced either: once they count
+      // it again, it still is.
+      const notCounted = await loadNotCountedLoanIds(supabase);
+      const pending = unsent.filter((loan) => !notCounted.has(loan.id));
       if (!pending.length) return 0;
 
       const lenderIds = Array.from(new Set(pending.map((loan) => loan.lender_user_id).filter(Boolean))) as string[];
