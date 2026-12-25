@@ -1,7 +1,6 @@
 // The four game pictures: each one is a pixel scene in its own file. Logical width is always 320; H is
 // the play area's height in those units. Reduced motion (rm) keeps everything readable and still playable,
 // without bobbing, squash, particles or glow. Particles are picture-only (Math.random is fine here).
-
 import type { DebugBox } from '@/views/tansan/debug';
 import { createBangkaScene } from '@/views/tansan/render/bangkaScene';
 import { type BiteRenderer, createBiteScene } from '@/views/tansan/render/biteScene';
@@ -33,24 +32,6 @@ export function fitField(cssW: number, cssH: number, minH: number) {
    const W = w / k;
    return { k, W, H: h / k, ox: (W - FIELD_W) / 2 };
 }
-
-export const GAME_IMAGES = [
-   'munch-a.webp',
-   'munch-b.webp',
-   'hop-1.webp',
-   'hop-3.webp',
-   'h-open.webp',
-   'h-think.webp',
-   'h-pull.webp',
-   'h-bangka.webp',
-   'shark.webp',
-   'f-loaf.webp',
-   'f-mango.webp',
-   'roll.webp',
-   'r-pio.webp',
-   'r-kiko.webp',
-   'r-tala.webp'
-];
 
 /** Bamboo Munch: the picture is munchScene.ts. */
 export function munchRenderer(sim: MunchSim, rm: boolean, w: Words): Renderer {

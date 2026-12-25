@@ -12,14 +12,15 @@
 
 /* the card */
 .tsn .ph{position:relative;background:var(--paper);border-radius:22px;overflow:hidden;box-shadow:0 1px 0 rgba(43,35,64,.08),0 10px 24px -12px rgba(43,35,64,.35)}
-.tsn .scene{position:relative;height:214px;background-size:cover;background-position:center;overflow:hidden}
-.tsn .scene::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 34%);pointer-events:none}
+.tsn .scene{position:relative;height:176px;background:#5db9e8;overflow:hidden}
 .tsn .edge{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:20px;display:block;z-index:3;pointer-events:none}
 .tsn .edge path{fill:var(--paper)}
 .tsn .say{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);z-index:6;background:#fff;border-radius:16px 16px 16px 5px;padding:8px 13px 9px;box-shadow:0 3px 0 rgba(43,35,64,.14)}
 .tsn .say b{display:block;font-size:18px;font-weight:800;letter-spacing:-.01em;line-height:1.15}
 .tsn .say small{display:block;font-size:13px;font-weight:600;color:#5c5670;margin-top:1px}
-.tsn .hip{position:absolute;z-index:4;height:128px;right:14px;bottom:8px;filter:drop-shadow(0 5px 3px rgba(30,40,20,.28))}
+.tsn .px{display:block;flex:0 0 auto}
+.tsn .hip{position:absolute;z-index:4;right:-28px;bottom:11px}
+.tsn .scene .sq{position:absolute;left:50%;bottom:0;transform:translateX(-50%)}
 .tsn .body{position:relative;padding:8px 14px 16px;background:radial-gradient(var(--tint) 1.2px,transparent 1.4px) 0 0/14px 14px,var(--paper)}
 .tsn .h1{margin:6px 2px 0;font-size:21px;font-weight:900;letter-spacing:-.01em;line-height:1.15;text-align:center}
 .tsn .line{margin:8px 2px 0;text-align:center;font-size:15px;font-weight:700;color:var(--deep)}
@@ -28,7 +29,6 @@
 .tsn .go{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:52px;border:0;border-radius:16px;background:var(--pu);color:#fff!important;font-size:17px;font-weight:800;box-shadow:0 4px 0 var(--pud);cursor:pointer;padding:6px 14px}
 .tsn .go:active{transform:translateY(2px);box-shadow:0 2px 0 var(--pud)}
 .tsn .go[disabled]{background:#cfc9e6;box-shadow:0 4px 0 #b3acd0;cursor:default}
-.tsn .go img{height:22px}
 .tsn .lnk{display:block;margin:8px auto 0;min-height:36px;border:0;background:none;font-size:14px;font-weight:700;color:var(--pud)!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 8px}
 .tsn .t-cap{--paper:#eaf6f4;--tint:#c5e6e0;--deep:#1f6a62}
 .tsn .t-fiesta{--paper:#fff5df;--tint:#f6dfae;--deep:#8a5a18}
@@ -74,12 +74,9 @@
 .tsn.still .ac.new{animation:none}
 
 /* fiesta home */
-.tsn .fi .scene{height:176px}
-.tsn .bsk{position:absolute;left:12px;bottom:12px;width:132px;z-index:4;filter:drop-shadow(0 5px 3px rgba(30,40,20,.3))}
-.tsn .bsk>img{display:block;width:100%}
-.tsn .bsk .rolls{position:absolute;left:14%;right:14%;top:-6%;height:50%}
-.tsn .bsk .rolls i{position:absolute;width:30px;height:23px;background:url(/tansan/roll.webp) center/contain no-repeat}
-.tsn .bsk .cnt{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);background:#fff;border-radius:999px;padding:2px 10px 3px;font-weight:900;font-size:17px;white-space:nowrap;box-shadow:0 2px 0 rgba(43,35,64,.18);display:flex;gap:4px;align-items:baseline}
+.tsn .bsk{position:absolute;left:12px;bottom:20px;width:132px;z-index:4}
+.tsn .bsk>.px{margin:0 auto}
+.tsn .bsk .cnt{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);background:#fff;border-radius:999px;padding:2px 10px 3px;font-weight:900;font-size:17px;white-space:nowrap;box-shadow:0 2px 0 rgba(43,35,64,.18);display:flex;gap:4px;align-items:baseline}
 .tsn .bsk .cnt small{font-size:10px;font-weight:800;color:#77604a;text-transform:uppercase;letter-spacing:.04em}
 .tsn .plays{display:flex;align-items:center;justify-content:center;gap:8px;margin:4px 0 0;font-size:14px;font-weight:800;color:var(--deep)}
 .tsn .pips{display:inline-flex;gap:4px}
@@ -87,12 +84,9 @@
 .tsn .pips i.f{background:var(--pu)}
 .tsn .stalls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
 .tsn .stall{position:relative;border:0;border-radius:16px;background:#fff;box-shadow:0 3px 0 rgba(43,35,64,.12);padding:6px 6px 8px;text-align:center;cursor:pointer;min-height:132px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-.tsn .stall .pic{position:relative;width:92px;height:80px}
-.tsn .stall .pic img.s{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.tsn .stall .pic img.p{position:absolute;left:50%;top:42%;height:38px;max-width:64px;object-fit:contain;transform:translateX(-50%)}
+.tsn .stall .pic{position:relative;display:block}
 .tsn .stall b{display:block;font-size:14px;font-weight:900;line-height:1.1;margin-top:2px}
 .tsn .stall .cost{display:inline-flex;align-items:center;gap:3px;margin-top:3px;background:#fbf0d6;border-radius:999px;padding:1px 8px 2px;font-size:12px;font-weight:800;color:#7a5200}
-.tsn .stall .cost img{height:13px}
 .tsn .stall .cost.free{background:#e3f6e8;color:#2f7a3a}
 .tsn .stall[aria-pressed=true]{outline:3px solid var(--pu);outline-offset:-3px}
 .tsn .stall.soon{cursor:default;background:rgba(255,255,255,.6);box-shadow:none}
@@ -104,7 +98,6 @@
 
 /* result + bakery */
 .tsn .big{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 0;font-size:44px;font-weight:900;color:#7a4a12;line-height:1}
-.tsn .big img{height:44px}
 
 /* the game layer: fills the screen, nothing scrolls */
 .tsn .glayer{position:fixed;inset:0;z-index:60;background:#5a45e0;display:flex;flex-direction:column;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
@@ -114,9 +107,9 @@
 .tsn .ghud .won img{height:17px}
 .tsn .gwrap{position:relative;flex:1 1 auto;min-height:0}
 .tsn .gwrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.tsn .gfoot{position:absolute;left:0;right:0;bottom:0;padding:0 12px 7px;z-index:2;text-align:center;pointer-events:none}
+.tsn .gfoot{position:absolute;left:0;right:0;bottom:0;padding:0 12px 5px;z-index:2;text-align:center;pointer-events:none}
 .tsn .gfoot>*{pointer-events:auto}
-.tsn .ghint{display:inline-block;background:#fff;box-shadow:0 0 0 2px #3a3055,0 4px 0 1px rgba(43,35,64,.45);border-radius:999px;padding:5px 14px;font-size:14px;font-weight:800;pointer-events:none}
+.tsn .ghint{display:inline-block;background:#fff;box-shadow:0 0 0 2px #3a3055,0 4px 0 1px rgba(43,35,64,.45);border-radius:999px;padding:2px 13px 3px;font-size:13px;font-weight:800;pointer-events:none}
 .tsn .gfoot .lnk{margin-top:2px;min-height:30px;background:#fff;box-shadow:0 0 0 2px rgba(58,48,85,.45);border-radius:999px;font-size:12.5px;padding:3px 12px}
 .tsn .gfoot .go{margin-top:6px}
 .tsn .tbar{position:absolute;left:0;top:1px;width:100%;height:5px;background:linear-gradient(#cfc6ff 0 2px,#9785ff 2px);z-index:2;transform-origin:0 50%}
@@ -134,21 +127,21 @@
 .tsn .stall.wide small{display:block;font-size:12px;font-weight:700;color:#6a6580}
 .tsn .rivs{display:flex;flex-direction:column;gap:5px;margin-top:10px;background:rgba(255,255,255,.7);border-radius:16px;padding:8px 10px}
 .tsn .rivs h3{margin:0 0 2px;font-size:13px;font-weight:800;color:var(--deep)}
-.tsn .riv{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#5c5670}
-.tsn .riv img{width:34px;height:34px;object-fit:contain;flex:0 0 34px}
+.tsn .riv{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#5c5670}
+.tsn .face{flex:0 0 auto}
+.tsn .riv{min-height:34px}
 .tsn .riv b{font-weight:900;color:var(--ink)}
 .tsn .podium{display:flex;align-items:flex-end;justify-content:center;gap:6px;height:150px;padding:0 10px}
 .tsn .pod{flex:1;max-width:96px;display:flex;flex-direction:column;align-items:center}
-.tsn .pod img{height:54px;max-width:80px;object-fit:contain;margin-bottom:-4px;position:relative;z-index:1;filter:drop-shadow(0 3px 2px rgba(30,40,20,.3))}
-.tsn .pod.me img{height:64px}
-.tsn .pod i{display:flex;align-items:flex-start;justify-content:center;width:100%;border-radius:10px 10px 0 0;font-style:normal;font-weight:900;font-size:20px;color:#fff;padding-top:4px;background:#b3a7e8}
-.tsn .pod.p1 i{height:66px;background:var(--gold);color:#5a3a00}.tsn .pod.p2 i{height:48px}.tsn .pod.p3 i{height:34px;background:#cdbfa8}
+.tsn .pod>.px{position:relative;z-index:1;margin-bottom:-2px}
+.tsn .pod i{display:flex;align-items:flex-start;justify-content:center;width:100%;border-radius:4px 4px 0 0;font-style:normal;font-weight:900;font-size:20px;color:#fff;padding-top:7px;background:#8f7fe0;box-shadow:inset 0 0 0 2px #4a3a86,inset 0 6px 0 #b3a7f2}
+.tsn .pod.p1 i{height:66px;background:var(--gold);color:#5a3a00;box-shadow:inset 0 0 0 2px #7a5208,inset 0 6px 0 #ffe08a}.tsn .pod.p2 i{height:48px}.tsn .pod.p3 i{height:36px;background:#b98a5a;box-shadow:inset 0 0 0 2px #6b4524,inset 0 6px 0 #dcb184}
 .tsn .board{margin-top:10px;background:#fff;border-radius:16px;padding:8px 8px 6px;box-shadow:0 3px 0 rgba(43,35,64,.1)}
 .tsn .board h3{margin:0 4px 6px;font-size:14px;font-weight:900;display:flex;justify-content:space-between}
 .tsn .board h3 small{font-size:11px;font-weight:700;color:#8a86a0;text-transform:uppercase;letter-spacing:.05em}
 .tsn .brow{display:flex;align-items:center;gap:8px;min-height:38px;border-radius:11px;padding:3px 8px;font-size:14px;font-weight:800}
 .tsn .brow .rk{flex:0 0 24px;font-weight:900;color:#8a86a0}
-.tsn .brow img{flex:0 0 28px;width:28px;height:28px;object-fit:contain}
+.tsn .brow .face{margin:0 -2px}
 .tsn .brow .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tsn .brow .sc{font-weight:900}
 .tsn .brow.me{background:var(--pu);color:#fff}.tsn .brow.me .rk{color:#fff}
@@ -167,9 +160,9 @@
 .tsn .rail{position:relative;flex:1;height:46px;margin:0 16px 0 14px;background:linear-gradient(#cfc6ea 0 2px,#e6e0f6 2px) 0 22px/100% 6px no-repeat}
 .tsn .rail .fin{position:absolute;right:-14px;top:4px;width:10px;height:38px;border-radius:2px;background:repeating-conic-gradient(#2b2340 0 25%,#fff 0 50%) 0 0/10px 10px;box-shadow:0 0 0 1.5px #2b2340}
 .tsn .rail .dot{position:absolute;top:0;left:0;width:100%;height:22px;display:block;pointer-events:none;transition:transform .22s linear}
-.tsn .rail .dot img{display:block;width:22px;height:22px;margin-left:-11px;padding:1.5px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(43,35,64,.35);object-fit:contain}
+.tsn .rail .dot .px{position:absolute;left:0;bottom:2px}
 .tsn .rail .dot.me{top:auto;bottom:-2px;height:26px;z-index:2}
-.tsn .rail .dot.me img{width:26px;height:26px;margin-left:-13px;box-shadow:0 0 0 3px var(--pu),0 2px 4px rgba(43,35,64,.4)}
+.tsn .rail .dot.me .px{bottom:-2px}
 /* 3, 2, 1 land with weight (they come down big, squash, settle, and a ring goes out); Go! bursts; Time! is a
    whistle (a drop, a quick shake, two rings); the Big Bite ending is soft. Leaving, a banner puffs out. */
 .tsn .gban{position:absolute;left:50%;top:20%;transform:translate(-50%,-50%) scale(1.22);z-index:4;pointer-events:none;font-weight:900;font-size:min(64px,9vh);line-height:1;color:#4a35c9;background:#fff;border-radius:999px;min-width:104px;padding:14px 26px;text-align:center;box-shadow:0 0 0 4px #4a35c9,0 8px 0 4px #2f2090;opacity:0;white-space:nowrap;transition:opacity .16s ease-out,transform .16s ease-out}
@@ -216,12 +209,11 @@
 @keyframes tsn-splash{from{transform:scale(.4);opacity:1}to{transform:scale(3.2);opacity:0}}
 .tsn .gfin{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(34,24,58,.55);padding:16px}
 .tsn .gfin .card{position:relative;background:#fff;border-radius:22px;padding:16px 20px 18px;text-align:center;min-width:230px;max-width:100%;box-shadow:0 0 0 5px #6b55f7,0 11px 0 5px #3a2aa6;animation:tsn-ban-card .3s cubic-bezier(.2,1.5,.4,1) backwards,tsn-thump .22s ease-out .3s;display:flex;flex-direction:column;align-items:center;gap:4px}
-.tsn .gfin .card>img{height:84px}
+.tsn .gfin .card>.moo{margin-top:-24px}
 .tsn .gfin .pl{font-size:46px;font-weight:900;line-height:1;color:#4a35c9}
 .tsn .gfin .pl.p1{color:var(--goldd)}
 .tsn .gfin strong{font-size:19px;font-weight:900}
 .tsn .gfin .got{display:inline-flex;align-items:center;gap:6px;margin-top:4px;background:#fbf0d6;color:#7a4a12;border-radius:999px;padding:4px 14px;font-size:20px;font-weight:900}
-.tsn .gfin .got img{height:24px}
 .tsn .gfin .sub{font-size:15px;font-weight:700;color:#5c5670}
 @keyframes tsn-ban-card{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 /* picker: Play + "?", the how-to card, out of plays / short */
@@ -232,26 +224,24 @@
 .tsn .howcard{width:100%;max-width:400px;max-height:100%;overflow:auto;background:var(--paper);border-radius:22px;padding:14px 16px 16px;box-shadow:0 10px 30px -10px rgba(43,35,64,.6);animation:tsn-up .3s ease-out both}
 @keyframes tsn-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 .tsn .howpic{position:relative;height:132px;margin:10px auto 2px;max-width:280px;border-radius:16px;background:radial-gradient(circle at 50% 70%,#fff 0,#e9f6f1 60%,#cfe9e1 100%);overflow:hidden}
-.tsn .howpic .a{position:absolute;left:50%;bottom:6px;height:108px;transform:translateX(-50%)}
+.tsn .howpic .all{position:absolute;left:50%;bottom:0;margin-left:-140px}
+.tsn .howpic .a{position:absolute;left:50%;bottom:6px;transform:translateX(-50%)}
+.tsn .howpic img.a{height:108px}
 .tsn .howpic .finger{position:absolute;font-size:40px;line-height:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.3))}
-.tsn .hp-munch .a{left:38%}
 .tsn .hp-munch .finger{left:64%;top:40%;animation:tsn-tap .5s ease-in-out infinite}
-.tsn .hp-bite .a{height:84px;animation:tsn-slide2 1.6s ease-in-out infinite alternate}
-.tsn .hp-bite .food{position:absolute;left:50%;top:6px;height:30px;transform:translateX(-50%);animation:tsn-fall 1.6s ease-in infinite}
+.tsn .hp-bite .a{animation:tsn-slide2 1.6s ease-in-out infinite alternate}
+.tsn .hp-bite .food{position:absolute;left:50%;top:6px;transform:translateX(-50%);animation:tsn-fall 1.6s ease-in infinite}
 .tsn .hp-bite .finger{bottom:2px;left:56%;animation:tsn-slide3 1.6s ease-in-out infinite alternate}
 @keyframes tsn-slide2{from{left:30%}to{left:66%}}
 @keyframes tsn-slide3{from{left:38%}to{left:74%}}
 @keyframes tsn-fall{from{top:-30px}to{top:40px}}
-.tsn .hp-tug .shark{position:absolute;left:4%;bottom:8px;height:54px;transform:scaleX(-1)}
-.tsn .hp-tug .rope{position:absolute;left:24%;right:34%;top:64%;height:4px;background:#b08d57;border-radius:2px}
-.tsn .hp-tug .a{left:78%;height:92px}
 .tsn .hp-tug .finger{top:58%;animation:tsn-swipe 1s ease-out infinite}
-.tsn .hp-bangka .a{left:50%;bottom:28px;height:92px}
+.tsn .howpic.hp-bangka .a{left:50%;bottom:28px;height:92px}
 .tsn .hp-bangka .mp{position:absolute;bottom:6px;width:42%;text-align:center;background:#fff;border-radius:10px;font-size:13px;font-weight:900;color:#1f6a62;padding:3px 0;box-shadow:0 2px 0 #8fc7bd;animation:tsn-cue 1s steps(1,end) infinite}
 .tsn .hp-bangka .mp.l{left:5%}
 .tsn .hp-bangka .mp.r{right:5%;animation-delay:.5s}
 .tsn .outcard{margin-top:12px;background:#fff;border-radius:18px;padding:12px 12px 8px;text-align:center;box-shadow:0 3px 0 rgba(43,35,64,.1)}
-.tsn .outcard>img{height:84px;display:block;margin:0 auto}
+.tsn .outcard>.px{margin:0 auto}
 .tsn .outcard .h1{font-size:19px}
 .tsn .outcard .board{text-align:left;box-shadow:none;background:#faf7f0}
 .tsn .outcard .brow .nm{white-space:normal;overflow:visible}
@@ -272,32 +262,22 @@
 .tsn .stall:active{transform:scale(.94);transition-duration:.07s}
 .tsn .stall .pic{transform-origin:50% 100%}
 .tsn .stall[aria-pressed=true] .pic{animation:tsn-pick .5s cubic-bezier(.3,1.5,.5,1)}
-.tsn .stall .pic img.p{transform-origin:50% 100%;animation:tsn-bob 2.6s ease-in-out infinite}
-.tsn .stall:nth-child(2) .pic img.p{animation-delay:-.7s}
-.tsn .stall:nth-child(3) .pic img.p{animation-delay:-1.4s}
-.tsn .stall:nth-child(4) .pic img.p{animation-delay:-2s}
-.tsn .stall[aria-pressed=true] .pic img.p{animation:tsn-hop .85s ease-in-out infinite}
 @keyframes tsn-stall-in{from{transform:translateY(14px) scale(.9);opacity:0}}
 @keyframes tsn-pick{0%{transform:scale(.86,1.1)}45%{transform:scale(1.12,.92)}75%{transform:scale(.97,1.03)}100%{transform:none}}
-@keyframes tsn-bob{0%,100%{transform:translateX(-50%)}50%{transform:translateX(-50%) translateY(-3px) rotate(2deg)}}
-@keyframes tsn-hop{0%,100%{transform:translateX(-50%) scale(1.06,.94)}18%{transform:translateX(-50%) translateY(-1px) scale(.97,1.04)}45%{transform:translateX(-50%) translateY(-6px) scale(.98,1.03)}72%{transform:translateX(-50%) scale(1.07,.93)}86%{transform:translateX(-50%) scale(.99,1.01)}}
 /* Play was tapped, the race is being started: the picked stall steps forward, the rest step back */
 .tsn .fi[data-going] .stall:not([aria-pressed=true]){opacity:.5}
 .tsn .fi[data-going] .stall[aria-pressed=true]{transform:translateY(-4px) scale(1.04)}
-.tsn .fi[data-going] .stall[aria-pressed=true] .pic img.p{animation-duration:.4s}
 .tsn .playrow .go[disabled],.tsn .howcard .go[disabled]{background:var(--pu);box-shadow:0 2px 0 var(--pud);transform:translateY(2px)}
-.tsn .playrow .go[disabled] img{animation:tsn-jig .45s ease-in-out infinite}
-@keyframes tsn-jig{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg) translateY(-2px)}}
+.tsn .playrow .go[disabled] .px{animation:tsn-jig .45s ease-in-out infinite}
+@keyframes tsn-jig{0%,100%{transform:none}50%{transform:translateY(-4px)}}
 /* the scene above the stalls */
 .tsn .say{transform-origin:0 100%;animation:tsn-say .45s cubic-bezier(.3,1.5,.5,1) .12s backwards}
-.tsn .fi .scene .hip{transform-origin:50% 100%;animation:tsn-idle 4.6s ease-in-out .6s infinite}
 .tsn .bsk [data-pts]{display:inline-block;animation:tsn-count-pop .45s cubic-bezier(.3,1.7,.5,1) backwards}
 .tsn .pips i.f{animation:tsn-pip .4s cubic-bezier(.3,1.8,.5,1) backwards}
 .tsn .pips i:nth-child(2){animation-delay:.07s}
 .tsn .pips i:nth-child(3){animation-delay:.14s}
 .tsn .pips i:nth-child(n+4){animation-delay:.21s}
 @keyframes tsn-say{from{transform:scale(.7);opacity:0}}
-@keyframes tsn-idle{0%,72%,100%{transform:none}78%{transform:scale(1.04,.95)}86%{transform:translateY(-9px) scale(.98,1.03)}94%{transform:scale(1.03,.97)}}
 @keyframes tsn-count-pop{from{transform:scale(1.6)}}
 @keyframes tsn-pip{from{transform:scale(0)}}
 
@@ -348,32 +328,30 @@
 @keyframes tsn-pup-b{30%{transform:translateY(-6px) scale(1.2) rotate(5deg)}62%{transform:translateY(1px) scale(.96)}}
 @keyframes tsn-pdn-a{35%{transform:translateY(4px) scale(.9)}}
 @keyframes tsn-pdn-b{35%{transform:translateY(4px) scale(.9)}}
-/* the course: the tokens trot while the race runs, hers hops when she passes someone */
-.tsn .glayer[data-run] .rail .dot img{animation:tsn-trot .4s ease-in-out infinite alternate}
-.tsn .glayer[data-run] .rail .dot.r1 img{animation-delay:-.13s}
-.tsn .glayer[data-run] .rail .dot.r2 img{animation-delay:-.27s}
-.tsn .glayer[data-run] .rail .dot.me[data-mv=up][data-k=a] img{animation:tsn-trot .4s ease-in-out infinite alternate,tsn-dhop-a .45s ease-out}
-.tsn .glayer[data-run] .rail .dot.me[data-mv=up][data-k=b] img{animation:tsn-trot .4s ease-in-out infinite alternate,tsn-dhop-b .45s ease-out}
-@keyframes tsn-trot{from{transform:rotate(-6deg)}to{transform:translateY(-2px) rotate(6deg)}}
+/* the course: the faces trot while the race runs, hers hops when she passes someone */
+.tsn .glayer[data-run] .rail .dot .px{animation:tsn-trot .4s ease-in-out infinite alternate}
+.tsn .glayer[data-run] .rail .dot.r1 .px{animation-delay:-.13s}
+.tsn .glayer[data-run] .rail .dot.r2 .px{animation-delay:-.27s}
+.tsn .glayer[data-run] .rail .dot.me[data-mv=up][data-k=a] .px{animation:tsn-trot .4s ease-in-out infinite alternate,tsn-dhop-a .45s ease-out}
+.tsn .glayer[data-run] .rail .dot.me[data-mv=up][data-k=b] .px{animation:tsn-trot .4s ease-in-out infinite alternate,tsn-dhop-b .45s ease-out}
+@keyframes tsn-trot{from{transform:none}to{transform:translateY(-3px)}}
 @keyframes tsn-dhop-a{35%{transform:translateY(-8px) scale(1.22)}70%{transform:translateY(1px) scale(.96)}}
 @keyframes tsn-dhop-b{35%{transform:translateY(-8px) scale(1.22)}70%{transform:translateY(1px) scale(.96)}}
 
 /* the banner makes way for the finish card (an older browser without :has just leaves it, dimmed, behind) */
 .tsn .glayer:has(.gfin) .gban{opacity:0;animation:none}
 .tsn .gfin[data-place="1"] .card{box-shadow:0 0 0 5px var(--gold),0 11px 0 5px var(--goldd)}
-/* short phones: a smaller hint, clear of the name plates in the scene */
-@media (max-height:700px){.tsn .gfoot{padding-bottom:5px}.tsn .ghint{font-size:12.5px;padding:2px 12px 3px}}
+/* the hint sits low and small, clear of the name plates in the scene; smaller still on short phones */
+@media (max-height:700px){.tsn .ghint{font-size:12.5px;padding:2px 12px 3px}}
 /* the finish card: the place slams in, the Pandesal counts up, first place gets confetti, last place a calm sway */
 .tsn .gfin{animation:tsn-fade .22s ease-out backwards}
-.tsn .gfin .card>img{transform-origin:50% 100%;animation:tsn-fin-hop .55s ease-out .06s backwards}
-.tsn .gfin[data-place="1"] .card>img{animation:tsn-fin-hop .55s ease-out .06s backwards,tsn-cheer 1.1s ease-in-out .7s infinite}
-.tsn .gfin[data-place="4"] .card>img{animation:tsn-sway 2.6s ease-in-out .2s infinite}
+.tsn .gfin .card>.moo{transform-origin:50% 100%;animation:tsn-fin-hop .55s ease-out .06s backwards}
 .tsn .gfin .pl{animation:tsn-slam .5s ease-out .1s backwards}
 .tsn .gfin[data-place="4"] .pl{animation:tsn-ease-in .45s ease-out .1s backwards}
 .tsn .gfin strong{animation:tsn-rise .32s ease-out .34s backwards}
 .tsn .gfin .got,.tsn .gfin .sub{position:relative;animation:tsn-rise .32s ease-out .46s backwards}
-.tsn .gfin .got[data-k=a]>img{animation:tsn-roll-a .2s ease-out}
-.tsn .gfin .got[data-k=b]>img{animation:tsn-roll-b .2s ease-out}
+.tsn .gfin .got[data-k=a]>.px{animation:tsn-roll-a .2s ease-out}
+.tsn .gfin .got[data-k=b]>.px{animation:tsn-roll-b .2s ease-out}
 .tsn .gfin .cfs{position:absolute;left:50%;top:42%;width:0;height:0;z-index:1;pointer-events:none}
 .tsn .gfin .cfs i{position:absolute;left:-5px;top:-7px;width:10px;height:14px;border-radius:2px;opacity:0;animation:tsn-cf2 1.5s cubic-bezier(.2,.7,.4,1) calc(.26s + var(--d)) backwards}
 .tsn .gfin .cfs i.o{height:10px;border-radius:50%}
@@ -383,8 +361,6 @@
 @keyframes tsn-ease-in{from{transform:scale(.7);opacity:0}}
 @keyframes tsn-rise{from{transform:translateY(10px);opacity:0}}
 @keyframes tsn-fin-hop{0%{transform:translateY(14px) scale(.8);opacity:.2}55%{transform:translateY(-8px) scale(1.04,.98);opacity:1}80%{transform:scale(1.03,.97)}100%{transform:none}}
-@keyframes tsn-cheer{0%,50%,100%{transform:none}25%{transform:translateY(-8px) rotate(-6deg)}75%{transform:translateY(-8px) rotate(6deg)}}
-@keyframes tsn-sway{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
 @keyframes tsn-roll-a{from{transform:scale(1.5) rotate(-14deg)}}
 @keyframes tsn-roll-b{from{transform:scale(1.5) rotate(14deg)}}
 @keyframes tsn-cf2{0%{transform:translate(0,0) rotate(0) scale(.3);opacity:1}40%{transform:translate(calc(var(--x)*.75),var(--y)) rotate(calc(var(--r)*.5)) scale(1);animation-timing-function:cubic-bezier(.5,0,.9,.6)}85%{opacity:1}100%{transform:translate(var(--x),calc(var(--y)*-.35 + 60px)) rotate(var(--r)) scale(1);opacity:0}}
@@ -394,10 +370,9 @@
 .tsn .t-res[data-place] .pod{animation:tsn-pod .45s cubic-bezier(.3,1.4,.5,1) .02s backwards}
 .tsn .t-res[data-place] .pod.p2{animation-delay:.1s}
 .tsn .t-res[data-place] .pod.p1{animation-delay:.2s}
-.tsn .t-res[data-place] .pod.me img{transform-origin:50% 100%;animation:tsn-pod-hop .7s ease-in-out 1s 3}
 .tsn .t-res[data-place] .h1{animation:tsn-rise .3s ease-out .02s backwards}
 .tsn .t-res[data-place] .big{animation:tsn-big .5s cubic-bezier(.3,1.6,.5,1) .12s backwards}
-.tsn .t-res[data-place] .big img{animation:tsn-big-roll .65s cubic-bezier(.3,1.4,.5,1) .12s backwards}
+.tsn .t-res[data-place] .big .px{animation:tsn-big-roll .65s cubic-bezier(.3,1.4,.5,1) .12s backwards}
 .tsn .t-res[data-place] .line{animation:tsn-rise .3s ease-out .2s backwards}
 .tsn .t-res[data-place] .board{animation:tsn-rise .3s ease-out .14s backwards}
 .tsn .t-res[data-place] .brow{animation:tsn-row .36s cubic-bezier(.2,.9,.3,1) .26s backwards}
@@ -410,7 +385,6 @@
 .tsn .t-res[data-place] .brow .tag{display:inline-block;transform-origin:0 50%;animation:tsn-tag .5s cubic-bezier(.3,1.8,.5,1) .85s backwards,tsn-twinkle .9s ease-in-out 1.45s 2}
 @keyframes tsn-card-in{from{transform:translateY(16px)}}
 @keyframes tsn-pod{from{transform:translateY(105%)}}
-@keyframes tsn-pod-hop{0%,100%{transform:none}20%{transform:scale(1.05,.94)}50%{transform:translateY(-9px) scale(.97,1.04)}80%{transform:scale(1.04,.96)}}
 @keyframes tsn-big{from{transform:scale(.3);opacity:0}}
 @keyframes tsn-big-roll{from{transform:rotate(-200deg) scale(.4)}}
 @keyframes tsn-row{from{transform:translateX(-18px);opacity:0}}
@@ -418,5 +392,33 @@
 @keyframes tsn-shine{from{transform:translateX(-130%)}to{transform:translateX(300%)}}
 @keyframes tsn-tag{from{transform:scale(0) rotate(-14deg)}}
 @keyframes tsn-twinkle{50%{transform:scale(1.16) rotate(-3deg)}}
+
+/* short phones (360 × 640): the picker's Play button and the board's main button on the first screen. Only space
+   goes, no words get smaller than 13px */
+@media (max-height:700px){
+.tsn{padding-top:6px}
+.tsn .topbar{margin-bottom:3px}
+.tsn .scene{height:146px}
+.tsn .t-res .scene{height:146px}
+.tsn .hip{bottom:12px;right:-14px}
+.tsn .bsk{bottom:19px;left:4px}
+.tsn .say{top:8px;left:8px;padding:5px 11px 6px}
+.tsn .body{padding-top:4px}
+.tsn .plays{margin-top:2px}
+.tsn .fi .line.sm{margin-top:3px}
+.tsn .stalls{gap:6px;margin-top:6px}
+.tsn .stall{min-height:0;padding:4px 3px 5px}
+.tsn .stall b{font-size:13px;letter-spacing:-.02em}
+.tsn .ft{margin-top:8px}
+.tsn .playrow .go{font-size:16px;padding:6px 8px}
+.tsn .t-res .h1{margin-top:2px;font-size:19px}
+.tsn .big{margin-top:3px;font-size:32px}
+.tsn .t-res .line{margin-top:3px}
+.tsn .t-res .board{margin-top:6px;padding-top:6px}
+.tsn .t-res .board h3{margin-bottom:2px}
+.tsn .t-res .brow{min-height:32px;padding-top:2px;padding-bottom:2px}
+.tsn .podium{height:130px}
+.tsn .pod.p1 i{height:56px}.tsn .pod.p2 i{height:46px}.tsn .pod.p3 i{height:36px}
+}
 .tsn.still *,.tsn.still *::before,.tsn.still *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion: reduce){.tsn *,.tsn *::before,.tsn *::after{animation:none!important;transition:none!important}}

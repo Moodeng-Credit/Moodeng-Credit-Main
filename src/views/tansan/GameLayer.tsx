@@ -7,11 +7,12 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { biteInput } from '@/views/tansan/biteInput';
-import { ASSET, DT, type GameId, RACES, RIVALS } from '@/views/tansan/config';
+import { DT, type GameId, RACES } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
 import FinishCardView from '@/views/tansan/FinishCard';
-import { clamp, preload } from '@/views/tansan/render/draw';
-import { bangkaRenderer, biteRenderer, FIELD_H, fitField, GAME_IMAGES, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
+import { CourseHead } from '@/views/tansan/Pix';
+import { clamp } from '@/views/tansan/render/draw';
+import { bangkaRenderer, biteRenderer, FIELD_H, fitField, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
 import { createBite } from '@/views/tansan/sims/bite';
 import { createMunch } from '@/views/tansan/sims/munch';
@@ -170,7 +171,6 @@ export default function GameLayer({
       const el = document.documentElement;
       const prev = el.style.overflow;
       el.style.overflow = 'hidden';
-      preload(GAME_IMAGES);
       return () => {
          el.style.overflow = prev;
       };
@@ -475,7 +475,7 @@ export default function GameLayer({
                         if (el) dotRefs.current.set(r.id, el);
                      }}
                   >
-                     <img src={ASSET(RIVALS[r.id].img)} alt="" />
+                     <CourseHead id={r.id} />
                   </span>
                ))}
                <span
@@ -485,7 +485,7 @@ export default function GameLayer({
                      if (el) dotRefs.current.set('you', el);
                   }}
                >
-                  <img src={ASSET('hop-1.webp')} alt="" />
+                  <CourseHead id="you" />
                </span>
             </div>
          </div>

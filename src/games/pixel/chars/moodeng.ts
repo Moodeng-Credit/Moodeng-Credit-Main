@@ -1,13 +1,25 @@
 // Moodeng as pixel art with real animation, drawn by code (the rig is in moodengParts.ts).
 // Ask for a frame by number with moodeng(), or by time with moodengAt(); every frame is drawn once and kept.
 // Each clip below is a function from a frame number to a pose.
-
+import { drawMoodeng, MOO_BOX, MOO_REST, type MooOar, type MooPose } from '@/games/pixel/chars/moodengParts';
 import { type Frame, frame } from '@/games/pixel/grid';
-import { MOO_BOX, MOO_REST, type MooPose, drawMoodeng } from '@/games/pixel/chars/moodengParts';
 
 /** 'side' looks right; mirror it for left (put(..., flip = true)). */
 export type MooFacing = 'down' | 'up' | 'side';
-export type MooClip = 'idle' | 'walk' | 'chomp' | 'munch' | 'cheer' | 'hurt' | 'sad' | 'catch' | 'pull' | 'dizzy';
+export type MooClip =
+   | 'idle'
+   | 'walk'
+   | 'chomp'
+   | 'munch'
+   | 'cheer'
+   | 'hurt'
+   | 'sad'
+   | 'catch'
+   | 'pull'
+   | 'pullLosing'
+   | 'paddle'
+   | 'sit'
+   | 'dizzy';
 /** S: about 30 px tall (top-down game, 24 px tiles). L: about 52 px tall (side-on race games). */
 export type MooSize = 'S' | 'L';
 
@@ -21,19 +33,46 @@ export const MOO_CLIPS: Record<MooClip, { frames: number; fps: number; loop: boo
    sad: { frames: 4, fps: 4, loop: true },
    catch: { frames: 4, fps: 8, loop: true },
    pull: { frames: 4, fps: 8, loop: true },
+   /** the same heave while the other side is winning: worried brows, lips pressed, dragged up straight */
+   pullLosing: { frames: 4, fps: 8, loop: true },
+   /** sitting with an oar in both hands: frames 0-3 one stroke on her near side, 4-7 one on her far side */
+   paddle: { frames: 8, fps: 8, loop: true },
+   /** sat down on the ground, sheepish, feet out in front (always seen from the front) */
+   sit: { frames: 8, fps: 5, loop: true },
    dizzy: { frames: 4, fps: 7, loop: true }
 };
 
 /**
- * 'pull', side view: the point where her two hands hold the rope, as [dx, dy] in art pixels from the anchor
+ * 'pull' and 'pullLosing', side view: the point where her two hands hold the rope, as [dx, dy] in art pixels from the anchor
  * (the point between her feet; dy is negative = up). It is the same in every pull frame. Mirrored: use -dx.
  */
 export const MOO_PULL_HAND: Record<MooSize, [number, number]> = { S: [9, -12], L: [16, -22] };
 
-/** Clips drawn for one view only are shown in that view whatever facing is asked for. */
-const ONLY: Partial<Record<MooClip, MooFacing>> = { catch: 'down', pull: 'side' };
+/** One stroke of the oar at size L: reach forward, dip, haul back past her hip, lift out. */
+const STROKE: readonly { top: readonly [number, number]; low: readonly [number, number] }[] = [
+   { top: [21, -23], low: [28, -15] },
+   { top: [22, -22], low: [23, -13] },
+   { top: [21, -22], low: [15, -13] },
+   { top: [20, -24], low: [25, -16] }
+];
+const small = (v: number): number => Math.round(v * 0.56);
+const OARS: Record<MooSize, readonly MooOar[]> = {
+   L: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ ...STROKE[i % 4], far: i > 3 })),
+   S: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const s = STROKE[i % 4];
+      return { top: [small(s.top[0]), small(s.top[1])], low: [small(s.low[0]), small(s.low[1])], far: i > 3 };
+   })
+};
+/**
+ * 'paddle': her two fists on the oar in a frame, as [dx, dy] art pixels from the anchor. Her picture holds only the
+ * grip; draw the shaft and blade on from `low` in the same line, behind her when `far`, in front when not.
+ */
+export const mooOar = (frameNo: number, size: MooSize): MooOar => OARS[size === 'L' ? 'L' : 'S'][((Math.floor(frameNo) % 8) + 8) % 8];
 
-/** The facing a clip is really drawn in (catch is always 'down', pull always 'side'). */
+/** Clips drawn for one view only are shown in that view whatever facing is asked for. */
+const ONLY: Partial<Record<MooClip, MooFacing>> = { catch: 'down', pull: 'side', pullLosing: 'side', paddle: 'side', sit: 'down' };
+
+/** The facing a clip is really drawn in (catch and sit are always 'down', pulling and paddling always 'side'). */
 export function mooFacing(facing: MooFacing, clip: MooClip): MooFacing {
    const only = ONLY[clip];
    if (only) return only;
@@ -180,8 +219,34 @@ const hurt: Maker = (f, view, big) => {
    if (view === 'side')
       return [
          { bodyX: h(-2), headX: h(-2), tilt: -2, squash: 1, sink: 1, eyes: 'tight', mouth: 0.45, armA: 60, armB: 40, beret: h(2), ear: -1 },
-         { bodyX: h(-4), headX: h(-2), tilt: -2, hop: h(2), eyes: 'tight', mouth: 0.45, armA: 80, armB: 60, beret: h(3), ear: -1, bell: 1, legAx: h(2) },
-         { bodyX: h(-4), headX: h(-1), tilt: -1, sink: 1, squash: 1, eyes: 'tight', mouth: 0.45, armA: 50, armB: 30, beret: 1, ear: -1, bell: -1 },
+         {
+            bodyX: h(-4),
+            headX: h(-2),
+            tilt: -2,
+            hop: h(2),
+            eyes: 'tight',
+            mouth: 0.45,
+            armA: 80,
+            armB: 60,
+            beret: h(3),
+            ear: -1,
+            bell: 1,
+            legAx: h(2)
+         },
+         {
+            bodyX: h(-4),
+            headX: h(-1),
+            tilt: -1,
+            sink: 1,
+            squash: 1,
+            eyes: 'tight',
+            mouth: 0.45,
+            armA: 50,
+            armB: 30,
+            beret: 1,
+            ear: -1,
+            bell: -1
+         },
          { bodyX: h(-3), tilt: -1, eyes: 'tight', mouth: -1, armA: 30, armB: 20, ear: -1 }
       ][n] as P;
    return [
@@ -231,6 +296,40 @@ const pull: Maker = (f, _view, big) => {
    ][n];
 };
 
+const pullLosing: Maker = (f, _view, big) => {
+   const n = ((f % 4) + 4) % 4;
+   const h = (v: number): number => (big ? v : Math.sign(v) * Math.ceil(Math.abs(v) / 2));
+   // dragged up over her heels; she throws herself back on each heave and is hauled forward again
+   const base: P = { hands: MOO_PULL_HAND[big ? 'L' : 'S'], grit: 1, cheek: 1, legAx: h(6), legBx: h(10), ear: -1 };
+   return [
+      { ...base, eyes: 'sad', bodyX: h(-3), headX: h(-1), tilt: 0, sink: 0, tail: 1 },
+      { ...base, eyes: 'strain', bodyX: h(-6), headX: h(-3), tilt: -2, sink: 1, beret: 1, bell: 1, tail: 1 },
+      { ...base, eyes: 'strain', bodyX: h(-5), headX: h(-2), tilt: -1, sink: 1, bell: -1, tail: -1 },
+      { ...base, eyes: 'sad', bodyX: h(-2), headX: 0, tilt: 1, sink: 0, beret: 1, tail: -1 }
+   ][n] as P;
+};
+
+const paddle: Maker = (f, _view, big) => {
+   const n = ((f % 8) + 8) % 8;
+   const h = (v: number): number => (big ? v : Math.sign(v) * Math.ceil(Math.abs(v) / 2));
+   const base: P = { oar: OARS[big ? 'L' : 'S'][n], seat: 1, legAx: h(8), legBx: h(12), eyes: 'open', mouth: 0.25 };
+   return {
+      ...base,
+      ...([
+         { bodyX: h(-4), headX: h(1), tilt: 1, bell: -1 },
+         { bodyX: h(-5), headX: h(1), tilt: 1, sink: 1, eyes: 'tight', cheek: 1, mouth: 0, beret: 1 },
+         { bodyX: h(-8), headX: h(-1), tilt: -1, eyes: 'tight', cheek: 1, mouth: 0, bell: 1, tail: 1 },
+         { bodyX: h(-6), headX: 0, tilt: 0, bell: 0, ear: n > 3 ? 1 : 0 }
+      ][n % 4] as P)
+   };
+};
+
+const sit: Maker = (f) => {
+   const n = ((f % 8) + 8) % 8;
+   const sink = [0, 0, 0, 1, 1, 1, 1, 0];
+   return { ...lag(sink, n), seat: 1, eyes: n === 5 ? 'closed' : 'sad', mouth: -1, ear: -1, armA: 10, armB: 10, bell: n === 3 ? 1 : 0 };
+};
+
 const dizzy: Maker = (f) => {
    const n = ((f % 4) + 4) % 4;
    return {
@@ -249,9 +348,25 @@ const dizzy: Maker = (f) => {
    };
 };
 
-const MAKERS: Record<MooClip, Maker> = { idle, walk, chomp, munch, cheer, hurt, sad, catch: catching, pull, dizzy };
+const MAKERS: Record<MooClip, Maker> = {
+   idle,
+   walk,
+   chomp,
+   munch,
+   cheer,
+   hurt,
+   sad,
+   catch: catching,
+   pull,
+   pullLosing,
+   paddle,
+   sit,
+   dizzy
+};
 
-const QUICK = new Map<string, Frame>();
+type Kept = Record<MooFacing, Partial<Record<MooClip, (Frame | undefined)[]>>>;
+/** Frames handed out before, by size, view, clip and number: looking one up makes nothing new. */
+const QUICK: Record<MooSize, Kept> = { S: { down: {}, up: {}, side: {} }, L: { down: {}, up: {}, side: {} } };
 
 /**
  * One frame of a clip. Frame numbers past the end loop (or hold the last frame for one-shot clips), so any
@@ -264,14 +379,14 @@ export function moodeng(facing: MooFacing, clip: MooClip, frameNo: number, size:
    const info = MOO_CLIPS[c];
    let i = Number.isFinite(frameNo) ? Math.floor(frameNo) : 0;
    i = info.loop ? ((i % info.frames) + info.frames) % info.frames : Math.max(0, Math.min(info.frames - 1, i));
-   const quick = `${z}:${view}:${c}:${i}`;
-   let fr = QUICK.get(quick);
+   const kept = (QUICK[z][view][c] ??= []);
+   let fr = kept[i];
    if (!fr) {
       const pose: MooPose = { ...MOO_REST, ...MAKERS[c](i, view, z === 'L') };
       const box = MOO_BOX[z];
       // frames that share a pose share one picture
       fr = frame(`moo:${z}:${view}:${JSON.stringify(pose)}`, () => drawMoodeng(view, z, pose), box.ax, box.ay);
-      QUICK.set(quick, fr);
+      kept[i] = fr;
    }
    return fr;
 }

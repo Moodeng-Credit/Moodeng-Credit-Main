@@ -2,28 +2,32 @@
 // outrigger boats, pandesal floating by. The banks are painted once; water, boats and spray are drawn over
 // them each frame. Boats, pickups and names stand exactly where the sim puts them (K units a stroke).
 // Picture only: nothing here reads input or changes the race.
-
 import { sparkle, splash } from '@/games/pixel/art/effects';
 import { food, lanternPostLit } from '@/games/pixel/art/props';
 import { friendAt } from '@/games/pixel/chars/friends';
-import { MOO_PULL_HAND, moodengAt } from '@/games/pixel/chars/moodeng';
+import { moodeng, moodengAt, mooOar } from '@/games/pixel/chars/moodeng';
+import type { MooOar } from '@/games/pixel/chars/moodengParts';
 import { clamp, createBits, createSpring } from '@/games/pixel/fx';
 import { type Frame, frame, Grid, mix, put, shadeOf } from '@/games/pixel/grid';
-import { createLighting, type Light, MOODS, vignette } from '@/games/pixel/light';
+import { createLighting, type Light, MOODS, type Sky } from '@/games/pixel/light';
 import { C } from '@/games/pixel/palette';
 import { createStage, type Ctx, putSoft } from '@/games/pixel/stage';
-import { RIVALS, type RivalId } from '@/views/tansan/config';
+import { type RivalId, RIVALS } from '@/views/tansan/config';
 import type { DebugBox } from '@/views/tansan/debug';
 import { pill } from '@/views/tansan/render/draw';
-import { drawFlags, fieldX, fitScene, newFit, paintString, U } from '@/views/tansan/render/eatArt';
+import { drawFlags, fieldX, fitScene, kept, newFit, paintString, U } from '@/views/tansan/render/eatArt';
 import type { Renderer, Words } from '@/views/tansan/render/games';
 import { bangka, bushes, cloud, type CloudTone, dither, hash, hash2, palmCrown, palmTrunk } from '@/views/tansan/render/raceArt';
 import type { BangkaSim } from '@/views/tansan/sims/bangka';
 
 const FIELD_W = 320;
+const SKY: Sky = { edge: 0.22 };
 /** Screen units a boat moves for one stroke. */
 const K = 3;
 const LANES = [0.1, 0.29, 0.48];
+/** Her oar's length below her lower fist, and where along her boat the blade goes in (art pixels). */
+const OAR = 25;
+const DIP = 18;
 const ME = 96;
 
 const SKY = ['#79b9e6', '#a5d5ee', '#cdeaf0', '#f6efd0'];
@@ -34,28 +38,66 @@ const HULL: Record<RivalId, string> = { pio: '#d8452b', kiko: '#f2b632', tala: '
 
 /** A nipa hut on stilts by the bank. */
 const hut = (): Frame =>
-   frame('bangka:hut', () => {
-      const g = new Grid(34, 30);
-      for (const x of [5, 12, 21, 28]) g.rect(x, 20, 1, 9, '#5e3b1c');
-      g.rect(3, 19, 28, 2, '#8a5a2b').rect(6, 11, 22, 8, '#c79a5c').rect(6, 11, 22, 1, '#7a5230');
-      for (let x = 8; x < 27; x += 3) g.rect(x, 12, 1, 7, '#ad7f45');
-      g.rect(14, 13, 5, 6, '#5a3a24').rect(22, 13, 3, 3, '#ffd27a');
-      g.poly([[1, 12], [10, 1], [24, 1], [33, 12]], '#d9a95a').poly([[18, 1], [24, 1], [33, 12], [22, 12]], '#b9863f');
-      for (let x = 3; x < 32; x += 2) g.set(x, 12, '#8f642d');
-      return g.pad(1).outline(shadeOf);
-   }, 18, 31);
+   frame(
+      'bangka:hut',
+      () => {
+         const g = new Grid(34, 30);
+         for (const x of [5, 12, 21, 28]) g.rect(x, 20, 1, 9, '#5e3b1c');
+         g.rect(3, 19, 28, 2, '#8a5a2b').rect(6, 11, 22, 8, '#c79a5c').rect(6, 11, 22, 1, '#7a5230');
+         for (let x = 8; x < 27; x += 3) g.rect(x, 12, 1, 7, '#ad7f45');
+         g.rect(14, 13, 5, 6, '#5a3a24').rect(22, 13, 3, 3, '#ffd27a');
+         g.poly(
+            [
+               [1, 12],
+               [10, 1],
+               [24, 1],
+               [33, 12]
+            ],
+            '#d9a95a'
+         ).poly(
+            [
+               [18, 1],
+               [24, 1],
+               [33, 12],
+               [22, 12]
+            ],
+            '#b9863f'
+         );
+         for (let x = 3; x < 32; x += 2) g.set(x, 12, '#8f642d');
+         return g.pad(1).outline(shadeOf);
+      },
+      18,
+      31
+   );
 
 /** A lily pad cluster. */
-const lily = (i: number): Frame =>
-   frame(`bangka:lily:${i}`, () => {
-      const g = new Grid(26, 11);
-      for (const [x, y, r] of i ? [[7, 6, 6], [18, 4, 5]] : [[6, 4, 5], [15, 7, 7], [22, 3, 3]]) {
-         g.ellipse(x, y + 0.8, r, r * 0.42, '#2f7a4a').ellipse(x, y, r, r * 0.42, '#6fb54a').ellipse(x - 1, y - 0.4, r * 0.6, r * 0.2, '#9bd35a');
-         g.set(x + r - 2, y, null).set(x + r - 1, y, null);
-      }
-      if (i) g.rect(8, 3, 3, 2, '#f7b9cc').set(9, 2, '#ffe3ec').set(9, 4, '#f2b632');
-      return g;
-   }, 13, 6);
+const lily = kept((i) =>
+   frame(
+      `bangka:lily:${i}`,
+      () => {
+         const g = new Grid(26, 11);
+         for (const [x, y, r] of i
+            ? [
+                 [7, 6, 6],
+                 [18, 4, 5]
+              ]
+            : [
+                 [6, 4, 5],
+                 [15, 7, 7],
+                 [22, 3, 3]
+              ]) {
+            g.ellipse(x, y + 0.8, r, r * 0.42, '#2f7a4a')
+               .ellipse(x, y, r, r * 0.42, '#6fb54a')
+               .ellipse(x - 1, y - 0.4, r * 0.6, r * 0.2, '#9bd35a');
+            g.set(x + r - 2, y, null).set(x + r - 1, y, null);
+         }
+         if (i) g.rect(8, 3, 3, 2, '#f7b9cc').set(9, 2, '#ffe3ec').set(9, 4, '#f2b632');
+         return g;
+      },
+      13,
+      6
+   )
+);
 
 type Crown = { x: number; y: number; r: number; ph: number };
 
@@ -71,8 +113,38 @@ function paintRiver(g: Grid, top: number, crowns: Crown[]): void {
          g.set(x, y, mix(SKY[s], SKY[s + 1], (k - s * 3) / 3));
       }
    }
-   g.blit(cloud(92, 52, [[18, 42, 16, 11], [36, 30, 19, 17], [54, 20, 16, 15], [68, 34, 18, 13], [82, 42, 9, 7]], CLOUD, 47), fx + 74, Math.max(-14, top - 62));
-   g.blit(cloud(60, 28, [[12, 20, 10, 7], [26, 13, 13, 11], [44, 19, 12, 8]], CLOUD, 25), fx - 6, Math.max(-6, top - 50));
+   g.blit(
+      cloud(
+         92,
+         52,
+         [
+            [18, 42, 16, 11],
+            [36, 30, 19, 17],
+            [54, 20, 16, 15],
+            [68, 34, 18, 13],
+            [82, 42, 9, 7]
+         ],
+         CLOUD,
+         47
+      ),
+      fx + 74,
+      Math.max(-14, top - 62)
+   );
+   g.blit(
+      cloud(
+         60,
+         28,
+         [
+            [12, 20, 10, 7],
+            [26, 13, 13, 11],
+            [44, 19, 12, 8]
+         ],
+         CLOUD,
+         25
+      ),
+      fx - 6,
+      Math.max(-6, top - 50)
+   );
    // the river opens toward us, brightest where the sky lies on it
    for (let y = top; y < h; y++) {
       const v0 = Math.pow((y - top) / Math.max(1, h - top), 0.7) * (WATER.length - 1);
@@ -131,6 +203,9 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
    const tag = ['', '', ''];
    const tagN = [-1, -1, -1];
    const got = S.picks.map((p) => p.got);
+   const mine = bangka(86, '#2f9c95');
+   const breadBoat = bangka(74, C.wood, C.goldLight);
+   const theirs = R.rivals.map((r) => bangka(48, HULL[r.id]));
    let gotAt = -9;
    let youTag = '';
    let youN = -1;
@@ -152,16 +227,23 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
       HUTS.forEach((x, i) => put(c, hut(), fieldX(bw) + x, Math.round(ay(top)) + 7, i === 1));
    };
 
-   /** A paddle in the hands: shaft and blade from (x, y), leaning `dx` over `len` rows. */
-   const paddle = (c: Ctx, x: number, y: number, dx: number, len: number) => {
-      for (let j = -5; j <= len; j++) {
-         const px = Math.round(x + (dx * j) / len);
-         const blade = j > len - 7;
-         c.fillStyle = '#5e3b1c';
-         c.fillRect(px - (blade ? 2 : 1), Math.round(y + j), blade ? 5 : 3, 1);
-         c.fillStyle = blade ? '#e0a45c' : '#c58a4a';
-         c.fillRect(px - (blade ? 1 : 0), Math.round(y + j), blade ? 3 : 1, 1);
-      }
+   /** The rest of her oar, from under her lower fist down to the blade; (x, y) = the point between her feet. */
+   const oarBlade = (c: Ctx, o: MooOar, x: number, y: number) => {
+      const dx = o.low[0] - o.top[0];
+      const dy = o.low[1] - o.top[1];
+      const n = Math.hypot(dx, dy);
+      const rows = Math.round((OAR * dy) / n);
+      for (let pass = 0; pass < 2; pass++)
+         for (let j = 2; j <= rows; j++) {
+            const px = Math.round(x + o.low[0] + (dx * j) / dy);
+            const half = j > rows * 0.62 ? 3 : 1;
+            c.fillStyle = pass ? (half > 1 ? '#e0a45c' : C.woodLight) : '#4a2c1c';
+            c.fillRect(px - half - (pass ? 0 : 1), y + o.low[1] + j + (pass ? 0 : 1), half * 2 + (pass ? 1 : 3), 1);
+            if (pass && half > 1) {
+               c.fillStyle = '#f3c98a';
+               c.fillRect(px - half, y + o.low[1] + j, 1, 1);
+            }
+         }
    };
 
    /** White water at the bow and the trail behind. */
@@ -173,7 +255,12 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
       for (let i = 0; i < n; i++) {
          const k = rm ? i / n : (t * 1.6 + i / n) % 1;
          c.globalAlpha = 0.8 * (1 - k);
-         c.fillRect(Math.round(x - half * 0.8 - k * (14 + speed * 22)), y + (i % 3) - 1 + Math.round(k * 3) * (i % 2 ? 1 : -1), 7 - Math.round(k * 4), 1);
+         c.fillRect(
+            Math.round(x - half * 0.8 - k * (14 + speed * 22)),
+            y + (i % 3) - 1 + Math.round(k * 3) * (i % 2 ? 1 : -1),
+            7 - Math.round(k * 4),
+            1
+         );
       }
       c.globalAlpha = 1;
    };
@@ -192,7 +279,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
       }
       for (let i = 0; i < crowns.length; i++) {
          const k = crowns[i];
-         put(c, palmCrown('river', k.r, rm ? 0 : Math.round(Math.sin(t * 1.1 + k.ph) * 1.2)), k.x, k.y);
+         put(c, palmCrown(k.r, rm ? 0 : Math.round(Math.sin(t * 1.1 + k.ph) * 1.2)), k.x, k.y);
       }
       const high = Math.max(20, Math.min(40, t0 - 22));
       drawFlags(c, fx + 16, fx + 140, t0 - high + 8, t0 - high + 8, 11, t, rm, 9);
@@ -225,7 +312,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
          const by = Math.round(ay(top + LH * 0.5)) - 4 + (rm ? 0 : Math.round(Math.sin(t * 2)));
          const roll = food('pandesal');
          for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - r; i++) put(c, roll, bx - 17 + r * 6 + i * 12, by - 4 - r * 7);
-         put(c, bangka(74, C.wood, C.goldLight), bx, by);
+         put(c, breadBoat, bx, by);
          put(c, lanternPostLit(rm ? 0 : Math.floor(t * 4) % 2), bx - 29, by - 2);
          wake(c, bx, by + 5, 34, t, 0.2);
       }
@@ -238,7 +325,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
          wake(c, x, y + 4, 24, t + i * 0.3, R.running ? 0.6 : 0.1);
          const f = friendAt(r.id, R.running ? 'paddle' : R.over && ahead ? 'cheer' : 'idle', rm ? 0 : R.running ? rowed[i] : t + i);
          put(c, f, x - 2, y);
-         put(c, bangka(48, HULL[r.id]), x, y);
+         put(c, theirs[i], x, y);
       }
 
       for (let i = 0; i < S.picks.length; i++) {
@@ -253,7 +340,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
          if (!rm && (i + Math.floor(t * 3)) % 3 === 0) put(c, sparkle('small', Math.floor(t * 10) % 4), ax(x) + 5, y - 10);
       }
 
-      // Moodeng: seated in the hull, both hands on the paddle, one side and then the other
+      // Moodeng: seated in the hull with both arms on the oar, one stroke on the side the borrower just tapped
       const since = R.t - S.padT;
       const row = since < 0.26 && since >= 0 ? since / 0.26 : 1;
       const wob = S.wob > 0 ? (rm ? 1 : Math.round(Math.sin(R.t * 40) * 1.6)) : 0;
@@ -262,17 +349,23 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
       const best = R.score >= tagN[0] && R.score >= tagN[1] && R.score >= tagN[2];
       const cheer = R.over && best;
       wake(c, mx, my + 7, 40, t, R.running ? clamp(sim.core.rate() / 9, 0, 1) : 0.05);
-      const mf = moodengAt('side', cheer ? 'cheer' : 'pull', rm ? 0 : cheer ? t : row < 1 ? row * 0.45 : 0, 'L');
-      const lean = rm ? 0 : wob + (row < 1 ? 3 - row * 5 : 0);
-      const hx = mx - 6 + MOO_PULL_HAND.L[0] + Math.round(lean * 0.3);
-      const hy = my + 1 + MOO_PULL_HAND.L[1];
-      const reach = row < 1 ? 9 - row * 20 : 5;
       const farSide = S.lastSide === 'L';
-      if (!cheer && farSide) paddle(c, hx, hy, reach, 27);
-      putSoft(c, mf, mx - 6, my + 1, 1, 1, lean);
-      put(c, bangka(86, '#2f9c95'), mx, my);
-      if (!cheer && !farSide) paddle(c, hx, hy, reach, 36);
-      if (!rm && since >= 0.05 && since < 0.4) put(c, splash(Math.min(5, Math.floor((since - 0.05) * 15))), hx - 4, my + (farSide ? 4 : 13));
+      const stroke = (farSide ? 4 : 0) + (row < 1 ? Math.min(3, Math.floor(row * 4)) : 3);
+      const oar = mooOar(stroke, 'L');
+      if (!cheer && farSide) oarBlade(c, oar, mx - 6, my + 1);
+      putSoft(
+         c,
+         cheer ? moodengAt('side', 'cheer', rm ? 0 : t, 'L') : moodeng('side', 'paddle', stroke, 'L'),
+         mx - 6,
+         my + 1,
+         1,
+         1,
+         rm ? 0 : wob
+      );
+      put(c, mine, mx, my);
+      if (!cheer && !farSide) oarBlade(c, oar, mx - 6, my + 1);
+      if (!rm && since >= 0.05 && since < 0.4)
+         put(c, splash(Math.min(5, Math.floor((since - 0.05) * 15))), mx + DIP, my + (farSide ? 4 : 13));
       if (!rm && R.t - gotAt < 0.4 && R.t >= gotAt) put(c, sparkle('large', Math.floor((R.t - gotAt) * 10)), mx + 26, my - 14);
       bits.draw(c);
    };
@@ -318,9 +411,19 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
             seen = R.hits.length;
             if (!rm) {
                heave.kick(14);
-               const bx = ax(ME) + 4;
+               const bx = ax(ME) + DIP;
                const by = ay(py) + (S.lastSide === 'L' ? 4 : 13);
-               for (let i = 0; i < 5; i++) bits.spawn(0, bx + Math.random() * 6, by, -20 - Math.random() * 50, -30 - Math.random() * 50, 0.35, i % 2 ? 1 : 2, SPRAY[i % 3]);
+               for (let i = 0; i < 5; i++)
+                  bits.spawn(
+                     0,
+                     bx + Math.random() * 6,
+                     by,
+                     -20 - Math.random() * 50,
+                     -30 - Math.random() * 50,
+                     0.35,
+                     i % 2 ? 1 : 2,
+                     SPRAY[i % 3]
+                  );
             }
          }
          bits.step(dt);
@@ -331,8 +434,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
          x.restore();
          sun.x = ox + 170;
          sun.y = top - 20;
-         lighting.draw(x, W, H, MOODS.morning, lights);
-         vignette(x, W, H, 0.22);
+         lighting.draw(x, W, H, MOODS.morning, lights, SKY);
 
          x.save();
          x.translate(ox, 0);

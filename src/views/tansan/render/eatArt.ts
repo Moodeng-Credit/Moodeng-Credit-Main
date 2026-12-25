@@ -2,6 +2,7 @@
 // play field lands on whole art pixels, small scenery painted by code, hard-edged draw helpers, and the cast
 // (which picture is drawn for Moodeng, her friends and the food). Picture only: nothing here reads input or
 // changes a sim.
+import { at, dust, EFFECT_CLIPS, ended } from '@/games/pixel/art/effects';
 import { friendAt, friendHead } from '@/games/pixel/chars/friends';
 import { moodengAt } from '@/games/pixel/chars/moodeng';
 import { type Frame, frame, fromRows, Grid, mix, put, shadeOf } from '@/games/pixel/grid';
@@ -9,6 +10,12 @@ import { C } from '@/games/pixel/palette';
 import type { Ctx } from '@/games/pixel/stage';
 import type { RivalId } from '@/views/tansan/config';
 import type { FoodType } from '@/views/tansan/sims/bite';
+
+/** A set of pictures asked for by number: each is made once and kept, and looking one up makes nothing new. */
+export function kept(make: (i: number) => Frame): (i: number) => Frame {
+   const have: (Frame | undefined)[] = [];
+   return (i) => (have[i] ??= make(i));
+}
 
 /** Screen (logical) units per art pixel: the 320-wide field is 160 art pixels. */
 export const U = 2;
@@ -170,6 +177,45 @@ export function paintString(g: Grid, x0: number, x1: number, y0: number, y1: num
    for (let x = x0; x <= x1; x++) g.set(x, Math.round(sagAt((x - x0) / Math.max(1, x1 - x0), y0, y1, sag)), color);
 }
 
+type Puff = { on: boolean; x: number; y: number; vx: number; t: number; flip: boolean };
+/** Drawn puffs of dust (art/effects) in a fixed pool: kicked up on the ground at (x, y), drifting off at `vx`. */
+export type Puffs = { add: (x: number, y: number, vx: number) => void; step: (dt: number) => void; draw: (c: Ctx) => void };
+export function createPuffs(n: number): Puffs {
+   const pool: Puff[] = [];
+   for (let i = 0; i < n; i++) pool.push({ on: false, x: 0, y: 0, vx: 0, t: 0, flip: false });
+   return {
+      add(x, y, vx) {
+         let p = pool[0];
+         for (let i = 0; i < n; i++) {
+            if (!pool[i].on) {
+               p = pool[i];
+               break;
+            }
+            if (pool[i].t > p.t) p = pool[i];
+         }
+         p.on = true;
+         p.x = x;
+         p.y = y;
+         p.vx = vx;
+         p.t = 0;
+         p.flip = vx < 0;
+      },
+      step(dt) {
+         for (let i = 0; i < n; i++) {
+            const p = pool[i];
+            if (!p.on) continue;
+            p.t += dt;
+            p.x += p.vx * dt;
+            p.vx *= 1 - Math.min(1, dt * 4);
+            if (ended(EFFECT_CLIPS.dust, p.t)) p.on = false;
+         }
+      },
+      draw(c) {
+         for (let i = 0; i < n; i++) if (pool[i].on) put(c, dust(at(EFFECT_CLIPS.dust, pool[i].t)), pool[i].x, pool[i].y, pool[i].flip);
+      }
+   };
+}
+
 // ───────────────────────── small pictures typed by hand ─────────────────────────
 
 const lined = (g: Grid): Grid => g.pad(1).outline(shadeOf);
@@ -180,11 +226,9 @@ const BIRD_ROWS = [
    ['.......', '.......', 'bbbbbbb', '...w...'],
    ['.......', '..bbb..', '.b.w.b.', 'b.....b']
 ];
+const birds = kept((k) => frame(`eat:bird:${k}`, () => fromRows(BIRD_ROWS[k], BIRD_PAL), 3, 2));
 /** A maya crossing the sky: three wing beats, anchored at its middle. */
-export const bird = (i: number): Frame => {
-   const k = ((Math.floor(i) % 3) + 3) % 3;
-   return frame(`eat:bird:${k}`, () => fromRows(BIRD_ROWS[k], BIRD_PAL), 3, 2);
-};
+export const bird = (i: number): Frame => birds(((Math.floor(i) % 3) + 3) % 3);
 
 const STAR_PAL = { y: C.gold, l: C.goldLight };
 /** A small gold star (dizzy stars, the bonus mark), anchored at its middle. */
@@ -221,7 +265,7 @@ export const sweat = (): Frame => frame('eat:sweat', () => fromRows(['.b.', 'bwb
 
 // ───────────────────────── the cast ─────────────────────────
 
-export type HippoClip = 'idle' | 'walk' | 'chomp' | 'munch' | 'cheer' | 'hurt' | 'sad' | 'catch' | 'dizzy';
+export type HippoClip = 'idle' | 'walk' | 'chomp' | 'munch' | 'cheer' | 'hurt' | 'sad' | 'sit' | 'catch' | 'dizzy';
 /** Moodeng's height in art pixels in both races. */
 export const HIPPO_H = 52;
 /** Moodeng, drawn by the shared rig: the frame of a clip `seconds` after it started. 'side' looks right. */
@@ -240,11 +284,11 @@ export const friendFace = (id: RivalId): Frame => friendHead(id);
 function blade(g: Grid, x: number, y: number, ang: number, len: number, wide: number, fill: string, rib: string): void {
    const dx = Math.cos(ang);
    const dy = Math.sin(ang);
-   const at = (along: number, side: number): readonly [number, number] => [
+   const spot = (along: number, side: number): readonly [number, number] => [
       x + dx * len * along - dy * wide * side,
       y + dy * len * along + dx * wide * side
    ];
-   g.poly([at(0, 0), at(0.12, 0.5), at(0.4, 0.42), at(1, 0), at(0.4, -0.42), at(0.12, -0.5)], fill);
+   g.poly([spot(0, 0), spot(0.12, 0.5), spot(0.4, 0.42), spot(1, 0), spot(0.4, -0.42), spot(0.12, -0.5)], fill);
    g.line(x, y, x + dx * len * 0.75, y + dy * len * 0.75, rib);
 }
 const FOOD_MAKE: Record<FoodType, () => Grid> = {
@@ -451,13 +495,12 @@ const HEN_ROWS = [
    ]
 ];
 /** The hen that wanders behind the game: 0 / 1 = steps, 2 = pecking, 3 = startled (wings up). Faces right. */
-const hen = (i: number): Frame => frame(`eat:hen:${i}`, () => lined(fromRows(HEN_ROWS[i], HEN_PAL)));
+const hen = kept((i) => frame(`eat:hen:${i}`, () => lined(fromRows(HEN_ROWS[i], HEN_PAL))));
 const CHICK_ROWS = [
    ['..yy.', '..ykO', 'yyyy.', '.yyy.', '.O.O.'],
    ['..yy.', '..ykO', 'yyyy.', '.yyy.', '..O..']
 ];
-const chick = (i: number): Frame =>
-   frame(`eat:chick:${i & 1}`, () => lined(fromRows(CHICK_ROWS[i & 1], { y: '#ffd95a', k: C.eye, O: C.lantern })));
+const chick = kept((i) => frame(`eat:chick:${i}`, () => lined(fromRows(CHICK_ROWS[i], { y: '#ffd95a', k: C.eye, O: C.lantern }))));
 
 /**
  * The hen and her two chicks strolling between x0 and x1 on row y: they walk, stop to peck, walk on and turn back.
@@ -478,7 +521,7 @@ export function drawHens(c: Ctx, x0: number, x1: number, y: number, t: number, r
       const cx = x + (right ? -1 : 1) * (12 + i * 8);
       const up = scared ? Math.sin(Math.min(1, Math.max(0, since / 0.4 - i * 0.2)) * Math.PI) * 4 : 0;
       groundShadow(c, cx, y + 1, 2, 0, 0.16);
-      put(c, chick(pecking ? 0 : Math.floor(t * 8 + i)), cx, y + 1 - Math.round(up), !right);
+      put(c, chick(pecking ? 0 : Math.floor(t * 8 + i) & 1), cx, y + 1 - Math.round(up), !right);
    }
 }
 
@@ -487,9 +530,9 @@ const FLY_ROWS = [
    ['.a.a.', '.aba.', '.aba.', '..b..']
 ];
 const FLY_TONES = ['#ffffff', '#ffb4c8', '#ffd95a'];
+const flies = kept((k) => frame(`eat:fly:${k}`, () => fromRows(FLY_ROWS[k & 1], { a: FLY_TONES[k >> 1], b: C.inkSoft }), 2, 2));
 /** A butterfly, wings open (0) or closing (1), in one of three colours; anchored at its middle. */
-export const butterfly = (tone: number, i: number): Frame =>
-   frame(`eat:fly:${tone % 3}:${i & 1}`, () => fromRows(FLY_ROWS[i & 1], { a: FLY_TONES[tone % 3], b: C.inkSoft }), 2, 2);
+export const butterfly = (tone: number, i: number): Frame => flies((tone % 3) * 2 + (i & 1));
 
 /** One scratch canvas for flashing a picture a colour (the chili's red): made once, reused every time. */
 let tintBuf: { cv: HTMLCanvasElement; x: Ctx } | null | undefined;

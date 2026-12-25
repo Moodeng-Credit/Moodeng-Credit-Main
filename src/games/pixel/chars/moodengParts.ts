@@ -3,13 +3,12 @@
 // whole-pixel offsets. A pose is just numbers, so an animation is a list of poses (see moodeng.ts).
 // Light comes from the upper left: each material has a base tone, a darker rim low on the right and, on the big
 // shapes, a lighter rim high on the left. Lines are a darker shade of what they touch, never black.
-
-import { Grid, fromRows, mix, pack, shadeOf } from '@/games/pixel/grid';
+import { fromRows, Grid, mix, pack, shadeOf } from '@/games/pixel/grid';
 import { C } from '@/games/pixel/palette';
 
 export type MooView = 'down' | 'up' | 'side';
 export type MooBig = 'S' | 'L';
-export type MooEyes = 'open' | 'closed' | 'happy' | 'wide' | 'dizzy' | 'sad' | 'tight';
+export type MooEyes = 'open' | 'closed' | 'happy' | 'wide' | 'dizzy' | 'sad' | 'tight' | 'strain';
 
 /** One pose. Distances are whole art pixels (the clips in moodeng.ts pick smaller numbers for size S). */
 export type MooPose = {
@@ -59,7 +58,16 @@ export type MooPose = {
    tail: number;
    /** side view: where her two hands meet, measured from the point between her feet; both arms reach there */
    hands: readonly [number, number] | null;
+   /** side view: 1 = lips pressed into a wobbly line (hard work, no teeth); wins over `mouth` */
+   grit: number;
+   /** 1 = sitting down, feet out in front of her (front and side views) */
+   seat: number;
+   /** side view: an oar in both hands, from the point between her feet */
+   oar: MooOar | null;
 };
+
+/** Where her two fists are on an oar: `top` = the upper one, `low` = the one nearer the blade; far = it dips on her far side. */
+export type MooOar = { readonly top: readonly [number, number]; readonly low: readonly [number, number]; readonly far: boolean };
 
 export const MOO_REST: MooPose = {
    hop: 0,
@@ -86,7 +94,10 @@ export const MOO_REST: MooPose = {
    beret: 0,
    cheek: 0,
    tail: 0,
-   hands: null
+   hands: null,
+   grit: 0,
+   seat: 0,
+   oar: null
 };
 
 /** The fixed picture size for each size of her, and where the point between her feet is in it. */
@@ -176,7 +187,13 @@ function tilted(g: Grid, cx: number, cy: number, rx: number, ry: number, deg: nu
 
 const FACE = { k: C.eye, w: C.white, b: M.brow };
 const mirrorRows = (rows: string[]): string[] => rows.map((r) => r.split('').reverse().join(''));
-const turnRows = (rows: string[]): string[] => rows[0].split('').map((_, x) => rows.map((r) => r[x]).reverse().join(''));
+const turnRows = (rows: string[]): string[] =>
+   rows[0].split('').map((_, x) =>
+      rows
+         .map((r) => r[x])
+         .reverse()
+         .join('')
+   );
 const SPIRAL = ['.kkk.', 'kwwwk', 'kwkwk', 'kwkk.', '.k...'];
 
 /** One eye, written for the left one as we look; the right one is its mirror. Rows end on the eye's bottom line. */
@@ -195,6 +212,8 @@ function eyeRows(big: boolean, eyes: MooEyes, spin: number): string[] {
             return ['kk..', '..kk', 'kk..'];
          case 'sad':
             return ['..bb', 'bb..', '.kk.', 'kkwk', '.kk.'];
+         case 'strain':
+            return ['..bb', 'bb..', '....', 'kk..', '..kk', 'kk..'];
          case 'dizzy': {
             let r = SPIRAL;
             for (let i = 0; i < ((spin % 4) + 4) % 4; i++) r = turnRows(r);
@@ -213,6 +232,8 @@ function eyeRows(big: boolean, eyes: MooEyes, spin: number): string[] {
          return ['k.', '.k', 'k.'];
       case 'sad':
          return ['.b', 'wk', 'kk'];
+      case 'strain':
+         return ['.b', 'k.', '.k', 'k.'];
       case 'dizzy':
          return ((spin % 2) + 2) % 2 === 0 ? ['k.k', '.k.', 'k.k'] : ['.k.', 'kkk', '.k.'];
    }
@@ -222,7 +243,7 @@ function eyeRows(big: boolean, eyes: MooEyes, spin: number): string[] {
 function eye(g: Grid, big: boolean, p: MooPose, x: number, y: number, right: boolean, trim = 0): void {
    let rows = eyeRows(big, p.eyes, p.spin);
    // the eyes stay as they are for a mirrored pair, except the ones with a direction
-   if (right && (p.eyes === 'tight' || p.eyes === 'sad')) rows = mirrorRows(rows);
+   if (right && (p.eyes === 'tight' || p.eyes === 'sad' || p.eyes === 'strain')) rows = mirrorRows(rows);
    if (trim) rows = rows.map((r) => r.slice(0, Math.max(1, r.length - trim)));
    const e = fromRows(rows, FACE);
    g.blit(e, Math.round(x - e.w / 2), y - e.h + 1);
@@ -233,7 +254,8 @@ function cheek(g: Grid, big: boolean, x: number, y: number, right: boolean): voi
    const pal = { b: C.blush, s: M.blushSoft };
    const rows = big ? ['sbbbs', 'bbbbb', 'sbbbs'] : ['sbs', 'sbs'];
    const e = fromRows(right ? mirrorRows(rows) : rows, pal);
-   for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) if (e.has(i, j) && g.has(x + i, y + j)) g.px[(y + j) * g.w + x + i] = e.at(i, j);
+   for (let j = 0; j < e.h; j++)
+      for (let i = 0; i < e.w; i++) if (e.has(i, j) && g.has(x + i, y + j)) g.px[(y + j) * g.w + x + i] = e.at(i, j);
 }
 
 // ───────────────────────── beret and bell ─────────────────────────
@@ -521,6 +543,18 @@ function legFront(big: boolean, back: boolean, sole: boolean, right: boolean): P
    return Lg;
 }
 
+/** A foot held out toward us as she sits: the round pink sole. The pivot is its bottom middle. */
+function soleFront(big: boolean): Part {
+   const k = (l: number, s: number): number => (big ? l : s);
+   const P = part(k(12, 8), k(12, 8), k(6, 4), k(11, 7));
+   const { g } = P;
+   g.ellipse(P.ox, P.oy - k(4.5, 2.5), k(4.6, 2.6), k(4.6, 2.6), C.hippo);
+   shade(g, C.hippo, C.hippoDark, C.hippoLight);
+   g.ellipse(P.ox, P.oy - k(3.8, 2), k(2.8, 1.5), k(2.6, 1.5), C.pink, true);
+   if (big) g.rect(P.ox - 1, P.oy - 2, 3, 1, C.pinkDark);
+   return P;
+}
+
 function drawFront(big: boolean, p: MooPose, back: boolean): Grid {
    const k = (l: number, s: number): number => (big ? l : s);
    const box = MOO_BOX[big ? 'L' : 'S'];
@@ -531,22 +565,33 @@ function drawFront(big: boolean, p: MooPose, back: boolean): Grid {
    const sink = Math.round(p.sink);
    const sq = whole(p.squash, -1, 1);
    const bx = ox + Math.round(p.bodyX);
-   const bodyBottom = gy - k(4, 2) - hop + sink;
-   const bodyTop = bodyBottom - 2 * (k(11, 6) - sq);
+   const seat = p.seat > 0 && !back;
+   const bodyBottom = seat ? gy - hop : gy - k(4, 2) - hop + sink;
+   const bodyTop = bodyBottom - 2 * (k(11, 6) - sq) + (seat ? sink : 0);
 
    // legs (the feet stay on the ground while the body sinks); from behind a lifted foot comes in front
    const legX = k(9, 5);
    const upA = Math.max(0, Math.round(p.legAup));
    const upB = Math.max(0, Math.round(p.legBup));
-   const legA = (): void => place(g, legFront(big, back, back && upA > 0, false), ox - legX + Math.round(p.legAx), gy - hop - upA, back && upA > 0, 0.55);
-   const legB = (): void => place(g, legFront(big, back, back && upB > 0, true), ox + legX - k(7, 4) + Math.round(p.legBx), gy - hop - upB, back && upB > 0, 0.55);
-   if (!(back && upA > 0)) legA();
-   if (!(back && upB > 0)) legB();
+   const legA = (): void =>
+      place(g, legFront(big, back, back && upA > 0, false), ox - legX + Math.round(p.legAx), gy - hop - upA, back && upA > 0, 0.55);
+   const legB = (): void =>
+      place(
+         g,
+         legFront(big, back, back && upB > 0, true),
+         ox + legX - k(7, 4) + Math.round(p.legBx),
+         gy - hop - upB,
+         back && upB > 0,
+         0.55
+      );
+   if (!seat && !(back && upA > 0)) legA();
+   if (!seat && !(back && upB > 0)) legB();
 
    // body over the legs
    place(g, bodyFront(big, p, back), bx, bodyBottom, true, 0.55);
    if (back && upA > 0) legA();
    if (back && upB > 0) legB();
+   if (seat) for (const side of [-1, 1]) place(g, soleFront(big), bx + side * k(8, 5) + (side > 0 ? -1 : 0), gy, true, 0.55);
 
    // arms
    const shY = bodyTop + k(6, 3);
@@ -606,7 +651,8 @@ function headSide(big: boolean, p: MooPose): Part {
       g.set(cx + 4, nY, C.hippoDark);
       g.set(cx + 7, nY, C.hippoDark);
    }
-   mouthSide(g, big, mzX + k(2, 1), Math.round(fy - k(4, 2)), open);
+   if (p.grit > 0) gritSide(g, big, mzX + k(2, 1), Math.round(fy - k(4, 2)));
+   else mouthSide(g, big, mzX + k(2, 1), Math.round(fy - k(4, 2)), open);
    // eyes: the near one whole, the far one a little narrower at the edge of the face
    const eY = Math.round(fy - k(13, 7)) + (look < 0 ? 1 : 0);
    const edx = Math.sign(tilt) * Math.ceil(Math.abs(tilt) / 2);
@@ -666,6 +712,12 @@ function mouthSide(g: Grid, big: boolean, cx: number, y: number, open: number): 
    g.ellipse(cx, my, rx, ry, C.mouth, true);
    g.ellipse(cx, my + ry * 0.55, rx * 0.72, ry * 0.5, C.tongue, true);
    if (big && open > 0.7) g.ellipse(cx - 1, my + ry * 0.45, rx * 0.3, ry * 0.2, C.pink, true);
+}
+
+/** Lips pressed tight into a wobbly line: hard work, and never a tooth. */
+function gritSide(g: Grid, big: boolean, cx: number, y: number): void {
+   if (big) for (let i = -5; i < 5; i++) g.set(cx + i, y - (((i + 6) >> 1) % 2), C.mouth);
+   else for (let i = -2; i < 3; i++) g.set(cx + i, y - (i & 1), C.mouth);
 }
 
 function bodySide(big: boolean, p: MooPose): Part {
@@ -758,7 +810,7 @@ function legBraced(big: boolean, dx: number, drop: number, far: boolean): Part {
    const k = (l: number, s: number): number => (big ? l : s);
    const tone = far ? M.far : C.hippo;
    const dark = far ? M.farDark : C.hippoDark;
-   const R = k(22, 13);
+   const R = k(32, 19);
    const Lg = part(R * 2, R * 2, R, R);
    const g = Lg.g;
    const fx = Lg.ox + dx;
@@ -776,17 +828,46 @@ function legBraced(big: boolean, dx: number, drop: number, far: boolean): Part {
    return Lg;
 }
 
-/** An arm in the side view, from the shoulder (the pivot) to a hand at (hx, hy) away. */
-function armSide(big: boolean, hx: number, hy: number, far: boolean): Part {
+/** An arm in the side view, from the shoulder (the pivot) to a hand at (hx, hy) away; `bend` = how far the elbow hangs under the straight line. */
+function armSide(big: boolean, hx: number, hy: number, far: boolean, bend = 0): Part {
    const k = (l: number, s: number): number => (big ? l : s);
    const tone = far ? M.far : C.hippo;
    const dark = far ? M.farDark : C.hippoDark;
-   const R = k(24, 14);
+   const R = k(40, 24);
    const A = part(R * 2, R * 2, R, R);
-   A.g.line(A.ox, A.oy, A.ox + hx, A.oy + hy, tone, k(4.6, 3));
+   if (bend) {
+      const ex = A.ox + hx * 0.46;
+      const ey = A.oy + hy * 0.46 + bend;
+      A.g.line(A.ox, A.oy, ex, ey, tone, k(5.2, 3.2));
+      A.g.line(ex, ey, A.ox + hx, A.oy + hy, tone, k(4.4, 2.8));
+   } else A.g.line(A.ox, A.oy, A.ox + hx, A.oy + hy, tone, k(4.6, 3));
    A.g.ellipse(A.ox + hx, A.oy + hy, k(3, 1.8), k(3, 1.8), tone);
    shade(A.g, tone, dark, null);
    return A;
+}
+
+/** The oar's grip and shaft, a little past each fist (the scene draws the rest of it down into the water). */
+function oarSide(big: boolean, x0: number, y0: number, x1: number, y1: number): Part {
+   const k = (l: number, s: number): number => (big ? l : s);
+   const n = Math.max(1, Math.hypot(x1 - x0, y1 - y0));
+   const ux = (x1 - x0) / n;
+   const uy = (y1 - y0) / n;
+   const P = part(k(44, 26), k(44, 26), k(22, 13), k(22, 13));
+   const at = (v: number): number => P.ox + v;
+   const top = k(4, 2);
+   const w = k(3, 2);
+   P.g.line(at(-ux * top), at(-uy * top), at(x1 - x0 + ux * k(4, 2)), at(y1 - y0 + uy * k(4, 2)), C.woodLight, w);
+   rim(P.g, C.woodLight, C.wood, 1, 0, 1);
+   // the little crossbar at the top
+   P.g.line(
+      at(-ux * top + uy * k(2, 1)),
+      at(-uy * top - ux * k(2, 1)),
+      at(-ux * top - uy * k(2, 1)),
+      at(-uy * top + ux * k(2, 1)),
+      C.wood,
+      k(2.4, 1.6)
+   );
+   return P;
 }
 
 function drawSide(big: boolean, p: MooPose): Grid {
@@ -796,7 +877,8 @@ function drawSide(big: boolean, p: MooPose): Grid {
    const ox = box.ax;
    const gy = box.h - 1;
    const hop = Math.round(p.hop);
-   const sink = Math.round(p.sink);
+   const seat = p.seat > 0;
+   const sink = Math.round(p.sink) + (seat ? k(3, 1) : 0);
    const sq = whole(p.squash, -1, 1);
    const bx = ox + Math.round(p.bodyX);
    const bodyBottom = gy - k(4, 2) - hop + sink;
@@ -811,17 +893,32 @@ function drawSide(big: boolean, p: MooPose): Grid {
    const farSh: [number, number] = [bx + k(5, 3), shY];
    let nearHand = hand(p.armA);
    let farHand = hand(p.armB);
+   let bend = 0;
    if (p.hands) {
       const hx = ox + p.hands[0];
       const hy = box.ay + p.hands[1];
-      nearHand = [hx - k(2, 1) - nearSh[0], hy - nearSh[1]];
-      farHand = [hx + k(2, 1) - farSh[0], hy - farSh[1]];
+      nearHand = [hx - k(3, 1) - nearSh[0], hy + 1 - nearSh[1]];
+      farHand = [hx + k(2, 1) - farSh[0], hy - k(1, 0) - farSh[1]];
+      bend = k(4, 2);
    }
+   const { oar } = p;
+   if (oar) {
+      // the arm on the oar's own side takes the low grip, the other one the top
+      const near = oar.far ? oar.top : oar.low;
+      const far = oar.far ? oar.low : oar.top;
+      nearHand = [ox + near[0] - nearSh[0], box.ay + near[1] - nearSh[1]];
+      farHand = [ox + far[0] - farSh[0], box.ay + far[1] - farSh[1]];
+      bend = k(3, 1);
+   }
+   const drawOar = (): void => {
+      if (oar) place(g, oarSide(big, oar.top[0], oar.top[1], oar.low[0], oar.low[1]), ox + oar.top[0], box.ay + oar.top[1], true, 0.5);
+   };
 
    // far arm and far leg, behind the body
-   place(g, armSide(big, farHand[0], farHand[1], true), farSh[0], farSh[1], false);
+   if (oar?.far) drawOar();
+   place(g, armSide(big, farHand[0], farHand[1], true, bend && k(2, 1)), farSh[0], farSh[1], oar !== null, 0.6);
    const farHip = bx + k(3, 2);
-   const leg = p.hands ? legBraced : legSide;
+   const leg = p.hands || seat ? legBraced : legSide;
    place(g, leg(big, k(1, 0) + Math.round(p.legBx) + ox - bx, ground - Math.round(p.legBup) - hipY, true), farHip, hipY, true, 0.55);
 
    place(g, bodySide(big, p), bx, bodyBottom, true, 0.55);
@@ -832,10 +929,19 @@ function drawSide(big: boolean, p: MooPose): Grid {
 
    const head = headSide(big, p);
    const headAt: [number, number] = [bx + k(2, 1) + Math.round(p.headX), bodyTop + k(2, 1) - Math.round(p.headY)];
-   const armOver = p.hands !== null || p.armA > 100;
-   if (!armOver) place(g, armSide(big, nearHand[0], nearHand[1], false), nearSh[0], nearSh[1], true, 0.55);
+   const armOver = p.hands !== null || oar !== null || p.armA > 100;
+   const nearArm = (): void => place(g, armSide(big, nearHand[0], nearHand[1], false, bend), nearSh[0], nearSh[1], true, 0.55);
+   if (!armOver) nearArm();
    place(g, head, headAt[0], headAt[1], true, 0.5);
-   if (armOver) place(g, armSide(big, nearHand[0], nearHand[1], false), nearSh[0], nearSh[1], true, 0.55);
+   if (oar && !oar.far) {
+      drawOar();
+      // the far fist closes over the top of it
+      const fist = part(k(8, 5), k(8, 5), k(4, 2), k(4, 2));
+      fist.g.ellipse(fist.ox, fist.oy, k(3, 1.8), k(3, 1.8), M.far);
+      rim(fist.g, M.far, M.farDark, 1, 1, 1);
+      place(g, fist, ox + oar.top[0], box.ay + oar.top[1], true, 0.55);
+   }
+   if (armOver) nearArm();
    return g.outline(shadeOf);
 }
 

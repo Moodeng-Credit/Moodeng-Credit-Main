@@ -5,8 +5,8 @@
 // Picture only: the sim, the score and the trace are never touched. Reduced motion keeps every pose change
 // that tells the player something, without sway, squash, drifting bits or pulsing light.
 import { clamp, createBits, createSpring, ease } from '@/games/pixel/fx';
-import { type Frame, frame, Grid, put } from '@/games/pixel/grid';
-import { createLighting, type Light, type Mood, vignette } from '@/games/pixel/light';
+import { frame, Grid, put } from '@/games/pixel/grid';
+import { createLighting, type Light, type Mood, type Sky } from '@/games/pixel/light';
 import { C } from '@/games/pixel/palette';
 import { createStage, type Ctx, putSoft } from '@/games/pixel/stage';
 import { MUNCH, RIVALS } from '@/views/tansan/config';
@@ -28,6 +28,7 @@ import {
    hippo,
    HIPPO_H,
    type HippoClip,
+   kept,
    newFit,
    paintRidge,
    paintSky,
@@ -61,6 +62,7 @@ const FAR_TONES = ['#86a56f', '#9bb97f', '#b9d196'] as const;
 const NEAR_TONES = ['#3f7a2a', '#5a9a3a', '#86c058'] as const;
 /** Golden hour, kept light enough that the racers stay bright. */
 const EVENING: Mood = { tint: '#5a2a4a', dark: 0.06, warm: 0.2 };
+const SKY: Sky = { edge: 0.26 };
 const STALK_LINE = '#2f5d2b';
 const CUT = '#eef6c0';
 const LEAVES = [C.leaf, C.leafLight, C.bambooLight, C.leafDark] as const;
@@ -73,7 +75,7 @@ const SCORE_FONT = `900 34px ${FONT}`;
 type Crown = { x: number; y: number; k: number; ph: number };
 
 /** A leafy bamboo top (it sways as one piece), anchored where it joins its stalk. */
-const crown = (k: number): Frame =>
+const crown = kept((k) =>
    frame(
       `munch:crown:${k}`,
       () => {
@@ -92,7 +94,8 @@ const crown = (k: number): Frame =>
       },
       21,
       34
-   );
+   )
+);
 
 /** The grove, painted once per canvas size. Returns where the swaying tops go. */
 function paintBack(g: Grid, crowns: Crown[]): void {
@@ -282,11 +285,69 @@ function drawStep(c: Ctx, x0: number, wide: number, feet: number, knot: number):
    c.fillRect(knot + 1, feet + 1, 1, 1);
 }
 
+/** Where a brace meets the stalk, art rows under the platform. */
+const BRACE = 21;
+const BRACE_RISE = 14;
+/**
+ * Moodeng's own place on her stalk: two bamboo poles lashed to it with a slanting brace under them, sturdy enough
+ * for a hippo. `x0`..`x1` = the poles' ends, `stalk` = the near side of the stalk, `ground` = the row it may not pass.
+ */
+function drawPerch(c: Ctx, x0: number, x1: number, feet: number, stalk: number, ground: number): void {
+   // the brace: from under the outer end down to the stalk (shorter when the ground is near)
+   const foot = Math.min(ground, feet + BRACE);
+   const top = feet + 7;
+   const from = x0 + 5;
+   const span = foot - top;
+   if (span > 2)
+      for (let pass = 0; pass < 2; pass++)
+         for (let y = top; y <= foot; y++) {
+            const x = Math.round(from + ((stalk - from) * (y - top)) / BRACE_RISE);
+            // it ends flush against the stalk
+            const wide = Math.min(6, stalk + 1 - x);
+            if (wide <= 0) break;
+            c.fillStyle = pass ? '#c9a24e' : STALK_LINE;
+            c.fillRect(pass ? x : x - 1, y, pass ? wide : wide + 2, 1);
+            if (pass) {
+               c.fillStyle = '#f0d58a';
+               c.fillRect(x + wide - 1, y, 1, 1);
+            }
+         }
+   // two poles, one behind and under the other
+   c.fillStyle = STALK_LINE;
+   c.fillRect(x0 - 1, feet, x1 - x0 + 2, 8);
+   c.fillStyle = '#c9a24e';
+   c.fillRect(x0, feet + 1, x1 - x0, 3);
+   c.fillStyle = '#f0d58a';
+   c.fillRect(x0, feet + 1, x1 - x0, 1);
+   c.fillStyle = '#a57f36';
+   c.fillRect(x0 + 2, feet + 5, x1 - x0 - 3, 2);
+   c.fillStyle = '#7d5c26';
+   for (let x = x0 + 9; x < x1 - 2; x += 11) {
+      c.fillRect(x, feet + 1, 1, 3);
+      c.fillRect(x + 4, feet + 5, 1, 2);
+   }
+   // the cut ends
+   c.fillStyle = '#fbeac0';
+   c.fillRect(x0, feet + 1, 1, 3);
+   c.fillRect(x1 - 1, feet + 1, 1, 3);
+   // rope round the stalk
+   const mid = stalk + 6;
+   for (let k = -1; k < 2; k++) {
+      c.fillStyle = C.creamDark;
+      c.fillRect(mid + k * 3 - 1, feet, 2, 8);
+      c.fillStyle = C.cream;
+      c.fillRect(mid + k * 3 - 1, feet, 1, 8);
+   }
+}
+
 export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer {
    const boxes: DebugBox[] = [];
    const stage = createStage();
    const lighting = createLighting();
-   const bits = createBits(48);
+   const bits = createBits(32);
+   // what flies off the stalks goes behind the faces: her crumbs and sparks, and the friends'
+   const crumbs = createBits(40);
+   const nibbles = createBits(12);
    const fit = newFit();
    const crowns: Crown[] = [];
    const R = sim.core.R;
@@ -375,6 +436,8 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
 
       drawHens(c, fx + 14, fx + 146, gy + 30, rm ? 0 : t, rm, R.t - startleAt);
 
+      nibbles.draw(c);
+
       // the friends
       for (let i = 0; i < n; i++) {
          const r = R.rivals[i];
@@ -445,7 +508,13 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
       const sq = rm ? 0 : clamp(squash.v, -0.09, 0.06);
       groundShadow(c, cx, gy + 1, 15, 2, 0.22);
       drawStalk(c, fx + HER_STALK, feet - MOUTH, gy + 1, 11, 2, R.score);
-      drawStep(c, hx - 12, 32, feet, fx + HER_STALK);
+      drawPerch(c, hx - 16, hx + 27, feet, fx + HER_STALK - 6, gy + 1);
+      // her weight on it: a dark patch right under both feet
+      c.fillStyle = '#5b4418';
+      c.globalAlpha = 0.55;
+      c.fillRect(hx - 9, feet + 1, 22, 2);
+      c.globalAlpha = 1;
+      crumbs.draw(c);
       putSoft(c, hippo(clip, clock, side), hx, feet + 1, 1 - sq * 0.6, 1 + sq);
       plate(c, cx, 27, true);
 
@@ -507,7 +576,7 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
             if (rs > rivalSeen[i]) {
                rivalBit[i] = R.t;
                if (!rm && R.running)
-                  bits.spawn(
+                  nibbles.spawn(
                      0,
                      fit.fx + RIVAL_X[i] + (Math.random() * 6 - 3),
                      rivalTop[i] + FRIEND_H - FRIEND_MOUTH + 2,
@@ -540,11 +609,11 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
                squash.kick(-2.2);
                pop.kick(3.2);
                for (let i = 0; i < k * 3; i++)
-                  bits.spawn(
+                  crumbs.spawn(
                      0,
-                     mouthX + Math.random() * 8,
+                     mouthX + 2 + Math.random() * 8,
                      mouthY - 1,
-                     Math.random() * 96 - 22,
+                     Math.random() * 84 - 6,
                      -50 - Math.random() * 70,
                      0.45 + Math.random() * 0.2,
                      2,
@@ -560,7 +629,7 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
                squash.kick(count === 0 ? 2.4 : -1.4);
                if (count === 0)
                   for (let i = 0; i < 10; i++)
-                     bits.spawn(
+                     crumbs.spawn(
                         0,
                         fit.fx + 10 + Math.random() * 140,
                         top0 - 20 + Math.random() * 30,
@@ -595,7 +664,7 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
                SPARKS[Math.floor(Math.random() * 3)],
                -20
             );
-            bits.spawn(
+            crumbs.spawn(
                0,
                mouthX + Math.random() * 40 - 20,
                youTop + HIPPO_H - Math.random() * 30,
@@ -608,6 +677,8 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
             );
          }
          bits.step(dt);
+         crumbs.step(dt);
+         nibbles.step(dt);
          glow = rm ? (hot ? 1 : 0) : glow + ((hot ? 1 : 0) - glow) * Math.min(1, dt * 8);
 
          x.save();
@@ -628,8 +699,7 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
          heat.x = ax(fit.fx + METER + 2);
          heat.y = ay(gy - 5 - meter * (gy - 5 - (top0 - 15)));
          heat.power = 0.9 * glow * beat;
-         lighting.draw(x, W, H, EVENING, lights);
-         vignette(x, W, H, 0.26);
+         lighting.draw(x, W, H, EVENING, lights, SKY);
 
          // numbers and names, sharp, on top
          x.save();

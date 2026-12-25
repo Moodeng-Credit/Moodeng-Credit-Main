@@ -3,8 +3,7 @@
 // Two rigs: a small walker for the top-down tile game (about 30 px tall, three facings) and a larger
 // chest-up one for the tug of war (about 44 px, in the water, hands on the rope).
 // A rig is a function pose → Grid; every clip is a function frame → pose, so frames stay consistent.
-
-import { Grid, frame, shadeOf, type Frame } from '@/games/pixel/grid';
+import { frame, type Frame, Grid, shadeOf } from '@/games/pixel/grid';
 import { C } from '@/games/pixel/palette';
 
 export type SharkFacing = 'down' | 'up' | 'side'; // 'side' looks right; callers mirror for left
@@ -93,8 +92,14 @@ function contract(g: Grid, x0: number, y0: number, x1: number, y1: number): void
       const a = seal ? (s === band ? SEAL : SEAL_L) : ring ? PAPER_D : PAPER_L;
       const b = seal ? SEAL : ring ? PAPER_L : PAPER;
       const c = PAPER_D;
-      if (steep) g.set(x - 1, y, a).set(x, y, b).set(x + 1, y, c);
-      else g.set(x, y - 1, a).set(x, y, b).set(x, y + 1, c);
+      if (steep)
+         g.set(x - 1, y, a)
+            .set(x, y, b)
+            .set(x + 1, y, c);
+      else
+         g.set(x, y - 1, a)
+            .set(x, y, b)
+            .set(x, y + 1, c);
    }
 }
 
@@ -145,7 +150,22 @@ type Pose = {
    tail: number; // tail fin swish −1, 0, 1
 };
 
-const REST: Pose = { bob: 0, head: 0, lean: 0, liftL: 0, liftR: 0, stride: 0, swing: 0, eye: 'open', mouth: 'grin', tie: 0, tails: 0, roll: 0, toe: false, tail: 0 };
+const REST: Pose = {
+   bob: 0,
+   head: 0,
+   lean: 0,
+   liftL: 0,
+   liftR: 0,
+   stride: 0,
+   swing: 0,
+   eye: 'open',
+   mouth: 'grin',
+   tie: 0,
+   tails: 0,
+   roll: 0,
+   toe: false,
+   tail: 0
+};
 
 function part(): Grid {
    return new Grid(W, H);
@@ -155,11 +175,24 @@ function part(): Grid {
 function eyeAt(g: Grid, x: number, y: number, e: Eye, dir: 1 | -1): void {
    const at = (i: number, j: number, c: string) => g.set(x + i * dir, y + j, c);
    if (e === 'x') {
-      for (const [i, j] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]] as const) at(i + (dir > 0 ? 0 : 1), j, EYE);
+      for (const [i, j] of [
+         [0, 0],
+         [2, 0],
+         [1, 1],
+         [0, 2],
+         [2, 2]
+      ] as const)
+         at(i + (dir > 0 ? 0 : 1), j, EYE);
       return;
    }
    if (e === 'shut') {
-      for (const [i, j] of [[0, 1], [1, 2], [2, 2], [3, 1]] as const) at(i, j, BROW);
+      for (const [i, j] of [
+         [0, 1],
+         [1, 2],
+         [2, 2],
+         [3, 1]
+      ] as const)
+         at(i, j, BROW);
       return;
    }
    if (e === 'wide') {
@@ -176,8 +209,21 @@ function eyeAt(g: Grid, x: number, y: number, e: Eye, dir: 1 | -1): void {
    for (let i = 0; i < 4; i++) for (let j = 1; j < 3; j++) at(i, j, C.white);
    const look = e === 'left' ? -1 : e === 'right' ? 1 : 0;
    const p0 = 1 + look * dir;
-   for (const [i, j] of [[0, 1], [1, 1], [0, 2], [1, 2]] as const) at(p0 + i, j, EYE);
-   for (const [i, j] of [[0, -1], [1, -1], [2, 0], [3, 0], [4, 1]] as const) at(i, j, BROW);
+   for (const [i, j] of [
+      [0, 1],
+      [1, 1],
+      [0, 2],
+      [1, 2]
+   ] as const)
+      at(p0 + i, j, EYE);
+   for (const [i, j] of [
+      [0, -1],
+      [1, -1],
+      [2, 0],
+      [3, 0],
+      [4, 1]
+   ] as const)
+      at(i, j, BROW);
 }
 
 function headDown(p: Pose): Grid {
@@ -250,7 +296,9 @@ function jacket(p: Pose, back: boolean): Grid {
       g.rect(cx - half, y, half * 2, 1, SUIT);
       g.rect(cx + half - 2, y, 2, 1, SUIT_D);
    }
-   g.rect(cx - 6, 29 + oy, 3, 1, SUIT_L).set(cx - 7, 30 + oy, SUIT_L).set(cx - 7, 31 + oy, SUIT_L);
+   g.rect(cx - 6, 29 + oy, 3, 1, SUIT_L)
+      .set(cx - 7, 30 + oy, SUIT_L)
+      .set(cx - 7, 31 + oy, SUIT_L);
    if (back) {
       // shirt collar, a seam down the back, the vent
       g.rect(cx - 3, 29 + oy, 6, 1, SHIRT);
@@ -449,11 +497,18 @@ function headSide(p: Pose): Grid {
 
 function eyeSide(g: Grid, x: number, y: number, e: Eye): void {
    if (e === 'x') {
-      g.set(x, y, EYE).set(x + 2, y, EYE).set(x + 1, y + 1, EYE).set(x, y + 2, EYE).set(x + 2, y + 2, EYE);
+      g.set(x, y, EYE)
+         .set(x + 2, y, EYE)
+         .set(x + 1, y + 1, EYE)
+         .set(x, y + 2, EYE)
+         .set(x + 2, y + 2, EYE);
       return;
    }
    if (e === 'shut') {
-      g.set(x, y + 1, BROW).set(x + 1, y + 2, BROW).set(x + 2, y + 2, BROW).set(x + 3, y + 1, BROW);
+      g.set(x, y + 1, BROW)
+         .set(x + 1, y + 2, BROW)
+         .set(x + 2, y + 2, BROW)
+         .set(x + 3, y + 1, BROW);
       return;
    }
    if (e === 'wide') {
@@ -466,7 +521,12 @@ function eyeSide(g: Grid, x: number, y: number, e: Eye): void {
    g.rect(x, y, 2, 1, C.white);
    const px = e === 'left' ? x : e === 'right' ? x + 2 : x + 1;
    g.rect(px, y + 1, 2, 2, EYE);
-   g.set(x - 1, y - 1, BROW).set(x, y - 1, BROW).set(x + 1, y - 1, BROW).set(x + 2, y, BROW).set(x + 3, y, BROW).set(x + 4, y + 1, BROW);
+   g.set(x - 1, y - 1, BROW)
+      .set(x, y - 1, BROW)
+      .set(x + 1, y - 1, BROW)
+      .set(x + 2, y, BROW)
+      .set(x + 3, y, BROW)
+      .set(x + 4, y + 1, BROW);
 }
 
 function mouthSide(g: Grid, cx: number, y: number, m: Mouth): void {
@@ -542,8 +602,13 @@ function drawSide(p: Pose): Grid {
    b.set(CX - 6, 29 + oy, null);
    // shirt front, lapel, and the tie flapping ahead of his chest
    b.rect(cx + 1, 29 + oy, 3, 2, SHIRT).rect(cx + 3, 31 + oy, 1, 2, SHIRT);
-   b.set(cx, 29 + oy, SUIT_D).set(cx + 1, 31 + oy, SUIT_D).set(cx + 2, 32 + oy, SUIT_D).set(cx + 2, 33 + oy, SUIT_D);
-   b.set(cx + 3, 30 + oy, TIE).set(cx + 4, 31 + oy, TIE).set(cx + 4, 32 + oy, TIE);
+   b.set(cx, 29 + oy, SUIT_D)
+      .set(cx + 1, 31 + oy, SUIT_D)
+      .set(cx + 2, 32 + oy, SUIT_D)
+      .set(cx + 2, 33 + oy, SUIT_D);
+   b.set(cx + 3, 30 + oy, TIE)
+      .set(cx + 4, 31 + oy, TIE)
+      .set(cx + 4, 32 + oy, TIE);
    b.set(cx + 4 + p.tie, 33 + oy, TIE).set(cx + 4 + p.tie, 34 + oy, TIE_D);
    if (p.tie > 0) b.set(cx + 5, 32 + oy, TIE);
    over(g, b);
@@ -570,7 +635,24 @@ function finish(g: Grid): Grid {
 
 function idlePose(facing: SharkFacing, i: number): Pose {
    // two seconds: he taps his foot, his eyes dart left and right, he blinks, his tail swishes
-   const eyes: Eye[] = ['open', 'open', 'left', 'left', 'left', 'left', 'open', 'shut', 'open', 'right', 'right', 'right', 'right', 'open', 'open', 'open'];
+   const eyes: Eye[] = [
+      'open',
+      'open',
+      'left',
+      'left',
+      'left',
+      'left',
+      'open',
+      'shut',
+      'open',
+      'right',
+      'right',
+      'right',
+      'right',
+      'open',
+      'open',
+      'open'
+   ];
    return {
       ...REST,
       stride: facing === 'side' ? 1 : 0,
@@ -645,7 +727,18 @@ function poofGrid(facing: SharkFacing, i: number): Grid {
    const start = facing === 'down' ? 0 : facing === 'side' ? 1 : 2;
    const turn = (start + i) % 4;
    const f = TURN[turn];
-   const p: Pose = { ...REST, eye: 'x', mouth: 'oh', swing: i % 2 ? 1 : -1, tails: 1, tie: i % 2 ? 1 : -1, roll: 1, tail: i % 2 ? 1 : -1, liftL: i % 2 ? 2 : 0, liftR: i % 2 ? 0 : 2 };
+   const p: Pose = {
+      ...REST,
+      eye: 'x',
+      mouth: 'oh',
+      swing: i % 2 ? 1 : -1,
+      tails: 1,
+      tie: i % 2 ? 1 : -1,
+      roll: 1,
+      tail: i % 2 ? 1 : -1,
+      liftL: i % 2 ? 2 : 0,
+      liftR: i % 2 ? 0 : 2
+   };
    let g = f === 'down' ? drawDown(p) : f === 'up' ? drawUp(p) : drawSide(p);
    if (turn === 3) g = part().blit(g, 0, 0, true);
    const small = shrink(g, POOF_SIZE[i], CX, 30);
@@ -658,12 +751,16 @@ function gridFor(facing: SharkFacing, clip: SharkClip, i: number): Grid {
    return finish(facing === 'down' ? drawDown(p) : facing === 'up' ? drawUp(p) : drawSide(p));
 }
 
+/** Frames handed out before, by view, clip and number: looking one up makes nothing new. */
+const KEPT: Record<SharkFacing, Partial<Record<SharkClip, (Frame | undefined)[]>>> = { down: {}, up: {}, side: {} };
+
 /** One frame of a clip; the anchor is on the ground between his feet. Frame numbers wrap. */
 export function shark(facing: SharkFacing, clip: SharkClip, n: number): Frame {
    const spec = SHARK_CLIPS[clip];
    const k = Number.isFinite(n) ? Math.floor(n) : 0;
    const i = ((k % spec.frames) + spec.frames) % spec.frames;
-   return frame(`shark/${facing}/${clip}/${i}`, () => gridFor(facing, clip, i), CX, AY);
+   const kept = (KEPT[facing][clip] ??= []);
+   return (kept[i] ??= frame(`shark/${facing}/${clip}/${i}`, () => gridFor(facing, clip, i), CX, AY));
 }
 
 /** The frame to show `seconds` into a clip: looping clips wrap, the others hold their last frame. */
@@ -674,7 +771,7 @@ export function sharkAt(facing: SharkFacing, clip: SharkClip, seconds: number): 
 }
 
 // ── the tug of war: chest-up in the water, looking right, both hands on the rope ────────────────────
-export type TugPose = 'pull' | 'strain' | 'yanked' | 'smug';
+export type TugPose = 'pull' | 'strain' | 'yanked' | 'smug' | 'leave';
 
 const TW = 72;
 const TH = 58;
@@ -682,10 +779,12 @@ const TX = 34; // the middle of him at the waterline
 const TY = 57; // the waterline: the first row that is water (the picture ends there, no outline underneath)
 /** Where the rope leaves his hands, from the anchor (the waterline centre). The same in every pose. Mirrored: use -x. */
 export const SHARK_TUG_HAND: [number, number] = [19, -13];
-const TUG_FRAMES: Record<TugPose, number> = { pull: 4, strain: 4, yanked: 3, smug: 4 };
+const TUG_FRAMES: Record<TugPose, number> = { pull: 4, strain: 4, yanked: 3, smug: 4, leave: 4 };
+
+const TUG_KEPT: Record<TugPose, (Frame | undefined)[]> = { pull: [], strain: [], yanked: [], smug: [], leave: [] };
 
 type TugEye = 'mean' | 'tight' | 'wide' | 'lazy';
-type TugMouth = 'grin' | 'clench' | 'oh';
+type TugMouth = 'grin' | 'clench' | 'oh' | 'shut';
 type Tug = {
    lean: number; // shoulders ahead (+) of or behind (−) the middle
    low: number; // sunk into the water
@@ -716,6 +815,10 @@ function tugEye(g: Grid, x: number, y: number, e: TugEye): void {
 }
 
 function tugMouth(g: Grid, cx: number, y: number, m: TugMouth): void {
+   if (m === 'shut') {
+      g.rect(cx + 1, y, 13, 1, MOUTH).set(cx, y + 1, MOUTH);
+      return;
+   }
    if (m === 'oh') {
       g.ellipse(cx + 9, y + 2, 4, 4, MOUTH).ellipse(cx + 9, y + 4, 2.6, 1.6, C.tongue);
       for (let i = 6; i < 12; i += 2) g.set(cx + i, y - 1, TOOTH);
@@ -723,14 +826,19 @@ function tugMouth(g: Grid, cx: number, y: number, m: TugMouth): void {
    }
    if (m === 'clench') {
       // gritted: a white band with gaps, lips drawn back
-      g.rect(cx + 1, y - 1, 15, 6, MOUTH).set(cx + 1, y - 1, SKIN).set(cx + 1, y + 4, BELLY).set(cx + 15, y + 4, BELLY);
+      g.rect(cx + 1, y - 1, 15, 6, MOUTH)
+         .set(cx + 1, y - 1, SKIN)
+         .set(cx + 1, y + 4, BELLY)
+         .set(cx + 15, y + 4, BELLY);
       g.rect(cx + 2, y, 13, 4, TOOTH);
       for (let i = 4; i < 15; i += 3) g.rect(cx + i, y, 1, 4, BELLY_D);
       g.rect(cx + 2, y + 2, 13, 1, BELLY_D);
       return;
    }
    // a long grin, its corner curling up towards the gills; pointed teeth hang from the top lip
-   g.set(cx - 2, y - 3, MOUTH).set(cx - 2, y - 2, MOUTH).set(cx - 1, y - 1, MOUTH);
+   g.set(cx - 2, y - 3, MOUTH)
+      .set(cx - 2, y - 2, MOUTH)
+      .set(cx - 1, y - 1, MOUTH);
    for (let j = 0; j < 4; j++) g.rect(cx + j, y + j, 16 - j * 3, 1, MOUTH);
    for (let i = 2; i < 13; i += 3) g.rect(cx + i, y + 1, 2, 1, TOOTH).set(cx + i, y + 2, i < 11 ? TOOTH : MOUTH);
 }
@@ -739,14 +847,44 @@ function tugHead(p: Tug, cx: number, cy: number): Grid {
    const g = tugPart();
    // the fin, swept back
    const f = tugPart();
-   f.poly([[cx - 15, cy - 20], [cx - 11, cy - 20], [cx - 5, cy - 17], [cx + 2, cy - 8], [cx - 11, cy - 5], [cx - 11, cy - 13]], SKIN);
-   f.poly([[cx - 15, cy - 20], [cx - 12, cy - 18], [cx - 9, cy - 13], [cx - 9, cy - 5], [cx - 12, cy - 5], [cx - 11, cy - 13]], SKIN_D);
+   f.poly(
+      [
+         [cx - 15, cy - 20],
+         [cx - 11, cy - 20],
+         [cx - 5, cy - 17],
+         [cx + 2, cy - 8],
+         [cx - 11, cy - 5],
+         [cx - 11, cy - 13]
+      ],
+      SKIN
+   );
+   f.poly(
+      [
+         [cx - 15, cy - 20],
+         [cx - 12, cy - 18],
+         [cx - 9, cy - 13],
+         [cx - 9, cy - 5],
+         [cx - 12, cy - 5],
+         [cx - 11, cy - 13]
+      ],
+      SKIN_D
+   );
    f.line(cx - 12, cy - 20, cx - 6, cy - 18, SKIN_L).line(cx - 5, cy - 17, cx - 2, cy - 13, SKIN_L);
    g.blit(f, 0, 0);
    // skull, the long snout over a shorter jaw
    const h = tugPart();
    const snout = (dx: number, dy: number, c: string): void => {
-      h.poly([[cx + 1 + dx, cy - 11.6 + dy], [cx + 11 + dx, cy - 7 + dy], [cx + 18 + dx, cy - 2 + dy], [cx + 19 + dx, cy + 1 + dy], [cx + 17 + dx, cy + 3.4 + dy], [cx + 2 + dx, cy + 6 + dy]], c);
+      h.poly(
+         [
+            [cx + 1 + dx, cy - 11.6 + dy],
+            [cx + 11 + dx, cy - 7 + dy],
+            [cx + 18 + dx, cy - 2 + dy],
+            [cx + 19 + dx, cy + 1 + dy],
+            [cx + 17 + dx, cy + 3.4 + dy],
+            [cx + 2 + dx, cy + 6 + dy]
+         ],
+         c
+      );
    };
    h.ellipse(cx - 2, cy, 13, 11.95, SKIN_D);
    snout(0, 0, SKIN_D);
@@ -759,13 +897,20 @@ function tugHead(p: Tug, cx: number, cy: number): Grid {
    h.ellipse(cx + 3, cy + 9, 12.6, 5.4, BELLY, true);
    h.ellipse(cx + 3.5, cy + 11.6, 9, 1.8, BELLY_D, true);
    g.blit(h, 0, 0);
-   for (const [i, j] of [[-11, 0], [-8, 1], [-5, 2]] as const) g.rect(cx + i, cy + j, 1, 5, SKIN_D);
+   for (const [i, j] of [
+      [-11, 0],
+      [-8, 1],
+      [-5, 2]
+   ] as const)
+      g.rect(cx + i, cy + j, 1, 5, SKIN_D);
    tugEye(g, cx + 1, cy - 7, p.eye);
    g.rect(cx + 14, cy - 2, 2, 1, SKIN_D);
    tugMouth(g, cx, cy + 5, p.mouth);
    if (p.sweat >= 0) {
       const y = cy - 9 + p.sweat;
-      g.set(cx - 6, y, C.foam).rect(cx - 7, y + 1, 2, 2, C.waterLight).set(cx - 7, y + 1, C.foam);
+      g.set(cx - 6, y, C.foam)
+         .rect(cx - 7, y + 1, 2, 2, C.waterLight)
+         .set(cx - 7, y + 1, C.foam);
    }
    return g;
 }
@@ -845,7 +990,17 @@ function drawTug(p: Tug): Grid {
    // the tip of his tail, out of the water behind him
    const t = tugPart();
    const tx = TX - 23;
-   t.poly([[tx - 5 - p.tail, TY - 12 + p.low], [tx - 2 - p.tail, TY - 12 + p.low], [tx + 4, TY - 3], [tx + 6, TY + 1], [tx - 1, TY + 1], [tx - 1, TY - 4]], SKIN);
+   t.poly(
+      [
+         [tx - 5 - p.tail, TY - 12 + p.low],
+         [tx - 2 - p.tail, TY - 12 + p.low],
+         [tx + 4, TY - 3],
+         [tx + 6, TY + 1],
+         [tx - 1, TY + 1],
+         [tx - 1, TY - 4]
+      ],
+      SKIN
+   );
    t.line(tx + 3, TY - 3, tx + 5, TY, SKIN_D, 2);
    g.blit(t, 0, 0);
    // far arm behind the chest
@@ -871,21 +1026,62 @@ function drawTug(p: Tug): Grid {
 function tugPose(pose: TugPose, i: number): Tug {
    const base: Tug = { lean: -5, low: 0, nod: 0, jut: 0, eye: 'mean', mouth: 'grin', tie: 0, flap: 0, tail: 0, sweat: -1, wave: null };
    if (pose === 'pull')
-      return { ...base, lean: [-5, -6, -7, -6][i], low: [0, 0, 1, 1][i], nod: [0, 0, 1, 0][i], tie: [1, 2, 3, 2][i], tail: [0, 1, 1, 0][i] };
+      return {
+         ...base,
+         lean: [-5, -6, -7, -6][i],
+         low: [0, 0, 1, 1][i],
+         nod: [0, 0, 1, 0][i],
+         tie: [1, 2, 3, 2][i],
+         tail: [0, 1, 1, 0][i]
+      };
    if (pose === 'strain')
-      return { ...base, lean: [-8, -9, -8, -9][i], low: [2, 2, 3, 2][i], nod: [0, 1, 0, 1][i], eye: 'tight', mouth: 'clench', tie: [3, 4, 3, 4][i], tail: [1, -1, 1, -1][i], sweat: [0, 2, 4, 6][i] };
+      return {
+         ...base,
+         lean: [-8, -9, -8, -9][i],
+         low: [2, 2, 3, 2][i],
+         nod: [0, 1, 0, 1][i],
+         eye: 'tight',
+         mouth: 'clench',
+         tie: [3, 4, 3, 4][i],
+         tail: [1, -1, 1, -1][i],
+         sweat: [0, 2, 4, 6][i]
+      };
    if (pose === 'yanked')
-      return { ...base, lean: [1, 4, 3][i], low: [1, 4, 5][i], nod: [-3, -3, -3][i], jut: [2, 4, 3][i], eye: 'wide', mouth: 'oh', flap: [1, 2, 1][i], tail: [1, 1, 0][i] };
-   return { ...base, lean: -2, low: [0, 0, 1, 1][i], nod: [0, -1, 0, 0][i], eye: 'lazy', mouth: 'grin', tie: [0, 1, 0, -1][i], tail: [0, 1, 0, -1][i], wave: [-1, 0, 1, 0][i] };
+      return {
+         ...base,
+         lean: [1, 4, 3][i],
+         low: [1, 4, 5][i],
+         nod: [-3, -3, -3][i],
+         jut: [2, 4, 3][i],
+         eye: 'wide',
+         mouth: 'oh',
+         flap: [1, 2, 1][i],
+         tail: [1, 1, 0][i]
+      };
+   // it is over: no grin, no contract, he just swims home (mirror him)
+   if (pose === 'leave')
+      return { ...base, lean: 1, low: [2, 3, 3, 2][i], nod: [0, 0, 1, 1][i], eye: 'lazy', mouth: 'shut', tail: [0, 1, 0, -1][i] };
+   return {
+      ...base,
+      lean: -2,
+      low: [0, 0, 1, 1][i],
+      nod: [0, -1, 0, 0][i],
+      eye: 'lazy',
+      mouth: 'grin',
+      tie: [0, 1, 0, -1][i],
+      tail: [0, 1, 0, -1][i],
+      wave: [-1, 0, 1, 0][i]
+   };
 }
 
 /**
  * One frame of him in the tug of war, looking right (mirror for left). The anchor is the waterline centre: draw the
- * water over everything below it. pull, strain and smug loop; yanked is best held on its last frame. Numbers wrap.
+ * water over everything below it. pull, strain, smug and leave loop; yanked is best held on its last frame. Numbers wrap.
  */
 export function sharkTug(pose: TugPose, n: number): Frame {
    const len = TUG_FRAMES[pose];
    const k = Number.isFinite(n) ? Math.floor(n) : 0;
    const i = ((k % len) + len) % len;
-   return frame(`shark/tug/${pose}/${i}`, () => drawTug(tugPose(pose, i)), TX, TY);
+   const kept = TUG_KEPT[pose];
+   return (kept[i] ??= frame(`shark/tug/${pose}/${i}`, () => drawTug(tugPose(pose, i)), TX, TY));
 }

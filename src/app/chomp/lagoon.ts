@@ -40,7 +40,7 @@ import { EFFECT_CLIPS, speedLines, splash } from '@/games/pixel/art/effects';
 import type { SharkClip } from '@/games/pixel/chars/shark';
 import { type Bits, createBits, createShake, ease, type Shake } from '@/games/pixel/fx';
 import { put } from '@/games/pixel/grid';
-import { createLighting, type Light, MOODS, sunShafts, vignette } from '@/games/pixel/light';
+import { createLighting, type Light, MOODS, type Sky } from '@/games/pixel/light';
 import { createStage, type Ctx } from '@/games/pixel/stage';
 import { type ChompState, COLS, type Dir, DIRS, HIT_GRACE_MS, isFood, type Pos, ROWS, type Shark, type Tile } from '@/lib/sharkChomp';
 
@@ -105,6 +105,7 @@ const HAPPY_MS = 1100;
 export function createLagoon(): Lagoon {
    const stage = createStage();
    const lighting = createLighting();
+   const sky: Sky = {};
    const bits: Bits = createBits(90);
    let shake: Shake | null = null;
    const glints: Array<HTMLCanvasElement | null> = [];
@@ -631,9 +632,11 @@ export function createLagoon(): Lagoon {
          const pulse = rm ? 0 : Math.sin(sec * 4) * 4;
          lamp((s.portal.x * T + 12) * u, (s.portal.y * T + 14) * u, (52 + pulse + open * 50) * u, 1, '#ffc060');
       }
-      lighting.draw(x, W, H, MOODS[day], lights);
-      if (day === 'morning' || day === 'gold') sunShafts(x, W, H, sec, rm, day === 'gold' ? 0.13 : 0.1);
-      vignette(x, W, H, dark ? 0.34 : 0.2);
+      sky.edge = dark ? 0.34 : 0.2;
+      sky.shafts = day === 'morning' ? 0.1 : day === 'gold' ? 0.13 : 0;
+      sky.t = sec;
+      sky.rm = rm;
+      lighting.draw(x, W, H, MOODS[day], lights, sky);
    };
 
    /** Floating words, on the screen canvas so the letters stay sharp. */

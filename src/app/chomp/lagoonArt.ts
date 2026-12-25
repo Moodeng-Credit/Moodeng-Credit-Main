@@ -27,7 +27,7 @@ export const hash = (x: number, y: number, s = 0): number => {
 };
 
 /** Soft blotchy noise, 0..1, `cell` pixels across. */
-const blot = (x: number, y: number, cell: number, s: number): number => {
+export const blot = (x: number, y: number, cell: number, s: number): number => {
    const gx = x / cell;
    const gy = y / cell;
    const x0 = Math.floor(gx);
@@ -45,7 +45,7 @@ const blot = (x: number, y: number, cell: number, s: number): number => {
 
 // 4 x 4 ordered dither, -0.5..0.5: bands of colour meet in a pixel pattern instead of a smooth blend
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const dither = (x: number, y: number) => (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
+export const dither = (x: number, y: number) => (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
 
 const isShore = (x: number, y: number) => x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1;
 
@@ -55,14 +55,14 @@ const FOAM = '#f4feff';
 const WATER_SHADE = '#2c5c96';
 const SEAGRASS = '#4aa3c4';
 const SAND_WET = '#cdb679';
-const SAND_DAMP = '#decb92';
-const SAND = '#f0e0ad';
-const SAND_LIGHT = '#f9f0cf';
-const SAND_DARK = '#d3bf83';
-const GRASS = '#84c456';
-const GRASS_DARK = '#63aa44';
-const GRASS_DEEP = '#4a8f39';
-const GRASS_LIGHT = '#a9db6c';
+export const SAND_DAMP = '#decb92';
+export const SAND = '#f0e0ad';
+export const SAND_LIGHT = '#f9f0cf';
+export const SAND_DARK = '#d3bf83';
+export const GRASS = '#84c456';
+export const GRASS_DARK = '#63aa44';
+export const GRASS_DEEP = '#4a8f39';
+export const GRASS_LIGHT = '#a9db6c';
 const ROCK_TOP = '#a59fbe';
 const ROCK_LIGHT = '#c6c1da';
 const ROCK_FRONT = '#746c8f';
@@ -151,7 +151,7 @@ export type DayName = 'morning' | 'noon' | 'gold' | 'dusk' | 'night';
  * The water by time of day, shallow to deep, and what the land is steeped in. The place itself changes colour, so
  * the light on top can stay gentle and whoever swims in it stays easy to see.
  */
-const DAYS: Record<DayName, { water: readonly string[]; foam: string; weed: string; land: string; steep: number }> = {
+export const DAYS: Record<DayName, { water: readonly string[]; foam: string; weed: string; land: string; steep: number }> = {
    morning: {
       water: ['#d9f4dc', '#aee8d8', '#86d6dc', '#6cc4d9', '#5ab2d2'],
       foam: '#fbfff4',
@@ -429,7 +429,7 @@ function lantern(lit: boolean): Grid {
    return g.pad(1).outline(shadeOf);
 }
 
-function palmCrown(seed: number): Grid {
+export function palmCrown(seed: number): Grid {
    const g = new Grid(34, 30);
    const cx = 17;
    const cy = 15;
@@ -462,7 +462,7 @@ function palmCrown(seed: number): Grid {
    return g.outline(shadeOf);
 }
 
-function bush(w: number, h: number, seed: number, flowers: string | null): Grid {
+export function bush(w: number, h: number, seed: number, flowers: string | null): Grid {
    const g = new Grid(w + 2, h + 2);
    const lumps = Math.max(2, Math.round(w / 6));
    for (let k = 0; k < lumps; k++) {

@@ -8,8 +8,8 @@ import { sharkPulledOut } from '@/views/tansan/sims/tug';
 import { type TansanT, UNIT_KEY, UNIT_ONE_KEY } from '@/views/tansan/strings';
 import type { GameResult } from '@/views/tansan/types';
 
-export type BoardLine = { id: 'you' | RivalId | 'best'; rank: number | null; name: string; score: number; me: boolean; ghost: boolean; tag: string | null; img: string | null };
-export type PodiumSpot = { id: 'you' | RivalId; place: 1 | 2 | 3; me: boolean; img: string };
+export type BoardLine = { id: 'you' | RivalId | 'best'; rank: number | null; name: string; score: number; me: boolean; ghost: boolean; tag: string | null };
+export type PodiumSpot = { id: 'you' | RivalId; place: 1 | 2 | 3; me: boolean };
 
 export type ResultView = {
    headline: string;
@@ -27,8 +27,6 @@ export type ResultView = {
    canRaceAgain: boolean;
 };
 
-const youImg = (place: number) => (place === 0 ? 'h-star.webp' : 'munch-b.webp');
-
 export function playsLine(t: TansanT, left: number) {
    return left <= 0 ? t('plays0') : left === 1 ? t('plays1') : t('plays', { n: left });
 }
@@ -44,12 +42,11 @@ export function resultView(r: GameResult, t: TansanT): ResultView {
       const [me] = rows.splice(youAt, 1);
       rows.splice(r.place, 0, me);
    }
-   const img = (id: 'you' | RivalId) => (id === 'you' ? youImg(r.place) : RIVALS[id].img);
    const name = (id: 'you' | RivalId) => (id === 'you' ? t('you') : RIVALS[id].name);
    const order = [1, 0, 2];
    const podium: PodiumSpot[] = order
       .filter((i) => rows[i])
-      .map((i) => ({ id: rows[i].id, place: (i + 1) as 1 | 2 | 3, me: rows[i].id === 'you', img: img(rows[i].id) }));
+      .map((i) => ({ id: rows[i].id, place: (i + 1) as 1 | 2 | 3, me: rows[i].id === 'you' }));
 
    const board: BoardLine[] = [];
    let rank = 0;
@@ -61,11 +58,11 @@ export function resultView(r: GameResult, t: TansanT): ResultView {
    }
    for (const x of withBest) {
       if (x.id === 'best') {
-         board.push({ id: 'best', rank: null, name: t('yourBest'), score: x.score, me: false, ghost: true, tag: null, img: null });
+         board.push({ id: 'best', rank: null, name: t('yourBest'), score: x.score, me: false, ghost: true, tag: null });
          continue;
       }
       rank++;
-      board.push({ id: x.id, rank, name: name(x.id), score: x.score, me: x.id === 'you', ghost: false, tag: x.id === 'you' && r.newBest ? t('newBest') : null, img: img(x.id) });
+      board.push({ id: x.id, rank, name: name(x.id), score: x.score, me: x.id === 'you', ghost: false, tag: x.id === 'you' && r.newBest ? t('newBest') : null });
    }
 
    const last = rows.length - 1;

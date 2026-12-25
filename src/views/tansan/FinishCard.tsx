@@ -5,8 +5,10 @@
 
 import { type CSSProperties, useEffect, useState } from 'react';
 
-import { ASSET } from '@/views/tansan/config';
+import type { Frame } from '@/games/pixel/grid';
+import { mooBraveAt, mooBraveStill, mooCheerAt, mooIdleAt, roll } from '@/views/tansan/aroundArt';
 import type { FinishCard } from '@/views/tansan/GameLayer';
+import { Pix } from '@/views/tansan/Pix';
 import type { TansanT } from '@/views/tansan/strings';
 
 /** The count starts once the place has landed and is over well before the card leaves (2.2 s). */
@@ -31,6 +33,13 @@ const CONFETTI: readonly [number, number, number, string, number, boolean][] = [
    [130, -85, -280, '#6b55f7', 160, false],
    [-40, -95, 240, '#ff9f43', 180, true]
 ];
+
+/** First: jumping for joy. 2nd and 3rd: pleased. 4th: a small sigh, then a brave smile (only the smile with motion off). */
+function mood(place: number, rm: boolean): (seconds: number) => Frame {
+   if (place === 1) return (s) => mooCheerAt(s, 'L');
+   if (place < 4) return (s) => mooIdleAt(s, 'L');
+   return rm ? () => mooBraveStill() : (s) => mooBraveAt(s);
+}
 
 /** 1, 2, … up to the Pandesal the server paid. */
 function usePayCount(pay: number, rm: boolean): number {
@@ -63,13 +72,13 @@ export default function FinishCardView({ finish, t, rm }: { finish: FinishCard; 
             </span>
          ) : null}
          <div className="card">
-            <img src={ASSET(finish.place === 0 ? 'h-star.webp' : 'hop-1.webp')} alt="" />
+            <Pix className="moo" at={mood(place, rm)} clip={`fin${place}`} rm={rm} />
             <b className={`pl p${Math.min(place, 4)}`}>#{place}</b>
             <strong>{t('finPlace', { p: place })}</strong>
             {finish.pay > 0 ? (
                // the count is for the eyes only; a screen reader hears the final line once
                <span className="got" data-k={shown % 2 ? 'a' : 'b'}>
-                  <img src={ASSET('roll.webp')} alt="" />
+                  <Pix className="roll" at={roll} clip="roll" fps={0.2} />
                   <span aria-hidden="true">{t('got', { n: shown })}</span>
                   <span className="vh">{t('got', { n: finish.pay })}</span>
                </span>

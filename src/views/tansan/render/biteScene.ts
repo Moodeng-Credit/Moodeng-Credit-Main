@@ -6,8 +6,8 @@
 // Particles live in one fixed pool, so a frame allocates nothing new. Reduced motion: same poses, no bobbing,
 // tumbling, shaking, drifting bits or moving light.
 import { clamp, createBits, createPops, createShake, createSpring, ease, lerp } from '@/games/pixel/fx';
-import { type Frame, frame, Grid, mix, put } from '@/games/pixel/grid';
-import { createLighting, type Light, MOODS, sunShafts, vignette } from '@/games/pixel/light';
+import { frame, Grid, mix, put } from '@/games/pixel/grid';
+import { createLighting, type Light, MOODS, type Sky } from '@/games/pixel/light';
 import { C } from '@/games/pixel/palette';
 import { createStage, type Ctx, putSoft } from '@/games/pixel/stage';
 import { BITE, END_HOLD } from '@/views/tansan/config';
@@ -18,6 +18,7 @@ import {
    blob,
    butterfly,
    cloudGrid,
+   createPuffs,
    drawFlags,
    drawHens,
    fitScene,
@@ -27,6 +28,7 @@ import {
    hash,
    hippo,
    type HippoClip,
+   kept,
    lamp,
    newFit,
    paintLeaf,
@@ -40,7 +42,7 @@ import {
    U
 } from '@/views/tansan/render/eatArt';
 import type { Renderer } from '@/views/tansan/render/games';
-import { type BiteSim, type FoodType, GROUND_Y, MOUTH_Y, SIM_H, SIM_W } from '@/views/tansan/sims/bite';
+import { type BiteSim, type FoodType, GROUND_Y, MOUTH_Y, type Piece, SIM_H, SIM_W } from '@/views/tansan/sims/bite';
 
 /** How long a chili knocks her over (sim seconds). GameLayer holds her aims for the same time. */
 export const BITE_TUMBLE = 0.6;
@@ -52,6 +54,12 @@ const CHEW = 1.1;
 const GULP = 0.09;
 /** Pieces nearer than this to her mouth (sim units) and in reach: she looks up and opens wide. */
 const LOOK = 190;
+/** From this far above her mouth (sim units) a piece she is about to catch narrows, until it fits between her eyes. */
+const FUNNEL = 66;
+/** ...to this many art pixels wide at the moment the sim says she has it. */
+const BITE_W = 11;
+/** Her open mouth, art pixels above her feet. */
+const LIPS = 25;
 const FLOOR = GROUND_Y / U;
 const QUARTER = Math.PI / 2;
 /** Her middle, in art pixels above her feet, and half her size: what she turns about when she tips over. */
@@ -65,7 +73,6 @@ const CRUMB: Record<FoodType, readonly string[]> = {
    kangkong: ['#7cc24a', '#a9dd74', '#4f9a32'],
    chili: ['#ff7a3c', '#ffd27a', '#d8452b']
 };
-const DUST = ['#efe0b4', '#e0cb95', '#fbf2d2'] as const;
 const LEAVES = ['#4f9a3a', '#7cc24a', '#3d7a2f'] as const;
 
 /** Everything far away is mixed toward the noon sky, so the falling food always stands out. */
@@ -106,7 +113,7 @@ function mangoOn(g: Grid, x: number, y: number, dark: string, mid: string, light
 }
 
 /** Bunches of leaves hanging in front of the branch: they stir in the breeze. */
-const bunch = (k: number): Frame =>
+const bunch = kept((k) =>
    frame(
       `bite:bunch:${k}`,
       () => {
@@ -118,16 +125,18 @@ const bunch = (k: number): Frame =>
       },
       27,
       0
-   );
+   )
+);
 
 /** Moving clouds: made once, whiter than the painted ones behind them. */
-const puff = (k: number): Frame =>
+const puff = kept((k) =>
    frame(
       `bite:cloud:${k}`,
       () => cloudGrid([46, 34, 60][k], [16, 12, 19][k], 50 + k * 7, '#ffffff', '#f1fbff', '#c9e6f3'),
       [23, 17, 30][k],
       [16, 12, 19][k]
-   );
+   )
+);
 
 /** The orchard, painted once per canvas size: `fx` = the field's left column, `gy` = the ground row. */
 function paintOrchard(g: Grid, fx: number, gy: number): void {
@@ -350,8 +359,10 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
    const boxes: DebugBox[] = [];
    const stage = createStage();
    const lighting = createLighting();
+   const sky: Sky = { edge: 0.24, edgeColor: '#12324a', shafts: 0.075, rm };
    const fit = newFit();
    const bits = createBits(36);
+   const puffs = createPuffs(6);
    const pops = createPops(5, 0.75);
    const shake = createShake(rm, 4);
    const squash = createSpring(0, 520, 17);
@@ -492,6 +503,15 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
       putRound(c, tint > 0.01 ? tinted(f, '#f0432a', tint) : f, x, y, sx, sy, 0.32 * full, rm ? 0 : lean.v, side === 'side' && faceLeft);
    };
 
+   /** 0 = a piece at its own size, 1 = as narrow as it gets, just as it reaches her mouth. Only pieces she stands under. */
+   const pinch = (p: Piece): number => {
+      const lined = clamp((BITE.colW / 2 + 10 - Math.abs(p.x - S.hx)) / 6, 0, 1);
+      if (!S.touched || lined <= 0) return 0;
+      const d = MOUTH_Y - p.y;
+      // one she missed grows back to its own size on its way down
+      return lined * (d >= 0 ? ease.inOut(clamp(1 - d / FUNNEL, 0, 1)) : clamp(1 + d / 20, 0, 1));
+   };
+
    const paintFront = (c: Ctx) => {
       const t = rm ? 0 : R.t + 2.4;
       const fx = fit.fx;
@@ -501,8 +521,18 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
       if (!rm && ga >= 0 && ga < GULP) {
          const u = ga / GULP;
          const f = foodIcon(gulp.type, gulp.bonus);
-         const k = 1 - 0.72 * u;
-         putSoft(c, f, lerp(fx + gulp.x / U, fx + S.hx / U, u), lerp(fit.fy + (gulp.y - 14) / U, gy - 31, u) + (f.h * k) / 2, k, k);
+         const small = BITE_W / f.w;
+         const kx = small * (1 - 0.35 * u);
+         const ky = Math.min(0.6, small * 1.7) * (1 - 0.6 * u);
+         const hx = fx + S.hx / U;
+         putSoft(
+            c,
+            f,
+            lerp(hx + (gulp.x / U - S.hx / U) * small, hx, u),
+            lerp(fit.fy + (gulp.y - 14) / U, gy - LIPS, u) + (f.h * ky) / 2,
+            kx,
+            ky
+         );
       }
       if (stars > 0.01) {
          c.globalAlpha = stars;
@@ -512,14 +542,19 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          }
          c.globalAlpha = 1;
       }
-      if (clip === 'sad' && !rm && !tipped) put(c, sweat(), fx + S.hx / U + 17, gy - 44 + (Math.floor(R.t * 5) % 4));
+      if (clip === 'sit' && !rm && !tipped) put(c, sweat(), fx + S.hx / U + 17, gy - 44 + (Math.floor(R.t * 5) % 4));
       const gone = R.over ? clamp((R.t - overAt) / 0.22, 0, 1) : 0;
       if (gone < 1)
          for (let i = 0; i < S.pieces.length; i++) {
             const p = S.pieces[i];
             const f = foodIcon(p.type, p.bonus);
-            const x = fx + p.x / U;
-            const y = fit.fy + (p.y - 14) / U + f.h / 2;
+            // the piece she is about to swallow is drawn narrower and narrower, drawn in towards her mouth
+            const q = pinch(p);
+            const kx = q > 0 ? lerp(1, BITE_W / f.w, q) : 1;
+            const ky = q > 0 ? lerp(1, Math.min(0.6, (BITE_W / f.w) * 1.7), q) : 1;
+            const hx = S.hx / U;
+            const x = fx + hx + (p.x / U - hx) * kx;
+            const y = fit.fy + (p.y - 14) / U + (f.h * ky) / 2;
             if (gone > 0) {
                // the round is over: whatever was still in the air pops out of sight
                const k = 1 - gone;
@@ -528,7 +563,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
                c.globalAlpha = 1;
                continue;
             }
-            if (p.bonus) {
+            if (p.bonus && q < 0.3) {
                // the double loaf shines
                c.fillStyle = C.goldLight;
                c.globalAlpha = 0.45;
@@ -541,10 +576,19 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
                }
             }
             // rocks from side to side as it comes down
-            putSoft(c, f, x, y, 1, 1, rm ? 0 : Math.round(Math.sin(t * (p.chili ? 9 : 4.6) + p.x) * (p.chili ? 3 : 2)));
-            if (p.bonus) put(c, star(), x + 9, y - f.h + 3 + (rm ? 0 : Math.round(Math.sin(t * 6))));
+            putSoft(c, f, x, y, kx, ky, rm ? 0 : Math.round(Math.sin(t * (p.chili ? 9 : 4.6) + p.x) * (p.chili ? 3 : 2) * (1 - q)));
+            if (p.bonus && q < 0.3) put(c, star(), x + 9, y - f.h + 3 + (rm ? 0 : Math.round(Math.sin(t * 6))));
          }
       bits.draw(c);
+      puffs.draw(c);
+      // the plank the lanterns hang on keeps them clear of whatever falls past behind them
+      c.fillStyle = C.ink;
+      c.fillRect(fx + 121, 3, 34, 13);
+      c.fillRect(fx + 122, 2, 32, 15);
+      c.fillStyle = C.woodDark;
+      c.fillRect(fx + 122, 3, 32, 13);
+      c.fillStyle = C.wood;
+      c.fillRect(fx + 122, 3, 32, 2);
       // paper lanterns: one lights up for every piece on the ground, the third ends the round
       for (let k = 0; k < BITE.maxLanded; k++) {
          const lit = k < S.landed;
@@ -647,7 +691,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
             if (!rm)
                for (let i = 0; i < 9; i++)
                   bits.spawn(
-                     i % 3 ? 0 : 1,
+                     0,
                      ax(S.hx),
                      gy - 32,
                      Math.random() * 70 - 35,
@@ -665,19 +709,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
             if (!rm && p) {
                shake.kick(1.6);
                const cols = CRUMB[p.type];
-               for (let i = 0; i < 8; i++) {
-                  const s = i % 2 ? 1 : -1;
-                  bits.spawn(
-                     1,
-                     ax(p.x) + s * p.w * 9,
-                     gy - 1,
-                     s * (24 + Math.random() * 26),
-                     -8 - Math.random() * 10,
-                     0.45 + Math.random() * 0.2,
-                     2 + (i % 3 === 0 ? 1 : 0),
-                     DUST[i % 3]
-                  );
-               }
+               for (let s = -1; s < 2; s += 2) puffs.add(ax(p.x) + s * p.w * 11, gy + 2, s * 34);
                for (let i = 0; i < 4; i++)
                   bits.spawn(0, ax(p.x), gy - 8, Math.random() * 80 - 40, -60 - Math.random() * 40, 0.45, 2, cols[i % 3], 320);
             }
@@ -745,6 +777,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          squash.step(dt);
          shake.step(dt);
          bits.step(dt);
+         puffs.step(dt);
          pops.step(dt);
 
          const ga = R.t - gulpAt;
@@ -765,7 +798,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          if (la >= 0) {
             // three on the ground: over she goes, dust and stars, then she sits up looking sheepish (inside END_HOLD)
             if (rm) {
-               clip = 'sad';
+               clip = 'sit';
                tint = clamp(1 - la / 0.45, 0, 1) * 0.5;
             } else if (la < 0.3) {
                const u = la / 0.3;
@@ -779,7 +812,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
                stars = 1;
             } else {
                const u = clamp((la - 0.75) / 0.3, 0, 1);
-               clip = 'sad';
+               clip = 'sit';
                rot = u >= 1 ? 0 : dir * QUARTER * (1 - ease.out(u));
                if (la > 1.05 && la < 1.2) lift = Math.sin(((la - 1.05) / 0.15) * Math.PI) * 2;
                stars = clamp((1.0 - la) / 0.2, 0, 1);
@@ -827,18 +860,7 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          if (impact > -9 && dusted !== impact) {
             dusted = impact;
             shake.kick(3);
-            if (!rm)
-               for (let i = 0; i < 8; i++)
-                  bits.spawn(
-                     1,
-                     ax(S.hx) + (i - 3.5) * 5,
-                     gy - 1,
-                     (i - 3.5) * 11,
-                     -8 - Math.random() * 10,
-                     0.45 + Math.random() * 0.15,
-                     2,
-                     DUST[i % 3]
-                  );
+            if (!rm) for (let s = -1; s < 2; s += 2) puffs.add(ax(S.hx) + s * 20, gy + 2, s * 30);
          }
          tipped = Math.abs(rot) > 0.001;
 
@@ -886,19 +908,18 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          }
 
          // noon: shafts of sun from the upper left, a little warmth on her, and red for a blink after a chili
-         sunShafts(x, W, H, R.t + 2.4, rm, 0.075);
          sunL.x = W * 0.12;
          sunL.y = H * 0.12;
          her.x = ox + S.hx;
          her.y = oy + GROUND_Y - 50;
-         lighting.draw(x, W, H, MOODS.noon, lights);
+         sky.t = R.t + 2.4;
+         lighting.draw(x, W, H, MOODS.noon, lights, sky);
          if (!rm && ca >= 0 && ca < 0.3) {
             x.globalAlpha = 0.26 * (1 - ca / 0.3);
             x.fillStyle = '#e8432a';
             x.fillRect(0, 0, W, H);
             x.globalAlpha = 1;
          }
-         vignette(x, W, H, 0.24, '#12324a');
 
          const hw = tipped ? half * 2 : 44 * (1 + 0.15 * full);
          const hh = tipped ? half * 2 : 56;

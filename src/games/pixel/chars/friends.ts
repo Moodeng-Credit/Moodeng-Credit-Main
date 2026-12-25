@@ -2,8 +2,7 @@
 // with a yellow flower), Kiko the kalabaw (a carabao calf in a straw farmer's hat) and Tala the tarsier
 // (huge amber eyes, big ears, a teal scarf). About 24 px tall, facing us, so they can be mirrored either way.
 // Each friend is a small rig (pose → Grid) and every clip is a function frame → pose, so frames stay consistent.
-
-import { Grid, frame, fromRows, shadeOf, type Frame } from '@/games/pixel/grid';
+import { frame, type Frame, fromRows, Grid, shadeOf } from '@/games/pixel/grid';
 import { C } from '@/games/pixel/palette';
 
 export type FriendId = 'pio' | 'kiko' | 'tala';
@@ -48,7 +47,23 @@ type Pose = {
 };
 
 const REST_HAND: Hand = [1, 5];
-const REST: Pose = { hop: 0, sink: 0, head: 0, lean: 0, eyes: 'open', mouth: 'smile', puff: 0, ear: 0, earR: 0, hat: 0, handL: REST_HAND, handR: REST_HAND, feet: 0, tail: 0, front: false };
+const REST: Pose = {
+   hop: 0,
+   sink: 0,
+   head: 0,
+   lean: 0,
+   eyes: 'open',
+   mouth: 'smile',
+   puff: 0,
+   ear: 0,
+   earR: 0,
+   hat: 0,
+   handL: REST_HAND,
+   handR: REST_HAND,
+   feet: 0,
+   tail: 0,
+   front: false
+};
 
 // ── shared tools ────────────────────────────────────────────────────────────────────────────────────
 const part = (): Grid => new Grid(W, H);
@@ -75,7 +90,14 @@ function lump(g: Grid, cx: number, cy: number, rx: number, ry: number, base: str
 }
 
 /** Rows of pixels at (x, y), and the same mirrored about the middle line (shifted by `lean`) when `both`. */
-function rows(g: Grid, x: number, y: number, art: readonly string[], pal: Readonly<Record<string, string>>, both: false | number = false): void {
+function rows(
+   g: Grid,
+   x: number,
+   y: number,
+   art: readonly string[],
+   pal: Readonly<Record<string, string>>,
+   both: false | number = false
+): void {
    const s = fromRows(art, pal);
    g.blit(s, x, y);
    if (both !== false) g.blit(s, 2 * both - x - s.w, y, true);
@@ -92,7 +114,9 @@ function arm(sx: number, sy: number, h: Hand, side: 1 | -1, a: Arm): Grid {
    g.line(x0, sy, hx, hy, a.tone, a.thick);
    g.ellipse(hx, hy, a.thick / 2 + 0.1, a.thick / 2 + 0.1, a.hand);
    for (let j = 0; j < g.h; j++)
-      for (let i = 0; i < g.w; i++) if (g.has(i, j) && !g.has(i + 1, j) && !g.has(i, j + 1)) g.set(i, j, Math.abs(i - hx) < 2.5 && Math.abs(j - hy) < 2.5 ? a.handDark : a.dark);
+      for (let i = 0; i < g.w; i++)
+         if (g.has(i, j) && !g.has(i + 1, j) && !g.has(i, j + 1))
+            g.set(i, j, Math.abs(i - hx) < 2.5 && Math.abs(j - hy) < 2.5 ? a.handDark : a.dark);
    return g;
 }
 
@@ -140,10 +164,17 @@ function pioHead(p: Pose, cx: number, cy: number): Grid {
    g.blit(e, cx - 7, cy - 2);
    g.blit(e, cx + 3, cy - 2, p.eyes === 'sad');
    g.rect(cx - 7, cy + 2, 2, 2, C.blush).rect(cx + 5, cy + 2, 2, 2, C.blush);
-   if (p.mouth === 'smile') g.set(cx - 3, cy + 2, SMILE).rect(cx - 2, cy + 3, 4, 1, SMILE).set(cx + 2, cy + 2, SMILE);
+   if (p.mouth === 'smile')
+      g.set(cx - 3, cy + 2, SMILE)
+         .rect(cx - 2, cy + 3, 4, 1, SMILE)
+         .set(cx + 2, cy + 2, SMILE);
    else mouthAt(g, cx, cy + 3, p.mouth, SMILE);
    // the flower, on our left of the crown
-   rows(g, cx - 9, cy - 9 - p.hat, ['.yy.yy.', '.yyyyyY', 'yyoooyY', 'yyoooYY', '.yyyYY.', '..yYY..'], { y: PIO.petal, Y: PIO.petalD, o: PIO.heart });
+   rows(g, cx - 9, cy - 9 - p.hat, ['.yy.yy.', '.yyyyyY', 'yyoooyY', 'yyoooYY', '.yyyYY.', '..yYY..'], {
+      y: PIO.petal,
+      Y: PIO.petalD,
+      o: PIO.heart
+   });
    return g;
 }
 
@@ -177,12 +208,21 @@ function drawPio(p: Pose): Grid {
 
 /** The mouths they share: small, no teeth. (cx, y) = the middle of the line of the lips. */
 function mouthAt(g: Grid, cx: number, y: number, m: Mouth, line: string): void {
-   if (m === 'smile') g.set(cx - 2, y - 1, line).rect(cx - 1, y, 2, 1, line).set(cx + 1, y - 1, line);
-   else if (m === 'frown') g.set(cx - 2, y + 1, line).rect(cx - 1, y, 2, 1, line).set(cx + 1, y + 1, line);
+   if (m === 'smile')
+      g.set(cx - 2, y - 1, line)
+         .rect(cx - 1, y, 2, 1, line)
+         .set(cx + 1, y - 1, line);
+   else if (m === 'frown')
+      g.set(cx - 2, y + 1, line)
+         .rect(cx - 1, y, 2, 1, line)
+         .set(cx + 1, y + 1, line);
    else if (m === 'chewA') g.rect(cx - 2, y, 4, 1, C.mouth);
    else if (m === 'chewB') g.rect(cx - 1, y - 1, 2, 2, C.mouth);
    else {
-      g.rect(cx - 2, y - 1, 4, 2, C.mouth).rect(cx - 1, y + 1, 2, 1, C.tongue).set(cx - 1, y, C.tongue).set(cx, y, C.tongue);
+      g.rect(cx - 2, y - 1, 4, 2, C.mouth)
+         .rect(cx - 1, y + 1, 2, 1, C.tongue)
+         .set(cx - 1, y, C.tongue)
+         .set(cx, y, C.tongue);
    }
 }
 
@@ -206,7 +246,14 @@ function kikoHead(p: Pose, cx: number, cy: number): Grid {
    const g = part();
    // horns first, then ears, then the skull over their roots
    const horn = part();
-   rows(horn, cx - 14, cy - 10, ['..hh...', '.hh....', '.hh....', 'hhhh...', 'hhhhhhh', '.hhhhhd', '..ddddd'], { h: KIKO.horn, d: KIKO.hornD }, cx);
+   rows(
+      horn,
+      cx - 14,
+      cy - 10,
+      ['..hh...', '.hh....', '.hh....', 'hhhh...', 'hhhhhhh', '.hhhhhd', '..ddddd'],
+      { h: KIKO.horn, d: KIKO.hornD },
+      cx
+   );
    over(g, horn, false);
    const ears = part();
    const drop = p.ear < 0 ? 2 : 0;
@@ -339,7 +386,9 @@ function drawTala(p: Pose): Grid {
    const ty = FLOOR - 3 - p.hop;
    const high = p.tail < 0 ? 4 : 8;
    const tip = CX + 12 + Math.max(0, p.tail);
-   t.line(CX + 4, ty, CX + 9, ty, TALA.dark, 2).line(CX + 9, ty, CX + 12, ty - 3, TALA.dark, 2).line(CX + 12, ty - 3, tip, ty - high, TALA.dark, 2);
+   t.line(CX + 4, ty, CX + 9, ty, TALA.dark, 2)
+      .line(CX + 9, ty, CX + 12, ty - 3, TALA.dark, 2)
+      .line(CX + 12, ty - 3, tip, ty - high, TALA.dark, 2);
    t.line(tip, ty - high, tip, ty - high - 1, TALA.ring, 2.8);
    over(g, t, false);
    const b = part();
@@ -388,7 +437,18 @@ function munchPose(id: FriendId, i: number): Pose {
    const k = id === 'tala' ? 1 : 0;
    const a: Hand = [k - 2, -2];
    const b: Hand = [k - 1, 1];
-   return { ...REST, front: true, sink: i % 2, eyes: 'happy', mouth: i % 2 ? 'chewA' : 'open', puff: 1, handL: i < 2 ? a : b, handR: i < 2 ? b : a, hat: i === 3 ? 1 : 0, tail: i < 2 ? 0 : 1 };
+   return {
+      ...REST,
+      front: true,
+      sink: i % 2,
+      eyes: 'happy',
+      mouth: i % 2 ? 'chewA' : 'open',
+      puff: 1,
+      handL: i < 2 ? a : b,
+      handR: i < 2 ? b : a,
+      hat: i === 3 ? 1 : 0,
+      tail: i < 2 ? 0 : 1
+   };
 }
 
 function cheerPose(id: FriendId, i: number): Pose {
@@ -400,22 +460,60 @@ function cheerPose(id: FriendId, i: number): Pose {
       { ...REST, hop: 3, handL: up, handR: up, eyes: 'happy' as const, mouth: 'open' as const, head: -1 },
       { ...REST, hop: 5, handL: up, handR: up, eyes: 'happy' as const, mouth: 'open' as const, feet: 1 as const, hat: 1, ear: 1, tail: 1 },
       { ...REST, hop: 4, handL: up, handR: up, eyes: 'happy' as const, mouth: 'open' as const, feet: 1 as const, hat: 2, ear: 1, tail: 1 },
-      { ...REST, hop: 1, handL: [5 + wide, -5] as Hand, handR: [5 + wide, -5] as Hand, eyes: 'happy' as const, mouth: 'open' as const, hat: 1 },
+      {
+         ...REST,
+         hop: 1,
+         handL: [5 + wide, -5] as Hand,
+         handR: [5 + wide, -5] as Hand,
+         eyes: 'happy' as const,
+         mouth: 'open' as const,
+         hat: 1
+      },
       { ...REST, sink: 1, handL: mid, handR: mid, eyes: 'happy' as const, mouth: 'open' as const }
    ][i];
 }
 
 function sadPose(i: number): Pose {
    const low = i === 1 || i === 2;
-   return { ...REST, sink: low ? 2 : 1, head: 1, eyes: i === 2 ? 'shut' : 'sad', mouth: 'frown', ear: -1, handL: [0, 5], handR: [0, 5], tail: -1 };
+   return {
+      ...REST,
+      sink: low ? 2 : 1,
+      head: 1,
+      eyes: i === 2 ? 'shut' : 'sad',
+      mouth: 'frown',
+      ear: -1,
+      handL: [0, 5],
+      handR: [0, 5],
+      tail: -1
+   };
 }
 
 function paddlePose(i: number): Pose {
    // both hands go round together: reach up and out, dip, haul back to the ribs, recover
-   const path: readonly Hand[] = [[4, -3], [5, -1], [5, 1], [4, 3], [2, 3], [1, 2], [1, 0], [2, -2]];
+   const path: readonly Hand[] = [
+      [4, -3],
+      [5, -1],
+      [5, 1],
+      [4, 3],
+      [2, 3],
+      [1, 2],
+      [1, 0],
+      [2, -2]
+   ];
    const dip = [0, 0, 1, 1, 1, 0, 0, 0][i];
    const eff = i >= 2 && i <= 4;
-   return { ...REST, sink: dip, head: [0, 1, 1, 0, 0, 0, 0, 0][i], handL: path[i], handR: path[i], eyes: eff ? 'shut' : 'open', mouth: eff ? 'chewA' : 'smile', hat: i === 5 ? 1 : 0, ear: eff ? -1 : 0, tail: eff ? 1 : 0 };
+   return {
+      ...REST,
+      sink: dip,
+      head: [0, 1, 1, 0, 0, 0, 0, 0][i],
+      handL: path[i],
+      handR: path[i],
+      eyes: eff ? 'shut' : 'open',
+      mouth: eff ? 'chewA' : 'smile',
+      hat: i === 5 ? 1 : 0,
+      ear: eff ? -1 : 0,
+      tail: eff ? 1 : 0
+   };
 }
 
 const DRAW: Record<FriendId, (p: Pose) => Grid> = { pio: drawPio, kiko: drawKiko, tala: drawTala };
@@ -433,12 +531,16 @@ function finish(g: Grid): Grid {
    return g.rect(0, FLOOR, W, H, null).outline(shadeOf);
 }
 
+/** Frames handed out before, by friend, clip and number: looking one up makes nothing new. */
+const KEPT: Record<FriendId, Partial<Record<FriendClip, (Frame | undefined)[]>>> = { pio: {}, kiko: {}, tala: {} };
+
 /** One frame of a clip; the anchor is on the ground between the feet. Frame numbers wrap. */
 export function friend(id: FriendId, clip: FriendClip, n: number): Frame {
    const spec = FRIEND_CLIPS[clip];
    const k = Number.isFinite(n) ? Math.floor(n) : 0;
    const i = ((k % spec.frames) + spec.frames) % spec.frames;
-   return frame(`friend/${id}/${clip}/${i}`, () => finish(DRAW[id](poseFor(id, clip, i))), CX, AY);
+   const kept = (KEPT[id][clip] ??= []);
+   return (kept[i] ??= frame(`friend/${id}/${clip}/${i}`, () => finish(DRAW[id](poseFor(id, clip, i))), CX, AY));
 }
 
 /** The frame to show `seconds` into a clip (every clip loops). */
@@ -457,7 +559,14 @@ function headPio(): Grid {
    g.blit(e, 3, 7).blit(e, 10, 7);
    g.rect(3, 10, 1, 2, C.blush).rect(12, 10, 1, 2, C.blush);
    g.set(6, 11, SMILE).rect(7, 12, 2, 1, SMILE).set(9, 11, SMILE);
-   return over(g, new Grid(16, 16).blit(fromRows(['.yy.y.', 'yyoyyY', '.yooyY', 'yyyYY.', '..Y...'], { y: PIO.petal, Y: PIO.petalD, o: PIO.heart }), 1, 2));
+   return over(
+      g,
+      new Grid(16, 16).blit(
+         fromRows(['.yy.y.', 'yyoyyY', '.yooyY', 'yyyYY.', '..Y...'], { y: PIO.petal, Y: PIO.petalD, o: PIO.heart }),
+         1,
+         2
+      )
+   );
 }
 
 function headKiko(): Grid {
@@ -499,7 +608,8 @@ function headTala(): Grid {
 
 const HEAD: Record<FriendId, () => Grid> = { pio: headPio, kiko: headKiko, tala: headTala };
 
+const HEADS: Partial<Record<FriendId, Frame>> = {};
 /** A small face for score bars, about 13 px tall, anchored at its bottom centre. */
 export function friendHead(id: FriendId): Frame {
-   return frame(`friend/${id}/head`, () => HEAD[id]().outline(shadeOf));
+   return (HEADS[id] ??= frame(`friend/${id}/head`, () => HEAD[id]().outline(shadeOf)));
 }
