@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { useRecordedMilestones } from '@/hooks/useRecordedMilestones';
+import { useRecordedMilestonesState } from '@/hooks/useRecordedMilestones';
 
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
@@ -371,7 +371,8 @@ export default function Milestones() {
    const isPreview = import.meta.env.DEV && searchParams.get('mockData') === 'rich';
    const isMilestoneDataReady = isPreview || isDashboardDataReady;
    const borrowerLoans = useMemo(() => (isPreview ? PREVIEW_REPAID_LOANS : getBorrowerLoans(loans, user.id)), [isPreview, loans, user.id]);
-   const recordedMilestones = useRecordedMilestones(user.id, !isPreview);
+   const recorded = useRecordedMilestonesState(user.id, !isPreview);
+   const recordedMilestones = recorded.ids;
    const milestones = useMemo(
       () =>
          buildReputationMilestones({
@@ -385,7 +386,8 @@ export default function Milestones() {
    useMilestonePointAwards({
       userId: user.id,
       milestones,
-      enabled: isMilestoneDataReady && !isPreview
+      enabled: isMilestoneDataReady && !isPreview,
+      recorded
    });
    const earnedMilestonePoints = useMemo(() => getEarnedMilestonePoints(milestones), [milestones]);
    const { pointsTotal } = useTrustPointTotal({
