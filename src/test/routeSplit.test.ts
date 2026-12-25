@@ -129,6 +129,22 @@ describe('vercel.json file caching', () => {
       expect(routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/dashboard'))?.dest).toBe('/index.html');
    });
 
+   it('code and style files go out as our own brotli copy, only to a browser that takes brotli', () => {
+      const swap = routes.slice(0, files).filter((r) => r.dest === '/assets-br/$1') as (Route & { has?: { type: string; key: string; value: string }[] })[];
+      expect(swap).toHaveLength(1);
+      const [{ src, has }] = swap;
+      const takes = (path: string) => new RegExp(src ?? '').test(path);
+      expect(['/assets/index-a.js', '/assets/index-a.css', '/assets/deep/w.mjs'].every(takes)).toBe(true);
+      expect(['/assets/a.wasm', '/assets/a.woff2', '/assets/a.png', '/landing/site.js', '/sw.js'].some(takes)).toBe(false);
+      expect(has).toHaveLength(1);
+      expect([has?.[0].type, has?.[0].key]).toEqual(['header', 'accept-encoding']);
+      const br = new RegExp(`^${has?.[0].value}$`);
+      expect(br.test('gzip, deflate, br, zstd')).toBe(true);
+      expect(br.test('gzip, deflate')).toBe(false);
+      // vercel.json never looks back at the plain file, so the copies must be made last in the build.
+      expect((JSON.parse(read('vercel.json')) as { buildCommand: string }).buildCommand).toMatch(/&& node scripts\/precompress\.mjs$/);
+   });
+
    it('the long cache is only given to files that were found', () => {
       expect(cacheOf('/assets/index-abc.js')).toBe('public, max-age=31536000, immutable');
       expect(cacheOf('/assets-br/index-abc.js')).toBe('public, max-age=31536000, immutable');
