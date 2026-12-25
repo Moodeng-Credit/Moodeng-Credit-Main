@@ -359,7 +359,8 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    if (r.stage === 'grading' || r.stage === 'decision' || r.stage === 'asked')
       out.push({ label: 'Open Pre-screening', to: '/admin/pre-screening' });
    if (r.stage === 'book_call' && !r.oldPath) out.push({ label: 'Open Waiting to book', to: '/admin/calls?view=waiting' });
-   if (r.stage === 'call') out.push({ label: 'Open Calls', to: '/admin/calls' });
+   // Calls lists the last 30 days; their own sheet opens for an older call too.
+   if (r.stage === 'call') out.push({ label: 'Open call sheet', to: `/admin/calls?sheet=${r.userId}` });
    return out;
 }
 
