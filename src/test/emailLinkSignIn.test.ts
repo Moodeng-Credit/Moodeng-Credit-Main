@@ -273,6 +273,22 @@ describe('the client a link is tried on', () => {
    });
 });
 
+describe('what the account before left in this browser', () => {
+   it('goes, except payments still to be recorded and where they were going', async () => {
+      const real = await vi.importActual<typeof import('@/store/slices/authSlice')>('@/store/slices/authSlice');
+      localStorage.setItem('persist:root', 'old');
+      localStorage.setItem('abcdefgh.openfort.account', 'old');
+      localStorage.setItem('moodeng.pendingBasePayments.v1', '[1]');
+      localStorage.setItem('moodeng:auth-next', 'next');
+      sessionStorage.setItem('moodeng_password_recovery_ready', '1');
+      real.clearPreviousAccountData();
+      expect([localStorage.getItem('persist:root'), localStorage.getItem('abcdefgh.openfort.account')]).toEqual([null, null]);
+      expect(sessionStorage.getItem('moodeng_password_recovery_ready')).toBeNull();
+      expect(localStorage.getItem('moodeng.pendingBasePayments.v1')).toBe('[1]');
+      expect(localStorage.getItem('moodeng:auth-next')).toBe('next');
+   });
+});
+
 describe('the landing page', () => {
    const html = readFileSync('public/landing/index.html', 'utf8');
    const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('isAuthReturn')) ?? '';
