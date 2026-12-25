@@ -422,3 +422,5 @@
 }
 .tsn.still *,.tsn.still *::before,.tsn.still *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion: reduce){.tsn *,.tsn *::before,.tsn *::after{animation:none!important;transition:none!important}}
+/* phone held sideways: the race is drawn small, so a slim time bar keeps clear of the rivals' counts */
+@media (max-height:450px){.tsn .gtrack{box-shadow:0 3px 0 #3a3055}.tsn .tbar{top:0;height:3px}}
