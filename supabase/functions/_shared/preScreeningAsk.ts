@@ -21,7 +21,7 @@ import { inGroups } from './inGroups.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
-import { AI_CHECK_FAILED, type AutoCheck, FLAG_LABEL, heldPlan, heldWorries, MAX_RUNS, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
+import { AI_CHECK_FAILED, type AutoCheck, FLAG_LABEL, heldPlan, heldWorries, MAX_RUNS, MEDICAL_MIXED, medicalMixed, oddMoneyHeld, personAfter, saysBetting } from './heldAsk.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
@@ -32,14 +32,15 @@ import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
-import { freetimeGamblingFlag } from './freetimeGambling.ts';
+import { agentSaidIn, freetimeGamblingFlag } from './freetimeGambling.ts';
+import { agentAnswered, agentAsks, busyAsk, busyMoney, isAgentFlag, type MoneySeen, moneySeen } from './gamingAnswer.ts';
 import { gamblingLines, listedGamblingNames, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
 export { listedGamblingNames };
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { isLockedPdf, remindLockedPdfs } from './lockedPdfAsk.ts';
 import { openPathOf } from './lockedPdfs.ts';
 import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
-import { closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine } from './incomeDocGambling.ts';
+import { agentHeldLine, BETTING_AGENTS_KEY, closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine, statedAgentShows } from './incomeDocGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -139,11 +140,13 @@ type Row = {
    followup_card: { chat: number | string; msg: number } | null;
    followup_answers: FollowupAnswer[] | null;
    income_files?: unknown;
+   /** What the money papers show (gamingAnswer.moneySeen reads the e-wallet or bank history of it). */
+   intake_reads?: unknown;
    auto_check?: AutoCheck;
 };
 
 const ROW_FIELDS =
-   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers, income_files, auto_check';
+   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers, income_files, intake_reads, auto_check';
 const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_QUESTIONS = 3;
 const nameOf = (from?: TgUser) =>
@@ -453,6 +456,19 @@ const PAGE_NOTE = `
 
 THIS TIME they answer on our own web page, not on Messenger: one box to type in, or one button to add photos and files. Each question is about ONE thing and stands alone, the most important one first. Never write "on Messenger", "here" or "in this chat", and never use a long dash.`;
 
+/**
+ * Work for a betting site (George 2026-12-26). They say they are an agent: what they did not tell us yet. They said no, but
+ * they are held for money that does not fit them and a lot of it goes in and out: what it is, with this work named. Never
+ * the same question twice. Pure.
+ */
+export const gamingQuestions = (row: Pick<Row, 'grade' | 'answers' | 'asks' | 'followup_questions' | 'intake_reads'>, worries: string[], market: string | null): FollowupQuestion[] => {
+   const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
+   const agent = agentSaidIn(row.grade?.answers);
+   const money = moneySeen(row.intake_reads);
+   const all = agent ? agentAsks(agent, market) : oddMoneyHeld(worries) && busyMoney(money) ? [busyAsk(money, market)] : [];
+   return all.filter((q) => !asked.includes(q.en));
+};
+
 async function draftQuestions(
    svc: SupabaseClient,
    row: Row,
@@ -467,7 +483,12 @@ async function draftQuestions(
         null)
       : null;
    // What held them (heldAsk.ts): asked first, and never left out for a missing paper.
-   const held = typed ? [] : heldWorries(row.auto_check);
+   // An agent for a betting site: our own fixed questions, so the AI never words that one (gamingAnswer.ts).
+   const worries = typed ? [] : heldWorries(row.auto_check);
+   const asks = typed ? [] : gamingQuestions(row, worries, market);
+   const held = worries.filter((f) => !isAgentFlag(f) && !(asks.length && oddMoneyHeld([f])));
+   // Nothing else held them: these go out as they are.
+   if (asks.length && !held.length && worries.length) return asks.slice(0, MAX_QUESTIONS);
    // The team typed their own questions: those, nothing added. Otherwise the exact proof gaps go first.
    const fixed: FollowupQuestion[] = [];
    if (!typed) {
@@ -482,9 +503,10 @@ async function draftQuestions(
       if (proofAsk && !gaps.some((g) => g.code === 'bank_source')) fixed.push(proofAsk);
       // Business / pass-through wallet: the one question about the money going through it (first, it is the big one).
       const walletQ = await intakeWalletAsk(svc, row);
-      if (walletQ) fixed.unshift(walletQ);
+      if (walletQ && !asks.length) fixed.unshift(walletQ);
+      fixed.unshift(...asks);
       if (!held.length && (fixed.length >= 2 || ((proofAsk || walletQ) && !gaps.length))) return fixed.slice(0, MAX_QUESTIONS);
-      if (held.length) fixed.splice(Math.max(0, MAX_QUESTIONS - held.length));
+      if (held.length) fixed.splice(Math.max(asks.length ? 1 : 0, MAX_QUESTIONS - held.length));
    }
    try {
       const raw = await geminiJson(
@@ -669,7 +691,7 @@ export const LOCKED_PDF_FLAG = 'they sent a PDF with a password and our AI has n
  * Red flags we can see without asking the AI: nobody on camera, a document tagged as AI-made, and (v2)
  * a high medical grade or a job photo that was late, skipped, an old file or a screen/printout. Pure.
  */
-export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; asks?: unknown }): string[] => {
+export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; asks?: unknown }, money: MoneySeen | null = null): string[] => {
    const out: string[] = [];
    // Gambling lines in their history (statementGambling.ts, George 2026-12-03): never auto ✅.
    // A check that couldn't run counts too (fail closed, like the AI red-flag check): the team looks.
@@ -692,8 +714,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    // George 2026-11-28: "urgently need it" / typed in CAPS — the team decides (preScreenUrgency.ts).
    if (grade?.urgency?.urgent) out.push('says they urgently need the loan');
    if (grade?.urgency?.caps) out.push('typed answers in CAPS');
-   // Free-time questions (Emma 2026-12-03): betting or game money in what they typed.
-   const freetime = freetimeGamblingFlag(grade?.answers);
+   // Free-time questions (Emma 2026-12-03): betting or game money in what they said, or an agent for a betting site (2026-12-26).
+   const freetime = freetimeGamblingFlag(grade?.answers, money);
    if (freetime) out.push(freetime);
    // Whatever the score and the warnings say: a paper nobody has read never gets an automatic ✅ (George 2026-12-22).
    if ((grade as { pdf_locked?: boolean } | null | undefined)?.pdf_locked) out.push(LOCKED_PDF_FLAG);
@@ -743,6 +765,13 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
          const under = smallBetsUnder(await setting(svc, BETS_SETTING_KEY));
          if (isSmallBetting(bet, under)) {
             await sendTelegramMessage(card.chat, `${smallBettingLine(bet, 'pre-screening history', under, { borrower: false })}\n${names.slice(0, 4).join(', ')}`, {
+               replyToMessageId: card.msg
+            }).catch(() => undefined);
+            return false;
+         }
+         // They told us they are an agent for a betting site, and players' money does go through: a person decides.
+         if ((await setting(svc, BETTING_AGENTS_KEY)) === 'on' && statedAgentShows(row)) {
+            await sendTelegramMessage(card.chat, `${agentHeldLine(bet, 'pre-screening history')}\n${names.slice(0, 4).join(', ')}`, {
                replyToMessageId: card.msg
             }).catch(() => undefined);
             return false;
@@ -818,9 +847,9 @@ export const unheardIntroFlag = (answers: unknown): string | null => {
 };
 
 /** The red flags the row itself shows, with no AI and no other lookups. Pure. */
-export const rowRedFlags = (row: Pick<Row, 'grade' | 'questions' | 'asks' | 'answers' | 'income_files'>): string[] => {
+export const rowRedFlags = (row: Pick<Row, 'grade' | 'questions' | 'asks' | 'answers' | 'income_files' | 'intake_reads'>): string[] => {
    const mixed = medicalMixed(row.answers);
-   const plain = plainRedFlags(row.grade, { questions: row.questions, asks: row.asks }).map((f) =>
+   const plain = plainRedFlags(row.grade, { questions: row.questions, asks: row.asks }, moneySeen(row.intake_reads)).map((f) =>
       mixed && f.startsWith('medical:') ? `${f} — ${MEDICAL_MIXED}` : f
    );
    const unheard = unheardIntroFlag(row.answers);
@@ -834,7 +863,9 @@ export const rowRedFlags = (row: Pick<Row, 'grade' | 'questions' | 'asks' | 'ans
 async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): Promise<string[]> {
    // The income_definitions setting (incomeDefinitions.ts), read next to the checks below.
    const definitions = loadIncomeDefinitions(svc);
-   const plain = rowRedFlags(row);
+   // An agent for a betting site who answered our questions about it: nothing left to ask, a person reads it.
+   const plain = rowRedFlags(row).map((f) => (replies.length ? agentAnswered(f) : f));
+   const agent = plain.some(isAgentFlag);
    // After their answers: what held them and what we asked, so a real explanation can settle it (heldAsk.ts).
    const held = replies.length ? heldWorries(row.auto_check) : [];
    const asked = [...earlierRounds(row.asks).flatMap((r) => r.questions), ...(row.followup_questions ?? []).map((q) => q.en)];
@@ -876,7 +907,8 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          25_000
       );
       // The medical grade already covers a sick relative: don't say it twice.
-      const ai = toRedFlags(raw).filter((f) => !(plain.some((p) => p.startsWith('medical:')) && f.startsWith(FLAG_LABEL.sick_family)));
+      // Nor what an agent told us themselves (betting found in their history has its own line).
+      const ai = toRedFlags(raw).filter((f) => !(plain.some((p) => p.startsWith('medical:')) && f.startsWith(FLAG_LABEL.sick_family)) && !(agent && saysBetting(f)));
       const flags = [...plain, ...ai];
       // Money that didn't fit them, now explained: a person reads the answer before any ✅.
       return [...flags, ...personAfter(held, flags).map((w) => `${w.split(' (')[0]} (they answered: read it)`)];

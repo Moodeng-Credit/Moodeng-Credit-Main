@@ -303,3 +303,55 @@ Deno.test('betting a person accepted before: over ₱500 of new bets is asked ab
    assertEquals((await rejectForGambling(observe, 'u1', maria, 'money history', BIG))?.done, 'observed');
    assert(!observe.rpcs.some((x: { fn: string }) => x.fn === 'betting_proof_ask'));
 });
+
+// ---- They told us at sign-up that they are an agent for a betting site (George 2026-12-26) -----------
+
+const AGENT_ANSWER = [
+   {
+      q: 'gaming',
+      text: 'I am an agent for a betting or casino site. What I do: I load accounts for players. Site: luckyhippo.example. I earn about ₱3,000 a month. Players’ money: through my GCash or bank. I bet there myself: never.'
+   }
+];
+const history = (money_in: number, lines: number) => ({ gcash: { currency: 'PHP', history: { money_in, span_days: 30, lines }, pay_rows: [] } });
+const agentSvc = (signup: { answers: unknown; intake_reads: unknown } | null, agents: string | null = 'on', mode = 'observe') => {
+   const rpcs: string[] = [];
+   const svc = {
+      rpcs,
+      rpc(fn: string) {
+         rpcs.push(fn);
+         return Promise.resolve({ data: fn === 'hold_request_for_bets' ? { amount: 15 } : null, error: null });
+      },
+      from(table: string) {
+         const q: Record<string, unknown> = {};
+         for (const m of ['select', 'eq', 'not', 'in', 'order', 'limit']) q[m] = () => q;
+         q.maybeSingle = () => Promise.resolve({ data: table === 'pre_screenings' ? signup : null, error: null });
+         q.then = (resolve: (v: unknown) => unknown) =>
+            resolve(
+               table === 'telegram_bot_settings'
+                  ? { data: [{ key: 'income_doc_gambling_reject', value: mode }, ...(agents ? [{ key: 'betting_agents', value: agents }] : [])], error: null }
+                  : { count: 0, error: null }
+            );
+         return q;
+      }
+   };
+   // deno-lint-ignore no-explicit-any
+   return svc as any;
+};
+
+Deno.test('a stated agent with other people’s money going through: held for a person, not turned down', async () => {
+   const svc = agentSvc({ answers: AGENT_ANSWER, intake_reads: history(90_000, 140) }, 'on', 'reject');
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'pending' }, 'pre-screening history', BIG);
+   assertEquals(r?.done, 'held');
+   assert(r?.line.includes('nobody is turned down') && r.line.includes('$15 request waits') && r.line.includes('Keep the first loan to $15'), r?.line);
+   assert(svc.rpcs.includes('hold_request_for_bets'));
+   assertEquals(closedForGambling(r), false);
+});
+
+Deno.test('saying "agent" does not help when the history shows no players’ money, or nobody said it, or it is off', async () => {
+   // "observe" stands for the automatic no here: the same plan, with nothing written.
+   const plan = async (svc: unknown) => (await rejectForGambling(svc as never, 'u1', { loan_access_status: 'pending' }, 'pre-screening history', BIG))?.done;
+   assertEquals(await plan(agentSvc({ answers: AGENT_ANSWER, intake_reads: history(24_000, 20) })), 'observed');
+   assertEquals(await plan(agentSvc({ answers: AGENT_ANSWER, intake_reads: null })), 'observed');
+   assertEquals(await plan(agentSvc({ answers: [{ q: 'gaming', text: 'No' }], intake_reads: history(90_000, 140) })), 'observed');
+   assertEquals(await plan(agentSvc(null)), 'observed');
+});

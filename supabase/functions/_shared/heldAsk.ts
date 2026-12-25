@@ -6,6 +6,7 @@
 // was down, a paper not read yet) is checked again by itself.
 //
 // Pure rules only; the I/O is in preScreeningAsk.ts and heldAgain.ts.
+import { isAgentOpen } from './gamingAnswer.ts';
 import { askedOnPage } from './preScreenLoop.ts';
 
 /** The AI red-flag check's codes, as the team reads them. */
@@ -49,10 +50,14 @@ export type HeldKind =
 
 const BETTING = /gambl|casino|\bbets?\b|betting|okbet|sabong|\bslots?\b|lott?o|bingo|poker|arena ?plus|color game|jili|wager|🎰/i;
 const OURS = /check didn’t run$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$/;
+/** Betting found in the history they sent (statementGambling.gamblingRedFlag). */
+const HISTORY_BETS = /^🎰 (?:Gambling|Small betting|Betting) in their statement/;
 const isLabel = (flag: string, code: string) => flag.startsWith(FLAG_LABEL[code]);
 
 /** Who can settle this red flag. Anything not known here waits for a person. Pure. */
 export const heldKind = (flag: string): HeldKind => {
+   // They told us they work as an agent for a betting site: what kind, which site and how much is asked first (George 2026-12-26).
+   if (isAgentOpen(flag)) return 'ask_person';
    if (OURS.test(flag)) return 'ours';
    if (isLabel(flag, 'debt_cycle') || isLabel(flag, 'allowance_only') || isLabel(flag, 'no_real_need')) return 'ask';
    if (isLabel(flag, 'mule_or_gambling')) {
@@ -65,7 +70,9 @@ export const heldKind = (flag: string): HeldKind => {
 
 /** What happens to someone with these flags: one that needs a person holds them all. Pure. */
 export const heldPlan = (flags: string[]): 'none' | 'ask' | 'again' | 'person' => {
-   const kinds = flags.map(heldKind);
+   // An agent's own account shows betting sites: that is what we ask them about, so it does not stop the questions.
+   const agent = flags.some(isAgentOpen);
+   const kinds = flags.map((f) => (agent && HISTORY_BETS.test(f) ? 'ask_person' : heldKind(f)));
    if (!kinds.length) return 'none';
    if (kinds.includes('person')) return 'person';
    return kinds.includes('ours') ? 'again' : 'ask';
@@ -83,6 +90,11 @@ export type AutoCheck = {
 } | null;
 export const flagsOf = (c: AutoCheck | undefined): string[] =>
    Array.isArray(c?.flags) ? (c!.flags as unknown[]).filter((f): f is string => typeof f === 'string') : [];
+
+/** Is this only the AI saying again that betting money goes through an agent's account? Pure. */
+export const saysBetting = (flag: string): boolean => isLabel(flag, 'mule_or_gambling') && BETTING.test(flag.slice(FLAG_LABEL.mule_or_gambling.length));
+/** Held for money that does not fit them, with no betting named: they are asked what it is. Pure. */
+export const oddMoneyHeld = (worries: string[]): boolean => worries.some((f) => isLabel(f, 'mule_or_gambling') && heldKind(f) === 'ask_person');
 
 /** The worries that held them and that they can explain: asked first, and their answers must clear them. Pure. */
 export const heldWorries = (c: AutoCheck | undefined): string[] =>

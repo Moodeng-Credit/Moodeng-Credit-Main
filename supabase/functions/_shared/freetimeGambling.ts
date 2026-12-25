@@ -1,10 +1,13 @@
 // Free-time questions (prescreen_config.v2_questions, Emma's ask 2026-12-03): "What do you do in your free
 // time?" then "Do you earn anything from that, or from online games or entertainment?". A betting / casino /
 // e-sabong answer, or money from online games, is a plain red flag: never auto ✅, the team reads it.
+// Since 2026-12-26 the second one is "Do you play games, bet, or work as an agent for a betting site?" (id "gaming",
+// gamingAnswer.ts), tapped on the page. Answers to the old question are still read here.
 // Pure: no AI, no database.
+import { type AgentSaid, agentFlag, ANSWERS_FLAG, GAMING_ID, type MoneySeen, tappedGaming, typedAgent } from './gamingAnswer.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 
-export const FREETIME_IDS = ['freetime', 'freetime_money'] as const;
+export const FREETIME_IDS = ['freetime', 'freetime_money', GAMING_ID] as const;
 
 /** Words that say no. Only what comes AFTER one in the same part of the answer counts as denied. */
 const NEG =
@@ -80,15 +83,43 @@ const clip = (s: string) => {
    return t.length > 80 ? `${t.slice(0, 79)}…` : t;
 };
 
-/** The 🎰 line when the free-time answers point at gambling or game money, else null. Pure. */
-export const freetimeGamblingFlag = (answers: ReadonlyArray<{ q: string; transcript?: string | null }> | null | undefined): string | null => {
-   const said = (id: string) => (answers ?? []).find((a) => a.q === id)?.transcript?.trim() || '';
-   const free = said('freetime');
-   const earn = said('freetime_money');
+type Said = ReadonlyArray<{ q: string; transcript?: string | null; text?: string | null }> | null | undefined;
+const saidIn = (answers: Said, id: string) => {
+   const a = (Array.isArray(answers) ? answers : []).find((x) => x?.q === id);
+   return (a?.transcript ?? a?.text)?.trim() || '';
+};
+/** Games in the "do you earn" answer. After a "no" they count only with money next to them. */
+const gameIn =
+   (earn: string): Match =>
+   (t) =>
+      GAME_MONEY.test(t) && (!opensWithNo(earn) || MONEY.test(t) || AMOUNT.test(earn)) ? 'online games' : null;
+
+/** Do they say they work as an agent for a betting site, tapped or in their own words? Graded or saved answers. Pure. */
+export const agentSaidIn = (answers: Said): AgentSaid | null => {
+   const tapped = tappedGaming(saidIn(answers, GAMING_ID));
+   if (tapped) return tapped.agent;
+   for (const id of [GAMING_ID, 'freetime_money', 'freetime']) {
+      const text = saidIn(answers, id);
+      const agent = text ? typedAgent(text, !!saidYes(text, gamblingIn), id !== 'freetime' && !!saidYes(text, gameIn(text))) : null;
+      if (agent) return agent;
+   }
+   return null;
+};
+
+/** The 🎰 line when these answers point at gambling or game money, else null. `money` = what their history shows. Pure. */
+export const freetimeGamblingFlag = (answers: Said, money: MoneySeen | null = null): string | null => {
+   const agent = agentSaidIn(answers);
+   if (agent) return agentFlag(agent, money);
+   const free = saidIn(answers, 'freetime');
+   const gaming = saidIn(answers, GAMING_ID);
+   const tapped = tappedGaming(gaming);
+   // Tapped "I play games for fun": gaming is not gambling. What else they earn from is read like the old answer.
+   const earn = tapped ? (tapped.other ?? '') : gaming || saidIn(answers, 'freetime_money');
    const freeHit = free ? saidYes(free, gamblingIn) : null;
-   const game: Match = (t) => (GAME_MONEY.test(t) && (!opensWithNo(earn) || MONEY.test(t) || AMOUNT.test(earn)) ? 'online games' : null);
-   const earnHit = earn ? (saidYes(earn, gamblingIn) ?? saidYes(earn, game)) : null;
-   if (!freeHit && !earnHit) return null;
-   const parts = [free && `free time “${clip(free)}”`, earn && `earns “${clip(earn)}”`].filter(Boolean);
-   return `🎰 Betting / game money in their answers: ${parts.join(', ')}`;
+   // The new question names games itself: "yes, Mobile Legends" typed on an old page is a game until money comes with it.
+   const paid = !gaming || MONEY.test(earn) || AMOUNT.test(earn);
+   const earnHit = earn ? (saidYes(earn, gamblingIn) ?? (paid ? saidYes(earn, gameIn(earn)) : null)) : null;
+   if (!freeHit && !earnHit && !tapped?.bets) return null;
+   const parts = [free && `free time “${clip(free)}”`, tapped?.bets && `bets ${tapped.bets} a month, they say`, earn && `earns “${clip(earn)}”`].filter(Boolean);
+   return `${ANSWERS_FLAG}${parts.join(', ')}`;
 };
