@@ -29,6 +29,12 @@
 //                                    counts: over their limit = that request is turned down, inside it = fine, gone from
 //                                    a newer history = a person decides. (migration 20261223190000_betting_explain_contract)
 //
+//   They told us at sign-up that   → nobody is turned down by itself (George 2026-12-26: "discover gambling but also offer
+//   they work as an agent for a      credit for it, because it's kinda gray"), but only when their history does show other
+//   betting site                     people's money going through. A person decides; a request waits off the board. Betting
+//                                    with nothing coming in for players is their own betting: the rules above.
+//                                    (gamingAnswer.ts; setting betting_agents: on | off = turned down as before)
+//
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
 // 30-day money history asked before a loan request (statementCard.statementGamblingNames), and a history sent on a proof
 // link (proofBets.ts, 2026-12-22).
@@ -38,9 +44,12 @@ import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSm
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
+import { agentSaidIn } from './freetimeGambling.ts';
+import { agentMoneyShows, moneySeen } from './gamingAnswer.ts';
 import { rejectUser, stopNewLoans } from './loanAccess.ts';
 
 export const GAMBLING_REJECT_KEY = 'income_doc_gambling_reject';
+export const BETTING_AGENTS_KEY = 'betting_agents';
 /** On a proof link: "Proof that people sent you the money" (app_private.bet_gate puts it there). */
 export const BET_BUSINESS_ITEM = 'bet_business';
 /** income_documents.decided_by for a send declined by this rule. */
@@ -167,6 +176,31 @@ export const smallBettingLine = (
    return `⚠️ Betting in their ${where}: ${betWords(bet)}. ${smallBetNote(under)} ${next}`;
 };
 
+/** The team's line for an agent whose history shows betting sites. Pure. */
+export const agentHeldLine = (bet: BetSize | null, where: GamblingWhere, request?: { amount?: number | string | null } | null): string =>
+   `🎰 Betting in their ${where}: ${betWords(bet)}. They told us at sign-up that they work as an agent for a betting site, and other people's money does go through their account, so nobody is turned down. ${
+      request ? `Their $${Number(request.amount ?? 0)} request waits off the board. ` : ''
+   }You decide: OK only if they don't bet themselves and their own pay covers the loan without this money. Keep the first loan to $15.`;
+
+/** They say they are an agent for a betting site, and the history they sent shows other people's money going through. Pure. */
+export const statedAgentShows = (row: { answers?: unknown; intake_reads?: unknown }): boolean =>
+   !!agentSaidIn(row.answers as Parameters<typeof agentSaidIn>[0]) && agentMoneyShows(moneySeen(row.intake_reads));
+
+/** Did they say so when they signed up, and does the history they sent then show it? Unread = no: the usual rule. */
+const toldUsAgent = async (svc: SupabaseClient, userId: string): Promise<boolean> => {
+   const { data, error } = await svc
+      .from('pre_screenings')
+      .select('answers, intake_reads')
+      .eq('user_id', userId)
+      .not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+   if (error) console.error('gambling: sign-up answers not read', userId, error.message);
+   const row = data as { answers?: Parameters<typeof agentSaidIn>[0]; intake_reads?: unknown } | null;
+   return !!row && statedAgentShows(row);
+};
+
 /** The setting (reject unless it says observe or off). Unread → reject is NOT assumed: throws. */
 export const loadGamblingRejectMode = async (svc: SupabaseClient): Promise<GamblingRejectMode> => {
    const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', GAMBLING_REJECT_KEY).maybeSingle();
@@ -187,7 +221,7 @@ export const rejectForGambling = async (
 ): Promise<GamblingRejectResult | null> => {
    try {
       const [{ data: settings, error: settingsError }, { data: mark, error: markError }, { count, error: loansError }, saved] = await Promise.all([
-         svc.from('telegram_bot_settings').select('key, value').in('key', [GAMBLING_REJECT_KEY, BETS_SETTING_KEY]),
+         svc.from('telegram_bot_settings').select('key, value').in('key', [GAMBLING_REJECT_KEY, BETS_SETTING_KEY, BETTING_AGENTS_KEY]),
          svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle(),
          svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null),
          // What their other papers show: ₱80 here and ₱3,000 on another paper is not a little.
@@ -238,6 +272,11 @@ export const rejectForGambling = async (
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
          return { done: 'held', line: smallBettingLine(size, where, under, { borrower, request: held as { amount?: number } | null }) };
+      }
+      if ((plan === 'reject' || plan === 'stop') && valueOf(BETTING_AGENTS_KEY) === 'on' && (await toldUsAgent(svc, userId))) {
+         const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
+         if (holdError) console.error('gambling: request not held', userId, holdError.message);
+         return { done: 'held', line: agentHeldLine(size, where, held as { amount?: number } | null) };
       }
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
       if (plan === 'stop') {

@@ -48,7 +48,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
 | Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find     | `_shared/unnamedPays.ts`                              |
 | Their own answers     | a betting site they name when we ask about a paper                                  | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)          |
-| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
+| Sign-up questions     | what they do in their free time, and if they play games, bet or work as an agent    | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts` |
 
 ## What a find does
 
@@ -72,6 +72,27 @@ Where the team sees it (one set of words, `_shared/betFind.ts`): the Gambling ro
 proof link. On a proof link nothing is automatic when the history is in another person's name, when only the AI calls it
 betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
 Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
+
+## Agents of betting sites
+
+George, 2026-12-26: ask gaming, gambling and being an agent for a betting site apart; check that a lot goes in and out; then
+ask what kind of agent. "It's kinda gray": a stated agent can still borrow.
+
+The sign-up question `gaming` is tapped (`src/app/screen/GamingPicker.tsx`, `src/lib/gamingPick.ts`): games for fun, bets,
+agent, something else, none. The server reads the answer back (`_shared/gamingAnswer.ts`), also when it was typed.
+
+| What they say                           | What happens                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Plays games for fun                     | Nothing. Gaming is not gambling.                                                                                  |
+| Bets                                    | The 🎰 line: no automatic yes, a person looks.                                                                    |
+| Agent for a betting site                | A 🎰 line with what they told us and what their history shows. A person always decides, never an automatic yes.   |
+| Agent, but something is not said yet    | Asked first, at most three fixed questions: what they do and which site, how much and whose account, own betting. |
+| No, but held for money that doesn't fit | When ₱100,000 or more a month that is not pay goes through in 60 lines or more, they are asked what it is.        |
+
+Betting of ₱1,000 or more in their history turns people down automatically, with one exception: they told us at sign-up that
+they are an agent, and ₱20,000 or more a month that is not pay comes in over 30 lines or more. Then a request waits off the
+board and a person decides. Saying "agent" with no players' money in the history changes nothing.
+Switch: `telegram_bot_settings.betting_agents` = `on` or `off` (turned down as before).
 
 ## Receipts sent on Messenger
 

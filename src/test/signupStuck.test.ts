@@ -53,7 +53,8 @@ describe('signup stuck notes for the team', () => {
          'video',
          'first_loan',
          'papers_agreement',
-         'q:freetime_money'
+         'q:freetime_money',
+         'q:gaming'
       ])
          expect(isInterviewScreen(yes)).toBe(true);
       for (const not of [

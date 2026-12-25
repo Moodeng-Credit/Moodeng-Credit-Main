@@ -16,6 +16,7 @@ import VideoExcuseHelp from '@/components/VideoExcuseHelp';
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
+import GamingPicker from '@/app/screen/GamingPicker';
 import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
@@ -31,6 +32,7 @@ import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
+import { EMPTY_GAMING, GAMING_ID, gamingAnswerText, type GamingPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
@@ -138,6 +140,8 @@ export type ScreenPreview = {
    photo?: PhotoPreview;
    coach?: boolean;
    med?: boolean;
+   /** The gaming question with "I am an agent" tapped. */
+   agent?: boolean;
    /** A video answer sending (the hippo send story). */
    send?: boolean;
    /** The "one thing to fix" note after a stopped send. */
@@ -258,14 +262,26 @@ const SAMPLE_V2: ScreenQuestion[] = [
       min: 3
    },
    {
-      id: 'freetime_money',
+      // Since 2026-12-26 in place of "Do you earn anything from that, or from online games?" (George): tapped here
+      // (GamingPicker), a box to type in on a page from before.
+      id: GAMING_ID,
       kind: 'text',
-      text: 'Do you earn anything from that, or from online games or entertainment?',
-      hint: 'If yes, from what and about how much a month? If no, just type "No".',
+      text: 'Do you play games, bet, or work as an agent for a betting site?',
+      hint: 'If yes, which one, and about how much a month? If no, just type "No".',
       min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];
+// /screen-preview?stage=question&q=11&agent=1: an agent, with the questions after it.
+const SAMPLE_AGENT: GamingPick = {
+   ...EMPTY_GAMING,
+   picks: ['games', 'agent'],
+   jobs: ['Friends sign up with my link'],
+   site: 'Lucky Hippo',
+   earns: '3,000',
+   playerMoney: 'I never hold their money',
+   ownBets: 'No, never'
+};
 const SAMPLE_VIDEOS: ScreenVideo[] = [
    { id: 'G4hibvp-T9g', title: 'How to get started (6 simple steps)', tall: true },
    { id: 'SMasdjEpDkg', title: 'How to cash out your loan' },
@@ -826,6 +842,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
    };
    // v2 medical as the tap-the-hippo game; it writes the same plain answer into `typed`.
+   const [gamingPick, setGamingPick] = useState<GamingPick>(preview?.agent ? SAMPLE_AGENT : EMPTY_GAMING);
    const [medPick, setMedPick] = useState<MedicalPick>(
       preview?.med
          ? {
@@ -1923,12 +1940,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                              ? 'Take it now, or pick a photo from the last 2 months.'
                              : v2 && question.kind === 'medical'
                                ? `Question ${index + 1} of ${questions.length} · Just tap to answer`
-                               : question.hint && question.kind !== 'video' && question.kind
+                                : question.hint && question.kind !== 'video' && question.kind
                                  ? // Two pieces, so the count shows in their language whatever the hint is.
                                    [
                                       <span key="count">{`Question ${index + 1} of ${questions.length}`}</span>,
                                       ' · ',
-                                      <span key="hint">{question.hint}</span>
+                                      <span key="hint">{question.id === GAMING_ID ? 'Tap all that fit' : question.hint}</span>
                                    ]
                                  : `Question ${index + 1} of ${questions.length}`
                      }
@@ -1958,6 +1975,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                                  setTyped((prev) => ({ ...prev, [question.id]: medicalAnswerText(next) }));
                               }}
                               value={medPick}
+                           />
+                        ) : question.id === GAMING_ID ? (
+                           <GamingPicker
+                              onChange={(next) => {
+                                 setGamingPick(next);
+                                 setTyped((prev) => ({ ...prev, [question.id]: gamingAnswerText(next) }));
+                              }}
+                              value={gamingPick}
                            />
                         ) : (
                            <textarea
