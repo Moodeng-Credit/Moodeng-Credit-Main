@@ -9,6 +9,7 @@ import {
    hideLongNumbers,
    keepChecked,
    noteLine,
+   notKeptYet,
    pairsInChat,
    runChatAnswers,
    worthReading
@@ -157,14 +158,50 @@ Deno.test('the AI is asked twice, the second time pair by pair with its part of 
    assertEquals(await findAnswers(LINES, () => Promise.resolve({ answers: [] })), []);
 });
 
-Deno.test('a question our own system sent never counts; one a person typed does', () => {
-   const from = (source?: string) => chatLines([{ ...CHAT[1], ...(source ? { source } : {}) }, CHAT[2]], at(2));
+Deno.test('a one-off question sent through our system counts; one with numbers to tap does not', () => {
+   const from = (text: string, source?: string) => chatLines([{ ...CHAT[1], text, ...(source ? { source } : {}) }, CHAT[2]], at(2));
    const raw = { answers: [{ ...GOOD.answers[0], q_line: 1, a_line: 2 }] };
-   assertEquals([worthReading(from('web')), pairsInChat(raw, from('web')).length], [false, 0]);
-   assertEquals([worthReading(from('mobile')), pairsInChat(raw, from('mobile')).length], [true, 1]);
-   // Meta gave no mark: not thrown away.
-   assertEquals([worthReading(from()), pairsInChat(raw, from()).length], [true, 1]);
-   assert(chatText(from('web')).startsWith('[1] AUTOMATIC,'));
+   const counts = (text: string, source?: string) => [worthReading(from(text, source)), pairsInChat(raw, from(text, source)).length];
+   for (const source of ['web', 'mobile', undefined]) assertEquals(counts(ASKED, source), [true, 1]);
+   const q = GOOD.answers[0].question;
+   for (const taps of [
+      `(2 of about 3) ${q}`,
+      `(2 sa mga 3) ${q}`,
+      `${q}\n\n1 = Cash ✅\n2 = Bank`,
+      `${q}\n\n1️⃣ Cash\n2️⃣ Bank`,
+      `${q} Reply 1 for cash`
+   ]) {
+      assertEquals(counts(taps, 'web'), [false, 0]);
+      assert(chatText(from(taps, 'web')).startsWith('[1] AUTOMATIC,'));
+      // The same words typed by a person are a question.
+      assertEquals(counts(taps, 'mobile'), [true, 1]);
+   }
+});
+
+Deno.test('an answer the sign-up already keeps is not written twice', () => {
+   const asked = (source: string) => pairsInChat(GOOD, chatLines([CHAT[0], { ...CHAT[1], source }, CHAT[2]], at(2)));
+   const same = { at: at(21), text: CHAT[2].text! };
+   assertEquals(notKeptYet(asked('web'), [same]), []);
+   assertEquals(notKeptYet(asked('mobile'), [same]).length, 3); // a person asked: always a note
+   assertEquals(notKeptYet(asked('web'), [{ ...same, at: at(55) }, { at: at(21), text: 'Hi' }, {}]).length, 3);
+   assertEquals(notKeptYet(asked('web'), []).length, 3);
+});
+
+Deno.test('the number from a list is left out of the note', () => {
+   const lines = chatLines([msg(5, false, '1. Who pays the rent?\n2. How much is it?'), msg(6, true, '1. My aunt\n2. 2.500')], at(2));
+   const raw = {
+      answers: [
+         { q_line: 1, question: '1. Who pays the rent?', a_line: 2, answer: '1. My aunt' },
+         { q_line: 1, question: '2. How much is it?', a_line: 2, answer: '2. 2.500' }
+      ]
+   };
+   assertEquals(
+      pairsInChat(raw, lines).map((p) => [p.question, p.answer]),
+      [
+         ['Who pays the rent?', 'My aunt'],
+         ['How much is it?', '2.500']
+      ]
+   );
 });
 
 Deno.test('one sentence under two questions: neither is kept; a short "none" twice is', () => {
@@ -198,7 +235,7 @@ Deno.test('a question that is not clear alone says what it was about, or is not 
 });
 
 const DUE = { contact_id: 'c1', user_id: 'u1', read_to: at(2), last_seen_at: at(22) };
-const fakeSvc = (due: unknown[], calls: Array<[string, Record<string, unknown>]>) => ({
+const fakeSvc = (due: unknown[], calls: Array<[string, Record<string, unknown>]>, signup: unknown[] = []) => ({
    rpc: (name: string, args: Record<string, unknown>) => {
       calls.push([name, args]);
       return Promise.resolve({
@@ -206,7 +243,9 @@ const fakeSvc = (due: unknown[], calls: Array<[string, Record<string, unknown>]>
          error: null
       });
    },
-   from: () => ({ select: () => ({ in: () => Promise.resolve({ data: due, error: null }) }) })
+   from: (table: string) => ({
+      select: () => ({ in: () => Promise.resolve({ data: table === 'pre_screenings' ? signup : due, error: null }) })
+   })
 });
 const found = (lines: ChatLine[]) => Promise.resolve(pairsInChat(GOOD, lines));
 
@@ -219,6 +258,17 @@ Deno.test('a run saves the lines and up to where it read', async () => {
       [name, args.p_contact, args.p_user, args.p_read_to, (args.p_lines as unknown[]).length],
       ['chat_answers_save', 'c1', 'u1', at(22), 3]
    );
+});
+
+Deno.test('a run leaves out what the sign-up keeps, and still remembers how far it read', async () => {
+   const calls: Array<[string, Record<string, unknown>]> = [];
+   const chat = CHAT.map((m) => (m.fromPerson ? m : { ...m, source: 'web' }));
+   const signup = [
+      { user_id: 'u2', followup_answers: null },
+      { user_id: 'u1', followup_answers: [{ at: at(20), text: CHAT[2].text }] }
+   ];
+   await runChatAnswers(fakeSvc([DUE], calls, signup), {}, { read: () => Promise.resolve(chat), find: found });
+   assertEquals([calls[1][0], calls[1][1].p_lines, calls[1][1].p_read_to], ['chat_answers_save', [], at(22)]);
 });
 
 Deno.test('no answers in it: read is still remembered, so it is not read again', async () => {

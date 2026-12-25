@@ -3,9 +3,11 @@
 //
 //   who      somebody linked to an account who wrote to the Page and has been quiet for 3 minutes (chat_answers_due)
 //   read     the chat from both sides, from Meta's own copy: our database only holds what THEY write
-//   ours     only a question a person typed. What our code sends (sign-up questions, reminders) is "source:web" in Meta's
-//            copy, what is typed in the Page inbox, phone or computer, "source:mobile" (seen 2026-12-25). Answers to the
-//            automatic questions are already kept with the sign-up and the papers.
+//   ours     any question we asked, typed by a person or sent through our system: a one-off question sent that way is
+//            kept nowhere else. Two kinds are left out because their answers are kept already: the ones with numbers to
+//            tap (interview, cash-out check-in), and what they wrote back to the sign-up's follow-up questions
+//            (pre_screenings.followup_answers). Meta marks what our code sent "source:web"; typed in the Page inbox on a
+//            phone is "source:mobile" (checked on 25 chats, 2026-12-25; typed on a computer: not seen, may say web too).
 //   pick     the AI pairs a question of ours with the words that answer it, and only from what is new since the last read
 //   check    here, in code: both sides must be in the chat word for word, the answer after the question; then a second
 //            question to the AI, on its own, whether that answer really answers that question. Any doubt = not saved.
@@ -52,19 +54,21 @@ export const chatLines = (messages: PageMessage[], readTo: string): ChatLine[] =
       }));
 };
 
-/** Typed by a person on the team, not sent by our code. Pure. */
-const typedByUs = (l: ChatLine): boolean => l.who === 'us' && l.source !== 'web';
+/** Numbers to tap: "1 = Yes", "1️⃣ GCrypto", "Reply 1 if", "(1 of about 3) ...". */
+const TAPS = /(^|\n)\s*1(\s*=|\uFE0F?\u20E3)|\breply 1\b|^\(\d+\s\D{1,15}\d+\)/i;
+/** A question of ours whose answer nobody else keeps: not one our code sent with numbers to tap. Pure. */
+const asksThem = (l: ChatLine): boolean => l.who === 'us' && !(l.source === 'web' && TAPS.test(l.text));
 
-/** Is there anything to look at: something new from them, after something we typed? Pure. */
+/** Is there anything to look at: something new from them, after something we asked? Pure. */
 export const worthReading = (lines: ChatLine[]): boolean => {
-   const firstOurs = lines.find(typedByUs)?.n;
+   const firstOurs = lines.find(asksThem)?.n;
    return firstOurs !== undefined && lines.some((l) => l.fresh && l.n > firstOurs);
 };
 
 const stamp = (iso: string) =>
    new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
-const whoWrote = (l: ChatLine): string => (l.who === 'us' ? (typedByUs(l) ? 'US' : 'AUTOMATIC') : l.fresh ? 'THEM (NEW)' : 'THEM');
+const whoWrote = (l: ChatLine): string => (l.who === 'us' ? (asksThem(l) ? 'US' : 'AUTOMATIC') : l.fresh ? 'THEM (NEW)' : 'THEM');
 /** The chat as the AI reads it. Pure. */
 export const chatText = (lines: ChatLine[]): string =>
    lines.map((l) => `[${l.n}] ${whoWrote(l)}, ${stamp(l.at)}: ${l.text.replace(/\s*\n\s*/g, ' / ')}`).join('\n');
@@ -74,7 +78,7 @@ export const PICK_PROMPT = `You read a Messenger chat between Moodeng Credit, a 
 Find each question WE asked that THEY answered in a line marked "THEM (NEW)". The team keeps these as notes about the borrower.
 
 Rules:
-- Only questions in a line marked "US". Never a question in a line marked "AUTOMATIC": our system sent that.
+- Only questions in a line marked "US". Never a question in a line marked "AUTOMATIC": those answers are kept already.
 - Only questions about the borrower: their work, pay, money, loans, debts, bills, home, family, papers, what a loan is for, how and when they pay back, what happened to them.
 - Leave out small talk ("how are you?", "is everything okay?"), help with the app, a wallet or the chat ("did you apply?", "is it working now?"), checks that they understood ("okay?", "right?" after something we explained), and favors we ask ("can you send it again?", "can you tell your cousin?"). An offer ("do you want a new loan?") counts only when the answer says more than yes or no.
 - "question": one question, copied word for word from OUR line. When we sent a list, each question is its own item. Leave out the list number.
@@ -109,6 +113,9 @@ const word = (v: unknown, max: number): string =>
            .slice(0, max)
       : '';
 
+/** Without the number it had in a list. */
+const bare = (s: string) => s.replace(/^\(?\d{1,2}[.)]\s+/, '');
+
 /** Never kept, whatever the AI says. */
 const SECRET = /\b(password|passcode|pass\s?word|pin|mpin|otp|cvv|one[- ]time|(verification|security|log\s?in) code)\b/i;
 /** A long number (card, account, ID, phone): only the last 4 digits. Amounts and dates stay. */
@@ -123,9 +130,9 @@ export const pairsInChat = (raw: unknown, lines: ChatLine[]): Pair[] => {
    for (const x of (Array.isArray(list) ? list : []) as Array<Record<string, unknown> | null>) {
       const q = byNumber.get(Number(x?.q_line));
       const a = byNumber.get(Number(x?.a_line));
-      const question = word(x?.question, 400);
-      const answer = word(x?.answer, 500);
-      if (!q || !a || !typedByUs(q) || !a.fresh || a.n <= q.n || question.length < 4 || !answer) continue;
+      const question = bare(word(x?.question, 400));
+      const answer = bare(word(x?.answer, 500));
+      if (!q || !a || !asksThem(q) || !a.fresh || a.n <= q.n || question.length < 4 || !answer) continue;
       if (!holds(q.text, question) || !holds(a.text, answer)) continue;
       if (SECRET.test(question) || SECRET.test(answer)) continue;
       if (out.some((p) => p.q.n === q.n && p.a.n === a.n && flat(p.question) === flat(question))) continue;
@@ -205,6 +212,20 @@ export const findAnswers = async (lines: ChatLine[], askAi: typeof ask = ask): P
    return keepChecked(pairs, await askAi('chat_answers_check', CHECK_PROMPT, JSON.stringify({ pairs: list })));
 };
 
+/** What the sign-up already keeps of what they wrote back: [{ at, text }]. */
+type Kept = { at?: string; text?: string };
+/** The pairs nobody keeps yet: not an answer to our system's question that is in the sign-up's own list. Pure. */
+export const notKeptYet = (pairs: Pair[], kept: Kept[]): Pair[] =>
+   pairs.filter(
+      (p) =>
+         p.q.source !== 'web' ||
+         !kept.some(
+            (k) =>
+               flat((k.text ?? '').trim().slice(0, MAX_TEXT)) === flat(p.a.text) &&
+               Math.abs(Date.parse(k.at ?? '') - Date.parse(p.a.at)) < 600_000
+         )
+   );
+
 type Due = { contact_id: string; user_id: string; read_to: string; last_seen_at: string };
 export type RunOptions = {
    /** Nothing saved; gives back what it would save. Needs contactIds and since. */
@@ -257,6 +278,19 @@ export const runChatAnswers = async (svc: Svc, o: RunOptions = {}, deps: RunDeps
       if (error) return { ok: false, reason: error.message };
       due = (data ?? []) as Due[];
    }
+   const kept = new Map<string, Kept[]>();
+   if (due.length) {
+      // Not readable = nothing left out: the same answer in two places does no harm, a lost one does.
+      const { data } = await svc
+         .from('pre_screenings')
+         .select('user_id, followup_answers')
+         .in(
+            'user_id',
+            due.map((d) => d.user_id)
+         );
+      for (const row of (data ?? []) as Array<{ user_id: string; followup_answers?: unknown }>)
+         if (Array.isArray(row.followup_answers)) kept.set(row.user_id, [...(kept.get(row.user_id) ?? []), ...row.followup_answers]);
+   }
    const chats: Array<Record<string, unknown>> = [];
    let saved = 0;
    let failed = 0;
@@ -265,7 +299,7 @@ export const runChatAnswers = async (svc: Svc, o: RunOptions = {}, deps: RunDeps
          const messages = await deps.read(svc, d.contact_id);
          if (!messages) throw new Error('chat not readable');
          const lines = chatLines(messages, d.read_to);
-         const pairs = await deps.find(lines);
+         const pairs = notKeptYet(await deps.find(lines), kept.get(d.user_id) ?? []);
          const notes = pairs.map(noteLine);
          if (o.dry) {
             chats.push({
