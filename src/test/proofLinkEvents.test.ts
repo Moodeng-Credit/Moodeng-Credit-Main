@@ -147,7 +147,7 @@ describe('proof link events', () => {
       await pick('p_x7k2ab');
       supa.upload.mockImplementation((path) => Promise.resolve({ error: path.includes('/work/') ? { message: 'Failed to fetch' } : null }));
       await send();
-      await act(async () => new Promise((r) => setTimeout(r, 1200)));
+      await act(async () => new Promise((r) => setTimeout(r, 1600)));
       expect(box.textContent).toContain('Some files didn’t upload. Check your connection and try again.');
       expect(seen.at(-1)).toEqual(['proof_link_failed', { place: 'proof_link', why: 'upload', files: 1 }]);
       expect(supa.state.submits).toHaveLength(0);

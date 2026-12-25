@@ -94,7 +94,7 @@ const settle = async (ms = 40) => {
    });
 };
 /** Longer than the wait before the second try. */
-const TRIES = 1300;
+const TRIES = 1600;
 const click = async (t: string, ms?: number) => {
    const el = button(t);
    if (!el) throw new Error(`no "${t}" button in: ${text()}`);
