@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 
+/** The share picture for a page that passes none: the 1200×630 Moodeng Credit card (also the landing pages' og:image). */
+export const DEFAULT_SHARE_IMAGE = '/landing/assets/og/og-share.jpg';
+
 interface PageSeoOptions {
    /** Full <title> text, e.g. "How Credit Levels Work | Moodeng Credit". */
    title: string;
@@ -8,7 +11,7 @@ interface PageSeoOptions {
    canonicalPath: string;
    /** Optional structured-data objects rendered into a single application/ld+json script. */
    jsonLd?: object[];
-   /** Absolute or root-relative og:image. Defaults to the Moodeng brand logo. */
+   /** Absolute or root-relative og:image. Defaults to DEFAULT_SHARE_IMAGE. */
    image?: string;
    /** Alt text for the social share image (og:image:alt / twitter:image:alt). */
    imageAlt?: string;
@@ -61,7 +64,7 @@ export function usePageSeo({
 
       const origin = window.location.origin;
       const canonicalUrl = `${origin}${canonicalPath}`;
-      const imageUrl = image ? (image.startsWith('http') ? image : `${origin}${image}`) : `${origin}/brand/moodeng-logo.png`;
+      const imageUrl = image ? (image.startsWith('http') ? image : `${origin}${image}`) : `${origin}${DEFAULT_SHARE_IMAGE}`;
 
       setMeta('meta[name="description"]', 'name', 'description', description);
       setMeta('meta[property="og:title"]', 'property', 'og:title', title);

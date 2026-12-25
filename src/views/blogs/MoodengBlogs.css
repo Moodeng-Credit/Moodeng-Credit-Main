@@ -414,25 +414,25 @@ html.dark .moodeng-blog-detail::after {
    box-shadow: 0 14px 34px oklch(50% 0.025 230 / 0.1);
 }
 
-.blogs-post-card:nth-child(1) {
-   grid-column: span 7;
-   grid-template-columns: minmax(190px, 0.92fr) minmax(0, 1fr);
-}
+/* Wide screens: rows of two, 7 + 5 then 5 + 7, repeated for any number of posts. A last card on its own fills its row. */
+@media (min-width: 921px) {
+   .blogs-post-card:nth-child(4n + 1),
+   .blogs-post-card:nth-child(4n) {
+      grid-column: span 7;
+   }
 
-.blogs-post-card:nth-child(2) {
-   grid-column: span 5;
-   grid-template-columns: 1fr;
-}
+   .blogs-post-card:nth-child(4n + 2),
+   .blogs-post-card:nth-child(4n + 3) {
+      grid-column: span 5;
+   }
 
-.blogs-post-card:nth-child(3),
-.blogs-post-card:nth-child(6) {
-   grid-column: span 5;
-}
+   .blogs-post-card:nth-child(4n + 2) {
+      grid-template-columns: 1fr;
+   }
 
-.blogs-post-card:nth-child(4),
-.blogs-post-card:nth-child(5),
-.blogs-post-card:nth-child(7) {
-   grid-column: span 7;
+   .blogs-post-card:nth-child(odd):last-child {
+      grid-column: 1 / -1;
+   }
 }
 
 .blogs-post-card--violet .blogs-post-card__image {
@@ -867,14 +867,7 @@ html.dark .moodeng-blog-detail::after {
       grid-template-columns: 1fr;
    }
 
-   .blogs-post-card,
-   .blogs-post-card:nth-child(1),
-   .blogs-post-card:nth-child(2),
-   .blogs-post-card:nth-child(3),
-   .blogs-post-card:nth-child(4),
-   .blogs-post-card:nth-child(5),
-   .blogs-post-card:nth-child(6),
-   .blogs-post-card:nth-child(7) {
+   .blogs-post-card {
       grid-column: auto;
    }
 

@@ -4,14 +4,16 @@ import { ArrowRight, CalendarDays, Clock3, Headphones } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
-import { type BlogPost, blogPosts, featuredBlogPost, getBlogPostIsoDate, leadBlogPost, podcastUrl } from '@/views/blogs/blogPosts';
+
+import { BLOG_CARDS, type BlogCard } from '@/views/blogs/blogCards';
+import { featuredBlogPost, leadBlogPost, podcastUrl } from '@/views/blogs/blogPosts';
 import '@/views/blogs/MoodengBlogs.css';
 
 const BLOG_INDEX_DESCRIPTION =
    'Essays and podcast companions from Moodeng Credit on loan sharks, credit invisibility, borrower dignity, and why fair small-USDC lending needs a different kind of trust.';
 
 export default function MoodengBlogs(): JSX.Element {
-   const [audienceFilter, setAudienceFilter] = useState<BlogPost['audience'] | 'All'>('All');
+   const [audienceFilter, setAudienceFilter] = useState<BlogCard['audience'] | 'All'>('All');
    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moodeng.app';
 
    usePageSeo({
@@ -26,12 +28,13 @@ export default function MoodengBlogs(): JSX.Element {
             name: 'Moodeng Blog',
             description: BLOG_INDEX_DESCRIPTION,
             url: `${origin}/blogs`,
-            blogPost: blogPosts.map((post) => ({
+            // Every post on the page: the new ones (src/content/posts) and the older ones.
+            blogPost: BLOG_CARDS.map((post) => ({
                '@type': 'BlogPosting',
                headline: post.title,
-               description: post.metaDescription ?? post.dek,
+               description: post.description,
                url: `${origin}/blogs/${post.slug}`,
-               datePublished: getBlogPostIsoDate(post.slug),
+               datePublished: post.isoDate,
                image: `${origin}${post.image}`,
                author: { '@type': 'Organization', name: 'Moodeng Credit' }
             }))
@@ -39,9 +42,10 @@ export default function MoodengBlogs(): JSX.Element {
       ]
    });
 
-   const latestPosts = useMemo(() => blogPosts.filter((post) => post.slug !== featuredBlogPost.slug), []);
+   // New posts first (newest first), then the older ones in their own order; the featured essay has its own spot above.
+   const latestPosts = useMemo(() => BLOG_CARDS.filter((post) => post.slug !== featuredBlogPost.slug), []);
    const audienceFilters = useMemo(
-      () => ['All', ...new Set(latestPosts.map((post) => post.audience))] as Array<BlogPost['audience'] | 'All'>,
+      () => ['All', ...new Set(latestPosts.map((post) => post.audience))] as Array<BlogCard['audience'] | 'All'>,
       [latestPosts]
    );
    const visiblePosts = useMemo(
@@ -125,7 +129,7 @@ export default function MoodengBlogs(): JSX.Element {
                {visiblePosts.map((post) => (
                   <article className={`blogs-post-card blogs-post-card--${post.accent}`} key={post.slug}>
                      <div className="blogs-post-card__image">
-                        <img src={post.image} alt={post.imageAlt} />
+                        <img src={post.image} alt={post.imageAlt} loading="lazy" decoding="async" />
                         {post.slug === leadBlogPost.slug ? <span className="blogs-post-card__badge">Lead essay</span> : null}
                      </div>
                      <div className="blogs-post-card__content">
@@ -138,11 +142,11 @@ export default function MoodengBlogs(): JSX.Element {
                         <div className="blogs-post-card__footer">
                            <span>
                               <CalendarDays aria-hidden="true" size={16} />
-                              {post.publishedAt}
+                              {post.dateLabel}
                            </span>
                            <span>
                               <Clock3 aria-hidden="true" size={16} />
-                              {post.readTime}
+                              {post.readLabel}
                            </span>
                         </div>
                         <Link to={`/blogs/${post.slug}`} className="blogs-inline-link">

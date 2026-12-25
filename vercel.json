@@ -1,7 +1,7 @@
 {
   "git": { "deploymentEnabled": { "*": false, "**": false, "staging": true } },
   "functions": { "api/image-strips.ts": { "maxDuration": 30 } },
-  "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/prerender-seo.mjs",
+  "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs",
   "routes": [
     { "src": "^/(?:invite|screen)/(?:[^/]*[Mm][Aa][Hh][Jj][^/]*|[Mm][Mm][Yy][Mm][Tt][Nn]27537|[Ff][Hh][Ss][Uu][Ww][Uu]03816)/?$", "dest": "/scam-warning.html" },
     { "src": "^/scam-warning/?$", "dest": "/scam-warning.html" },

@@ -23,7 +23,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-import { PRERENDER_ROUTES } from './seo-routes.mjs';
+import { PRERENDER_ROUTES, SITEMAP_EXCLUDED_ROUTES } from './seo-routes.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -220,16 +220,18 @@ async function prerenderRoute(browser, route) {
    return { route, ok: false, error: last?.error ?? `thin snapshot (<${MIN_SNAPSHOT_BYTES}b)`, bytes: last?.bytes };
 }
 
-// The sitemap is hand-maintained, so new content routes silently never get submitted
+// The sitemap used to be hand-maintained, so new content routes silently never got submitted
 // to Google — that is how the whole /academy/money/* section and 4 /learn guides went
-// undiscovered. Report drift against the generated route list on every build.
+// undiscovered. scripts/build-sitemap.mjs now writes it from the same route list before this
+// script runs; this still reports drift on every build, in case that step failed and the old
+// committed file was kept. Routes the sitemap leaves out on purpose are not drift.
 async function sitemapDrift() {
    try {
       const xml = await readFile(join(DIST, 'sitemap.xml'), 'utf8');
       const listed = new Set(
          [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc.replace(/^https?:\/\/[^/]+/, '') || '/')
       );
-      return PRERENDER_ROUTES.filter((r) => r !== '/' && !listed.has(r));
+      return PRERENDER_ROUTES.filter((r) => r !== '/' && !SITEMAP_EXCLUDED_ROUTES.includes(r) && !listed.has(r));
    } catch {
       return [];
    }

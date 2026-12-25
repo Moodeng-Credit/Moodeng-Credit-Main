@@ -1,0 +1,761 @@
+/* The article page (src/content/ArticleView.tsx): guides, money lessons and blog posts, inside MarketingPageShell.
+   Loads with its page, after Tailwind, so every rule is scoped under .mc-article and nothing leaks to other pages.
+   The colours are the ones PublicGuide.css uses (violet on near-white); the dark set follows globals.css. */
+.mc-article {
+   --mc-ink: #171420;
+   --mc-text: #3f3a4e;
+   --mc-muted: #6a6488;
+   --mc-accent: #6d28d9;
+   --mc-accent-strong: #6010d2;
+   --mc-accent-soft: #f4effe;
+   --mc-line: #e8e3f4;
+   --mc-line-strong: #d6cbee;
+   --mc-card: #ffffff;
+   --mc-panel: #f6f2fd;
+   --mc-shadow: 0 10px 26px -20px rgb(46 26 82 / 0.4);
+   --mc-scroll-shade: rgb(46 26 82 / 0.22);
+   --mc-focus: #6010d2;
+   --mc-on-accent: #ffffff;
+   --mc-tip-bg: #edfff4;
+   --mc-tip-line: #a7dfbf;
+   --mc-tip-ink: #0d6b36;
+   --mc-warning-bg: #fff8e1;
+   --mc-warning-line: #f0d48a;
+   --mc-warning-ink: #8f4100;
+   --mc-note-bg: #f4effe;
+   --mc-note-line: #d6c6fa;
+   --mc-note-ink: #5b21b6;
+
+   width: min(39rem, calc(100% - 40px));
+   margin-inline: auto;
+   padding: clamp(24px, 5vw, 52px) 0 72px;
+   color: var(--mc-text);
+   font-size: 1.0625rem;
+   font-weight: 500;
+   line-height: 1.7;
+   overflow-wrap: break-word;
+}
+
+/* Blog posts keep the blog's warm accent (MoodengBlogs.css --blog-orange-dark, a shade deeper for small text). */
+.mc-article--post {
+   --mc-accent: oklch(48% 0.16 48);
+   --mc-accent-soft: oklch(96.5% 0.03 70);
+   --mc-note-bg: oklch(96.5% 0.03 70);
+   --mc-note-line: oklch(86% 0.07 68);
+   --mc-note-ink: oklch(42% 0.14 48);
+}
+
+html.dark .mc-article {
+   --mc-ink: #f8f4ff;
+   --mc-text: #d8d0e8;
+   --mc-muted: #a99fc0;
+   --mc-accent: #c4a7ff;
+   --mc-accent-strong: #7c3aed;
+   --mc-accent-soft: #241636;
+   --mc-line: #33293f;
+   --mc-line-strong: #4a3d5c;
+   --mc-card: #1b1525;
+   --mc-panel: #1b1525;
+   --mc-shadow: 0 0 0 1px rgb(255 255 255 / 0.04);
+   --mc-scroll-shade: rgb(0 0 0 / 0.6);
+   --mc-focus: #c4a7ff;
+   --mc-tip-bg: #113522;
+   --mc-tip-line: #1f5a3a;
+   --mc-tip-ink: #86e3ae;
+   --mc-warning-bg: #3d2d12;
+   --mc-warning-line: #6b4f1d;
+   --mc-warning-ink: #ffd27a;
+   --mc-note-bg: #241636;
+   --mc-note-line: #4a2f73;
+   --mc-note-ink: #d6c6fa;
+}
+
+html.dark .mc-article--post {
+   --mc-accent: oklch(80% 0.13 62);
+   --mc-accent-soft: oklch(27% 0.045 55);
+   --mc-focus: oklch(80% 0.13 62);
+   --mc-note-bg: oklch(27% 0.045 55);
+   --mc-note-line: oklch(42% 0.08 55);
+   --mc-note-ink: oklch(86% 0.1 65);
+}
+
+/* Links ------------------------------------------------------------------ */
+.mc-article a {
+   color: var(--mc-accent);
+   font-weight: 700;
+   text-decoration: underline;
+   text-decoration-thickness: 1.5px;
+   text-underline-offset: 3px;
+}
+
+.mc-article a:hover {
+   text-decoration-thickness: 2.5px;
+}
+
+.mc-article a:focus-visible,
+.mc-table__scroll:focus-visible {
+   border-radius: 6px;
+   outline: 3px solid var(--mc-focus);
+   outline-offset: 3px;
+}
+
+/* Breadcrumb ------------------------------------------------------------- */
+.mc-breadcrumb ol {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 4px 8px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+   color: var(--mc-muted);
+   font-size: 0.875rem;
+   font-weight: 700;
+   line-height: 1.4;
+}
+
+/* The separators close an item, so a line that wraps never starts with one. */
+.mc-breadcrumb li:not(:last-child)::after {
+   margin-left: 8px;
+   color: var(--mc-muted);
+   content: '›';
+}
+
+.mc-breadcrumb a {
+   color: var(--mc-muted);
+   text-decoration: none;
+}
+
+.mc-breadcrumb a:hover {
+   color: var(--mc-accent);
+   text-decoration: underline;
+}
+
+.mc-breadcrumb [aria-current='page'] {
+   color: var(--mc-ink);
+}
+
+/* Header ----------------------------------------------------------------- */
+.mc-header {
+   margin-top: 22px;
+}
+
+.mc-eyebrow {
+   margin: 0;
+   color: var(--mc-accent);
+   font-size: 0.8rem;
+   font-weight: 900;
+   letter-spacing: 0.1em;
+   line-height: 1.3;
+   text-transform: uppercase;
+}
+
+.mc-article h1 {
+   margin: 10px 0 0;
+   color: var(--mc-ink);
+   font-size: clamp(2rem, 5.6vw, 2.85rem);
+   font-weight: 900;
+   line-height: 1.08;
+   letter-spacing: -0.015em;
+   text-wrap: balance;
+}
+
+.mc-dek {
+   margin: 16px 0 0;
+   color: var(--mc-text);
+   font-size: 1.2rem;
+   font-weight: 600;
+   line-height: 1.5;
+}
+
+.mc-meta {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 2px 0;
+   margin: 16px 0 0;
+   color: var(--mc-muted);
+   font-size: 0.9rem;
+   font-weight: 700;
+   line-height: 1.5;
+}
+
+.mc-meta span:not(:last-child)::after {
+   margin: 0 8px;
+   content: '·';
+}
+
+/* The header picture sits in a band of fixed height: nothing below it moves when the picture arrives. */
+.mc-art {
+   display: grid;
+   height: clamp(170px, 44vw, 270px);
+   margin-top: 24px;
+   overflow: hidden;
+   border: 1px solid var(--mc-line);
+   border-radius: 22px;
+   background: var(--mc-accent-soft);
+   padding: 16px;
+   place-items: center;
+}
+
+.mc-art img {
+   width: 100%;
+   height: 100%;
+   min-height: 0;
+   object-fit: contain;
+}
+
+/* Quick answer ----------------------------------------------------------- */
+.mc-quick {
+   margin-top: 28px;
+   border: 1px solid var(--mc-note-line);
+   border-radius: 20px;
+   background: var(--mc-accent-soft);
+   padding: 20px 22px 22px;
+}
+
+.mc-quick h2 {
+   margin: 0;
+   color: var(--mc-accent);
+   font-size: 0.8rem;
+   font-weight: 900;
+   letter-spacing: 0.1em;
+   line-height: 1.3;
+   text-transform: uppercase;
+}
+
+.mc-quick ul {
+   display: grid;
+   gap: 10px;
+   margin: 12px 0 0;
+   padding: 0;
+   list-style: none;
+}
+
+.mc-quick li {
+   position: relative;
+   padding-left: 22px;
+   color: var(--mc-ink);
+   font-weight: 600;
+   line-height: 1.55;
+}
+
+.mc-quick li::before {
+   position: absolute;
+   top: 0.62em;
+   left: 2px;
+   width: 8px;
+   height: 8px;
+   border-radius: 999px;
+   background: var(--mc-accent);
+   content: '';
+}
+
+/* On this page ----------------------------------------------------------- */
+.mc-toc {
+   margin-top: 20px;
+   border: 1px solid var(--mc-line);
+   border-radius: 20px;
+   background: var(--mc-card);
+   padding: 18px 22px 20px;
+}
+
+.mc-toc__title {
+   margin: 0;
+   color: var(--mc-muted);
+   font-size: 0.8rem;
+   font-weight: 900;
+   letter-spacing: 0.1em;
+   line-height: 1.3;
+   text-transform: uppercase;
+}
+
+.mc-toc ol {
+   display: grid;
+   gap: 2px;
+   margin: 8px 0 0;
+   padding: 0;
+   list-style: none;
+   counter-reset: mc-toc;
+}
+
+.mc-toc li {
+   display: flex;
+   gap: 10px;
+   counter-increment: mc-toc;
+}
+
+.mc-toc li::before {
+   flex: none;
+   width: 1.4em;
+   padding-top: 6px;
+   color: var(--mc-muted);
+   font-size: 0.9rem;
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+   content: counter(mc-toc);
+}
+
+/* Each row is a comfortable tap target on a phone. */
+.mc-toc a {
+   display: block;
+   flex: 1;
+   padding: 6px 0;
+   font-size: 1rem;
+   line-height: 1.4;
+   text-decoration: none;
+}
+
+.mc-toc a:hover {
+   text-decoration: underline;
+}
+
+/* Body ------------------------------------------------------------------- */
+.mc-body > section {
+   margin-top: 44px;
+}
+
+/* The shell's header sticks to the top (64px, 80px on wide screens): a linked heading stops below it. */
+.mc-article h2[id] {
+   scroll-margin-top: 104px;
+}
+
+.mc-body h2,
+.mc-faq h2,
+.mc-sources h2,
+.mc-related h2 {
+   margin: 0;
+   color: var(--mc-ink);
+   font-size: clamp(1.5rem, 4.2vw, 1.85rem);
+   font-weight: 900;
+   line-height: 1.15;
+   letter-spacing: -0.01em;
+   text-wrap: balance;
+}
+
+.mc-h3 {
+   margin: 28px 0 0;
+   color: var(--mc-ink);
+   font-size: 1.2rem;
+   font-weight: 850;
+   line-height: 1.25;
+}
+
+.mc-p {
+   margin: 16px 0 0;
+}
+
+.mc-article strong {
+   color: var(--mc-ink);
+   font-weight: 800;
+}
+
+.mc-list {
+   display: grid;
+   gap: 8px;
+   margin: 16px 0 0;
+   padding: 0 0 0 1.4em;
+}
+
+.mc-list--ul {
+   list-style: disc;
+}
+
+.mc-list--ol {
+   list-style: decimal;
+}
+
+.mc-list li {
+   padding-left: 4px;
+}
+
+.mc-list li::marker {
+   color: var(--mc-accent);
+   font-weight: 800;
+}
+
+/* Steps: a numbered circle, a bold title, then what to do. */
+.mc-steps {
+   display: grid;
+   gap: 18px;
+   margin: 20px 0 0;
+   padding: 0;
+   list-style: none;
+   counter-reset: mc-step;
+}
+
+.mc-steps__item {
+   position: relative;
+   min-height: 34px;
+   padding-left: 48px;
+   counter-increment: mc-step;
+}
+
+.mc-steps__item::before {
+   position: absolute;
+   top: 0;
+   left: 0;
+   display: grid;
+   width: 34px;
+   height: 34px;
+   border-radius: 999px;
+   background: var(--mc-accent-strong);
+   color: var(--mc-on-accent);
+   font-size: 0.95rem;
+   font-weight: 900;
+   line-height: 1;
+   content: counter(mc-step);
+   place-items: center;
+}
+
+.mc-steps__title {
+   display: block;
+   padding-top: 3px;
+   font-size: 1.1rem;
+   line-height: 1.3;
+}
+
+.mc-steps__text {
+   margin: 4px 0 0;
+}
+
+/* Callouts: icon + label + tinted box, so the tone never rests on colour alone. */
+.mc-callout {
+   margin-top: 22px;
+   border: 1px solid var(--mc-callout-line);
+   border-radius: 18px;
+   background: var(--mc-callout-bg);
+   padding: 16px 18px 18px;
+}
+
+.mc-callout--tip {
+   --mc-callout-bg: var(--mc-tip-bg);
+   --mc-callout-line: var(--mc-tip-line);
+   --mc-callout-ink: var(--mc-tip-ink);
+}
+
+.mc-callout--warning {
+   --mc-callout-bg: var(--mc-warning-bg);
+   --mc-callout-line: var(--mc-warning-line);
+   --mc-callout-ink: var(--mc-warning-ink);
+}
+
+.mc-callout--note {
+   --mc-callout-bg: var(--mc-note-bg);
+   --mc-callout-line: var(--mc-note-line);
+   --mc-callout-ink: var(--mc-note-ink);
+}
+
+.mc-callout__label {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   margin: 0;
+   color: var(--mc-callout-ink);
+   font-size: 0.8rem;
+   font-weight: 900;
+   letter-spacing: 0.08em;
+   line-height: 1.3;
+   text-transform: uppercase;
+}
+
+.mc-callout__label svg {
+   flex: none;
+}
+
+.mc-callout__title {
+   margin: 8px 0 0;
+   color: var(--mc-ink);
+   font-size: 1.1rem;
+   font-weight: 850;
+   line-height: 1.3;
+}
+
+.mc-callout__text {
+   margin: 6px 0 0;
+   color: var(--mc-ink);
+   line-height: 1.6;
+}
+
+/* Tables: wide ones scroll sideways inside their box; a soft shade shows there is more to the side. */
+.mc-table {
+   margin: 24px 0 0;
+}
+
+.mc-table__caption {
+   margin: 0 0 8px;
+   color: var(--mc-ink);
+   font-size: 0.95rem;
+   font-weight: 800;
+   line-height: 1.4;
+}
+
+.mc-table__scroll {
+   overflow-x: auto;
+   border: 1px solid var(--mc-line);
+   border-radius: 16px;
+   background:
+      linear-gradient(to right, var(--mc-card) 40%, transparent) left / 36px 100% no-repeat local,
+      linear-gradient(to left, var(--mc-card) 40%, transparent) right / 36px 100% no-repeat local,
+      radial-gradient(farthest-side at 0 50%, var(--mc-scroll-shade), transparent) left / 12px 100% no-repeat scroll,
+      radial-gradient(farthest-side at 100% 50%, var(--mc-scroll-shade), transparent) right / 12px 100% no-repeat scroll,
+      var(--mc-card);
+}
+
+.mc-table table {
+   width: 100%;
+   min-width: calc(var(--mc-cols, 2) * 8.25rem);
+   border-collapse: collapse;
+   font-size: 0.97rem;
+   line-height: 1.5;
+}
+
+.mc-table th,
+.mc-table td {
+   padding: 12px 14px;
+   text-align: left;
+   vertical-align: top;
+}
+
+.mc-table th {
+   border-bottom: 2px solid var(--mc-line-strong);
+   color: var(--mc-ink);
+   font-size: 0.9rem;
+   font-weight: 900;
+}
+
+.mc-table td {
+   border-top: 1px solid var(--mc-line);
+}
+
+.mc-table tbody tr:first-child td {
+   border-top: 0;
+}
+
+/* Pictures: a 3:2 frame that holds its place before the picture arrives. The picture is shown whole. */
+.mc-figure {
+   margin: 24px 0 0;
+}
+
+.mc-figure__frame {
+   display: grid;
+   aspect-ratio: 3 / 2;
+   overflow: hidden;
+   border: 1px solid var(--mc-line);
+   border-radius: 18px;
+   background: var(--mc-panel);
+   place-items: center;
+}
+
+.mc-figure__frame img {
+   width: 100%;
+   height: 100%;
+   min-height: 0;
+   object-fit: contain;
+}
+
+.mc-figure figcaption,
+.mc-quote figcaption {
+   margin-top: 10px;
+   color: var(--mc-muted);
+   font-size: 0.9rem;
+   font-weight: 650;
+   line-height: 1.45;
+}
+
+.mc-quote {
+   margin: 24px 0 0;
+   border-radius: 18px;
+   background: var(--mc-panel);
+   padding: 20px 22px;
+}
+
+.mc-quote blockquote {
+   margin: 0;
+}
+
+.mc-quote blockquote p {
+   margin: 0;
+   color: var(--mc-ink);
+   font-size: 1.2rem;
+   font-weight: 650;
+   line-height: 1.5;
+}
+
+.mc-quote blockquote p::before {
+   content: '“';
+}
+
+.mc-quote blockquote p::after {
+   content: '”';
+}
+
+.mc-quote figcaption::before {
+   content: '— ';
+}
+
+/* FAQ, sources ----------------------------------------------------------- */
+.mc-faq,
+.mc-sources,
+.mc-related {
+   margin-top: 52px;
+   border-top: 1px solid var(--mc-line);
+   padding-top: 36px;
+}
+
+.mc-faq__item {
+   margin-top: 24px;
+}
+
+.mc-faq__item h3 {
+   margin: 0;
+   color: var(--mc-ink);
+   font-size: 1.15rem;
+   font-weight: 850;
+   line-height: 1.3;
+}
+
+.mc-faq__item p {
+   margin: 8px 0 0;
+}
+
+.mc-sources ul {
+   display: grid;
+   gap: 8px;
+   margin: 16px 0 0;
+   padding: 0 0 0 1.4em;
+   list-style: disc;
+   font-size: 0.97rem;
+   line-height: 1.5;
+}
+
+.mc-sources li::marker {
+   color: var(--mc-muted);
+}
+
+/* Keep reading ----------------------------------------------------------- */
+.mc-related__grid {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 12px;
+   margin-top: 18px;
+}
+
+.mc-article a.mc-related__card,
+.mc-article span.mc-related__card {
+   display: flex;
+   flex-direction: column;
+   gap: 8px;
+   min-height: 132px;
+   border: 1px solid var(--mc-line);
+   border-radius: 18px;
+   background: var(--mc-card);
+   padding: 18px;
+   box-shadow: var(--mc-shadow);
+   color: var(--mc-ink);
+   font-weight: 500;
+   text-decoration: none;
+   transition:
+      border-color 0.15s ease,
+      transform 0.15s ease;
+}
+
+.mc-article a.mc-related__card:hover {
+   border-color: var(--mc-accent);
+   transform: translateY(-2px);
+}
+
+.mc-related__kind {
+   color: var(--mc-muted);
+   font-size: 0.75rem;
+   font-weight: 900;
+   letter-spacing: 0.1em;
+   line-height: 1.3;
+   text-transform: uppercase;
+}
+
+.mc-related__card strong {
+   flex: 1;
+   font-size: 1.08rem;
+   font-weight: 850;
+   line-height: 1.25;
+}
+
+.mc-related__card em {
+   color: var(--mc-accent);
+   font-size: 0.95rem;
+   font-style: normal;
+   font-weight: 900;
+}
+
+/* Closing band ----------------------------------------------------------- */
+.mc-closing {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 12px;
+   margin-top: 44px;
+   border-radius: 22px;
+   background: var(--mc-accent-soft);
+   padding: 20px;
+}
+
+.mc-article a.mc-closing__link {
+   display: inline-flex;
+   flex: 1 1 220px;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+   min-height: 52px;
+   border: 1.5px solid var(--mc-line-strong);
+   border-radius: 16px;
+   background: var(--mc-card);
+   padding: 10px 18px;
+   color: var(--mc-ink);
+   font-size: 1rem;
+   font-weight: 800;
+   line-height: 1.25;
+   text-align: center;
+   text-decoration: none;
+   transition: transform 0.15s ease;
+}
+
+.mc-article a.mc-closing__link--primary {
+   border-color: var(--mc-accent-strong);
+   background: var(--mc-accent-strong);
+   color: var(--mc-on-accent);
+}
+
+.mc-article a.mc-closing__link:hover {
+   transform: translateY(-1px);
+}
+
+@media (min-width: 768px) {
+   .mc-article {
+      font-size: 1.125rem;
+   }
+
+   .mc-dek {
+      font-size: 1.3rem;
+   }
+}
+
+@media (max-width: 560px) {
+   .mc-related__grid {
+      grid-template-columns: 1fr;
+   }
+
+   .mc-article a.mc-related__card,
+   .mc-article span.mc-related__card {
+      min-height: 0;
+   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .mc-article a.mc-related__card,
+   .mc-article a.mc-closing__link {
+      transition: none;
+   }
+
+   .mc-article a.mc-related__card:hover,
+   .mc-article a.mc-closing__link:hover {
+      transform: none;
+   }
+}
