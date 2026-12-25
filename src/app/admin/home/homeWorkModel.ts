@@ -110,6 +110,34 @@ const ONE_TITLE: Record<string, string> = {
    'interest-refunds': 'Interest refund to send'
 };
 
+/** One word for a group, after "also here with:". */
+const ALSO: Record<string, string> = {
+   requests: 'a loan request',
+   calls: 'a call',
+   notes: 'a note',
+   late: 'a late loan',
+   'pre-screening': 'a pre-screening',
+   'income-docs': 'an income paper',
+   'proof-requests': 'a proof'
+};
+
+/** Says on each line what else of the same person waits on this list: one look at them can settle it all. Pure. */
+export function withAlso(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
+   const where = new Map<string, Set<string>>();
+   const counted = (group: HomeWorkGroup) => group.key in ALSO && !isQuiet(group) && !group.planned;
+   for (const group of groups.filter(counted))
+      for (const { userId } of group.items) if (userId) where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+   return groups.map((group) => {
+      if (!counted(group)) return group;
+      const items = group.items.map((item) => {
+         const others = [...(where.get(item.userId ?? '') ?? [])].filter((key) => key !== group.key).map((key) => ALSO[key]);
+         if (!others.length) return item;
+         return { ...item, detail: [item.detail, `also here with: ${others.join(', ')}`].filter(Boolean).join(' · ') };
+      });
+      return { ...group, items };
+   });
+}
+
 export interface PersonWork {
    key: string;
    title: string;
