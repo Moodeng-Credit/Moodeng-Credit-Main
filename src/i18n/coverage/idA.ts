@@ -203,55 +203,14 @@ export const indonesianCoverageA: Record<string, string> = {
    // src/app/simple/page.tsx
    'Simple Page - CSS and Navigation working!': 'Halaman sederhana - CSS dan navigasi berfungsi!',
 
-   // src/app/team/page.tsx
-   'Project Co-Lead': 'Co-Lead Proyek',
-   'Repeat founder and product builder working to help people build credit through practical systems that are clear, fair, and useful in real life.':
-      'Pendiri berpengalaman dan pembangun produk yang membantu orang membangun kredit lewat sistem praktis yang jelas, adil, dan berguna di kehidupan nyata.',
-   'Ex-UNHCR Data Team Lead': 'Mantan ketua tim data UNHCR',
-   'Former Portfolio Manager': 'Mantan manajer portofolio',
-   '1 Exit': '1 Exit',
-   '2 Prior Startups': '2 startup sebelumnya',
-   'Leads growth and community storytelling for Moodeng Credit, turning borrower education, social content, and campaign feedback into clearer trust-building moments.':
-      'Memimpin pertumbuhan dan storytelling komunitas untuk Moodeng Credit, mengubah edukasi peminjam, konten media sosial, dan masukan kampanye menjadi momen membangun kepercayaan yang lebih jelas.',
-   'Growth Marketing': 'Growth Marketing',
-   'Borrower Education': 'Edukasi peminjam',
-   'Community Campaigns': 'Kampanye komunitas',
-   'Member of Technical Team': 'Anggota tim teknis',
-   'Backend engineer building scalable APIs, cloud systems, and product flows for Moodeng Credit.':
-      'Backend engineer yang membangun API yang skalabel, sistem cloud, dan alur produk untuk Moodeng Credit.',
-   'Backend Engineer': 'Backend Engineer',
-   'App Flows': 'Alur aplikasi',
-   'Working on Partnerships': 'Mengurus kemitraan',
-   'Supports Moodeng Credit with partnerships, lender outreach, and growth channels, while also working at':
-      'Mendukung Moodeng Credit dalam kemitraan, penjangkauan pemberi pinjaman, dan kanal pertumbuhan, sambil juga bekerja di',
-   'helping teams connect with blockchain data infrastructure.': 'yang membantu tim terhubung dengan infrastruktur data blockchain.',
-   'Head of Growth': 'Kepala pertumbuhan',
-   'Growth Hacking': 'Growth Hacking',
-   'Blockchain Analysis': 'Analisis blockchain',
-   'Digital Marketing': 'Pemasaran digital',
-   'Marketing Automation': 'Otomasi pemasaran',
-   'Working on Building Community': 'Mengurus pembangunan komunitas',
-   'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.':
-      'Membangun cerita dan arahan visual untuk Moodeng Credit, membantu mengubah ide komunitas menjadi narasi pertumbuhan yang mudah dipahami, dibagikan, dan didukung banyak orang.',
+   // Short words from the team page (offline since 2026-12-25), kept in case another screen uses them
    Storytelling: 'Storytelling',
-   'Visual Direction': 'Arahan visual',
-   'Narrative Setting': 'Penyusunan narasi',
    Advisor: 'Penasihat',
-   'US Army Officer, Mercury Labs founder, and sports/Web3 operator advising Moodeng Credit on investor strategy, brand positioning, and disciplined growth.':
-      'Perwira Angkatan Darat AS, pendiri Mercury Labs, dan operator di bidang olahraga/Web3 yang menjadi penasihat Moodeng Credit untuk strategi investor, positioning merek, dan pertumbuhan yang disiplin.',
-   'US Army Officer': 'Perwira Angkatan Darat AS',
    Sports: 'Olahraga',
    Writer: 'Penulis',
    Management: 'Manajemen',
    Marketing: 'Pemasaran',
-   'LinkedIn Profile': 'Profil LinkedIn',
-   'Our Team | Moodeng Credit': 'Tim kami | Moodeng Credit',
-   'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.':
-      'Kenali orang-orang di balik Moodeng Credit — co-founder George dan Emma, tim pendiri, serta para penasihat yang mengupayakan kredit yang adil dan portabel.',
    'Co-Founders': 'Co-Founder',
-   'Building a portable trust layer for borrowers who deserve fair credit and moo-lenders who want transparent impact.':
-      'Membangun lapisan kepercayaan portabel untuk peminjam yang layak mendapat kredit adil dan moo-lender yang menginginkan dampak yang transparan.',
-   'Additional team members': 'Anggota tim lainnya',
    Website: 'Situs web',
    Advisors: 'Penasihat',
 

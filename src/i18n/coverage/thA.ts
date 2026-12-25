@@ -204,53 +204,13 @@ export const thaiCoverageA: Record<string, string> = {
    // src/app/simple/page.tsx
    'Simple Page - CSS and Navigation working!': 'หน้าทดสอบ - CSS และการนำทางใช้งานได้!',
 
-   // src/app/team/page.tsx
+   // Short words from the team page (offline since 2026-12-25), kept in case another screen uses them
    'Co-Founders': 'ผู้ร่วมก่อตั้ง',
-   'Building a portable trust layer for borrowers who deserve fair credit and moo-lenders who want transparent impact.':
-      'เรากำลังสร้างเลเยอร์ความน่าเชื่อถือที่พกพาได้ สำหรับผู้ยืมที่ควรได้รับเครดิตอย่างเป็นธรรม และ Moo-lender ที่ต้องการเห็นผลลัพธ์อย่างโปร่งใส',
-   'LinkedIn Profile': 'โปรไฟล์ LinkedIn',
    Website: 'เว็บไซต์',
    Advisors: 'ที่ปรึกษา',
    Advisor: 'ที่ปรึกษา',
-   'Additional team members': 'สมาชิกทีมเพิ่มเติม',
-   'Our Team | Moodeng Credit': 'ทีมของเรา | Moodeng Credit',
-   'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.':
-      'พบกับทีมผู้สร้าง Moodeng Credit ทั้งผู้ร่วมก่อตั้ง George และ Emma ทีมผู้ก่อตั้ง และที่ปรึกษาที่ร่วมกันสร้างเครดิตที่เป็นธรรมและพกพาได้',
-   'Project Co-Lead': 'ผู้ร่วมนำโครงการ',
-   'Repeat founder and product builder working to help people build credit through practical systems that are clear, fair, and useful in real life.':
-      'ผู้ก่อตั้งและนักสร้างผลิตภัณฑ์ที่มีประสบการณ์หลายครั้ง มุ่งช่วยให้ผู้คนสร้างเครดิตผ่านระบบที่ใช้งานได้จริง ชัดเจน เป็นธรรม และมีประโยชน์ในชีวิตจริง',
-   'Ex-UNHCR Data Team Lead': 'อดีตหัวหน้าทีมข้อมูล UNHCR',
-   'Former Portfolio Manager': 'อดีตผู้จัดการพอร์ตการลงทุน',
-   '1 Exit': 'ขายกิจการสำเร็จ 1 ครั้ง',
-   '2 Prior Startups': 'เคยก่อตั้งสตาร์ทอัป 2 แห่ง',
-   'Leads growth and community storytelling for Moodeng Credit, turning borrower education, social content, and campaign feedback into clearer trust-building moments.':
-      'ดูแลการเติบโตและการเล่าเรื่องในชุมชนของ Moodeng Credit เปลี่ยนความรู้สำหรับผู้ยืม คอนเทนต์โซเชียล และฟีดแบ็กจากแคมเปญให้เป็นช่วงเวลาที่สร้างความน่าเชื่อถือได้ชัดเจนขึ้น',
-   'Growth Marketing': 'การตลาดเพื่อการเติบโต',
-   'Borrower Education': 'ให้ความรู้ผู้ยืม',
-   'Community Campaigns': 'แคมเปญชุมชน',
-   'Member of Technical Team': 'สมาชิกทีมเทคนิค',
-   'Backend engineer building scalable APIs, cloud systems, and product flows for Moodeng Credit.':
-      'วิศวกรแบ็กเอนด์ผู้สร้าง API ที่ขยายได้ ระบบคลาวด์ และโฟลว์ของผลิตภัณฑ์ให้ Moodeng Credit',
-   'Backend Engineer': 'วิศวกรแบ็กเอนด์',
-   'App Flows': 'โฟลว์ของแอป',
-   'Working on Partnerships': 'ดูแลด้านพาร์ทเนอร์',
-   'Supports Moodeng Credit with partnerships, lender outreach, and growth channels, while also working at':
-      'สนับสนุน Moodeng Credit ด้านพาร์ทเนอร์ การติดต่อผู้ให้กู้ และช่องทางการเติบโต ควบคู่กับการทำงานที่',
-   'helping teams connect with blockchain data infrastructure.': 'ซึ่งช่วยให้ทีมต่าง ๆ เชื่อมต่อกับโครงสร้างพื้นฐานข้อมูลบล็อกเชน',
-   'Head of Growth': 'หัวหน้าฝ่ายการเติบโต',
    'University of Edinburgh': 'มหาวิทยาลัยเอดินบะระ',
-   'Blockchain Analysis': 'การวิเคราะห์บล็อกเชน',
-   'Digital Marketing': 'การตลาดดิจิทัล',
-   'Marketing Automation': 'ระบบการตลาดอัตโนมัติ',
-   'Working on Building Community': 'ดูแลการสร้างชุมชน',
-   'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.':
-      'สร้างเรื่องราวและทิศทางด้านภาพให้ Moodeng Credit ช่วยเปลี่ยนไอเดียจากชุมชนให้เป็นเรื่องเล่าที่ผู้คนเข้าใจ แชร์ต่อ และร่วมสนับสนุนได้',
    Storytelling: 'การเล่าเรื่อง',
-   'Visual Direction': 'ทิศทางด้านภาพ',
-   'Narrative Setting': 'การวางโครงเรื่อง',
-   'US Army Officer, Mercury Labs founder, and sports/Web3 operator advising Moodeng Credit on investor strategy, brand positioning, and disciplined growth.':
-      'นายทหารกองทัพสหรัฐฯ ผู้ก่อตั้ง Mercury Labs และผู้บริหารในวงการกีฬาและ Web3 ที่ให้คำปรึกษา Moodeng Credit ด้านกลยุทธ์นักลงทุน การวางตำแหน่งแบรนด์ และการเติบโตอย่างมีวินัย',
-   'US Army Officer': 'นายทหารกองทัพสหรัฐฯ',
    Sports: 'กีฬา',
    Writer: 'นักเขียน',
    Management: 'การบริหาร',

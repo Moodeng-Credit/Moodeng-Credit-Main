@@ -200,57 +200,16 @@ export const vietnameseCoverageA: Record<string, string> = {
    '© 2026 Moodeng Credit. All rights reserved.': '© 2026 Moodeng Credit. Bảo lưu mọi quyền.',
    // src/app/simple/page.tsx
    'Simple Page - CSS and Navigation working!': 'Trang đơn giản - CSS và điều hướng đang hoạt động!',
-   // src/app/team/page.tsx
+   // Short words from the team page (offline since 2026-12-25), kept in case another screen uses them
    'Co-Founders': 'Đồng sáng lập',
-   'Building a portable trust layer for borrowers who deserve fair credit and moo-lenders who want transparent impact.':
-      'Xây dựng một lớp uy tín có thể mang theo, dành cho người vay xứng đáng được tiếp cận tín dụng công bằng và moo-lender muốn tạo tác động minh bạch.',
-   'Project Co-Lead': 'Đồng trưởng dự án',
-   'Repeat founder and product builder working to help people build credit through practical systems that are clear, fair, and useful in real life.':
-      'Nhà sáng lập nhiều lần và người xây dựng sản phẩm, đang giúp mọi người xây dựng tín dụng bằng những hệ thống thiết thực, rõ ràng, công bằng và hữu ích trong đời sống.',
    'University of Edinburgh': 'Đại học Edinburgh',
-   'Ex-UNHCR Data Team Lead': 'Cựu trưởng nhóm dữ liệu UNHCR',
-   'Former Portfolio Manager': 'Cựu quản lý danh mục đầu tư',
-   '1 Exit': '1 lần exit',
-   '2 Prior Startups': '2 startup trước đây',
-   'Leads growth and community storytelling for Moodeng Credit, turning borrower education, social content, and campaign feedback into clearer trust-building moments.':
-      'Phụ trách tăng trưởng và kể chuyện cộng đồng cho Moodeng Credit, biến giáo dục người vay, nội dung mạng xã hội và phản hồi từ chiến dịch thành những khoảnh khắc xây dựng niềm tin rõ ràng hơn.',
-   'Growth Marketing': 'Marketing tăng trưởng',
-   'Borrower Education': 'Giáo dục người vay',
-   'Community Campaigns': 'Chiến dịch cộng đồng',
-   'Member of Technical Team': 'Thành viên đội kỹ thuật',
-   'Backend engineer building scalable APIs, cloud systems, and product flows for Moodeng Credit.':
-      'Kỹ sư backend xây dựng API có khả năng mở rộng, hệ thống đám mây và các luồng sản phẩm cho Moodeng Credit.',
-   'Backend Engineer': 'Kỹ sư backend',
-   'App Flows': 'Luồng ứng dụng',
-   'Working on Partnerships': 'Phụ trách đối tác',
-   'Supports Moodeng Credit with partnerships, lender outreach, and growth channels, while also working at':
-      'Hỗ trợ Moodeng Credit về quan hệ đối tác, tiếp cận người cho vay và các kênh tăng trưởng, đồng thời làm việc tại',
-   'helping teams connect with blockchain data infrastructure.': ', giúp các đội ngũ kết nối với hạ tầng dữ liệu blockchain.',
-   'Head of Growth': 'Trưởng bộ phận tăng trưởng',
-   'Growth Hacking': 'Growth hacking',
-   'Blockchain Analysis': 'Phân tích blockchain',
-   'Digital Marketing': 'Marketing số',
-   'Marketing Automation': 'Tự động hóa marketing',
-   'Working on Building Community': 'Phụ trách xây dựng cộng đồng',
-   'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.':
-      'Xây dựng câu chuyện và định hướng hình ảnh cho Moodeng Credit, giúp biến ý tưởng của cộng đồng thành những câu chuyện tăng trưởng mà mọi người có thể hiểu, chia sẻ và cùng hưởng ứng.',
    Storytelling: 'Kể chuyện',
-   'Visual Direction': 'Định hướng hình ảnh',
-   'Narrative Setting': 'Xây dựng câu chuyện',
    Advisor: 'Cố vấn',
-   'US Army Officer, Mercury Labs founder, and sports/Web3 operator advising Moodeng Credit on investor strategy, brand positioning, and disciplined growth.':
-      'Sĩ quan Quân đội Hoa Kỳ, nhà sáng lập Mercury Labs và người vận hành trong lĩnh vực thể thao/Web3, cố vấn cho Moodeng Credit về chiến lược nhà đầu tư, định vị thương hiệu và tăng trưởng có kỷ luật.',
-   'US Army Officer': 'Sĩ quan Quân đội Hoa Kỳ',
    Sports: 'Thể thao',
    Writer: 'Tác giả',
    Management: 'Quản lý',
-   'LinkedIn Profile': 'Hồ sơ LinkedIn',
    Website: 'Trang web',
    Advisors: 'Cố vấn',
-   'Additional team members': 'Các thành viên khác trong nhóm',
-   'Our Team | Moodeng Credit': 'Đội ngũ | Moodeng Credit',
-   'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.':
-      'Gặp gỡ những người xây dựng Moodeng Credit — hai nhà đồng sáng lập George và Emma, đội ngũ sáng lập và các cố vấn đang hướng tới tín dụng công bằng, có thể mang theo.',
    // src/app/verify-world-id/page.tsx
    'Verify Your Identity': 'Xác minh danh tính',
    'To keep Moodeng safe and prevent fake or duplicate accounts, borrowers complete a short one-time identity check.':

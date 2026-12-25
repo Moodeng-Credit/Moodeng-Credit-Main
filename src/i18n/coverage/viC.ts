@@ -850,8 +850,6 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Message the team and a real person will reply — here and by email.':
       'Nhắn tin cho đội ngũ và một người thật sẽ trả lời bạn — tại đây và qua email.',
    'Get In Touch': 'Liên hệ ngay',
-   'Meet the Moodeng Credit Team': 'Gặp gỡ đội ngũ Moodeng Credit',
-   'See the people building borrower trust.': 'Xem những người đang xây dựng niềm tin cho người vay.',
 
    // src/views/transactions/TransactionDetail.tsx
    'Optional Gift': 'Quà tặng (không bắt buộc)',

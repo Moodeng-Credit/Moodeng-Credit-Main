@@ -161,36 +161,8 @@ export const filipinoCoverageA: Record<string, string> = {
    // src/app/simple/page.tsx
    'Simple Page - CSS and Navigation working!': 'Simple Page - gumagana ang CSS at Navigation!',
 
-   // src/app/team/page.tsx
-   'Member of Technical Team': 'Miyembro ng Technical Team',
-   'Working on Partnerships': 'Humahawak ng partnerships',
-   'Working on Building Community': 'Tumutulong bumuo ng komunidad',
-   'Repeat founder and product builder working to help people build credit through practical systems that are clear, fair, and useful in real life.':
-      'Ilang beses nang naging founder at product builder na tumutulong sa mga tao na bumuo ng credit gamit ang mga praktikal na sistemang malinaw, patas, at kapaki-pakinabang sa totoong buhay.',
-   'Former Portfolio Manager': 'Dating Portfolio Manager',
-   '2 Prior Startups': '2 naunang startup',
-   'Leads growth and community storytelling for Moodeng Credit, turning borrower education, social content, and campaign feedback into clearer trust-building moments.':
-      'Siya ang nangunguna sa growth at community storytelling ng Moodeng Credit, at ginagawang mas malinaw na trust-building moments ang borrower education, social content, at campaign feedback.',
-   'Borrower Education': 'Edukasyon ng borrower',
-   'Community Campaigns': 'Mga community campaign',
-   'Backend engineer building scalable APIs, cloud systems, and product flows for Moodeng Credit.':
-      'Backend engineer na bumubuo ng scalable APIs, cloud systems, at product flows para sa Moodeng Credit.',
-   'Supports Moodeng Credit with partnerships, lender outreach, and growth channels, while also working at':
-      'Tumutulong sa Moodeng Credit sa partnerships, lender outreach, at growth channels, habang nagtatrabaho rin sa',
-   'helping teams connect with blockchain data infrastructure.':
-      'kung saan tinutulungan niya ang mga team na kumonek sa blockchain data infrastructure.',
-   'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.':
-      'Bumubuo ng mga kuwento at visual direction para sa Moodeng Credit, at tumutulong gawing growth narratives ang mga ideya ng community — mga kuwentong madaling maintindihan, maibahagi, at suportahan ng mga tao.',
-   'US Army Officer, Mercury Labs founder, and sports/Web3 operator advising Moodeng Credit on investor strategy, brand positioning, and disciplined growth.':
-      'US Army Officer, founder ng Mercury Labs, at sports/Web3 operator na nagpapayo sa Moodeng Credit tungkol sa investor strategy, brand positioning, at disiplinadong growth.',
+   // Short words from the team page (offline since 2026-12-25), kept in case another screen uses them
    Writer: 'Manunulat',
-   'LinkedIn Profile': 'Profile sa LinkedIn',
-   'Our Team | Moodeng Credit': 'Ang Aming Team | Moodeng Credit',
-   'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.':
-      'Kilalanin ang mga taong bumubuo ng Moodeng Credit — ang co-founders na sina George at Emma, ang founding team, at ang mga advisor na nagtatrabaho para sa patas at portable na credit.',
-   'Building a portable trust layer for borrowers who deserve fair credit and moo-lenders who want transparent impact.':
-      'Bumubuo ng portable trust layer para sa mga borrower na karapat-dapat sa patas na credit at sa mga moo-lender na gusto ng malinaw na impact.',
-   'Additional team members': 'Iba pang miyembro ng team',
    Advisors: 'Mga advisor',
 
    // src/app/verify-world-id/page.tsx

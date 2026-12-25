@@ -123,7 +123,6 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/support/faq': 'Frequently asked questions',
    '/benefits': 'Borrower benefits',
    '/whylend': 'Why lend on Moodeng',
-   '/team': 'Our team',
    '/credit-leveling-guide': 'Credit leveling guide',
    '/learn/why-we-use-usdc': 'Why Moodeng uses USDC',
    '/learn/how-credit-levels-work': 'How Credit Levels work',

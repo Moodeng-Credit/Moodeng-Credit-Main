@@ -204,7 +204,6 @@ const STATIC_ROUTES = [
    '/academy/money',
    '/benefits',
    '/whylend',
-   '/team',
    '/credit-leveling-guide',
    '/support/faq',
    '/support/getting-started',
@@ -306,7 +305,7 @@ export const SITEMAP_EXCLUDED_ROUTES = ['/privacy'];
 
 const LEGAL = ['/privacy-policy', '/terms', '/data-deletion'];
 const TOP_PAGES = { '/': 1.0, '/how-it-works': 0.9, '/credit-levels': 0.9, '/academy': 0.9, '/learn': 0.9, '/learn/why-we-use-usdc': 0.9 };
-const MINOR_PAGES = { '/team': 0.5, '/about': 0.6, '/gcrypto': 0.7, '/support/getting-started': 0.7, '/blogs': 0.7 };
+const MINOR_PAGES = { '/about': 0.6, '/gcrypto': 0.7, '/support/getting-started': 0.7, '/blogs': 0.7 };
 const WEEKLY = ['/', '/blogs', '/learn', '/stocks'];
 
 const newest = (dates) => dates.filter(isIsoDate).sort().at(-1);
