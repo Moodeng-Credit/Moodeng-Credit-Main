@@ -101,11 +101,11 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          .eq('pre_screening_id', ps.id)
          .order('created_at', { ascending: true }),
       ps.user_id
-         ? svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', ps.user_id).maybeSingle()
+         ? svc.from('users').select('messenger_psid, preferred_locale, market, loan_access_status').eq('id', ps.user_id).maybeSingle()
          : Promise.resolve({ data: null }),
       extraOf(svc, ps)
    ]);
-   const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
+   const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null; loan_access_status?: string | null } | null;
    const urgent = Boolean(ps.grade?.urgency);
    return {
       ps: {
@@ -114,7 +114,8 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          token: ps.token,
          status: ps.status,
          name: ps.name ?? '',
-         team_decision: ps.team_decision,
+         // Approved to borrow without a yes on the pre-screening: decided all the same, so nothing more is asked.
+         team_decision: ps.team_decision ?? (u?.loan_access_status === 'approved' ? 'good' : null),
          intake_flow: ps.intake_flow === true,
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
          reads: ps.intake_reads ?? {},

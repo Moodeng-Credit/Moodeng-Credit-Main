@@ -547,7 +547,7 @@ serve(async (req) => {
       if (!contactId) return json({ ok: false, reason: 'no_contact' });
       const typed = await lastPageInboxTypedAt(contactId, 60);
       const { messages, complete } = await probeMessengerChat(contactId, 60);
-      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : (typed ?? 'unreachable'), complete, messages });
+      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : typed === undefined ? 'unreachable' : null, complete, messages });
    }
 
    // Moving the ☰ menu and Get Started to our own app (_shared/metaMenu.ts).

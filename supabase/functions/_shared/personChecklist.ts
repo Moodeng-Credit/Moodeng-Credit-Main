@@ -21,6 +21,19 @@ export const loadChecklist = async (svc: Pick<SupabaseClient, 'rpc'>, userId: st
    }
 };
 
+/** The step they stand on and whose move it is (docs/STUCK_PEOPLE.md), as Home shows it. null = could not be read. Never throws. */
+export const loadStage = async (svc: Pick<SupabaseClient, 'rpc'>, userId: string): Promise<{ stage: string; whose: string } | null> => {
+   try {
+      const { data, error } = await svc.rpc('admin_person_checklist', { p_user: userId });
+      if (error) throw new Error(error.message);
+      const s = data as { stage?: unknown; whose?: unknown } | null;
+      return typeof s?.stage === 'string' ? { stage: s.stage, whose: String(s.whose ?? '') } : null;
+   } catch (err) {
+      console.warn('stage: not read', err instanceof Error ? err.message : String(err));
+      return null;
+   }
+};
+
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 /**
  * The card's one line: "Have: ID, job. Missing: your electric bill. Being checked: pay. Look yourself: betting." `gaps` =

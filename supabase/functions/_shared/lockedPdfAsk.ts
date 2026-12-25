@@ -25,6 +25,7 @@ import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { notSettled } from './settledAccount.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
 
@@ -341,7 +342,9 @@ export async function remindLockedPdfs(svc: SupabaseClient, opts: { dry?: boolea
          .gte('grade->>pdf_unlock_asked_at', new Date(now - REMIND_BEFORE_MS).toISOString())
          .limit(20);
       if (error) throw new Error(error.message);
-      for (const row of ((data ?? []) as RemindRow[]).filter((r) => lockedPdfReminderDue(r, now))) {
+      const due = ((data ?? []) as RemindRow[]).filter((r) => lockedPdfReminderDue(r, now));
+      // Not somebody already approved to borrow, turned down or blocked.
+      for (const row of await notSettled(svc, due)) {
          // A paper sent on the website or in the chat since the ask: they are on it, no reminder.
          const { data: docs, error: docsError } = await svc
             .from('income_documents')
