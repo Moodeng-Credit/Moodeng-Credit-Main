@@ -4,11 +4,13 @@ import { HelpCircle } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { SwitchAccountPrompt } from '@/components/auth/SwitchAccountPrompt';
 import Loading from '@/components/Loading';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 import { takeNextPath } from '@/lib/authNext';
 import { codePage, PENDING_VERIFICATION_EMAIL_KEY } from '@/lib/authPaths';
+import { type EmailLinkResult, openEmailLink } from '@/lib/emailLinkSignIn';
 import { isMissingProviderEmailError } from '@/lib/facebookAuth';
 import { rememberFacebookConnectError } from '@/lib/facebookConnect';
 import { markPasswordRecoveryReady } from '@/lib/passwordRecovery';
@@ -18,6 +20,8 @@ import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 
 const VERIFY_FALLBACK = '/auth-success?type=verify';
+// The link was accepted but signed nobody in here: "Email confirmed", with the sign-in button.
+const CONFIRMED_PATH = '/auth-success?type=confirmed';
 const CREATED_PATH = '/auth-success?type=created';
 // A NEW account made by Facebook login: usually a borrower whose Facebook isn't connected to their old
 // (phone/email/Google) account yet, so "Have you used Moodeng before?" is asked first, everywhere.
@@ -77,9 +81,10 @@ export function getAuthConfirmDestination(isRecoveryRedirect: boolean, userRole?
 }
 
 /**
- * Email confirmation and other auth redirects land here with ?code= (PKCE) or
- * #access_token=… in the URL. We must not client-navigate away before the session
- * is stored, or tokens are lost (previous route used instant <Navigate />).
+ * Email confirmation and other auth redirects land here with ?code= (PKCE) or ?token_hash=.
+ * We must not client-navigate away before the session is stored, or tokens are lost
+ * (previous route used instant <Navigate />). Session tokens in the #hash are never stored:
+ * every sign-in of ours comes back with one of the two above.
  */
 export default function AuthConfirmPage() {
    const navigate = useNavigate();
@@ -89,6 +94,8 @@ export default function AuthConfirmPage() {
    // user back to the 8-digit code screen rather than stranding them on sign-in.
    const [isRecoveryContext, setIsRecoveryContext] = useState(false);
    const finishedRef = useRef(false);
+   // The link is for another account than the one signed in here: they choose first.
+   const [pendingSwitch, setPendingSwitch] = useState<{ email: string; go: () => void; cancel: () => void } | null>(null);
 
    useEffect(() => {
       if (!isSupabaseBrowserConfigured()) {
@@ -113,7 +120,7 @@ export default function AuthConfirmPage() {
          finishedRef.current = true;
          if (isRecoveryRedirect) {
             markPasswordRecoveryReady();
-         } else if (path !== VERIFY_FALLBACK) {
+         } else if (path !== VERIFY_FALLBACK && path !== CONFIRMED_PATH) {
             // Signed in with the email's button: the code they were waiting for is no longer needed.
             clearPendingCode();
          }
@@ -136,6 +143,23 @@ export default function AuthConfirmPage() {
             .catch(() => null);
          finish(getAuthConfirmDestination(isRecovery, user?.userRole, sessionData.session.user.app_metadata?.provider), isRecovery);
          return true;
+      };
+
+      const askToSwitch = (link: Extract<EmailLinkResult, { status: 'other-account' }>, isRecoveryRedirect: boolean) => {
+         setPendingSwitch({
+            email: link.email,
+            go: () => {
+               setPendingSwitch(null);
+               void link.accept().then(({ error: switchError }) => {
+                  if (switchError) setError(switchError);
+                  else void finishFromCurrentSession(isRecoveryRedirect);
+               });
+            },
+            cancel: () => {
+               void link.decline();
+               navigate('/dashboard', { replace: true });
+            }
+         });
       };
 
       const syncSessionFromUrl = async () => {
@@ -182,30 +206,22 @@ export default function AuthConfirmPage() {
          }
 
          if (tokenHash && emailOtpType) {
-            const { error: verifyError } = await supabase.auth.verifyOtp({
-               token_hash: tokenHash,
-               type: emailOtpType
-            });
-            if (verifyError) {
-               const { data: retry } = await supabase.auth.getSession();
-               if (!retry.session) {
-                  setError(verifyError.message);
-                  return false;
-               }
+            const link = await openEmailLink(tokenHash, emailOtpType);
+            if (link.status === 'other-account') {
+               askToSwitch(link, isRecoveryRedirect);
+               return true;
+            }
+            if (link.status === 'failed' && !link.signedIn) {
+               setError(link.message);
+               return false;
             }
          }
 
-         const accessToken = hashParams.get('access_token');
-         const refreshToken = hashParams.get('refresh_token');
-         if (accessToken && refreshToken) {
-            const { error: setErr } = await supabase.auth.setSession({
-               access_token: accessToken,
-               refresh_token: refreshToken
-            });
-            if (setErr) {
-               setError(setErr.message);
-               return false;
-            }
+         // A link that comes back with session tokens in the #hash (we send none): not signed in from here.
+         const hasHashSession = !code && !tokenHash && hashParams.has('access_token');
+         if (hasHashSession && isRecoveryRedirect) {
+            setError('We could not finish checking your email session. Please sign in again.');
+            return false;
          }
 
          await new Promise((r) => {
@@ -219,6 +235,11 @@ export default function AuthConfirmPage() {
          }
 
          if (sessionData.session?.user) return finishFromCurrentSession(isRecoveryRedirect || sawRecoveryEvent);
+
+         if (hasHashSession) {
+            finish(CONFIRMED_PATH);
+            return true;
+         }
 
          const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY') sawRecoveryEvent = true;
@@ -251,6 +272,10 @@ export default function AuthConfirmPage() {
          recoverySub.data.subscription.unsubscribe();
       };
    }, [dispatch, navigate]);
+
+   if (pendingSwitch) {
+      return <SwitchAccountPrompt who={pendingSwitch.email} onContinue={pendingSwitch.go} onCancel={pendingSwitch.cancel} />;
+   }
 
    if (error) {
       // Every confirmation email also contains an 8-digit code, so a stale/expired

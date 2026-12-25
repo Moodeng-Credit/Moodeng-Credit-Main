@@ -7,8 +7,8 @@ const GONE = '[link]';
 /** A value in an address. Never cut at %40 or %3D inside it, only at the next name, which can be written as %26 too. */
 const VALUE = `(?:(?!%26|%23)[^&#\\s"'<>\\\\])+`;
 
-/** Pages whose address holds a key: proof and send links, partner sign-up, the interview, its history guide, sign-in on another phone. */
-const KEY_PATH = /(\/|%2F)(proof|send|partner|screen-interview|guide(?:\/|%2F)history|fb)(\/|%2F)(?!\[link\])[^/?#&%\s"'<>\\]+/gi;
+/** Pages whose address holds a key: proof and send links, partner sign-up, the interview, its history guide, a shared credit record, sign-in on another phone. */
+const KEY_PATH = /(\/|%2F)(proof|send|partner|screen-interview|r|guide(?:\/|%2F)history|fb)(\/|%2F)(?!\[link\])[^/?#&%\s"'<>\\]+/gi;
 /** Short links that lead to one of them (moodeng.app/t/…, /v/…). Only the shape of a real key: other sites use these letters too. */
 const SHORT_LINK = /(moodeng\.app\/(?:t|v)\/)[A-Za-z0-9_-]{16,40}/gi;
 /** Uploads: the folder of a file is the key itself (proof link, interview) or holds it (link-KEY, the send link). */
