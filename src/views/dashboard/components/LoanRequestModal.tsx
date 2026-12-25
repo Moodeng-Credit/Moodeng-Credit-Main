@@ -459,6 +459,10 @@ const looksUnfinished = (text: string) => {
    return DANGLING_WORDS.has(lastWord);
 };
 
+// The two states every typed letter lands on. Always these same objects: a new one each time drew the whole form twice.
+const REASON_CHECK_IDLE = { status: 'idle' as const, hint: '', suggestion: '', category: '' as const };
+const REASON_CHECK_PENDING = { status: 'pending' as const, hint: '', suggestion: '', category: '' as const };
+
 /** Which loan-form rule stopped a submit, so PostHog shows what trips borrowers (8 of 16 needed 3+ taps). */
 const trackLoanFormRule = (event: string, properties: Record<string, unknown>) => {
    if (!import.meta.env.PROD) return;
@@ -1154,7 +1158,7 @@ export default function LoanRequestModal({
       suggestion: string;
       category: ReasonCategory | '';
       escalated?: boolean;
-   }>({ status: 'idle', hint: '', suggestion: '', category: '' });
+   }>(REASON_CHECK_IDLE);
    const liveChecksUsedRef = useRef(0);
    // Second opinion. Once a borrower is stuck — two different reasons flagged, or stopped on submit by
    // the reason twice — the check goes to the slower reasoning reviewer with their earlier attempts. It
@@ -2073,7 +2077,7 @@ export default function LoanRequestModal({
       // Text the offline check already spotted as not English still goes to the AI check: it
       // comes back with an English translation the borrower can use in one tap.
       if (!reasonShapeOk && !(reasonMeetsLength && reasonQuality.code === 'not-english')) {
-         setLiveReasonCheck({ status: 'idle', hint: '', suggestion: '', category: '' });
+         setLiveReasonCheck(REASON_CHECK_IDLE);
          return;
       }
 
@@ -2098,7 +2102,7 @@ export default function LoanRequestModal({
       }
 
       let cancelled = false;
-      setLiveReasonCheck({ status: 'pending', hint: '', suggestion: '', category: '' });
+      setLiveReasonCheck(REASON_CHECK_PENDING);
       // Give a half-written sentence time to be finished before judging it.
       const settleMs = looksUnfinished(trimmed) ? 4000 : 1500;
       const timer = window.setTimeout(async () => {
@@ -3626,7 +3630,6 @@ export default function LoanRequestModal({
                                        maxLength={200}
                                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
                                           setReason(e.target.value);
-                                          resizeReasonTextarea(e.target);
                                           if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
                                        }}
                                        onFocus={scrollFieldIntoView}

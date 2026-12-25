@@ -1,4 +1,4 @@
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 
 import { configureStore } from '@reduxjs/toolkit';
 import { createRoot, type Root } from 'react-dom/client';
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // The Fund window is its own file: the team's "Send Your Help" must still open it, and nobody else may download it.
-const seen = vi.hoisted(() => ({ admin: false, loads: 0 }));
+const seen = vi.hoisted(() => ({ admin: false, loads: 0, draws: 0 }));
 vi.mock('@/components/funding/FundingMethodModal', () => {
    seen.loads += 1;
    return {
@@ -17,7 +17,13 @@ vi.mock('@/components/funding/FundingMethodModal', () => {
          createElement('button', { onClick: onClose, 'data-testid': 'fund-window' }, `${target.loanId} ${target.principal}`)
    };
 });
-vi.mock('@/hooks/useIsFundingAdmin', () => ({ useIsFundingAdmin: () => seen.admin }));
+// Asked once each time a card draws, so it counts the draws too.
+vi.mock('@/hooks/useIsFundingAdmin', () => ({
+   useIsFundingAdmin: () => {
+      seen.draws += 1;
+      return seen.admin;
+   }
+}));
 vi.mock('@/hooks/useWallet', () => ({
    default: () => ({ payUsdc: vi.fn() }),
    toSettlementMethod: () => 'wallet',
@@ -97,4 +103,34 @@ it('comes back by itself after connecting a wallet redrew the board', async () =
    window.sessionStorage.setItem('moodeng:fund-modal-resume', JSON.stringify({ loanId: 'loan-1', method: 'vault', at: Date.now() }));
    await show();
    await vi.waitFor(() => expect(fundWindow()).not.toBeNull());
+});
+
+it('a letter typed over the board does not draw the cards again; a changed request does', async () => {
+   seen.admin = false;
+   let type: (letters: string) => void = () => undefined;
+   let change: (request: typeof loan) => void = () => undefined;
+   const store = configureStore({
+      reducer: { auth: () => ({ user: { id: 'me' }, userProfiles: {} }), loans: () => ({ loans: [] }) },
+      middleware: (get) => get({ serializableCheck: false })
+   });
+   const Board = () => {
+      const [letters, setLetters] = useState('');
+      const [request, setRequest] = useState(loan);
+      type = setLetters;
+      change = setRequest;
+      return createElement(
+         'div',
+         { title: letters },
+         createElement(UserCard, { ...request, currentUserId: 'me', isBorrower: false } as never)
+      );
+   };
+   await act(async () =>
+      root.render(createElement(Provider, { store, children: createElement(MemoryRouter, null, createElement(Board)) }))
+   );
+   const before = seen.draws;
+   for (const letters of ['F', 'Fo', 'For']) await act(async () => type(letters));
+   expect(box.querySelector('[title=For]')).not.toBeNull();
+   expect(seen.draws).toBe(before);
+   await act(async () => change({ ...loan, reason: 'Rice for the week' }));
+   expect(box.textContent).toContain('Rice for the week');
 });
