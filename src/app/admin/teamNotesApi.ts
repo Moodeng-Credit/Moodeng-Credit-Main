@@ -38,7 +38,10 @@ export const finishTeamNote = (id: string) => call('admin_team_note_done', { p_i
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
 
-const TITLES: Partial<Record<TeamNote['source'], string>> = { approved: 'Approved with this still open', chat: 'Their answers on Messenger' };
+const TITLES: Partial<Record<TeamNote['source'], string>> = {
+   approved: 'Approved with this still open',
+   chat: 'Their answers on Messenger'
+};
 /** "Approved with this still open, 23 Dec, George" / "Their answers on Messenger, 25 Dec" / "Note, 23 Dec, George" */
 export const noteTitle = (n: TeamNote): string => [TITLES[n.source] ?? 'Note', day(n.at), n.by].filter(Boolean).join(', ');
 
