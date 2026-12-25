@@ -168,7 +168,7 @@ export default function GettingStarted() {
    const copy = GETTING_STARTED_COPY[locale] ?? GETTING_STARTED_COPY.en;
    const user = useSelector((state: RootState) => state.auth.user);
    const isLender = user?.userRole === 'lender';
-   const username = useSelector((state: RootState) => state.auth.username);
+   const username = useSelector((state: RootState) => state.auth?.username);
    const isSignedIn = Boolean(username && user?.id); // the same rule as ProtectedRoute
 
    usePageSeo({
