@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
@@ -41,6 +41,7 @@ export default function ChaseView() {
    const [search, setSearch] = useState(() => params.get('q') ?? '');
    const [talking, setTalking] = useState<BookRow | null>(null);
    const [notice, setNotice] = useState<string | null>(null);
+   const listTop = useRef<HTMLDivElement>(null);
 
    const book = useLiveSeries(['loans', 'admin_audit_logs'], () => loadLateBook());
    const data = book.data;
@@ -90,6 +91,12 @@ export default function ChaseView() {
       if (next.day) to.set('day', next.day);
       setParams(to, { replace: true });
    };
+   // On a narrow screen the charts sit under the list: a tap on a bar goes up to the people it picked.
+   const pickOnChart = (next: { band?: BandKey; day?: string }) => {
+      pick(next);
+      const top = listTop.current;
+      if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' });
+   };
    const onSaveTalk = async (row: BookRow, talk: Talk) => {
       // Saved before the call list came in: read it first, or the talk would miss it.
       const { calls } = activity.data ?? (await loadCollectActivity(data));
@@ -104,7 +111,7 @@ export default function ChaseView() {
    const ahead = days.reduce((total, option) => total + option.dollars, 0);
 
    return (
-      <div className="space-y-4">
+      <div className="flex flex-col gap-4">
          {book.stale ? (
             <p className="rounded-xl border border-red-900 bg-red-950/40 px-4 py-2 text-sm font-bold text-red-300" role="alert">
                Could not refresh. These numbers may be old.{' '}
@@ -142,7 +149,7 @@ export default function ChaseView() {
             })}
          </div>
 
-         <div className="grid gap-4 min-[1100px]:grid-cols-2">
+         <div className="order-last grid gap-4 min-[1100px]:order-none min-[1100px]:grid-cols-2">
             <ChartCard
                takeaway={
                   counts.lateLoans && worst
@@ -155,7 +162,7 @@ export default function ChaseView() {
                <LateAgingChart
                   activeKey={active}
                   bands={bands}
-                  onPick={(key) => pick({ band: BANDS.find((option) => option.key === key)?.key })}
+                  onPick={(key) => pickOnChart({ band: BANDS.find((option) => option.key === key)?.key })}
                />
             </ChartCard>
             <ChartCard
@@ -167,11 +174,11 @@ export default function ChaseView() {
                title="Coming due, day by day"
                updatedAt={book.updatedAt}
             >
-               <DueCalendarChart activeDate={words ? null : day} days={days} onPick={(date) => pick({ day: date })} />
+               <DueCalendarChart activeDate={words ? null : day} days={days} onPick={(date) => pickOnChart({ day: date })} />
             </ChartCard>
          </div>
 
-         <div className="flex flex-wrap items-end justify-between gap-3">
+         <div className="flex scroll-mt-32 flex-wrap items-end justify-between gap-3" ref={listTop}>
             <div>
                <h3 className="text-2xl font-black text-white">{title}</h3>
                <p className="text-sm text-[#a89bb8]">
