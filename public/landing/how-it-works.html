@@ -13,11 +13,11 @@
       <meta name="twitter:card" content="summary_large_image" />
       <link rel="canonical" href="https://moodeng.app/how-it-works" />
       <link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
-      <link rel="stylesheet" href="/landing/site.css?v=20261206-3" />
+      <link rel="stylesheet" href="/landing/site.css?v=20261225-1" />
       <link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
       <link rel="stylesheet" href="/landing/chrome.css?v=20261129-16" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&display=swap" media="print" onload="this.media='all'" /><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&display=swap" /></noscript>
       <link rel="stylesheet" href="/landing/hiw.css?v=20261206-3" />
       <script src="/meta-pixel.js"></script>
    </head>
@@ -327,6 +327,8 @@
             window.addEventListener('scroll', onScroll, { passive: true });
             window.addEventListener('resize', function () { measure(); syncTurn(); });
             window.addEventListener('load', function () { measure(); syncTurn(); });
+            // The fonts can arrive after that, and a line may then wrap differently.
+            if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { measure(); syncTurn(); });
             measure();
             onScroll();
 
