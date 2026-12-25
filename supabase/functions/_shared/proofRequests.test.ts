@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, whyAgain } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -173,4 +173,19 @@ Deno.test('betting we accepted before: the ask says it waits and names what we s
    const sign = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise' }], null, BETTING_RULE);
    assert(sign.title.includes('we accept your proof') && sign.body.includes('type your full name'));
    assert(!/call/i.test(ask.body + sign.body));
+});
+
+Deno.test('a statement from sign-up or the pre-screening is on file for the payday check too', async () => {
+   const now = new Date().toISOString();
+   const read = (institution: string, doc_type = 'bank_statement') => ({
+      doc_type, institution, currency: 'PHP', readable: true, period_start: '2026-11-16', period_end: '2026-12-18',
+      transactions: [{ date: '2026-11-19', amount: 17000, description: 'PAYROLL' }]
+   });
+   const scan = (id: string, origin: string, extracted: ReturnType<typeof read>) => ({ id, user_id: 'u1', origin, pre_screening_id: null, slot: null, doc_type: extracted.doc_type, extracted, created_at: now });
+   const svc = fakeSvc({
+      income_documents: [{ id: 'd1', user_id: 'u1', status: 'done', doc_type: 'gcash_history', decision: null, extracted: read('GCash', 'gcash_history'), created_at: now }],
+      document_scans: [scan('s1', 'prescreen_grade', read('UnionBank')), scan('s2', 'proof_request', read('Acme', 'payslip')), { ...scan('s3', 'statement', read('BPI')), user_id: 'u2' }],
+      pre_screenings: []
+   });
+   assertEquals((await historiesOnFile(svc as never, 'u1')).map((h) => [h.institution, h.money_in[0].amount]), [['GCash', 17000], ['UnionBank', 17000]]);
 });

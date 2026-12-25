@@ -21,7 +21,7 @@ const SYSTEM = `A small lender asked a borrower for papers. The borrower sent th
 - at most 2 questions. Ask whenever their answer would settle something that is still open. Return an empty list only when nothing is open, or when they already explained exactly that point
 - "our_checks" with "open": true is something open: ask about it, unless they already answered it. If it says to ask them why, or to ask for a statement, do exactly that
 - these are open too: a bill in somebody else's name (who is that, and do they live together?), pay that nobody has seen arriving, a paper we could not open or read, days or pages that are missing
-- "ready_questions" were written by our own checks: use those first, shortened but with the same amounts, dates and names, and give their number in "ready"
+- "ready_questions" were written by our own checks: use those first, shortened but with the same amounts, dates and names, and give their number in "ready". When one names accounts (GCash, Maya or your bank), keep every name, in "local" too, and call it a history, never an "account statement"
 - then the other open points, the one that matters most for their income first. Only about THEIR OWN papers, and only what THEY can explain or send
 - when two numbers differ, just say both numbers and ask what the difference is, the way a friendly clerk would
 - never ask what they already answered or said they can't send, what the papers already show, or what only the team can check

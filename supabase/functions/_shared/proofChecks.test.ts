@@ -148,3 +148,45 @@ Deno.test('a file that was not read: never "we have no statement", nothing to se
    assertStringIncludes(c.text, 'bank.pdf');
    assertEquals([c.tone, c.ask, c.text.includes('We have no')], ['warn', undefined, false]);
 });
+
+Deno.test('no account on the payslip: the ask names GCash, Maya or a bank', () => {
+   const [c] = paydayChecks([one({ paid_to: null })], [], '2026-12-15');
+   assertStringIncludes(c.text, 'the account it is paid to (GCash, Maya or a bank), 30 Nov to 7 Dec.');
+   assertEquals(
+      c.ask,
+      'Please send the history of the account your pay goes into (GCash, Maya or your bank), 30 Nov to 7 Dec. It should show your pay arriving. If you were paid in cash, tell us.'
+   );
+   const [idr] = paydayChecks([one({ paid_to: null, currency: 'IDR' })], [], '2026-12-15');
+   assertStringIncludes(idr.ask ?? '', '(your bank or e-wallet)');
+});
+
+Deno.test('a newer pay seen landing: the older ones are a note, nothing is asked', () => {
+   const slips = [
+      one({ paid_to: null }),
+      one({ paid_to: null, period_start: '2026-10-16', period_end: '2026-10-31', pay_date: '2026-10-31', net_pay: 16000 }),
+      one({ paid_to: null, period_start: '2026-10-01', period_end: '2026-10-15', pay_date: '2026-10-15', net_pay: 15000 })
+   ];
+   const landed = bank({ institution: 'UnionBank', period_start: '2026-11-16', money_in: [{ date: '2026-11-29', amount: 17000 }] });
+   // The same statement read before without its name, and a GCash history that covers the older paydays: it goes to UnionBank.
+   const out = paydayChecks(slips, [{ ...landed, institution: null }, landed, bank({ institution: 'GCash', period_start: '2026-10-01' })], '2026-12-15');
+   assertEquals(out.map((c) => c.tone), ['good', 'note']);
+   assertStringIncludes(out[0].text, 'landed on 29 Nov in UnionBank');
+   assertStringIncludes(out[1].text, '₱15,000 on 15 Oct and ₱16,000 on 31 Oct');
+   assert(out.every((c) => !c.ask));
+});
+
+Deno.test('a newer pay not seen, or a pay from another job, is still asked, by the name of the account we know', () => {
+   const old = one({ paid_to: null });
+   const later = one({ paid_to: null, period_start: '2026-12-01', period_end: '2026-12-15', pay_date: '2026-12-15', net_pay: 18000 });
+   const landed = bank({ institution: 'UnionBank', period_end: '2026-12-01', money_in: [{ date: '2026-11-30', amount: 17000 }] });
+   assertStringIncludes(paydayChecks([old, later], [landed], '2026-12-26')[1].ask ?? '', 'Please send your UnionBank history, 15 Dec to 22 Dec');
+   const other = one({ employer: 'Other Example Foods', paid_to: null, period_start: '2026-10-01', period_end: '2026-10-15', pay_date: '2026-10-15', net_pay: 9000 });
+   assertStringIncludes(paydayChecks([old, other], [landed], '2026-12-15')[1].ask ?? '', '(GCash, Maya or your bank)');
+});
+
+Deno.test('days no page shows never read as "the pay is not there"', () => {
+   const gap = bank({ institution: 'GCash', unseen: [{ from: '2026-11-20', to: '2026-12-02' }] });
+   const [c] = paydayChecks([one({ paid_to: null })], [gap], '2026-12-15');
+   assertStringIncludes(c.text, "We can't see yet if the pay landed");
+   assertStringIncludes(paydayChecks([one({ paid_to: null })], [{ ...gap, unseen: undefined }], '2026-12-15')[0].text, 'is not in their GCash history');
+});
