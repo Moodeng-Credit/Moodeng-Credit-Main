@@ -51,6 +51,8 @@ type Props = {
    onOpenApp?: () => void;
    /** Shown in place of the "Open <app>" button where that button can't work (see appLinksUnreliable). */
    openAppNote?: string | null;
+   /** Shown under the "Open <app>" button when the app did not come up. */
+   openAppHelp?: ReactNode;
    /** Shown after the last card; omit to stop at the last card's Done (onFinish). */
    finalStep?: ReactNode;
    onFinish?: () => void;
@@ -62,7 +64,7 @@ type Props = {
    resetSignal?: number;
 };
 
-export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
+export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, openAppHelp, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
@@ -244,9 +246,12 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                           <span>{openAppNote}</span>
                        </p>
                     ) : card.open && onOpenApp ? (
-                       <SoftButton onClick={onOpenApp}>
-                          {`${OPEN_WORD[locale]} ${appName}`} <ExternalLink className="size-4" aria-hidden="true" />
-                       </SoftButton>
+                       <>
+                          <SoftButton onClick={onOpenApp}>
+                             {`${OPEN_WORD[locale]} ${appName}`} <ExternalLink className="size-4" aria-hidden="true" />
+                          </SoftButton>
+                          {openAppHelp ?? null}
+                       </>
                     ) : null}
 
                     {card.content ?? null}

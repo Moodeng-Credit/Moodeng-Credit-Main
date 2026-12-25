@@ -371,7 +371,7 @@ export function ConfirmLaterNotice() {
          <span className="flex flex-col gap-0.5">
             <b className="text-[14px] leading-[19px] text-[#7a4b00]">Confirm 1 hour before your call</b>
             <span className="text-[13px] leading-[18px] text-[#7a4b00]">
-               Tap “I&apos;ll be there” here or on Messenger — or it&apos;s cancelled.
+               The “I&apos;ll be there” button shows up here 1 hour before. If you don&apos;t tap it, the call is cancelled.
             </span>
          </span>
       </div>

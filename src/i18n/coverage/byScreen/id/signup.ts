@@ -394,5 +394,6 @@ export const idSignup: Record<string, string> = {
       'Bisa langsung di Facebook ini: kami akan mengirim kode 8 digit ke emailmu.',
    "Works right here in Messenger: we'll email you an 8-digit code.":
       'Bisa langsung di Messenger ini: kami akan mengirim kode 8 digit ke emailmu.',
-   'Pick a password, then enter the 8-digit code we email you.': 'Pilih kata sandi, lalu masukkan kode 8 digit yang kami kirim ke emailmu.'
+   'Pick a password, then enter the 8-digit code we email you.': 'Pilih kata sandi, lalu masukkan kode 8 digit yang kami kirim ke emailmu.',
+   'Or open in Chrome': 'Atau buka di Chrome'
 };

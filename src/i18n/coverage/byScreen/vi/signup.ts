@@ -480,5 +480,6 @@ export const viSignup: Record<string, string> = {
       'Dùng được ngay trong Facebook: chúng tôi sẽ gửi mã 8 chữ số qua email cho bạn.',
    "Works right here in Messenger: we'll email you an 8-digit code.":
       'Dùng được ngay trong Messenger: chúng tôi sẽ gửi mã 8 chữ số qua email cho bạn.',
-   'Pick a password, then enter the 8-digit code we email you.': 'Chọn mật khẩu, rồi nhập mã 8 chữ số chúng tôi gửi qua email.'
+   'Pick a password, then enter the 8-digit code we email you.': 'Chọn mật khẩu, rồi nhập mã 8 chữ số chúng tôi gửi qua email.',
+   'Or open in Chrome': 'Hoặc mở trong Chrome'
 };

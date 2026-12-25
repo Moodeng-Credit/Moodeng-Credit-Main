@@ -246,5 +246,6 @@ export const filSignup: Record<string, string> = {
    'Moodeng needs to confirm the saved wallet before you borrow or repay.':
       'Kailangang i-confirm ng Moodeng ang naka-save na wallet bago ka humiram o magbayad.',
    'Google sign-in did not finish. Try again, or get a code by phone or email.':
-      'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa phone o email.'
+      'Hindi natapos ang Google sign-in. Subukan ulit, o kumuha ng code sa phone o email.',
+   'Or open in Chrome': 'O buksan sa Chrome'
 };

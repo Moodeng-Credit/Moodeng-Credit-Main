@@ -605,8 +605,8 @@ export const vietnameseCoverageG: Record<string, string> = {
    'My Instant Wallet payment failed': 'Thanh toán từ Instant Wallet của tôi bị lỗi',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
    'Confirm 1 hour before your call': 'Xác nhận 1 giờ trước cuộc gọi',
-   "Tap “I'll be there” here or on Messenger — or it's cancelled.":
-      "Nhấn “Tôi sẽ có mặt” (I'll be there) tại đây hoặc trên Messenger — nếu không cuộc gọi sẽ bị hủy.",
+   "The “I'll be there” button shows up here 1 hour before. If you don't tap it, the call is cancelled.":
+      'Nút “Tôi sẽ có mặt” sẽ hiện ở đây 1 giờ trước cuộc gọi. Nếu bạn không nhấn, cuộc gọi sẽ bị hủy.',
    'Your call is in under an hour — tap “I’ll be there” now to keep it.':
       'Còn chưa đầy một giờ nữa là đến cuộc gọi — nhấn “Tôi sẽ có mặt” ngay để giữ cuộc gọi.',
    'You’re booked! You can apply right after the call.': 'Bạn đã đặt lịch! Bạn có thể đăng ký vay ngay sau cuộc gọi.',
