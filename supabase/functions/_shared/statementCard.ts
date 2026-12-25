@@ -31,6 +31,7 @@ import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from './p
 import { monthOnlyEnd } from './statementTeam.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
+import { mostRuns, runsWords, savedRuns, type UnnamedRun } from './unnamedPays.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -94,11 +95,12 @@ const PROBLEM_WORDS: Record<string, string> = {
 const names = (list: string[] | null | undefined) => (list?.length ? ` (${list.slice(0, 3).join(', ')})` : '');
 
 /** The card's text. Pure (statementCard.test.ts). */
-export const statementCardText = (s: CardStatement, o: { who?: string | null; tier?: CardTier; limitUsd?: number | null } = {}): string => {
+export const statementCardText = (s: CardStatement, o: { who?: string | null; tier?: CardTier; limitUsd?: number | null; unnamed?: readonly UnnamedRun[] } = {}): string => {
    const pages = statementPages(s.files);
    const where = s.context === 'registration' ? 'with pre-screening' : 'with a loan request';
    const head = `🧾 Statement uploaded ${where} (${pages} page${pages === 1 ? '' : 's'}) — result`;
-   const worries = statementWorries(s);
+   const unnamed = o.unnamed ?? [];
+   const worries = [...statementWorries(s), ...(unnamed.length ? ['payments with no name'] : [])];
    const summary = worries.length ? `🟡 Look at: ${worries.join(', ')}` : '✅ Nothing to worry about';
    const top = [head, o.who ? `👤 ${o.who}` : null, summary].filter(Boolean).join('\n');
 
@@ -124,9 +126,11 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       const open = notCheckedWords(seen);
       if (bet > 0) body.push(`🔴 Betting: ${peso(bet)}${Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${names(seen.names)}`);
       else if (seen.names.length) body.push(`🔴 Betting: found${names(seen.names)}, amount not read`);
-      else if (!open) body.push(`✅ Betting: ${peso(0)}`);
+      // Nothing by name, next to payments that carry no name: that is not a clean ✅.
+      else if (!open) body.push(unnamed.length ? '⚪ Betting: no name seen' : `✅ Betting: ${peso(0)}`);
       if (open) body.push(bettingFound(seen) ? `⚪ ${open}` : `⚪ Betting: ${open}. Please look at ${seen.unchecked > 1 ? 'them' : 'it'}`);
       if (seen.maybe.length) body.push(`🎰 May be betting, please look: ${seen.maybe.slice(0, 3).join(', ')}`);
+      if (unnamed.length) body.push(`🟡 QR payments with no name: ${runsWords(unnamed)}. Please ask who got the money`);
       const lend = Number(s.lender_out_php) || 0;
       body.push(`${lend > 0 ? '🟠' : '✅'} Other lenders: ${peso(lend)}${lend > 0 ? names(s.lender_names) : ''}`);
    }
@@ -177,6 +181,15 @@ const COLS =
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }
    | { ok: false; error: string };
+
+/** Runs of payments with no name on this statement's files (document_scans.facts). Not loaded = none said, the card still goes. */
+const unnamedOn = async (svc: Svc, s: CardStatement): Promise<UnnamedRun[]> => {
+   const paths = new Set((s.files ?? []).map((f) => (f as { path?: string | null }).path).filter(Boolean));
+   const { data, error } = await svc.from('document_scans').select('paths, facts').eq('user_id', s.user_id).eq('origin', 'statement').order('created_at', { ascending: false }).limit(40);
+   if (error) console.error('statement card: payments with no name not read', error.message);
+   const mine = ((data ?? []) as Array<{ paths?: string[] | null; facts?: { unnamed_pays?: unknown } | null }>).filter((r) => (r.paths ?? []).some((p) => paths.has(p)));
+   return mostRuns(mine.map((r) => savedRuns(r.facts?.unnamed_pays)));
+};
 
 /**
  * Post the card for one finished statement, once. Never throws. kyc-cross-check {"statement_card": id}.
@@ -254,7 +267,8 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
       const cardText = statementCardText(s, {
          who: u.username && u.display_name ? `${who} (@${u.username})` : who,
          tier,
-         limitUsd: u.cs ?? null
+         limitUsd: u.cs ?? null,
+         unnamed: await unnamedOn(svc, s).catch(() => [])
       });
       const text = gamblingLine ? `${cardText}\n\n${gamblingLine}`.slice(0, 3900) : cardText;
       const card = (ps?.data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;

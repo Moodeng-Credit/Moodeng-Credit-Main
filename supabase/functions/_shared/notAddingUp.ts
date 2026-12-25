@@ -20,6 +20,7 @@ import { moneyText, typedMoney } from './foreignPay.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { takenOff, trueLines } from './payslipLines.ts';
 import { saidPay } from './saidPay.ts';
+import { mostRuns, savedRuns, UNNAMED_ASK, UNNAMED_PAYS, unnamedAsk, type UnnamedRun, unnamedRuns, unnamedText } from './unnamedPays.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
 
 type Json = Record<string, unknown>;
@@ -118,9 +119,10 @@ export type DoubtInput = {
 };
 
 // ── what comes out ─────────────────────────────────────────────────────────────────────────────────────────
-export type DoubtTopic = 'gambling' | 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
+export type DoubtTopic = 'gambling' | 'unnamed' | 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
 export const DOUBT_LABEL: Record<DoubtTopic, string> = {
    gambling: 'Gambling',
+   unnamed: 'Payments with no name',
    name: 'Name',
    pay: 'Pay',
    payslip: 'Payslip',
@@ -133,6 +135,7 @@ export const DOUBT_LABEL: Record<DoubtTopic, string> = {
 /** What was compared, as the quiet line under the box names it. */
 export const COMPARED_LABEL: Record<DoubtTopic, string> = {
    gambling: 'gambling in what they sent',
+   unnamed: 'payments with no name',
    name: 'the names on their papers',
    pay: 'pay',
    payslip: 'payslip deductions',
@@ -678,34 +681,39 @@ export const lenderOn = (text: string): { key: string; name: string; known: bool
 };
 
 const HISTORY = new Set(['bank_statement', 'gcash_history', 'maya_history']);
-/** Every peso line of their own histories, with the picture it is on. Somebody else's history says nothing about them. */
+/** Their own peso histories, one account at a time. Somebody else's history says nothing about them. */
+function ownHistories(input: Pick<DoubtInput, 'docs' | 'idName'>): Array<{ files: Json[]; rows: Json[] }> {
+   return (input.docs ?? []).flatMap((d) => {
+      const main = obj(d.extracted);
+      if (d.decision === 'declined' || main.readable === false) return [];
+      return ([{ ...main, doc_type: d.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]).flatMap((account) => {
+         const holder = str(account.holder_name) ?? str(main.holder_name);
+         if (!HISTORY.has(String(account.doc_type ?? '')) || !inPesos(account)) return [];
+         if (holder && input.idName && !couldBeTheirs(holder, input.idName)) return [];
+         return [{ files: list(d.files).map(obj), rows: list(account.transactions).map(obj) }];
+      });
+   });
+}
+/** Every line of those histories, with the picture it is on. */
 function historyRows(
    input: Pick<DoubtInput, 'docs' | 'idName'>
 ): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
    const out: ReturnType<typeof historyRows> = [];
-   for (const d of input.docs ?? []) {
-      const main = obj(d.extracted);
-      if (d.decision === 'declined' || main.readable === false) continue;
-      const files = list(d.files).map(obj);
-      for (const account of [{ ...main, doc_type: d.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
-         const holder = str(account.holder_name) ?? str(main.holder_name);
-         if (!HISTORY.has(String(account.doc_type ?? '')) || !inPesos(account)) continue;
-         if (holder && input.idName && !couldBeTheirs(holder, input.idName)) continue;
-         for (const row of list(account.transactions).map(obj)) {
-            const amount = num(row.amount);
-            const at = printedDay(row.date);
-            if (amount == null || at == null) continue;
-            // One photo a page. A PDF among them has pages of its own, so then the page does not say which file.
-            const page = num(row.page);
-            const photos = files.every((f) => !/\.pdf$/i.test(str(f.path) ?? ''));
-            const paths = files.length > 1 && photos && page && files[page - 1] ? [files[page - 1].path] : files.map((f) => f.path);
-            out.push({
-               text: str(row.description) ?? str(row.source_text) ?? '',
-               amount,
-               at,
-               file: theFile(paths, null, 'Open the history')
-            });
-         }
+   for (const { files, rows } of ownHistories(input)) {
+      for (const row of rows) {
+         const amount = num(row.amount);
+         const at = printedDay(row.date);
+         if (amount == null || at == null) continue;
+         // One photo a page. A PDF among them has pages of its own, so then the page does not say which file.
+         const page = num(row.page);
+         const photos = files.every((f) => !/\.pdf$/i.test(str(f.path) ?? ''));
+         const paths = files.length > 1 && photos && page && files[page - 1] ? [files[page - 1].path] : files.map((f) => f.path);
+         out.push({
+            text: str(row.description) ?? str(row.source_text) ?? '',
+            amount,
+            at,
+            file: theFile(paths, null, 'Open the history')
+         });
       }
    }
    return out;
@@ -779,13 +787,13 @@ const slipLoanAsk = (loans: Slip['lines'], times: number) => {
       local: `May kaltas na ${peso(top.php)} sa ${times > 1 ? `${times} payslip` : 'payslip'} mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
    };
 };
-/** What they answered in the app when asked about that loan (askMore.ts), in their own words. */
-const loanAnswer = (input: DoubtInput): string | null => {
+/** What they answered in the app when asked about a line of ours (askMore.ts), in their own words. */
+const answerTo = (input: DoubtInput, key: string): string | null => {
    for (const d of input.docs ?? []) {
       const said = str(
          list(d.answers)
             .map(obj)
-            .find((a) => a.id === 'd_debts_payslip')?.a
+            .find((a) => a.id === `d_${key}`)?.a
       );
       if (said && !/^(photo:|\[Not the borrower)/i.test(said)) return said;
    }
@@ -830,7 +838,7 @@ function debts(input: DoubtInput): Found {
    const told = list(obj(input.payAnswers).loans).length > 0 || /\bloans?\b/i.test(videoOn(input, 'slip_deductions')?.said ?? '');
    const top = loans[0];
    const times = top ? slipsWith(slips, top) : 0;
-   const said = top ? loanAnswer(input) : null;
+   const said = top ? answerTo(input, 'debts_payslip') : null;
    if (slip && top && !told && said && times > 1 && ONE_TIME.test(said))
       // Their answer against their own payslips (2026-12-24: "a one time deduction", and two payslips take it).
       lines.push({
@@ -1228,8 +1236,40 @@ function gambling(input: DoubtInput): Found {
    );
 }
 
+// ── 0b. payments with no name ─────────────────────────────────────────────────────────────────────────────────────
+/**
+ * The same round amount to a QR code again and again, and the paper does not say to whom (unnamedPays.ts). The betting check
+ * reads names, so it can say nothing about these. A question, never "gambling": a shop owner paying a supplier looks the same.
+ */
+function unnamed(input: DoubtInput): Found {
+   const lately = (r: UnnamedRun) => {
+      const at = printedDay(r.d);
+      return at != null && at <= input.now && input.now - at <= PAID_DAYS * DAY;
+   };
+   const own = ownHistories(input);
+   const scans = input.market === 'ID' ? [] : (input.scans ?? []);
+   const papers = [
+      ...own.map((h) => ({ runs: unnamedRuns(h.rows).filter(lately), file: theFile(h.files.map((f) => f.path), null, 'Open the history') })),
+      ...scans.map((s) => ({ runs: savedRuns(obj(s.facts).unnamed_pays).filter(lately), file: theFile(s.paths ?? [], s.origin ?? null, 'Open the history') }))
+   ].filter((p) => p.runs.length);
+   const runs = mostRuns(papers.map((p) => p.runs));
+   if (!runs.length) return !input.docs || !input.scans ? unread : own.length || scans.some((s) => HISTORY.has(s.doc_type ?? '')) ? done() : nothing;
+   const [top] = runs;
+   const said = answerTo(input, UNNAMED_PAYS);
+   return done({
+      key: UNNAMED_PAYS,
+      topic: 'unnamed',
+      label: DOUBT_LABEL.unnamed,
+      text: `${unnamedText(runs)}${said ? ` We asked, and they said ${quoted(said, 150)}.` : ''}`,
+      ask: said ? 'Does that fit? Ask for a receipt if not.' : UNNAMED_ASK,
+      ...(said ? {} : { borrower: unnamedAsk(runs) }),
+      file: papers.find((p) => p.runs.some((r) => r.d === top.d && r.php === top.php && r.n === top.n))?.file ?? ALL_FILES
+   });
+}
+
 const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
    ['gambling', gambling],
+   ['unnamed', unnamed],
    ['name', names],
    ['pay', pay],
    ['payslip', payslip],

@@ -472,6 +472,7 @@ export const GAMBLING_SEED: readonly string[] = [
    'Lucky Cola',
    'LuckyCola',
    'Okada Online',
+   'Okada Play',
    'Solaire Online',
    'Mega Sportsworld',
    'MSW',

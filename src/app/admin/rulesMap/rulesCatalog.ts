@@ -397,6 +397,22 @@ export const RULES: Rule[] = [
       then: 'The team gets a post with the photo. Nothing is automatic: it may be another person’s account.'
    },
    {
+      id: 'betunnamed',
+      group: 'gambling',
+      name: 'Payments with no name',
+      when: 'Three or more QR payments of the same round amount (₱500 or more) on one day, and the paper does not say who got the money. Payments that came back do not count.',
+      effect: 'ask',
+      then: 'They are asked who they paid, and the team sees the days and amounts. It is not called betting and never a yes or no by itself. If they answer with a betting site, the team decides.'
+   },
+   {
+      id: 'betsaid',
+      group: 'gambling',
+      name: 'They name a betting site themselves',
+      when: 'We ask about a paper, and their answer names a site on our betting list.',
+      effect: 'hold',
+      then: 'The team gets a 🎰 line with their words, and the paper is never approved by itself. Never an automatic no.'
+   },
+   {
       id: 'betblind',
       group: 'gambling',
       name: 'Could not check for betting',

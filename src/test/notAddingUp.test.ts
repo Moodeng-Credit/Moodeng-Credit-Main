@@ -677,7 +677,7 @@ describe('the pay itself', () => {
          [row('Jo Demo Reyes')],
          [row('Demo Reyes Trading')]
       ])
-         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['name', 'pay'], unread: [] });
+         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['unnamed', 'name', 'pay'], unread: [] });
    });
 });
 
@@ -722,7 +722,7 @@ describe('what could not be loaded, and the post', () => {
    it('is listed as not loaded, never as fine', () => {
       const down = { evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null, landing: null };
       const d = notAddingUp({ ...base, ...down });
-      expect(d).toEqual({ lines: [], clear: [], unread: ['name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+      expect(d).toEqual({ lines: [], clear: [], unread: ['unnamed', 'name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
    });
    it('odd data gives no line and no error', () => {
       const odd = {

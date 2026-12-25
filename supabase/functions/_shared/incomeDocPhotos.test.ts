@@ -343,6 +343,33 @@ e2e('their answers never approve a send whose photos were not checked', async ()
    }
 });
 
+// ── Payments with no name (unnamedPays.ts) and answers that name a betting site (2026-12-25) ───────────────────────
+e2e('an answer that names a betting site: a 🎰 line for the team, no automatic yes, and nobody is turned down', async () => {
+   for (const [answer, decision] of [['Bingo Plus po', null], ['Hindi po Bingo Plus, sa supplier ko', 'approved']] as const) {
+      const w = world();
+      const photos = CLEAN.map((t) => line(t));
+      await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      Object.assign(w.doc(), { decision: null, decided_by: null, questions: [{ id: 'd_unnamed_pays', en: 'Who did you pay?' }], answers: [{ id: 'd_unnamed_pays', a: answer }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+      const access = w.user().loan_access_status;
+      const sent = await run(photos, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      assertEquals([w.doc().decision ?? null, flagsOf(w.doc())], [decision, decision ? [] : [GAMBLING_MAYBE_FLAG]], answer);
+      assertEquals(/told us a betting site themselves: Bingo ?Plus/i.test(toTeam(sent)), decision === null);
+      assertEquals([w.user().loan_access_status, w.user().account_status], [access, 'active']);
+      assert(!/bingo|gambl|betting/i.test(toBorrower(sent)));
+   }
+});
+
+e2e('a history with the same round amount to QR codes with no name: an info line for the team, and they are asked who they paid', async () => {
+   const day = String((HISTORY.transactions as Any[])[0].date);
+   const pays = [1, 2, 3].map((n) => ({ date: day, description: 'Qr Payment', amount: -2000, source_text: `Qr Payment 2,000.00 ${n}`, balance: 9000 - n * 2000 }));
+   const w = world();
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, transactions: [...(HISTORY.transactions as Any[]), ...pays] });
+   const flag = (w.doc().flags as Any[]).find((f) => f.code === 'unnamed_pays');
+   assertEquals([flag?.severity, /3 × ₱2,000/.test(flag?.detail ?? '')], ['info', true]);
+   assertEquals((w.doc().questions as Any[]).filter((q) => q.id === 'd_unnamed_pays').length, 1);
+   assert(!/gambl|betting/i.test(toBorrower(sent) + JSON.stringify(w.doc().questions)));
+});
+
 // ── The backup reader in the whole read (2026-12-17) ─────────────────────────────────────────────────────────
 const BET = 'Payment to BingoPlus 500.00';
 

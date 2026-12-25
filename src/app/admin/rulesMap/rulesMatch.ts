@@ -331,7 +331,8 @@ const DOC_RULE: Record<string, string> = {
    salary_not_landed: 'i_story',
    one_big_deposit: 'i_odd',
    business_wallet: 'i_odd',
-   money_pattern: 'i_odd'
+   money_pattern: 'i_odd',
+   unnamed_pays: 'i_odd'
 };
 /** Good news or plain facts: not a rule that went off. */
 const FINE = new Set([
