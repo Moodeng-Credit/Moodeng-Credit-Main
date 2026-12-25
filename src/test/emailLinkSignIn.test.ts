@@ -1,6 +1,6 @@
 // Links that sign in (/auth/confirm, /reset-password): only a one-time code or token_hash does it, and an account that is
 // already open in this browser is never swapped without a tap. Made-up tokens only.
-import { act, createElement } from 'react';
+import { act, createElement, StrictMode } from 'react';
 
 import { readFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
@@ -67,7 +67,8 @@ describe('sign-in links', () => {
    let root: Root;
    let opened = 0;
 
-   const open = async (url: string) => {
+   const open = async (address: string) => {
+      const url = address.replace('token_hash=abc', `token_hash=abc${++opened}`);
       window.history.replaceState(null, '', url);
       const page = url.startsWith('/reset-password') ? ResetPasswordPage : AuthConfirmPage;
       await act(async () => {
@@ -78,7 +79,7 @@ describe('sign-in links', () => {
                createElement(
                   Routes,
                   null,
-                  createElement(Route, { path: url.split(/[?#]/)[0], element: createElement(page) }),
+                  createElement(Route, { path: url.split(/[?#]/)[0], element: createElement(StrictMode, null, createElement(page)) }),
                   createElement(Route, { path: '*', element: createElement(Where) })
                )
             )
@@ -142,7 +143,7 @@ describe('sign-in links', () => {
 
    it('nobody signed in: an email link signs in at once', async () => {
       expect(await open('/auth/confirm?token_hash=abc&type=email')).toBe('at /dashboard');
-      expect(h.mainVerify).toHaveBeenCalledWith({ token_hash: 'abc', type: 'email' });
+      expect(h.mainVerify).toHaveBeenCalledWith({ token_hash: expect.stringMatching(/^abc/), type: 'email' });
       expect(h.throwawayVerify).not.toHaveBeenCalled();
    });
 
@@ -177,6 +178,7 @@ describe('sign-in links', () => {
       expect(asked).toContain('Switch account?');
       expect(asked).toContain('new@example.com');
       expect(h.mainVerify).not.toHaveBeenCalled();
+      expect(h.throwawayVerify).toHaveBeenCalledTimes(1);
       expect(h.setSession).not.toHaveBeenCalled();
       expect(await tap('Continue')).toContain(after);
       expect(h.current).toEqual(sessionOf('new'));

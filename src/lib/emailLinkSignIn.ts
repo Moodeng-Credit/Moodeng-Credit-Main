@@ -10,11 +10,7 @@ export type EmailLinkResult =
    /** The link is for another account than the one signed in here: nothing changes until `accept`. */
    | { status: 'other-account'; email: string; accept: () => Promise<{ error: string | null }>; decline: () => Promise<void> };
 
-/**
- * Uses the one-time ?token_hash= of an email link. Whose link it is only shows once it is used, so when somebody is
- * already signed in here it is used on a client that stores nothing, and the two accounts are compared first.
- */
-export async function openEmailLink(tokenHash: string, type: EmailOtpType): Promise<EmailLinkResult> {
+async function spendToken(tokenHash: string, type: EmailOtpType): Promise<EmailLinkResult> {
    const supabase = getSupabaseBrowserClient();
    const { data: before } = await supabase.auth.getSession();
    const current = before.session;
@@ -54,4 +50,22 @@ export async function openEmailLink(tokenHash: string, type: EmailOtpType): Prom
          await throwaway.auth.signOut({ scope: 'local' }).catch(() => undefined);
       }
    };
+}
+
+const opened = new Map<string, Promise<EmailLinkResult>>();
+
+/**
+ * Uses the one-time ?token_hash= of an email link. Whose link it is only shows once it is used, so when somebody is
+ * already signed in here it is used on a client that stores nothing, and the two accounts are compared first.
+ * Asked again for the same link (a page's effect can run twice): the same answer, the link works only once.
+ */
+export function openEmailLink(tokenHash: string, type: EmailOtpType): Promise<EmailLinkResult> {
+   const known = opened.get(tokenHash);
+   if (known) return known;
+   const result = spendToken(tokenHash, type);
+   opened.set(tokenHash, result);
+   // A refused link, or no connection: it may be tried again.
+   const forget = () => void opened.delete(tokenHash);
+   result.then((link) => link.status === 'failed' && forget(), forget);
+   return result;
 }
