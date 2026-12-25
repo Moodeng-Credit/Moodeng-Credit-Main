@@ -1,6 +1,6 @@
-/* /stories: "Their own words. Their own videos." (2026-12-25). Needs credit-record.css and learn.css.
-   The first screen is a darkroom line: the borrowers' own videos hang on it as paper prints, and they
-   swing when you drag (learn-stories.js sets --a on each). Nothing waits for prefers-reduced-motion. */
+/* /stories: "They wrote to us. Word for word." (2026-12-25). Needs credit-record.css and learn.css.
+   The first screen is a line with the borrowers' messages pegged on it as paper notes, and they swing
+   when you drag (learn-stories.js sets --a on each). Nothing waits for prefers-reduced-motion. */
 
 .cr.lm mark { white-space: normal; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
@@ -16,109 +16,83 @@
 .st-rope svg { display: block; width: 100%; height: 100%; fill: none; stroke: #8f8676; stroke-width: 1.6; overflow: visible; }
 .st-rope path { vector-effect: non-scaling-stroke; }
 
-.st-hang { --w: min(65vw, 33svh, 290px); position: relative; flex: none; width: var(--w); margin-top: calc(var(--y) + 9px); scroll-snap-align: center; transform-origin: 50% -9px; transform: rotate(calc(var(--tilt, 0deg) + var(--a, 0deg))); }
-/* The crops stop above or below the captions burned into the videos, never through one. */
-.st-hang--a { --y: 15px; --tilt: -1.4deg; --ar: 0.7; --cw: 0.9; --cx: 0.07; --cy: 0.095; }
-.st-hang--b { --y: 24px; --tilt: 1.1deg; --ar: 0.76; --cw: 0.9; --cx: 0.08; --cy: 0.185; }
-.st-hang--c { --y: 24px; --tilt: -0.8deg; --ar: 0.72; --cw: 0.92; --cx: 0.03; --cy: 0.18; }
-.st-hang--d { --y: 15px; --tilt: 1.6deg; --ar: 0.78; --cw: 0.9; --cx: 0.03; --cy: 0.1; }
+.st-hang { --w: min(66vw, 280px); position: relative; flex: none; width: var(--w); margin-top: calc(var(--y) + 9px); scroll-snap-align: center; transform-origin: 50% -9px; transform: rotate(calc(var(--tilt, 0deg) + var(--a, 0deg))); }
+.st-hang--a { --y: 14px; --tilt: -1.4deg; --note: #fffdf8; }
+.st-hang--b { --y: 22px; --tilt: 1.1deg; --note: #fff1b8; }
+.st-hang--c { --y: 25px; --tilt: -0.8deg; --note: #fffdf8; }
+.st-hang--d { --y: 22px; --tilt: 1.3deg; --note: #ffe58a; }
+.st-hang--e { --y: 14px; --tilt: -1.2deg; --note: #fffdf8; }
 .st-peg { position: absolute; left: 50%; top: -27px; width: 15px; height: 42px; margin-left: -7.5px; pointer-events: none; filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.4)); }
 
-.st-print { position: relative; display: block; border-radius: 3px; background: #fffdf8; color: #141216; padding: 9px 9px 0; text-decoration: none; box-shadow: 0 26px 40px rgb(0 0 0 / 0.5); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.lm-hero .st-print:focus-visible { outline: 3px solid #ffd43b; outline-offset: 5px; border-radius: 3px; }
-.st-pic { position: relative; display: block; aspect-ratio: var(--ar); overflow: hidden; background: #3a3540; }
-/* The crop: --cw is the share of the video's width shown, --cx and --cy where it starts. */
-.lm .st-pic img { position: absolute; left: 0; top: 0; width: calc(100% / var(--cw)); max-width: none; height: auto; transform: translate(calc(var(--cx) * -100%), calc(var(--cy) * -100%)); }
-.st-cap { display: block; padding: 13px 66px 15px 4px; min-height: 70px; font-size: 14.5px; font-weight: 600; line-height: 1.25; color: #45413a; }
-.st-cap b { display: block; font-family: var(--lm-display); font-size: 1.24rem; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; color: #141216; text-wrap: balance; }
-.st-play { position: absolute; right: 14px; bottom: 34px; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: #141216; color: #fff9ec; box-shadow: 0 0 0 4px #fffdf8, 0 10px 18px rgb(20 18 22 / 0.3); transition: transform 0.35s var(--lm-out); }
-.st-play svg { width: 28px; height: 28px; }
-.st-print:hover .st-play { transform: scale(1.12); }
+.st-print { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; min-height: 250px; border-radius: 3px; background: var(--note); color: #141216; padding: 34px 20px 18px; box-shadow: 0 26px 40px rgb(0 0 0 / 0.5); -webkit-user-select: none; user-select: none; }
+.st-print blockquote { font-family: var(--lm-display); font-size: 1.62rem; font-weight: 800; line-height: 1.12; letter-spacing: -0.012em; text-indent: -0.42em; padding-left: 0.42em; text-wrap: pretty; }
+.st-print figcaption { font-size: 14px; font-weight: 600; line-height: 1.35; color: #5a5344; }
 
-.st-copy { position: relative; z-index: 1; width: min(100% - 40px, 560px); margin: 0 auto; display: grid; gap: 12px; }
-.st-copy .lm-act { margin-top: 6px; }
-.st-copy .lm-sub { max-width: none; }
-.st-copy .lm-sub span { display: block; }
+.st-copy { position: relative; z-index: 1; width: min(100% - 40px, 560px); margin: 0 auto; display: grid; gap: 14px; }
+.st-copy-side { display: grid; gap: 18px; }
+.st-nb { white-space: nowrap; }
+.st-copy .lm-act { gap: 8px 24px; }
+.st-copy .lm-textlink { padding: 11px 0; }
 
 @media (min-width: 700px) and (max-width: 1023px) {
-   .st-hang { --w: min(38vw, 340px); }
-   .st-copy { width: min(100% - 40px, 1180px); gap: 16px; }
+   .st-copy { width: min(100% - 40px, 1180px); gap: 18px; }
 }
 @media (min-width: 1024px) {
-   /* All four on the line at once. --u is one design pixel at 1440 x 880, so the first screen
+   /* All five on the line at once. --u is one design pixel at 1440 x 880, so the first screen
       keeps its shape on a small laptop and on a big monitor. */
-   .st-hero { --u: clamp(0.68px, min(100vw / 1440, 100svh / 890), 1.24px); display: grid; padding: 0 0 calc(56 * var(--u)); }
-   .st-wall, .st-copy { grid-area: 1 / 1; }
+   .st-hero { --u: clamp(0.68px, min(100vw / 1440, 100svh / 860), 1.24px); padding: 0 0 calc(64 * var(--u)); }
    .st-wall { overflow: visible; }
-   .st-line { width: 100%; justify-content: center; gap: 0; padding: calc(10 * var(--u)) 0 0; cursor: grab; }
-   .st-wall.is-held .st-line, .st-wall.is-held .st-print { cursor: grabbing; }
-   .st-rope { top: calc(10 * var(--u)); }
-   .st-hang { width: calc(var(--n) * var(--u)); margin-right: calc(var(--g) * var(--u)); }
-   .st-hang--a { --n: 356; --g: 34; --ar: 0.62; --cw: 0.96; --cx: 0.04; --cy: 0.09; }
-   .st-hang--b { --n: 316; --g: 56; --ar: 0.68; --cy: 0.2; }
-   .st-hang--c { --n: 262; --g: 34; --ar: 0.8; --cy: 0.21; }
-   .st-hang--d { --n: 268; --g: 0; --ar: 0.86; --cy: 0.12; }
-   .st-print { padding: 10px 10px 0; }
-   .st-cap { min-height: calc(70 * var(--u)); padding: calc(14 * var(--u)) calc(78 * var(--u)) calc(16 * var(--u)) calc(5 * var(--u)); font-size: max(12.5px, calc(15 * var(--u))); }
-   .st-cap b { font-size: calc(23 * var(--u)); }
-   .st-hang--c .st-cap, .st-hang--d .st-cap { padding-right: calc(46 * var(--u)); }
-   .st-hang--c .st-cap b, .st-hang--d .st-cap b { font-size: max(15px, calc(20 * var(--u))); }
-   .st-play { --d: 60; right: calc(14 * var(--u)); bottom: calc(36 * var(--u)); width: calc(var(--d) * var(--u)); height: calc(var(--d) * var(--u)); }
-   .st-hang--a .st-play { --d: 74; }
-   .st-hang--c .st-play, .st-hang--d .st-play { --d: 52; }
-   .st-play svg { width: 48%; height: 48%; }
-   .st-copy { justify-self: center; align-self: start; width: calc(572 * var(--u)); margin: calc(476 * var(--u)) 0 0 calc(754 * var(--u)); gap: calc(18 * var(--u)); }
-   .st-copy .lm-h1 { font-size: calc(78 * var(--u)); }
+   .st-line { width: 100%; justify-content: center; gap: calc(26 * var(--u)); padding: calc(14 * var(--u)) 0 0; cursor: grab; }
+   .st-wall.is-held .st-line { cursor: grabbing; }
+   .st-rope { top: calc(14 * var(--u)); }
+   .st-hang { width: calc(var(--n) * var(--u)); }
+   .st-hang--a { --n: 238; }
+   .st-hang--b { --n: 270; }
+   .st-hang--c { --n: 262; }
+   .st-hang--d { --n: 240; }
+   .st-hang--e { --n: 232; }
+   .st-print { min-height: calc(var(--h) * var(--u)); padding: calc(42 * var(--u)) calc(22 * var(--u)) calc(20 * var(--u)); }
+   .st-hang--a { --h: 322; }
+   .st-hang--b { --h: 356; }
+   .st-hang--c { --h: 330; }
+   .st-hang--d { --h: 300; }
+   .st-hang--e { --h: 286; }
+   .st-print blockquote { font-size: calc(30 * var(--u)); }
+   .st-print figcaption { font-size: max(12.5px, calc(15 * var(--u))); }
+   .st-copy { width: calc(1330 * var(--u)); margin-top: calc(58 * var(--u)); grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; gap: calc(48 * var(--u)); }
+   .st-copy .lm-h1 { font-size: calc(98 * var(--u)); }
+   .st-copy-side { gap: calc(22 * var(--u)); padding-bottom: calc(6 * var(--u)); }
 }
 
-/* ---------- Messenger: the screenshots are the proof, so they are big ---------- */
-.st-shot { position: relative; margin: 0; }
-.st-shot img { width: 100%; border: 6px solid #141216; border-radius: 28px; background: #fff; box-shadow: 0 26px 50px rgb(20 18 22 / 0.2), 0 6px 14px rgb(20 18 22 / 0.1); }
-.st-msg--2 .st-shot img { background: #141216; }
-.st-hl { position: absolute; background: #ffd43b; mix-blend-mode: multiply; border-radius: 3px 7px 4px 8px; transform: rotate(-0.8deg); }
-.st-hl--dark { background: rgb(255 212 59 / 0.36); mix-blend-mode: normal; }
-.st-say blockquote { font-family: var(--lm-display); font-weight: 800; font-size: clamp(1.7rem, 7vw, 2.05rem); line-height: 1.1; letter-spacing: -0.018em; text-indent: -0.42em; padding-left: 0.42em; text-wrap: pretty; }
-.st-note { margin-top: 14px; font-size: 14.5px; font-weight: 500; line-height: 1.45; color: var(--lm-muted); }
-.st-msg { margin-top: 44px; display: grid; gap: 26px; }
-.st-msg + .st-msg { margin-top: 74px; }
-.st-msg--1 .st-shot { width: min(94%, 400px); transform: rotate(-1.8deg); margin-left: -8px; }
-.st-msg--2 .st-shot { width: min(94%, 420px); justify-self: end; margin-right: -10px; transform: rotate(1.6deg); }
-.st-msg--3 .st-shot { width: min(100%, 420px); justify-self: center; }
-.st-msg--3 .st-say { position: relative; justify-self: center; width: min(94%, 420px); margin-top: -46px; border-radius: 4px; background: #fff1b8; padding: 24px 22px 22px; transform: rotate(-1.2deg); box-shadow: 0 18px 34px rgb(20 18 22 / 0.16); }
-.st-msg--3 mark { background: linear-gradient(transparent 58%, #ffd43b 58%); }
-.st-msg--3 .st-note { color: #5a4c1c; }
-@media (max-width: 899px) { .st-msg--2 .st-shot { order: -1; } }
+/* ---------- Messages as chat bubbles: theirs on the left, ours dark on the right ---------- */
+.st-note { font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--lm-muted); }
+.st-chat { display: grid; gap: 12px; }
+.st-b { justify-self: start; max-width: 92%; border-radius: 24px 24px 24px 7px; background: #f0ebdf; padding: 16px 20px 17px; font-size: 1.22rem; font-weight: 600; line-height: 1.36; text-wrap: pretty; overflow-wrap: anywhere; }
+.st-b--us { justify-self: end; max-width: 84%; border-radius: 24px 24px 7px 24px; background: #141216; color: #fff9ec; font-size: 1.02rem; font-weight: 500; }
+.st-talk { margin-top: 40px; display: grid; gap: 20px; }
+.st-talk + .st-talk { margin-top: 64px; }
+.st-talk-head { display: grid; gap: 10px; }
 @media (min-width: 900px) {
-   .st-say blockquote { font-size: clamp(2.2rem, 3.5vw, 3.1rem); line-height: 1.06; }
-   .st-note { font-size: 15.5px; margin-top: 20px; }
-   .st-msg, .st-msg + .st-msg { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 28px; align-items: center; }
-   .st-msg { margin-top: 56px; }
-   .st-msg--1 .st-shot { grid-column: 1 / 6; width: 100%; max-width: 430px; margin: 0; }
-   .st-msg--1 .st-say { grid-column: 6 / 13; padding-bottom: 90px; }
-   .st-msg + .st-msg--2 { margin-top: -84px; align-items: end; }
-   .st-msg--2 .st-say { grid-column: 1 / 8; padding: 0 20px 34px 0; }
-   .st-msg--2 .st-shot { grid-column: 8 / 13; width: 100%; max-width: 440px; margin: 0; }
-   .st-msg + .st-msg--3 { margin-top: 96px; padding-bottom: 134px; align-items: end; }
-   .st-msg--3 .st-shot { grid-column: 2 / 7; grid-row: 1; width: 100%; max-width: 440px; justify-self: start; transform: rotate(-0.8deg); }
-   .st-msg--3 .st-say { grid-column: 6 / 12; grid-row: 1; justify-self: start; width: 100%; margin: 0 0 -134px -4px; padding: 38px 42px 32px; transform: rotate(1.4deg); }
+   .st-talk, .st-talk + .st-talk { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 28px; align-items: start; margin-top: 64px; }
+   .st-talk > :first-child { grid-column: 1 / 5; padding-top: 14px; }
+   .st-talk > .st-chat { grid-column: 5 / 13; }
+   .st-talk--flip > :first-child { grid-column: 9 / 13; grid-row: 1; }
+   .st-talk--flip > .st-chat { grid-column: 1 / 9; grid-row: 1; }
+   .st-talk + .st-talk { margin-top: 92px; }
+   .st-chat { gap: 16px; }
+   .st-b { padding: 24px 30px 26px; border-radius: 34px 34px 34px 9px; font-size: clamp(1.5rem, 2.1vw, 1.85rem); line-height: 1.3; }
+   .st-b--us { max-width: 70%; border-radius: 30px 30px 9px 30px; padding: 20px 26px 21px; font-size: 1.16rem; line-height: 1.42; }
 }
 
-/* ---------- The peanut business ---------- */
-.st-side-in { display: grid; gap: 34px; }
-.st-side-pics { position: relative; display: flex; align-items: flex-start; }
-.st-side-pics img { border: 7px solid #fff; border-radius: 3px; object-fit: cover; box-shadow: 0 18px 34px rgb(20 18 22 / 0.2); }
-.st-side-a { width: 54%; aspect-ratio: 4 / 5; transform: rotate(-2.4deg); }
-.st-side-b { width: 46%; aspect-ratio: 4 / 5; margin: 46px 0 0 -14px; transform: rotate(2.8deg); }
-.st-side-copy h2 { font-family: var(--lm-display); font-weight: 800; font-size: clamp(2.5rem, 11.6vw, 3.4rem); line-height: 1; letter-spacing: -0.022em; text-indent: -0.42em; padding-left: 0.42em; }
-.lm .st-side-copy mark { white-space: nowrap; }
-.st-side-copy p + p { margin-top: 18px; }
-.st-side-copy .lm-textlink { display: inline-block; padding: 12px 0; font-size: 16.5px; }
-.st-side .st-note { color: #463b12; }
-.st-side .lm-textlink { text-decoration-color: #141216; }
+/* ---------- One message, big ---------- */
+.st-big-title { font-size: 1.12rem; font-weight: 700; line-height: 1.3; color: #463b12; }
+.st-chat--big { margin: 22px 0 24px; }
+.st-chat--big .st-b { background: #fffdf8; font-family: var(--lm-display); font-weight: 800; font-size: clamp(1.75rem, 8vw, 2.3rem); line-height: 1.08; letter-spacing: -0.015em; padding: 20px 24px 23px; box-shadow: 0 14px 28px rgb(90 74 18 / 0.12); }
+.st-big .st-note { color: #463b12; }
 @media (min-width: 900px) {
-   .st-side-in { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 80px; align-items: center; }
-   .st-side-pics { max-width: 470px; }
-   .st-side-copy h2 { font-size: clamp(3.4rem, 5.6vw, 5rem); }
+   .st-big-title { font-size: 1.3rem; }
+   .st-chat--big { margin: 30px 0 32px; }
+   .st-chat--big .st-b { font-size: clamp(3rem, 5vw, 4.4rem); padding: 32px 44px 38px; border-radius: 52px 52px 52px 12px; }
 }
 
 /* ---------- Tell us yours ---------- */
