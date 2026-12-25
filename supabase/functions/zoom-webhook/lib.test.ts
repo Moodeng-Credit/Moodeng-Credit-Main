@@ -1,6 +1,16 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { classifyParticipant, classifyTranscriptEvent, classifyZoomEvent, hmacSha256Hex, pickBooking, verifyZoomSignature, vttToText } from './lib.ts';
+import {
+   classifyParticipant,
+   classifyTranscriptEvent,
+   classifyZoomEvent,
+   hmacSha256Hex,
+   isZoomDownloadUrl,
+   pickBooking,
+   readTextUpTo,
+   verifyZoomSignature,
+   vttToText
+} from './lib.ts';
 
 const SECRET = 'test-secret-token';
 
@@ -24,6 +34,24 @@ Deno.test('tampered, stale, unsigned or wrong-secret requests are refused', asyn
 
 Deno.test('Zoom URL validation is recognised', () => {
    assertEquals(classifyZoomEvent({ event: 'endpoint.url_validation', payload: { plainToken: 'abc' } }), { kind: 'validation', plainToken: 'abc' });
+});
+
+Deno.test('a validation token that could be a signing string is never hashed', () => {
+   for (const plainToken of ['v0:1790000000:{}', 'a:b', '', 'x'.repeat(257), ['v0:1:{}'], {}, 123]) {
+      assertEquals(classifyZoomEvent({ event: 'endpoint.url_validation', payload: { plainToken: plainToken as string } }), { kind: 'ignore' });
+   }
+});
+
+Deno.test('transcripts are only fetched from zoom.us over https', () => {
+   assertEquals(isZoomDownloadUrl('https://us06web.zoom.us/rec/x?y=1'), true);
+   for (const url of ['http://zoom.us/x', 'https://evilzoom.us/x', 'https://zoom.us.evil.test/x', 'https://zoom.us@evil.test/x', 'x']) {
+      assertEquals(isZoomDownloadUrl(url), false);
+   }
+});
+
+Deno.test('a transcript over the size limit is not read', async () => {
+   assertEquals(await readTextUpTo(new Response('Maria: opo'), 10), 'Maria: opo');
+   assertEquals(await readTextUpTo(new Response('Maria: opo'), 9), null);
 });
 
 const participantEvent = (event: string, participant: Record<string, string>) => ({
