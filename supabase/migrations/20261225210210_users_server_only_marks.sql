@@ -51,8 +51,9 @@ create or replace trigger trg_keep_block_marks_server_only
   on public.users
   for each row execute function app_private.keep_user_block_marks_server_only();
 
--- Second lock for names shown on pages: < and > are taken out of a username. Taken out, not refused, so no sign-up
--- fails. A name without them never reaches the function (the WHEN below). For every role, server code too.
+-- Second lock for names shown on pages: < and > are taken out of a username. Taken out, not refused. If the
+-- cleaned name is already taken, the save gets the usual "taken" error (users_username_key), as for any other name.
+-- A name without them never reaches the function (the WHEN below). For every role, server code too.
 create or replace function app_private.strip_username_angle_brackets()
 returns trigger
 language plpgsql
