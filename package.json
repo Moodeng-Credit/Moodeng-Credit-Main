@@ -9,7 +9,7 @@
       "dev:local": "dotenvx run --env-file=.env.local -- vite",
       "dev:plain": "vite",
       "dev:prod": "dotenvx run --env-file=.env.production -- vite",
-      "build": "dotenvx run --ignore=MISSING_ENV_FILE -- vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs",
+      "build": "dotenvx run --ignore=MISSING_ENV_FILE -- vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs && node scripts/precompress.mjs",
       "build:prod": "dotenvx run --env-file=.env.prod -- tsc -b && vite build && node scripts/build-sitemap.mjs && node scripts/prerender-seo.mjs",
       "sitemap": "node scripts/build-sitemap.mjs --public",
       "prerender": "node scripts/prerender-seo.mjs",
