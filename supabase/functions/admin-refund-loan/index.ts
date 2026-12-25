@@ -55,6 +55,9 @@ const corsHeaders = {
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
+const escapeHtml = (value: string) =>
+   value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+
 const money = (v: number) => `$${Number(v || 0).toFixed(2)}`;
 
 // --- Inlined email (Resend) + Telegram helpers, so this function deploys as a single file ---
@@ -459,8 +462,8 @@ serve(async (req) => {
          try {
             const emailHtml =
                `<div style="font-family:system-ui,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a1a1a">` +
-               `<p>Hi ${lender.username ?? 'there'},</p>` +
-               `<p>${bodyText.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>')}</p>` +
+               `<p>Hi ${escapeHtml(lender.username ?? 'there')},</p>` +
+               `<p>${escapeHtml(bodyText).replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>')}</p>` +
                `<p>— The Moodeng Credit team</p></div>`;
             await sendEmail(lender.email.trim(), title, `Hi ${lender.username ?? 'there'},\n\n${bodyText}\n\n— The Moodeng Credit team`, emailHtml);
             lenderEmailSent = true;

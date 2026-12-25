@@ -10,7 +10,7 @@ import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } fr
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
-import { repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
+import { lenderSender, repaySenderIsProven, trustedVault } from '../_shared/repaySender.ts';
 import { findVaultRepay, getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
@@ -155,6 +155,23 @@ const walletBelongsToAnotherUser = async (admin: Admin, wallet: string, borrower
    return results.some((r: { data?: unknown[] | null }) => (r.data?.length ?? 0) > 0);
 };
 
+/**
+ * Who has funded loans from this wallet before: the caller, other lenders, both or nobody. Only funded loans count
+ * (their lender wallet was read from the chain), never a wallet somebody typed in. A failed read counts as nobody,
+ * so it never stops a real payment.
+ */
+const fundingHistory = async (admin: Admin, wallet: string, callerId: string) => {
+   const fromWallet = () => admin.from('loans').select('id').not('funded_at', 'is', null).ilike('lender_wallet', wallet.toLowerCase()).limit(1);
+   const [own, others] = await Promise.all([fromWallet().eq('lender_user_id', callerId), fromWallet().neq('lender_user_id', callerId)]);
+   return { callerFundedFromIt: (own.data?.length ?? 0) > 0, othersFundedFromIt: !own.error && (others.data?.length ?? 0) > 0 };
+};
+
+/** True the first time this alert is asked for. Only a repeat says no: a failed insert must not hide a payment. */
+const isFirstAlert = async (admin: Admin, key: string): Promise<boolean> => {
+   const { error } = await admin.from('orphan_payment_alerts').insert({ tx_hash: key });
+   return error?.code !== '23505';
+};
+
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -191,26 +208,30 @@ serve(async (req) => {
    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
-   // Admin replay: the team finishes a repayment the borrower's app never got to record (e.g. Base Pay
-   // status checks were down). Needs X-Admin-Token = ADMIN_API_TOKEN (fail-closed) and only works for
-   // `repay` as the loan's own borrower; the payment is still verified on-chain exactly as below, so it
-   // can only record money that really reached the lender.
+   // Admin replay: the team finishes a payment the app never got to record (e.g. Base Pay status checks
+   // were down) or that was held for them below. Needs X-Admin-Token = ADMIN_API_TOKEN (fail-closed) and
+   // onBehalfOf = whose payment it is: the loan's own borrower (`repay`), the lender who paid (`fund`), the
+   // loan's own lender (`return-interest`). The payment is still verified on-chain exactly as below, so it
+   // can only record money that really arrived.
    const presentedAdminToken = (req.headers.get('X-Admin-Token') ?? '').trim();
    const adminApiToken = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
    let callerId: string;
    if (presentedAdminToken) {
       if (!adminApiToken || presentedAdminToken !== adminApiToken) return jsonResponse({ error: 'unauthorized' }, 401);
       const onBehalfOf = typeof body.onBehalfOf === 'string' ? body.onBehalfOf : '';
-      if (action !== 'repay' || !/^[0-9a-f-]{36}$/i.test(onBehalfOf)) {
-         return jsonResponse({ error: 'Admin replay needs action "repay" and onBehalfOf (the borrower id)' }, 400);
+      if (!/^[0-9a-f-]{36}$/i.test(onBehalfOf)) {
+         return jsonResponse({ error: 'Admin replay needs onBehalfOf (the id of the person who paid)' }, 400);
       }
-      const { data: replayLoan } = await createClient(supabaseUrl, serviceRoleKey)
-         .from('loans')
-         .select('borrower_user_id')
-         .eq('id', loanId)
-         .maybeSingle();
-      if (!replayLoan || replayLoan.borrower_user_id !== onBehalfOf) {
-         return jsonResponse({ error: 'onBehalfOf is not this loan\'s borrower' }, 403);
+      const replayAdmin = createClient(supabaseUrl, serviceRoleKey);
+      if (action === 'fund') {
+         const { data: lender } = await replayAdmin.from('users').select('id').eq('id', onBehalfOf).maybeSingle();
+         if (!lender) return jsonResponse({ error: 'onBehalfOf is not a Moodeng account' }, 403);
+      } else {
+         const { data: replayLoan } = await replayAdmin.from('loans').select('borrower_user_id, lender_user_id').eq('id', loanId).maybeSingle();
+         const payer = action === 'repay' ? replayLoan?.borrower_user_id : replayLoan?.lender_user_id;
+         if (!payer || payer !== onBehalfOf) {
+            return jsonResponse({ error: `onBehalfOf is not this loan's ${action === 'repay' ? 'borrower' : 'lender'}` }, 403);
+         }
       }
       callerId = onBehalfOf;
    } else {
@@ -397,30 +418,58 @@ serve(async (req) => {
    if (alreadySpent?.length) {
       return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
    }
+   // A funding (or returned interest) counts for the person who confirms it, so look at whose wallet it left. Nothing
+   // is spent here: the vault's own draws are recorded by admin-fund-loan.
+   const sentBy =
+      action === 'repay'
+         ? null
+         : lenderSender({ from: transfer.from, payoutWallet: loan.borrower_wallet, ...(await fundingHistory(admin, transfer.from, callerId)) });
+   if (sentBy === 'vault' || sentBy === 'borrower') {
+      console.warn(`confirm-loan-payment: ${loan.tracking_id} ${action} ${recordHash} refused, sent from the ${sentBy === 'vault' ? 'vault' : 'payout'} wallet`);
+      if (sentBy === 'vault') return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
+      return jsonResponse({ error: action === 'fund' ? 'You cannot fund your own loan request' : 'Only the lender can return interest on this loan' }, 403);
+   }
+   const senderIsProven = action !== 'repay' || repaySenderIsProven({ viaVault, from: transfer.from, payoutWallet: loan.borrower_wallet });
+   const alreadyListed = ((loan.hash ?? []) as (string | null)[]).some((h) => h?.toLowerCase() === recordHash);
    const adminLine = loan.borrower_user_id ? `\n${OPEN_IN_ADMIN_TEXT}: <${adminUserUrl(loan.borrower_user_id)}>` : '';
-   const alertUnrecorded = async (what: string) => {
+   // Tells the team about a payment this loan can't take, once per loan and payment, and never spends it: it may be
+   // somebody else's, or belong to another loan. The app stops retrying on "Contact support for a refund".
+   const refuseUnrecorded = async (what: string): Promise<Response> => {
+      const refusal = jsonResponse({ error: `This payment couldn't be applied because ${what}. Contact support for a refund.` }, 409);
+      if (!(await isFirstAlert(admin, `closed:${loan.id}:${recordHash}`))) return refusal;
+      const isTheirs = !alreadyListed && (sentBy ? sentBy === 'caller' : senderIsProven);
+      const next = isTheirs
+         ? 'It needs refunding, unless Basescan shows it was meant for another loan of theirs.'
+         : `${alreadyListed ? 'This transaction is on the loan already' : 'The sender is not proven to be the person who sent it in'}. Check on Basescan who paid and whether it belongs to another loan before you do anything.`;
       console.error(`confirm-loan-payment: ${loan.tracking_id} unrecorded payment ${recordHash} from ${transfer.from}: ${what}`);
       await postDiscord(
          {
-            content: `⚠️ ${loan.tracking_id}: a verified ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC payment (${recordHash}, from ${transfer.from}) was NOT recorded because ${what}. It needs refunding.${adminLine}`
+            content: `⚠️ ${loan.tracking_id}: a verified ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC payment (${recordHash}, from ${transfer.from}) was NOT recorded because ${what}. ${next}\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
          },
          // Remembered under the loan: edited when the loan is refunded / repaid / deleted.
          { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
+      return refusal;
    };
 
-   if (closedReason) {
-      // Spend this payment's hashes first: if any is already spent it's a resubmission of a payment
-      // that WAS recorded (e.g. a Base payment resubmitted by its bundle tx), so there's nothing to
-      // refund; and spending them means a retry of a genuinely late payment alerts only once.
-      const { error: spendError } = await admin
-         .from('used_payment_hashes')
-         .insert(spendHashes.map((spent) => ({ hash: spent, loan_id: loanId })));
-      if (spendError) {
-         return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
+   // A payment that WAS recorded never gets here: its hashes are spent, which the check above answers.
+   if (closedReason) return await refuseUnrecorded(closedReason);
+
+   // Only other lenders have funded from this wallet: the team looks before it counts as this person's. Nothing is
+   // spent, so the wallet's own lender can still confirm it, and the team can record it with the admin replay.
+   if (sentBy === 'other_lender' && !presentedAdminToken) {
+      if (await isFirstAlert(admin, `held:${loan.id}:${callerId}:${recordHash}`)) {
+         await postDiscord(
+            {
+               content:
+                  `🛑 ${loan.tracking_id}: ${action === 'fund' ? 'funding' : 'returned interest'} HELD, not recorded. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${method}) from ${transfer.from}: another lender funds from that wallet, and the person who sent this in never has.\n` +
+                  (action === 'fund' ? 'The borrower HAS the money, but the request still shows as open: nobody should fund it again. ' : '') +
+                  `If the wallet's own lender confirms it in the app, it is recorded by itself. If not, check who paid and record it for them (admin replay, onBehalfOf = the lender).\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
+            },
+            { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+         );
       }
-      await alertUnrecorded(closedReason);
-      return jsonResponse({ error: `This payment couldn't be applied because ${closedReason}. Contact support for a refund.` }, 409);
+      return jsonResponse({ held: true, error: 'Sent. Our team will check it.' }, 409);
    }
 
    // Claim check (security review 2026-11-16). A repayment counts from ANY sender, and some lender
@@ -434,20 +483,17 @@ serve(async (req) => {
    // admin replay (X-Admin-Token) once they've checked it. Exchange payments to a lender wallet only
    // this borrower uses still record as before.
    const senderIsKnown = action === 'repay' ? await isKnownBorrowerWallet(admin, loan.borrower_user_id, transfer.from) : true;
-   const senderIsProven = action !== 'repay' || repaySenderIsProven({ viaVault, from: transfer.from, payoutWallet: loan.borrower_wallet });
    // Two more payments wait for the team: one whose transfer isn't tied to the account that made it
    // (transfer.unproven), and a transaction this loan already lists but whose transfer isn't marked spent
-   // (recorded before transfers had their own key).
-   const alreadyListed = ((loan.hash ?? []) as (string | null)[]).some((h) => h?.toLowerCase() === recordHash);
+   // (alreadyListed: recorded before transfers had their own key).
    const isUnclear = alreadyListed || (transfer.unproven === true && !senderIsProven);
    if (action === 'repay' && !presentedAdminToken && (isUnclear || !senderIsProven)) {
       const [shared, otherUsersWallet] = senderIsProven
          ? [false, false]
          : await Promise.all([isSharedLenderWallet(admin, expectedRecipient, callerId), walletBelongsToAnotherUser(admin, transfer.from, callerId)]);
       if (isUnclear || shared || otherUsersWallet) {
-         // One alert per payment, however often it's resubmitted.
-         const { error: firstTime } = await admin.from('orphan_payment_alerts').insert({ tx_hash: `held:${recordHash}` });
-         if (!firstTime) {
+         // One alert per loan and payment, however often it's resubmitted.
+         if (await isFirstAlert(admin, `held:${loan.id}:${recordHash}`)) {
             const why = alreadyListed
                ? 'this transaction is already on the loan'
                : isUnclear
@@ -499,10 +545,9 @@ serve(async (req) => {
       if (recordedError === 'hash_used') {
          return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
       }
-      const { error: spendLateError } = await admin
-         .from('used_payment_hashes')
-         .insert(spendHashes.map((spent) => ({ hash: spent, loan_id: loanId })));
-      if (spendLateError) {
+      // The same payment confirmed twice at once: the other call has just recorded it.
+      const { data: spentLate } = await admin.from('used_payment_hashes').select('hash').in('hash', spendHashes).limit(1);
+      if (spentLate?.length) {
          return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
       }
       const why =
@@ -513,13 +558,21 @@ serve(async (req) => {
               : recordedError === 'id_loan_paid_by_moodeng'
                 ? 'Indonesia loans are paid to Walt from admin, not funded on Base'
               : `the loan couldn't take it (${recordedError})`;
-      await alertUnrecorded(why);
-      return jsonResponse({ error: `This payment couldn't be applied because ${why}. Contact support for a refund.` }, 409);
+      return await refuseUnrecorded(why);
    }
    if (action !== 'repay' && transfer.unproven) {
       await postDiscord(
          {
             content: `⚠️ ${loan.tracking_id}: check this payment on Basescan. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${action}) from ${transfer.from} was recorded, but the transfer could not be tied to the account that made the payment.${adminLine}`
+         },
+         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+      );
+   }
+   // A first funding from a wallet that is on file for somebody else is recorded, but the team should look.
+   if (sentBy === 'new' && !presentedAdminToken && (await walletBelongsToAnotherUser(admin, transfer.from, callerId))) {
+      await postDiscord(
+         {
+            content: `⚠️ ${loan.tracking_id}: check who paid. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${action}) came from ${transfer.from}, which is on file for another Moodeng account. It was recorded for <${adminUserUrl(callerId)}>.${adminLine}`
          },
          { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
