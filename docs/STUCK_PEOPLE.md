@@ -40,6 +40,12 @@ lines:
 States of a line: `done`, `missing`, `checking` (our system reads it), `person` (somebody must look), `seen` (a person said
 yes with it in front of them; what came in after that yes is `person` again), `later`, `none`.
 
+**Papers first.** Right after the AI score, before any hold can stop the check, new people get one link for the papers that
+are missing (`papersFirst` in `_shared/papersRule.ts`, switch `papers_rule`). Once per pre-screening. Not when a "no" is on
+its way by itself (score at or under the line, big health costs, no income), not for closed or approved accounts, and not
+for people the team asked already. `papers_look` looks without asking. The chat then never asks for a paper on the link,
+and someone who sent the papers is never turned down by the AI for silence in the chat: a person looks first.
+
 ## Steps
 
 | Stage | Means | Whose move |

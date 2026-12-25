@@ -543,7 +543,7 @@ export const RULES: Rule[] = [
       name,
       when,
       effect: 'ask',
-      then: 'The form asks for it. The request waits, and lenders do not see it.',
+      then: 'New people get one link for all of it right after the AI score, before any hold. The form asks for it too. The request waits, and lenders do not see it.',
       on: id === 'papers_electric' ? (s) => isOn('papers_rule')(s) && Boolean(s.electric_bill_always) : isOn('papers_rule')
    })),
    {

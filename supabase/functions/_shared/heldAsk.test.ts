@@ -237,6 +237,84 @@ Deno.test('the answers must clear the worry: "not cleared" is never an automatic
    assertEquals(db.writes.some((w) => (w.values as { team_decision?: string }).team_decision), false);
 });
 
+// ── papers first (papersRule.ts, George 2026-12-25) ──
+const MISSING = ['One month of GCash or bank history'];
+const papersDb = (more: Record<string, unknown>, link: Record<string, unknown>[] = [], user: Record<string, unknown> = {}) =>
+   fakeSvc(
+      {
+         pre_screenings: [row({ auto_check: null, ...more })],
+         users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH', loan_access_status: 'none', ...user }],
+         telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }, { key: 'papers_rule', value: 'on' }, { key: 'prescreen_auto_reject', value: 'on' }],
+         proof_requests: link,
+         messenger_contact_events: []
+      },
+      {
+         gemini_api_key: 'test-key',
+         papers_look: { on: true, missing: MISSING, waiting: [], asked_before: false },
+         papers_for_prescreen: { on: true, missing: MISSING, asked: true, asked_before: false }
+      }
+   );
+const OPEN_LINK = [{ pre_screening_id: '00000000-0000-4000-8000-000000000001', status: 'open', created_at: ago(1), items: [{ id: 'papers_history', label: MISSING[0] }] }];
+const asksIn = (calls: Call[]) => calls.filter((c) => c.body.includes('Papers missing')).length;
+
+Deno.test('papers first: a held person is asked for them at once, and the chat never asks for them again', async () => {
+   const db = papersDb({}, OPEN_LINK);
+   const { asked, calls } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left on that loan?', local: null }] }),
+      () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 })
+   );
+   const line = calls.findIndex((c) => c.body.includes('Papers missing'));
+   const hold = calls.findIndex((c) => c.body.includes('red flag'));
+   assertEquals([asksIn(calls), line >= 0 && line < hold], [1, true]);
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals(draft?.input.papers_on_link, MISSING);
+   assertEquals(draft?.system.includes('Never ask for those papers'), true);
+});
+
+Deno.test('papers first: not when a no is on its way, not on a second run, not when a person of the team asked them', async () => {
+   const high = { has_problem: true, severity: 'high', consistent: true };
+   for (const [more, opts] of [
+      [{ score: 45 }, {}],
+      [{ grade: { summary: '', flags: [], answers: [], medical: high } }, {}],
+      [{}, { again: true }],
+      [{ asks: { _loop: { stopped: 'you asked them on their page' } } }, {}]
+   ] as Array<[Record<string, unknown>, { again?: boolean }]>) {
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(papersDb(more) as never, row().id, { chat: 1, msg: 7 }, opts));
+      assertEquals(calls.filter((c) => c.body.includes('They got one link to send them. No automatic')).length, 0, JSON.stringify(more));
+   }
+});
+
+Deno.test('no link of ours: the chat asks as before', async () => {
+   const { asked } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left?', local: null }] }),
+      () => autoDecideOrAsk(papersDb({}) as never, row().id, { chat: 1, msg: 7 })
+   );
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals([draft?.input.papers_on_link, draft?.system.includes('papers_on_link')], [undefined, false]);
+});
+
+Deno.test('they sent the papers on the link but not a word in the chat: a person looks, never an automatic no', async () => {
+   const closing = async (status: string) => {
+      const db = papersDb(
+         {
+            score: 55,
+            created_at: ago(3000),
+            followup_sent_at: ago(300),
+            followup_card: { chat: 1, msg: 7 },
+            followup_questions: [{ team: 't', en: 'What is this loan for?', local: null }],
+            followup_answers: [],
+            asks: { _loop: { score: 52, failed: 1 }, _followups: [{ questions: ['x'], answers: [], read: 'no reply', score: 52, at: ago(600) }] }
+         },
+         [{ ...OPEN_LINK[0], status }],
+         { messenger_psid: null }
+      );
+      const { calls } = await play(() => ({ questions: [] }), () => evaluateFollowup(db as never, row().id, { closing: true, now: NOW }));
+      return [db.writes.some((w) => (w.values as { team_decision?: string }).team_decision === 'not_fit'), calls.some((c) => c.body.includes('look at them first'))];
+   };
+   assertEquals(await closing('submitted'), [false, true]);
+   assertEquals(await closing('open'), [true, false]); // as before
+});
+
 Deno.test('the dry run says what it would ask and changes nothing', async () => {
    const db = fakeSvc(
       { pre_screenings: [row({ auto_check: null })], users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH' }], telegram_bot_settings: [] },
