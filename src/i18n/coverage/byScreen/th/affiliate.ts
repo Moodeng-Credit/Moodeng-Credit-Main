@@ -11,8 +11,6 @@ export const thAffiliate: Record<string, string> = {
    'We check them and send their first loan.': 'เราตรวจสอบเพื่อนแล้วส่งเงินกู้ก้อนแรกให้',
    'You earn $5. We send it to your Moodeng wallet.': 'คุณได้ $5 เราจะส่งเข้ากระเป๋าเงิน Moodeng ของคุณ',
    'You earn $5. We pay on the 15th and the 30th of every month.': 'คุณได้ $5 เราจ่ายทุกวันที่ 15 และ 30 ของทุกเดือน',
-   '👇 Below you can see each friend and what they still need to do. Friend forgot your code? Tap “Add them” at the bottom.':
-      '👇 ด้านล่างคุณจะเห็นเพื่อนแต่ละคนและสิ่งที่เขายังต้องทำ เพื่อนลืมโค้ดของคุณ? ใช้ “เพิ่มเพื่อนเลย” ที่ด้านล่างสุด',
    'My Referral Code': 'โค้ดแนะนำของฉัน',
    'Your code': 'โค้ดของคุณ',
    'for you, per friend who repays': 'สำหรับคุณ ต่อเพื่อนหนึ่งคนที่ชำระคืน',
@@ -103,21 +101,14 @@ export const thAffiliate: Record<string, string> = {
    '⏱ Repaid counts only in the last 2 weeks before it’s due. Paying earlier doesn’t count.':
       '⏱ นับเฉพาะการชำระคืนในช่วง 2 สัปดาห์สุดท้ายก่อนครบกำหนด จ่ายเร็วกว่านั้นไม่นับ',
    'Share your code to earn your first $5': 'แชร์โค้ดเพื่อรับ $5 แรกของคุณ',
-   'Add a friend you referred': 'เพิ่มเพื่อนที่คุณแนะนำ',
-   "Friend didn't type your code?": 'เพื่อนไม่ได้พิมพ์โค้ดของคุณ?',
-   "Friend didn't type your code? Add them": 'เพื่อนไม่ได้พิมพ์โค้ดของคุณ? เพิ่มเพื่อนเลย',
    "We'll find them. If they joined in the last 30 days, you earn $5 when they repay.":
       'เราจะหาเพื่อนคนนี้ให้ ถ้าเขาเข้าร่วมใน 30 วันที่ผ่านมา คุณจะได้ $5 เมื่อเขาชำระคืน',
-   'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.':
-      'เราจะหาเพื่อนและแสดงในรายชื่อเพื่อให้คุณติดตามได้ เฉพาะเพื่อนที่พิมพ์โค้ดของคุณเท่านั้นที่ทำให้คุณได้เงิน',
    'Their name (as on Facebook)': 'ชื่อของเพื่อน (ตามใน Facebook)',
    'Their Facebook profile link (optional)': 'ลิงก์โปรไฟล์ Facebook ของเพื่อน (ไม่บังคับ)',
    'Their phone number (optional)': 'เบอร์โทรของเพื่อน (ไม่บังคับ)',
    'Send to Moodeng': 'ส่งให้ Moodeng',
    "Got it — we're checking": 'รับทราบ — เรากำลังตรวจสอบ',
-   ". They'll show up above once we find them.": ' — ชื่อจะขึ้นด้านบนเมื่อเราหาเจอ',
    'We’re checking': 'เรากำลังตรวจสอบ',
-   'Couldn’t find them': 'หาไม่พบ',
    'Paste their Facebook profile link (facebook.com/…).': 'วางลิงก์โปรไฟล์ Facebook ของเพื่อน (facebook.com/…)',
    'That looks like your own account.': 'ดูเหมือนว่านั่นคือบัญชีของคุณเอง',
    "Enter your friend's name": 'ใส่ชื่อเพื่อนของคุณ',
@@ -125,8 +116,6 @@ export const thAffiliate: Record<string, string> = {
    "You have 5 friends waiting for us to check. We'll get to them soon.": 'คุณมีเพื่อน 5 คนที่รอเราตรวจสอบ เราจะตรวจให้เร็ว ๆ นี้',
    'You already added': 'คุณเพิ่มเพื่อนคนนี้แล้ว:',
    "— we're checking it.": '— เรากำลังตรวจสอบ',
-   '🧾 Send us your invoice from the 25th. We pay at the end of the month.':
-      '🧾 ส่งใบแจ้งหนี้ให้เราได้ตั้งแต่วันที่ 25 เราจ่ายตอนสิ้นเดือน',
    'Your invoice': 'ใบแจ้งหนี้ของคุณ',
    'Send your invoice': 'ส่งใบแจ้งหนี้ของคุณ',
    'Send my invoice': 'ส่งใบแจ้งหนี้ของฉัน',
@@ -255,5 +244,34 @@ export const thAffiliate: Record<string, string> = {
    'They paid on time. Repay a loan of your own to unlock your 30 Pandesal':
       'เพื่อนจ่ายตรงเวลาแล้ว ชำระคืนเงินกู้ของคุณเองเพื่อปลดล็อก 30 Pandesal',
    'Earn Pandesal per friend': 'รับ Pandesal ต่อเพื่อนหนึ่งคน',
-   'Pandesal for every friend who pays on time': 'Pandesal ต่อเพื่อนหนึ่งคนที่จ่ายตรงเวลา'
+   'Pandesal for every friend who pays on time': 'Pandesal ต่อเพื่อนหนึ่งคนที่จ่ายตรงเวลา',
+   // Partner page without names, partner rules (2026-12-25).
+   '⚠️ Never take a friend’s payment. They pay only in their own account at moodeng.app.':
+      '⚠️ อย่ารับเงินชำระคืนจากเพื่อนเด็ดขาด เพื่อนจ่ายเฉพาะในบัญชีของตัวเองที่ moodeng.app เท่านั้น',
+   'Friends joined': 'เพื่อนที่เข้าร่วม',
+   'Your Pandesal': 'Pandesal ของคุณ',
+   'What you earned': 'สิ่งที่คุณได้รับ',
+   'Friend 7': 'เพื่อน 7',
+   'Food voucher': 'คูปองอาหาร',
+   'Not claimed': 'ยังไม่ได้รับ',
+   'Show all 12': 'ดูทั้งหมด 12',
+   '🔒 We don’t show names or loans. It keeps your friends safe from scams.':
+      '🔒 เราไม่แสดงชื่อหรือเงินกู้ เพื่อให้เพื่อนของคุณปลอดภัยจากมิจฉาชีพ',
+   'You earn your reward. We pay on the 15th and the 30th of every month.': 'คุณได้รับรางวัล เราจ่ายทุกวันที่ 15 และ 30 ของเดือน',
+   '👇 Below is what you earned. It updates on the 15th and the 30th. Think a friend is missing? Tell us at the bottom.':
+      '👇 ด้านล่างคือสิ่งที่คุณได้รับ อัปเดตทุกวันที่ 15 และ 30 คิดว่าขาดเพื่อนคนไหนไป? บอกเราที่ด้านล่างสุด',
+   'A friend is missing': 'มีเพื่อนขาดไป',
+   'Think a friend is missing?': 'คิดว่าขาดเพื่อนคนไหนไป?',
+   'Think a friend is missing? Tell us': 'คิดว่าขาดเพื่อนคนไหนไป? บอกเรา',
+   'Send us their name. We check your total and fix it if it’s wrong. We can’t tell you if they borrowed or repaid.':
+      'ส่งชื่อเพื่อนมาให้เรา เราจะเช็กยอดรวมของคุณและแก้ไขถ้าผิด เราบอกไม่ได้ว่าเพื่อนกู้หรือจ่ายคืนแล้วหรือยัง',
+   '. If something was missing, we fix it in your next update.': ' — ถ้ามีอะไรขาดไป เราจะแก้ให้ในการอัปเดตครั้งต่อไป',
+   'Checked ✓': 'ตรวจแล้ว ✓',
+   '“Checked” means your total is right, or we fix it in your next update.':
+      '“ตรวจแล้ว” หมายความว่ายอดรวมของคุณถูกต้อง หรือเราจะแก้ให้ในการอัปเดตครั้งต่อไป',
+   '🚫 Never take a borrower’s payment. You sign this first.': '🚫 อย่ารับเงินชำระคืนของผู้กู้เด็ดขาด คุณต้องเซ็นข้อนี้ก่อน',
+   'Sign the partner rules first. Open your link again.': 'เซ็นกฎสำหรับพาร์ทเนอร์ก่อน แล้วเปิดลิงก์ของคุณอีกครั้ง',
+   Earned: 'ได้รับ',
+   Coming: 'กำลังมา',
+   Claimed: 'รับแล้ว'
 };

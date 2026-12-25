@@ -25,6 +25,7 @@ import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchCha
 
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
+import PayOnlyInApp from '@/components/PayOnlyInApp';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
@@ -3772,6 +3773,9 @@ export default function Repay() {
                    but not while a payment is being sent. */}
                {isProcessing ? null : cantPayCard}
 
+               {/* Where the money goes, on the first screen: only through the app, never to a person. */}
+               {wizardStep === 'amount' || quickPay ? <PayOnlyInApp /> : null}
+
                {inIndonesia ? (
                   <button
                      type="button"
@@ -3816,6 +3820,8 @@ export default function Repay() {
             </header>
 
             {renderLoanPicker()}
+
+            {selectedLoan ? <PayOnlyInApp /> : null}
 
             {selectedLoan && (isShortOnFunds || effectiveJustFunded !== null) ? (
                <section

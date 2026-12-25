@@ -7,6 +7,8 @@ export interface InvoiceLine {
    amount: number;
    label: string;
    at: string;
+   /** Your own page only: "Friend 3", the same number as in the list there. No number = a bonus. Names never leave the team's pages. */
+   n?: number;
 }
 
 export interface SentInvoice {
@@ -42,7 +44,12 @@ export interface AdminInvoice extends SentInvoice {
 const num = (v: unknown) => Number(v) || 0;
 
 const lines = (v: unknown): InvoiceLine[] =>
-   Array.isArray(v) ? v.map((i) => ({ ...(i as InvoiceLine), amount: num((i as InvoiceLine).amount) })) : [];
+   Array.isArray(v)
+      ? v.map((i, index) => {
+           const line = i as InvoiceLine;
+           return { ...line, id: line.id ?? `line-${index}`, amount: num(line.amount) };
+        })
+      : [];
 
 export function parseInvoiceState(data: unknown): AffiliateInvoiceState {
    const d = (data ?? {}) as Record<string, unknown>;
@@ -54,7 +61,11 @@ export function parseInvoiceState(data: unknown): AffiliateInvoiceState {
       items: lines(d.items),
       walletAddress: typeof d.wallet_address === 'string' ? d.wallet_address : null,
       invoices: Array.isArray(d.invoices)
-         ? d.invoices.map((i) => ({ ...(i as SentInvoice), amount: num((i as SentInvoice).amount), paid: (i as SentInvoice).paid === true }))
+         ? d.invoices.map((i) => ({
+              ...(i as SentInvoice),
+              amount: num((i as SentInvoice).amount),
+              paid: (i as SentInvoice).paid === true
+           }))
          : []
    };
 }

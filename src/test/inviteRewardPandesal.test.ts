@@ -1,17 +1,18 @@
-import { readFileSync } from 'node:fs';
+import { act, createElement, type ReactElement } from 'react';
 
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, createElement, type ReactElement } from 'react';
+import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import AffiliateDashboardPage from '@/app/affiliate/page';
-import EarnCard from '@/components/cards2/EarnCard';
 import { CARDS2_COPY } from '@/components/cards2/copy';
+import EarnCard from '@/components/cards2/EarnCard';
+
+import AffiliateDashboardPage from '@/app/affiliate/page';
 import { EMPTY_INTEREST_REFUNDS, parseMyInterestRefunds } from '@/lib/friendReferrals';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
 import { rewardSay } from '@/views/pandesal/bakeryModel';
@@ -41,7 +42,11 @@ const html = (el: ReactElement, path = '/') =>
          createElement(
             QueryClientProvider,
             { client: new QueryClient() },
-            createElement(PandesalApiProvider, { api: createMockPandesalApi(makeWorld('off')) }, createElement(MemoryRouter, { initialEntries: [path] }, el))
+            createElement(
+               PandesalApiProvider,
+               { api: createMockPandesalApi(makeWorld('off')) },
+               createElement(MemoryRouter, { initialEntries: [path] }, el)
+            )
          )
       )
    );
@@ -127,10 +132,29 @@ describe('Pandesal mode on every invite screen', () => {
       expect(text(markup)).not.toMatch(/\$/);
    });
    it('home row, how to invite, earn card: Pandesal, no dollar', () => {
-      const strip = html(createElement(SharkFighterRow, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: true, onOpen: () => undefined, pandesal: PDL }));
+      const strip = html(
+         createElement(SharkFighterRow, {
+            stamps: 3,
+            every: 10,
+            rewardUsd: 2,
+            bonusUsd: 20,
+            unlocked: true,
+            onOpen: () => undefined,
+            pandesal: PDL
+         })
+      );
       expect(strip).toContain('3 of 10 · 30 Pandesal each');
       expect(strip).not.toMatch(/\$/);
-      const how = html(createElement(HowToInvite, { code: 'C', link: 'https://moodeng.app/r/C', rewardUsd: 2, onShare: () => undefined, onCopy: () => undefined, pandesal: PDL }));
+      const how = html(
+         createElement(HowToInvite, {
+            code: 'C',
+            link: 'https://moodeng.app/r/C',
+            rewardUsd: 2,
+            onShare: () => undefined,
+            onCopy: () => undefined,
+            pandesal: PDL
+         })
+      );
       expect(text(how)).toContain('You get a stamp + 30 Pandesal 🎉');
       expect(text(how)).not.toMatch(/\$\d/);
       const earn = html(
@@ -150,18 +174,16 @@ describe('Pandesal mode on every invite screen', () => {
       expect(text(earn)).toContain('10 stamps = +150 Pandesal more.');
       expect(text(earn)).not.toMatch(/\$/);
    });
-   it('/affiliate (personal code, ?pandesal=1): hero, ticket, friends say Pandesal; money already owed stays money', () => {
+   it('/affiliate (personal code, ?pandesal=1): hero, ticket, friends say Pandesal, no dollar', () => {
       vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
       const page = text(html(createElement(AffiliateDashboardPage, { sample: true }), '/affiliate-preview?pandesal=1'));
       vi.useRealTimers();
       expect(page).toContain('EARN 30 PANDESAL');
       expect(page).toContain('Pandesal per friend who pays on time');
       expect(page).toContain('Claim 30 Pandesal');
-      expect(page).toContain('= 30 Pandesal for you');
-      expect(page).not.toContain('EARN $2');
-      expect(page).not.toContain('$2 per friend');
-      // the sample's friends already paid / owed in money keep their money pills
-      expect(page).toMatch(/Paid \$2|\$2 owed/);
+      expect(page).toContain('Pandesal earned');
+      expect(page).toContain('Friend 3 30 Pandesal');
+      expect(page).not.toMatch(/\$\d/);
    });
    it('/affiliate for a partner code is unchanged by the switch (no Pandesal anywhere)', () => {
       vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });

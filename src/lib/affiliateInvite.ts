@@ -83,6 +83,7 @@ export async function createAffiliateInviteLink(code: string, label?: string): P
 export function claimErrorMessage(message: string | undefined): string {
    if (message?.includes('invite_already_claimed')) return 'Someone already used this link. Ask the Moodeng team for a new one.';
    if (message?.includes('invite_not_found')) return "This link doesn't work. Ask the Moodeng team for a new one.";
+   if (message?.includes('invite_rules_first')) return 'Sign the partner rules first. Open your link again.';
    if (message?.includes('invite_own_code')) return 'You signed up with this code, so it can’t be yours too. Ask the team for help.';
    return 'Something went wrong. Please try again.';
 }

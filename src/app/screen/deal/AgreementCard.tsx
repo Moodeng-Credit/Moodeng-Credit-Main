@@ -40,7 +40,8 @@ export default function AgreementCard({
    onSign,
    onSigned,
    onBack,
-   button
+   button,
+   title
 }: {
    /** The agreement body in both languages, plain text. */
    text: Record<DealLang, string>;
@@ -50,6 +51,8 @@ export default function AgreementCard({
    onBack: () => void;
    /** Another word on the button than "Sign and start" (the old loan agreement, OldLoanContract.tsx). */
    button?: Record<DealLang, string>;
+   /** Another title than "Read, then sign" (the partner rules, PartnerRulesCard.tsx). */
+   title?: Record<DealLang, string>;
 }) {
    const id = useId();
    const [lang, setLang] = useState<DealLang>(initialLang);
@@ -103,7 +106,7 @@ export default function AgreementCard({
                src="/intake-interview/h-paper.webp"
             />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
-               <h1 className="text-[22px] font-black leading-[26px] text-[#3b2f4a] dark:text-[#f5f0ff]">{copy.title}</h1>
+               <h1 className="text-[22px] font-black leading-[26px] text-[#3b2f4a] dark:text-[#f5f0ff]">{title?.[lang] ?? copy.title}</h1>
                <div aria-label={copy.language} className="flex gap-1.5" role="group">
                   {(['en', 'fil'] as const).map((l) => (
                      <button

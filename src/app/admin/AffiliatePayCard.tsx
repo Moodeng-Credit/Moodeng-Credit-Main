@@ -234,6 +234,55 @@ export function AffiliatePayCard({
 }
 
 /** Admin-only panel under someone's /affiliate dashboard: what we owe them, and the Pay button. */
+/** "Partner rules: signed “Ana Cruz” · 26 Dec 2026" (public.partner_agreements, 20261226040000). Tap to read what they signed. */
+function PartnerRulesRow({ userId }: { userId: string }) {
+   const [signed, setSigned] = useState<{ signed_name: string; signed_at: string; lang: string; body: string } | null | undefined>(
+      undefined
+   );
+   const [error, setError] = useState<string | null>(null);
+   useEffect(() => {
+      let live = true;
+      void (async () => {
+         const { data, error: readError } = await getSupabaseBrowserClient()
+            .from('partner_agreements' as never)
+            .select('signed_name, signed_at, lang, body')
+            .eq('user_id', userId)
+            .maybeSingle();
+         if (!live) return;
+         if (readError) setError(errorText(readError, 'Could not load the partner rules.'));
+         else setSigned((data ?? null) as typeof signed);
+      })();
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+   return (
+      <div className="mb-3 border-b border-[#2a1453] pb-3 text-sm text-[#a89bb8]">
+         Partner rules:{' '}
+         {signed ? (
+            <details className="inline font-bold text-white">
+               <summary className="inline cursor-pointer">
+                  signed “{signed.signed_name}” ·{' '}
+                  {new Date(signed.signed_at).toLocaleDateString('en-GB', {
+                     timeZone: 'Asia/Bangkok',
+                     day: 'numeric',
+                     month: 'short',
+                     year: 'numeric'
+                  })}
+               </summary>
+               <p className="mt-2 whitespace-pre-line font-normal text-[#d9cfe8]" lang={signed.lang}>
+                  {signed.body}
+               </p>
+            </details>
+         ) : signed === null ? (
+            <b className="text-white">not signed</b>
+         ) : (
+            (error ?? '…')
+         )}
+      </div>
+   );
+}
+
 export function AffiliatePayoutPanel({ userId }: { userId: string }) {
    const [owed, setOwed] = useState<OwedAffiliate | null>(null);
    const [wallet, setWallet] = useState<string | null>(null);
@@ -263,6 +312,7 @@ export function AffiliatePayoutPanel({ userId }: { userId: string }) {
    return (
       <section className="mt-6 rounded-2xl bg-[#12052a] p-4">
          <h2 className="mb-3 text-[15px] font-bold text-white">Admin · Pay out</h2>
+         <PartnerRulesRow userId={userId} />
          {loading ? <p className="text-sm text-[#a89bb8]">Loading…</p> : null}
          {error ? <p className="text-sm text-red-300">{error}</p> : null}
          {!loading && !error && owed ? <AffiliatePayCard affiliate={owed} onPaid={load} /> : null}

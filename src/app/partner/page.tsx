@@ -5,6 +5,10 @@ import { Loader2 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+
+import PartnerRulesCard from '@/app/affiliate/PartnerRulesCard';
+import { useLocalization } from '@/i18n';
 import {
    AFFILIATE_WALLET_RETURN_TO,
    claimAffiliateInvite,
@@ -15,16 +19,16 @@ import {
    partnerPath
 } from '@/lib/affiliateInvite';
 import { rememberNextPath } from '@/lib/authNext';
+import { fetchPartnerRules, signPartnerRules } from '@/lib/partnerRules';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
-import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
-import { usePrivacyConsent } from '@/lib/privacyConsent';
 
 /*
  * moodeng.app/partner/TOKEN — the affiliate-only sign-up link (lib/affiliateInvite). Signed out: what
- * they get + sign up. Signed in: take the code, then a wallet (payouts go there), then /affiliate.
+ * they get + sign up. Signed in: sign the partner rules, take the code, then a wallet (payouts go there), then /affiliate.
  * No borrower steps.
  */
 
@@ -45,6 +49,7 @@ export default function PartnerInvitePage() {
    const signedIn = Boolean(user?.id);
    const [claimError, setClaimError] = useState<string | null>(null);
    const claimStarted = useRef(false);
+   const { locale } = useLocalization();
    // Data privacy consent (switch privacy_consent): once, before they start (signed out). Off / unknown = as today.
    const privacy = usePrivacyConsent(!signedIn);
 
@@ -55,14 +60,26 @@ export default function PartnerInvitePage() {
       staleTime: 0
    });
    const info = invite.data;
+   // The three rules come before the code. If we can't read them the claim still goes: the server refuses it unsigned.
+   const [signed, setSigned] = useState(false);
+   const rules = useQuery({
+      queryKey: ['partner-rules', user?.id ?? null],
+      queryFn: fetchPartnerRules,
+      enabled: signedIn && Boolean(info) && !info?.claimed,
+      staleTime: 0,
+      retry: 1
+   });
+   const toSign = signed ? null : (rules.data ?? null);
+   const rulesDone = signed || rules.isError || (rules.isSuccess && !rules.data);
 
-   // Signed in on a link they can use: take the code and move on.
+   // Signed in on a link they can use, rules signed: take the code and move on.
    useEffect(() => {
       if (!signedIn || !info || claimStarted.current) return;
       if (info.claimed) {
          clearParkedAffiliateInvite();
          return;
       }
+      if (!rulesDone) return;
       claimStarted.current = true;
       claimAffiliateInvite(token)
          .then(async () => {
@@ -78,7 +95,7 @@ export default function PartnerInvitePage() {
             clearParkedAffiliateInvite();
             setClaimError(claimErrorMessage(err?.message));
          });
-   }, [signedIn, info, token, dispatch, navigate]);
+   }, [signedIn, info, rulesDone, token, dispatch, navigate]);
 
    const start = (to: '/sign-up' | '/sign-in') => {
       parkAffiliateInvite(token);
@@ -112,6 +129,22 @@ export default function PartnerInvitePage() {
       );
    }
 
+   if (signedIn && toSign) {
+      return (
+         <div className="min-h-screen bg-dv2-page">
+            <div className="mx-auto max-w-[440px] px-5 pb-28 pt-6">
+               <PartnerRulesCard
+                  locale={locale}
+                  onBack={() => navigate('/account')}
+                  onSign={signPartnerRules}
+                  onSigned={() => setSigned(true)}
+                  rules={toSign}
+               />
+            </div>
+         </div>
+      );
+   }
+
    if (signedIn) {
       return (
          <Shell>
@@ -140,6 +173,9 @@ export default function PartnerInvitePage() {
             <li className="rounded-[14px] bg-[#f3f0ff] px-4 py-3 dark:bg-white/5">🎟️ Your code: {info?.code}</li>
             <li className="rounded-[14px] bg-[#f3f0ff] px-4 py-3 dark:bg-white/5">🙅 No loan, no ID check, no call</li>
             <li className="rounded-[14px] bg-[#f3f0ff] px-4 py-3 dark:bg-white/5">💸 Paid in USDC to your Moodeng wallet</li>
+            <li className="rounded-[14px] bg-[#f3f0ff] px-4 py-3 dark:bg-white/5">
+               🚫 Never take a borrower’s payment. You sign this first.
+            </li>
          </ul>
          <div className="flex flex-col gap-2">
             <PrimaryButton onClick={() => start('/sign-up')}>Create my account</PrimaryButton>
