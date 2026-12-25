@@ -172,7 +172,7 @@ export default defineArticle({
                   '**Move a due date.** Ask the landlord or the company for a date right after your payday. If they agree, get the new date in writing.',
                   '**Cut one bill that repeats.** Taking ₱450 off a monthly bill closes half of this gap every month.',
                   '**Add income** before you add debt: an extra shift, a sideline, something you can sell.',
-                  '**Borrow last.** A loan fills this payday and makes the next one smaller, by the amount plus its cost. If you still need one, find [these seven lines in the terms](/learn/what-to-check-before-you-take-a-loan) before you accept.'
+                  '**Borrow last.** A loan fills this payday and makes the next one smaller, by the amount plus its cost. If you are short right now, read [how to get to payday and what each way of borrowing costs](/learn/petsa-de-peligro-short-on-cash-before-payday).'
                ]
             },
             {
@@ -221,7 +221,7 @@ export default defineArticle({
       }
    ],
    related: [
-      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/petsa-de-peligro-short-on-cash-before-payday',
       '/learn/emergency-fund-small-income',
       '/learn/irregular-income-budget-freelancer',
       '/learn/which-debt-to-pay-first',

@@ -155,7 +155,7 @@ export default defineArticle({
             {
                type: 'ul',
                items: [
-                  '**The loan agent who needs a code.** "Send the OTP so we can release your loan." A lender can send you money with only your account name and number. Before you send any ID, [test the lender with one message](/learn/loan-processing-fee-scam).',
+                  '**The loan agent who needs a code.** "Send the OTP so we can release your loan." A lender can send you money with only your account name and number. Before you send any ID, [check the lender with the SEC](/learn/check-lending-app-sec-registered).',
                   '**The fake support page.** You post a complaint on Facebook and "customer service" messages you first. Find support inside the app. If they use our name, see [how to check it is really Moodeng Credit](/learn/how-to-check-it-is-really-moodeng-credit).',
                   '**The client who paid too much.** They show a screenshot and ask you to return the extra. Check your real balance first, and send nothing back from a screenshot.',
                   '**The easy side job.** "Rent" your e-wallet or bank account for a weekly fee.'
@@ -273,6 +273,7 @@ export default defineArticle({
       '/learn/loan-processing-fee-scam',
       '/learn/how-to-check-it-is-really-moodeng-credit',
       '/learn/how-to-get-cic-credit-report',
-      '/learn/first-savings-account-what-to-check'
+      '/learn/first-savings-account-what-to-check',
+      '/learn/check-lending-app-sec-registered'
    ]
 });

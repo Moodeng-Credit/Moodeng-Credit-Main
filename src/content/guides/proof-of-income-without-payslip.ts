@@ -234,7 +234,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   'Never send a one-time code, PIN or password. A lender can read a statement without logging in as you.',
-                  'Never send papers to a lender who wants a fee before the loan is released. Here is [how that scam works](/learn/loan-processing-fee-scam).'
+                  '[Check the lender with the SEC](/learn/check-lending-app-sec-registered) before you send anything. Never send papers to a lender who wants a fee before the loan is released. Here is [how that scam works](/learn/loan-processing-fee-scam).'
                ]
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }

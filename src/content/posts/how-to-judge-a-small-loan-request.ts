@@ -228,7 +228,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: "You can [look at how the board works for lenders](/for-lenders) before you fund anything. If the idea is new to you, start with [how lending USDC to a person works](/blogs/lending-usdc-to-real-people). Before your first loan, read [what happens when a borrower does not repay](/blogs/what-happens-when-a-borrower-does-not-repay). To see the borrower's side of a tight month, read [why the sweldo runs out before the next payday](/learn/budget-sweldo-15th-30th)."
+               text: "You can [look at how the board works for lenders](/for-lenders) before you fund anything. If the idea is new to you, start with [how lending USDC to a person works](/blogs/lending-usdc-to-real-people). Before your first loan, read [what happens when a borrower does not repay](/blogs/what-happens-when-a-borrower-does-not-repay). To see the borrower's side of a tight month, read [petsa de peligro, the days before payday](/learn/petsa-de-peligro-short-on-cash-before-payday)."
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]

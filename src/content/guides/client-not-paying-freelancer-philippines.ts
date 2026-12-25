@@ -196,7 +196,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'A [budget made for irregular income](/learn/irregular-income-budget-freelancer) helps with the next slow month. If bills are due now and you decide to borrow, find [the seven lines of a clear loan offer](/learn/what-to-check-before-you-take-a-loan) first.'
+               text: 'A [budget made for irregular income](/learn/irregular-income-budget-freelancer) helps with the next slow month. If bills are due now, compare [what each way out costs](/learn/petsa-de-peligro-short-on-cash-before-payday) before you borrow.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
