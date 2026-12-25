@@ -156,8 +156,18 @@ const open = async (at: string, user: object = me()) => {
    );
    await settle();
 };
-/** Answers every overdue check that waits, and says how many there were. */
+const shows = (text: string) =>
+   vi.waitFor(async () => {
+      await settle();
+      expect(box.textContent).toBe(text);
+   });
+const nothingAsked = async () => {
+   await settle();
+   expect(seen.answers).toHaveLength(0);
+};
+/** Waits for the overdue check, answers every one that is on its way, and says how many there were. */
 const answerCheck = async (rows: object[], error: object | null = null) => {
+   await vi.waitFor(() => expect(seen.answers).not.toHaveLength(0));
    const waiting = seen.answers.splice(0);
    await act(async () => waiting.forEach((resolve) => resolve({ data: error ? null : rows, error })));
    await settle();
@@ -186,10 +196,13 @@ describe('what redraws a page', () => {
    it('a profile read that brings nothing new does not', async () => {
       await open('/dashboard');
       await answerCheck([]);
-      expect(box.textContent).toBe('home');
+      await shows('home');
+      // The first read of a visit always goes in; copies of it in the next minute do not (keepRecentEqual).
+      await send(fetchUser.fulfilled({ ...store.getState().auth.user } as never, 'r', undefined));
       const before = seen.draws.home;
       await send(fetchUser.pending('r', undefined));
-      await send(fetchUser.fulfilled(store.getState().auth.user as never, 'r', undefined));
+      // As the server sends it: the same words in a new object.
+      await send(fetchUser.fulfilled({ ...store.getState().auth.user } as never, 'r', undefined));
       await send(fetchUser.rejected(new Error('offline'), 'r', undefined));
       expect(seen.draws.home).toBe(before);
    });
@@ -197,6 +210,7 @@ describe('what redraws a page', () => {
    it('a changed profile still does', async () => {
       await open('/dashboard');
       await answerCheck([]);
+      await shows('home');
       const before = seen.draws.home;
       await send(fetchUser.fulfilled(me({ cs: 30 }) as never, 'r', undefined));
       expect(seen.draws.home).toBeGreaterThan(before);
@@ -210,7 +224,7 @@ describe('late and blocked borrowers', () => {
       await answerCheck([LATE]);
       expect(path).toBe('/account-restricted');
       expect(await visit('/repay')).toBe('/repay');
-      expect(box.textContent).toBe('repay');
+      await shows('repay');
       expect(await visit('/dashboard')).toBe('/account-restricted');
    });
 
@@ -218,7 +232,7 @@ describe('late and blocked borrowers', () => {
       await open('/repay');
       await answerCheck([LATE]);
       for (let polls = 0; polls < 5; polls++) await readLoans([LATE]);
-      expect(await answerCheck([LATE])).toBe(0);
+      await nothingAsked();
       expect(await visit('/dashboard')).toBe('/account-restricted');
       await visit('/repay');
 
@@ -231,7 +245,7 @@ describe('late and blocked borrowers', () => {
       await open('/repay');
       await answerCheck([LATE]);
       await readLoans([LATE]);
-      await answerCheck([LATE]);
+      await nothingAsked();
       await send(confirmLoanPayment.fulfilled(kept(row({ repayment_status: 'Paid', repaid_amount: 22 })), 'r', {} as never, {} as never));
       expect(await answerCheck([])).toBe(1);
       expect(await visit('/dashboard')).toBe('/dashboard');
@@ -242,7 +256,7 @@ describe('late and blocked borrowers', () => {
       expect(path).toBe('/account-restricted');
       await answerCheck([NOT_DUE]);
       await readLoans([NOT_DUE]);
-      expect(await answerCheck([NOT_DUE])).toBe(0);
+      await nothingAsked();
       expect(await visit('/dashboard')).toBe('/account-restricted');
    });
 

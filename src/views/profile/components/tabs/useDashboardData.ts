@@ -164,7 +164,12 @@ export const useDashboardData = (activeRole: RoleType) => {
          if (document.visibilityState === 'visible') lookAgain();
       };
       document.addEventListener('visibilitychange', onReturn);
-      return () => document.removeEventListener('visibilitychange', onReturn);
+      // From another window on a computer: this page was never hidden.
+      window.addEventListener('focus', onReturn);
+      return () => {
+         document.removeEventListener('visibilitychange', onReturn);
+         window.removeEventListener('focus', onReturn);
+      };
    }, []);
 
    useEffect(() => {

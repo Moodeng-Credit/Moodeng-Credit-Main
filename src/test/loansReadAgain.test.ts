@@ -108,6 +108,10 @@ describe('loans that could not be read', () => {
          await back();
          await back();
          expect(read.count).toBe(2);
+         // Back from another window: the page was never hidden, so only focus tells.
+         clock.mockReturnValue(opened + 62_000);
+         await act(async () => void window.dispatchEvent(new Event('focus')));
+         expect(read.count).toBe(3);
       } finally {
          clock.mockRestore();
       }

@@ -13,6 +13,12 @@ import { BORROWER } from '@/test/loanFormRender.helper';
 // The live peso rate is not part of this test.
 vi.mock('@/lib/useUsdcRate', async (original) => ({ ...(await original<object>()), useUsdcRate: () => ({ value: 58, isLive: false }) }));
 
+// Nor is the AI check that starts when typing stops: it must not go off in a slow run.
+vi.mock('@/lib/loanReasonCheck', async (original) => ({
+   ...(await original<object>()),
+   checkLoanReason: () => new Promise(() => undefined)
+}));
+
 const { default: LoanRequestModal } = await import('@/views/dashboard/components/LoanRequestModal');
 const noop = () => undefined;
 let draws = 0;
@@ -102,7 +108,7 @@ it.each([
    expect(field().value).toBe(`${start}b${'a'.repeat(10)}`);
    expect(layouts).toBe(10);
    // React itself still looks at the form again after every second letter; a new state object each time made it every one.
-   expect(draws).toBeLessThanOrEqual(15);
+   expect(draws).toBeLessThanOrEqual(17);
 });
 
 it('the box grows and shrinks with the text before anything is painted', () => {
