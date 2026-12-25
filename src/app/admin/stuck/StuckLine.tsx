@@ -24,11 +24,11 @@ type Props = {
 const WHOSE = { us: 'Needs you', them: 'Waiting on them', system: 'Our system', other: '' } as const;
 
 const MARK: Record<ChecklistState, { icon: LucideIcon; tone: string; words: string }> = {
-   done: { icon: Check, tone: 'text-[#5fd39a]', words: 'done' },
-   seen: { icon: Check, tone: 'text-[#5fd39a]', words: 'a person has seen it' },
-   missing: { icon: X, tone: 'text-[#f4c26b]', words: 'missing' },
-   checking: { icon: Clock, tone: 'text-[#b99cff]', words: 'being checked' },
-   person: { icon: Eye, tone: 'text-[#f4c26b]', words: 'look at this' },
+   done: { icon: Check, tone: 'text-emerald-300', words: 'done' },
+   seen: { icon: Check, tone: 'text-emerald-300', words: 'a person has seen it' },
+   missing: { icon: X, tone: 'text-amber-300', words: 'missing' },
+   checking: { icon: Clock, tone: 'text-purple-300', words: 'being checked' },
+   person: { icon: Eye, tone: 'text-amber-300', words: 'look at this' },
    later: { icon: Minus, tone: 'text-[#8a7d9b]', words: 'later' },
    none: { icon: Minus, tone: 'text-[#8a7d9b]', words: 'not needed' }
 };
