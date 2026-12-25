@@ -1,4 +1,5 @@
 import { toBase64 } from './base64.ts';
+import { isAcsliv } from './intakeInterviewSignals.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -361,6 +362,8 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
+   // Money from a "request ID" is a loan only when the same papers also pay ACSLIV back; alone it could be any payout.
+   const paysAcsliv = tx.some((t) => t.amount < 0 && isAcsliv(`${t.description} ${t.source_text}`));
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
       const row = out.get(kind) ?? { kind, total: 0, refs: [] };
@@ -372,7 +375,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description)) return add('loan', t.amount, ref);
+      if (LOAN_IN.test(t.description) || (paysAcsliv && REQUEST_ID_IN.test(`${t.description} ${t.source_text}`))) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
@@ -1901,6 +1904,17 @@ export const cutOffRefused = (doc: Pick<Extracted, 'readable' | 'unreadable_reas
    doc?.readable === false && doc.money_cut_off === true && doc.unreadable_reason === MONEY_CUT_OFF_REASON;
 
 /**
+ * "Outgoing transfer for request ID 123 PHP 800.00" is money that came IN: the words are the sender's (a payout company),
+ * and the bank prints a minus on every payment out. Statements with a balance prove it: the balance goes up. The reader
+ * believed the word "outgoing". Only when the line prints its amount without a minus; anything else stays as read. Pure.
+ */
+const REQUEST_ID_IN = /\boutgoing transfer\s+(?:for|or)\s+request\s*id\b/i;
+const PRINTS_AMOUNT = /(?:PHP|₱)\s*\d/i;
+const PRINTS_MINUS = /[-\u2212\u2013]\s*(?:PHP|₱)|(?:PHP|₱)\s*[-\u2212\u2013]/i;
+export const requestIdIn = (t: Pick<ExtractedTransaction, 'amount' | 'source_text'>): boolean =>
+   t.amount < 0 && REQUEST_ID_IN.test(t.source_text) && PRINTS_AMOUNT.test(t.source_text) && !PRINTS_MINUS.test(t.source_text);
+
+/**
  * Make whatever came back match Extracted exactly (JSON mode has no schema). `text`: read from PDF text, where every
  * column is there, so it is never marked as cut off. Pure.
  */
@@ -1936,7 +1950,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
             page: Number(t.page) || 1,
             source_text: String(t.source_text ?? '')
          }))
-         .filter((t) => Number.isFinite(t.amount)),
+         .filter((t) => Number.isFinite(t.amount))
+         .map((t) => (requestIdIn(t) ? { ...t, amount: -t.amount } : t)),
       visual_anomalies: seenAnomalies(arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean)),
       id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
       slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({

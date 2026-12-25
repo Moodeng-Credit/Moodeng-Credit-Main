@@ -4,6 +4,9 @@
 // database (public.admin_stuck_people, migration 20261225219000): nothing is decided or worded again here, so this post
 // and Admin → Stuck people always say the same. Nobody is messaged, held, approved or turned down.
 //
+// The same people as the page (stuckList.ts): stopped in the last 7 days, the newest first, and the ones who look like
+// a no named apart in one line.
+//
 // Switch: telegram_bot_settings.stuck_post. The migration sets it 'off': it goes 'on' once Admin → Stuck people is live,
 // because the post sends the team there. Chat: stuck_post_chat_id, else the
 // pre-screening group. The daily run posts once per Bangkok day (stuck_post_last_day).
@@ -11,6 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { preScreeningChat } from './preScreening.ts';
+import { LIST_DAYS, looksLikeNo, onList, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -29,6 +33,7 @@ export type StuckRow = {
    team_line: string | null;
    /** An open link, and none of the ways our reminders use: a person has to write to them. */
    write_by_hand?: boolean;
+   detail?: Record<string, unknown> | null;
 };
 
 // The steps in the order a person moves, in the team's words. A step that is not here shows its own name.
@@ -71,7 +76,8 @@ const PART: Record<string, [string, string]> = {
 // How much of the list fits in one short post; the rest is on the admin page.
 const YOURS_MAX = 8;
 const SYSTEM_MAX = 3;
-const OLDEST = 3;
+const NEWEST = 3;
+const LEFT_OUT_MAX = 5;
 const BY_HAND = 4;
 const LINE_MAX = 180;
 const TEXT_MAX = 3600;
@@ -83,7 +89,11 @@ const time = (r: StuckRow) => {
    const at = r.since ? Date.parse(r.since) : NaN;
    return Number.isFinite(at) ? at : Infinity;
 };
-const oldestFirst = (rows: StuckRow[]) => [...rows].sort((a, b) => time(a) - time(b));
+/** Newest first; no known day = last. */
+const newestFirst = (rows: StuckRow[]) => {
+   const at = (r: StuckRow) => (time(r) === Infinity ? -Infinity : time(r));
+   return [...rows].sort((a, b) => (at(a) === at(b) ? 0 : at(b) - at(a)));
+};
 
 const dayWords = (at: number) => new Date(at).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric' });
 const howLong = (ms: number) => {
@@ -104,7 +114,7 @@ const person = (r: StuckRow, now: number, mark: string) => {
    const since = /\bsince [A-Z][a-z]{2} \d/i.test(line) ? null : sinceWords(r, now);
    return `${mark} ${[nameOf(r), since].filter(Boolean).join(', ')}\n   ${line}`;
 };
-/** "+9 more: 5 yes or no, 1 held request": a new request is never lost behind old waits. */
+/** "+9 more: 5 yes or no, 1 held request": what the people who did not fit wait for. */
 const more = (rest: StuckRow[]) => {
    if (!rest.length) return [];
    const counts = new Map<string, number>();
@@ -115,10 +125,13 @@ const more = (rest: StuckRow[]) => {
 
 export type StuckPost = { text: string; keyboard: TelegramInlineKeyboard; people: number; yours: number; system: number; theirs: number };
 
-/** The post; null = nobody is stuck. Pure. */
-export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
-   if (!rows.length) return null;
-   const of = (whose: string) => oldestFirst(rows.filter((r) => r.whose === whose));
+/** The post; null = nobody got stuck in the last 7 days. Pure. */
+export const stuckPost = (all: StuckRow[], now: number): StuckPost | null => {
+   const recent = all.filter((r) => onList(r, now));
+   if (!recent.length) return null;
+   const leftOut = newestFirst(recent.filter(looksLikeNo));
+   const rows = recent.filter((r) => !looksLikeNo(r));
+   const of = (whose: string) => newestFirst(rows.filter((r) => r.whose === whose));
    const yours = of('us');
    const system = of('system');
    const theirs = of('them');
@@ -132,13 +145,13 @@ export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
    const waiting = stages.flatMap(([key, words]) => {
       const here = theirs.filter((r) => r.stage === key);
       if (!here.length) return [];
-      const oldest = here.slice(0, OLDEST).map((r) => {
+      const newest = here.slice(0, NEWEST).map((r) => {
          const at = time(r);
          return at === Infinity ? nameOf(r) : `${nameOf(r)} (${howLong(now - at)})`;
       });
       const [blocker, partWords] = PART[key] ?? [];
       const part = here.filter((r) => blocker && r.blocker === blocker).length;
-      return [`• ${words}: ${here.length}${part ? ` (${part} ${partWords})` : ''}\n   Longest: ${oldest.join(', ')}`];
+      return [`• ${words}: ${here.length}${part ? ` (${part} ${partWords})` : ''}\n   Newest: ${newest.join(', ')}`];
    });
 
    // They stay counted in their step above; here only the names, so that somebody writes to them.
@@ -153,7 +166,7 @@ export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
    const build = (max: number) => {
       const shown = yours.slice(0, max);
       const text = [
-         `🧭 Who is stuck, ${dayWords(now)}\n${[
+         `🧭 Who got stuck in the last ${LIST_DAYS} days, ${dayWords(now)}\n${[
             `${rows.length} ${rows.length === 1 ? 'person' : 'people'}`,
             `your move ${yours.length}`,
             `their move ${theirs.length}`,
@@ -164,7 +177,7 @@ export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
             .join(' · ')}`,
          yours.length
             ? [
-                 `👉 Your move (${yours.length}), longest wait first`,
+                 `👉 Your move (${yours.length}), newest first`,
                  ...shown.map((r, i) => person(r, now, `${i + 1}.`)),
                  ...more(yours.slice(shown.length))
               ].join('\n')
@@ -175,6 +188,13 @@ export const stuckPost = (rows: StuckRow[], now: number): StuckPost | null => {
                  `⚙️ Our system has to finish (${system.length})`,
                  ...system.slice(0, SYSTEM_MAX).map((r) => person(r, now, '•')),
                  ...more(system.slice(SYSTEM_MAX))
+              ].join('\n')
+            : '',
+         leftOut.length
+            ? [
+                 `🚫 Look like a no (${leftOut.length}), not on the list. They still need your no in Pre-screenings`,
+                 ...leftOut.slice(0, LEFT_OUT_MAX).map((r) => `• ${nameOf(r)}: ${warningsOf(r).join(', ')}`),
+                 ...(leftOut.length > LEFT_OUT_MAX ? [`+${leftOut.length - LEFT_OUT_MAX} more`] : [])
               ].join('\n')
             : ''
       ]

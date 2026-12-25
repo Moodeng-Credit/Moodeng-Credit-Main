@@ -608,7 +608,14 @@ export const matchGambling = (text: string, list: readonly string[] = GAMBLING_S
    }
    return null;
 };
+/**
+ * "Xendit - ACSLIV18482728012000": the number is glued to the name, so the word rule below never sees it. Paid on payday,
+ * with new money in a day or so around it, on more than one person's statement. The app's own name is not known.
+ */
+export const isAcsliv = (text: string): boolean => /\bacsliv/i.test(text);
+export const ACSLIV_NAME = 'ACSLIV (likely a loan app)';
 export const matchLender = (text: string, list: readonly string[] = LENDER_SEED): string | null => {
+   if (isAcsliv(text)) return ACSLIV_NAME;
    const words = spaced(text).trim().split(' ').filter(Boolean);
    for (const name of list) {
       const key = squash(name);

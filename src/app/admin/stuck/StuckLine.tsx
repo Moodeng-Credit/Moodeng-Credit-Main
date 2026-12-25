@@ -6,7 +6,7 @@ import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { loadChecklist, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
-import { type Checklist, checklistAnswer, type ChecklistState, onList, type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
+import { type Checklist, checklistAnswer, type ChecklistState, type StuckFacts, stuckRows, whereNow } from '@/app/admin/stuck/stuckModel';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
 // as the Stuck people list and the team's Telegram post, and under it the one checklist (ID, job, pay, money history,
@@ -72,7 +72,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
             {whose ? (
                <>
                   {' · '}
-                  {where && got && onList(where.row, got.now) ? (
+                  {where && got && stuckRows(got.facts, got.now).some((r) => r.userId === userId) ? (
                      <Link className="font-semibold text-[#b99cff] underline underline-offset-2" to={`/admin/stuck?person=${userId}`}>
                         {whose}
                      </Link>

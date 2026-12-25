@@ -115,6 +115,33 @@ const onDays = (p: NonNullable<ReturnType<typeof prepare>>, days: readonly strin
    }
    return { paid, total: paid.reduce((s, x) => s + x, 0), found: paid.length, expected };
 };
+/** A payroll line this close to the usual one is the pay itself; the line beside it is something else. */
+const SAME_PAY_SHARE = 0.3;
+/**
+ * The payroll lines without a one-time extra: two lines on ONE payday, while every other payday has one, and one of the
+ * two is about the usual pay (₱10,000 + ₱6,200 on the 27th, ₱9,200 on the 11th). In November and December that is mostly
+ * the 13th month. Counted as pay it came back twice a month. Two lines on two or more paydays (pay and allowance) stay
+ * added up, and so does a sum they also got on another payday, and anything we cannot tell apart. Lines must be payroll lines, oldest first. Pure.
+ */
+export const withoutOneTime = <T extends PayRow>(lines: readonly T[]): T[] => {
+   const paydays: T[][] = [];
+   for (const r of lines) {
+      const last = paydays.at(-1);
+      if (last && apart(last[last.length - 1].date, r.date) <= ONE_PAYDAY_DAYS) last.push(r);
+      else paydays.push([r]);
+   }
+   const split = paydays.filter((p) => p.length > 1);
+   const single = paydays.filter((p) => p.length === 1).map((p) => p[0].amount).sort((a, b) => a - b);
+   if (split.length !== 1 || !single.length) return [...lines];
+   const both = split[0].reduce((n, r) => n + r.amount, 0);
+   if (single[single.length - 1] >= both * (1 - SAME_PAY_SHARE)) return [...lines];
+   const usual = single[Math.floor((single.length - 1) / 2)];
+   const off = (r: T) => Math.abs(r.amount - usual);
+   const pay = split[0].reduce((best, r) => (off(r) < off(best) ? r : best));
+   if (off(pay) > SAME_PAY_SHARE * usual) return [...lines];
+   const extra = new Set(split[0].filter((r) => r !== pay));
+   return lines.filter((r) => !extra.has(r));
+};
 /** The usual payday, and the ones that are not a 13th month or a bonus. */
 const withoutBonus = (paid: readonly number[]): number[] => {
    const usual = [...paid].sort((a, b) => a - b)[Math.floor((paid.length - 1) / 2)];
@@ -140,7 +167,7 @@ export const namedPayPhp = (
    const moneyIn = p.dated.reduce((s, r) => s + r.amount, 0);
    if (!lines.length || lines.reduce((s, r) => s + r.amount, 0) < NAMED_MIN_SHARE * moneyIn) return null;
    const events: Array<{ date: string; php: number }> = [];
-   for (const r of lines) {
+   for (const r of withoutOneTime(lines)) {
       const last = events.at(-1);
       if (last && apart(last.date, r.date) <= ONE_PAYDAY_DAYS) last.php += r.amount;
       else events.push({ date: r.date, php: r.amount });
@@ -238,7 +265,10 @@ export const payOnDays = (
       kept.pay_seen
    );
    if (!p) return null;
-   const r = onDays(p, paydaysIn(p.start, p.end, on), true);
+   // The one-time extra is not the pay of that day (withoutOneTime), here as well.
+   const says = p.dated.filter((x) => x.named && x.amount >= MIN_PAY_PHP);
+   const left = new Set(withoutOneTime(says));
+   const r = onDays({ ...p, dated: p.dated.filter((x) => !says.includes(x) || left.has(x)) }, paydaysIn(p.start, p.end, on), true);
    if (r.found < 2) return null;
    const pay = withoutBonus(r.paid);
    const paydays = r.expected - (r.found - pay.length);
