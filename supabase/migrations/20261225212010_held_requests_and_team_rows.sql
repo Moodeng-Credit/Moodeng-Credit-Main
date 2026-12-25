@@ -14,7 +14,7 @@
 --     public loan listings are readable: as below without "and on_hold_since is null"
 --     users can read own active restrictions: (select auth.uid()) is not null and user_id = (select auth.uid())
 --     Users read their own verification codes: user_id = (select auth.uid())
---   and the two functions with v_new and v_old swapped.
+--   and the $patch$ block with v_old and v_new swapped, and md5_live and md5_new swapped.
 set lock_timeout = '3s';
 
 do $guard$
