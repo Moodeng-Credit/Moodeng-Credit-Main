@@ -199,9 +199,9 @@ export const askJson = async (feature: string, system: string, user: string, how
 };
 
 /**
- * The same question, a second time when the first hangs or comes back empty. At temperature 0 one chat can make the AI
- * write on and on until the time is up, every time it is asked the same way (seen 2026-12-26), so the second ask is a
- * little freer. Throws when neither gives an answer: "nothing said" is never guessed.
+ * The same question, a second time when the first hangs or comes back empty. A read that takes 10 seconds sometimes hangs
+ * past 45, several times in a row (seen 2026-12-26), so we stop waiting sooner and the second ask is a little freer.
+ * Throws when neither gives an answer: "nothing said" is never guessed.
  */
 export const askTwice = async (feature: string, system: string, user: string, ask: typeof askJson = askJson): Promise<unknown> => {
    const once = async (how: AskHow) => {

@@ -10,7 +10,6 @@
 import { adminUserUrl } from './adminCards.ts';
 import { isApplicantAsk } from './applicantAskWords.ts';
 import {
-   type Ask,
    askText,
    CHECK_PROMPT,
    checkInput,
@@ -35,6 +34,7 @@ import {
    type Part,
    READ_PROMPT,
    readInput,
+   type Same,
    settleGoals,
    teamPost
 } from './bettingGoal.ts';
@@ -330,7 +330,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const fresh = !saved?.read_to || saved.tries > 0 || (!!due.news_at && Date.parse(due.news_at) > Date.parse(saved.read_to));
    let goals = goalList(matter, parts, known);
    const first = goals;
-   let covered = new Map<string, string[]>();
+   let covered: Same = new Map();
    let found: Goal[] = [];
    if (openGoals(goals).length) {
       // A part that only repeats our points is told again on every read, so it is never asked twice.
@@ -368,8 +368,10 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const lastWrote = Math.max(0, ...theirs, due.last_wrote ? Date.parse(due.last_wrote) : 0) || null;
    const askedAt = saved?.state === 'asked' && saved.asked_at ? Date.parse(saved.asked_at) : null;
    const progress = goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
+   const asks = goalAsks(matter, goals, parts, covered, u.market);
    const move = nextMove({
       goals,
+      nothingToAsk: !asks.length,
       rounds: saved?.rounds ?? 0,
       now,
       lastWrote,
@@ -420,12 +422,11 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       return {
          ...result,
          until: iso(move.until),
-         ...(o.dry ? { talk: lines, text: preview(s, goals, parts, covered, u, matter, asked) } : {})
+         ...(o.dry ? { talk: lines, text: askText(s.name ?? u.display_name, asks, langOf(u), asked.length > 0) } : {})
       };
    }
 
    if (move.do === 'ask') {
-      const asks = goalAsks(matter, goals, parts, covered, u.market);
       const text = askText(s.name ?? u.display_name, asks, langOf(u), rounds > 0 || asked.length > 0);
       if (o.dry) return { ...result, text, talk: lines };
       // Taken first, sent after.
@@ -492,19 +493,6 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       }
       return { ...result, move: ended.how, why, post, closesLink: closes, flags: newFlags };
    }
-};
-
-const preview = (
-   s: Screen,
-   goals: Goal[],
-   parts: Part[],
-   covered: Map<string, string[]>,
-   u: User,
-   matter: Matter,
-   asked: string[]
-): string => {
-   const asks: Ask[] = goalAsks(matter, goals, parts, covered, u.market);
-   return askText(s.name ?? u.display_name, asks, langOf(u), asked.length > 0);
 };
 
 export type GoalOptions = { dry?: boolean; ids?: string[]; limit?: number; now?: number };
