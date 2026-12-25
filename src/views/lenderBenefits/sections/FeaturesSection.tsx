@@ -50,7 +50,7 @@ export default function FeaturesSection(): JSX.Element {
          {featuresConfig.map((feature) => (
             <FeatureRow key={feature.title} feature={feature} />
          ))}
-         <p className="mt-8 max-w-[900px] px-5 text-center text-lg leading-snug text-neutral-700">{LENDER_NAME_NOTE}</p>
+         <p className="mt-8 max-w-[900px] px-5 text-center text-lg leading-snug text-neutral-200">{LENDER_NAME_NOTE}</p>
       </div>
    );
 }
