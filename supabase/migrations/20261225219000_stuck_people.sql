@@ -71,7 +71,7 @@
 -- answer our question" from newApplicants.ts (standingOf), reach from admin_reminder_reach.
 -- No score is returned for anyone (George's rule): only facts.
 -- Read only when they exist, so this file can go live before or after them: person_risk_group (20261225214000),
--- paper_cant_says and paper_nudges (20261225213000), signup_stuck and signup_email_nudges (20261225215000).
+-- paper_cant_says and paper_nudges (20261225222000), signup_stuck and signup_email_nudges (20261225215000).
 -- Undo: drop the functions below and `select cron.unschedule('stuck-people-daily')`. Nothing else is changed.
 
 -- ── small helpers ───────────────────────────────────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ end;
 $$;
 revoke all on function app_private.stage_papers(uuid, text, text) from public, anon, authenticated;
 
--- ── papers they told us they cannot get (paper_cant_says, migration 20261225213000) ──────────────────────
+-- ── papers they told us they cannot get (paper_cant_says, migration 20261225222000) ──────────────────────
 -- p_papers = [{id, label}]: the papers still asked. p_sent = when the link that asks them went out, null for the loan form.
 -- → {"cannot_get": [labels], "cannot_get_why": ["label: their words"], "cannot_get_at": the newest one,
 --    "cannot_get_all": true when it is every one of p_papers}.

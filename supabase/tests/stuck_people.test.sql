@@ -423,6 +423,43 @@ select pg_temp.hasnt('R11 and is not said', pg_temp.line(80), 'cannot get');
 update public.paper_cant_says set said_at = now() - interval '12 days' where user_id = pg_temp.u(172);
 select pg_temp.hasnt('R11 a link: said before we asked and over 7 days ago does not count', pg_temp.line(172), 'cannot get');
 
+-- ── Who our reminders cannot reach (part 3 of 20261225222000) ──
+create or replace function pg_temp.row(n int) returns jsonb language sql as $$
+  select x from jsonb_array_elements(app_private.stuck_people_rows(45)) x where x->>'user_id' = pg_temp.u(n)::text $$;
+create or replace function pg_temp.hand(p_name text, n int, p_want boolean) returns void language sql as $$
+  insert into results (name, ok, detail)
+  select p_name, coalesce((r ? 'write_by_hand') = p_want and (r->>'team_line' like '%. Our reminders cannot reach them: write to them by hand.') = p_want, false), coalesce(r::text, 'not listed')
+    from (select pg_temp.row(n) as r) x $$;
+create or replace function pg_temp.asked(n int, p_age interval) returns void language sql as $$
+  insert into public.pre_screenings (user_id, status, sent_at, graded_at, created_at) values (pg_temp.u(n), 'graded', now() - interval '6 days', now() - interval '6 days', now() - interval '7 days');
+  select pg_temp.person(n), pg_temp.link(n, p_age, 'open', null) $$;
+select pg_temp.asked(n, '30 hours') from generate_series(200, 212) n;
+select pg_temp.hand('H no way at all, a day after we asked: by hand', 200, true);
+select pg_temp.is('H their step and whose move stay', pg_temp.st(200), 'asked/them/team_question_open');
+select pg_temp.is('H one row, not two', (select count(*)::text from jsonb_array_elements(app_private.stuck_people_rows(45)) x where x->>'user_id' = pg_temp.u(200)::text), '1');
+update public.users set email = 'ana@example.com' where id = pg_temp.u(201);
+select pg_temp.hand('H a real email reaches them', 201, false);
+update public.users set email = k || '_0000@moodeng.app' from (values (202, 'guest'), (203, 'tiktok'), (204, 'facebook'), (205, 'phone')) v(n, k) where id = pg_temp.u(n);
+select pg_temp.hand('H a made-up address does not: ' || n, n, true) from generate_series(202, 205) n;
+select pg_temp.is('H ...and is not shown as an email way: ' || n, pg_temp.row(n)->'reach'->>'email', 'false') from generate_series(202, 205) n;
+update public.users set chat_id = '1' where id in (pg_temp.u(206), pg_temp.u(207));
+update public.users set notif_account_activity = false where id = pg_temp.u(207);
+select pg_temp.hand('H Telegram reaches them', 206, false), pg_temp.hand('H Telegram with account messages off does not', 207, true);
+insert into public.push_subscriptions values (pg_temp.u(208), 0, now(), now());
+select pg_temp.hand('H push reaches them', 208, false);
+update public.users set messenger_psid = 'made-up-' || right(id::text, 3) where id in (pg_temp.u(209), pg_temp.u(210));
+insert into public.messenger_contact_events values (pg_temp.u(209), 'made-up-209', 'message', now() - interval '2 hours'), (pg_temp.u(210), 'made-up-210', 'message', now() - interval '2 days');
+select pg_temp.hand('H Messenger is open', 209, false), pg_temp.hand('H Messenger is closed', 210, true);
+update public.proof_requests set reminded_at = now() - interval '2 hours' where user_id = pg_temp.u(211);
+select pg_temp.hand('H our last word is 2 hours old: not yet', 211, false);
+update public.proof_requests set status = 'submitted', submitted_at = now() where user_id = pg_temp.u(212);
+select pg_temp.hand('H they answered', 212, false);
+select pg_temp.asked(213, '20 hours'), pg_temp.hand('H asked 20 hours ago: not yet', 213, false);
+select pg_temp.person(214, 'approved'), pg_temp.req(214, '2 days', 'awaiting_proof'), pg_temp.link(214, '30 hours', 'open', null);
+insert into public.test_papers values (pg_temp.u(214), '[{"id": "papers_electric", "label": "Your electric bill", "state": "missing"}]');
+select pg_temp.is('H a held request: their move', pg_temp.st(214), 'papers/them/paper_missing');
+select pg_temp.hand('H a held request that waits for the link: by hand too', 214, true);
+
 -- ── The list as a whole ──
 select pg_temp.is('no row without a sentence or a day', (select count(*)::text from jsonb_array_elements(app_private.stuck_people_rows(45)) x where x->>'since' is null or coalesce(x->>'team_line', '') = '' or x->>'team_line' like 'Stage:%'), '0');
 select pg_temp.is('our move first, then our system, then theirs, then booked calls', (select string_agg(w, ',') from (select x->>'whose' as w, min(o) as o from jsonb_array_elements(app_private.stuck_people_rows(45)) with ordinality t(x, o) group by 1 order by 2) z), 'us,system,them,nobody');
@@ -445,7 +482,7 @@ create table public.users (id uuid primary key, username text, display_name text
   account_status text default 'active', loan_access_status text default 'none', loan_access_approved_at timestamptz, loan_access_reject_reason text, loan_access_retry_at timestamptz,
   blocked_for_good_at timestamptz, ghosted_at timestamptz, is_didit text, prescreen_path boolean, created_at timestamptz default now(),
   messenger_verified_at timestamptz, whatsapp_verified_at timestamptz, messenger_psid text, whatsapp_contact_id text, viber_number text, chat_id text,
-  notif_push boolean, notif_whatsapp boolean, notif_viber boolean, email_unsubscribed_at timestamptz, about_you_at timestamptz, household_pledge_at timestamptz, contact_step_skipped_at timestamptz, messenger_stuck_alerted_at timestamptz,
+  notif_push boolean, notif_whatsapp boolean, notif_viber boolean, notif_account_activity boolean, email_unsubscribed_at timestamptz, about_you_at timestamptz, household_pledge_at timestamptz, contact_step_skipped_at timestamptz, messenger_stuck_alerted_at timestamptz,
   prescreen_start_nudged_at timestamptz, prescreen_start_nudge_result text, prescreen_start_nudges int,
   video_call_starts_at timestamptz, video_call_outcome text, video_call_scheduled_at timestamptz, video_call_confirmed_at timestamptz, video_call_outcome_at timestamptz);
 create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, name text, status text, created_at timestamptz default now(), sent_at timestamptz, draft_at timestamptz,
@@ -456,7 +493,7 @@ create table public.loans (id uuid primary key default gen_random_uuid(), borrow
   due_date timestamptz, funded_at timestamptz, repaid_at timestamptz, refunded_at timestamptz, on_hold_since timestamptz, on_hold_reason text);
 create table public.loan_request_drafts (user_id uuid, amount numeric, reason text, stopped_at text, started_at timestamptz, updated_at timestamptz, sent_at timestamptz);
 create table public.proof_requests (id uuid primary key default gen_random_uuid(), user_id uuid, status text, items jsonb, created_by text, created_at timestamptz, sent_at timestamptz, opened_at timestamptz,
-  reminded_at timestamptz, submitted_at timestamptz, reviewed_at timestamptz, expires_at timestamptz, sent_via text[]);
+  reminded_at timestamptz, last_call_at timestamptz, declined_at timestamptz, submitted_at timestamptz, reviewed_at timestamptz, expires_at timestamptz, sent_via text[]);
 create table public.intake_interviews (pre_screening_id uuid, updated_at timestamptz, finished_at timestamptz, not_now_until date);
 create table public.call_events (user_id uuid, kind text, call_at timestamptz, recorded_at timestamptz);
 create table public.loan_access_requests (user_id uuid, kind text, status text, created_at timestamptz, decided_at timestamptz, decided_by text);

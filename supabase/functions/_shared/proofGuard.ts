@@ -127,11 +127,11 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
 };
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const emailHtml = (title: string, body: string, url: string) =>
+export const emailHtml = (title: string, body: string, url: string, button = BUTTON) =>
    `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#100733;font-size:15px;line-height:1.55;">` +
    `<p style="margin:0 0 16px;font-weight:700;font-size:18px;">${escapeHtml(title)}</p>` +
    `<p style="margin:0 0 20px;">${escapeHtml(body).replace(/\n/g, '<br>')}</p>` +
-   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${BUTTON}</a></p>` +
+   `<p style="margin:0 0 20px;"><a href="${url}" style="display:inline-block;background:#6010d2;color:#fff;text-decoration:none;padding:11px 20px;border-radius:10px;font-weight:600;">${escapeHtml(button)}</a></p>` +
    `<p style="margin:0;">The Moodeng Credit team</p></div>`;
 
 type Borrower = {

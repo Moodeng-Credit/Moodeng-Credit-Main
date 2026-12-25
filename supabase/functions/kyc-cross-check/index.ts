@@ -44,6 +44,7 @@ import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
+import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
 import { checkProofBets } from '../_shared/proofBets.ts';
 import {
@@ -417,6 +418,7 @@ serve(async (req) => {
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
+      paper_nudge?: boolean;
       paper_questions_tell?: boolean;
       more_asks_try?: number;
       proof_recheck?: string;
@@ -831,7 +833,14 @@ serve(async (req) => {
       const guard = await runProofGuard(svc, { dry: body.dry === true });
       // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
       const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
-      return jsonResponse({ ...guard, questions });
+      // Same job: papers asked for with no request held for them (paperNudge.ts, switch paper_nudge off = nothing).
+      const papers = body.dry === true ? undefined : await runPaperNudge(svc, { dry: false });
+      return jsonResponse({ ...guard, questions, papers });
+   }
+   // {"paper_nudge": true} = who would get a paper reminder now, with the words. Dry unless "dry": false.
+   if (body.paper_nudge === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runPaperNudge(svc, { dry: body.dry !== false }));
    }
    // {"more_asks_try": 30} = who with a paper from the last 30 days is missing their other wallet or part of their pay. Reads only.
    if (typeof body.more_asks_try === 'number') {

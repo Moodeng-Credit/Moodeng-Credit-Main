@@ -221,3 +221,17 @@ Deno.test('off, unread settings or an unread list = nothing sent', async () => {
       assertEquals([f.sent.length, f.saved.length], [0, 0]);
    }
 });
+
+Deno.test('people our reminders cannot reach: their names in one line, counted once', () => {
+   const them = (n: number, more: Partial<StuckRow> = {}) => row(`S${n}`, { whose: 'them', stage: 'asked', since: ago(n), ...more });
+   const plain = stuckPost([them(1), them(2)], NOW)!;
+   assert(!plain.text.includes('by hand'));
+   const one = stuckPost([them(1), them(2, { write_by_hand: true })], NOW)!;
+   assertEquals(one.text, `${plain.text}\n✍️ Write by hand, our reminders cannot reach: Ana S2`);
+   assertEquals([one.people, one.theirs], [2, 2]);
+   const many = stuckPost(
+      [1, 2, 3, 4, 5, 6].map((n) => them(n, { write_by_hand: true })),
+      NOW
+   )!;
+   assert(many.text.endsWith('cannot reach: Ana S6, Ana S5, Ana S4, Ana S3 +2'));
+});
