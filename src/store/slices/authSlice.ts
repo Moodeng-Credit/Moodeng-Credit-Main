@@ -431,12 +431,18 @@ const getAuthUser = async (supabase: AuthClient, knownSession?: AuthSession) => 
 // only between callers holding the same session token.
 type ProfileLoad = { token: string; promise: Promise<User>; sent: boolean };
 let profileLoadWaiting: ProfileLoad | null = null;
+// Whose profile has been read since the page opened ('' = nobody's yet).
+let profileLoadedFor = '';
+
+/** True once this person's profile has been read from the database since the page opened. */
+export const isProfileLoaded = (userId: string): boolean => userId !== '' && profileLoadedFor === userId;
 
 /** Tests only: forget the shared auth check and profile read. */
 export const resetAuthRequestSharing = (): void => {
    lastAuthServerCheck = { at: 0, userId: '' };
    dropServerAuthAnswer();
    profileLoadWaiting = null;
+   profileLoadedFor = '';
 };
 
 const fetchCurrentUserProfile = async (): Promise<User> => {
@@ -476,6 +482,7 @@ const loadCurrentUserProfile = async (supabase: AuthClient, session: AuthSession
    if (profileError) {
       throw profileError;
    }
+   if (profile) profileLoadedFor = profile.id;
 
    // avatar_url = manually uploaded photo (highest priority)
    // avatar_background = soft color shown behind transparent/background-removed avatars

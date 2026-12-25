@@ -113,7 +113,7 @@ export const limitCeilingAnswerQuery = (userId: string | null | undefined) => ({
 });
 
 const useLimitCeilingQuery = (enabled: boolean) => {
-   const userId = useSelector((state: RootState) => state.auth.user?.id);
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
    return useQuery({
       ...limitCeilingAnswerQuery(userId),
       select: parseLimitCeiling,
