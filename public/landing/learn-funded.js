@@ -1,7 +1,7 @@
 // /funded: the latest real loans as paper tickets in a rack (2026-12-25).
 // Asks the same public, anonymous landing_activity() function as the home page (see live-section.js):
-// two initials, amount, broad group, minutes to fund, time, plus a few fresh figures. If it fails, the
-// page keeps the one saved day written in funded.html, with its date and with no figures at all.
+// two initials, amount, broad group, minutes to fund, time. If it fails, the page keeps the one saved
+// day written in funded.html, with its date. No totals and no repayment rate here (George, 2026-12-25).
 // Nothing from the feed goes into innerHTML: text only.
 // Nothing here checks prefers-reduced-motion, on purpose.
 (function () {
@@ -14,7 +14,6 @@
    var hero = document.querySelector('.fd-hero');
    var dayLabel = find('day');
    var tip = find('tip');
-   var receipt = find('receipt');
    var FEED = 'https://qplmmxynzxzkfxtayoqr.supabase.co/rest/v1/rpc/landing_activity';
    var KEY = 'sb_publishable_iS4m6B9ej4AUhve4pkj29w_5TDEUNzh';
    var MAX_ROWS = 6;
@@ -204,25 +203,6 @@
          node.textContent = words[node.getAttribute('data-fd-eg')];
       });
    };
-   // Only with figures that came back just now. Same limits as the home page's pills.
-   var fillFigures = function (data) {
-      var lines = [];
-      var wait = Number(data.median_minutes_to_fund);
-      var hasWait = wait > 0 && wait <= 120;
-      if (data.funded_last_30_days >= 20) lines.push([String(Number(data.funded_last_30_days)), 'loans funded in the last 30 days']);
-      if (data.due_total >= 20) lines.push([Math.floor((100 * data.due_repaid) / data.due_total) + '%', 'of due loans paid back']);
-      if (hasWait) lines.push([wait + ' min', 'or less, for half of the loans in the last 90 days']);
-      if (!receipt || !lines.length) return;
-      receipt.textContent = '';
-      lines.forEach(function (line) {
-         var row = el('p', 'fd-receipt-row');
-         row.appendChild(el('b', '', line[0]));
-         row.appendChild(el('span', '', line[1]));
-         receipt.appendChild(row);
-      });
-      receipt.appendChild(el('p', 'fd-receipt-read', 'Read ' + clock(Date.now(), { day: 'numeric', month: 'long' }) + ', ' + time(Date.now()) + ', Philippine time.'));
-      receipt.closest('section').hidden = false;
-   };
 
    // ---- Show a set of rows
    var newest = 0;
@@ -279,7 +259,6 @@
                .slice(0, MAX_ROWS);
             if (!rows.length) throw new Error('empty feed');
             show(rows, true);
-            fillFigures(data);
          });
    };
    if (!window.fetch || !window.Intl) {

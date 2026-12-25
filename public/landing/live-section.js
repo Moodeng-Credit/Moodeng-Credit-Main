@@ -109,15 +109,11 @@
             list.appendChild(item);
          });
          startReel();
-         var chips = [];
-         if (data.funded_last_30_days >= 20) chips.push(data.funded_last_30_days + ' loans funded in the last 30 days');
-         if (data.due_total >= 20) chips.push(Math.floor((100 * data.due_repaid) / data.due_total) + '% of due loans paid back');
-         if (data.median_minutes_to_fund > 0 && data.median_minutes_to_fund <= 120) chips.push('Typical wait: ' + data.median_minutes_to_fund + ' min');
-         if (chips.length && stats) {
+         // The wait only. No loan totals and no repayment rate on public pages (George, 2026-12-25).
+         var wait = Number(data.median_minutes_to_fund);
+         if (stats && wait > 0 && wait <= 120) {
             stats.textContent = '';
-            chips.forEach(function (text) {
-               stats.appendChild(el('span', '', text));
-            });
+            stats.appendChild(el('span', '', 'Typical wait: ' + wait + ' min'));
          }
       })
       .catch(function () {
