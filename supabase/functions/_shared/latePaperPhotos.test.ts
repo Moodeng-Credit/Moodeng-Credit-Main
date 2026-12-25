@@ -183,6 +183,9 @@ Deno.test('the post: what was found, what is still open, and that nothing was de
       latePaperText('Ana Reyes', paper(), { listed: ['OKBet'], ai: ['Jili'] }, 1),
       '🎰 Late betting check: Ana Reyes\nTheir GCash history, sent as proof of income Dec 9. May be betting, please look. Found on our list: OKBet. Also our AI says it may be betting: Jili.\n1 photo could not be read yet: please open it too.\nNobody was turned down, held or messaged. Please look before you approve or fund.'
    );
+   // Every name that will count as told is in the post.
+   const many = latePaperText('Ana Reyes', paper(), { listed: [], ai: ['Game A', 'Game B', 'Game C', 'Game D'] }, 0) ?? '';
+   assertEquals(many.includes('Game A, Game B, Game C, Game D'), true);
    const link = latePaperText(
       'Ben Cruz',
       { paper: 'link', kind: 'Maya history', sent_at: ago(16 * DAY) },

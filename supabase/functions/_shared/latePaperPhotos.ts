@@ -133,13 +133,16 @@ const what = (p: Pick<LatePaper, 'paper' | 'kind'>): string =>
       ? `“${(p.kind ?? '').trim().slice(0, 60) || 'Money history'}”, sent on their proof link`
       : `Their ${KIND[p.kind ?? ''] ?? 'money history'}, sent as proof of income`;
 
+/** All of them: a name counts as told once this went out. So many that the post would not fit: it says how many more. */
+const named = (names: readonly string[]) => `${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}`;
+
 /** The one post to the team; null = nothing found. `left` = photos that still could not be read. Pure. */
 export const latePaperText = (name: string, p: Pick<LatePaper, 'paper' | 'kind' | 'sent_at'>, f: Finds, left: number): string | null => {
    if (!f.listed.length && !f.ai.length) return null;
    const sent = shortDate(p.sent_at);
    const names = [
-      f.listed.length ? `on our list: ${f.listed.slice(0, 5).join(', ')}` : null,
-      f.ai.length ? `our AI says it may be betting: ${f.ai.slice(0, 3).join(', ')}` : null
+      f.listed.length ? `on our list: ${named(f.listed)}` : null,
+      f.ai.length ? `our AI says it may be betting: ${named(f.ai)}` : null
    ]
       .filter(Boolean)
       .join('. Also ');

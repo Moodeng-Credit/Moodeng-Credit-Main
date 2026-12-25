@@ -101,6 +101,9 @@ describe('what nobody checked, in "What our checks found"', () => {
          ],
          [label, 'May be betting, please look: Lucky Spin', 'may be betting, please look: Lucky Spin']
       ]);
+      // No name is left out without saying so.
+      expect(lines({ gambling_ai: ['A', 'B', 'C', 'D'] })[0][1]).toBe('May be betting, please look: A, B, C, D');
+      expect(lines({ gambling_ai: [...'ABCDEFGHIJ'] })[0][1]).toBe('May be betting, please look: A, B, C, D, E, F, G, H and 2 more');
       expect(lines({ asked: null, history_files: 1 })[0][0]).toBe('Money history (proof link), Jan 3');
    });
 

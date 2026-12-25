@@ -11,7 +11,8 @@
 -- agreement; and both tables have triggers). Nothing that decides reads this table. It is for the team: the Approve card
 -- (app_private.paper_not_checked) and one post.
 --
--- DEPLOY ORDER: this file first, then kyc-cross-check. Alone it changes nothing: an empty table and functions only the
+-- DEPLOY ORDER: this file first, then kyc-cross-check AND check-loan-input (a locked PDF opened by its password is read
+-- there, by the same proofBets.ts: its old code would drop "read_at"). Alone it changes nothing: an empty table and functions only the
 -- service role may call. Nothing is read, decided, held or sent by this file.
 -- ROLLBACK: deploy kyc-cross-check without latePaperPhotos.ts, then drop the six functions and the table.
 

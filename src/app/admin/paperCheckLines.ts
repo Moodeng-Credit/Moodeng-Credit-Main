@@ -124,7 +124,9 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A flag's words without the sign in front ("🎰 May be betting…"). */
 const plain = (s: string) => s.replace(/^[^\p{L}\p{N}“"(]+/u, '').trim();
 
-const maybeWords = (names: readonly string[]) => `may be betting, please look: ${names.slice(0, 3).join(', ')}`;
+/** Never a name left out without saying so. */
+const maybeWords = (names: readonly string[]) =>
+   `may be betting, please look: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ` and ${names.length - 8} more` : ''}`;
 
 /** One paper nobody fully checked, in words: what is open, and what to do about it. Pure. */
 const openLines = (o: NotChecked): CheckLine[] => {

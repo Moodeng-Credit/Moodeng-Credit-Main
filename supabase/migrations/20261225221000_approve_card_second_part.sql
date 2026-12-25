@@ -203,7 +203,7 @@ as $$
              'history_files', case when b.none then nullif(coalesce(l.left_over, h.files), 0) end,
              'part', case when not b.none and l.clean is not true then nullif(btrim(coalesce(r.bet_find->>'unread', '')), '') end,
              -- A name that was seen is always said, also when files came after it or a late read of the photos is clean.
-             'gambling_ai', nullif(coalesce(b.maybe, '[]'::jsonb) || coalesce(l.names, '[]'::jsonb), '[]'::jsonb)))
+             'gambling_ai', nullif(coalesce(l.names, '[]'::jsonb) || coalesce(b.maybe, '[]'::jsonb), '[]'::jsonb)))
     from public.proof_requests r
     cross join v
     left join late l on l.paper = 'link' and l.paper_id = r.id
