@@ -121,18 +121,38 @@ const ALSO: Record<string, string> = {
    'proof-requests': 'a proof'
 };
 
-/** Says on each line what else of the same person waits on this list: one look at them can settle it all. Pure. */
+/** A first and last name, to compare: "@username" and one-word names say too little. */
+const fullName = (title: string) => {
+   const name = title.trim().toLowerCase().replace(/\s+/g, ' ');
+   return name.includes(' ') && !name.startsWith('@') ? name : null;
+};
+
+/**
+ * Says on each line what else of the same person waits on this list (one look at them can settle it all), and when
+ * another account here has the same name. Pure.
+ */
 export function withAlso(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
    const where = new Map<string, Set<string>>();
+   const accounts = new Map<string, Set<string>>();
    const counted = (group: HomeWorkGroup) => group.key in ALSO && !isQuiet(group) && !group.planned;
    for (const group of groups.filter(counted))
-      for (const { userId } of group.items) if (userId) where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+      for (const { userId, title } of group.items) {
+         if (!userId) continue;
+         where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+         const name = fullName(title);
+         if (name) accounts.set(name, (accounts.get(name) ?? new Set<string>()).add(userId));
+      }
    return groups.map((group) => {
       if (!counted(group)) return group;
       const items = group.items.map((item) => {
          const others = [...(where.get(item.userId ?? '') ?? [])].filter((key) => key !== group.key).map((key) => ALSO[key]);
-         if (!others.length) return item;
-         return { ...item, detail: [item.detail, `also here with: ${others.join(', ')}`].filter(Boolean).join(' · ') };
+         const twin = item.userId && (accounts.get(fullName(item.title) ?? '')?.size ?? 0) > 1;
+         if (!others.length && !twin) return item;
+         const more = [
+            others.length ? `also here with: ${others.join(', ')}` : null,
+            twin ? 'another account here has the same name' : null
+         ];
+         return { ...item, detail: [item.detail, ...more].filter(Boolean).join(' · ') };
       });
       return { ...group, items };
    });
