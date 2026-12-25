@@ -3,7 +3,7 @@ import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/cale
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
-import { labelOf, loadLoanLabels, type LoanLabels, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
+import { labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
@@ -504,9 +504,13 @@ export async function getCurrentAdmin(fallbackUserId?: string | null): Promise<A
    );
 }
 
-/** Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. */
+/**
+ * Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. Throws, so that the
+ * page keeps the loans it had and says what it could not read: without any, the People page falls back on counts that hold
+ * the loans marked "not counted" too.
+ */
 export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
-   return optionalOk<MoneyLoan[]>(
+   const loans = await requireOk<MoneyLoan[] | null>(
       getSupabaseBrowserClient()
          .from('loans')
          .select(
@@ -514,9 +518,9 @@ export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
          )
          .eq('is_test', false)
          .is('refunded_at', null)
-         .limit(5000),
-      []
+         .limit(5000)
    );
+   return loans ?? [];
 }
 
 /** The directory loads the newest accounts up to this many (admin_directory_bundle); past it, sums are partial. */
@@ -2066,8 +2070,8 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
       optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), []),
       // Empty until the read-state migration is applied; the list works without it.
       optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), []),
-      // Without the marks every late loan counts: the list itself must still open.
-      loadLoanLabels().catch(() => NO_LABELS)
+      // Never read them at all = every late loan counts: the list itself must still open.
+      loanLabelsOrLast()
    ]);
    const readByUser = messengerReadByUser(readStates);
    const reachByUser = new Map<string, AdminReminderReach>();

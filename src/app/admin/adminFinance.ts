@@ -1,6 +1,7 @@
 // Data for admin → Finance → Credit line and Growth → Marketing. Reads go straight to tables the admin's RLS
 // allows; the numbers are computed in creditLineModel / marketingModel.
 import type { CreditFacility, FacilityLedgerRow, FacilityLoanInput } from '@/app/admin/creditLineModel';
+import { type LoanLabels, loanLabelsOrLast } from '@/app/admin/loanLabels';
 import type { MarketingLoan, MarketingSpendRow, MarketingUser, MonthlyGoals, ReferralCodeRow } from '@/app/admin/marketingModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -226,13 +227,15 @@ export interface MarketingData {
    goals: MonthlyGoals;
    // Borrowers left out of the month's goal plan (set aside or no longer lent to).
    excluded: Set<string>;
+   /** The team's marks on loans; empty when they could never be read. */
+   labels: LoanLabels;
 }
 
 export const DEFAULT_GOALS: MonthlyGoals = { lent_usd: 500, marketing_budget_usd: 50, cac_target_usd: 5 };
 
 export async function loadMarketing(month: string): Promise<MarketingData> {
    const supabase = getSupabaseBrowserClient();
-   const [loans, users, spend, codes, goals, excluded] = await Promise.all([
+   const [loans, users, spend, codes, goals, excluded, labels] = await Promise.all([
       requireOk<AnyRow[]>(
          supabase
             .from('loans')
@@ -254,7 +257,8 @@ export async function loadMarketing(month: string): Promise<MarketingData> {
       optionalOk<AnyRow[]>(supabase.from('marketing_spend').select('*').order('spent_on', { ascending: false }), []),
       optionalOk<AnyRow[]>(supabase.from('referral_codes').select('id,code,channel,label'), []),
       optionalOk<AnyRow[]>(supabase.from('monthly_goals').select('metric,target').eq('month', `${month}-01`), []),
-      optionalOk<AnyRow[]>(supabase.from('goal_excluded_users').select('user_id'), [])
+      optionalOk<AnyRow[]>(supabase.from('goal_excluded_users').select('user_id'), []),
+      loanLabelsOrLast()
    ]);
    const goalMap = Object.fromEntries(goals.map((g) => [g.metric, num(g.target)]));
    return {
@@ -280,7 +284,8 @@ export async function loadMarketing(month: string): Promise<MarketingData> {
       spend: spend.map((s) => ({ ...s, amount_usd: num(s.amount_usd) }) as MarketingSpendRow),
       codes: codes.map((c) => ({ id: c.id, code: c.code, channel: c.channel ?? 'person', label: c.label ?? null })),
       goals: { ...DEFAULT_GOALS, ...goalMap },
-      excluded: new Set(excluded.map((e) => e.user_id as string))
+      excluded: new Set(excluded.map((e) => e.user_id as string)),
+      labels
    };
 }
 

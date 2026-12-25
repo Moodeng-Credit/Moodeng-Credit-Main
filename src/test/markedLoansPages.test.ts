@@ -2,6 +2,7 @@ import { act, createElement as h } from 'react';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { openPageCache } from '@/app/admin/adminPageCache';
 import { listBorrowerContacts } from '@/app/admin/adminSupabase';
 import BorrowerContactsSection from '@/app/admin/BorrowerContactsSection';
 import LoanExplorerSection from '@/app/admin/LoanExplorerSection';
@@ -21,11 +22,31 @@ vi.mock('@/app/admin/useAdminLive', () => ({
 beforeEach(() => {
    vi.useFakeTimers({ toFake: ['Date'] });
    vi.setSystemTime(NOW);
+   openPageCache(null);
    scene();
 });
 afterEach(() => {
    vi.useRealTimers();
 });
+
+/** The first read of the marks takes until `arrive()`; the ones after it answer at once. */
+function slowMarks(): () => Promise<void> {
+   const labels = db.rpc.admin_loan_labels;
+   let done: () => void = () => undefined;
+   const wait = new Promise<void>((resolve) => (done = resolve));
+   let first = true;
+   db.rpc.admin_loan_labels = async () => {
+      if (first) {
+         first = false;
+         await wait;
+      }
+      return labels();
+   };
+   return () => act(async () => done());
+}
+const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 30)));
+const press = (page: Awaited<ReturnType<typeof draw>>, words: string) =>
+   act(async () => [...page.box.querySelectorAll('button')].find((b) => b.textContent?.trim() === words)?.click());
 
 describe('All loans', () => {
    it('12 overdue; the three marked ones are named apart, and in their own rows', async () => {
@@ -43,18 +64,24 @@ describe('All loans', () => {
    });
 
    it('never shows the higher number first, while the marks are still on their way', async () => {
-      const labels = db.rpc.admin_loan_labels;
-      let arrive: () => void = () => undefined;
-      const wait = new Promise<void>((done) => (arrive = done));
-      db.rpc.admin_loan_labels = async () => {
-         await wait;
-         return labels();
-      };
+      const arrive = slowMarks();
       const page = await draw(h(LoanExplorerSection), '/admin/loans');
-      await act(async () => new Promise<void>((done) => setTimeout(done, 30)));
+      await settle();
       expect(page.text()).not.toContain('overdue');
-      arrive();
+      await arrive();
       expect(await page.shows('12 overdue')).toBe(true);
+      await page.end();
+   });
+
+   it('a slow first read does not fill the table of the filter picked after it', async () => {
+      const arrive = slowMarks();
+      const page = await draw(h(LoanExplorerSection), '/admin/loans');
+      await press(page, 'Paid back');
+      expect(await page.shows('1 paid back')).toBe(true);
+      await arrive();
+      await settle();
+      expect(page.text()).not.toContain('overdue');
+      expect(page.box.querySelectorAll('tbody tr')).toHaveLength(1);
       await page.end();
    });
 
@@ -103,6 +130,17 @@ describe('Borrower contacts', () => {
       const rows = await listBorrowerContacts();
       expect(rows.filter((row) => row.overdueNowCount > 0)).toHaveLength(15);
    });
+
+   it('stays at 12 when the marks cannot be read again later', async () => {
+      openPageCache('admin-1');
+      const page = await draw(h(BorrowerContactsSection), '/admin/borrower-contacts');
+      expect(await page.shows('Late / overdue (12)')).toBe(true);
+      db.fail.add('admin_loan_labels');
+      await press(page, 'Refresh');
+      await settle();
+      expect(page.text()).toContain('Late / overdue (12)');
+      await page.end();
+   });
 });
 
 describe('WhatsApp', () => {
@@ -139,6 +177,35 @@ describe('WhatsApp', () => {
       expect(await page.shows('Late 15')).toBe(true);
       await openLate(page);
       expect(page.text()).toContain('could not read the “not counted” marks');
+      // Readable again: "Refresh" is enough.
+      db.fail.clear();
+      await press(page, 'Refresh');
+      expect(await page.shows('Late 12')).toBe(true);
+      expect(page.text()).not.toContain('could not read');
+      await page.end();
+   });
+
+   it('never shows the higher number first, while the marks are still on their way', async () => {
+      const arrive = slowMarks();
+      const page = await draw(h(WhatsAppInboxSection), '/admin/whatsapp');
+      await settle();
+      expect(page.text()).not.toContain('Late 15');
+      expect(names(page)).toEqual([]);
+      await arrive();
+      expect(await page.shows('Late 12')).toBe(true);
+      await page.end();
+   });
+
+   it('the next day the late list is worked out again, for the loans that count too', async () => {
+      // Marked and late, with a second loan that counts and is due today.
+      scene({ loans: [...LOANS, loan('l-second', 'u-scam', 30, 0)] });
+      const page = await draw(h(WhatsAppInboxSection), '/admin/whatsapp');
+      expect(await page.shows('Late 12')).toBe(true);
+      await openLate(page);
+      expect(names(page)).toEqual([]);
+      vi.setSystemTime(NOW + 86_400_000);
+      await press(page, 'Refresh');
+      expect(await page.shows('Xander')).toBe(true);
       await page.end();
    });
 });

@@ -126,6 +126,17 @@ describe('marketingModel', () => {
       expect(r.verifiedNeverBorrowed.map((x) => x.user.id)).toEqual(['d']);
       expect(r.dueSoon.map((x) => x.user?.id)).toEqual(['b']);
    });
+
+   it('a loan the team marked "not counted" is not on the list of people to remind', () => {
+      const users = [user('b', '2026-09-01'), user('d', '2026-10-01')];
+      const due = [
+         loan('b', '2026-10-09', 15, { id: 'marked', due_date: '2026-10-11T00:00:00Z' }),
+         loan('d', '2026-10-09', 15, { id: 'counts', due_date: '2026-10-11T00:00:00Z' })
+      ];
+      const labels = new Map([['marked', { money: null, notCounted: 'separate' as const }]]);
+      expect(whoToContact(due, users, '2026-10-10').dueSoon.map((x) => x.loan.id)).toEqual(['marked', 'counts']);
+      expect(whoToContact(due, users, '2026-10-10', labels).dueSoon.map((x) => x.loan.id)).toEqual(['counts']);
+   });
 });
 
 describe('goalSlots', () => {

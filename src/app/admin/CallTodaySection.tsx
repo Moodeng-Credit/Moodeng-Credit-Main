@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import {
    addDays,
    type CallOutcome,
@@ -304,15 +305,24 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
    const [undo, setUndo] = useState<Record<string, string | null>>(preview?.undoFor ? { [preview.undoFor]: null } : {});
    const today = manilaToday(preview?.now ?? new Date());
 
+   /** The newest read while it is under way: an older one that comes in after it is left out. */
+   const reading = useRef<symbol | null>(null);
    const load = useCallback(async () => {
       if (preview) return;
+      const mine = Symbol('read');
+      reading.current = mine;
       const s = await loadCallQueue(helper);
+      if (reading.current !== mine) return;
+      reading.current = null;
       setFailed(s == null);
       if (s) setState(s);
    }, [preview, helper]);
    useEffect(() => {
       void load();
    }, [load]);
+   // Somebody who just paid, or whose loan was marked "not counted" (that only writes to the log), leaves the list by
+   // itself. Only inside the admin: the follow-up helper's page has no live updates.
+   useAdminLiveReload(['loans', 'admin_audit_logs'], load);
 
    const drop = (row: CallRow, said: string) => {
       setState((s) => (s ? { ...s, rows: s.rows.filter((r) => r.loan_id !== row.loan_id) } : s));
@@ -324,6 +334,8 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
       setSheetFailed(false);
       const status = preview ? 'saved' : await markCall(row.loan_id, outcome, day ?? null, note ?? null);
       setBusy(null);
+      // A list read before this tap would put the person back: read it again instead.
+      if (reading.current) void load();
       if (status === 'saved' && outcome === 'wrong_number') {
          // The row stays: no number now, their chat line instead; "Undo" right here.
          setUndo((u) => ({ ...u, [row.user_id]: row.phone }));

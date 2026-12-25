@@ -1,4 +1,5 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
+import { recall, remember } from '@/app/admin/adminPageCache';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Admin: two labels on an open loan (20261225200000_loans_not_counted.sql), George 2026-12-25.
@@ -66,6 +67,13 @@ export async function loadLoanLabels(): Promise<LoanLabels> {
    if (error) throw new Error((error as { message: string }).message);
    return readLoanLabels(data);
 }
+
+/** For a list that must open either way: when the marks can't be read now, the last ones this tab read. Never throws. */
+export const loanLabelsOrLast = (): Promise<LoanLabels> =>
+   loadLoanLabels().then(
+      (labels) => remember('loanLabels', labels),
+      () => recall<LoanLabels>('loanLabels') ?? NO_LABELS
+   );
 
 /** Mark one loan as not counted, or (null) count it again. */
 export async function setLoanNotCounted(loanId: string, kind: NotCountedKind | null): Promise<void> {

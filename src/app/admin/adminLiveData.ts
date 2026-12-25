@@ -174,6 +174,9 @@ export function buildLoanEvents(loans: Row[]): AdminHistoryEvent[] {
 
 const auditName = (a: Row) =>
    /^(insert|update|delete)$/.test(String(a.action ?? '')) ? `${a.action} ${a.target_table}` : String(a.action ?? '');
+/** The log has one action for setting and clearing a "not counted" mark; `after` is empty when the loan counts again. */
+const auditLabel = (a: Row): string | undefined =>
+   a.action === 'loan_not_counted' && !a.after ? 'Loan counted again' : AUDIT_LABEL[auditName(a)];
 
 export function buildAuditEvents(adminLogs: Row[], statusLogs: Row[]): AdminHistoryEvent[] {
    const fromAdmin = adminLogs
@@ -181,7 +184,7 @@ export function buildAuditEvents(adminLogs: Row[], statusLogs: Row[]): AdminHist
       .map<AdminHistoryEvent>((a) => ({
          key: `audit:${a.id}`,
          at: String(a.created_at),
-         label: AUDIT_LABEL[auditName(a)] ?? humanize(String(a.action ?? 'admin action')),
+         label: auditLabel(a) ?? humanize(String(a.action ?? 'admin action')),
          status: null,
          userId: str(a.target_user_id),
          username: null,
@@ -358,7 +361,7 @@ export async function getBorrowerHistory(userId: string, linkedRejectedAt: strin
          .eq('borrower_user_id', userId),
       supabase
          .from('admin_audit_logs')
-         .select('id,actor_user_id,action,target_table,target_user_id,created_at')
+         .select('id,actor_user_id,action,target_table,target_user_id,created_at,after:metadata->>after')
          .eq('target_user_id', userId)
          .neq('target_table', NOISE_TABLE)
          .order('created_at', { ascending: false })
@@ -410,7 +413,7 @@ export async function getRecentStateChanges(limit = 20): Promise<AdminHistoryEve
          .limit(limit),
       supabase
          .from('admin_audit_logs')
-         .select('id,actor_user_id,action,target_table,target_user_id,created_at')
+         .select('id,actor_user_id,action,target_table,target_user_id,created_at,after:metadata->>after')
          .neq('target_table', NOISE_TABLE)
          .order('created_at', { ascending: false })
          .limit(limit),
