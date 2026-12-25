@@ -90,6 +90,12 @@
       "headers": { "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer" },
       "continue": true
     },
+    {
+      "src": "^/assets-pilot/pilot\\.js$",
+      "has": [{ "type": "header", "key": "accept-encoding", "value": ".*\\bbr\\b.*" }],
+      "dest": "/assets-br/pilot.js",
+      "headers": { "Content-Encoding": "br", "Vary": "Accept-Encoding" }
+    },
     { "handle": "filesystem" },
     { "src": "^/assets/.*$", "status": 404 },
     { "src": "^/.*$", "dest": "/index.html" },
