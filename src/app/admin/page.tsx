@@ -102,6 +102,7 @@ import ProofRequestsSection from './ProofRequestsSection';
 import ReferralCodesSection from './ReferralCodesSection';
 import RelayLinksSection from './RelayLinksSection';
 import RiskAssessmentSection from './RiskAssessmentSection';
+import TeamNotesSection from './TeamNotesSection';
 import TestLabSection from './TestLabSection';
 import WhatsAppInboxSection from './WhatsAppInboxSection';
 
@@ -804,6 +805,8 @@ function AdminPanel() {
          {activeTab === 'fillout' ? <FilloutSection /> : null}
 
          {activeTab === 'whatsapp' ? <WhatsAppInboxSection /> : null}
+
+         {activeTab === 'team-notes' ? <TeamNotesSection /> : null}
 
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
 

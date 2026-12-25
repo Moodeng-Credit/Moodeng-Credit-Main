@@ -88,3 +88,44 @@ export function describeAlert(alert: FraudAlert): string {
          return JSON.stringify(d).slice(0, 120);
    }
 }
+
+/** Follows the money, the wallet, the phone or both sides of one loan. The rest only knows which internet connection was used. */
+const STRONG = new Set([
+   'self_deal_wallet',
+   'counterparty_shared_wallet',
+   'counterparty_shared_ip',
+   'shared_payout_destination',
+   'shared_wallet',
+   'shared_device',
+   'high_mule_risk',
+   'fast_offramp'
+]);
+export const isStrongAlert = (type: string): boolean => STRONG.has(type);
+
+/** The same kind of alert about the same people: one thing to decide, however often the scan found it. */
+export interface AlertGroup {
+   key: string;
+   type: string;
+   people: AlertPerson[];
+   /** Newest first. */
+   alerts: FraudAlert[];
+}
+
+/** One group per kind and set of people, the newest first. */
+export function groupAlerts(alerts: FraudAlert[], loans: ReadonlyMap<string, AlertLoan>): AlertGroup[] {
+   const groups = new Map<string, AlertGroup>();
+   for (const alert of [...alerts].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))) {
+      const people = alertPeople(alert, loans);
+      const who = people.length
+         ? people
+              .map((p) => p.userId)
+              .sort()
+              .join(',')
+         : alert.id;
+      const key = `${alert.signal_type}|${alert.review_status}|${who}`;
+      const group = groups.get(key);
+      if (group) group.alerts.push(alert);
+      else groups.set(key, { key, type: alert.signal_type, people, alerts: [alert] });
+   }
+   return [...groups.values()];
+}

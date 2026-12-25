@@ -28,6 +28,7 @@ import {
 } from '@/app/admin/collect/lateBook';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
 import { secondaryButton, usd } from '@/app/admin/creditLineUi';
+import { loadOpenTeamNotes } from '@/app/admin/teamNotesApi';
 import type { PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 // Admin → Collect → Chase: pick how late (or a day), then work down the list, most urgent first. The band and the day
@@ -51,6 +52,7 @@ export default function ChaseView() {
       async () => (data ? loadCollectActivity(data) : null),
       data ? data.rows.map((row) => row.loanId).join(',') : ''
    );
+   const notes = useLiveSeries([], loadOpenTeamNotes);
    const days = useMemo(() => (data ? dueDays(data) : []), [data]);
 
    if (!data) {
@@ -204,6 +206,12 @@ export default function ChaseView() {
             </p>
          ) : null}
 
+         {notes.state === 'failed' && rows.length ? (
+            <p className="text-sm font-bold text-amber-300" role="alert">
+               Could not load the team notes. Look at their page before you write or call.
+            </p>
+         ) : null}
+
          {rows.length ? (
             <ul className="space-y-3">
                {rows.map((row) => (
@@ -211,6 +219,7 @@ export default function ChaseView() {
                      activity={activity.data}
                      activityLoading={activity.state !== 'failed'}
                      key={row.loanId}
+                     notes={notes.data?.filter((note) => note.userId === row.userId) ?? []}
                      now={now}
                      onSent={activity.reload}
                      onTalk={setTalking}

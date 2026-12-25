@@ -14,7 +14,10 @@ export type TeamNote = {
    by: string | null;
 };
 
-type Fn = 'admin_team_notes' | 'admin_team_note_add' | 'admin_team_note_done';
+/** A note in the list of everyone's: also whose it is. */
+export type OpenTeamNote = TeamNote & { userId: string; name: string | null; username: string | null };
+
+type Fn = 'admin_team_notes' | 'admin_team_note_add' | 'admin_team_note_done' | 'admin_open_team_notes';
 
 /** The open notes, newest first. Throws when it could not be read or saved: an empty list must mean "no notes". */
 async function call(fn: Fn, args: Record<string, unknown>): Promise<TeamNote[]> {
@@ -23,6 +26,8 @@ async function call(fn: Fn, args: Record<string, unknown>): Promise<TeamNote[]> 
    return Array.isArray(data) ? (data as TeamNote[]) : [];
 }
 
+/** Every open note of every account, newest first. */
+export const loadOpenTeamNotes = async () => (await call('admin_open_team_notes', {})) as OpenTeamNote[];
 export const loadTeamNotes = (userId: string) => call('admin_team_notes', { p_user: userId });
 export const addTeamNote = (userId: string, text: string) => call('admin_team_note_add', { p_user: userId, p_text: text });
 export const finishTeamNote = (id: string) => call('admin_team_note_done', { p_id: id });
