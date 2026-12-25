@@ -23,6 +23,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
+import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import { isClosedOldLoan } from '@/app/admin/adminStatus';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
 import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
@@ -80,7 +81,6 @@ import {
    rejectReasonText,
    verifiedConflict
 } from '@/app/admin/user/personFacts';
-import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import PersonTopBar from '@/app/admin/user/PersonTopBar';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import { ReachBlock } from '@/app/admin/user/ReachBlock';
@@ -115,6 +115,7 @@ import {
    usd,
    WHY_NOW_ADMIN_LABEL
 } from '@/app/admin/user/userDossierModel';
+import WaitingForYou from '@/app/admin/user/WaitingForYou';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 
 import { saidPayText } from '../../../../supabase/functions/_shared/saidPay';
@@ -431,6 +432,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                ) : null}
             </div>
          </div>
+         <WaitingForYou userId={u.id} />
          <div className="mt-5">
             <ProofBoxes items={proof} links={PROOF_LINKS} />
          </div>

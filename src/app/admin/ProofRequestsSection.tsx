@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
    type AdminProofRequest,
@@ -104,7 +104,8 @@ function RequestCard({
    parked,
    warnings,
    trail,
-   why
+   why,
+   focused
 }: {
    r: AdminProofRequest;
    /** Their loan request is off the board until this is OK ($). */
@@ -113,6 +114,8 @@ function RequestCard({
    trail?: PersonLinkTrail;
    /** What waits on it: "Asking for a loan now". */
    why?: string;
+   /** Opened from a link to this one. */
+   focused?: boolean;
    onChanged: () => void;
    /** Call sheet: sent back after this time (ms) = NEW. */
    newSince?: number;
@@ -173,7 +176,7 @@ function RequestCard({
       : '🔗 Link only';
 
    return (
-      <li className="rounded-2xl border border-[#3a2d4f] bg-[#1c0a3a] p-4">
+      <li className={`rounded-2xl border border-[#3a2d4f] bg-[#1c0a3a] p-4 ${focused ? 'ring-4 ring-[#f5c542]' : ''}`}>
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
                <p className="text-lg font-black text-white">
@@ -450,6 +453,8 @@ export default function ProofRequestsSection({
    const [error, setError] = useState<string | null>(null);
    // Sent in and not reviewed (papersToDecide.ts), who is held up by it first; null until it has loaded.
    const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
+   // "Open" on Home and on a person's page: that proof comes first, with a ring around it.
+   const focusId = useMemo(() => (userId ? null : new URLSearchParams(window.location.search).get('request')), [userId]);
    const [show, setShow] = useShowParam();
    const filter = FILTERS.find((f) => f.id === show)?.id ?? 'submitted';
    const setFilter = (id: Filter) => setShow(id === 'submitted' ? null : id);
@@ -467,18 +472,14 @@ export default function ProofRequestsSection({
          ]);
          setRows(
             waiting
-               ? await withOlderRows(
-                    list,
-                    waiting.map((p) => p.id),
-                    async (ids) => {
-                       const { data, error: olderError } = await getSupabaseBrowserClient()
-                          .from('proof_requests')
-                          .select(PROOF_REQUEST_SELECT)
-                          .in('id', ids);
-                       if (olderError) throw olderError;
-                       return (data ?? []) as unknown as AdminProofRequest[];
-                    }
-                 )
+               ? await withOlderRows(list, [...waiting.map((p) => p.id), focusId], async (ids) => {
+                    const { data, error: olderError } = await getSupabaseBrowserClient()
+                       .from('proof_requests')
+                       .select(PROOF_REQUEST_SELECT)
+                       .in('id', ids);
+                    if (olderError) throw olderError;
+                    return (data ?? []) as unknown as AdminProofRequest[];
+                 })
                : list
          );
          setQueue(waiting);
@@ -489,7 +490,7 @@ export default function ProofRequestsSection({
       } finally {
          setLoading(false);
       }
-   }, [userId]);
+   }, [userId, focusId]);
 
    useEffect(() => {
       void load();
@@ -506,7 +507,7 @@ export default function ProofRequestsSection({
    // The same people as the list under it: someone closed or turned down has nothing left to decide.
    if (!userId && queue) counts.submitted = queue.length;
    const sinceMs = since ? Date.parse(since) : NaN;
-   const shown = userId
+   const listed = userId
       ? Number.isNaN(sinceMs)
          ? rows
          : rows.filter((r) => afterSince(r, sinceMs))
@@ -515,6 +516,8 @@ export default function ProofRequestsSection({
         : filter === 'all'
           ? rows
           : rows.filter((r) => r.status === filter);
+   const focused = rows.find((r) => r.id === focusId);
+   const shown = focused ? [focused, ...listed.filter((r) => r !== focused)] : listed;
    const why = new Map((queue ?? []).map((paper) => [paper.id, paper.why]));
    const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
@@ -599,6 +602,7 @@ export default function ProofRequestsSection({
          <ul className="space-y-3">
             {shown.map((r) => (
                <RequestCard
+                  focused={r === focused}
                   inSheet={Boolean(since)}
                   key={r.id}
                   newSince={newSince}

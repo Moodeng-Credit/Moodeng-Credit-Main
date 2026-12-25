@@ -88,6 +88,40 @@ export function waitingWords(since: string | null | undefined, now: number = Dat
    return `waiting ${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
+/** The groups' own titles, for one person. */
+const ONE_TITLE: Record<string, string> = {
+   requests: 'Loan request to decide',
+   calls: 'Call to decide',
+   'pre-screening': 'Pre-screening to decide',
+   'income-docs': 'Income paper to decide',
+   'proof-requests': 'Proof sent in, to check',
+   'interest-refunds': 'Interest refund to send'
+};
+
+export interface PersonWork {
+   key: string;
+   title: string;
+   detail?: string;
+   waiting: string;
+   href: string;
+}
+
+/** What waits for the team about one person, most pressing first: only what Home counts. Pure. */
+export const waitingFor = (groups: readonly HomeWorkGroup[], userId: string, now: number = Date.now()): PersonWork[] =>
+   orderGroups(groups)
+      .filter((group) => !isQuiet(group) && !group.planned)
+      .flatMap((group) => {
+         const item = group.items.find((entry) => entry.userId === userId);
+         if (!item) return [];
+         return {
+            key: group.key,
+            title: ONE_TITLE[group.key] ?? group.title,
+            detail: item.detail,
+            waiting: waitingWords(item.waitingSince, now),
+            href: item.href
+         };
+      });
+
 export type WorkStatus = 'loading' | 'empty' | 'quiet-only' | 'work' | 'unsure';
 
 /**

@@ -175,7 +175,7 @@ export const proofsToReview = (rows: ProofLight[], asking: ReadonlySet<string> |
             waitingSince: r.submitted_at ?? r.created_at,
             later,
             why: asks ? 'Asking for a loan now' : undecided ? NO_ANSWER_YET : later ? 'Can already borrow, no request open' : undefined,
-            href: '/admin/proof-requests'
+            href: `/admin/proof-requests?request=${r.id}`
          };
       })
    );
