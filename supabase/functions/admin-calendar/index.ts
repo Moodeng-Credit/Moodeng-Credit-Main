@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { isValidAvailability, isValidOverrides } from './lib.ts';
 
 // Admin Calendar — the team's Cal.com availability and bookings, inside the admin panel.
@@ -119,6 +120,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    const body = await req.json().catch(() => ({}) as Record<string, unknown>);
 

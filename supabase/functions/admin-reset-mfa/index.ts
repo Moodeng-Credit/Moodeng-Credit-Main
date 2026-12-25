@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { needsAuthenticatorCode } from './secondStep.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Admin account-recovery tools (one function: the project is at its edge-function cap).
 //
@@ -384,9 +384,7 @@ serve(async (req) => {
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
       callerRole = String(adminRow.role);
       // Otherwise a session that never passed the code could remove its own second factor here.
-      if (needsAuthenticatorCode(token, userData.user?.factors)) {
-         return json({ error: 'Enter your authenticator code first: sign out, sign in again, then retry.', code: 'mfa_required' }, 403);
-      }
+      if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
    }
 
    // ---- Input --------------------------------------------------------------------------------
@@ -418,16 +416,18 @@ serve(async (req) => {
       }
    }
 
-   // Only an owner may remove an owner's second factor. The server token (callerId null) is not limited.
+   // Only an owner may remove a team member's second factor. The server token (callerId null) is not limited.
    if (callerId && callerRole !== 'owner') {
-      const { data: targetOwner, error: targetError } = await admin
+      const { data: targetStaff, error: targetError } = await admin
          .from('admin_users')
          .select('role')
          .eq('user_id', targetUserId)
-         .eq('role', 'owner')
          .limit(1);
       if (targetError) return json({ error: 'Could not check this account. Try again.' }, 500);
-      if (targetOwner?.length) return json({ error: 'Only an owner can reset the 2FA of an owner.' }, 403);
+      if (targetStaff?.length) {
+         const error = targetStaff[0].role === 'owner' ? 'Only an owner can reset the 2FA of an owner.' : 'Could not reset 2FA for this user.';
+         return json({ error, code: 'owner_only' }, 403);
+      }
    }
 
    // ---- Remove every enrolled factor ----------------------------------------------------------

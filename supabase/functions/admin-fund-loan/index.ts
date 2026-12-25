@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts'
 import { alertFundedOverCapWithoutOverride, capBlock, capStatus, overrideCap } from '../_shared/loanCap.ts'
 import { fundingLinkLine, loadFundingLinks } from '../_shared/fundingLinks.ts'
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts'
 import { sendTelegramMessage } from '../_shared/telegram.ts'
 import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout } from '../_shared/idManualFunding.ts'
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
@@ -144,6 +145,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin'])
       .maybeSingle()
     if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403)
+    if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403)
 
     const body = await req.json()
 

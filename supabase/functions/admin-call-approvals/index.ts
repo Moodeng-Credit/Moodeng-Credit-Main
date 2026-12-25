@@ -17,7 +17,9 @@ import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, stopNewLoans, who } from '../_shared/loanAccess.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
+import { profilePicture } from './profilePicture.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
 // /showed · /noshow · /approve · /reject, so the host can approve a borrower the moment the call
@@ -94,14 +96,6 @@ type UserRow = {
    video_call_left_at: string | null;
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-// The picture a sign-in provider gave us (or the avatar they uploaded). https links only.
-const profilePicture = (meta: Record<string, unknown> | null | undefined): string | null => {
-   for (const key of ['avatar_url', 'picture', 'photo_url']) {
-      const value = meta?.[key];
-      if (typeof value === 'string' && /^https:\/\//i.test(value)) return value;
-   }
-   return null;
-};
 type RequestRow = { id: string; user_id: string; kind: string; display_name: string | null; reason: string | null; created_at: string };
 
 serve(async (req) => {
@@ -123,6 +117,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
    const decidedBy = `${(adminRow as { display_name: string | null }).display_name || userData.user?.email || 'admin'} (admin panel)`;
 
    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -214,7 +209,7 @@ serve(async (req) => {
             Promise.all(
                ids.map((id) =>
                   svc.auth.admin.getUserById(id).then(
-                     (r) => [id, profilePicture(r.data?.user?.user_metadata)] as const,
+                     (r) => [id, profilePicture(r.data?.user?.user_metadata, Deno.env.get('SUPABASE_URL') ?? '')] as const,
                      () => [id, null] as const
                   )
                )

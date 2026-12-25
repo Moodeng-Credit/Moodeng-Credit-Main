@@ -38,6 +38,7 @@ import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
 import { currentNoSendPulseMode } from '../_shared/messengerOwnOnly.ts';
 import { decidePsidFill, missingPsidUserIds, stopReasonFor } from '../_shared/psidFill.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
@@ -265,6 +266,7 @@ serve(async (req) => {
          .in('role', ['owner', 'admin', 'support'])
          .maybeSingle();
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+      if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
    }
 
    // Admin → Test lab → "Statement photo reader" (test only, nothing stored): the photos come as a form, not JSON.
