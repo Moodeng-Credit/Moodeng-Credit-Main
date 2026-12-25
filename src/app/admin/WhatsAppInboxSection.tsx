@@ -152,14 +152,14 @@ export default function WhatsAppInboxSection() {
          chatsInFlight.current = false;
       });
       setLoadingChats(false);
+      setMarksFailed(!late);
+      if (late) setMarked(late);
       if (!res.ok) {
          setChatsError(reasonText(res.reason, res.detail));
          return;
       }
       setChatsError(null);
       setChats(res.chats);
-      setMarksFailed(!late);
-      if (late) setMarked(late);
    }, []);
    // Marking a loan "not counted" only writes to the log.
    useAdminLiveReload(['loans', 'admin_audit_logs'], loadChats);

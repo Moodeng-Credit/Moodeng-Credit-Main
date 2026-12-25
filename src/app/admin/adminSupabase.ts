@@ -505,8 +505,9 @@ export async function getCurrentAdmin(fallbackUserId?: string | null): Promise<A
 }
 
 /**
- * Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. Throws: with an
- * empty list the People page falls back on counts that hold the loans marked "not counted" too.
+ * Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. Throws, so that the
+ * page keeps the loans it had and says what it could not read: without any, the People page falls back on counts that hold
+ * the loans marked "not counted" too.
  */
 export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
    const loans = await requireOk<MoneyLoan[] | null>(

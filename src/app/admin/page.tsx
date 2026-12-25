@@ -108,6 +108,9 @@ import WhatsAppInboxSection from './WhatsAppInboxSection';
 /** The pages that show the people and loans this file loads. Every other page loads its own, and says so itself. */
 const USES_SHARED_DATA: ReadonlySet<AdminTab> = new Set(['home', 'users', 'requests', 'risk']);
 
+/** The two reads behind the late numbers on Home and People, in the words of the red line on top. */
+const LATE_READS = { loans: 'the open loans', marks: 'the “not counted” marks' } as const;
+
 function formatDateTime(value: string | null | undefined) {
    if (!value) return 'Never checked';
    const date = new Date(value);
@@ -292,14 +295,20 @@ function AdminPanel() {
          ),
          read('the loan requests', listAdminLoanRequests, (value) => setLoanRequests(remember('loanRequests', value))),
          read('the empty second accounts', loadEmptyTwins, (value) => setEmptyTwins(remember('emptyTwins', value))),
-         read('the open loans', getAdminHomeLoans, (value) => setHomeLoans(remember('homeLoans', value))),
+         read(LATE_READS.loans, getAdminHomeLoans, (value) => setHomeLoans(remember('homeLoans', value))),
          // Read with the rest, never after it: the late numbers would first show the loans the team left out.
-         read('the “not counted” marks', loadLoanLabels, showLabels)
+         read(LATE_READS.marks, loadLoanLabels, showLabels)
       ]);
       // Without the people list the pages must keep saying "loading", never "nobody here".
       if (peopleRead) setAdminDataLoaded(true);
 
-      if (failed.length) setError(`Could not load ${failed.join(', ')}. Everything else on this page is up to date. Reload to try again.`);
+      if (failed.length) {
+         // Without these two the People page counts every late loan, also the ones the team left out.
+         const lateTooHigh = failed.includes(LATE_READS.loans) || failed.includes(LATE_READS.marks);
+         setError(
+            `Could not load ${failed.join(', ')}. ${lateTooHigh ? 'Late numbers can be too high for now. ' : ''}Everything else on this page is up to date. Reload to try again.`
+         );
+      }
       if (options.showLoading) setAdminDataLoading(false);
    }
 
