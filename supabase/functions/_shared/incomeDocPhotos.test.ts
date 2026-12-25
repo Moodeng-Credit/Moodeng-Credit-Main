@@ -624,3 +624,46 @@ e2e('switch off, or one or two misspellings: exactly as before', async () => {
    assertEquals([on.doc().decision, flagCodes(on.doc()).some((c: string) => c.startsWith('garbled'))], ['approved', false]);
    proofread = {};
 });
+
+// ── An old loan our team closed (oldLoanForAi.ts, 2026-12-25) ───────────────────────────────────────────────
+// Everything the AI opinion is sent, on the first read and again after their answers.
+const HELD = 'DECLINE (decline, decline, decline): The previous loan was closed by us with no repayment seen, an unpaid default. The paper has no name on it. Ask: Why was your previous loan closed without repayment?';
+const withOldLoan = (plan: boolean) => {
+   const w = world({ docs: [send(1), send(2, { created_at: '2026-12-01T03:00:00Z', status: 'done', decision: 'approved', ai_note: HELD, extracted: { ...HISTORY, transactions: [] } })] });
+   w.tables.loans = [
+      { id: 'old', borrower_user_id: U, loan_amount: 12, total_repayment_amount: 13.2, reason: 'test', loan_status: 'Lent', repayment_status: 'Paid', created_at: '2026-10-01T00:00:00Z',
+        funded_at: '2026-10-02T00:00:00Z', due_date: '2026-11-01T00:00:00Z', repaid_at: null, offplatform_settled_at: '2026-12-01T00:00:00Z', refunded_at: '2026-12-01T00:00:00Z' }
+   ];
+   w.tables.old_loan_plans = plan ? [{ id: 'plan1', user_id: U, old_loan_id: 'old', owed: 13.2, status: 'active' }] : [];
+   return w;
+};
+/** The JSON each AI opinion was asked with. */
+const opinionInputs = (sent: string[]) =>
+   sent.filter((s) => s.includes('/chat/completions') && s.includes('loans_with_us')).map((s) => {
+      const messages = JSON.parse(s.slice(s.indexOf('{'))).messages as Array<{ role: string; content: string }>;
+      const said = messages.find((m) => m.role === 'user')!.content;
+      return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1));
+   });
+
+e2e('an old loan we closed: neither the record nor an old wrong note tells the AI it was left unpaid', async () => {
+   const w = withOldLoan(true);
+   const inputs = opinionInputs(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key')));
+   assertEquals(inputs.length, 3);
+   for (const i of inputs) {
+      assertEquals(i.borrower.loans_with_us[0].status, 'closed by our team, old loan program');
+      assertEquals(i.earlier_opinions_on_this_borrower.map((o: Any) => o.said), ['(Verdict and questions left out: they held a loan our team closed on purpose against them.) The paper has no name on it.']);
+      assert(!/no repayment seen|unpaid default|DECLINE/.test(JSON.stringify(i)));
+   }
+   // Again after their answers, with the wrong note on this very send.
+   Object.assign(w.doc(), { ai_note: HELD, decision: null, questions: [{ id: 'q1', team: 'x', en: 'x', local: null, kind: 'text' }], answers: [{ id: 'q1', a: 'It is my sideline', at: '2026-12-15T00:00:00Z', via: 'page' }] });
+   const again = opinionInputs(await run(CLEAN.map((t) => line(t)), () => reviewWithAnswers(w.svc, D(1), 'key')));
+   assertEquals(again.length, 3);
+   for (const i of again) assert(!/no repayment seen|unpaid default|DECLINE/.test(JSON.stringify(i)) && i.earlier_opinions_on_this_borrower.length === 1);
+});
+
+e2e('a loan closed for another reason: the AI is sent what it was sent before', async () => {
+   const w = withOldLoan(false);
+   const inputs = opinionInputs(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key')));
+   assertEquals(inputs.length, 3);
+   for (const i of inputs) assertEquals([i.borrower.loans_with_us[0].status, i.earlier_opinions_on_this_borrower[0].said], ['closed by us, no repayment seen', HELD]);
+});
