@@ -17,6 +17,7 @@ import {
    LENDER_SEED,
    type NightPays,
    nightPays,
+   requestIdLoans,
    type TxLine
 } from './intakeInterviewSignals.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
@@ -129,6 +130,7 @@ export const historyFacts = (
    const gaps = historyGaps(lines, today);
    const dates = lines.map((l) => l.date).sort();
    const ins = lines.filter((l) => l.dir === 'in');
+   const loans = requestIdLoans(doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date)).slice(0, HISTORY_MAX_LINES));
    const night = nightPays(lines, lists.merchants);
    const unnamed = unnamedRuns(doc.transactions).slice(0, 6);
    return {
@@ -145,7 +147,8 @@ export const historyFacts = (
          .sort((a, b) => b.amount - a.amount)
          .slice(0, 3)
          .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
-      money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0)),
+      // A loan is not money they earn: without the ones we can prove (requestIdLoans).
+      money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0) - loans.reduce((n, t) => n + t.amount, 0)),
       bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
       ...(night ? { night_pays: night } : {}),
       ...(unnamed.length ? { unnamed_pays: unnamed } : {})

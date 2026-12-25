@@ -1,5 +1,5 @@
 import { toBase64 } from './base64.ts';
-import { isAcsliv } from './intakeInterviewSignals.ts';
+import { REQUEST_ID_IN, requestIdLoans } from './intakeInterviewSignals.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -362,8 +362,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
-   // Money from a "request ID" is a loan only when the same papers also pay ACSLIV back; alone it could be any payout.
-   const paysAcsliv = tx.some((t) => t.amount < 0 && isAcsliv(`${t.description} ${t.source_text}`));
+   const requestLoans = new Set(requestIdLoans(tx));
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
       const row = out.get(kind) ?? { kind, total: 0, refs: [] };
@@ -375,7 +374,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description) || (paysAcsliv && REQUEST_ID_IN.test(`${t.description} ${t.source_text}`))) return add('loan', t.amount, ref);
+      if (LOAN_IN.test(t.description) || requestLoans.has(t)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
@@ -1908,7 +1907,6 @@ export const cutOffRefused = (doc: Pick<Extracted, 'readable' | 'unreadable_reas
  * and the bank prints a minus on every payment out. Statements with a balance prove it: the balance goes up. The reader
  * believed the word "outgoing". Only when the line prints its amount without a minus; anything else stays as read. Pure.
  */
-const REQUEST_ID_IN = /\boutgoing transfer\s+(?:for|or)\s+request\s*id\b/i;
 const PRINTS_AMOUNT = /(?:PHP|₱)\s*\d/i;
 const PRINTS_MINUS = /[-\u2212\u2013]\s*(?:PHP|₱)|(?:PHP|₱)\s*[-\u2212\u2013]/i;
 export const requestIdIn = (t: Pick<ExtractedTransaction, 'amount' | 'source_text'>): boolean =>
