@@ -15,6 +15,7 @@ import {
    orderGroups,
    waitingFor,
    waitingWords,
+   withAlso,
    workStatus
 } from '@/app/admin/home/homeWorkModel';
 import { createHomeWorkStore } from '@/app/admin/home/homeWorkStore';
@@ -57,6 +58,19 @@ describe('home worklist rules', () => {
       const papers = group('proof-requests', 3);
       papers.items[2] = { ...papers.items[2], later: true };
       expect(orderGroups([papers])[0].items.map((item) => item.id)).toEqual(['proof-requests1', 'proof-requests0', 'proof-requests2']);
+   });
+
+   it('a line says what else of the same person waits, and only what is counted', () => {
+      const [calls, screens, creators] = withAlso([
+         group('calls', 1, { tone: 'now' }),
+         group('pre-screening', 2),
+         group('creators', 1, { tone: 'plain' })
+      ]);
+      expect(calls.items[0].detail).toBe('also here with: a pre-screening');
+      expect(screens.items.map((item) => item.detail)).toEqual(['also here with: a call', undefined]);
+      expect(creators.items[0].detail).toBeUndefined();
+      const [later] = withAlso([group('calls', 1, { planned: true }), group('income-docs', 1)]).slice(1);
+      expect(later.items[0].detail).toBeUndefined();
    });
 
    it('three papers of one person are one line, and still count as three', () => {

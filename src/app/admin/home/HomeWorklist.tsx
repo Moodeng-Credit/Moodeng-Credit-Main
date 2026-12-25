@@ -13,6 +13,7 @@ import {
    isQuiet,
    orderGroups,
    waitingWords,
+   withAlso,
    workStatus
 } from '@/app/admin/home/homeWorkModel';
 import { retryHomeWork, useHomeWork } from '@/app/admin/home/homeWorkStore';
@@ -92,7 +93,7 @@ function Group({ group, now }: { group: HomeWorkGroup; now: number }) {
 
 /** The list itself, from groups already read. */
 export function HomeWorklistView({ groups, now }: { groups: HomeWorkGroup[]; now: number }) {
-   const ordered = orderGroups(groups);
+   const ordered = withAlso(orderGroups(groups));
    const status = workStatus(ordered);
    const { badge } = homeChipCounts(ordered);
    const open = ordered.filter((group) => group.state === 'failed' || (group.total > 0 && !isQuiet(group)));
