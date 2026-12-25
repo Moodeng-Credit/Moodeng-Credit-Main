@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { biteInput } from '@/views/tansan/biteInput';
 import { ASSET, DT, type GameId, RACES, RIVALS } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
+import FinishCardView from '@/views/tansan/FinishCard';
 import { clamp, preload } from '@/views/tansan/render/draw';
 import { bangkaRenderer, biteRenderer, FIELD_H, fitField, GAME_IMAGES, munchRenderer, type Renderer, tugRenderer, type Words } from '@/views/tansan/render/games';
 import { createBangka, type Side } from '@/views/tansan/sims/bangka';
@@ -229,41 +230,85 @@ export default function GameLayer({
       size();
       const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
       ro?.observe(wrap);
+      // What hud() last wrote. It runs every frame, so the page is touched only when a value changed, and what
+      // moves every frame (the time bar, the course dots) moves by transform, never by layout.
+      let shownBar = -1;
+      let shownRun = false;
+      let shownUrgent = false;
+      const shownDot = new Map<string, number>();
+      /** Restart an element's CSS pop without forcing a layout: its keyframes exist under two names (data-k a/b). */
+      const pop = (el: HTMLElement) => {
+         el.dataset.k = el.dataset.k === 'a' ? 'b' : 'a';
+      };
       const hud = () => {
          const R = live.core.R;
          if (R.score !== shownScore && scoreRef.current) {
+            // the count ticks with a small pop
+            if (shownScore >= 0 && R.score > shownScore) pop(scoreRef.current);
             shownScore = R.score;
             scoreRef.current.textContent = String(R.score);
          }
          const s = Math.max(0, Math.ceil(R.secs - Math.max(0, R.t)));
          if (s !== shownSecs && timeRef.current) {
+            if (shownSecs >= 0) pop(timeRef.current);
             shownSecs = s;
             timeRef.current.textContent = String(s);
          }
-         if (barRef.current) barRef.current.style.width = `${clamp(100 * (1 - Math.max(0, R.t) / R.secs), 0, 100)}%`;
+         // racing (Go until Time), and the last 3 seconds: the styles of the bar and the seconds hang on these
+         if (R.running !== shownRun) {
+            shownRun = R.running;
+            if (shownRun) layer.dataset.run = '1';
+            else delete layer.dataset.run;
+         }
+         const urgent = R.running && s <= 3;
+         if (urgent !== shownUrgent) {
+            shownUrgent = urgent;
+            if (urgent) layer.dataset.urgent = '1';
+            else delete layer.dataset.urgent;
+         }
+         const bar = Math.round(1000 * clamp(1 - Math.max(0, R.t) / R.secs, 0, 1));
+         if (bar !== shownBar && barRef.current) {
+            shownBar = bar;
+            barRef.current.style.transform = `scaleX(${bar / 1000})`;
+         }
          // the course: everyone's count along one line to the finish flag (display only; the server places)
          const now = R.rivals.map((r) => ({ id: r.id, v: live.core.rivalNow(r) }));
          const far = Math.max(1, R.score, ...now.map((r) => r.v), ...R.rivals.map((r) => r.target)) * 1.08;
          const put = (id: string, v: number) => {
+            const at = Math.round(clamp((1000 * v) / far, 0, 1000));
+            if (shownDot.get(id) === at) return;
+            shownDot.set(id, at);
             const el = dotRefs.current.get(id);
-            if (el) el.style.left = `${clamp((100 * v) / far, 0, 100).toFixed(2)}%`;
+            if (el) el.style.transform = `translateX(${at / 10}%)`;
          };
          now.forEach((r) => put(r.id, r.v));
          put('you', R.score);
          const place = 1 + now.filter((r) => r.v > R.score).length;
          if (place !== shownPlace && placeRef.current) {
+            // passing someone: a hop; being passed: a small dip (not in the first second, when all start level)
+            if (shownPlace > 0 && R.running && R.t > 1) {
+               const mv = place < shownPlace ? 'up' : 'down';
+               const me = dotRefs.current.get('you');
+               for (const el of [placeRef.current, me]) {
+                  if (!el) continue;
+                  el.dataset.mv = mv;
+                  pop(el);
+               }
+            }
             shownPlace = place;
+            placeRef.current.dataset.p = String(place);
             placeRef.current.textContent = `${t('you')} #${place}`;
          }
-         // 3, 2, 1, Go!, Time! as a big DOM banner (restarts its pop on every change)
+         // 3, 2, 1, Go!, Time! as a big DOM banner (restarts its pop on every change). When there is no banner
+         // the last one keeps its word and colour while it fades out.
          const b = live.core.banner();
          const ban = banRef.current;
          if (b !== shownBanner && ban) {
             shownBanner = b;
-            ban.textContent = b === 'n3' ? '3' : b === 'n2' ? '2' : b === 'n1' ? '1' : b === 'go' ? t('gogo') : b === 'time' ? t('time') : b === 'oops' ? t('oops') : '';
-            ban.dataset.b = b ?? '';
             ban.classList.remove('on');
             if (b) {
+               ban.textContent = b === 'n3' ? '3' : b === 'n2' ? '2' : b === 'n1' ? '1' : b === 'go' ? t('gogo') : b === 'time' ? t('time') : t('oops');
+               ban.dataset.b = b;
                void ban.offsetWidth;
                ban.classList.add('on');
             }
@@ -382,23 +427,7 @@ export default function GameLayer({
    }, [finals, rm]);
 
    const coachText = t(tapMode ? 'hTugTap' : COACH[game]);
-   const finishCard = finish ? (
-      <div className="gfin" data-fin="" data-place={finish.place + 1} role="status">
-         <div className="card">
-            <img src={ASSET(finish.place === 0 ? 'h-star.webp' : 'hop-1.webp')} alt="" />
-            <b className={`pl p${Math.min(finish.place + 1, 4)}`}>#{finish.place + 1}</b>
-            <strong>{t('finPlace', { p: finish.place + 1 })}</strong>
-            {finish.pay > 0 ? (
-               <span className="got">
-                  <img src={ASSET('roll.webp')} alt="" />
-                  {t('got', { n: finish.pay })}
-               </span>
-            ) : (
-               <span className="sub">{finish.dailyFull ? t('dailyFull') : t('tryH')}</span>
-            )}
-         </div>
-      </div>
-   ) : null;
+   const finishCard = finish ? <FinishCardView finish={finish} t={t} rm={rm} /> : null;
 
    const pad = (side: Side) => ({
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {

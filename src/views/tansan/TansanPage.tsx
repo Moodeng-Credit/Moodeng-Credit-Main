@@ -209,7 +209,10 @@ function Basket({ pts, t }: { pts: number; t: TansanT }) {
          </div>
          <img src={ASSET('basket-empty.webp')} alt="" />
          <span className="cnt">
-            <span data-pts="">{pts}</span>
+            {/* keyed by the number: a new count mounts again, so its small pop plays */}
+            <span key={pts} data-pts="">
+               {pts}
+            </span>
             <small>{t('pandesal')}</small>
          </span>
       </div>
@@ -491,7 +494,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       // the entry for the short card: the stall's price, else what game_start said was missing
       const entry = ent != null && ent > 0 ? ent : need != null ? toSpend + need : null;
       body = (
-         <div className="ph t-fiesta fi">
+         // data-going: Play was tapped and game_start is on its way (the picked stall gets ready, the others step back)
+         <div className="ph t-fiesta fi" data-going={busy ? '' : undefined}>
             <div className="scene" style={{ backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
                <Say a={t('fiSay')} b={t('fiSub')} />
                <Basket pts={toSpend} t={t} />

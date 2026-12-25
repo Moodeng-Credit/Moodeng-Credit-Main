@@ -3,6 +3,7 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { Video } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
+import { createLagoon, type Fx, type Glide, glideAt, type Lagoon, type LagoonView } from '@/app/chomp/lagoon';
 import { useLocalization } from '@/i18n';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import {
@@ -25,12 +26,10 @@ import {
    type Food,
    FOOD_LIST,
    FOODS,
-   isFood,
    lessonFor,
    moveHippo,
    newWave,
    nextLevel,
-   type Pos,
    ROWS,
    sharkStepMs,
    SHOP,
@@ -60,17 +59,9 @@ import { tansanLangOf, tansanText } from '@/views/tansan/strings';
 // lagoon and move it around, she swims after it; a quick tap chomps toward where you tapped.
 // Desktop: arrows / WASD + space, or the same with the mouse.
 
+// The plush pictures the page itself shows (start card, the bar, the shop, Moodeng's House). The lagoon needs none
+// of them: everything on the canvas is drawn by code (src/app/chomp/lagoon.ts).
 const SPRITES = {
-   run1: '/hippos/progress/hippo-jog.png',
-   run2: '/hippos/progress/hippo-sprint.png',
-   // Swimming down (toward you) / up (away): front and back walk frames (Gemini, 2026-11-25).
-   front1: '/chomp/walk-front-a.webp',
-   front2: '/chomp/walk-front-b.webp',
-   back1: '/chomp/walk-back-a.webp',
-   back2: '/chomp/walk-back-b.webp',
-   // Her nom poses (made with Gemini from the Moodeng art, 2026-11-25): mouth open, then a happy munch.
-   nomOpen: '/chomp/chomp-open.webp',
-   nomMunch: '/chomp/chomp-munch.webp',
    // A cute-but-evil loan shark and the Filipino snacks hidden in the seaweed (Gemini, 2026-11-25).
    shark: '/chomp/shark.webp',
    pandesal: '/chomp/food-pandesal.webp',
@@ -87,7 +78,6 @@ const SPRITES = {
 const BEST_KEY = 'md_chomp_best';
 // One tile of swimming. Held input repeats on exactly this beat, so a held direction is one continuous glide.
 const MOVE_MS = 165;
-const STRIDE_MS = 130;
 // A finger that moves this far (px), or stays down this long (ms), is steering, not tapping.
 const DRAG_PX = 12;
 const HOLD_MS = 220;
@@ -134,17 +124,6 @@ const buzz = (ms: number) => {
    }
 };
 
-// A glide from one tile to the next.
-type Glide = { from: Pos; to: Pos; start: number; dur: number };
-const glideAt = (g: Glide, now: number): Pos => {
-   const t = Math.min(1, Math.max(0, (now - g.start) / g.dur));
-   return { x: g.from.x + (g.to.x - g.from.x) * t, y: g.from.y + (g.to.y - g.from.y) * t };
-};
-const moving = (g: Glide, now: number) => now - g.start < g.dur && (g.from.x !== g.to.x || g.from.y !== g.to.y);
-
-// Little effects: the CHOMP! pop, eaten-shark poofs, the hit ring.
-type Fx = { kind: 'chomp' | 'poof' | 'hit' | 'pickup'; at: Pos; start: number; text?: string; flip?: boolean };
-
 // intro = the one-tap Play card; playing; house = Moodeng's House between levels (lesson, shop, wheel); over.
 type Phase = 'intro' | 'playing' | 'house' | 'over';
 
@@ -156,36 +135,19 @@ const FOOD_FX: Record<Food, string> = {
 };
 const FAST_MOVE_MS = 105;
 
-const useImages = () => {
-   const ref = useRef<Record<keyof typeof SPRITES, HTMLImageElement> | null>(null);
+// Download the page's pictures as soon as it opens (see SPRITES).
+const usePreload = () => {
+   const kept = useRef<HTMLImageElement[]>([]);
    useEffect(() => {
-      const imgs = {} as Record<keyof typeof SPRITES, HTMLImageElement>;
-      (Object.keys(SPRITES) as Array<keyof typeof SPRITES>).forEach((k) => {
+      kept.current = Object.values(SPRITES).map((src) => {
          const img = new Image();
-         img.src = SPRITES[k];
-         imgs[k] = img;
+         img.src = src;
+         return img;
       });
-      ref.current = imgs;
    }, []);
-   return ref;
 };
 
-const ready = (img?: HTMLImageElement) => Boolean(img?.complete && img.naturalWidth > 0);
-
-// A sprite by name, loading it on first use if it isn't in the set yet (e.g. art added while a tab
-// was open). Never throws; the caller falls back while it loads.
-const sprite = (
-   ref: { current: Record<keyof typeof SPRITES, HTMLImageElement> | null },
-   key: keyof typeof SPRITES
-): HTMLImageElement | undefined => {
-   if (!ref.current) return undefined;
-   if (!ref.current[key]) {
-      const img = new Image();
-      img.src = SPRITES[key];
-      ref.current[key] = img;
-   }
-   return ref.current[key];
-};
+const calmMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function SharkChompPage() {
    const [params] = useSearchParams();
@@ -224,7 +186,9 @@ export default function SharkChompPage() {
    const canvasRef = useRef<HTMLCanvasElement | null>(null);
    const boardRef = useRef<HTMLDivElement | null>(null);
    const stateRef = useRef<ChompState>(newWave(1, Math.random));
-   const imgs = useImages();
+   usePreload();
+   const lagoon = useRef<Lagoon | null>(null);
+   const lagoonView = useRef<LagoonView | null>(null);
 
    const lastSharkStep = useRef(0);
    const hippoGlide = useRef<Glide>({ from: { x: 1, y: 1 }, to: { x: 1, y: 1 }, start: 0, dur: MOVE_MS });
@@ -498,329 +462,34 @@ export default function SharkChompPage() {
             c.style.height = `${H}px`;
          }
          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-         ctx.imageSmoothingQuality = 'high';
-
-         // Water, with slow ripples.
-         const water = ctx.createLinearGradient(0, 0, 0, H);
-         water.addColorStop(0, '#a8def7');
-         water.addColorStop(1, '#7cc6ec');
-         ctx.fillStyle = water;
-         ctx.fillRect(0, 0, W, H);
-         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-         ctx.lineWidth = Math.max(1, t * 0.05);
-         for (let y = 1; y < ROWS - 1; y += 2) {
-            for (let x = 1; x < COLS - 1; x += 3) {
-               const ph = at / 900 + x * 1.3 + y * 0.7;
-               const cx = x * t + t / 2 + Math.sin(ph) * t * 0.25;
-               const cy = y * t + t * 0.7;
-               ctx.beginPath();
-               ctx.arc(cx, cy, t * 0.28, Math.PI * 1.15, Math.PI * 1.85);
-               ctx.stroke();
-            }
+         // The picture itself is in lagoon.ts: hand it the state of this moment.
+         if (!lagoon.current) lagoon.current = createLagoon();
+         const pressing = Boolean(heldDir.current && active);
+         if (!lagoonView.current) {
+            lagoonView.current = {
+               s,
+               at,
+               hippo: hippoGlide.current,
+               sharks: sharkGlides.current,
+               faceLeft: faceLeft.current,
+               pressing,
+               lungeAt: lungeAt.current,
+               fx: fx.current,
+               rm: calmMotion()
+            };
          }
-
-         // Rocks and seaweed (seaweed sways).
-         ctx.textAlign = 'center';
-         ctx.textBaseline = 'middle';
-         for (let y = 0; y < ROWS; y++) {
-            for (let x = 0; x < COLS; x++) {
-               const cell = s.grid[y][x];
-               const px = x * t;
-               const py = y * t;
-               if (cell === 'rock') {
-                  ctx.fillStyle = '#6f6888';
-                  ctx.beginPath();
-                  ctx.roundRect(px + 1, py + 2, t - 2, t - 2, t * 0.3);
-                  ctx.fill();
-                  ctx.fillStyle = '#8d86a6';
-                  ctx.beginPath();
-                  ctx.roundRect(px + 1, py + 1, t - 2, t - 5, t * 0.3);
-                  ctx.fill();
-                  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-                  ctx.beginPath();
-                  ctx.roundRect(px + t * 0.18, py + t * 0.14, t * 0.4, t * 0.18, t * 0.1);
-                  ctx.fill();
-               } else if (cell === 'weed') {
-                  // A kelp clump on a sandy patch: five swaying blades, dark behind, light in front.
-                  ctx.fillStyle = 'rgba(214, 196, 150, 0.55)';
-                  ctx.beginPath();
-                  ctx.ellipse(px + t / 2, py + t * 0.82, t * 0.42, t * 0.15, 0, 0, Math.PI * 2);
-                  ctx.fill();
-                  const sway = Math.sin(at / 650 + x * 0.9 + y * 1.7);
-                  const blades = [
-                     { dx: -0.2, h: 0.62, c: '#2f8a4c' },
-                     { dx: 0.22, h: 0.66, c: '#2f8a4c' },
-                     { dx: 0.02, h: 0.82, c: '#3fa45d' },
-                     { dx: -0.1, h: 0.58, c: '#58c172' },
-                     { dx: 0.12, h: 0.54, c: '#6fd287' }
-                  ];
-                  for (const [i, b] of blades.entries()) {
-                     const bx = px + t / 2 + b.dx * t;
-                     const by = py + t * 0.84;
-                     const tipX = bx + sway * t * 0.12 * (1 + i * 0.15) + b.dx * t * 0.3;
-                     const tipY = by - b.h * t;
-                     ctx.fillStyle = b.c;
-                     ctx.beginPath();
-                     ctx.moveTo(bx - t * 0.07, by);
-                     ctx.quadraticCurveTo(bx - t * 0.1 + sway * t * 0.06, by - b.h * t * 0.55, tipX, tipY);
-                     ctx.quadraticCurveTo(bx + t * 0.1 + sway * t * 0.06, by - b.h * t * 0.5, bx + t * 0.07, by);
-                     ctx.closePath();
-                     ctx.fill();
-                  }
-               } else if (isFood(cell)) {
-                  // A snack: bobbing, with a soft glow so it's easy to spot.
-                  const bob = Math.sin(at / 300 + x + y) * t * 0.07;
-                  const glow = ctx.createRadialGradient(px + t / 2, py + t / 2, 0, px + t / 2, py + t / 2, t * 0.55);
-                  glow.addColorStop(0, 'rgba(255, 244, 180, 0.85)');
-                  glow.addColorStop(1, 'rgba(255, 244, 180, 0)');
-                  ctx.fillStyle = glow;
-                  ctx.fillRect(px, py, t, t);
-                  const img = imgs.current?.[cell];
-                  if (ready(img)) {
-                     const im = img as HTMLImageElement;
-                     const h = t * 0.8;
-                     const w = Math.min(t * 0.95, (h * im.naturalWidth) / im.naturalHeight);
-                     ctx.drawImage(im, px + (t - w) / 2, py + (t - h) / 2 + bob, w, (w * im.naturalHeight) / im.naturalWidth);
-                  }
-               }
-            }
-         }
-
-         // Characters, drawn back to front so whoever is lower on screen stands in front.
-         type Actor = { y: number; paint: () => void };
-         const actors: Actor[] = [];
-         const shadow = (cx: number, by: number, w: number) => {
-            ctx.fillStyle = 'rgba(20, 40, 80, 0.22)';
-            ctx.beginPath();
-            ctx.ellipse(cx, by, w, w * 0.32, 0, 0, Math.PI * 2);
-            ctx.fill();
-         };
-
-         for (const k of s.sharks) {
-            let g = sharkGlides.current.get(k.id);
-            if (!g) {
-               g = { from: { x: k.x, y: k.y }, to: { x: k.x, y: k.y }, start: at, dur: 1 };
-               sharkGlides.current.set(k.id, g);
-            }
-            const p = glideAt(g, at);
-            const goingRight = g.to.x > g.from.x || (g.to.x === g.from.x && k.dir === 'right');
-            const swim = moving(g, at);
-            actors.push({
-               y: p.y,
-               paint: () => {
-                  const cx = p.x * t + t / 2;
-                  const by = p.y * t + t * 0.92;
-                  shadow(cx, by, t * 0.34);
-                  const img = imgs.current?.shark;
-                  const h = t * 1.22;
-                  const w = h * (309 / 300);
-                  const hop = swim ? Math.abs(Math.sin(at / 95)) * t * 0.08 : Math.sin(at / 400 + k.id) * t * 0.03;
-                  ctx.save();
-                  ctx.translate(cx, by - hop);
-                  if (goingRight) ctx.scale(-1, 1);
-                  ctx.rotate(swim ? Math.sin(at / 95) * 0.06 : 0);
-                  if (ready(img)) ctx.drawImage(img as HTMLImageElement, -w / 2, -h, w, h);
-                  else {
-                     ctx.font = `${Math.floor(t * 0.8)}px system-ui, "Apple Color Emoji", sans-serif`;
-                     ctx.fillText('🦈', 0, -t * 0.45);
-                  }
-                  ctx.restore();
-               }
-            });
-         }
-
-         {
-            const g = hippoGlide.current;
-            const p = glideAt(g, at);
-            const walking = moving(g, at) || Boolean(heldDir.current && active);
-            const lunge = Math.max(0, 1 - (at - lungeAt.current) / 170);
-            const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[s.facing];
-            const lx = d[0] * lunge * t * 0.28;
-            const ly = d[1] * lunge * t * 0.28;
-            const hurt = at < s.invulnerableUntil;
-            actors.push({
-               y: p.y + 0.01,
-               paint: () => {
-                  const cx = p.x * t + t / 2 + lx;
-                  const by = p.y * t + t * 0.94 + ly;
-                  shadow(cx, by, t * 0.36);
-                  const stride = Math.floor(at / STRIDE_MS) % 2;
-                  // A chomp shows her nom: mouth open for the bite, then a happy munch.
-                  const sinceBite = at - lungeAt.current;
-                  const nom = sinceBite < 200 ? 'open' : sinceBite < 560 ? 'munch' : null;
-                  // She faces the way she swims: side frames left/right, front frames down, back frames up.
-                  const vertical = s.facing === 'up' || s.facing === 'down';
-                  const step = walking ? stride : 0;
-                  const wanted: keyof typeof SPRITES =
-                     nom === 'open'
-                        ? 'nomOpen'
-                        : nom === 'munch'
-                          ? 'nomMunch'
-                          : s.facing === 'down'
-                            ? step
-                               ? 'front2'
-                               : 'front1'
-                            : s.facing === 'up'
-                              ? step
-                                 ? 'back2'
-                                 : 'back1'
-                              : step
-                                ? 'run2'
-                                : 'run1';
-                  // Still loading? Show the plain side-view Moodeng meanwhile, never an emoji.
-                  const chosen = sprite(imgs, wanted);
-                  const usable = ready(chosen);
-                  const img = usable ? chosen : sprite(imgs, 'run1');
-                  const big = usable && (nom !== null || vertical);
-                  const nw = img?.naturalWidth || 80;
-                  const nh = img?.naturalHeight || 120;
-                  const h = big ? (nom ? t * 1.42 : t * 1.36) : t * 1.3 * (nh / 120);
-                  const w = h * (nw / nh);
-                  const bounce = walking ? Math.abs(Math.sin((at / STRIDE_MS) * Math.PI)) * t * 0.09 : 0;
-                  const breathe = walking ? 1 : 1 + Math.sin(at / 500) * 0.025;
-                  const squash = 1 + lunge * 0.14;
-                  ctx.save();
-                  ctx.translate(cx, by - bounce);
-                  if (faceLeft.current && (!vertical || nom || !usable)) ctx.scale(-1, 1);
-                  ctx.scale(squash, breathe / (1 + lunge * 0.06));
-                  if (hurt) ctx.globalAlpha = 0.6;
-                  if (at < s.fastUntil && walking) {
-                     ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-                     ctx.lineWidth = t * 0.05;
-                     for (let i = 0; i < 3; i++) {
-                        const yy = -h * (0.25 + i * 0.2);
-                        ctx.beginPath();
-                        ctx.moveTo(-w * 0.55, yy);
-                        ctx.lineTo(-w * (0.85 + ((at / 60 + i) % 3) * 0.08), yy);
-                        ctx.stroke();
-                     }
-                  }
-                  if (ready(img)) ctx.drawImage(img as HTMLImageElement, -w / 2, -h, w, h);
-                  if (at < s.shieldUntil) {
-                     // Halo-halo shield: a soft pastel bubble, blinking gently in its last second.
-                     const left = s.shieldUntil - at;
-                     ctx.globalAlpha = left < 1000 ? 0.35 + 0.35 * Math.abs(Math.sin(at / 90)) : 0.7;
-                     const bubble = ctx.createRadialGradient(0, -h * 0.45, h * 0.2, 0, -h * 0.45, h * 0.62);
-                     bubble.addColorStop(0, 'rgba(215, 198, 255, 0)');
-                     bubble.addColorStop(0.8, 'rgba(215, 198, 255, 0.35)');
-                     bubble.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
-                     ctx.fillStyle = bubble;
-                     ctx.beginPath();
-                     ctx.arc(0, -h * 0.45, h * 0.62, 0, Math.PI * 2);
-                     ctx.fill();
-                  }
-                  ctx.restore();
-               }
-            });
-         }
-
-         if (s.portal) {
-            // The door to Moodeng's House: a warm glowing arch with a pulsing ring.
-            const px = s.portal.x * t;
-            const py = s.portal.y * t;
-            const pulse = (at % 1200) / 1200;
-            ctx.strokeStyle = `rgba(255, 210, 90, ${1 - pulse})`;
-            ctx.lineWidth = t * 0.08;
-            ctx.beginPath();
-            ctx.arc(px + t / 2, py + t * 0.55, t * (0.45 + pulse * 0.4), 0, Math.PI * 2);
-            ctx.stroke();
-            const door = ctx.createLinearGradient(0, py, 0, py + t);
-            door.addColorStop(0, '#fff3c4');
-            door.addColorStop(1, '#ffb703');
-            ctx.fillStyle = '#7661f9';
-            ctx.beginPath();
-            ctx.moveTo(px + t * 0.12, py + t * 0.95);
-            ctx.lineTo(px + t * 0.12, py + t * 0.42);
-            ctx.arc(px + t / 2, py + t * 0.42, t * 0.38, Math.PI, 0);
-            ctx.lineTo(px + t * 0.88, py + t * 0.95);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = door;
-            ctx.beginPath();
-            ctx.moveTo(px + t * 0.22, py + t * 0.95);
-            ctx.lineTo(px + t * 0.22, py + t * 0.45);
-            ctx.arc(px + t / 2, py + t * 0.45, t * 0.28, Math.PI, 0);
-            ctx.lineTo(px + t * 0.78, py + t * 0.95);
-            ctx.closePath();
-            ctx.fill();
-            ctx.font = `${Math.floor(t * 0.36)}px system-ui, "Apple Color Emoji", sans-serif`;
-            ctx.fillText('🏠', px + t / 2, py + t * 0.6 + Math.sin(at / 250) * t * 0.04);
-         }
-
-         actors.sort((a, b) => a.y - b.y).forEach((a) => a.paint());
-
-         // Effects on top.
-         fx.current = fx.current.filter((f) => at - f.start < 700);
-         for (const f of fx.current) {
-            const k = (at - f.start) / 700;
-            const cx = f.at.x * t + t / 2;
-            const cy = f.at.y * t + t / 2;
-            ctx.save();
-            if (f.kind === 'chomp') {
-               // Cute bite: little hearts and sparkles puff out, and a pink "nom!".
-               ctx.save();
-               ctx.font = `${Math.floor(t * 0.38)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-               for (let i = 0; i < 5; i++) {
-                  const a = -Math.PI / 2 + (i - 2) * 0.55;
-                  const r = t * (0.25 + k * 0.85);
-                  ctx.globalAlpha = Math.max(0, 1 - k * 1.2);
-                  ctx.fillText(i % 2 ? '✨' : '💕', cx + Math.cos(a) * r, cy + Math.sin(a) * r - k * t * 0.2);
-               }
-               ctx.restore();
-               ctx.globalAlpha = 1 - k;
-               // Keep the word inside the lagoon even when she bites at its edge.
-               ctx.translate(Math.min(W - t * 1.6, Math.max(t * 1.6, cx)), Math.max(t * 0.8, cy - t * 1.35 - k * t * 0.5));
-               const sc = 0.7 + Math.min(1, k * 4) * 0.5;
-               ctx.scale(sc, sc);
-               ctx.font = `800 ${Math.floor(t * 0.5)}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`;
-               ctx.lineWidth = t * 0.12;
-               ctx.lineJoin = 'round';
-               ctx.strokeStyle = '#ffffff';
-               ctx.strokeText('nom!', 0, 0);
-               ctx.fillStyle = '#f0609b';
-               ctx.fillText('nom!', 0, 0);
-            } else if (f.kind === 'poof') {
-               const img = imgs.current?.shark;
-               ctx.globalAlpha = Math.max(0, 1 - k * 1.3);
-               ctx.translate(cx, cy);
-               ctx.save();
-               ctx.rotate(k * 5);
-               ctx.scale(1 - k, 1 - k);
-               if (f.flip) ctx.scale(-1, 1);
-               if (ready(img)) ctx.drawImage(img as HTMLImageElement, -t * 0.5, -t * 0.62, t, t * 1.25);
-               ctx.restore();
-               ctx.font = `${Math.floor(t * 0.34)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-               for (let i = 0; i < 6; i++) {
-                  const a = (i / 6) * Math.PI * 2 + k;
-                  ctx.fillText('✨', Math.cos(a) * t * 0.45 * (1 + k), Math.sin(a) * t * 0.45 * (1 + k));
-               }
-               ctx.globalAlpha = 1 - k;
-               ctx.font = `800 ${Math.floor(t * 0.45)}px system-ui, sans-serif`;
-               ctx.fillStyle = '#ffffff';
-               ctx.strokeStyle = '#6b55f7';
-               ctx.lineWidth = t * 0.1;
-               ctx.strokeText(f.text ?? '', 0, -t * 0.7 - k * t * 0.5);
-               ctx.fillText(f.text ?? '', 0, -t * 0.7 - k * t * 0.5);
-            } else if (f.kind === 'hit') {
-               ctx.globalAlpha = 1 - k;
-               ctx.strokeStyle = '#ff4d6d';
-               ctx.lineWidth = t * 0.12;
-               ctx.beginPath();
-               ctx.arc(cx, cy, t * (0.4 + k * 0.6), 0, Math.PI * 2);
-               ctx.stroke();
-            } else if (f.kind === 'pickup') {
-               ctx.globalAlpha = 1 - k;
-               ctx.font = `800 ${Math.floor(t * 0.46)}px system-ui, "Apple Color Emoji", sans-serif`;
-               ctx.lineWidth = t * 0.1;
-               ctx.strokeStyle = '#6b55f7';
-               ctx.fillStyle = '#ffffff';
-               ctx.strokeText(f.text ?? '', cx, cy - t * 0.9 - k * t * 0.6);
-               ctx.fillText(f.text ?? '', cx, cy - t * 0.9 - k * t * 0.6);
-            }
-            ctx.restore();
-         }
+         const v = lagoonView.current;
+         v.s = s;
+         v.at = at;
+         v.hippo = hippoGlide.current;
+         v.sharks = sharkGlides.current;
+         v.faceLeft = faceLeft.current;
+         v.pressing = pressing;
+         v.lungeAt = lungeAt.current;
+         v.fx = fx.current;
+         lagoon.current.draw(ctx, W, H, v);
       },
-      [tile, imgs, active]
+      [tile, active]
    );
 
    // ── the loop: held movement on a steady beat, sharks on their clock, a redraw every frame ──────
