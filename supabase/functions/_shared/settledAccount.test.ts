@@ -98,13 +98,15 @@ Deno.test('the sweep leaves them out: no reminder to them, none to the team', as
 });
 
 Deno.test('the chat cannot be read: nothing is sent and the questions are not stopped for good', async () => {
-   const env = { SENDPULSE_API_KEY: Deno.env.get('SENDPULSE_API_KEY') };
-   Deno.env.delete('SENDPULSE_API_KEY');
+   // Neither Meta nor the old log can be asked, whatever other test files left in the environment.
+   const names = ['SENDPULSE_API_KEY', 'SENDPULSE_API_ID', 'SENDPULSE_API_SECRET', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+   const before = names.map((n) => [n, Deno.env.get(n)] as const);
+   for (const n of names) Deno.env.delete(n);
    try {
       const w = world({ messenger_psid: 'contact-1' });
       const { got, calls } = await quietly(() => evaluateFollowup(w as never, PS, { closing: true, now: NOW }));
       assertEquals([got.done, calls, stoppedOf(w)], ['team_unknown', 0, null]);
    } finally {
-      if (env.SENDPULSE_API_KEY !== undefined) Deno.env.set('SENDPULSE_API_KEY', env.SENDPULSE_API_KEY);
+      for (const [n, v] of before) if (v !== undefined) Deno.env.set(n, v);
    }
 });
