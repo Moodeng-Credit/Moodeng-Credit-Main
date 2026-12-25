@@ -41,6 +41,7 @@ import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
@@ -81,21 +82,76 @@ type Status = IncomeDocStatus;
 
 const REVIEW_HOURS = 24;
 
-const dayWord = (at: Date, now: Date) => {
+// The lines with a day and a time in them, worded per language: the time and the order of the words differ. Filipino
+// goes by the English line (filDocuments.ts), so both use the English clock whatever the phone's language is.
+type TimedWords = {
+   clock: string;
+   today: string;
+   tomorrow: string;
+   yesterday: string;
+   when: (day: string, time: string) => string;
+   replyBy: (when: string) => string;
+   sent: (files: number, when: string) => string;
+};
+const EN_TIMED: TimedWords = {
+   clock: 'en-US',
+   today: 'today',
+   tomorrow: 'tomorrow',
+   yesterday: 'yesterday',
+   when: (day, time) => `${day} ${time}`,
+   replyBy: (when) => `We’ll reply by ${when}`,
+   sent: (files, when) => `${files ? `Sent ${files} ${files === 1 ? 'file' : 'files'}` : 'Sent'} ${when}`
+};
+const TIMED: Record<LocaleCode, TimedWords> = {
+   en: EN_TIMED,
+   fil: EN_TIMED,
+   id: {
+      clock: 'id-ID',
+      today: 'hari ini',
+      tomorrow: 'besok',
+      yesterday: 'kemarin',
+      when: (day, time) => `${day} pukul ${time}`,
+      replyBy: (when) => `Kami balas paling lambat ${when}`,
+      sent: (files, when) => `${files ? `${files} file terkirim` : 'Terkirim'} ${when}`
+   },
+   th: {
+      clock: 'th-TH',
+      today: 'วันนี้',
+      tomorrow: 'พรุ่งนี้',
+      yesterday: 'เมื่อวาน',
+      when: (day, time) => `${day} เวลา ${time} น.`,
+      replyBy: (when) => `เราจะตอบกลับภายใน${when}`,
+      sent: (files, when) => `${files ? `ส่ง ${files} ไฟล์แล้ว` : 'ส่งแล้ว'} ${when}`
+   },
+   vi: {
+      clock: 'vi-VN',
+      today: 'hôm nay',
+      tomorrow: 'ngày mai',
+      yesterday: 'hôm qua',
+      when: (day, time) => `${time} ${day}`,
+      replyBy: (when) => `Chúng tôi sẽ trả lời trước ${when}`,
+      sent: (files, when) => `Đã gửi${files ? ` ${files} tệp` : ''} lúc ${when}`
+   }
+};
+/** "Remove payslip.jpg": the file's name sits in the button's label, so the page translation can't match it. */
+const REMOVE: Record<LocaleCode, string> = { en: 'Remove', fil: 'Tanggalin ang', id: 'Hapus', th: 'ลบ', vi: 'Gỡ' };
+
+const dayWord = (at: Date, now: Date, words: TimedWords) => {
    const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
    return days === 0
-      ? 'today'
+      ? words.today
       : days === 1
-        ? 'tomorrow'
+        ? words.tomorrow
         : days === -1
-          ? 'yesterday'
-          : at.toLocaleDateString(undefined, { weekday: 'long' });
+          ? words.yesterday
+          : at.toLocaleDateString(words.clock, { weekday: 'long' });
 };
 
 /** "today 2:25 PM", "tomorrow 2:25 PM" — in the borrower's own time. Pure. */
-const whenText = (at: number, now: number) => {
+const whenText = (at: number, now: number, words: TimedWords) => {
    const date = new Date(at);
-   return `${dayWord(date, new Date(now))} ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+   const time = date.toLocaleTimeString(words.clock, { hour: 'numeric', minute: '2-digit' });
+   return words.when(dayWord(date, new Date(now), words), time);
 };
 
 // Android Chrome can't open m.me links; messenger.com/t works there.
@@ -166,7 +222,9 @@ export default function DocumentsPage({
    const cameraRef = useRef<HTMLInputElement>(null);
    const answerCameraRef = useRef<HTMLInputElement>(null);
    const navigate = useNavigate();
-   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   const ownLang = locale === 'fil' ? 'fil' : 'en';
+   const timed = TIMED[locale];
    // Sent here from the loan form ("Send proof of income", loans of $60+): offer the way back to it.
    const [searchParams] = useSearchParams();
    const fromLoan = searchParams.get('back') === 'loan';
@@ -585,7 +643,7 @@ export default function DocumentsPage({
                               </span>
                            )}
                            <button
-                              aria-label={`Remove ${p.file.name}`}
+                              aria-label={`${REMOVE[locale]} ${p.file.name}`}
                               className="absolute right-1 top-1 grid size-7 place-items-center rounded-full bg-black/60 text-white"
                               onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
                               type="button"
@@ -904,14 +962,7 @@ export default function DocumentsPage({
                      }
                   />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
-                     <StepRow
-                        state="done"
-                        label={
-                           sentAt
-                              ? `${fileCount ? `Sent ${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : 'Sent'} ${whenText(sentAt, Date.now())}`
-                              : 'Uploaded'
-                        }
-                     />
+                     <StepRow state="done" label={sentAt ? timed.sent(fileCount, whenText(sentAt, Date.now(), timed)) : 'Uploaded'} />
                      <StepRow state={waitingRead ? 'active' : 'done'} label={waitingRead ? 'Waiting to be read' : 'Read and checked'} />
                      <StepRow state={waitingRead ? 'todo' : 'active'} label="Team review" />
                   </ul>
@@ -936,7 +987,7 @@ export default function DocumentsPage({
                            {/* One whole string: split in pieces it can't be translated. */}
                            <b>
                               {sentAt
-                                 ? `We’ll reply by ${whenText(sentAt + REVIEW_HOURS * 3_600_000, Date.now())}`
+                                 ? timed.replyBy(whenText(sentAt + REVIEW_HOURS * 3_600_000, Date.now(), timed))
                                  : 'We’ll reply within 24 hours'}
                            </b>{' '}
                            on Messenger and here. You don’t need to do anything until then.

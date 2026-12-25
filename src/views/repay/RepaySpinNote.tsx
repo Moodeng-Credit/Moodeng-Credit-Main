@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { repaySpinUnlockDate, spinUnlockLabel } from '@/views/dashboard-v2/limitSpinDisplay';
 
@@ -12,6 +13,7 @@ import { repaySpinUnlockDate, spinUnlockLabel } from '@/views/dashboard-v2/limit
 const spinOpensIfPaidKey = (loanId: string) => ['my-spin-opens-if-paid', loanId] as const;
 
 export default function RepaySpinNote({ loanId, enabled = true }: { loanId: string; enabled?: boolean }) {
+   const locale = useOptionalLocalization()?.locale;
    const { data, isError } = useQuery({
       queryKey: spinOpensIfPaidKey(loanId),
       queryFn: async (): Promise<string | null> => {
@@ -31,7 +33,7 @@ export default function RepaySpinNote({ loanId, enabled = true }: { loanId: stri
          {unlock ? (
             <>
                {' '}
-               <span>It unlocks</span> {spinUnlockLabel(unlock)}
+               <span>It unlocks</span> {spinUnlockLabel(unlock, locale)}
             </>
          ) : null}
       </span>

@@ -92,7 +92,7 @@ describe('rupiah peg (Indonesia track)', () => {
 
    it('says the repayment limits in rupiah when there is a rate', () => {
       const b = idRepayIdrBounds(5, 16_500)!;
-      expect(idLoanTermMessage('repayment_low', DEFAULT_ID_RULES, 5, 'id', 16_500)).toBe(`Pengembalian minimal ${formatIdr(b.min)}.`);
+      expect(idLoanTermMessage('repayment_low', DEFAULT_ID_RULES, 5, 'id', 16_500)).toBe(`Pembayaran minimal ${formatIdr(b.min)}.`);
       expect(idLoanTermMessage('repayment_high', DEFAULT_ID_RULES, 5, 'en', 16_500)).toBe(`Repay at most ${formatIdr(b.max)}.`);
       expect(idLoanTermMessage('repayment_low', DEFAULT_ID_RULES, 5, 'en')).toBe('Repay at least $6.');
    });

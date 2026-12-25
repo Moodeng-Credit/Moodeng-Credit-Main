@@ -1,0 +1,112 @@
+// Filipino for the "games" screens, added 2026-12-25. Each key is the exact English text the page shows.
+export const filGames: Record<string, string> = {
+   Join: 'Mag-join',
+   '🎥 Your call is on now': '🎥 Nagsimula na ang call mo',
+   '⏰ Your call starts in 12 min': '⏰ Magsisimula ang call mo sa loob ng 12 min',
+   '📅 Your call: Mon 7:00 AM': '📅 Call mo: Mon 7:00 AM',
+   '📅 Your call: Mon 7:00 PM': '📅 Call mo: Mon 7:00 PM',
+   '📅 Your call: Tue 7:00 AM': '📅 Call mo: Tue 7:00 AM',
+   '📅 Your call: Tue 7:00 PM': '📅 Call mo: Tue 7:00 PM',
+   '📅 Your call: Wed 7:00 AM': '📅 Call mo: Wed 7:00 AM',
+   '📅 Your call: Wed 7:00 PM': '📅 Call mo: Wed 7:00 PM',
+   '📅 Your call: Thu 7:00 AM': '📅 Call mo: Thu 7:00 AM',
+   '📅 Your call: Thu 7:00 PM': '📅 Call mo: Thu 7:00 PM',
+   '📅 Your call: Fri 7:00 AM': '📅 Call mo: Fri 7:00 AM',
+   '📅 Your call: Fri 7:00 PM': '📅 Call mo: Fri 7:00 PM',
+   '📅 Your call: Sat 7:00 AM': '📅 Call mo: Sat 7:00 AM',
+   '📅 Your call: Sat 7:00 PM': '📅 Call mo: Sat 7:00 PM',
+   '📅 Your call: Sun 7:00 AM': '📅 Call mo: Sun 7:00 AM',
+   '📅 Your call: Sun 7:00 PM': '📅 Call mo: Sun 7:00 PM',
+   'Your call is starting! 🎥': 'Magsisimula na ang call mo! 🎥',
+   'Have your ID ready and video on.': 'Ihanda ang ID mo at i-on ang video.',
+   'Join the call now': 'Mag-join na sa call',
+   'Open the Zoom link we sent you on Messenger.': 'Buksan ang Zoom link na sinend namin sa iyo sa Messenger.',
+   'Keep playing': 'Ituloy ang laro',
+   Bite: 'Kagat',
+   'Shield on': 'May shield',
+   Fast: 'Mabilis',
+   '3 hearts': '3 puso',
+   'Moodeng the hippo chasing off an illegal OLA shark': 'Si Moodeng na hippo, tinataboy ang isang illegal OLA na pating',
+   '▶ Play': '▶ Maglaro',
+   '· Score': '· Score',
+   'cleared! · Rule #': 'tapos na! · Rule #',
+   "Moo-Guard, the robot guardian of Moodeng's House": 'Si Moo-Guard, ang robot na bantay ng bahay ni Moodeng',
+   'Show up to your call': 'Sumipot sa call mo',
+   'Every new borrower meets us on a short video call. Bring your real ID and turn your camera on. It keeps scammers out.':
+      'Lahat ng bagong borrower, kinakausap namin sa maikling video call. Dalhin ang totoong ID mo at i-on ang camera. Paraan ito para hindi makapasok ang mga scammer.',
+   'One account, your real name': 'Isang account, totoong pangalan mo',
+   'Borrow only for yourself, with your own name, ID and Facebook. Two accounts or borrowing for someone else gets you rejected.':
+      'Humiram lang para sa sarili mo, gamit ang sarili mong pangalan, ID at Facebook. Hindi ka tatanggapin kung dalawa ang account mo o humihiram ka para sa iba.',
+   'Start small, grow': 'Magsimula sa maliit, lumago',
+   'Your first loan is small. Pay it back on time and your limit grows, step by step.':
+      'Maliit ang unang loan mo. Bayaran ito on time at lalaki ang limit mo, paunti-unti.',
+   'Know what you owe': 'Alamin ang babayaran mo',
+   'One fixed fee and one due date, shown before you borrow. No hidden charges, no surprises.':
+      'Isang fixed na fee at isang due date, makikita mo bago ka humiram. Walang nakatagong singil, walang gulatan.',
+   'Paying on time earns rewards and a bigger limit. Late payments are recorded and can close your account.':
+      'Kapag nagbabayad ka on time, may rewards at mas malaking limit. Nire-record ang late na bayad at puwedeng maisara ang account mo dahil dito.',
+   'Bring friends, not illegal OLAs': 'Mag-invite ng friends, hindi illegal OLA',
+   'Invite friends to Moodeng instead of illegal OLAs and 5-6. When they repay on time, you get rewarded.':
+      'I-invite ang friends mo sa Moodeng imbes na sa illegal OLA at 5-6. Kapag nagbayad sila on time, may reward ka.',
+   'Pandesal point in your Moodeng account': 'Pandesal point sa Moodeng account mo',
+   'Pay on time, earn Pandesal, get luckier.': 'Magbayad on time, kumita ng Pandesal, mas swertehin.',
+   'Luck 2 of 3': 'Swerte 2 sa 3',
+   'Play more days, better luck': 'Mas maraming araw na naglalaro, mas swerte',
+   'Days you played:': 'Mga araw na naglaro ka:',
+   'Snacks for the next level': 'Snacks para sa susunod na level',
+   'Swim faster': 'Mas mabilis lumangoy',
+   'Longer bite': 'Mas mahabang kagat',
+   Shield: 'Shield',
+   '+1 heart': '+1 puso',
+   'Got it! Level': 'Sige! Level',
+   'Tap the bubble to skip': 'I-tap ang bubble para i-skip',
+   '🎡 Bonus spin!': '🎡 Bonus na spin!',
+   'You won': 'Nanalo ka ng',
+   '3 🍞 pandesal points': '3 🍞 pandesal points',
+   'a Turon for the next level': 'Turon para sa susunod na level',
+   'a Halo-halo for the next level': 'Halo-halo para sa susunod na level',
+   'a Mango for the next level': 'Mango para sa susunod na level',
+   'Spinning…': 'Umiikot…',
+   'Spin the wheel': 'I-spin ang wheel',
+   '🍀 No win today. Try again tomorrow': '🍀 Walang panalo ngayon. Subukan ulit bukas',
+   'Limit boost saved. Repay a loan on time to unlock it.': 'Naka-save ang dagdag sa limit. Magbayad ng loan on time para ma-unlock ito.',
+   '🍀 You won, but your saved boosts are full. This one was not added':
+      '🍀 Panalo ka, pero puno na ang naka-save mong dagdag. Hindi naidagdag ang isang ito',
+   '🍀 You won! A limit boost is saved for you': '🍀 Panalo ka! May naka-save na dagdag sa limit mo',
+   '🍀 You won! A limit boost is waiting. Claim it on Home': '🍀 Panalo ka! May naghihintay na dagdag sa limit mo. I-claim sa Home',
+   '+$1 saved. Repay a loan on time to unlock it.': 'Naka-save ang +$1. Magbayad ng loan on time para ma-unlock ito.',
+   '🍀 You won, but your saved +$1s are full. This one was not added':
+      '🍀 Panalo ka, pero puno na ang mga naka-save mong +$1. Hindi naidagdag ang isang ito',
+   '🍀 You won! +$1 is saved for you': '🍀 Panalo ka! Naka-save ang +$1 para sa iyo',
+   '🍀 You won! +$1 is waiting. Claim it on Home': '🍀 Panalo ka! May naghihintay na +$1. I-claim sa Home',
+   '🍀 You won! +$1. Your limit is now $26': '🍀 Panalo ka! +$1. $26 na ang limit mo ngayon',
+   '🍀 You won! +$1 on your limit': '🍀 Panalo ka! +$1 sa limit mo',
+   'Guide progress 35%': '35% na ng gabay ang nabasa',
+   'Answer 5 quick questions. Each correct answer earns 2 points toward your Academy score.':
+      'Sagutin ang 5 mabilis na tanong. May 2 points para sa Academy score mo ang bawat tamang sagot.',
+   'Nice. You earned your Academy score.': 'Galing. Nakuha mo ang Academy score mo.',
+   'Almost. Retake for your Academy score.': 'Muntik na. Ulitin para makuha ang Academy score mo.',
+   'Score 4+ to earn your Academy score. Each correct answer is 2 points.':
+      'Kumuha ng 4+ para makuha ang Academy score mo. 2 points ang bawat tamang sagot.',
+   'You scored 0 of 5. Score 4 of 5 to unlock your Academy score.':
+      'Nakakuha ka ng 0 sa 5. Kumuha ng 4 sa 5 para ma-unlock ang Academy score mo.',
+   'You scored 1 of 5. Score 4 of 5 to unlock your Academy score.':
+      'Nakakuha ka ng 1 sa 5. Kumuha ng 4 sa 5 para ma-unlock ang Academy score mo.',
+   'You scored 2 of 5. Score 4 of 5 to unlock your Academy score.':
+      'Nakakuha ka ng 2 sa 5. Kumuha ng 4 sa 5 para ma-unlock ang Academy score mo.',
+   'You scored 3 of 5. Score 4 of 5 to unlock your Academy score.':
+      'Nakakuha ka ng 3 sa 5. Kumuha ng 4 sa 5 para ma-unlock ang Academy score mo.',
+   'You scored 4 of 5. Log in and finish the lender flow to keep going.':
+      'Nakakuha ka ng 4 sa 5. Mag-log in at tapusin ang lender flow para magpatuloy.',
+   'You scored 5 of 5. Log in and finish the lender flow to keep going.':
+      'Nakakuha ka ng 5 sa 5. Mag-log in at tapusin ang lender flow para magpatuloy.',
+   'Below $15 = Trust-Building': 'Mas mababa sa $15 = Trust-Building',
+   'Full $15 = Credit-Building': 'Buong $15 = Credit-Building',
+   '+4 more': '+4 pa',
+   'Verification lives inside the app under “Verify Yourself”. It takes about 3 minutes and you only do it once.':
+      'Nasa loob ng app ang verification, sa “I-verify ang sarili mo”. Mga 3 minuto lang ito at isang beses mo lang gagawin.',
+   'Verification & Security article': 'Article tungkol sa Verification at Security',
+   'Then you start building your public trust record.': 'Pagkatapos, masisimulan mo nang buuin ang public trust record mo.',
+   'All rewards unlocked': 'Na-unlock na lahat ng reward',
+   '30 pts left': '30 pts pa'
+};

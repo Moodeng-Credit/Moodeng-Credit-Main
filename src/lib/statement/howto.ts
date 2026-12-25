@@ -105,8 +105,8 @@ export const HOWTO = {
                },
                {
                   pic: 'range',
-                  en: 'Check your email. Pick the dates: 30 days',
-                  fil: 'I-check ang email mo. Piliin ang petsa: 30 araw'
+                  en: 'Check your email address. Pick the dates: 30 days',
+                  fil: 'I-check ang email address mo. Piliin ang petsa: 30 araw'
                },
                {
                   pic: 'mail',
@@ -126,7 +126,7 @@ export const HOWTO = {
             },
             password_note: {
                en: 'The PDF password is your surname in small letters + the last 4 digits of your mobile number. Example: delacruz1234',
-               fil: 'Ang password ng PDF: apelyido mo sa maliliit na letra + huling 4 na numero ng mobile mo. Halimbawa: delacruz1234'
+               fil: 'Ang password ng PDF: apelyido mo sa maliliit na letra + huling 4 na numero ng mobile number mo. Halimbawa: delacruz1234'
             },
             password_rule: 'gcash_surname_last4'
          },
@@ -312,7 +312,7 @@ export const HOWTO = {
                {
                   pic: 'menu',
                   en: 'Tap your account to see recent transactions',
-                  fil: 'I-tap ang account mo para makita ang transactions'
+                  fil: 'I-tap ang account mo para makita ang recent transactions'
                },
                {
                   pic: 'shot',
@@ -546,7 +546,7 @@ export const HOWTO = {
                {
                   pic: 'range',
                   en: 'Check your email address. Fill in the details',
-                  fil: 'I-check ang email address mo. Punan ang detalye'
+                  fil: 'I-check ang email address mo. I-fill up ang details'
                },
                {
                   pic: 'mail',
@@ -1401,7 +1401,7 @@ export const HOWTO = {
             ],
             note: {
                en: 'Statements are by month. Screenshot it if it won’t save. Add this month’s screenshots too.',
-               fil: 'Kada buwan ang statement. I-screenshot kung ayaw ma-save. Idagdag din ang screenshots ng buwang ito.'
+               fil: 'Kada buwan ang statement. I-screenshot kung ayaw ma-save. Idagdag din ang screenshots para sa buwang ito.'
             },
             password_note: {
                en: 'The password is your birthday: day, first 3 letters of the month, year. Example: 25Dec1990',

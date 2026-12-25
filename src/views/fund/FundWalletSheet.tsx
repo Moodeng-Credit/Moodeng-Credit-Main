@@ -8,6 +8,7 @@ import { useAccount, useReadContract } from 'wagmi';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { STRIPE_REGION_FOOTNOTE, STRIPE_SUPPORTED_REGION_CODES } from '@/config/stripeOnrampConfig';
+import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { FlagUS, FlagEU, FlagGB, FlagAU, FlagCA } from '@/components/verification/CountryFlags';
 import FundBridge from '@/views/fund/FundBridge';
@@ -37,6 +38,40 @@ interface FundWalletSheetProps {
 }
 
 const COINBASE_PAY_URL = 'https://pay.coinbase.com/buy/select-asset';
+
+// The words in the small Coinbase window while it opens: a page of its own, so the app's page translation never reaches it.
+const COINBASE_POPUP_COPY: Record<LocaleCode, { title: string; checks: string; signIn: string; pay: string }> = {
+   en: {
+      title: 'Opening Coinbase…',
+      checks: 'Coinbase checks if you’re already signed in.',
+      signIn: 'If not, you’ll sign in (or create an account).',
+      pay: 'Pay with your card — USDC lands in your wallet.'
+   },
+   fil: {
+      title: 'Binubuksan ang Coinbase…',
+      checks: 'Iche-check ng Coinbase kung naka-sign in ka na.',
+      signIn: 'Kung hindi pa, mag-sign in ka (o gumawa ng account).',
+      pay: 'Magbayad gamit ang card mo — papasok ang USDC sa wallet mo.'
+   },
+   id: {
+      title: 'Membuka Coinbase…',
+      checks: 'Coinbase mengecek apakah kamu sudah masuk.',
+      signIn: 'Jika belum, kamu akan masuk (atau membuat akun).',
+      pay: 'Bayar dengan kartumu — USDC masuk ke dompetmu.'
+   },
+   th: {
+      title: 'กำลังเปิด Coinbase…',
+      checks: 'Coinbase จะตรวจสอบว่าคุณเข้าสู่ระบบอยู่แล้วหรือไม่',
+      signIn: 'หากยัง คุณจะต้องเข้าสู่ระบบ (หรือสร้างบัญชี)',
+      pay: 'ชำระด้วยบัตรของคุณ — USDC จะเข้ากระเป๋าเงินของคุณ'
+   },
+   vi: {
+      title: 'Đang mở Coinbase…',
+      checks: 'Coinbase kiểm tra xem bạn đã đăng nhập chưa.',
+      signIn: 'Nếu chưa, bạn sẽ đăng nhập (hoặc tạo tài khoản).',
+      pay: 'Thanh toán bằng thẻ của bạn — USDC sẽ về ví của bạn.'
+   }
+};
 
 const COINBASE_LOGO = (
    <img src="/hippos/hippo-debit-card.png" alt="" className="h-12 w-12 object-contain" />
@@ -149,8 +184,10 @@ export default function FundWalletSheet({ isOpen, onClose, walletAddress }: Fund
       // Paint a branded loader into the blank popup so it isn't an ugly white
       // about:blank flash while the session token is minted. Replaced by the
       // Coinbase page once the token resolves (or closed on error).
+      const popupLocale = resolveLocaleCode(document.documentElement.lang) ?? 'en';
+      const popupCopy = COINBASE_POPUP_COPY[popupLocale];
       popup?.document.write(`
-         <!doctype html><html><head><meta charset="utf-8"><title>Opening Coinbase…</title>
+         <!doctype html><html lang="${popupLocale}"><head><meta charset="utf-8"><title>${popupCopy.title}</title>
          <style>
             html,body{height:100%;margin:0}
             body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
@@ -168,11 +205,11 @@ export default function FundWalletSheet({ isOpen, onClose, walletAddress }: Fund
          </style></head>
          <body>
             <div class="spinner"></div>
-            <p class="title">Opening Coinbase…</p>
+            <p class="title">${popupCopy.title}</p>
             <ol class="steps">
-               <li><b>1</b><span>Coinbase checks if you’re already signed in.</span></li>
-               <li><b>2</b><span>If not, you’ll sign in (or create an account).</span></li>
-               <li><b>3</b><span>Pay with your card — USDC lands in your wallet.</span></li>
+               <li><b>1</b><span>${popupCopy.checks}</span></li>
+               <li><b>2</b><span>${popupCopy.signIn}</span></li>
+               <li><b>3</b><span>${popupCopy.pay}</span></li>
             </ol>
          </body></html>
       `);

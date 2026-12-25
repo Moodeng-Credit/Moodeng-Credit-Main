@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Video } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    type CreatorApplicationForm,
    creatorErrorMessage,
@@ -31,6 +33,56 @@ const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
 const GOLD = 'linear-gradient(180deg, #ffe27a 0%, #ffbe1a 100%)';
 const PURPLE = '#6b55f7';
 const RED = '#e5484d';
+
+// Short words whose site-wide translation belongs to another screen ("Yes" in Thai there means "I have one"), so this page has
+// its own. Everything else here is translated by the page translation.
+const PLACE_WORDS: Record<
+   LocaleCode,
+   { tabTitle: string; before: [yes: string, no: string]; now: [yes: string, no: string]; which: string; number: string; check: string }
+> = {
+   en: {
+      tabTitle: 'Be a Moodeng Creator',
+      before: ['Yes', 'No'],
+      now: ['Yes', 'No'],
+      which: 'Which one?',
+      number: 'Your number',
+      check: 'Check'
+   },
+   fil: {
+      tabTitle: 'Maging Moodeng Creator',
+      before: ['Oo', 'Wala pa'],
+      now: ['Oo', 'Wala'],
+      which: 'Anong app?',
+      number: 'Number mo',
+      check: 'I-check'
+   },
+   id: {
+      tabTitle: 'Jadi Kreator Moodeng',
+      before: ['Pernah', 'Belum'],
+      now: ['Ya', 'Tidak'],
+      which: 'Aplikasi apa?',
+      number: 'Nomormu',
+      check: 'Cek'
+   },
+   th: {
+      tabTitle: 'มาเป็นครีเอเตอร์ Moodeng',
+      before: ['เคย', 'ไม่เคย'],
+      now: ['ใช่', 'ไม่'],
+      which: 'แอปไหน?',
+      number: 'หมายเลขของคุณ',
+      check: 'ตรวจสอบ'
+   },
+   vi: {
+      tabTitle: 'Trở thành Creator Moodeng',
+      before: ['Rồi', 'Chưa'],
+      now: ['Có', 'Không'],
+      which: 'Ứng dụng nào?',
+      number: 'Mã đơn của bạn',
+      check: 'Kiểm tra'
+   }
+};
+
+const usePlaceWords = () => PLACE_WORDS[useOptionalLocalization()?.locale ?? 'en'];
 
 const inputCls =
    'w-full rounded-2xl border border-[#e4e0f5] bg-[#f7f6fc] px-4 py-3.5 text-base text-[#1d1636] placeholder:text-[#a59fbd] focus:border-[#6b55f7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6b55f7]/25';
@@ -85,7 +137,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
    );
 }
 
-function YesNo({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+function YesNo({ value, onChange, words }: { value: boolean; onChange: (v: boolean) => void; words: [yes: string, no: string] }) {
    return (
       <div className="grid grid-cols-2 gap-2 rounded-full bg-[#f1effa] p-1">
          {[true, false].map((v) => (
@@ -96,7 +148,7 @@ function YesNo({ value, onChange }: { value: boolean; onChange: (v: boolean) => 
                onClick={() => onChange(v)}
                className={`rounded-full py-2.5 text-sm font-extrabold transition ${value === v ? 'bg-white text-[#6b55f7] shadow' : 'text-[#8a83a6]'}`}
             >
-               {v ? 'Yes' : 'No'}
+               {v ? words[0] : words[1]}
             </button>
          ))}
       </div>
@@ -227,6 +279,7 @@ function VideoPicker({ file, onFile }: { file: File | null; onFile: (f: File | n
 
 // ── Apply ────────────────────────────────────────────────────────────────────────────────────────────
 function ApplyForm({ onDone }: { onDone: (appNumber: string, email: string) => void }) {
+   const words = usePlaceWords();
    const [f, setF] = useState<CreatorApplicationForm>(EMPTY_CREATOR_FORM);
    const [video, setVideo] = useState<File | null>(null);
    const [errors, setErrors] = useState<CreatorFormErrors>({});
@@ -352,25 +405,25 @@ function ApplyForm({ onDone }: { onDone: (appNumber: string, email: string) => v
                <div className="space-y-5">
                   <div>
                      <p className="mb-2 text-sm font-bold text-[#4b4468]">Worked with a money app before?</p>
-                     <YesNo value={f.prior_fintech} onChange={(v) => set('prior_fintech', v)} />
+                     <YesNo words={words.before} value={f.prior_fintech} onChange={(v) => set('prior_fintech', v)} />
                      {f.prior_fintech ? (
                         <input
                            className={`${inputCls} mt-2`}
                            value={f.prior_fintech_details}
                            onChange={(e) => set('prior_fintech_details', e.target.value)}
-                           placeholder="Which one?"
+                           placeholder={words.which}
                         />
                      ) : null}
                   </div>
                   <div>
                      <p className="mb-2 text-sm font-bold text-[#4b4468]">Working with another loan app now?</p>
-                     <YesNo value={f.conflict} onChange={(v) => set('conflict', v)} />
+                     <YesNo words={words.now} value={f.conflict} onChange={(v) => set('conflict', v)} />
                      {f.conflict ? (
                         <input
                            className={`${inputCls} mt-2`}
                            value={f.conflict_details}
                            onChange={(e) => set('conflict_details', e.target.value)}
-                           placeholder="Which one?"
+                           placeholder={words.which}
                         />
                      ) : null}
                   </div>
@@ -474,7 +527,10 @@ function CodeModal({
             <img src="/hippos/hippo-purple-envelope-email.png" alt="" className="mx-auto h-28 w-auto" />
             <h3 className="mt-2 text-2xl font-black italic text-[#1d1636]">Check your email</h3>
             <p className="mt-1 text-sm text-[#7a7396]">
-               Code sent to <strong className="break-all text-[#1d1636]">{email}</strong>
+               Code sent to{' '}
+               <strong data-i18n-skip className="break-all text-[#1d1636]">
+                  {email}
+               </strong>
             </p>
             {videoFailed ? (
                <p className="mt-2 rounded-xl bg-[#fff4d6] px-3 py-2 text-sm font-semibold text-[#7a5300]">
@@ -511,10 +567,13 @@ function CodeModal({
 
 // ── Done + status ────────────────────────────────────────────────────────────────────────────────────
 function NumberPill({ value }: { value: string }) {
+   const words = usePlaceWords();
    return (
       <div className="mx-auto inline-block rounded-2xl bg-gradient-to-b from-white to-[#ece8ff] px-5 py-3 shadow-[inset_0_0_0_1px_#e4e0f5]">
-         <p className="text-xs font-bold uppercase tracking-wider text-[#8a83a6]">Your number</p>
-         <p className="text-2xl font-black tracking-wider text-[#6b55f7]">{value}</p>
+         <p className="text-xs font-bold uppercase tracking-wider text-[#8a83a6]">{words.number}</p>
+         <p data-i18n-skip className="text-2xl font-black tracking-wider text-[#6b55f7]">
+            {value}
+         </p>
       </div>
    );
 }
@@ -543,10 +602,14 @@ function StatusResult({ s }: { s: CreatorStatus }) {
    return (
       <div className="mt-5 rounded-2xl bg-[#f7f6fc] p-4 text-left">
          <div className="flex items-center justify-between gap-2">
-            <p className="text-lg font-extrabold text-[#1d1636]">Hi {s.firstName}!</p>
+            <p className="text-lg font-extrabold text-[#1d1636]">
+               Hi <span data-i18n-skip>{s.firstName}</span>!
+            </p>
             <span className={`rounded-full px-3 py-1 text-sm font-bold ${badge.cls}`}>{badge.text}</span>
          </div>
-         <p className="mt-0.5 text-xs text-[#8a83a6]">{s.appNumber}</p>
+         <p data-i18n-skip className="mt-0.5 text-xs text-[#8a83a6]">
+            {s.appNumber}
+         </p>
          {s.status === 'pending' ? <p className="mt-3 text-sm text-[#4b4468]">We’ll email you when we decide.</p> : null}
          {s.status === 'rejected' ? (
             <p className="mt-3 text-sm text-[#4b4468]">Thank you for applying. We can’t approve it this time.</p>
@@ -555,7 +618,10 @@ function StatusResult({ s }: { s: CreatorStatus }) {
             <div className="mt-3 space-y-3">
                {s.code ? (
                   <p className="text-sm text-[#4b4468]">
-                     Your code: <strong className="text-lg tracking-wider text-[#6b55f7]">{s.code}</strong>
+                     Your code:{' '}
+                     <strong data-i18n-skip className="text-lg tracking-wider text-[#6b55f7]">
+                        {s.code}
+                     </strong>
                   </p>
                ) : null}
                {s.partnerLink ? (
@@ -574,6 +640,7 @@ function StatusResult({ s }: { s: CreatorStatus }) {
 }
 
 function TrackCard({ initialNumber, initialEmail }: { initialNumber: string; initialEmail: string }) {
+   const words = usePlaceWords();
    const [num, setNum] = useState(initialNumber);
    const [email, setEmail] = useState(initialEmail);
    const [busy, setBusy] = useState(false);
@@ -631,7 +698,7 @@ function TrackCard({ initialNumber, initialEmail }: { initialNumber: string; ini
                </p>
             ) : null}
             <GoldButton type="submit" busy={busy}>
-               Check
+               {words.check}
             </GoldButton>
          </form>
          {result ? <StatusResult s={result} /> : null}
@@ -640,6 +707,7 @@ function TrackCard({ initialNumber, initialEmail }: { initialNumber: string; ini
 }
 
 export default function CreatorApplyPage() {
+   const { tabTitle } = usePlaceWords();
    const [params] = useSearchParams();
    const trackParam = params.get('track') ?? '';
    const [tab, setTab] = useState<'apply' | 'track'>(trackParam ? 'track' : 'apply');
@@ -647,8 +715,8 @@ export default function CreatorApplyPage() {
    const [trackSeed, setTrackSeed] = useState({ number: trackParam, email: '' });
 
    useEffect(() => {
-      document.title = 'Be a Moodeng Creator';
-   }, []);
+      document.title = tabTitle;
+   }, [tabTitle]);
 
    const switchTab = (t: 'apply' | 'track') => {
       setTab(t);

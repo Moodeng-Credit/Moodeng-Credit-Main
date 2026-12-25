@@ -241,7 +241,11 @@ export default function AuthSuccessPage(): JSX.Element {
             </p>
          ) : null}
          <p>
-            Tap <span className="font-semibold text-[#4D4359] dark:text-[#c8b8e8]">Confirm Email</span> inside that email to finish setup.
+            Tap{' '}
+            <span className="font-semibold text-[#4D4359] dark:text-[#c8b8e8]" data-i18n-skip="">
+               Confirm Email
+            </span>{' '}
+            inside that email to finish setup.
          </p>
       </div>
    );

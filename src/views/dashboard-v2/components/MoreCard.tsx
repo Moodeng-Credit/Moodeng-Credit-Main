@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { VoucherStatusPill } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
@@ -18,7 +19,7 @@ import {
    type StreakRewardUnit,
    type VoucherState
 } from '@/views/dashboard-v2/dashboardV2Model';
-import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
+import { type HomeCopy, homeLocale } from '@/views/dashboard-v2/homeCopy';
 import { nextMilestone } from '@/views/dashboard-v2/homeRules';
 import type { DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
@@ -64,7 +65,7 @@ const rewardLine = (model: DashboardV2Model, copy: HomeCopy, unit: StreakRewardU
    const { streak } = model.rewards;
    if (!hasStreakToShow(streak)) return null;
    return streak.nextStep !== null && streak.toGo === 1 && streak.nextPhp
-      ? copy.onTimePay(streakRewardText(streak.nextPhp, streak.nextStep, unit))
+      ? copy.onTimePay(streakRewardText(streak.nextPhp, streak.nextStep, unit, language))
       : getStreakCardCopy(streak, language, unit).caption;
 };
 
@@ -125,6 +126,8 @@ export default function MoreCard({
 }) {
    // Food voucher or Pandesal, as the Milestones page decides it (Pandesal unless the server says vouchers).
    const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
+   // Indonesian, Thai and Vietnamese have their own reward words; the page itself only knows English and Filipino.
+   const locale = homeLocale(language === 'fil' ? 'fil' : 'en', useOptionalLocalization()?.locale);
    const next = nextMilestone(model, voucherState === 'claimable');
    const milestone = next ? milestoneInMode(next, rewardUnit) : null;
    const { summary } = model;
@@ -156,7 +159,7 @@ export default function MoreCard({
                icon={<ListChecks className="h-6 w-6" />}
                title={copy.allMilestones}
                titleClass={TAP}
-               sub={rewardLine(model, copy, rewardUnit, language)}
+               sub={rewardLine(model, copy, rewardUnit, locale)}
             />
             {sharkRow}
             <RowLink

@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { bringBackWrongNetworkFunds, getWrongNetworkFunds, usdcUnitsText, type WrongNetworkItem } from '@/lib/web3/openfort/wrongNetwork';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 
@@ -10,7 +12,7 @@ import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 // Renders nothing unless the server has a find for them AND wrong_network_recovery is on for them.
 
 const COPY: Record<
-   DashboardV2Language,
+   LocaleCode,
    {
       title: (amount: string, chain: string) => string;
       body: string;
@@ -35,11 +37,37 @@ const COPY: Record<
       working: 'Ipinapadala…',
       moving: 'Ibinabalik na… mga 20 minuto ⏳',
       done: (amount) => `✅ Nakabalik na ang $${amount} mo`
+   },
+   id: {
+      title: (amount, chain) => `Kami menemukan $${amount} milikmu di ${chain}`,
+      body: 'Uang ini masuk ke jaringan yang salah. Ketuk sekali dan kami kembalikan ke aplikasi Moodeng kamu. Gratis.',
+      button: 'Kembalikan uangku',
+      working: 'Mengirim…',
+      moving: 'Sedang dikembalikan… sekitar 20 menit ⏳',
+      done: (amount) => `✅ $${amount} kamu sudah kembali`
+   },
+   th: {
+      title: (amount, chain) => `เราพบเงิน $${amount} ของคุณบน ${chain}`,
+      body: 'เงินถูกส่งไปผิดเครือข่าย แตะครั้งเดียว แล้วเราจะนำกลับมาที่แอป Moodeng ของคุณ ฟรี',
+      button: 'เอาเงินของฉันคืน',
+      working: 'กำลังส่ง…',
+      moving: 'กำลังนำเงินกลับมา… ประมาณ 20 นาที ⏳',
+      done: (amount) => `✅ เงิน $${amount} ของคุณกลับมาแล้ว`
+   },
+   vi: {
+      title: (amount, chain) => `Chúng tôi đã tìm thấy $${amount} của bạn trên ${chain}`,
+      body: 'Tiền đã vào nhầm mạng. Chỉ cần nhấn một lần, chúng tôi sẽ đưa tiền về ứng dụng Moodeng của bạn. Miễn phí.',
+      button: 'Lấy lại tiền của tôi',
+      working: 'Đang gửi…',
+      moving: 'Đang đưa tiền về… khoảng 20 phút ⏳',
+      done: (amount) => `✅ $${amount} của bạn đã về`
    }
 };
 
 function Row({ item, language }: { item: WrongNetworkItem; language: DashboardV2Language }) {
-   const copy = COPY[language] ?? COPY.en;
+   // The app's own language wins (the restricted page passes "en" for everyone); the title has a network name in it, so
+   // the page translator can't do it.
+   const copy = COPY[useOptionalLocalization()?.locale ?? language] ?? COPY.en;
    const queryClient = useQueryClient();
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);

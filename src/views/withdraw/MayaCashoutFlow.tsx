@@ -486,7 +486,7 @@ export default function MayaCashoutFlow({ isPreview, spendable, walletAddress, s
                      <CheckCircle2 className="h-[40px] w-[40px] text-[#16a34a]" aria-hidden="true" />
                      <p className="text-[20px] font-bold text-[var(--ink)]">Arrived in Maya ✅</p>
                      <p className="text-[14px] text-[var(--text-muted)]">
-                        In Maya: Crypto → USDC → <b>Sell</b> to get pesos.
+                        In Maya: Crypto → USDC → <b data-i18n-skip="">Sell</b> to get pesos.
                      </p>
                   </>
                ) : phase === 'refund' ? (

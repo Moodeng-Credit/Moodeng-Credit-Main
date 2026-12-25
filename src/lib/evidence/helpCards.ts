@@ -16,6 +16,8 @@
 // src/views/dashboard-v2/components/HelpSendSheet.tsx, the server read _shared/evidenceCardRead.ts).
 
 export type HelpLanguage = 'en' | 'fil';
+/** The languages the page translation words from the English: only the card titles and "Got it" have their own here. */
+export type HelpLocale = HelpLanguage | 'id' | 'th' | 'vi';
 export type HelpText = { en: string; fil: string };
 const t = (en: string, fil: string): HelpText => ({ en, fil });
 
@@ -240,7 +242,7 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       title: ({ lang }) => (lang === 'fil' ? 'I-send ang **payslip** mo' : 'Send your **payslip**'), // FIL: native check
       why: t(
          'A payslip shows what your job pays. No payslip? A COE or client contract works too.',
-         'Makikita sa payslip ang sahod mo sa trabaho. Walang payslip? Pwede rin ang COE o client contract.' // FIL: native check
+         'Makikita sa payslip ang sahod mo sa trabaho. Walang payslip? Puwede rin ang COE o client contract.' // FIL: native check
       ),
       button: ({ lang }) => (lang === 'fil' ? 'I-send ang payslip' : 'Send payslip'), // FIL: native check
       sheet: [
@@ -337,6 +339,69 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
    }
 ];
 
+// ── the titles in the other languages ──────────────────────────────────────────────────────────────────
+// A title has bold words inside it, so the page translation would see it in pieces and in the English word order.
+type OtherLocale = Exclude<HelpLocale, HelpLanguage>;
+const OTHER_MONTHS: Record<OtherLocale, (m: number) => string> = {
+   id: (m) =>
+      ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'][m - 1],
+   th: (m) =>
+      [
+         'มกราคม',
+         'กุมภาพันธ์',
+         'มีนาคม',
+         'เมษายน',
+         'พฤษภาคม',
+         'มิถุนายน',
+         'กรกฎาคม',
+         'สิงหาคม',
+         'กันยายน',
+         'ตุลาคม',
+         'พฤศจิกายน',
+         'ธันวาคม'
+      ][m - 1],
+   // In words, as on the papers screens ("Lương tháng Mười Một của bạn").
+   vi: (m) => `tháng ${['Một', 'Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Mười', 'Mười Một', 'Mười Hai'][m - 1]}`
+};
+const OTHER_HISTORY: Record<OtherLocale, Record<HistoryApp, string>> = {
+   id: { gcash: 'riwayat GCash', maya: 'riwayat Maya', bank: 'rekening koran' },
+   th: { gcash: 'ประวัติ GCash', maya: 'ประวัติ Maya', bank: 'รายการเดินบัญชี' },
+   vi: { gcash: 'lịch sử GCash', maya: 'lịch sử Maya', bank: 'sao kê ngân hàng' }
+};
+const OTHER_TITLES: Record<OtherLocale, Record<HelpCardId, (history: string, month: string) => string>> = {
+   id: {
+      history: (h, m) => `Kirim **${h}** bulan **${m}**`,
+      pay_paper: () => 'Kirim **slip gaji** kamu',
+      other_half: (_h, m) => `Kirim setengah lainnya untuk **${m}**`,
+      bill: () => 'Foto **tagihan listrik** kamu',
+      gscore: () => 'Ambil screenshot **GScore** kamu'
+   },
+   th: {
+      history: (h, m) => `ส่ง**${h}** ของเดือน**${m}**`,
+      pay_paper: () => 'ส่ง**สลิปเงินเดือน**ของคุณ',
+      other_half: (_h, m) => `ส่งอีกครึ่งหนึ่งของเดือน**${m}**`,
+      bill: () => 'ถ่ายรูป**บิลค่าไฟ**ของคุณ',
+      gscore: () => 'ถ่ายภาพหน้าจอ **GScore** ของคุณ'
+   },
+   vi: {
+      history: (h, m) => `Gửi **${h}** của **${m}**`,
+      pay_paper: () => 'Gửi **phiếu lương** của bạn',
+      other_half: (_h, m) => `Gửi nửa còn lại của **${m}**`,
+      bill: () => 'Chụp ảnh **hóa đơn tiền điện** của bạn',
+      gscore: () => 'Chụp màn hình **GScore** của bạn'
+   }
+};
+
+/** The card's title in the app's language (English and Filipino: the row's own words). */
+const titleIn = (row: HelpCardRow, c: HelpCardContext, locale: HelpLocale): string =>
+   locale === 'en' || locale === 'fil'
+      ? row.title(c)
+      : OTHER_TITLES[locale][row.id](OTHER_HISTORY[locale][historyApp(c.facts)], OTHER_MONTHS[locale](Number(c.month.slice(5, 7))));
+
+/** "Got it" on a finished card's row = we received it. The page translation's own "Got it" is the button "I understand". */
+const GOT_IT: Record<HelpLocale, string> = { ...HELP_COPY.gotIt, id: 'Sudah diterima', th: 'ได้รับแล้ว', vi: 'Đã nhận' };
+export const gotItIn = (locale: HelpLocale): string => GOT_IT[locale];
+
 // ── the plain-words list when everything is done ───────────────────────────────────────────────────────
 export const CHECKLIST: readonly { id: string; has: (f: HelpFacts) => boolean; label: HelpText }[] = [
    { id: 'job', has: (f) => f.job, label: t('Your job', 'Ang trabaho mo') }, // FIL: native check
@@ -372,6 +437,8 @@ export type HelpView =
 export type HelpCardsInput = {
    facts: HelpFacts;
    lang: HelpLanguage;
+   /** The app's language, for the titles; absent = `lang`. */
+   locale?: HelpLocale;
    /** Used only when the server sent no month. */
    today: Date;
    /** Cards they just tapped "Not now" on (before the server's answer comes back). */
@@ -414,7 +481,7 @@ export function openHelpCards(input: HelpCardsInput): HelpView {
          (r): OpenHelpCard => ({
             id: r.id,
             hippo: r.hippo,
-            title: r.title(ctx),
+            title: titleIn(r, ctx, input.locale ?? lang),
             why: r.why[lang],
             button: r.button(ctx),
             to: r.to ? r.to(ctx) : null,

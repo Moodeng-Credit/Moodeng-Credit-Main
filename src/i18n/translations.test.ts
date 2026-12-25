@@ -91,7 +91,7 @@ describe('localization translations', () => {
       expect(getGuideForLocale('verification-and-why-its-required', 'fil')?.body).toContain('Bakit kailangan mag-verify?');
       expect(getGuidesForLocale('id').map((guide) => guide.title)).toContain('Cara kerja Level Kredit');
       expect(getGuideForLocale('how-credit-levels-work', 'id')?.body).toContain('Level Kredit menentukan');
-      expect(getGuideForLocale('verification-and-why-its-required', 'id')?.body).toContain('Mengapa perlu verifikasi?');
+      expect(getGuideForLocale('verification-and-why-its-required', 'id')?.body).toContain('Kenapa perlu verifikasi?');
       expect(getGuidesForLocale('th').map((guide) => guide.title)).toContain('ระดับเครดิตทำงานอย่างไร');
       expect(getGuideForLocale('how-credit-levels-work', 'th')?.body).toContain('ระดับเครดิตกำหนด');
       expect(getGuidesForLocale('vi').map((guide) => guide.title)).toContain('Hạng tín dụng hoạt động như thế nào');
@@ -103,7 +103,7 @@ describe('localization translations', () => {
       expect(getAccountFaqsForLocale('fil', false).find((faq) => faq.id === 'borrow-below-limit')?.answer).toContain('Trust-Building Loan');
       expect(getFaqsForLocale('fil').map((faq) => faq.question)).toContain('Ano ang Moodeng Credit?');
       expect(getFaqsForLocale('fil').find((faq) => faq.id === 'does-moodeng-charge-fees')?.answer).toContain('Libre gamitin');
-      expect(getAccountFaqsForLocale('id', false).map((faq) => faq.question)).toContain('Bagaimana cara membayar pinjaman saya?');
+      expect(getAccountFaqsForLocale('id', false).map((faq) => faq.question)).toContain('Bagaimana cara membayar pinjamanku?');
       expect(getAccountFaqsForLocale('id', false).find((faq) => faq.id === 'borrow-below-limit')?.answer).toContain('Trust-Building Loan');
       expect(getFaqsForLocale('id').map((faq) => faq.question)).toContain('Apa itu Moodeng Credit?');
       expect(getFaqsForLocale('id').find((faq) => faq.id === 'does-moodeng-charge-fees')?.answer).toContain('gratis digunakan');

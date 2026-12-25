@@ -8,7 +8,7 @@ import { formatCurrency } from '@/utils/decimalHelpers';
 import { devCantPayPreview } from '@/lib/reminderAnswers';
 import { AddDueToCalendar } from '@/views/dashboard-v2/components/RepayStreak';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
-import { dueDay, orderDues } from '@/views/dashboard-v2/homeRules';
+import { dayWords, dueDay, orderDues } from '@/views/dashboard-v2/homeRules';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 
 // "What do I pay, and by when" (design "credit line dial", 2026-12-22): one card, one gold button. The late loan or the
@@ -33,6 +33,7 @@ function DueChip({ due, copy }: { due: DashboardV2Due; copy: HomeCopy }) {
 export default function PayBlock({
    dues,
    copy,
+   locale,
    limitLine = null,
    pesos = null,
    testAccount = false,
@@ -42,6 +43,8 @@ export default function PayBlock({
    /** Not empty. */
    dues: DashboardV2Due[];
    copy: HomeCopy;
+   /** The language `copy` is in, for the date. */
+   locale?: string;
    /** "Pay Dec 24–27 and your limit will probably be higher." (getLimitLine), or null: then nothing about the limit. */
    limitLine?: string | null;
    /** Dollars as pesos ("₱321"), where the borrower is likely in the Philippines. */
@@ -99,7 +102,7 @@ export default function PayBlock({
                   <p className="shrink-0 text-right" data-testid="pay-by">
                      <span className="block text-[12px] font-medium leading-[15px] text-[#70617f] dark:text-[#a99cb8]">{copy.payBy}</span>
                      <span className="block whitespace-nowrap text-[20px] font-bold leading-6 text-[#040033] dark:text-[#f3eefc]">
-                        {payBy}
+                        {dayWords(payBy, locale)}
                      </span>
                   </p>
                ) : null}

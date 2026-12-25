@@ -1,6 +1,7 @@
 import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import { sendIncomeDocPassword, sendProofPdfPassword } from '@/app/documents/incomeDocUpload';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    afterRead,
    fetchInfoNeeded,
@@ -10,6 +11,7 @@ import {
    type InfoNeededLanguage,
    type InfoNeededState,
    type LockedLink,
+   type PaperTitle,
    sendLinkScreenshots
 } from '@/lib/infoNeeded';
 import { paperText } from '@/lib/papersStep';
@@ -82,6 +84,16 @@ export function PdfOpenedLine({ language = 'en' }: { language?: InfoNeededLangua
       <p className={`${rowClass} text-[15px] font-semibold text-[#2f8a3c] dark:text-[#8fd39b]`} role="status">
          ✓ {copy.opened}
       </p>
+   );
+}
+
+/** "Password for" + " your latest payslip": two texts side by side, so the page translation knows each (whatever paper it is). */
+function PaperTitleText({ title }: { title: PaperTitle }) {
+   return (
+      <>
+         {title.words}
+         {title.paper ? ` ${title.paper}` : null}
+      </>
    );
 }
 
@@ -164,7 +176,7 @@ export function LockedPdfBox({
          <div className={rowClass} data-testid="locked-pdf-screenshots">
             <div className="min-w-0">
                <p className={`break-words ${labelClass}`}>
-                  📱 {link ? copy.linkShots(file ? paperText(file, language) : null) : copy.shots}
+                  📱 {link ? <PaperTitleText title={copy.linkShots(file ? paperText(file, language) : null)} /> : copy.shots}
                </p>
                <p className={hintClass}>{link ? copy.linkShotsHint : copy.shotsHint}</p>
             </div>
@@ -176,7 +188,9 @@ export function LockedPdfBox({
       // Never recorded: the password is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
       <form className={`ph-no-capture ${rowClass}`} data-clarity-mask="true" data-testid="locked-pdf-box" onSubmit={(e) => void submit(e)}>
          <div className="min-w-0">
-            <p className={`break-words ${labelClass}`}>🔒 {copy.locked(file ? paperText(file, language) : null)}</p>
+            <p className={`break-words ${labelClass}`}>
+               🔒 <PaperTitleText title={copy.locked(file ? paperText(file, language) : null)} />
+            </p>
             <p className={hintClass}>{copy.lockedHint}</p>
          </div>
          <input
@@ -224,6 +238,7 @@ export function InfoNeededRows({
    onOpened?: (which: 'doc' | 'link') => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
+   const locale = useOptionalLocalization()?.locale;
    return (
       <div className="flex flex-col gap-3">
          {info.items.length ? (
@@ -231,9 +246,9 @@ export function InfoNeededRows({
                {info.items.map((item) => (
                   <div className="min-w-0" key={item.label}>
                      <p className={labelClass}>
-                        {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language)}
+                        {item.kind === 'question' ? '💬' : '📎'} {paperText(item.label, language, locale)}
                      </p>
-                     {item.hint ? <p className={hintClass}>{paperText(item.hint, language)}</p> : null}
+                     {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
                   </div>
                ))}
                <a className={buttonClass} href={`/proof/${info.token}`}>

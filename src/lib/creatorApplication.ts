@@ -55,7 +55,7 @@ export function validateCreatorForm(f: CreatorApplicationForm): CreatorFormError
 
 export function creatorErrorMessage(message: string | undefined): string {
    if (message?.includes('creator_already_applied'))
-      return 'This email already has an application. Check your inbox for your number, then tap Check status.';
+      return 'This email already has an application. Check your inbox for your number, then tap “My status”.';
    if (message?.includes('creator_too_many')) return 'Too many tries. Please wait an hour and try again.';
    if (message?.includes('creator_wait')) return 'Wait a minute before asking for a new code.';
    if (message?.includes('creator_code_expired')) return 'That code is too old. Tap “Send a new code”.';

@@ -56,12 +56,55 @@ import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { canEditLoanRequest } from '@/lib/editLoanRequest';
 import { borrowerPaidTotal } from '@/lib/feeDiscount';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { RequestByWord } from '@/i18n/SentenceLabels';
+import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
 import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
 import SentRequestStatus from '@/views/dashboard/components/SentRequestStatus';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
+
+// Toasts that wrap a name or the server's own message: the page translator matches whole sentences, so each
+// language words the full sentence here. Read from <html lang> because the toast is shown after a payment.
+type FundToastWords = {
+   funded: (amount: string, name: string) => string;
+   teamKnows: string;
+   notRecorded: (message: string) => string;
+};
+const FUND_TOAST_WORDS: Record<LocaleCode, FundToastWords> = {
+   en: {
+      funded: (amount, name) => `You successfully funded ${amount} to ${name}.`,
+      teamKnows: 'Our team has been notified.',
+      notRecorded: (message) =>
+         `Your payment went through but we could not record the loan yet (${message}). We will keep retrying automatically — contact support if it doesn't update.`
+   },
+   fil: {
+      funded: (amount, name) => `Napondohan mo na ng ${amount} si ${name}.`,
+      teamKnows: 'Nasabihan na ang team namin.',
+      notRecorded: (message) =>
+         `Pumasok ang bayad mo pero hindi pa namin na-record ang loan (${message}). Awtomatiko naming susubukan ulit — i-contact ang support kung hindi ito mag-update.`
+   },
+   id: {
+      funded: (amount, name) => `Kamu berhasil mendanai ${name} sebesar ${amount}.`,
+      teamKnows: 'Tim kami sudah diberi tahu.',
+      notRecorded: (message) =>
+         `Pembayaranmu sudah masuk, tapi pinjamannya belum bisa kami catat (${message}). Kami akan terus mencoba otomatis — hubungi dukungan kalau tidak diperbarui.`
+   },
+   th: {
+      funded: (amount, name) => `คุณปล่อยกู้ ${amount} ให้ ${name} สำเร็จแล้ว`,
+      teamKnows: 'เราแจ้งทีมของเราแล้ว',
+      notRecorded: (message) =>
+         `การชำระเงินของคุณผ่านแล้ว แต่เรายังบันทึกเงินกู้ไม่ได้ (${message}) เราจะลองใหม่ให้อัตโนมัติ ติดต่อฝ่ายช่วยเหลือหากยังไม่อัปเดต`
+   },
+   vi: {
+      funded: (amount, name) => `Bạn đã cấp vốn ${amount} cho ${name} thành công.`,
+      teamKnows: 'Đội ngũ của chúng tôi đã được thông báo.',
+      notRecorded: (message) =>
+         `Khoản thanh toán của bạn đã thành công nhưng chúng tôi chưa ghi nhận được khoản vay (${message}). Chúng tôi sẽ tự động thử lại — hãy liên hệ hỗ trợ nếu không thấy cập nhật.`
+   }
+};
+const fundToastWords = () => FUND_TOAST_WORDS[resolveLocaleCode(document.documentElement.lang) ?? 'en'];
 
 // Team only (about 90 KB with what it brings, before compression): never part of what a borrower downloads for the board.
 const FundingMethodModal = lazyPage(() => import('@/components/funding/FundingMethodModal'));
@@ -526,7 +569,7 @@ export default function UserCard(loan: UserCardProps) {
                      showToast(
                         TOAST_TYPES.SUCCESS,
                         'Thank You!',
-                        `You successfully funded $${formatCurrency(loanData.loanAmount)} to ${borrowerDisplayName}.`
+                        fundToastWords().funded(`$${formatCurrency(loanData.loanAmount)}`, borrowerDisplayName)
                      );
                   }
 
@@ -555,7 +598,7 @@ export default function UserCard(loan: UserCardProps) {
                   if (/contact support for a refund/i.test(errorMessage)) {
                      // Someone else funded it first (or it expired): retrying won't help, and the team
                      // has already been alerted to refund this payment.
-                     showToast(TOAST_TYPES.ERROR, 'Payment not applied', `${errorMessage} Our team has been notified.`);
+                     showToast(TOAST_TYPES.ERROR, 'Payment not applied', `${errorMessage} ${fundToastWords().teamKnows}`);
                      return;
                   }
                   // The payment itself went through; the pending entry registered above keeps
@@ -563,7 +606,7 @@ export default function UserCard(loan: UserCardProps) {
                   showToast(
                      TOAST_TYPES.WARNING,
                      'Payment Sent, Still Recording',
-                     `Your payment went through but we could not record the loan yet (${errorMessage}). We will keep retrying automatically — contact support if it doesn't update.`
+                     fundToastWords().notRecorded(errorMessage)
                   );
                }
             } else {
@@ -661,6 +704,7 @@ export default function UserCard(loan: UserCardProps) {
       () => borrowerContextProfile ?? normalizeBorrowerContextProfile(borrowerProfile),
       [borrowerContextProfile, borrowerProfile]
    );
+   const pageLocale = useOptionalLocalization()?.locale ?? 'en';
    const borrowerContext = useMemo(() => {
       if (!borrowerContextProfileData) return null;
 
@@ -675,7 +719,7 @@ export default function UserCard(loan: UserCardProps) {
          goodStanding: borrowerGoodStanding,
          isVerified: borrowerIsVerified,
          ...borrowerContextProfileData
-      });
+      }, pageLocale);
    }, [
       borrowerContextProfileData,
       borrowerDisplayName,
@@ -686,7 +730,8 @@ export default function UserCard(loan: UserCardProps) {
       due,
       loanData.createdAt,
       loanData.loanAmount,
-      loanReason
+      loanReason,
+      pageLocale
    ]);
    const boardExpiry = useMemo(
       () => getRequestBoardExpiry({ createdAt: loanData.createdAt, loanStatus: loanData.loanStatus }),
@@ -866,19 +911,28 @@ export default function UserCard(loan: UserCardProps) {
             >
                {/* Left: Loan Details */}
                <div className="flex-1 flex flex-col gap-2 min-w-0">
-                  <p className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}>{loanReason}</p>
+                  {/* Their own words are never translated. A sample card's reason and the fallback are ours, so those are. */}
+                  <p
+                     className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}
+                     data-i18n-skip={(Boolean(loanData.reason?.trim()) && !tourBorrowerUsername) || undefined}
+                  >
+                     {loanReason}
+                  </p>
                   <div className="flex items-center gap-2 flex-wrap">
                      <p className="text-md-b3 text-md-neutral-700">
-                        <span>
+                        {/* Its word is already in the reader's language; the page-wide "by" means "no later than". */}
+                        <span data-i18n-skip>
                            <RequestByWord />{' '}
                         </span>
                         {borrowerUsername ? (
                            isAuthenticated ? (
-                              <Link to={borrowerDetailsHref} className="text-[#d0588b] underline">
+                              <Link to={borrowerDetailsHref} className="text-[#d0588b] underline" data-i18n-skip>
                                  {borrowerDisplayName}
                               </Link>
                            ) : (
-                              <span className="text-[#d0588b]">{borrowerDisplayName}</span>
+                              <span className="text-[#d0588b]" data-i18n-skip>
+                                 {borrowerDisplayName}
+                              </span>
                            )
                         ) : isNamePending ? (
                            <span
@@ -903,7 +957,8 @@ export default function UserCard(loan: UserCardProps) {
                   </div>
                   {loanData.repaymentSchedule ? (
                      <p className="text-md-b3 font-medium text-[#585858]">
-                        Paid back in {loanData.repaymentSchedule.length} parts: {describeSchedule(loanData.repaymentSchedule)}
+                        <span>{`Paid back in ${loanData.repaymentSchedule.length} parts:`}</span>{' '}
+                        <span data-i18n-skip>{describeSchedule(loanData.repaymentSchedule)}</span>
                      </p>
                   ) : null}
                </div>

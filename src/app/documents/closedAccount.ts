@@ -14,7 +14,8 @@ export const closedText = ({ kind, retryAt }: ClosedAccount): { title: string; a
       return { title, answer: lines[0], next: lines[1], owing };
    }
    // Closed only for now: the day they can ask again, and no final-sounding words.
-   const day = new Date(retryMs).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+   // The date in English whatever the phone's language: the whole line is translated by its English words.
+   const day = new Date(retryMs).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
    return {
       title: "We can't offer you a loan yet",
       answer: `You can ask again from ${day}.`,

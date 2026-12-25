@@ -66,7 +66,7 @@ export const SOUND_COPY: Record<
    },
    start: { en: 'Start sound test', fil: 'Simulan ang sound test', id: 'Mulai tes suara' },
    listening: { en: 'Listening… say it now', fil: 'Nakikinig… sabihin na', id: 'Mendengarkan… ucapkan sekarang' },
-   checking: { en: 'Checking your sound…', fil: 'Tinitingnan ang tunog mo…', id: 'Memeriksa suaramu…' },
+   checking: { en: 'Checking your sound…', fil: 'Chine-check ang sound mo…', id: 'Memeriksa suaramu…' },
    ok: { en: 'I can hear you clearly.', fil: 'Malinaw kitang naririnig.', id: 'Suaramu terdengar jelas.' },
    none: {
       en: 'I couldn’t hear you. Turn off the TV, hold the phone close to your mouth and try again.',

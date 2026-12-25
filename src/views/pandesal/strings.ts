@@ -71,7 +71,7 @@ export const BAKERY_STRINGS = {
    ready: { en: '+${a} ready', fil: '+${a} ready na' },
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    hReady: { en: 'Boost ready', fil: 'May dagdag na' },
-   visit: { en: 'Visit the bakery', fil: 'Punta sa panaderya' },
+   visit: { en: 'Visit the bakery', fil: 'Pumunta sa panaderya' },
    want: { en: 'Want +${a}? Trade Pandesal', fil: 'Gusto mo ng +${a}? I-trade ang Pandesal' },
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
    hWant: { en: 'Want a small boost? Trade Pandesal', fil: 'Gusto mo ng maliit na dagdag? I-trade ang Pandesal' },
@@ -183,13 +183,13 @@ export const BAKERY_STRINGS = {
    wHave: { en: 'You have it already.', fil: 'Meron ka na nito.' },
    wAlt: { en: 'Moodeng wearing the {name}', fil: 'Si Moodeng na suot ang {name}' },
    w_salakot: { en: 'salakot', fil: 'salakot' },
-   w_jeepney: { en: 'jeepney cap', fil: 'cap ng jeepney' },
+   w_jeepney: { en: 'jeepney cap', fil: 'jeepney cap' },
    w_crown: { en: 'flower crown', fil: 'korona ng bulaklak' },
    w_chef: { en: "baker's hat", fil: 'sombrero ng panadero' },
    w_raincoat: { en: 'raincoat', fil: 'kapote' },
    w_jersey: { en: 'jersey', fil: 'jersey' },
    w_barong: { en: 'barong vest', fil: 'barong na vest' },
-   w_gradcap: { en: 'graduation cap', fil: 'toga at cap' }
+   w_gradcap: { en: 'graduation cap', fil: 'graduation cap' }
 } satisfies Record<string, Pair>;
 
 export const HUB_STRINGS = {
@@ -235,7 +235,7 @@ export const HUB_STRINGS = {
    /** "3 things to know before your call" tile (switch call_lesson). Filipino: NEEDS A NATIVE CHECK. */
    callLessonT: { en: 'Before your call', fil: 'Bago ang call mo' },
    callLessonS: { en: '3 things to know. Play them in 2 minutes.', fil: '3 bagay na dapat alam mo. Laruin sa loob ng 2 minuto.' },
-   callLessonDone: { en: 'Done. Play it again anytime.', fil: 'Tapos na. Pwede mong ulitin kahit kailan.' },
+   callLessonDone: { en: 'Done. Play it again anytime.', fil: 'Tapos na. Puwede mong ulitin kahit kailan.' },
    next: { en: 'Next', fil: 'Susunod' },
    finish: { en: 'Finish', fil: 'Tapusin' },
    quizWin: { en: 'Nice! Your luck went up.', fil: 'Ayos! Tumaas ang swerte mo.' },

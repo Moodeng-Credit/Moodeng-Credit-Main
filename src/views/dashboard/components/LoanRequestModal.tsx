@@ -540,16 +540,16 @@ const ID_FORM_TEXT = {
    repayLabel: { id: 'Total yang kamu kembalikan', en: 'Total you’ll repay' },
    pickAmountFirst: { id: 'Pilih jumlah dulu.', en: 'Pick an amount first.' },
    orType: { id: 'Atau ketik', en: 'Or type' },
-   toLender: { id: 'untuk pemberi pinjaman kamu', en: 'goes to your moo-lender' },
+   toLender: { id: 'untuk moo-lender kamu', en: 'goes to your moo-lender' },
    termLabel: { id: 'Kapan kamu bayar?', en: 'When will you repay?' },
    days: { id: 'hari', en: 'days' },
    youPay: { id: 'Kamu bayar', en: 'You repay' },
    today: { id: 'hari ini', en: 'today' },
    pegNote: {
-      id: 'Jumlah Rupiah ini tetap. Nilai USDT-nya ikut kurs hari kamu bayar.',
+      id: 'Jumlah rupiah ini tetap. Nilai USDT-nya ikut kurs hari kamu bayar.',
       en: 'This rupiah amount is fixed. Its USDT value follows the rate on the day you pay.'
    },
-   loadingRate: { id: 'Memuat kurs Rupiah…', en: 'Loading the rupiah rate…' }
+   loadingRate: { id: 'Memuat kurs rupiah…', en: 'Loading the rupiah rate…' }
 } as const;
 
 const fmtUsd = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
@@ -3023,12 +3023,16 @@ export default function LoanRequestModal({
                   ) : appliedReferral ? (
                      <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
                         <CheckCircle aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        <span>Code {appliedReferral.code} added. Thanks for telling us!</span>
+                        <span>
+                           Code <span data-i18n-skip>{appliedReferral.code}</span> added. Thanks for telling us!
+                        </span>
                      </div>
                   ) : friendInviteCode ? (
                      <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
                         <CheckCircle aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        <span>Friend code {friendInviteCode} added. You both earn rewards when you repay.</span>
+                        <span>
+                           Friend code <span data-i18n-skip>{friendInviteCode}</span> added. You both earn rewards when you repay.
+                        </span>
                      </div>
                   ) : null}
 
@@ -3541,8 +3545,7 @@ export default function LoanRequestModal({
                                                 }}
                                                 type="button"
                                              >
-                                                Use {formatMilestoneDay(paydaySuggestion)} ·{' '}
-                                                {Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days
+                                                {`Use ${formatMilestoneDay(paydaySuggestion)} · ${Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days`}
                                              </button>
                                           </div>
                                        ) : (
@@ -3860,7 +3863,7 @@ export default function LoanRequestModal({
                            <p className="text-center text-md-b3 font-medium text-md-red-500" id="loan-id-no-rate" role="status">
                               {isUsdIdrRateLoading
                                  ? idLang === 'id'
-                                    ? 'Memuat kurs Rupiah…'
+                                    ? 'Memuat kurs rupiah…'
                                     : 'Loading the rupiah rate…'
                                  : ID_NO_RATE_TEXT[idLang]}
                            </p>

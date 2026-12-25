@@ -48,7 +48,8 @@ describe('step names', () => {
       await open(SCREEN);
       await speak('id');
       await vi.waitFor(() => expect(names()).toContain('Jawab'), { timeout: 5000 });
-      expect(names()).toContain('Selesai');
+      // Short ones for the narrow steps: "Penghasilan" and "Kesehatan" printed over each other.
+      expect(names()).toEqual(['Kamu', 'Tonton', 'Jawab', 'Kerja', 'Gaji', 'Sehat', 'Selesai']);
       await speak('fil');
       await act(async () => new Promise((r) => setTimeout(r, 50)));
       expect(names()).toEqual(SCREEN);

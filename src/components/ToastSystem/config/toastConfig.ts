@@ -71,7 +71,7 @@ export const TOAST_CONFIGS: Record<string, ToastConfigItem> = {
    verification_success: {
       toastType: TOAST_TYPES.SUCCESS,
       title: 'Verification Successful!',
-      message: 'Congratulations for Verifying.',
+      message: 'Congratulations on verifying.',
       buttonText: 'Continue Loan Request',
       buttonAction: 'continue_loan_request',
       route: '/dashboard'

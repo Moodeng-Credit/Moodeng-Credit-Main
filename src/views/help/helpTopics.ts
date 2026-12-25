@@ -146,13 +146,13 @@ export const HELP_TOPICS: HelpTopic[] = [
             'Gumawa ng account gamit ang username, email, at password.',
             'I-tap ang "Mag-apply ng loan" para magsimula.',
             'I-tap ang "Gumawa ng Instant Wallet" — gagawin ang wallet mo diretso mula sa Moodeng login mo, walang app na kailangan. (Mas gusto mo ng Base Account? Gumawa nito sa account.base.app at iyon na lang ang ikonekta.)',
-            'I-tap ang "Verify Yourself" at kumpletuhin ang "Verify Your ID" — mga 3 minuto.',
+            'I-tap ang "I-verify ang sarili mo" at kumpletuhin ang "I-verify ang ID mo" — mga 3 minuto.',
             'Buksan ang Request Board at itakda ang halaga (hanggang sa limit mo), petsa ng bayad, at malinaw na dahilan.'
          ]
       },
       watchOut: {
          en: 'Signing up and verifying are two separate steps. You cannot post a request until "Verify Your ID" is done.',
-         fil: 'Magkaibang hakbang ang pag-sign up at pag-verify. Hindi ka makaka-post ng request hangga\'t hindi tapos ang "Verify Your ID".'
+         fil: 'Magkaibang hakbang ang pag-sign up at pag-verify. Hindi ka makaka-post ng request hangga\'t hindi tapos ang "I-verify ang ID mo".'
       },
       guide: { path: '/learn/how-to-request-your-first-loan', label: { en: 'Full walkthrough', fil: 'Buong gabay' } },
       keywords: ['start', 'begin', 'apply', 'new']
@@ -180,7 +180,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       intro: {
          en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay back a full-limit loan on time and your limit will probably go up little by little, so you can start small and grow into larger loans only when you are ready.',
          // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentence about the limit)
-         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Bayaran on time ang full-limit loan at malamang tataas ang limit mo nang paunti-unti, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
+         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa limit mo ngayon (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Bayaran on time ang full-limit loan at malamang tataas ang limit mo nang paunti-unti, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
       },
       keywords: ['minimum', 'smallest', 'first loan amount']
    },
@@ -201,15 +201,15 @@ export const HELP_TOPICS: HelpTopic[] = [
             'Most checks finish within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, at most 1 business day.'
          ],
          fil: [
-            'Sa app, i-tap ang "Verify Yourself".',
-            'Piliin ang "Verify Your ID" — larawan ng national ID mo at isang selfie. Siguraduhing maliwanag at pantay ang ilaw.',
+            'Sa app, i-tap ang "I-verify ang sarili mo".',
+            'Piliin ang "I-verify ang ID mo" — photo ng national ID mo at isang selfie. Siguraduhing maliwanag at pantay ang ilaw.',
             'Gumagamit ka na ng World App? Puwede mong piliin ang "Verify with World ID".',
             'Karamihan ng check ay natatapos sa loob ng ilang minuto. Kung kailangan ng review ng tao, aabisuhan ka namin agad kapag tapos na ito — kadalasan sa loob ng ilang oras, at hindi lalampas sa 1 business day.'
          ]
       },
       watchOut: {
          en: 'Your ID is checked by our secure verification partner and is never stored by Moodeng. If it gets stuck, retry in Chrome or Safari — not a browser inside Facebook or Messenger — with a clear, well-lit photo.',
-         fil: 'Ang ID mo ay sinusuri ng secure na partner namin at hindi kailanman iniimbak ng Moodeng. Kung na-stuck, subukan ulit sa Chrome o Safari — hindi sa browser na nasa loob ng Facebook o Messenger — gamit ang malinaw at maliwanag na larawan.'
+         fil: 'Ang ID mo ay chine-check ng secure na partner namin at hindi kailanman sine-save ng Moodeng. Kung na-stuck, subukan ulit sa Chrome o Safari — hindi sa browser na nasa loob ng Facebook o Messenger — gamit ang malinaw at maliwanag na photo.'
       },
       guide: {
          path: '/learn/verification-and-why-its-required',
@@ -235,10 +235,10 @@ export const HELP_TOPICS: HelpTopic[] = [
             'If it is stuck, retry in a real browser (Chrome or Safari) and make sure the photo is clear and well lit.'
          ],
          fil: [
-            'Sa app, i-tap ang "Verify Yourself".',
-            'Piliin ang "Verify Your ID" — mabilis na national ID photo + selfie, mga 3 minuto.',
+            'Sa app, i-tap ang "I-verify ang sarili mo".',
+            'Piliin ang "I-verify ang ID mo" — mabilis na national ID photo + selfie, mga 3 minuto.',
             'Gumagamit ka na ng World App? Piliin ang "Verify with World ID".',
-            'Kung na-stuck, subukan ulit sa totoong browser (Chrome o Safari) at siguraduhing malinaw at maliwanag ang larawan.'
+            'Kung na-stuck, subukan ulit sa totoong browser (Chrome o Safari) at siguraduhing malinaw at maliwanag ang photo.'
          ]
       },
       watchOut: {
@@ -266,7 +266,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       watchOut: {
          en: 'You fully own it. You can export its private key anytime from Account → Account Settings → Wallet → "Export wallet key" and import it into MetaMask, Trust, or any wallet — then you\'re free to leave Moodeng entirely.',
-         fil: 'Ikaw ang ganap na may-ari. Puwede mong i-export ang private key anumang oras sa Account → Mga setting ng account → Wallet → "Export wallet key" at i-import sa MetaMask, Trust, o kahit anong wallet — at malaya ka nang umalis sa Moodeng nang tuluyan.'
+         fil: 'Ikaw ang ganap na may-ari. Puwede mong i-export ang private key anumang oras sa Account → Mga setting ng account → Wallet → "I-export ang wallet key" at i-import sa MetaMask, Trust, o kahit anong wallet — at malaya ka nang umalis sa Moodeng nang tuluyan.'
       },
       keywords: ['instant wallet', 'create my wallet', 'no seed', 'export key', 'embedded wallet']
    },
@@ -304,7 +304,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'wallet',
       emoji: '🆕',
       title: { en: "Can't create a Base Account", fil: 'Hindi makagawa ng Base Account' },
-      subtitle: { en: "The page won't load fix", fil: 'Solusyon kapag ayaw mag-load ang page' },
+      subtitle: { en: "Fix a page that won't load", fil: 'Solusyon kapag ayaw mag-load ang page' },
       question: {
          en: "The Base Account page won't load — how do I create one?",
          fil: 'Ayaw mag-load ng Base Account page — paano ako gagawa?'
@@ -521,7 +521,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'Can I have more than one loan at a time?', fil: 'Puwede bang higit sa isang loan nang sabay?' },
       intro: {
          en: "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.",
-         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang kasalukuyang limit mo bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga kasalukuyang loan mo ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
+         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang limit mo ngayon bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga loan mo ngayon ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
       },
       keywords: ['two loans', 'multiple', 'second loan', 'at once']
    },
@@ -565,7 +565,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       question: { en: 'How much does it cost to cash out?', fil: 'Magkano ang gastos sa pag-cash out?' },
       intro: {
          en: "Moodeng itself charges $0. The only cost is the fee or rate of the service you cash out with, and it differs by service. GCrypto (GCash) shows no fee in the cash-out list. Check the amount in that app before you confirm.",
-         fil: '$0 ang singil ng Moodeng mismo. Ang tanging gastos ay ang fee o rate ng serbisyong gagamitin mo sa pag-cash out, at iba-iba ito bawat serbisyo. Walang fee ang GCrypto (GCash) sa cash-out list. Tingnan ang halaga sa app na iyon bago mo i-confirm.'
+         fil: '$0 ang singil ng Moodeng mismo. Ang tanging gastos ay ang fee o rate ng serbisyong gagamitin mo sa pag-cash out, at iba-iba ito bawat serbisyo. Walang nakikitang fee ang GCrypto (GCash) sa cash-out list. Tingnan ang halaga sa app na iyon bago mo i-confirm.'
       },
       keywords: ['cash out cost', 'fee', 'how much', 'instapay']
    },
@@ -598,7 +598,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       intro: {
          en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It will probably go up when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. It goes up little by little, and your Dashboard shows your limit and the best days to pay.',
          // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Malamang tataas ito kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Paunti-unti itong tumataas, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Malamang tataas ito kapag natapos mo ang Credit-Building Loan — loan sa buong limit mo ngayon, binayaran nang buo at on time. Paunti-unti itong tumataas, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']
@@ -621,7 +621,7 @@ export const HELP_TOPICS: HelpTopic[] = [
          fil: [
             // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
             'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, malamang tataas ang limit mo.',
-            'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong kasalukuyang limit — at bayaran nang buo at on time.',
+            'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong limit mo ngayon — at bayaran nang buo at on time.',
             'Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Nasa Dashboard mo ito.',
             'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
          ]
@@ -641,7 +641,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       intro: {
          en: 'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.',
-         fil: 'May dalawang uri ng loan. Ang Credit-Building Loan ay nasa buong kasalukuyang limit mo — kapag nabayaran mo ito on time, malamang tataas ang limit mo. Ang Trust-Building Loan ay kahit anong loan na mas mababa sa limit mo; pinapalago pa rin nito ang repayment record at reputasyon mo sa mga moo-lender, pero hindi nito itinataas ang Credit Level mo. Karamihan ng borrower ay gumagamit ng dalawa — mga Trust-Building Loan para manatiling aktibo ang repayment record nila, at mga Credit-Building Loan para lumaki ang limit.'
+         fil: 'May dalawang uri ng loan. Ang Credit-Building Loan ay nasa buong limit mo ngayon — kapag nabayaran mo ito on time, malamang tataas ang limit mo. Ang Trust-Building Loan ay kahit anong loan na mas mababa sa limit mo; pinapalago pa rin nito ang repayment record at reputasyon mo sa mga moo-lender, pero hindi nito itinataas ang Credit Level mo. Karamihan ng borrower ay gumagamit ng dalawa — mga Trust-Building Loan para manatiling aktibo ang repayment record nila, at mga Credit-Building Loan para lumaki ang limit.'
       },
       guide: {
          path: '/learn/trust-building-vs-credit-building-loans',
@@ -681,8 +681,8 @@ export const HELP_TOPICS: HelpTopic[] = [
          ],
          fil: [
             'Mula sa Request Board, i-tap para mag-apply ng loan.',
-            'Sa unang hakbang ng application, hihingin ang referral code — i-type ito at i-tap ang "Apply code". (Lalabas lang ang hakbang na ito para sa mga verified na borrower.)',
-            'Walang code? I-tap lang ang "Continue to application" — opsyonal ang code at walang penalty kung lalaktawan mo.'
+            'Sa unang hakbang ng application, hihingin ang referral code — i-type ito at i-tap ang "I-apply ang code". (Lalabas lang ang hakbang na ito para sa mga verified na borrower.)',
+            'Walang code? I-tap lang ang "Magpatuloy sa application" — opsyonal ang code at walang penalty kung i-skip mo.'
          ]
       },
       watchOut: {
@@ -734,12 +734,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       title: { en: 'It says "write it in English"', fil: 'Nakalagay na "write it in English"' },
       subtitle: { en: 'Why, and how to fix it', fil: 'Bakit, at paano ayusin' },
       question: {
-         en: 'My loan reason says to write it in English — what should I do?',
+         en: 'The form says to write my loan reason in English — what should I do?',
          fil: 'Sinasabi ng form na isulat sa English ang dahilan ng loan ko — ano ang gagawin ko?'
       },
       intro: {
          en: 'Moo-lenders on Moodeng are in the US and Europe, so a loan reason has to be in English — a request they can\'t read doesn\'t get funded. Tagalog, Taglish, and Bisaya are the usual cause; the form stops there until it\'s rewritten. A borrowed word inside an English sentence is fine ("buying gamot for my mother") — it\'s whole sentences in another language that stop the form. The same applies to "Describe your situation" in the bio step, though the job title itself can stay local ("sari-sari store owner", "jeepney driver").',
-         fil: 'Ang mga moo-lender sa Moodeng ay nasa US at Europe, kaya kailangang English ang dahilan ng loan — hindi napopondohan ang request na hindi nila mabasa. Kadalasan, ito ay dahil nakasulat sa Tagalog, Taglish, o Bisaya; hindi tutuloy ang form hangga\'t hindi ito naisusulat muli. Okay lang ang hiram na salita sa loob ng English na pangungusap ("buying gamot for my mother") — ang buong pangungusap sa ibang wika ang nagpapahinto sa form. Pareho rin sa "Describe your situation" sa bio step, pero puwedeng lokal ang job title ("sari-sari store owner", "jeepney driver").'
+         fil: 'Ang mga moo-lender sa Moodeng ay nasa US at Europe, kaya kailangang English ang dahilan ng loan — hindi napopondohan ang request na hindi nila mabasa. Kadalasan, ito ay dahil nakasulat sa Tagalog, Taglish, o Bisaya; hindi tutuloy ang form hangga\'t hindi ito naisusulat muli. Okay lang ang hiram na salita sa loob ng English na pangungusap ("buying gamot for my mother") — ang buong pangungusap sa ibang wika ang nagpapahinto sa form. Pareho rin sa "Ikuwento ang sitwasyon mo" sa bio step, pero puwedeng lokal ang job title ("sari-sari store owner", "jeepney driver").'
       },
       keywords: ['english', 'tagalog', 'language', 'reason', 'translate']
    },
@@ -755,7 +755,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       intro: {
          en: 'That\'s a different check — the reason names nothing specific ("for personal use", "for my needs"). It\'s a nudge, not a block: the field tells you what to add, and tapping "Make Your Request" a second time posts it anyway. Better to say what the money is actually for and when you get paid — specific reasons get funded more.',
-         fil: 'Ibang check iyon — walang tinutukoy na tiyak ang dahilan ("for personal use", "for my needs"). Paalala lang, hindi harang: sinasabi ng field kung ano ang idagdag, at kapag na-tap mo ang "Make Your Request" sa pangalawang beses, mapo-post pa rin. Mas mabuting sabihin kung para saan talaga ang pera at kailan ka sasahod — mas madalas mapondohan ang tiyak na dahilan.'
+         fil: 'Ibang check iyon — walang tinutukoy na tiyak ang dahilan ("for personal use", "for my needs"). Paalala lang, hindi harang: sinasabi ng field kung ano ang idagdag, at kapag na-tap mo ang "Gumawa ng request" sa pangalawang beses, mapo-post pa rin. Mas mabuting sabihin kung para saan talaga ang pera at kailan ka sasahod — mas madalas mapondohan ang tiyak na dahilan.'
       },
       keywords: ['vague', 'reason', 'specific', 'weak']
    },
@@ -763,15 +763,15 @@ export const HELP_TOPICS: HelpTopic[] = [
       id: 'make-request-does-nothing',
       category: 'writing-request',
       emoji: '🚫',
-      title: { en: '"Make Your Request" does nothing', fil: 'Walang nangyayari sa "Make Your Request"' },
+      title: { en: '"Make Your Request" does nothing', fil: 'Walang nangyayari sa "Gumawa ng request"' },
       subtitle: { en: "You're not verified yet", fil: 'Hindi ka pa verified' },
       question: {
          en: '"Make Your Request" does nothing when I tap it — why?',
-         fil: 'Walang nangyayari kapag na-tap ko ang "Make Your Request" — bakit?'
+         fil: 'Walang nangyayari kapag na-tap ko ang "Gumawa ng request" — bakit?'
       },
       intro: {
          en: "You aren't verified yet. Tapping the greyed button shakes it and highlights a note above it with a Verify Yourself button attached. Verification is the last step before a request can be sent — complete Verify Your ID and the button activates.",
-         fil: 'Hindi ka pa verified. Kapag na-tap mo ang naka-grey na button, gagalaw ito at iha-highlight ang paalala sa itaas nito na may Verify Yourself button. Ang verification ang huling hakbang bago makapagpadala ng request — kumpletuhin ang Verify Your ID at gagana ang button.'
+         fil: 'Hindi ka pa verified. Kapag na-tap mo ang naka-grey na button, gagalaw ito at iha-highlight ang paalala sa itaas nito na may button na "I-verify ang sarili mo". Ang verification ang huling hakbang bago makapagpadala ng request — kumpletuhin ang "I-verify ang ID mo" at gagana ang button.'
       },
       guide: {
          path: '/learn/verification-and-why-its-required',

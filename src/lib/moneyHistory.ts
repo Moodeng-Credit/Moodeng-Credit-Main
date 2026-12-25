@@ -1,3 +1,6 @@
+import { getDateFormatterLocale } from '@/utils/dateFormatters';
+
+import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { BASE_ALCHEMY_ID } from '@/lib/web3/baseAlchemy';
 
@@ -142,10 +145,10 @@ export function labelRow(row: MoneyRow, known: KnownItem[]): MoneyLabel {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** "Dec 1, 2:05 PM" in Manila time ("Dec 1, 2025, 2:05 PM" when not this year in Manila). '' for a bad date. */
-export function formatManila(iso: string, locale: 'en' | 'fil' = 'en', now: Date = new Date()): string {
+export function formatManila(iso: string, locale: LocaleCode = 'en', now: Date = new Date()): string {
    const d = new Date(iso);
    if (!iso || Number.isNaN(d.getTime())) return '';
-   const tag = locale === 'fil' ? 'en-PH' : 'en-US';
+   const tag = locale === 'fil' ? 'en-PH' : getDateFormatterLocale(locale);
    const year = (x: Date) => new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', year: 'numeric' }).format(x);
    return new Intl.DateTimeFormat(tag, {
       timeZone: 'Asia/Manila',

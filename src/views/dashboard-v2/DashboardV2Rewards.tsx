@@ -183,9 +183,9 @@ export function VoucherClaimPopup({
                      <p id="dv2-voucher-title" className="text-[22px] font-bold leading-7 text-[#594d65] dark:text-[#e6def2]">
                         Repay your loan first
                      </p>
+                     {/* Each sentence below is one piece of text, so the page translation can put the amount where it belongs. */}
                      <p className="text-[16px] leading-[22px] text-[#45556c]">
-                        Your loan is past due. Your ₱{voucher.amountPhp} voucher is saved for you — claim it as soon as your loan is
-                        repaid.
+                        {`Your loan is past due. Your ₱${voucher.amountPhp} voucher is saved for you — claim it as soon as your loan is repaid.`}
                      </p>
                      <Link
                         to="/repay"
@@ -311,7 +311,7 @@ export function VoucherClaimPopup({
                         </div>
                      </div>
                      <p id="dv2-voucher-title" className="text-[16px] leading-5 text-[#45556c]">
-                        Where should we send your {brand === 'food' ? 'food' : 'GrabMart'} voucher?
+                        {brand === 'food' ? 'Where should we send your food voucher?' : 'Where should we send your GrabMart voucher?'}
                      </p>
                      <input className={FIELD} name="name" required autoComplete="name" placeholder="Full name" aria-label="Full name" />
                      <input
@@ -357,10 +357,9 @@ export function VoucherClaimPopup({
                         Your treat is mooo-ving to your email!
                      </p>
                      <p className="text-[16px] leading-[22px] text-[#45556c]">
-                        Your ₱{voucher.amountPhp} {brand === 'food' ? 'food' : 'GrabMart'} voucher is on its way.
                         {brand === 'food'
-                           ? ' Open it, pick your restaurant and show the code at the counter.'
-                           : ' Open the email and use the code in the Grab app → Mart.'}
+                           ? `Your ₱${voucher.amountPhp} food voucher is on its way. Open it, pick your restaurant and show the code at the counter.`
+                           : `Your ₱${voucher.amountPhp} GrabMart voucher is on its way. Open the email and use the code in the Grab app → Mart.`}
                      </p>
                      <p className="text-[14px] leading-5 text-[#7b6b8c]">We&apos;ll ask on your dashboard if it arrived.</p>
                      {isPreview ? (
@@ -412,9 +411,18 @@ export const tagInviteLink = (link: string, target: ShareTargetId) =>
 
 const isMobile = () => typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
 
-const APP_ONLY: Record<AppOnlyTarget, { name: string; appUrl: string; webUrl: string }> = {
-   instagram: { name: 'Instagram', appUrl: 'instagram://story-camera', webUrl: 'https://www.instagram.com/' },
-   tiktok: { name: 'TikTok', appUrl: 'snssdk1233://', webUrl: 'https://www.tiktok.com/' }
+// `note` is the whole sentence shown after the link is copied: one piece of text per app, so it can be translated.
+const APP_ONLY: Record<AppOnlyTarget, { note: string; appUrl: string; webUrl: string }> = {
+   instagram: {
+      note: 'Link copied — paste it in your Instagram story or DM',
+      appUrl: 'instagram://story-camera',
+      webUrl: 'https://www.instagram.com/'
+   },
+   tiktok: {
+      note: 'Link copied — paste it in your TikTok post or DM',
+      appUrl: 'snssdk1233://',
+      webUrl: 'https://www.tiktok.com/'
+   }
 };
 
 const getShareUrl = (
@@ -473,7 +481,7 @@ export function ShareSheet({
       const app = APP_ONLY[target];
       const tagged = tagInviteLink(link, target);
       await navigator.clipboard.writeText(`${text} ${tagged}`).catch(() => undefined);
-      setAppNote(app.name);
+      setAppNote(app.note);
       // On phones the system share menu lists the app and drops the link straight into it.
       if (isMobile() && navigator.share) {
          await navigator.share({ title, text, url: tagged }).catch(() => undefined);
@@ -550,7 +558,7 @@ export function ShareSheet({
             </button>
             {appNote ? (
                <p role="status" className="mx-5 mt-4 rounded-[12px] bg-[#f4efff] px-3 py-2 text-center text-[14px] font-medium text-[#594d65]">
-                  Link copied — paste it in your {appNote} {appNote === 'TikTok' ? 'post or DM' : 'story or DM'}
+                  {appNote}
                </p>
             ) : null}
          </div>
@@ -593,7 +601,10 @@ export function DashboardV2InviteLanding() {
                />
                <div className="absolute inset-x-5 top-10 rounded-[16px] bg-[#fffef7]/85 px-4 py-3 text-center">
                   <p className="text-[15px] font-medium text-[#7b6b8c]">You&apos;re invited by</p>
-                  <p className="text-[24px] font-black italic leading-7 text-[#4c239f]">{isUnknownCode ? 'a friend' : inviter || '…'}</p>
+                  <p className="text-[24px] font-black italic leading-7 text-[#4c239f]">
+                     {/* A person's name is never translated; "a friend" is. */}
+                     {isUnknownCode ? 'a friend' : <span data-i18n-skip>{inviter || '…'}</span>}
+                  </p>
                </div>
                <div
                   className="absolute inset-x-0 bottom-0 h-[70px] rounded-t-[28px] bg-gradient-to-b from-[#efeaff] to-[#f7f7f7]"

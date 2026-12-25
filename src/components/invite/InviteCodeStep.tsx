@@ -27,31 +27,31 @@ const COPY = {
    },
    fil: {
       title: 'Sino ang nag-invite sa’yo?',
-      subtitle: 'I-type ang pangalan o code nila para ma-credit sila.',
+      subtitle: 'I-type ang pangalan o code nila para mabilang ang invite nila.',
       placeholder: 'Pangalan o code nila',
       tap: 'I-tap para gamitin',
       matched: 'Inimbitahan ka ni {name}! 🎉',
       matchedCode: 'Nahanap ang code {code}! 🎉',
-      notFound: 'Wala pang ganyang code. Ituloy lang o itanong sa kanila.',
-      next: 'Tuloy',
+      notFound: 'Wala pang ganyang code. Mag-type pa o itanong sa kanila.',
+      next: 'Magpatuloy',
       skip: 'Walang nag-invite sa akin',
       error: 'Hindi naidagdag. Subukan ulit.'
    },
    id: {
       title: 'Siapa yang mengundangmu?',
-      subtitle: 'Ketik nama atau kodenya supaya mereka dapat kredit.',
+      subtitle: 'Ketik nama atau kode mereka supaya undangannya tercatat.',
       placeholder: 'Nama atau kode mereka',
       tap: 'Ketuk untuk pakai',
       matched: '{name} mengundangmu! 🎉',
       matchedCode: 'Kode {code} ketemu! 🎉',
-      notFound: 'Kode belum ketemu. Lanjut ketik atau tanya mereka.',
-      next: 'Lanjut',
-      skip: 'Tidak ada yang mengundang',
+      notFound: 'Belum ada kode seperti itu. Lanjut ketik atau tanya mereka.',
+      next: 'Lanjutkan',
+      skip: 'Tidak ada yang mengundangku',
       error: 'Gagal menambahkan. Coba lagi.'
    },
    th: {
       title: 'ใครชวนคุณมา?',
-      subtitle: 'พิมพ์ชื่อหรือโค้ดของเขา เพื่อให้เขาได้เครดิต',
+      subtitle: 'พิมพ์ชื่อหรือโค้ดของเขา เพื่อบันทึกว่าเขาเป็นคนชวน',
       placeholder: 'ชื่อหรือโค้ดของเขา',
       tap: 'แตะเพื่อใช้',
       matched: '{name} ชวนคุณมา! 🎉',
@@ -65,7 +65,7 @@ const COPY = {
       title: 'Ai đã mời bạn?',
       subtitle: 'Nhập tên hoặc mã của họ để họ được ghi nhận.',
       placeholder: 'Tên hoặc mã của họ',
-      tap: 'Chạm để dùng',
+      tap: 'Nhấn để dùng',
       matched: '{name} đã mời bạn! 🎉',
       matchedCode: 'Đã tìm thấy mã {code}! 🎉',
       notFound: 'Chưa có mã này. Gõ tiếp hoặc hỏi lại họ.',
@@ -276,11 +276,16 @@ export default function InviteCodeStep({
                         👆
                      </span>
                      <span className="min-w-0 flex-1">
-                        <span className="block text-[18px] font-extrabold tracking-[0.06em] text-[#6b55f7] dark:text-[#b4a6ff]">
+                        <span
+                           className="block text-[18px] font-extrabold tracking-[0.06em] text-[#6b55f7] dark:text-[#b4a6ff]"
+                           data-i18n-skip
+                        >
                            {match.code}
                         </span>
                         {match.inviter ? (
-                           <span className="block text-[13px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{match.inviter}</span>
+                           <span className="block text-[13px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]" data-i18n-skip>
+                              {match.inviter}
+                           </span>
                         ) : null}
                      </span>
                      <span className="shrink-0 rounded-full bg-[#6b55f7] px-3 py-1.5 text-[13px] font-bold text-white">{copy.tap}</span>

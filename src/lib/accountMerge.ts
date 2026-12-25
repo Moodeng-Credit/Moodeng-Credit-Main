@@ -8,6 +8,7 @@
 //   account, then Supabase's own linkIdentity trip attaches it here (lib/facebookConnect).
 //
 // Words: few, plain, kind. English + Filipino (Taglish). FILIPINO IS A DRAFT: needs a native check.
+import type { LocaleCode } from '@/i18n/translations';
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
 import { markFacebookConnectPending, takeFacebookConnectResult } from '@/lib/facebookConnect';
 import { howItSignsIn, type OtherAccountLang, type OtherAccountMethod } from '@/lib/otherAccount';
@@ -150,11 +151,11 @@ export const ACCOUNT_MERGE_STRINGS = {
    offerTitle: { en: 'Already have a Moodeng account?', fil: 'May Moodeng account ka na ba?' },
    offerHow: {
       en: 'If you signed up before {how}, sign in to it once. After that, Facebook opens that account.',
-      fil: 'Kung nag-sign up ka na dati {how}, mag-sign in doon minsan. Pagkatapos, yun na ang bubuksan ng Facebook.'
+      fil: 'Kung nag-sign up ka na dati {how}, mag-sign in doon nang isang beses. Pagkatapos, yun na ang bubuksan ng Facebook.'
    },
    offerAny: {
       en: 'If you signed up before, sign in to that account once. After that, Facebook opens it.',
-      fil: 'Kung nag-sign up ka na dati, mag-sign in doon minsan. Pagkatapos, yun na ang bubuksan ng Facebook.'
+      fil: 'Kung nag-sign up ka na dati, mag-sign in doon nang isang beses. Pagkatapos, yun na ang bubuksan ng Facebook.'
    },
    offerButton: { en: 'Sign in to my other account', fil: 'Mag-sign in sa isa kong account' },
    offerNo: { en: 'No, this is my only account', fil: 'Wala, ito lang ang account ko' },
@@ -191,7 +192,17 @@ export function offerLine(offer: Pick<MergeOffer, 'method' | 'phoneLast4'>, lang
    return offer.method ? accountMergeText('offerHow', lang, { offer }) : accountMergeText('offerAny', lang);
 }
 
-/** Card 2's line. Pure. */
-export function moveLine(name: string | null, lang: OtherAccountLang): string {
-   return name ? accountMergeText('moveBodyNamed', lang, { name }) : accountMergeText('moveBody', lang);
+// The page translator can't match a sentence with a person's name in it, so these are written out here.
+const MOVE_BODY_NAMED_MORE: Record<Exclude<LocaleCode, OtherAccountLang>, (name: string) => string> = {
+   id: (name) => `Mulai sekarang, Facebook (${name}) membuka akun ini, bukan yang kosong.`,
+   th: (name) => `จากนี้ไป Facebook (${name}) จะเปิดบัญชีนี้ ไม่ใช่บัญชีที่ว่างเปล่า`,
+   vi: (name) => `Từ giờ, Facebook (${name}) sẽ mở tài khoản này, không phải tài khoản trống.`
+};
+
+/** Card 2's line. Without a name, Indonesian, Thai and Vietnamese get the English for the page translator. Pure. */
+export function moveLine(name: string | null, locale: LocaleCode): string {
+   if (locale === 'en' || locale === 'fil') {
+      return name ? accountMergeText('moveBodyNamed', locale, { name }) : accountMergeText('moveBody', locale);
+   }
+   return name ? MOVE_BODY_NAMED_MORE[locale](name) : accountMergeText('moveBody', 'en');
 }

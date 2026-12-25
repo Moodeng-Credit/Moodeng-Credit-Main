@@ -15,6 +15,7 @@ import { SignPromise } from '@/components/SignPromise';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
 import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
@@ -25,6 +26,7 @@ import {
    BILL_OTHER,
    changedItems,
    linkChange,
+   type LinkChange,
    missingItems,
    nameOnBill,
    type ProofAnswers,
@@ -107,6 +109,31 @@ const writeDraft = (token: string, answers: ProofAnswers | null) => {
    }
 };
 
+// Lines with a name in them (theirs, a file's): the page translation can't match those, so each language is here.
+const HI: Record<LocaleCode, (name: string | null) => string> = {
+   en: (name) => `Hi${name ? ` ${name}` : ''}!`,
+   fil: (name) => `Hi${name ? ` ${name}` : ''}!`,
+   id: (name) => `Hai${name ? ` ${name}` : ''}!`,
+   th: (name) => `สวัสดี${name ? ` ${name}` : ''}!`,
+   vi: (name) => `Chào${name ? ` ${name}` : ' bạn'}!`
+};
+const ONE_LAST_STEP: Record<LocaleCode, string> = {
+   en: 'One last step',
+   fil: 'Isang huling hakbang',
+   id: 'Satu langkah terakhir',
+   th: 'อีกขั้นตอนสุดท้าย',
+   vi: 'Bước cuối cùng'
+};
+/** "Is your name on it?": the page-wide "Yes" and "No" are "have" and "don't have" in Thai, which don't answer this. */
+const YES_NO: Record<LocaleCode, { yes: string; no: string }> = {
+   en: { yes: 'Yes', no: 'No' },
+   fil: { yes: 'Oo', no: 'Hindi' },
+   id: { yes: 'Ya', no: 'Tidak' },
+   th: { yes: 'ใช่', no: 'ไม่ใช่' },
+   vi: { yes: 'Có', no: 'Không' }
+};
+const REMOVE: Record<LocaleCode, string> = { en: 'Remove', fil: 'Tanggalin ang', id: 'Hapus', th: 'ลบ', vi: 'Gỡ' };
+
 const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
 
@@ -114,6 +141,7 @@ const fieldClass =
 function WhoseName({ text, onChange }: { text: string | undefined; onChange: (text: string) => void }) {
    const inputId = useId();
    const { whose, who } = nameOnBill(text);
+   const { yes, no } = YES_NO[useOptionalLocalization()?.locale ?? 'en'];
    const choice = (picked: boolean) =>
       `min-h-[48px] flex-1 rounded-[14px] border-2 px-3 text-[16px] font-bold ${
          picked
@@ -125,7 +153,7 @@ function WhoseName({ text, onChange }: { text: string | undefined; onChange: (te
          <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Is your name on it?</p>
          <div className="flex gap-2">
             <button aria-pressed={whose === 'mine'} className={choice(whose === 'mine')} onClick={() => onChange(BILL_MINE)} type="button">
-               Yes
+               {yes}
             </button>
             <button
                aria-pressed={whose === 'other'}
@@ -133,7 +161,7 @@ function WhoseName({ text, onChange }: { text: string | undefined; onChange: (te
                onClick={() => onChange(`${BILL_OTHER}${who}`)}
                type="button"
             >
-               No
+               {no}
             </button>
          </div>
          {whose === 'other' ? (
@@ -159,7 +187,8 @@ function WhoseName({ text, onChange }: { text: string | undefined; onChange: (te
 export default function ProofRequestPage({ preview }: { preview?: ProofPagePreview } = {}) {
    const { token = '' } = useParams();
    // The papers' names, the password box and the promise have our own Filipino; the site translates the rest.
-   const ownLang = useOptionalLocalization()?.locale === 'fil' ? 'fil' : 'en';
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   const ownLang = locale === 'fil' ? 'fil' : 'en';
    const [stage, setStage] = useState<Stage>(preview?.stage ?? 'loading');
    const [request, setRequest] = useState<Request | null>(preview?.request ?? null);
    const [answers, setAnswers] = useState<ProofAnswers>(preview?.request?.answers ?? {});
@@ -174,7 +203,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    );
    const [sentCount, setSentCount] = useState(0);
    const [error, setError] = useState<string | null>(null);
-   const [changed, setChanged] = useState<{ en: string; fil: string } | null>(null);
+   const [changed, setChanged] = useState<LinkChange | null>(null);
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
    // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
@@ -637,7 +666,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      {waiting || applicantAsk ? (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
-                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
+                           title={HI[locale](request.first_name)}
                            subtitle={
                               applicantAsk && !waiting
                                  ? 'Your application is waiting, not rejected. One question from the team:'
@@ -647,7 +676,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      ) : (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
-                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}! One last step`}
+                           title={`${HI[locale](request.first_name)} ${ONE_LAST_STEP[locale]}`}
                            subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
                         />
                      )}
@@ -662,7 +691,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
                                  </span>
                                  <span className="flex min-w-0 flex-col">
-                                    {paperText(label, ownLang)}
+                                    {paperText(label, ownLang, locale)}
                                     <span className="text-[13px] font-normal text-[#2f8a3c]">We have this</span>
                                  </span>
                               </li>
@@ -688,10 +717,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      ) : null}
                      <div hidden={!items.length}>
                         <div className="mb-1.5 flex justify-between text-[13px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]">
-                           <span>
-                              {doneCount} of {totalCount} done
-                           </span>
-                           {leftCount ? <span>{leftCount} left</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
+                           {/* One whole string each: split in pieces they can't be translated. */}
+                           <span>{`${doneCount} of ${totalCount} done`}</span>
+                           {leftCount ? <span>{`${leftCount} left`}</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
                         </div>
                         <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
                            <div
@@ -744,12 +772,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  {isDone ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : index + 1}
                               </span>
                               <div className="min-w-0">
-                                 <h2 className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]">
-                                    {paperText(item.label, ownLang)}
+                                 <h2
+                                    className="text-[17px] font-bold leading-[22px] text-[#3b2f4a] dark:text-[#f5f0ff]"
+                                    id={`item-${item.id}-label`}
+                                 >
+                                    {paperText(item.label, ownLang, locale)}
                                  </h2>
                                  {item.hint ? (
                                     <p className="mt-0.5 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                                       {paperText(item.hint, ownLang)}
+                                       {paperText(item.hint, ownLang, locale)}
                                     </p>
                                  ) : null}
                               </div>
@@ -767,7 +798,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            ) : a.missing ? (
                               <div className="flex flex-col gap-2">
                                  <textarea
-                                    aria-label={`Why you can't send: ${item.label}`}
+                                    aria-describedby={`item-${item.id}-label`}
+                                    aria-label="Tell us why, or what you can send instead"
                                     className={`${fieldClass} min-h-[84px] resize-y`}
                                     maxLength={1000}
                                     onChange={(e) => setAnswer(item.id, { text: e.target.value })}
@@ -816,7 +848,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                                 </span>
                                              ) : null}
                                              <button
-                                                aria-label={`Remove ${p.file.name}`}
+                                                aria-label={`${REMOVE[locale]} ${p.file.name}`}
                                                 className="absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-black/60 text-white before:absolute before:-inset-1.5 before:content-['']"
                                                 onClick={() => setPicked((prev) => prev.filter((x) => x.key !== p.key))}
                                                 type="button"
@@ -835,12 +867,13 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     const guide = pics.guide;
                                     return (
                                        <GuideStrip
+                                          describedBy={`item-${item.id}-label`}
                                           label={
                                              pics.twoMonths
                                                 ? TWO_MONTHS_COPY[ownLang].sheetTitle
                                                 : pics.sheet
                                                   ? sheetFor(guide, ownLang).title
-                                                  : `Add photo or PDF: ${item.label}`
+                                                  : 'Add photo or PDF'
                                           }
                                           onOpen={() => {
                                              if (pics.sheet) return setGuideSheet({ item: item.id, guide, twoMonths: pics.twoMonths });
@@ -881,7 +914,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        </button>
                                        <input
                                           accept={ACCEPT}
-                                          aria-label={`Add photo or PDF: ${item.label}`}
+                                          aria-label="Add photo or PDF"
                                           hidden
                                           multiple
                                           onChange={(e) => addFiles(item.id, e.target.files)}
@@ -915,7 +948,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     ) : null
                                  ) : (
                                     <input
-                                       aria-label={`Anything to add about ${item.label}`}
+                                       aria-describedby={`item-${item.id}-label`}
+                                       aria-label="Anything to add? (optional)"
                                        className={fieldClass}
                                        maxLength={1000}
                                        onChange={(e) => setAnswer(item.id, { text: e.target.value })}
@@ -980,8 +1014,29 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                               className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
                               role="status"
                            >
-                              <p className="font-semibold">{changed.en}</p>
-                              <p className="mt-1 text-[14px]">{changed.fil}</p>
+                              {locale === 'en' ? <p className="font-semibold">{changed.en}</p> : null}
+                              {locale === 'en' || ownLang === 'fil' ? null : (
+                                 // Bahasa, Thai, Vietnamese: every lead and paper name is a piece of its own, so the page can translate each.
+                                 <>
+                                    <p className="font-semibold">This list changed.</p>
+                                    {changed.said.map((part) => (
+                                       <p className="font-semibold" key={part.lead}>
+                                          <span>{part.lead}</span>
+                                          {part.labels.map((label, i) => (
+                                             <span key={`${i}-${label}`}>
+                                                {i ? ', ' : ' '}
+                                                <span>{paperText(label, 'en', locale)}</span>
+                                             </span>
+                                          ))}
+                                       </p>
+                                    ))}
+                                 </>
+                              )}
+                              {locale === 'en' || ownLang === 'fil' ? (
+                                 <p className={ownLang === 'fil' ? 'font-semibold' : 'mt-1 text-[14px]'} data-i18n-skip="">
+                                    {changed.fil}
+                                 </p>
+                              ) : null}
                            </div>
                         ) : null}
                         <PrimaryButton onClick={() => void send()}>

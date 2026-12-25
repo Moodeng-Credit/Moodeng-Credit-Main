@@ -53,8 +53,8 @@ export default function SupportedLoans() {
                   <div key={loan.loanId} className="rounded-2xl border border-gray-200 bg-white p-5">
                      <div className="flex items-start justify-between">
                         <div>
-                           <div className="text-lg font-semibold text-gray-900">{loan.borrowerDisplayName}</div>
-                           {loan.borrowerUsername ? <div className="text-sm text-gray-500">@{loan.borrowerUsername}</div> : null}
+                           <div className="text-lg font-semibold text-gray-900" data-i18n-skip={Boolean(loan.borrowerUsername) || undefined}>{loan.borrowerDisplayName}</div>
+                           {loan.borrowerUsername ? <div className="text-sm text-gray-500" data-i18n-skip>@{loan.borrowerUsername}</div> : null}
                            {loan.onchainLoanId ? <div className="mt-0.5 text-xs text-gray-400">Loan Note #{loan.onchainLoanId}</div> : null}
                         </div>
                         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusBadge(loan.status)}`}>{loan.status}</span>
@@ -90,7 +90,7 @@ export default function SupportedLoans() {
                      </dl>
 
                      <p className="mt-3 text-xs text-gray-400">
-                        Repayments are sent to your wallet automatically — when {loan.borrowerDisplayName} fully repays, or on the due
+                        Repayments are sent to your wallet automatically — when <span data-i18n-skip={Boolean(loan.borrowerUsername) || undefined}>{loan.borrowerDisplayName}</span> fully repays, or on the due
                         date for whatever has been paid so far. No claim needed.
                      </p>
                   </div>

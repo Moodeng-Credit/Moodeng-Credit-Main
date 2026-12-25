@@ -118,11 +118,13 @@ export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
    if (gate.missing === 'weak')
       return `The document you sent doesn’t show your income clearly enough${every ? '' : ` for loans of $${gate.step.min} or more`}. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'fresh')
-      return `${loans} a new proof of income for each loan. Please send ${stepAsk(gate.step)}.`;
+      return `${loans} a new proof of income${every ? '' : ' for each loan'}. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'months') {
       const weeks = gate.haveMonths != null ? Math.max(1, Math.round(gate.haveMonths * 4.3)) : null;
       const have = weeks != null ? ` Your last one shows about ${weeks} week${weeks === 1 ? '' : 's'}.` : '';
-      return `${loans} at least ${gate.step.months} months of history.${have} Please send ${stepAsk(gate.step)}.`;
+      // "two", not "2": the page translator takes one sentence for any number only when no number is in it twice.
+      const months = gate.step.months === 2 ? 'two' : gate.step.months;
+      return `${loans} at least ${months} months of history.${have} Please send ${stepAsk(gate.step)}.`;
    }
    return `${loans} proof of income. Please send ${stepAsk(gate.step)}.`;
 };

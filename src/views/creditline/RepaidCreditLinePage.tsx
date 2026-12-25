@@ -130,7 +130,8 @@ export default function RepaidCreditLinePage() {
    const fromBorrowers = roll.receipts.filter((r) => r.source === 'borrower').reduce((t, r) => t + r.amount, 0);
    const fromMoodeng = roll.received - fromBorrowers;
    return (
-      <div className="min-h-screen bg-[#f7f4fb] px-4 pb-16 pt-6">
+      // A dense report for a lender who reads English: kept whole in English instead of half translated.
+      <div className="min-h-screen bg-[#f7f4fb] px-4 pb-16 pt-6" data-i18n-skip>
          <div className="mx-auto flex max-w-[1100px] flex-col gap-5">
             <header>
                <p className="text-[13px] font-semibold text-[#6b55f7]">{f.lender_name}</p>

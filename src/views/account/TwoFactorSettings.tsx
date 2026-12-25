@@ -219,7 +219,7 @@ function RemoveFactorModal({
             onClick={(e) => e.stopPropagation()}
          >
             <div className="flex flex-col gap-2 items-center text-center">
-               <h2 className="text-md-h4 font-semibold text-md-heading">Remove {factorLabel}?</h2>
+               <h2 className="text-md-h4 font-semibold text-md-heading">{`Remove ${factorLabel}?`}</h2>
                <p className="text-md-b1 text-md-neutral-1200">{description}</p>
             </div>
             {error ? <p className="text-md-b3 text-md-red-400 text-center w-full">{error}</p> : null}
@@ -294,7 +294,7 @@ export default function TwoFactorSettings() {
       if (!pendingRemoval) return;
       if (pendingRemoval.kind === 'totp') {
          await removeFactor(pendingRemoval.id);
-         showToast(TOAST_TYPES.SUCCESS, `${pendingRemoval.label} removed`, 'It will no longer be asked for at sign-in.');
+         showToast(TOAST_TYPES.SUCCESS, 'Authenticator app removed', 'It will no longer be asked for at sign-in.');
          return;
       }
       await removeAllPasskeys();

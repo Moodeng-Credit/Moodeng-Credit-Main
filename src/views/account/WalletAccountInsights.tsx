@@ -115,15 +115,15 @@ function formatDate(value: string) {
    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function getHistorySummary(event: WalletConnectionEvent | undefined, currentEventId: string | undefined) {
-   if (!event) return 'Show wallet history';
-   const date = formatDate(event.occurred_at);
-   if (!date) return 'Show wallet history';
+// The words and the date apart: a date in the phone's own language ("3 thg 12") would keep the whole line in English.
+function getHistorySummary(event: WalletConnectionEvent | undefined, currentEventId: string | undefined): { label: string; date: string } {
+   const date = event ? formatDate(event.occurred_at) : '';
+   if (!event || !date) return { label: 'Show wallet history', date: '' };
 
-   if (event.event_type === 'changed') return `Changed ${date}`;
-   if (event.event_type === 'disconnected') return `Disconnected ${date}`;
-   if (event.event_type === 'connected') return `Connected ${date}`;
-   return event.id === currentEventId ? `Recorded ${date}` : `Last used ${date}`;
+   if (event.event_type === 'changed') return { label: 'Changed on', date };
+   if (event.event_type === 'disconnected') return { label: 'Disconnected on', date };
+   if (event.event_type === 'connected') return { label: 'Connected on', date };
+   return { label: event.id === currentEventId ? 'Recorded on' : 'Last used on', date };
 }
 
 function formatUsdcAmount(value: number) {
@@ -348,7 +348,7 @@ function HistoryEventRow({ event, isCurrent }: { event: WalletConnectionEvent; i
                  : 'Previously used';
    const addressCopy =
       event.event_type === 'changed' && event.previous_wallet_address
-         ? `${shortenAddress(event.previous_wallet_address)} to ${shortenAddress(event.wallet_address)}`
+         ? `${shortenAddress(event.previous_wallet_address)} → ${shortenAddress(event.wallet_address)}`
          : shortenAddress(event.wallet_address);
 
    return (
@@ -447,6 +447,7 @@ export default function WalletAccountInsights({ userId, address, role, preview =
       walletCount > 1 ||
       hasMeaningfulWalletHistory(history, effectiveAddress);
    const historySummary = getHistorySummary(history[0], currentEventId);
+   const redirectedLoanCount = repaymentDestinations.reduce((total, item) => total + item.activeLoanCount, 0);
 
    const isAccountDataLoading = !preview && accountQuery.isLoading;
    const isActivityLoading = isAccountDataLoading || (!preview && isValidAddress && transferQuery.isLoading);
@@ -464,9 +465,10 @@ export default function WalletAccountInsights({ userId, address, role, preview =
                   <div className="min-w-0 flex-1">
                      <p className="text-md-b1 font-semibold text-md-heading">Some repayments go to another wallet</p>
                      <p className="mt-1 text-md-b2 font-medium leading-5 text-md-heading">
-                        {repaymentDestinations.reduce((total, item) => total + item.activeLoanCount, 0)} active{' '}
-                        {repaymentDestinations.reduce((total, item) => total + item.activeLoanCount, 0) === 1 ? 'loan' : 'loans'} will keep
-                        sending repayments to {repaymentDestinations.map((item) => shortenAddress(item.walletAddress)).join(', ')}.
+                        {redirectedLoanCount === 1
+                           ? '1 active loan will keep sending repayments to'
+                           : `${redirectedLoanCount} active loans will keep sending repayments to`}{' '}
+                        <span data-i18n-skip>{repaymentDestinations.map((item) => shortenAddress(item.walletAddress)).join(', ')}</span>.
                      </p>
                      <Link
                         to="/history"
@@ -582,10 +584,11 @@ export default function WalletAccountInsights({ userId, address, role, preview =
                         <img src="/icons/wallet-history-3d.webp" width={108} height={100} alt="" className="size-9 shrink-0 object-contain" />
                         <span className="min-w-0 flex-1">
                            <span className="block text-md-b1 font-semibold text-md-heading">
-                              {walletCount} {walletCount === 1 ? 'wallet' : 'wallets'} used
+                              {walletCount === 1 ? '1 wallet used' : `${walletCount} wallets used`}
                            </span>
                            <span className="block text-md-b3 font-medium text-md-neutral-1000">
-                              {showHistory ? 'Hide wallet history' : historySummary}
+                              {showHistory ? 'Hide wallet history' : historySummary.label}
+                              {!showHistory && historySummary.date ? <span data-i18n-skip> {historySummary.date}</span> : null}
                            </span>
                         </span>
                         <ChevronDown

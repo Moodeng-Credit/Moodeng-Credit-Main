@@ -43,7 +43,7 @@ const COPY = {
       female: 'Perempuan',
       male: 'Laki-laki',
       age: 'Umur kamu',
-      tooYoung: 'Kamu harus 18 tahun ke atas.',
+      tooYoung: 'Kamu harus berusia 18 tahun ke atas.',
       next: 'Lanjut',
       error: 'Gagal menyimpan. Coba lagi.'
    },
@@ -59,11 +59,11 @@ const COPY = {
    },
    vi: {
       title: 'Về bạn',
-      subtitle: '4 lần chạm nhanh.',
+      subtitle: '4 lần nhấn nhanh.',
       female: 'Nữ',
       male: 'Nam',
       age: 'Tuổi của bạn',
-      tooYoung: 'Bạn phải từ 18 tuổi.',
+      tooYoung: 'Bạn phải từ 18 tuổi trở lên.',
       next: 'Tiếp tục',
       error: 'Không lưu được. Thử lại.'
    }

@@ -85,7 +85,7 @@ export const thaiCoverageB: Record<string, string> = {
       'สร้างประวัติการชำระคืนที่ผูกกับกระเป๋าเงินซึ่งคุณใช้ต่อได้เรื่อย ๆ แทนที่จะต้องเริ่มสร้างประวัติเครดิตใหม่จากศูนย์ทุกครั้งที่เจอผู้ให้กู้รายใหม่',
 
    // src/views/borrowerBenefits/sections/YourCapitalSection.tsx
-   'Start Small. Grow by Repaying.': 'เริ่มจากน้อย เติบโตด้วยการชำระคืน',
+   'Start Small. Grow by Repaying.': 'เริ่มจากเล็ก ๆ แล้วเติบโตด้วยการชำระคืน',
    'Moodeng starts with manageable microloans. Repay clearly, unlock more room over time, and show future lenders a record built from real behavior instead of paperwork.':
       'Moodeng เริ่มต้นด้วยสินเชื่อรายย่อยที่คุณรับมือได้ ชำระคืนอย่างชัดเจน ปลดล็อกวงเงินที่มากขึ้นเมื่อเวลาผ่านไป และแสดงให้ผู้ให้กู้ในอนาคตเห็นประวัติที่สร้างจากพฤติกรรมจริง ไม่ใช่จากเอกสาร',
    'Small loans': 'เงินกู้ขนาดเล็ก',
@@ -109,13 +109,13 @@ export const thaiCoverageB: Record<string, string> = {
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'การเพิ่มระดับเครดิตให้รางวัลกับรูปแบบเดียว: ขอกู้เต็มวงเงิน แล้วชำระคืนครบถ้วนตรงเวลา',
    'Credit ladder': 'บันไดเครดิต',
-   'Your limit grows one level at a time': 'วงเงินของคุณเพิ่มขึ้นทีละระดับ',
+   'Your limit grows one level at a time': 'วงเงินเพิ่มขึ้นทีละระดับ',
    'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
       'ทุกคนเริ่มจากวงเงินเล็ก ๆ ทุกครั้งที่ Credit-Building Loan สำเร็จ วงเงินของคุณน่าจะเพิ่มขึ้น',
    Examples: 'ตัวอย่าง',
    'Example: if your current limit is $15': 'ตัวอย่าง: หากวงเงินปัจจุบันของคุณคือ $15',
    'The amount you request changes what kind of loan it is.': 'จำนวนเงินที่คุณขอเป็นตัวกำหนดว่าเงินกู้นั้นเป็นประเภทใด',
-   'What counts': 'สิ่งที่นับ',
+   'What counts': 'แบบไหนจึงนับ',
    'The clean version': 'สรุปสั้น ๆ',
    'Ready to build the next level?': 'พร้อมไปสู่ระดับถัดไปหรือยัง?',
    'Only request the full limit when you are confident you can repay. Smaller loans are still useful for trust.':
@@ -123,7 +123,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Review live requests': 'ดูคำขอที่เปิดอยู่',
    'Start here': 'เริ่มที่นี่',
    'Next unlock': 'ปลดล็อกถัดไป',
-   'After that': 'หลังจากนั้น',
+   'After that': 'จากนั้น',
    'Keep building': 'สร้างต่อไป',
    'Current maximum': 'สูงสุดในปัจจุบัน',
    'Verify and make your first request': 'ยืนยันตัวตนและส่งคำขอแรกของคุณ',
@@ -156,7 +156,7 @@ export const thaiCoverageB: Record<string, string> = {
       'เมื่อชำระคืนครบถ้วนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น ส่วนเงินกู้ที่น้อยกว่านั้นก็ยังช่วยสร้างความน่าเชื่อถือ',
    'Credit Leveling Guide | Moodeng Credit': 'คู่มือการเพิ่มระดับเครดิต | Moodeng Credit',
    'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
-      'ระดับเครดิตของ Moodeng ทำงานอย่างไร: วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมเงินกู้ trust-building และ credit-building',
+      'ระดับเครดิตของ Moodeng ทำงานอย่างไร: วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมความแตกต่างระหว่าง Trust-Building Loan กับ Credit-Building Loan',
    'Main credit leveling rule': 'กฎหลักของการเพิ่มระดับเครดิต',
    'How credit leveling works': 'การเพิ่มระดับเครดิตทำงานอย่างไร',
    'Credit level progression': 'ลำดับขั้นของระดับเครดิต',
@@ -164,7 +164,7 @@ export const thaiCoverageB: Record<string, string> = {
    // src/views/dashboard-v2/DashboardV2.tsx
    'Trust & Pandesal': 'ความน่าเชื่อถือและ Pandesal',
    'Feed Moodeng Pandesal to grow your trust: verifying, repaying on time and milestones earn it, and Moodeng grows from Rookie to Apex.':
-      'ป้อน Pandesal ให้ Moodeng เพื่อเพิ่มความน่าเชื่อถือของคุณ: คุณได้รับ Pandesal จากการยืนยันตัวตน การชำระคืนตรงเวลา และการทำหมุดหมายสำเร็จ แล้ว Moodeng จะเติบโตจาก Rookie สู่ Apex',
+      'ให้อาหาร Moodeng ด้วย Pandesal เพื่อเพิ่มความน่าเชื่อถือของคุณ: คุณได้รับ Pandesal จากการยืนยันตัวตน การชำระคืนตรงเวลา และการทำหมุดหมายสำเร็จ แล้ว Moodeng จะเติบโตจาก Rookie สู่ Apex',
    'Credit Level is your borrowing tier. Trust is what you build; Credit Level is what that trust unlocks.':
       'ระดับเครดิตคือขั้นการกู้ยืมของคุณ ความน่าเชื่อถือคือสิ่งที่คุณสร้าง ส่วนระดับเครดิตคือสิ่งที่ความน่าเชื่อถือนั้นปลดล็อกให้',
    'Milestones are extra ways to earn Pandesal. Complete them to strengthen your profile and make moo-lenders more confident in your requests.':
@@ -236,7 +236,7 @@ export const thaiCoverageB: Record<string, string> = {
    Claim: 'รับสิทธิ์',
    Invite: 'ชวนเพื่อน',
    'Unavailable right now': 'ไม่พร้อมใช้งานในขณะนี้',
-   Rejected: 'ถูกปฏิเสธ',
+   Rejected: 'ไม่ผ่านการอนุมัติ',
    'Friends joined:': 'เพื่อนที่เข้าร่วม:',
    '· Repaid on time:': '· ชำระคืนตรงเวลา:',
    "You're invited by": 'คุณได้รับคำเชิญจาก',
@@ -256,7 +256,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Feast with friend': 'อิ่มอร่อยกับเพื่อน',
    'Grab Now': 'รับเลย',
    'Verify My Identity: +10 Pandesal. Unlock borrowing and feeding Moodeng pandesal.':
-      'ยืนยันตัวตนของฉัน: +10 Pandesal ปลดล็อกการกู้ยืมและการป้อน Pandesal ให้ Moodeng',
+      'ยืนยันตัวตนของฉัน: +10 Pandesal ปลดล็อกการกู้ยืมและการให้อาหาร Moodeng ด้วย Pandesal',
    'Connect Wallet: +10 Pandesal. Receive USDC loans.': 'เชื่อมต่อกระเป๋าเงิน: +10 Pandesal รับเงินกู้เป็น USDC',
    'Turn on repayment reminders': 'เปิดการแจ้งเตือนการชำระคืน',
    'Get a heads-up before your due date so you never pay late.': 'รับการแจ้งเตือนล่วงหน้าก่อนวันครบกำหนด เพื่อไม่ให้คุณชำระล่าช้า',
@@ -282,12 +282,12 @@ export const thaiCoverageB: Record<string, string> = {
    'Credit available to borrow': 'วงเงินที่ยืมได้',
 
    // src/views/dashboard-v2/components/DashboardV2Popups.tsx
-   'Request Loan & Feed Moodeng': 'ขอกู้และป้อน Moodeng',
-   'View Requests & Feed Moodeng': 'ดูคำขอและป้อน Moodeng',
+   'Request Loan & Feed Moodeng': 'ขอกู้และให้อาหาร Moodeng',
+   'View Requests & Feed Moodeng': 'ดูคำขอและให้อาหาร Moodeng',
    'Repay On Time & Earn Voucher': 'ชำระตรงเวลาและรับบัตรกำนัล',
-   'Verify to Start Feeding': 'ยืนยันตัวตนเพื่อเริ่มป้อน',
+   'Verify to Start Feeding': 'ยืนยันตัวตนเพื่อเริ่มให้อาหาร',
    'Repay on time, eat on us.': 'ชำระคืนตรงเวลา มื้อนี้เราเลี้ยง',
-   'Feed Moodeng to level up.': 'ป้อน Moodeng เพื่อเลื่อนระดับ',
+   'Feed Moodeng to level up.': 'ให้อาหาร Moodeng เพื่อเลื่อนระดับ',
    'A food voucher for your first on-time repayment!': 'รับบัตรกำนัลอาหาร เมื่อชำระคืนตรงเวลาครั้งแรก!',
    'Bigger Moodeng = Higher cash limits!': 'Moodeng ยิ่งโต = วงเงินยิ่งสูง!',
    'Verify My Identity': 'ยืนยันตัวตนของฉัน',
@@ -384,7 +384,7 @@ export const thaiCoverageB: Record<string, string> = {
    'I want to borrow': 'ฉันต้องการยืม',
    'See how to request a short-term USDC loan and build trust through on-time repayment.':
       'ดูวิธีขอเงินกู้ USDC ระยะสั้น และสร้างความน่าเชื่อถือด้วยการชำระคืนตรงเวลา',
-   'I want to lend': 'ฉันต้องการให้กู้',
+   'I want to lend': 'ฉันต้องการปล่อยกู้',
    'See how to fund loan requests, review borrower trust signals, and earn by supporting people you believe in.':
       'ดูวิธีปล่อยกู้ให้คำขอ ตรวจดูสัญญาณความน่าเชื่อถือของผู้ยืม และสร้างรายได้จากการสนับสนุนคนที่คุณเชื่อมั่น',
    'Not sure yet — just show me around': 'ยังไม่แน่ใจ — ขอดูรอบ ๆ ก่อน',
@@ -453,10 +453,10 @@ export const thaiCoverageB: Record<string, string> = {
    'Check Borrower Insights': 'ดูข้อมูลเชิงลึกของผู้ยืม',
    'Before funding, open Borrower Details to review repayment behavior, credit level, and trust signals. The tour continues there next.':
       'ก่อนปล่อยกู้ ให้เปิด รายละเอียดผู้ยืม เพื่อตรวจดูพฤติกรรมการชำระคืน ระดับเครดิต และสัญญาณความน่าเชื่อถือ ทัวร์จะไปต่อที่หน้านั้น',
-   'Groceries and transport for the week': 'ค่าของใช้และค่าเดินทางสำหรับสัปดาห์นี้',
+   'Groceries and transport for the week': 'ค่าของกินของใช้และค่าเดินทางสำหรับสัปดาห์นี้',
    'Medicine and school fees this week': 'ค่ายาและค่าเทอมสัปดาห์นี้',
    'Bills and transport while waiting on a client payment': 'ค่าบิลและค่าเดินทางระหว่างรอลูกค้าจ่ายเงิน',
-   'Emergency groceries': 'ค่าของใช้จำเป็นฉุกเฉิน',
+   'Emergency groceries': 'ค่าของกินของใช้ฉุกเฉิน',
    'Motorbike repair for delivery work': 'ค่าซ่อมมอเตอร์ไซค์สำหรับงานส่งของ',
    'Restock for my sari-sari store': 'ซื้อสินค้าเข้าร้านโชห่วยของฉัน',
    OK: 'ตกลง',
@@ -467,7 +467,7 @@ export const thaiCoverageB: Record<string, string> = {
    "The team knows you're coming. The join link is in your email.": 'ทีมงานทราบแล้วว่าคุณจะเข้าร่วม ลิงก์เข้าร่วมอยู่ในอีเมลของคุณ',
    'That link has expired': 'ลิงก์นั้นหมดอายุแล้ว',
    'That call reminder is for an older booking. Check your latest message from Moodeng.':
-      'การแจ้งเตือนนั้นเป็นของการนัดหมายเก่า โปรดดูข้อความล่าสุดจาก Moodeng',
+      'การแจ้งเตือนนั้นเป็นของการนัดหมายเก่า ดูข้อความล่าสุดจาก Moodeng',
    'Repayment date required': 'ต้องระบุวันชำระคืน',
    'Choose a repayment date before making your request.': 'เลือกวันชำระคืนก่อนส่งคำขอ',
    'Reason required': 'ต้องระบุเหตุผล',
@@ -518,8 +518,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Before your first loan, we like to meet every borrower — we approve within a day.':
       'ก่อนเงินกู้ครั้งแรก เราอยากทำความรู้จักผู้ยืมทุกคน — เราอนุมัติภายในหนึ่งวัน',
    'Welcome back': 'ยินดีต้อนรับกลับมา',
-   'We missed you!': 'เราคิดถึงคุณ!',
-   "Glad you're here!": 'ยินดีที่คุณมาที่นี่!',
+   'We missed you!': 'เรารอคุณอยู่นะ!',
+   "Glad you're here!": 'ดีใจที่คุณมา!',
    'Send to the team': 'ส่งให้ทีมงาน',
    '15 minutes · on Zoom · you pick the time': '15 นาที · ผ่าน Zoom · คุณเลือกเวลาเอง',
    'Book your call with Emma': 'นัดวิดีโอคอลกับ Emma',
@@ -528,7 +528,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Quick ID check — have it ready': 'ตรวจสอบบัตรประชาชนแบบรวดเร็ว — เตรียมบัตรไว้ให้พร้อม',
    '$10 cash': 'เงินสด $10',
    '$2 cash': 'เงินสด $2',
-   'for every friend who repays on time': 'ต่อเพื่อนหนึ่งคนที่จ่ายคืนตรงเวลา',
+   'for every friend who repays on time': 'ต่อเพื่อนหนึ่งคนที่ชำระคืนตรงเวลา',
    'for every friend you refer': 'ต่อเพื่อนหนึ่งคนที่คุณแนะนำ',
    'Meet the team, ask anything': 'พบทีมงาน ถามได้ทุกเรื่อง',
    'Apply right after the call': 'ขอเงินกู้ได้ทันทีหลังวิดีโอคอล',
@@ -554,8 +554,8 @@ export const thaiCoverageB: Record<string, string> = {
    'The team is unlocking your loan request — we’ll message you the moment it’s ready.':
       'ทีมงานกำลังปลดล็อกคำขอเงินกู้ของคุณ — เราจะส่งข้อความหาคุณทันทีที่พร้อม',
    'You’re booked! Tap “I’ll be there” so we keep your spot — you can apply right after the call.':
-      'นัดหมายเรียบร้อย! แตะ “ฉันจะเข้าร่วม” เพื่อให้เราเก็บคิวไว้ให้ — คุณขอเงินกู้ได้ทันทีหลังวิดีโอคอล',
-   'Thank you for confirming! You can apply right after the call.': 'ขอบคุณที่ยืนยัน! คุณขอเงินกู้ได้ทันทีหลังวิดีโอคอล',
+      'จองแล้ว! แตะ “ฉันจะเข้าร่วม” เพื่อให้เราเก็บที่ไว้ให้ — คุณขอกู้ได้ทันทีหลังคอล',
+   'Thank you for confirming! You can apply right after the call.': 'ขอบคุณที่ยืนยัน! คุณขอเงินกู้ได้ทันทีหลังคอล',
    'Thanks for reaching out! We usually reply within a day on Messenger.': 'ขอบคุณที่ติดต่อมา! เรามักตอบกลับทาง Messenger ภายในหนึ่งวัน',
    'Thanks for joining!': 'ขอบคุณที่เข้าร่วม!',
    'See you on the call with Emma': 'แล้วพบกันในวิดีโอคอลกับ Emma',
@@ -566,7 +566,7 @@ export const thaiCoverageB: Record<string, string> = {
    'We’ll message you the time': 'เราจะส่งเวลานัดหมายให้ทางข้อความ',
    "✅ I'll be there": '✅ ฉันจะเข้าร่วม',
    '✅ You confirmed — see you there!': '✅ คุณยืนยันแล้ว — แล้วพบกัน!',
-   'Join the meeting': 'เข้าร่วมการประชุม',
+   'Join the meeting': 'เข้าร่วมคอล',
    'Have ready': 'เตรียมไว้ให้พร้อม',
    'Your original ID or passport': 'บัตรประชาชนหรือหนังสือเดินทางฉบับจริง',
    'Camera on, good light, phone nearby': 'เปิดกล้อง แสงสว่างเพียงพอ และมีโทรศัพท์อยู่ใกล้ตัว',
@@ -578,7 +578,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Tap Allow when your phone asks, so we can remind you before your due date.':
       'แตะ อนุญาต เมื่อโทรศัพท์ถาม เพื่อให้เราแจ้งเตือนคุณก่อนวันครบกำหนดได้',
    "Couldn't turn on reminders — try again in a moment.": 'เปิดการแจ้งเตือนไม่ได้ — โปรดลองอีกครั้งในอีกสักครู่',
-   "Couldn't start verification — try again in a moment.": 'เริ่มการยืนยันไม่ได้ — โปรดลองอีกครั้งในอีกสักครู่',
+   "Couldn't start verification — try again in a moment.": 'เริ่มการยืนยันไม่ได้ — ลองอีกครั้งในอีกสักครู่',
    'Only Moodeng sees this — never moo-lenders.': 'มีเพียง Moodeng ที่เห็นข้อมูลนี้ — Moo-lender จะไม่เห็น',
    'How can we reach you?': 'เราจะติดต่อคุณได้ทางไหน?',
    '1 tap': 'แตะครั้งเดียว',
@@ -605,7 +605,7 @@ export const thaiCoverageB: Record<string, string> = {
    ', open Moodeng from there and turn on notifications. In the Facebook app, open this page in Chrome or Safari instead.':
       'แล้วเปิด Moodeng จากหน้าจอโฮมและเปิดการแจ้งเตือน หากใช้แอป Facebook ให้เปิดหน้านี้ใน Chrome หรือ Safari แทน',
    'Turn on reminders and continue': 'เปิดการแจ้งเตือนและดำเนินการต่อ',
-   'Your phone will ask next. Tap Allow.': 'โทรศัพท์จะถามต่อไป แตะอนุญาต',
+   'Your phone will ask next. Tap Allow.': 'จากนั้นโทรศัพท์จะถาม ให้แตะอนุญาต',
    'One more tap: the button below, then Allow.': 'อีกครั้งเดียว: กดปุ่มด้านล่าง แล้วแตะอนุญาต',
    'Turn on reminders to continue.': 'เปิดการแจ้งเตือนเพื่อดำเนินการต่อ',
 
@@ -696,13 +696,13 @@ export const thaiCoverageB: Record<string, string> = {
    'Transport costs': 'ค่าเดินทาง',
    'Medical expenses': 'ค่ารักษาพยาบาล',
    'Emergency costs': 'ค่าใช้จ่ายฉุกเฉิน',
-   'Work supplies': 'อุปกรณ์ทำงาน',
+   'Work supplies': 'อุปกรณ์สำหรับทำงาน',
    'Under $200': 'ต่ำกว่า $200',
    'Over $700': 'มากกว่า $700',
    'Under $50': 'ต่ำกว่า $50',
    'Over $300': 'มากกว่า $300',
    'Choose how much you want to borrow, when you will repay, and why you need the loan.':
-      'เลือกว่าคุณต้องการยืมเท่าไร จะชำระคืนเมื่อไร และทำไมจึงต้องการเงินกู้นี้',
+      'เลือกว่าคุณต้องการยืมเท่าไหร่ จะชำระคืนเมื่อไร และทำไมจึงต้องการเงินกู้นี้',
    'Your current maximum borrow amount. Repaying loans on time can help increase this limit.':
       'จำนวนเงินสูงสุดที่คุณยืมได้ในขณะนี้ การชำระคืนเงินกู้ตรงเวลาช่วยเพิ่มวงเงินนี้ได้',
    'USDC is digital dollars accepted by major exchanges, making borrowing and lending easier across countries.':
@@ -711,11 +711,11 @@ export const thaiCoverageB: Record<string, string> = {
    'Public borrower profile': 'โปรไฟล์ผู้ยืมแบบสาธารณะ',
    'This is the identity moo-lenders see beside your request.': 'นี่คือข้อมูลตัวตนที่ Moo-lender จะเห็นข้างคำขอของคุณ',
    'Profile image': 'รูปโปรไฟล์',
-   'Tap to choose a photo or avatar.': 'แตะเพื่อเลือกรูปภาพหรืออวตาร',
+   'Tap to choose a photo or avatar.': 'แตะเพื่อเลือกรูปภาพหรืออวาตาร์',
    'Name shown to moo-lenders': 'ชื่อที่ Moo-lender จะเห็น',
    'e.g. Maya, Jay, or a friendly nickname': 'เช่น Maya, Jay หรือชื่อเล่นที่เป็นกันเอง',
    'Use a first name or friendly nickname.': 'ใช้ชื่อจริงหรือชื่อเล่นที่เป็นกันเอง',
-   'How would you describe your work?': 'คุณจะอธิบายงานของคุณอย่างไร?',
+   'How would you describe your work?': 'ลักษณะงานของคุณเป็นแบบไหน?',
    'Describe your situation': 'อธิบายสถานการณ์ของคุณ',
    'Tell moo-lenders how you earn, in your own words.': 'บอก Moo-lender ด้วยคำพูดของคุณเองว่าคุณหารายได้อย่างไร',
    'e.g. I run a small online shop and income changes month to month': 'เช่น ฉันมีร้านค้าออนไลน์เล็ก ๆ และรายได้เปลี่ยนไปในแต่ละเดือน',
@@ -726,9 +726,9 @@ export const thaiCoverageB: Record<string, string> = {
    'Checking…': 'กำลังตรวจสอบ…',
    'Helps moo-lenders see that repayment timing makes sense.': 'ช่วยให้ Moo-lender เห็นว่ากำหนดการชำระคืนสมเหตุสมผล',
    'When do you usually get paid?': 'ปกติคุณได้รับเงินเมื่อไร?',
-   'What is your approximate monthly income?': 'รายได้ต่อเดือนของคุณประมาณเท่าไร?',
+   'What is your approximate monthly income?': 'รายได้ต่อเดือนของคุณประมาณเท่าไหร่?',
    'Helps moo-lenders gauge repayment capacity.': 'ช่วยให้ Moo-lender ประเมินความสามารถในการชำระคืน',
-   'What do your recurring expenses cost per month?': 'ค่าใช้จ่ายประจำของคุณต่อเดือนประมาณเท่าไร?',
+   'What do your recurring expenses cost per month?': 'ค่าใช้จ่ายประจำของคุณต่อเดือนประมาณเท่าไหร่?',
    'Helps moo-lenders understand your financial commitments.': 'ช่วยให้ Moo-lender เข้าใจภาระทางการเงินของคุณ',
    'Any other income sources?': 'มีแหล่งรายได้อื่นไหม?',
    'For example tutoring, delivery, or market trading.': 'เช่น สอนพิเศษ ส่งของ หรือค้าขายในตลาด',
@@ -769,7 +769,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Verified →': 'ยืนยันแล้ว →',
    'Continue to application': 'ไปยังใบคำขอ',
    'Apply code': 'ใช้โค้ด',
-   'Referral code incorrect. If you have issues, contact support.': 'โค้ดแนะนำไม่ถูกต้อง หากพบปัญหา โปรดติดต่อฝ่ายช่วยเหลือ',
+   'Referral code incorrect. If you have issues, contact support.': 'โค้ดแนะนำไม่ถูกต้อง หากพบปัญหา ติดต่อฝ่ายช่วยเหลือได้',
    "We couldn't check that code. Please try again.": 'เราตรวจสอบโค้ดนั้นไม่ได้ โปรดลองอีกครั้ง',
    'Failed to save profile name.': 'บันทึกชื่อโปรไฟล์ไม่สำเร็จ',
    'Failed to save your name.': 'บันทึกชื่อของคุณไม่สำเร็จ',
@@ -812,8 +812,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Have a referral code?': 'มีโค้ดแนะนำไหม?',
    'Add it so we know who invited you.': 'ใส่โค้ดเพื่อให้เรารู้ว่าใครชวนคุณมา',
    'Referral code': 'โค้ดแนะนำ',
-   'Enter code': 'ใส่โค้ด',
-   Code: 'โค้ด',
+   'Enter code': 'กรอกรหัส',
+   Code: 'รหัส',
    'applied: +$': 'ใช้แล้ว: +$',
    'starting limit': 'ในวงเงินเริ่มต้น',
    'Checking code...': 'กำลังตรวจสอบโค้ด...',
@@ -843,7 +843,7 @@ export const thaiCoverageB: Record<string, string> = {
    '1 month': '1 เดือน',
    '2 months': '2 เดือน',
    'Reason for Borrowing': 'เหตุผลในการยืม',
-   'Why do you need this loan? Write in English.': 'ทำไมคุณจึงต้องการเงินกู้นี้? โปรดเขียนเป็นภาษาอังกฤษ',
+   'Why do you need this loan? Write in English.': 'ทำไมคุณจึงต้องการเงินกู้นี้? เขียนเป็นภาษาอังกฤษ',
    'Add a bit more detail so moo-lenders understand the need.': 'เพิ่มรายละเอียดอีกนิดเพื่อให้ Moo-lender เข้าใจความจำเป็น',
    'Short and specific helps moo-lenders trust it.': 'สั้นและเจาะจงช่วยให้ Moo-lender เชื่อถือได้มากขึ้น',
    'Checking your reason…': 'กำลังตรวจสอบเหตุผลของคุณ…',
@@ -859,14 +859,14 @@ export const thaiCoverageB: Record<string, string> = {
    'Make Your Request': 'ส่งคำขอของคุณ',
    'Choose repayment date': 'เลือกวันชำระคืน',
    'Previous month': 'เดือนก่อนหน้า',
-   'Next month': 'เดือนถัดไป',
+   'Next month': 'เดือนหน้า',
 
    // src/views/dashboard/components/LoanSummarySection.tsx
    'Loan Summary': 'สรุปเงินกู้',
    Total: 'รวม',
 
    // src/views/dashboard/components/LocationPrimingModal.tsx
-   'One last step': 'อีกขั้นตอนสุดท้าย',
+   'One last step': 'เหลืออีกขั้นตอนเดียว',
    "We check your location to keep lending safe and catch fraud. It's only used to verify your request — never shared with moo-lenders.":
       'เราตรวจสอบตำแหน่งของคุณเพื่อให้การกู้ยืมปลอดภัยและป้องกันการฉ้อโกง ข้อมูลนี้ใช้เพื่อยืนยันคำขอของคุณเท่านั้น — ไม่มีการแชร์ให้ Moo-lender',
    'Share location': 'แชร์ตำแหน่ง',
@@ -1067,7 +1067,7 @@ export const thaiCoverageB: Record<string, string> = {
    'SOL and USDC to Base · opens Superbridge': 'SOL และ USDC ไปยัง Base · เปิด Superbridge',
    'Gas only': 'เฉพาะค่า gas',
    'Prefer another way? Buy USDC on an exchange like PDAX or GCrypto, or send it from any wallet — on the Base network.':
-      'อยากใช้วิธีอื่น? ซื้อ USDC บน exchange อย่าง PDAX หรือ GCrypto หรือส่งจากกระเป๋าเงินใดก็ได้ — บนเครือข่าย Base',
+      'อยากใช้วิธีอื่น? ซื้อ USDC บนแพลตฟอร์มแลกเปลี่ยนอย่าง PDAX หรือ GCrypto หรือส่งจากกระเป๋าเงินใดก็ได้ — บนเครือข่าย Base',
    'Learn more': 'ดูข้อมูลเพิ่มเติม',
 
    // src/views/fund/StripeOnrampModal.tsx
@@ -1075,7 +1075,7 @@ export const thaiCoverageB: Record<string, string> = {
       'ยังซื้อด้วยบัตรผ่าน Stripe ในประเทศของคุณไม่ได้ ลองใช้ตัวเลือก Coinbase ด้านล่าง — ซึ่งรองรับหลายภูมิภาคกว่า',
    'Couldn’t start the card purchase. Try the Coinbase option below.': 'เริ่มการซื้อด้วยบัตรไม่ได้ ลองใช้ตัวเลือก Coinbase ด้านล่าง',
    'Couldn’t load Stripe. Check your connection and try again.': 'โหลด Stripe ไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง',
-   'Something went wrong.': 'เกิดข้อผิดพลาดบางอย่าง',
+   'Something went wrong.': 'เกิดข้อผิดพลาด',
    'Opening secure checkout…': 'กำลังเปิดหน้าชำระเงินที่ปลอดภัย…',
    'Back to funding options': 'กลับไปที่ตัวเลือกการเติมเงิน',
    'Payment confirmed': 'ยืนยันการชำระเงินแล้ว',
@@ -1097,8 +1097,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Clear search': 'ล้างการค้นหา',
    'Still need help?': 'ยังต้องการความช่วยเหลือใช่ไหม?',
    'Reach the Moodeng team directly — pick whichever is easiest.': 'ติดต่อทีม Moodeng โดยตรง — เลือกช่องทางที่สะดวกที่สุด',
-   'New to Moodeng? Getting started →': 'มาใหม่ที่ Moodeng ใช่ไหม? เริ่มต้นใช้งาน →',
-   'Browse all guides & updates →': 'ดูคู่มือและข่าวสารทั้งหมด →',
+   'New to Moodeng? Getting started →': 'เพิ่งใช้ Moodeng? เริ่มที่นี่ →',
+   'Browse all guides & updates →': 'ดูคู่มือและข่าวสารทั้งหมด →',
 
    // src/views/help/HelpTopicCard.tsx
    'Still not clear?': 'ยังไม่ชัดเจนใช่ไหม?',
@@ -1115,7 +1115,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Adding & repaying USDC': 'การเติมและชำระคืน USDC',
    'Fund your wallet and repay your loan': 'เติมเงินเข้ากระเป๋าและชำระคืนเงินกู้',
    'Cashing out': 'การถอนเป็นเงินสด',
-   'Turn USDC into pesos in your bank': 'เปลี่ยน USDC เป็นเงินสดเข้าบัญชีธนาคารของคุณ',
+   'Turn USDC into pesos in your bank': 'เปลี่ยน USDC เป็นเงินเปโซเข้าบัญชีธนาคารของคุณ',
    'Credit & Pandesal points': 'เครดิตและแต้ม Pandesal',
    'Grow your limit and your reputation': 'เพิ่มวงเงินและความน่าเชื่อถือของคุณ',
    'Writing a loan request': 'การเขียนคำขอเงินกู้',
@@ -1126,12 +1126,12 @@ export const thaiCoverageB: Record<string, string> = {
    'Small USDC loans that build your credit': 'เงินกู้ USDC จำนวนน้อยที่ช่วยสร้างเครดิตของคุณ',
    'What is Moodeng Credit and how does it work?': 'Moodeng Credit คืออะไร และทำงานอย่างไร?',
    'Moodeng Credit lets you request short-term loans in USDC while earning Pandesal points linked to your wallet. You post a request, a moo-lender funds it directly to your wallet, and you repay on or before the date you set. Every on-time repayment earns Pandesal points, and after a loan at your full limit repaid on time, your limit will probably go up — so you start small and grow as you prove reliable. Your reputation is tied to your wallet, so it travels with you rather than being locked inside one app.':
-      'Moodeng Credit ให้คุณขอเงินกู้ระยะสั้นเป็น USDC พร้อมสะสมแต้ม Pandesal ที่ผูกกับกระเป๋าเงินของคุณ คุณโพสต์คำขอ Moo-lender ปล่อยกู้เข้ากระเป๋าเงินของคุณโดยตรง แล้วคุณชำระคืนภายในวันที่คุณกำหนดหรือก่อนหน้านั้น การชำระคืนตรงเวลาทุกครั้งจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น คุณจึงเริ่มจากจำนวนน้อยแล้วค่อย ๆ เติบโตเมื่อพิสูจน์ได้ว่าเชื่อถือได้ ความน่าเชื่อถือของคุณผูกกับกระเป๋าเงิน จึงติดตัวคุณไปทุกที่ ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
+      'Moodeng Credit ให้คุณขอเงินกู้ระยะสั้นเป็น USDC พร้อมสะสมแต้ม Pandesal ที่ผูกกับกระเป๋าเงินของคุณ คุณโพสต์คำขอ แล้ว Moo-lender จะปล่อยกู้เข้ากระเป๋าเงินของคุณโดยตรง จากนั้นคุณชำระคืนภายในวันที่คุณกำหนดหรือก่อนหน้านั้น การชำระคืนตรงเวลาทุกครั้งจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น คุณจึงเริ่มจากจำนวนน้อยแล้วค่อย ๆ เติบโตเมื่อพิสูจน์ได้ว่าเชื่อถือได้ ความน่าเชื่อถือของคุณผูกกับกระเป๋าเงิน จึงติดตัวคุณไปทุกที่ ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
    'Request your first loan': 'ขอเงินกู้ครั้งแรกของคุณ',
    'Account → wallet → verify → request': 'บัญชี → กระเป๋าเงิน → ยืนยันตัวตน → ส่งคำขอ',
    'How do I request my first loan?': 'ฉันจะขอเงินกู้ครั้งแรกได้อย่างไร?',
    'Create your account with a username, email, and password.': 'สร้างบัญชีด้วยชื่อผู้ใช้ อีเมล และรหัสผ่าน',
-   'Tap "Apply for a Loan" to start.': 'แตะ "ขอเงินกู้" เพื่อเริ่มต้น',
+   'Tap "Apply for a Loan" to start.': 'แตะ "ขอเงินกู้" เพื่อเริ่ม',
    'Tap "Create Instant Wallet" — your wallet is created straight from your Moodeng login, no app needed. (Prefer a Base Account? Set one up at account.base.app and connect it instead.)':
       'แตะ "สร้าง Instant Wallet" — ระบบจะสร้างกระเป๋าเงินให้คุณจากการเข้าสู่ระบบ Moodeng โดยตรง ไม่ต้องใช้แอป (อยากใช้ Base Account มากกว่าใช่ไหม? สร้างได้ที่ account.base.app แล้วเชื่อมต่อแทน)',
    'Tap "Verify Yourself" and complete "Verify Your ID" — about 3 minutes.':
@@ -1145,12 +1145,12 @@ export const thaiCoverageB: Record<string, string> = {
    'No platform fees, no gas on Base': 'ไม่มีค่าธรรมเนียมแพลตฟอร์ม ไม่มีค่า gas บน Base',
    'Does Moodeng charge any fees?': 'Moodeng เก็บค่าธรรมเนียมใด ๆ หรือไม่?',
    'No. Moodeng is free to use — no platform fees on borrowing or lending, no subscriptions, no setup costs. 100% of what a moo-lender funds reaches you, and 100% of your repayment reaches the moo-lender. Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. The only cost is the interest rate the borrower offers, and that goes entirely to the moo-lender, not to us.':
-      'ไม่เก็บ Moodeng ใช้งานได้ฟรี — ไม่มีค่าธรรมเนียมแพลตฟอร์มทั้งการยืมและการให้กู้ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียมแรกเข้า เงินที่ Moo-lender ปล่อยกู้ถึงมือคุณครบ 100% และเงินที่คุณชำระคืนก็ถึง Moo-lender ครบ 100% ค่าธรรมเนียมเครือข่าย (ค่า gas) ก็เป็นศูนย์เช่นกันเมื่อคุณใช้ Instant Wallet หรือ Base Account บน Base ค่าใช้จ่ายเดียวคืออัตราดอกเบี้ยที่ผู้ยืมเสนอ ซึ่งตกเป็นของ Moo-lender ทั้งหมด ไม่ใช่ของเรา',
+      'ไม่เก็บเลย Moodeng ใช้งานได้ฟรี — ไม่มีค่าธรรมเนียมแพลตฟอร์มทั้งการยืมและการให้กู้ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียมแรกเข้า เงินที่ Moo-lender ปล่อยกู้ถึงมือคุณครบ 100% และเงินที่คุณชำระคืนก็ถึง Moo-lender ครบ 100% ค่าธรรมเนียมเครือข่าย (ค่า gas) ก็เป็นศูนย์เช่นกันเมื่อคุณใช้ Instant Wallet หรือ Base Account บน Base ค่าใช้จ่ายเดียวคืออัตราดอกเบี้ยที่ผู้ยืมเสนอ ซึ่งตกเป็นของ Moo-lender ทั้งหมด ไม่ใช่ของเรา',
    'Can I get a small loan?': 'ขอเงินกู้จำนวนน้อยได้ไหม?',
    'Yes — this is built for small loans': 'ได้ — เราสร้างมาเพื่อเงินกู้จำนวนน้อยโดยเฉพาะ',
    'Can I get a small loan with Moodeng?': 'ฉันขอเงินกู้จำนวนน้อยกับ Moodeng ได้ไหม?',
    'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Your limit grows a little each time you pay on time, so you can start small and grow into larger loans only when you are ready.':
-      'ใช่ — Moodeng ทำมาเพื่อเงินกู้ก้อนเล็กโดยเฉพาะ เงินกู้แรกของคุณจะเป็นก้อนเล็ก ไม่มีขั้นต่ำ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียม คุณขอกู้ตามที่ต้องการได้ไม่เกินวงเงินปัจจุบัน (ในฟิลิปปินส์ ทุกเงินกู้มีระยะ 30 วันและค่าใช้จ่ายคงที่ 10%) และ moo-lender จะตัดสินใจว่าจะให้กู้หรือไม่ วงเงินของคุณจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา คุณจึงเริ่มจากน้อย ๆ แล้วค่อยขยับไปกู้ก้อนใหญ่เมื่อพร้อม',
+      'ใช่ — Moodeng ทำมาเพื่อเงินกู้ก้อนเล็กโดยเฉพาะ เงินกู้แรกของคุณจะเป็นก้อนเล็ก ไม่มีขั้นต่ำ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียม คุณขอกู้ตามที่ต้องการได้ไม่เกินวงเงินปัจจุบัน (ในฟิลิปปินส์ ทุกเงินกู้มีระยะ 30 วันและค่าใช้จ่ายคงที่ 10%) และ Moo-lender จะตัดสินใจว่าจะให้กู้หรือไม่ วงเงินของคุณจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา คุณจึงเริ่มจากน้อย ๆ แล้วค่อยขยับไปกู้ก้อนใหญ่เมื่อพร้อม',
    'The quick 3-minute check': 'การตรวจสอบสั้น ๆ 3 นาที',
    'How do I verify my ID?': 'ฉันจะยืนยันตัวตนด้วยบัตรประชาชนได้อย่างไร?',
    'In the app, tap "Verify Yourself".': 'ในแอป แตะ "ยืนยันตัวตน"',
@@ -1161,7 +1161,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Most checks finish within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, at most 1 business day.':
       'การตรวจสอบส่วนใหญ่เสร็จภายในไม่กี่นาที หากของคุณต้องให้เจ้าหน้าที่ตรวจสอบ เราจะแจ้งคุณทันทีที่เสร็จ — ปกติภายในไม่กี่ชั่วโมง และไม่เกิน 1 วันทำการ',
    'Your ID is checked by our secure verification partner and is never stored by Moodeng. If it gets stuck, retry in Chrome or Safari — not a browser inside Facebook or Messenger — with a clear, well-lit photo.':
-      'บัตรประชาชนของคุณได้รับการตรวจสอบโดยพาร์ทเนอร์ยืนยันตัวตนที่ปลอดภัยของเรา และ Moodeng ไม่เก็บบัตรไว้เลย หากค้าง ให้ลองใหม่ใน Chrome หรือ Safari — ไม่ใช่เบราว์เซอร์ภายใน Facebook หรือ Messenger — โดยใช้รูปที่ชัดและมีแสงสว่างเพียงพอ',
+      'บัตรประชาชนของคุณได้รับการตรวจสอบโดยพาร์ทเนอร์ด้านการยืนยันตัวตนที่ปลอดภัยของเรา และ Moodeng ไม่เก็บบัตรไว้เลย หากค้าง ให้ลองใหม่ใน Chrome หรือ Safari — ไม่ใช่เบราว์เซอร์ภายใน Facebook หรือ Messenger — โดยใช้รูปที่ชัดและมีแสงสว่างเพียงพอ',
    'Verification & Security': 'การยืนยันตัวตนและความปลอดภัย',
    "I signed up but I'm not verified": 'สมัครแล้วแต่ยังไม่ได้ยืนยันตัวตน',
    'Sign-up and verify are separate': 'การสมัครกับการยืนยันตัวตนเป็นคนละขั้นตอน',
@@ -1190,10 +1190,10 @@ export const thaiCoverageB: Record<string, string> = {
    'A Base Account is passwordless and seedless — you sign in with email or a passkey.':
       'Base Account ไม่ต้องใช้รหัสผ่านและไม่มี seed phrase — คุณเข้าสู่ระบบด้วยอีเมลหรือพาสคีย์',
    'Because it is seedless, there is no 12-word recovery phrase to lose — and Moodeng will never ask you for a seed or recovery phrase. Nobody legitimate ever will.':
-      'เพราะไม่มี seed phrase จึงไม่มีวลีกู้คืน 12 คำให้ทำหาย — และ Moodeng จะไม่ขอ seed phrase หรือวลีกู้คืนจากคุณเด็ดขาด ผู้ที่ทำงานอย่างถูกต้องจริงจะไม่มีวันขอสิ่งนี้',
+      'เพราะไม่มี seed phrase จึงไม่มีวลีกู้คืน 12 คำให้ทำหาย — และ Moodeng จะไม่ขอ seed phrase หรือวลีกู้คืนจากคุณเด็ดขาด คนที่มาช่วยคุณจริง ๆ จะไม่มีวันขอสิ่งนี้',
    'Using USDC on Moodeng': 'การใช้ USDC บน Moodeng',
    "Can't create a Base Account": 'สร้าง Base Account ไม่ได้',
-   "The page won't load fix": 'แก้ปัญหาหน้าเว็บไม่โหลด',
+   "Fix a page that won't load": 'แก้ปัญหาหน้าเว็บไม่โหลด',
    "The Base Account page won't load — how do I create one?": 'หน้า Base Account ไม่โหลด — จะสร้างบัญชีได้อย่างไร?',
    'Switch from Wi-Fi to mobile data (or the other way around). Some Wi-Fi networks block the sign-in — this fixes it surprisingly often.':
       'สลับจาก Wi-Fi เป็นอินเทอร์เน็ตมือถือ (หรือกลับกัน) เครือข่าย Wi-Fi บางแห่งบล็อกการเข้าสู่ระบบ — วิธีนี้ได้ผลบ่อยกว่าที่คิด',
@@ -1237,7 +1237,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Close the browser completely, then reopen it.': 'ปิดเบราว์เซอร์ให้สนิท แล้วเปิดใหม่',
    'Open Moodeng again in Chrome or Safari — not a browser inside another app.':
       'เปิด Moodeng อีกครั้งใน Chrome หรือ Safari — ไม่ใช่เบราว์เซอร์ภายในแอปอื่น',
-   'Tap Connect Wallet again and approve the request when it appears.': 'แตะ "เชื่อมต่อกระเป๋า" อีกครั้ง แล้วอนุมัติคำขอเมื่อปรากฏขึ้น',
+   'Tap Connect Wallet again and approve the request when it appears.': 'แตะ "เชื่อมต่อกระเป๋าเงิน" อีกครั้ง แล้วอนุมัติคำขอเมื่อปรากฏขึ้น',
    'On PLDT and Smart the sign-in is sometimes blocked by the network itself. If the page won\'t load or shows a security warning, use your Instant Wallet or see "Base won\'t load (PLDT / Smart)".':
       'บน PLDT และ Smart บางครั้งตัวเครือข่ายเองเป็นผู้บล็อกการเข้าสู่ระบบ หากหน้าเว็บไม่โหลดหรือแสดงคำเตือนด้านความปลอดภัย ให้ใช้ Instant Wallet หรือดู "Base ไม่โหลด (PLDT / Smart)"',
    '"Try again" keeps popping up': '"ลองอีกครั้ง" เด้งขึ้นมาเรื่อย ๆ',
@@ -1263,7 +1263,7 @@ export const thaiCoverageB: Record<string, string> = {
    // src/views/account/BaseNetworkSheet.tsx
    'Moodeng runs on Base': 'Moodeng ทำงานบน Base',
    'Base is the blockchain network Moodeng is built on. Your wallet, your USDC, every loan you fund and every repayment you make all live here.':
-      'Base คือเครือข่ายบล็อกเชนที่ Moodeng สร้างขึ้น กระเป๋าเงิน USDC เงินกู้ที่คุณปล่อยกู้ และการชำระคืนทุกครั้งของคุณอยู่บนเครือข่ายนี้ทั้งหมด',
+      'Base คือเครือข่ายบล็อกเชนที่ Moodeng ใช้เป็นพื้นฐาน กระเป๋าเงินของคุณ ยอด USDC เงินกู้ทุกรายการที่คุณปล่อย และการชำระคืนทุกครั้ง อยู่บนเครือข่ายนี้ทั้งหมด',
    'Learn more about Base': 'เรียนรู้เพิ่มเติมเกี่ยวกับ Base',
    'Fast and cheap by design': 'ออกแบบมาให้เร็วและถูก',
    'Secured by Ethereum': 'ปลอดภัยด้วย Ethereum',
@@ -1274,7 +1274,7 @@ export const thaiCoverageB: Record<string, string> = {
    // src/views/account/EditBioInfoModal.tsx
    'Change Bio Info': 'แก้ไขข้อมูลส่วนตัว',
    'Update the details moo-lenders see about your work, income, and what you typically need help with.':
-      'อัปเดตรายละเอียดที่ Moo-lender เห็นเกี่ยวกับงาน รายได้ และสิ่งที่คุณมักต้องการความช่วยเหลือ',
+      'อัปเดตรายละเอียดที่ Moo-lender เห็นเกี่ยวกับงาน รายได้ และเรื่องที่คุณมักต้องการความช่วยเหลือ',
 
    // src/views/account/ExportInstantWalletKey.tsx
    'Export wallet key': 'ส่งออกคีย์กระเป๋าเงิน',
@@ -1288,8 +1288,8 @@ export const thaiCoverageB: Record<string, string> = {
    // src/views/account/TwoFactorSettings.tsx
    'Set up authenticator app': 'ตั้งค่าแอปยืนยันตัวตน',
    'Scan this QR code with Google Authenticator, Authy, or 1Password, then enter the 6-digit code it shows.':
-      'สแกนคิวอาร์โค้ดนี้ด้วย Google Authenticator, Authy หรือ 1Password แล้วป้อนรหัส 6 หลักที่แสดงขึ้น',
-   "Can't scan? Enter this code manually:": 'สแกนไม่ได้ใช่ไหม กรอกรหัสนี้ด้วยตนเอง:',
+      'สแกนคิวอาร์โค้ดนี้ด้วย Google Authenticator, Authy หรือ 1Password แล้วกรอกรหัส 6 หลักที่แสดงขึ้น',
+   "Can't scan? Enter this code manually:": 'สแกนไม่ได้ใช่ไหม? กรอกรหัสนี้ด้วยตนเอง:',
    'Authenticator app': 'แอปยืนยันตัวตน',
    Passkey: 'พาสคีย์',
    'Failed to start setup': 'เริ่มต้นตั้งค่าไม่สำเร็จ',
@@ -1297,15 +1297,15 @@ export const thaiCoverageB: Record<string, string> = {
    'Failed to remove': 'ลบไม่สำเร็จ',
    'Failed to add passkey': 'เพิ่มพาสคีย์ไม่สำเร็จ',
    'Optional. Add an extra step when you sign in.': 'ไม่บังคับ เพิ่มขั้นตอนพิเศษเมื่อคุณเข้าสู่ระบบ',
-   'Optional. Use Face ID, Touch ID, or a security key on this device.': 'ไม่บังคับ ใช้ Face ID, Touch ID หรือกุญแจความปลอดภัยบนอุปกรณ์นี้',
+   'Optional. Use Face ID, Touch ID, or a security key on this device.': 'ไม่บังคับ ใช้ Face ID, Touch ID หรือคีย์ความปลอดภัยบนอุปกรณ์นี้',
 
    // src/views/account/WalletAccountInsights.tsx
    'USDC on Base': 'USDC บน Base',
-   'Balance unavailable': 'ยอดคงเหลือไม่พร้อมใช้งาน',
+   'Balance unavailable': 'ดูยอดคงเหลือไม่ได้ในขณะนี้',
    Current: 'ปัจจุบัน',
    'Some repayments go to another wallet': 'การชำระคืนบางส่วนไปที่กระเป๋าเงินอื่น',
    'View loan history': 'ดูประวัติเงินกู้',
-   'Activity unavailable': 'กิจกรรมไม่พร้อมใช้งาน',
+   'Activity unavailable': 'ดูกิจกรรมไม่ได้ในขณะนี้',
    'Your wallet is still connected. Try again to load recent activity.':
       'กระเป๋าเงินของคุณยังคงเชื่อมต่ออยู่ ลองอีกครั้งเพื่อโหลดกิจกรรมล่าสุด',
    'No activity yet': 'ยังไม่มีกิจกรรม',
@@ -1314,7 +1314,7 @@ export const thaiCoverageB: Record<string, string> = {
    'On-chain transfers could not load. Confirmed loan events are shown.':
       'โหลดการโอนเงินบนเชนไม่สำเร็จ แสดงเฉพาะรายการเงินกู้ที่ยืนยันแล้ว',
    'View all loan activity': 'ดูกิจกรรมเงินกู้ทั้งหมด',
-   'Wallet history unavailable': 'ประวัติกระเป๋าเงินไม่พร้อมใช้งาน',
+   'Wallet history unavailable': 'ดูประวัติกระเป๋าเงินไม่ได้ในขณะนี้',
    'We could not load wallets previously used with this account.': 'เราไม่สามารถโหลดกระเป๋าเงินที่เคยใช้กับบัญชีนี้ได้',
    Balance: 'ยอดคงเหลือ',
    'Loading USDC balance': 'กำลังโหลดยอดคงเหลือ USDC',
@@ -1331,10 +1331,10 @@ export const thaiCoverageB: Record<string, string> = {
    'Why borrowing feels different': 'ทำไมการยืมเงินที่นี่ถึงต่างออกไป',
    'Direct moo-lender-to-borrower': 'จาก Moo-lender ถึงผู้ยืมโดยตรง',
    'A moo-lender funds your request directly. Moodeng helps show the terms and record the repayment history without hiding the process behind a middle-man.':
-      'Moo-lender ปล่อยกู้ให้คำขอของคุณโดยตรง Moodeng ช่วยแสดงเงื่อนไขและบันทึกประวัติการชำระคืน โดยไม่ซ่อนขั้นตอนไว้หลังคนกลาง',
+      'Moo-lender ปล่อยกู้ให้คำขอของคุณโดยตรง Moodeng ช่วยแสดงเงื่อนไขและบันทึกประวัติการชำระคืน โดยไม่มีคนกลางมาปิดบังขั้นตอน',
    'Funded in your wallet': 'ปล่อยกู้เข้ากระเป๋าเงินของคุณ',
    'When a moo-lender funds your request, USDC moves through your digital wallet so the money and repayment record are easier to track.':
-      'เมื่อ Moo-lender ปล่อยกู้ตามคำขอของคุณ USDC จะเคลื่อนผ่านกระเป๋าเงินดิจิทัลของคุณ ทำให้ติดตามเงินและประวัติการชำระคืนได้ง่ายขึ้น',
+      'เมื่อ Moo-lender ปล่อยกู้ตามคำขอของคุณ USDC จะเข้าออกผ่านกระเป๋าเงินดิจิทัลของคุณ ทำให้ติดตามเงินและประวัติการชำระคืนได้ง่ายขึ้น',
    'Terms shown upfront': 'แสดงเงื่อนไขให้เห็นตั้งแต่แรก',
    'You choose the request amount, repayment amount, due date, and reason before a moo-lender decides whether to fund it.':
       'คุณเป็นผู้กำหนดจำนวนเงินที่ขอ จำนวนที่ต้องชำระคืน วันครบกำหนด และเหตุผล ก่อนที่ Moo-lender จะตัดสินใจว่าจะปล่อยกู้หรือไม่',
@@ -1360,15 +1360,15 @@ export const thaiCoverageB: Record<string, string> = {
    'The Instant Wallet': 'Instant Wallet',
    'How to repay your loan': 'วิธีชำระคืนเงินกู้',
    'Send USDC on Base to the Repay address': 'ส่ง USDC บนเครือข่าย Base ไปยังที่อยู่สำหรับชำระคืน',
-   'How do I repay my loan?': 'ฉันจะชำระคืนเงินกู้ได้อย่างไร',
+   'How do I repay my loan?': 'ฉันจะชำระคืนเงินกู้ได้อย่างไร?',
    'Open the Repay screen — it shows the exact amount and lets you copy the repayment address.':
       'เปิดหน้าจอชำระคืน หน้านี้จะแสดงจำนวนเงินที่ต้องชำระพอดีและให้คุณคัดลอกที่อยู่สำหรับชำระคืนได้',
    'Always select Base as the network — the wrong network can lose the funds. Repaying before the due date earns Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up.':
-      'เลือกเครือข่าย Base เสมอ — เครือข่ายที่ผิดอาจทำให้เงินสูญหาย การชำระคืนก่อนวันครบกำหนดจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
+      'เลือกเครือข่าย Base เสมอ — เลือกผิดเครือข่ายอาจทำให้เงินสูญหาย การชำระคืนก่อนวันครบกำหนดจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
    'Ways to repay your loan': 'วิธีชำระคืนเงินกู้ของคุณ',
    'Add USDC to your wallet': 'เติม USDC เข้ากระเป๋าเงินของคุณ',
    'Buy on an exchange, send on Base': 'ซื้อจากแพลตฟอร์มแลกเปลี่ยน แล้วส่งบนเครือข่าย Base',
-   'How do I add USDC to my wallet?': 'ฉันจะเติม USDC เข้ากระเป๋าเงินได้อย่างไร',
+   'How do I add USDC to my wallet?': 'ฉันจะเติม USDC เข้ากระเป๋าเงินได้อย่างไร?',
    'Buy USDC on an exchange you use — Binance P2P, Coins.ph, PDAX, or GCrypto (GCash).':
       'ซื้อ USDC จากแพลตฟอร์มแลกเปลี่ยนที่คุณใช้ — Binance P2P, Coins.ph, PDAX หรือ GCrypto (GCash)',
    'Sending on the wrong network can result in lost funds — always choose Base.':
@@ -1376,88 +1376,89 @@ export const thaiCoverageB: Record<string, string> = {
    'Ways to add USDC': 'วิธีเติม USDC',
    'Paying in parts': 'การชำระคืนแบบแบ่งจ่าย',
    'Some now, some later': 'จ่ายบางส่วนตอนนี้ ที่เหลือทีหลัง',
-   'Can I pay my loan in parts?': 'ฉันสามารถแบ่งจ่ายเงินกู้ได้ไหม',
+   'Can I pay my loan in parts?': 'ฉันสามารถแบ่งจ่ายเงินกู้ได้ไหม?',
    'Yes. The Repay screen has 25% / 50% / 75% / Full buttons or a custom amount, and the loan stays active until it is fully paid. Partial on-time payments still earn Pandesal points — about 7 points for 75% paid, 5 for 50%, 3 for 25% — while a full on-time payment earns the most (10). If part of the payment lands after the due date, that late part earns 0 points, but the amount you owe never grows: no late fees, no rollover. Paying as much as you can before the due date is always better than nothing.':
       'ได้ หน้าจอชำระคืนมีปุ่ม 25% / 50% / 75% / เต็มจำนวน หรือกรอกจำนวนเองก็ได้ และเงินกู้จะยังคงเปิดอยู่จนกว่าจะชำระครบ การชำระบางส่วนตรงเวลายังคงได้แต้ม Pandesal — ประมาณ 7 แต้มสำหรับ 75% ที่ชำระ, 5 แต้มสำหรับ 50%, 3 แต้มสำหรับ 25% — ขณะที่การชำระเต็มจำนวนตรงเวลาจะได้แต้มมากที่สุด (10 แต้ม) หากมีส่วนที่ชำระหลังวันครบกำหนด ส่วนที่ล่าช้านั้นจะได้ 0 แต้ม แต่จำนวนเงินที่คุณเป็นหนี้จะไม่มีวันเพิ่มขึ้น: ไม่มีค่าปรับล่าช้า ไม่มีการต่ออายุหนี้ การชำระให้มากที่สุดเท่าที่ทำได้ก่อนวันครบกำหนดย่อมดีกว่าไม่ชำระเลยเสมอ',
    'More than one loan at a time': 'มีเงินกู้มากกว่าหนึ่งรายการพร้อมกัน',
    'Yes, within your available limit': 'ได้ ภายในวงเงินที่คุณใช้ได้',
-   'Can I have more than one loan at a time?': 'ฉันสามารถมีเงินกู้มากกว่าหนึ่งรายการพร้อมกันได้ไหม',
+   'Can I have more than one loan at a time?': 'ฉันสามารถมีเงินกู้มากกว่าหนึ่งรายการพร้อมกันได้ไหม?',
    "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
       'ได้ — คุณสามารถมีเงินกู้ที่กำลังดำเนินอยู่มากกว่าหนึ่งรายการพร้อมกัน ตราบใดที่จำนวนใหม่ยังอยู่ในวงเงินที่คุณใช้ได้ วงเงินที่ใช้ได้ของคุณคือวงเงินปัจจุบันของคุณ ลบด้วยยอดที่คุณเป็นหนี้อยู่แล้วในเงินกู้ที่กำลังดำเนินอยู่ หากเงินกู้ปัจจุบันของคุณใช้วงเงินเต็มแล้ว ให้ชำระคืนบางส่วนหรือทั้งหมดก่อนขอเพิ่ม บางบัญชีอาจมีการจำกัดจำนวนเงินกู้ที่เปิดพร้อมกันได้ด้วย — หากแอปแจ้งว่าคุณถึงจำนวนสูงสุดแล้ว ให้ชำระคืนสักรายการก่อน',
    'Cash out to GCash or a bank': 'ถอนเป็นเงินสดเข้า GCash หรือบัญชีธนาคาร',
    'USDC → pesos, step by step': 'USDC → เปโซ ทีละขั้นตอน',
-   'How do I cash out to GCash or my bank?': 'ฉันจะถอนเป็นเงินสดเข้า GCash หรือบัญชีธนาคารได้อย่างไร',
+   'How do I cash out to GCash or my bank?': 'ฉันจะถอนเป็นเงินสดเข้า GCash หรือบัญชีธนาคารได้อย่างไร?',
    'Send your USDC to an exchange or service — GCrypto (GCash), Coins.ph, PDAX, or Binance P2P.':
       'ส่ง USDC ของคุณไปยังแพลตฟอร์มแลกเปลี่ยนหรือบริการ — GCrypto (GCash), Coins.ph, PDAX หรือ Binance P2P',
    "Choosing the wrong network can lose the funds — this is the single most important detail. Moodeng charges $0 to cash out; the only cost is the exchange's own fee.":
-      'การเลือกเครือข่ายผิดอาจทำให้เงินสูญหาย — นี่คือรายละเอียดที่สำคัญที่สุด Moodeng ไม่คิดค่าธรรมเนียมในการถอนเป็นเงินสด ค่าใช้จ่ายเดียวคือค่าธรรมเนียมของแพลตฟอร์มแลกเปลี่ยนเอง',
+      'การเลือกเครือข่ายผิดอาจทำให้เงินสูญหาย — นี่คือรายละเอียดที่สำคัญที่สุด Moodeng คิดค่าถอนเป็นเงินสด $0 ค่าใช้จ่ายเดียวคือค่าธรรมเนียมของแพลตฟอร์มแลกเปลี่ยนเอง',
    'Withdrawing to a bank account': 'การถอนเข้าบัญชีธนาคาร',
-   'How much does cashing out cost?': 'การถอนเป็นเงินสดมีค่าใช้จ่ายเท่าไร',
-   'Moodeng charges $0; exchanges have a small fee': 'Moodeng ไม่คิดค่าธรรมเนียม แพลตฟอร์มแลกเปลี่ยนมีค่าธรรมเนียมเล็กน้อย',
-   'How much does it cost to cash out?': 'ค่าใช้จ่ายในการถอนเป็นเงินสดคือเท่าไร',
+   'How much does cashing out cost?': 'การถอนเป็นเงินสดมีค่าใช้จ่ายเท่าไหร่?',
+   'Moodeng charges $0; exchanges have a small fee': 'Moodeng คิด $0 ส่วนแพลตฟอร์มแลกเปลี่ยนมีค่าธรรมเนียมเล็กน้อย',
+   'How much does it cost to cash out?': 'ค่าใช้จ่ายในการถอนเป็นเงินสดคือเท่าไหร่?',
    "Moodeng itself charges $0 — the only cost is the exchange's conversion fee. Coins.ph is the cheapest route we've found in the Philippines: about 0.70% for a full round trip. For a $15 loan taken out and repaid, the all-in cost through Coins.ph is roughly ₱6.50 (about $0.10) — a small trading fee each way, a free PESONet bank cash-out, and the tiny network fee. If you want the pesos instantly, InstaPay adds a flat ₱5 (round trip ≈ ₱11.50, about $0.19). Other services build their margin into the rate, so they usually cost more.":
       'Moodeng เองไม่คิดค่าธรรมเนียม — ค่าใช้จ่ายเดียวคือค่าธรรมเนียมแปลงสกุลเงินของแพลตฟอร์มแลกเปลี่ยน Coins.ph เป็นเส้นทางที่ถูกที่สุดที่เราพบในฟิลิปปินส์: ประมาณ 0.70% สำหรับรอบไปกลับเต็มรูปแบบ สำหรับเงินกู้ $15 ที่ยืมและชำระคืน ค่าใช้จ่ายทั้งหมดผ่าน Coins.ph อยู่ที่ประมาณ ₱6.50 (ราว $0.10) — ค่าธรรมเนียมซื้อขายเล็กน้อยในแต่ละทาง การถอนผ่านธนาคารด้วย PESONet ที่ไม่มีค่าธรรมเนียม และค่าธรรมเนียมเครือข่ายเพียงเล็กน้อย หากต้องการเปโซทันที InstaPay จะเพิ่มค่าธรรมเนียมคงที่ ₱5 (รอบไปกลับ ≈ ₱11.50 ราว $0.19) บริการอื่น ๆ มักรวมส่วนต่างไว้ในอัตราแลกเปลี่ยนอยู่แล้ว จึงมักมีค่าใช้จ่ายสูงกว่า',
-   'What are Pandesal points?': 'แต้ม Pandesal คืออะไร',
+   'What are Pandesal points?': 'แต้ม Pandesal คืออะไร?',
    'Your repayment reputation': 'ความน่าเชื่อถือด้านการชำระคืนของคุณ',
-   'What are Pandesal points and how are they calculated?': 'แต้ม Pandesal คืออะไร และคำนวณอย่างไร',
+   'What are Pandesal points and how are they calculated?': 'แต้ม Pandesal คืออะไร และคำนวณอย่างไร?',
    'Your Pandesal points reflect how reliably you repay loans. They rise with on-time, in-full repayments and drop with late payments or defaults. Moo-lenders use them to gauge risk when deciding whether to fund your requests. Because they are tied to your wallet, they travel with you — they are not locked inside one app.':
       'แต้ม Pandesal ของคุณสะท้อนว่าคุณชำระคืนเงินกู้ได้น่าเชื่อถือแค่ไหน แต้มจะเพิ่มขึ้นเมื่อชำระคืนตรงเวลาและครบเต็มจำนวน และลดลงเมื่อชำระล่าช้าหรือผิดนัดชำระ Moo-lender ใช้แต้มนี้เพื่อประเมินความเสี่ยงเมื่อตัดสินใจว่าจะปล่อยกู้ตามคำขอของคุณหรือไม่ เนื่องจากแต้มนี้ผูกกับกระเป๋าเงินของคุณ จึงติดตัวคุณไปทุกที่ — ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
-   'What is a Credit Level?': 'ระดับเครดิตคืออะไร',
+   'What is a Credit Level?': 'ระดับเครดิตคืออะไร?',
    'Start small and grow as you repay': 'เริ่มจากน้อย และเพิ่มขึ้นเมื่อคุณชำระคืน',
-   'What is a Credit Level and how do I move up?': 'ระดับเครดิตคืออะไร และจะเลื่อนระดับได้อย่างไร',
+   'What is a Credit Level and how do I move up?': 'ระดับเครดิตคืออะไร และจะเลื่อนระดับได้อย่างไร?',
    'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your limit.':
-      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิดในแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
-   'Grow my credit limit': 'เพิ่มวงเงินเครดิตของฉัน',
+      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไหร่ วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิดในแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
+   'Grow my credit limit': 'เพิ่มวงเงินกู้ของฉัน',
    'A little each time you pay on time': 'เพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':
       'ชำระคืนตรงเวลา การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะเลื่อนระดับของคุณขึ้นหนึ่งขั้น',
    'Credit-Building vs Trust-Building loans': 'Credit-Building Loan กับ Trust-Building Loan',
    'Which one raises your limit': 'แบบไหนที่เพิ่มวงเงินของคุณ',
-   "What's the difference between Credit-Building and Trust-Building loans?": 'Credit-Building Loan กับ Trust-Building Loan ต่างกันอย่างไร',
+   "What's the difference between Credit-Building and Trust-Building loans?":
+      'Credit-Building Loan กับ Trust-Building Loan ต่างกันอย่างไร?',
    'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — trust loans to keep activity healthy, credit loans to grow the limit.':
       'มีเงินกู้อยู่สองแบบ Credit-Building Loan คือเงินกู้เต็มวงเงินปัจจุบันของคุณ — เมื่อชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น ส่วน Trust-Building Loan คือเงินกู้จำนวนใดก็ได้ที่ต่ำกว่าวงเงินของคุณ ซึ่งยังคงช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือกับ Moo-lender แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้กิจกรรมของบัญชียังคงดีอยู่ และ Credit-Building Loan เพื่อเพิ่มวงเงิน',
    'How repayments affect your points': 'การชำระคืนส่งผลต่อแต้มของคุณอย่างไร',
    'On-time full = the most points': 'ชำระเต็มจำนวนตรงเวลา = แต้มมากที่สุด',
-   'How do repayments affect my Pandesal points?': 'การชำระคืนส่งผลต่อแต้ม Pandesal ของฉันอย่างไร',
+   'How do repayments affect my Pandesal points?': 'การชำระคืนส่งผลต่อแต้ม Pandesal ของฉันอย่างไร?',
    'Every repayment affects your Pandesal points, and small loans repaid cleanly are worth more than large loans repaid sloppily. On-time, full repayment earns the maximum 10 points. Partial repayments earn proportionally — 75% = 7, 50% = 5, 25% = 3. Any payment after the deadline earns 0 for that transaction. A default leaves a permanent mark on your public profile, visible to all future moo-lenders.':
-      'การชำระคืนทุกครั้งส่งผลต่อแต้ม Pandesal ของคุณ และเงินกู้จำนวนน้อยที่ชำระคืนอย่างเรียบร้อยมีค่ามากกว่าเงินกู้จำนวนมากที่ชำระคืนไม่เรียบร้อย การชำระคืนเต็มจำนวนตรงเวลาจะได้แต้มสูงสุด 10 แต้ม การชำระคืนบางส่วนจะได้แต้มตามสัดส่วน — 75% = 7 แต้ม, 50% = 5 แต้ม, 25% = 3 แต้ม การชำระใด ๆ หลังกำหนดเวลาจะได้ 0 แต้มสำหรับรายการนั้น การผิดนัดชำระจะทิ้งรอยถาวรไว้บนโปรไฟล์สาธารณะของคุณ ซึ่ง Moo-lender ทุกคนในอนาคตจะมองเห็นได้',
-   'Where do I put a referral code?': 'ฉันจะใส่โค้ดแนะนำเพื่อนได้ที่ไหน',
+      'การชำระคืนทุกครั้งส่งผลต่อแต้ม Pandesal ของคุณ และเงินกู้จำนวนน้อยที่ชำระคืนอย่างเรียบร้อยมีค่ามากกว่าเงินกู้จำนวนมากที่ชำระคืนไม่เรียบร้อย การชำระคืนเต็มจำนวนตรงเวลาจะได้แต้มสูงสุด 10 แต้ม การชำระคืนบางส่วนจะได้แต้มตามสัดส่วน — 75% = 7 แต้ม, 50% = 5 แต้ม, 25% = 3 แต้ม การชำระใด ๆ หลังกำหนดเวลาจะได้ 0 แต้มสำหรับรายการนั้น การผิดนัดชำระจะถูกบันทึกถาวรบนโปรไฟล์สาธารณะของคุณ ซึ่ง Moo-lender ทุกคนในอนาคตจะมองเห็นได้',
+   'Where do I put a referral code?': 'ฉันจะใส่โค้ดแนะนำเพื่อนได้ที่ไหน?',
    'Tell us who invited you': 'บอกเราว่าใครชวนคุณมา',
-   'Where do I enter a referral code?': 'ฉันจะกรอกโค้ดแนะนำเพื่อนได้ที่ไหน',
+   'Where do I enter a referral code?': 'ฉันจะกรอกโค้ดแนะนำเพื่อนได้ที่ไหน?',
    'From the Request Board, tap to apply for a loan.': 'จากกระดานคำขอ แตะเพื่อสมัครขอเงินกู้',
    'A referral code just tells us who invited you. It does not change your credit limit.':
-      'โค้ดแนะนำเพื่อนแค่บอกเราว่าใครชวนคุณมา ไม่ได้เปลี่ยนวงเงินเครดิตของคุณ',
-   'It says "write it in English"': '"write it in English" ขึ้นเตือน',
+      'โค้ดแนะนำเพื่อนแค่บอกเราว่าใครชวนคุณมา ไม่ได้เปลี่ยนวงเงินกู้ของคุณ',
+   'It says "write it in English"': 'แอปขึ้นว่า "เขียนเป็นภาษาอังกฤษ"',
    'Why, and how to fix it': 'ทำไม และแก้ไขอย่างไร',
-   'My loan reason says to write it in English — what should I do?': 'เหตุผลการขอกู้ของฉันบอกให้เขียนเป็นภาษาอังกฤษ — ฉันควรทำอย่างไร',
+   'The form says to write my loan reason in English — what should I do?': 'ช่องเหตุผลการขอกู้บอกให้เขียนเป็นภาษาอังกฤษ — ฉันควรทำอย่างไร?',
    'Moo-lenders on Moodeng are in the US and Europe, so a loan reason has to be in English — a request they can\'t read doesn\'t get funded. Tagalog, Taglish, and Bisaya are the usual cause; the form stops there until it\'s rewritten. A borrowed word inside an English sentence is fine ("buying gamot for my mother") — it\'s whole sentences in another language that stop the form. The same applies to "Describe your situation" in the bio step, though the job title itself can stay local ("sari-sari store owner", "jeepney driver").':
-      'Moo-lender บน Moodeng อยู่ในสหรัฐฯ และยุโรป ดังนั้นเหตุผลการขอกู้ต้องเป็นภาษาอังกฤษ — คำขอที่พวกเขาอ่านไม่ออกจะไม่ได้รับการปล่อยกู้ ภาษาตากาล็อก ทากลิช และบิซายา มักเป็นสาเหตุ ทำให้ฟอร์มค้างอยู่จนกว่าจะเขียนใหม่ คำยืมจากภาษาอื่นที่แทรกอยู่ในประโยคภาษาอังกฤษไม่มีปัญหา (เช่น "buying gamot for my mother") — สิ่งที่ทำให้ฟอร์มค้างคือทั้งประโยคที่เป็นภาษาอื่น กฎเดียวกันนี้ใช้กับ "Describe your situation" ในขั้นตอนข้อมูลส่วนตัว แม้ว่าชื่อตำแหน่งงานเองจะยังเป็นภาษาท้องถิ่นได้ (เช่น "sari-sari store owner", "jeepney driver")',
+      'Moo-lender บน Moodeng อยู่ในสหรัฐฯ และยุโรป ดังนั้นเหตุผลการขอกู้ต้องเป็นภาษาอังกฤษ — คำขอที่พวกเขาอ่านไม่ออกจะไม่มีใครปล่อยกู้ให้ ภาษาตากาล็อก ทากลิช และบิซายา มักเป็นสาเหตุ ฟอร์มจะไม่ให้ไปต่อจนกว่าจะเขียนใหม่ คำยืมจากภาษาอื่นที่แทรกอยู่ในประโยคภาษาอังกฤษไม่มีปัญหา (เช่น "buying gamot for my mother") — ที่ไปต่อไม่ได้คือเมื่อทั้งประโยคเป็นภาษาอื่น กฎเดียวกันนี้ใช้กับ "อธิบายสถานการณ์ของคุณ" ในขั้นตอนข้อมูลส่วนตัว แม้ว่าชื่อตำแหน่งงานเองจะยังเป็นภาษาท้องถิ่นได้ (เช่น "sari-sari store owner", "jeepney driver")',
    'My reason is "too vague"': 'เหตุผลของฉัน "คลุมเครือเกินไป"',
-   "It's a nudge, not a block": 'แค่การเตือน ไม่ใช่การปิดกั้น',
+   "It's a nudge, not a block": 'แค่เตือน ไม่ได้ห้ามส่ง',
    "My reason is in English but it still says it's too vague — what do I do?":
-      'เหตุผลของฉันเป็นภาษาอังกฤษแล้วแต่ยังบอกว่าคลุมเครือเกินไป — ฉันควรทำอย่างไร',
+      'เหตุผลของฉันเป็นภาษาอังกฤษแล้วแต่ยังบอกว่าคลุมเครือเกินไป — ฉันควรทำอย่างไร?',
    'That\'s a different check — the reason names nothing specific ("for personal use", "for my needs"). It\'s a nudge, not a block: the field tells you what to add, and tapping "Make Your Request" a second time posts it anyway. Better to say what the money is actually for and when you get paid — specific reasons get funded more.':
-      'นั่นเป็นการตรวจสอบอีกแบบหนึ่ง — เหตุผลที่ไม่ได้ระบุอะไรที่เจาะจง (เช่น "for personal use", "for my needs") เป็นเพียงการเตือน ไม่ใช่การปิดกั้น: ช่องกรอกจะบอกคุณว่าควรเพิ่มอะไร และการแตะ "Make Your Request" อีกครั้งจะโพสต์คำขอได้เหมือนเดิม ควรบอกให้ชัดว่าเงินจะนำไปใช้ทำอะไรจริง ๆ และคุณจะได้รับเงินเดือนเมื่อไร — เหตุผลที่เจาะจงมักได้รับการปล่อยกู้มากกว่า',
-   '"Make Your Request" does nothing': '"Make Your Request" ไม่มีอะไรเกิดขึ้น',
+      'นั่นเป็นการตรวจสอบอีกแบบหนึ่ง — เหตุผลที่ไม่ได้ระบุอะไรที่เจาะจง (เช่น "for personal use", "for my needs") ระบบแค่เตือน ไม่ได้ห้ามส่ง: ช่องกรอกจะบอกคุณว่าควรเพิ่มอะไร และการแตะ "ส่งคำขอของคุณ" อีกครั้งจะโพสต์คำขอได้เหมือนเดิม ควรบอกให้ชัดว่าเงินจะนำไปใช้ทำอะไรจริง ๆ และคุณจะได้รับเงินเดือนเมื่อไร — เหตุผลที่เจาะจงมักได้รับการปล่อยกู้มากกว่า',
+   '"Make Your Request" does nothing': 'แตะ "ส่งคำขอของคุณ" แล้วไม่มีอะไรเกิดขึ้น',
    "You're not verified yet": 'คุณยังไม่ได้ยืนยันตัวตน',
-   '"Make Your Request" does nothing when I tap it — why?': '"Make Your Request" ไม่มีอะไรเกิดขึ้นเมื่อฉันแตะปุ่ม — ทำไม',
+   '"Make Your Request" does nothing when I tap it — why?': 'แตะ "ส่งคำขอของคุณ" แล้วไม่มีอะไรเกิดขึ้น — เพราะอะไร?',
    "You aren't verified yet. Tapping the greyed button shakes it and highlights a note above it with a Verify Yourself button attached. Verification is the last step before a request can be sent — complete Verify Your ID and the button activates.":
-      'คุณยังไม่ได้ยืนยันตัวตน การแตะปุ่มที่เป็นสีเทาจะทำให้ปุ่มสั่นและไฮไลต์ข้อความด้านบนที่มีปุ่มยืนยันตัวตนแนบมาด้วย การยืนยันตัวตนเป็นขั้นตอนสุดท้ายก่อนที่จะส่งคำขอได้ — ทำ ยืนยันด้วยบัตรประชาชน ให้เสร็จแล้วปุ่มจะพร้อมใช้งาน',
-   'What happens if a loan is unpaid?': 'จะเกิดอะไรขึ้นถ้าเงินกู้ไม่ได้รับการชำระคืน',
-   'Default: a permanent public mark': 'ผิดนัดชำระ: รอยถาวรบนโปรไฟล์สาธารณะ',
-   'What happens if I default on a loan?': 'จะเกิดอะไรขึ้นถ้าฉันผิดนัดชำระเงินกู้',
+      'คุณยังไม่ได้ยืนยันตัวตน การแตะปุ่มที่เป็นสีเทาจะทำให้ปุ่มสั่นและไฮไลต์ข้อความด้านบนที่มีปุ่ม "ยืนยันตัวตน" แนบมาด้วย การยืนยันตัวตนเป็นขั้นตอนสุดท้ายก่อนที่จะส่งคำขอได้ — ทำ "ยืนยันด้วยบัตรประชาชน" ให้เสร็จ แล้วปุ่มจะพร้อมใช้งาน',
+   'What happens if a loan is unpaid?': 'จะเกิดอะไรขึ้นถ้าเงินกู้ไม่ได้รับการชำระคืน?',
+   'Default: a permanent public mark': 'ผิดนัดชำระ: ถูกบันทึกถาวรบนโปรไฟล์สาธารณะ',
+   'What happens if I default on a loan?': 'จะเกิดอะไรขึ้นถ้าฉันผิดนัดชำระเงินกู้?',
    "If a loan isn't repaid it can go into default. A default is a permanent public mark on your record, and your account is frozen from new borrowing until things are resolved — a defaulted or overdue borrower is sent to an account-support screen with a Repay Now option at sign-in. The amount owed still never grows (no late fees, no rollover), and Moodeng never contacts family, friends, or coworkers. If your account is frozen and you think it's a mistake, message the team.":
-      'หากเงินกู้ไม่ได้รับการชำระคืน อาจเข้าสู่สถานะผิดนัดชำระ การผิดนัดชำระเป็นรอยถาวรบนประวัติสาธารณะของคุณ และบัญชีของคุณจะถูกระงับไม่ให้ยืมใหม่จนกว่าจะแก้ไขเรียบร้อย — ผู้ยืมที่ผิดนัดชำระหรือเกินกำหนดจะถูกนำไปยังหน้าจอช่วยเหลือบัญชีที่มีตัวเลือก "ชำระคืนตอนนี้" เมื่อเข้าสู่ระบบ จำนวนเงินที่เป็นหนี้จะไม่มีวันเพิ่มขึ้น (ไม่มีค่าปรับล่าช้า ไม่มีการต่ออายุหนี้) และ Moodeng จะไม่ติดต่อครอบครัว เพื่อน หรือเพื่อนร่วมงานของคุณเด็ดขาด หากบัญชีของคุณถูกระงับและคุณคิดว่าเป็นความผิดพลาด ให้ส่งข้อความถึงทีมงาน',
+      'หากเงินกู้ไม่ได้รับการชำระคืน อาจเข้าสู่สถานะผิดนัดชำระ การผิดนัดชำระจะถูกบันทึกถาวรในประวัติสาธารณะของคุณ และบัญชีของคุณจะถูกระงับไม่ให้ยืมใหม่จนกว่าจะแก้ไขเรียบร้อย — ผู้ยืมที่ผิดนัดชำระหรือเกินกำหนดจะถูกนำไปยังหน้าจอช่วยเหลือบัญชีที่มีตัวเลือก "ชำระเลย" เมื่อเข้าสู่ระบบ จำนวนเงินที่เป็นหนี้จะไม่มีวันเพิ่มขึ้น (ไม่มีค่าปรับล่าช้า ไม่มีการต่ออายุหนี้) และ Moodeng จะไม่ติดต่อครอบครัว เพื่อน หรือเพื่อนร่วมงานของคุณเด็ดขาด หากบัญชีของคุณถูกระงับและคุณคิดว่าเป็นความผิดพลาด ให้ส่งข้อความถึงทีมงาน',
    'Staying safe on Moodeng': 'การรักษาความปลอดภัยบน Moodeng',
    'The rules that are always true': 'กฎที่เป็นจริงเสมอ',
-   'How do I stay safe and avoid scams?': 'ฉันจะรักษาความปลอดภัยและหลีกเลี่ยงการหลอกลวงได้อย่างไร',
+   'How do I stay safe and avoid scams?': 'ฉันจะรักษาความปลอดภัยและหลีกเลี่ยงการหลอกลวงได้อย่างไร?',
    'A few things are always true. Moodeng never holds or moves your money — loans go wallet-to-wallet directly between moo-lender and borrower. Always send USDC on the Base network; the wrong network means lost funds. The Instant Wallet and a Base Account are both seedless, so Moodeng will never ask for a "seed phrase" or "recovery phrase" — and no legitimate helper ever will. When you\'re unsure, it\'s always safe to wait and ask rather than guess, especially before sending funds.':
-      'มีบางสิ่งที่เป็นจริงเสมอ Moodeng ไม่เคยถือหรือโอนเงินของคุณ — เงินกู้เคลื่อนจากกระเป๋าเงินสู่กระเป๋าเงินโดยตรงระหว่าง Moo-lender และผู้ยืม ส่ง USDC บนเครือข่าย Base เสมอ เครือข่ายที่ผิดหมายถึงเงินสูญหาย Instant Wallet และ Base Account ต่างก็ไม่มี seed phrase ดังนั้น Moodeng จะไม่มีวันขอ "seed phrase" หรือ "recovery phrase" จากคุณ — และไม่มีผู้ช่วยเหลือที่แท้จริงคนใดจะขอเช่นกัน เมื่อคุณไม่แน่ใจ การรอและสอบถามก่อนย่อมปลอดภัยกว่าการเดาเสมอ โดยเฉพาะก่อนส่งเงิน',
+      'มีบางสิ่งที่เป็นจริงเสมอ Moodeng ไม่เคยถือหรือโอนเงินของคุณ — เงินกู้โอนตรงระหว่างกระเป๋าเงินของ Moo-lender กับผู้ยืม ส่ง USDC บนเครือข่าย Base เสมอ ส่งผิดเครือข่ายเงินจะสูญหาย Instant Wallet และ Base Account ต่างก็ไม่มี seed phrase ดังนั้น Moodeng จะไม่มีวันขอ "seed phrase" หรือ "recovery phrase" จากคุณ — และคนที่มาช่วยคุณจริง ๆ ก็จะไม่มีวันขอเช่นกัน เมื่อคุณไม่แน่ใจ การรอและสอบถามก่อนย่อมปลอดภัยกว่าการเดาเสมอ โดยเฉพาะก่อนส่งเงิน',
    'Manage your account': 'จัดการบัญชีของคุณ',
    'Name, email, password, sign out': 'ชื่อ อีเมล รหัสผ่าน ออกจากระบบ',
-   'How do I manage my account and security settings?': 'ฉันจะจัดการบัญชีและการตั้งค่าความปลอดภัยของฉันได้อย่างไร',
+   'How do I manage my account and security settings?': 'ฉันจะจัดการบัญชีและการตั้งค่าความปลอดภัยของฉันได้อย่างไร?',
    "Your account is tied to your wallet, so wallet security is account security. From the Account screen you can update your display name, manage your email, change your password, and sign out. If you use the Instant Wallet, that's also where you export your wallet key (Account → Account Settings → Wallet).":
-      'บัญชีของคุณผูกกับกระเป๋าเงินของคุณ ดังนั้นความปลอดภัยของกระเป๋าเงินก็คือความปลอดภัยของบัญชี จากหน้าจอบัญชี คุณสามารถอัปเดตชื่อที่แสดง จัดการอีเมล เปลี่ยนรหัสผ่าน และออกจากระบบได้ หากคุณใช้ Instant Wallet หน้านี้ก็เป็นที่ที่คุณส่งออกคีย์กระเป๋าเงินได้เช่นกัน (Account → Account Settings → Wallet)',
+      'บัญชีของคุณผูกกับกระเป๋าเงินของคุณ ดังนั้นความปลอดภัยของกระเป๋าเงินก็คือความปลอดภัยของบัญชี จากหน้าจอบัญชี คุณสามารถอัปเดตชื่อที่แสดง จัดการอีเมล เปลี่ยนรหัสผ่าน และออกจากระบบได้ หากคุณใช้ Instant Wallet หน้านี้ก็เป็นที่ที่คุณส่งออกคีย์กระเป๋าเงินได้เช่นกัน (บัญชี → การตั้งค่าบัญชี → กระเป๋าเงิน)',
    'Managing your account': 'การจัดการบัญชีของคุณ',
 
    // src/views/lender/dashboard/LenderDashboard.tsx
@@ -1479,14 +1480,14 @@ export const thaiCoverageB: Record<string, string> = {
    'Search Fundings': 'ค้นหารายการปล่อยกู้',
 
    // src/views/lender/loanNote/LenderFundLoanModal.tsx
-   'This loan is no longer available.': 'เงินกู้นี้ไม่พร้อมใช้งานแล้ว',
+   'This loan is no longer available.': 'เงินกู้นี้ไม่เปิดให้ปล่อยกู้แล้ว',
    'Thank you for funding': 'ขอบคุณที่ปล่อยกู้',
    'View transaction on Basescan ↗': 'ดูรายการธุรกรรมบน Basescan ↗',
    'View My Funded Loans': 'ดูเงินกู้ที่ฉันปล่อยไปแล้ว',
    'You pay': 'คุณจ่าย',
    'You receive': 'คุณได้รับ',
    'IOU points': 'แต้ม IOU',
-   'Loan Note ID': 'รหัสสัญญาเงินกู้',
+   'Loan Note ID': 'รหัส Loan Note',
    'You paid': 'คุณจ่ายไปแล้ว',
    'Expected repayment': 'ยอดชำระคืนที่คาดไว้',
    'IOU points earned': 'แต้ม IOU ที่ได้รับ',
@@ -1503,11 +1504,11 @@ export const thaiCoverageB: Record<string, string> = {
    'Next reward': 'รางวัลถัดไป',
    Collectibles: 'ของสะสม',
    // src/views/dashboard/RequestBoard.tsx tour (apply, then ID check last)
-   'Meet the team, then apply': 'พบทีมงาน แล้วค่อยสมัคร',
+   'Meet the team, then apply': 'พบทีมงาน แล้วค่อยขอเงินกู้',
    'Borrowers set up a wallet, connect Messenger and have a short call with the team. Their ID is checked when they send their first request, so moo-lenders know they are funding a real person.':
-      'ผู้ยืมตั้งค่ากระเป๋าเงิน เชื่อมต่อ Messenger และคุยสั้นๆ กับทีมงาน บัตรประจำตัวจะถูกตรวจสอบเมื่อส่งคำขอแรก เพื่อให้ Moo-lender รู้ว่ากำลังให้คนจริงยืม',
+      'ผู้ยืมตั้งค่ากระเป๋าเงิน เชื่อมต่อ Messenger และคุยสั้น ๆ กับทีมงาน บัตรประชาชนจะถูกตรวจสอบเมื่อส่งคำขอแรก เพื่อให้ Moo-lender รู้ว่ากำลังให้คนจริงยืม',
    'This is where the borrower sets the amount, repayment, date, and reason. Sending it is when their ID gets checked.':
-      'ตรงนี้ผู้ยืมกำหนดจำนวนเงิน ยอดชำระคืน วันที่ และเหตุผล เมื่อส่งคำขอ บัตรประจำตัวจะถูกตรวจสอบ',
+      'ตรงนี้ผู้ยืมกำหนดจำนวนเงิน ยอดชำระคืน วันที่ และเหตุผล เมื่อส่งคำขอ บัตรประชาชนจะถูกตรวจสอบ',
    'New borrowers set up, have a short call with the team, then fill in a request. A quick ID check is the last step of sending it.':
-      'ผู้ยืมใหม่ตั้งค่า คุยสั้นๆ กับทีมงาน แล้วกรอกคำขอ การตรวจสอบบัตรประจำตัวอย่างรวดเร็วคือขั้นตอนสุดท้ายของการส่ง'
+      'ผู้ยืมใหม่ตั้งค่า คุยสั้น ๆ กับทีมงาน แล้วกรอกคำขอ การตรวจสอบบัตรประชาชนอย่างรวดเร็วคือขั้นตอนสุดท้ายของการส่ง'
 };

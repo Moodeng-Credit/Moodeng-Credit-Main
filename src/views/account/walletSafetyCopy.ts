@@ -26,9 +26,9 @@ export const WALLET_SAFETY_COPY: Record<LocaleCode, WalletSafetyCopy> = {
    },
    fil: {
       borrowerBlocked: (count, intent) =>
-         `May ${count} aktibong loan ka pang babayaran. Hindi mo puwedeng ${intent === 'disconnect' ? 'i-disconnect' : 'palitan'} ang wallet mo hangga't hindi ito bayad nang buo — ito ang wallet na nakatali sa loan at mga bayad mo.`,
+         `May ${count} aktibong loan ka pang babayaran. Hindi mo puwedeng ${intent === 'disconnect' ? 'i-disconnect' : 'palitan'} ang wallet mo hangga't hindi pa ito bayad nang buo — sa wallet na ito naka-link ang loan at mga bayad mo.`,
       lenderWarning: (count, walletList, intent) =>
-         `May ${count} aktibong loan kang binabayaran pa.${
+         `May ${count} aktibong loan na binabayaran pa sa iyo ng mga borrower.${
             walletList
                ? ` Sa wallet na ginamit mo sa pagpondo (${walletList}) pa rin darating ang mga bayad, hindi sa wallet na ikokonekta mo rito.`
                : ' Sa wallet na ginamit mo sa pagpondo ng bawat loan pa rin darating ang mga bayad, hindi sa wallet na ikokonekta mo rito.'

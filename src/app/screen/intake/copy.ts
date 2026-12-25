@@ -14,11 +14,18 @@ import {
    richAppCard,
    type Text
 } from '@/lib/intake/cards';
+import { dayMonthIn, type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
 import type { HowToStep } from '@/lib/statement/howto';
 
 const t = (en: string, fil: string): Text => ({ en, fil });
 
 export const langOf = (locale: string): Lang => (locale === 'fil' ? 'fil' : 'en');
+
+/**
+ * True while the page is in a language these lists do not have (Bahasa, Thai, Vietnamese): the page swaps the English
+ * for them, one whole piece of text at a time, so a sentence must not be cut up by its bold words there.
+ */
+export const wholeSentences = (): boolean => typeof document !== 'undefined' && /^(id|th|vi)\b/.test(document.documentElement.lang);
 
 export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    work: { title: t('What do you do for money?', 'Saan galing ang pera mo?') },
@@ -607,6 +614,27 @@ export const datesText = (from: string, to: string, lang: Lang) => {
 };
 /** ₱8,400 (whole pesos), as the read recap shows money. */
 export const pesoText = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+/** The two questions with a printed name inside: the page translator cannot match them, so these languages have their own words. */
+const ASK_NAMED: Record<
+   OtherLanguage,
+   { sender: (peso: string, day: string, sender: string) => string; deduct: (peso: string, label: string) => string }
+> = {
+   id: {
+      sender: (peso, day, sender) => `**${peso}** masuk pada **${day}** dari **${sender}**. Siapa itu?`,
+      deduct: (peso, label) => `**${peso}** dipotong untuk **${label}** setiap gajian. Masih kamu bayar?`
+   },
+   th: {
+      sender: (peso, day, sender) => `**${peso}** เข้ามาเมื่อ **${day}** จาก **${sender}** นั่นคือใคร?`,
+      deduct: (peso, label) => `**${peso}** ถูกหักเป็นค่า **${label}** ทุกวันเงินเดือนออก ยังจ่ายอยู่ไหม?`
+   },
+   vi: {
+      sender: (peso, day, sender) => `Bạn nhận được **${peso}** vào ngày **${day}** từ **${sender}**. Đó là ai?`,
+      deduct: (peso, label) => `**${peso}** bị trừ cho **${label}** mỗi kỳ lương. Bạn còn đang trả không?`
+   }
+};
+/** The page's language when it is Bahasa, Thai or Vietnamese (the same test as wholeSentences). */
+const pageOther = (): OtherLanguage | null =>
+   typeof document === 'undefined' ? null : otherLanguage(document.documentElement.lang.slice(0, 2));
 /**
  * A read-then-ask follow-up's question (src/lib/intake/followups.ts), with the read's own amount, date and name filled
  * in. **…** is drawn bold.
@@ -614,6 +642,9 @@ export const pesoText = (n: number) => `₱${Math.round(n).toLocaleString('en-US
 export const followupTitle = (f: { kind: 'sender' | 'cash_in' | 'deduct' | 'lump'; php: number; date: string | null; text: string | null }, lang: Lang): string => {
    const day: Text = f.date ? t(datesText(f.date, f.date, 'en'), datesText(f.date, f.date, 'fil')) : t('', '');
    const peso = pesoText(f.php);
+   const other = lang === 'fil' ? null : pageOther();
+   if (other && f.kind === 'sender') return ASK_NAMED[other].sender(peso, f.date ? dayMonthIn(f.date, other) : '', f.text ?? '');
+   if (other && f.kind === 'deduct') return ASK_NAMED[other].deduct(peso, f.text ?? '');
    if (f.kind === 'sender') return EVIDENCE.askSender(peso, day, f.text ?? '')[lang];
    if (f.kind === 'cash_in') return EVIDENCE.askCashIn(peso, day)[lang];
    if (f.kind === 'deduct') return EVIDENCE.askDeduct(peso, f.text ?? '')[lang];
@@ -660,7 +691,7 @@ export const UI = {
    next: t('Next', 'Susunod'),
    back: t('Back', 'Bumalik'),
    change: t('Change', 'Palitan'),
-   checking: t('Checking…', 'Tinitingnan…'),
+   checking: t('Checking…', 'Chine-check…'),
    uploading: t('Sending…', 'Ipinapadala…'),
    gotIt: t('Got it', 'Natanggap'),
    // One more file did not go through: the ones sent before are kept.

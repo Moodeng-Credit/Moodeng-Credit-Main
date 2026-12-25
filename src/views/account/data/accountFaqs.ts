@@ -142,9 +142,9 @@ Malawak din itong tinatanggap: lahat ng malalaking crypto exchange ay tumatangga
    {
       id: 'how-to-get-verified',
       question: 'Paano ako magpa-verify?',
-      answer: `Ang verification ay mabilis at isang beses lang na identity check. Ang inirerekomendang paraan ay ang "Verify Your ID" — mabilis na national ID photo + selfie check na mga 3 minuto lang at gumagana sa mga supported na bansa. Kung gumagamit ka na ng World App, puwede ka ring mag-verify gamit ang World ID.
+      answer: `Ang verification ay mabilis at isang beses lang na identity check. Ang inirerekomendang paraan ay ang "I-verify ang ID mo" — mabilis na national ID photo + selfie check na mga 3 minuto lang at gumagana sa mga supported na bansa. Kung gumagamit ka na ng World App, puwede ka ring mag-verify gamit ang World ID.
 
-I-tap ang "Verify Yourself" sa app para magsimula. Karamihan ng check ay natatapos sa loob ng ilang minuto.`,
+I-tap ang "I-verify ang sarili mo" sa app para magsimula. Karamihan ng check ay natatapos sa loob ng ilang minuto.`,
       readMorePath: '/academy/money/verify',
       readMoreLabel: 'Basahin ang buong gabay'
    }
@@ -186,7 +186,7 @@ Kaya kung gusto mong mabilis na mapalago ang reputasyon mo, magandang paraan ang
 
 Kung $20 ang limit mo at $15 lang ang hiniram mo, hindi iyon bibilang para sa susunod na level — kahit perpekto pa ang pagbabayad mo. Kailangang makita ng system na kaya mo ang buong limit bago nito itaas ang limit mo.
 
-Paisa-isang hakbang lang: hiramin ang max mo, magbayad on time, at ulitin. Laging nasa Dashboard mo ang limit mo.`
+Paisa-isang hakbang lang: hiramin ang buong limit mo, magbayad on time, at ulitin. Malamang na tataas nang paunti-unti ang limit mo. Nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.`
    }
 ];
 
@@ -212,7 +212,7 @@ Isang account lang ang puwedeng i-verify ng bawat tao, kaya ang borrower profile
    {
       id: 'how-borrowers-increase-credit-limit',
       question: 'Paano napapataas ng mga borrower ang credit limit nila?',
-      answer: `Napapataas ng mga borrower ang credit limit nila sa pamamagitan ng Credit-Building Loan, kung saan hinihiram nila ang buong kasalukuyang limit nila. Kapag nabayaran nila nang on time ang full-limit loan na iyon, malamang na tataas ang credit limit nila.
+      answer: `Napapataas ng mga borrower ang credit limit nila sa pamamagitan ng Credit-Building Loan, kung saan hinihiram nila ang buong limit nila ngayon. Kapag nabayaran nila nang on time ang full-limit loan na iyon, malamang na tataas ang credit limit nila.
 
 Kung mas mababa sa limit nila ang hiniram nila, Trust-Building Loan iyon. Hindi sila aakyat ng level dahil doon, pero nakakatulong ito na bumuo ng mas matibay na repayment record at mas magandang borrower stats sa platform.`
    },
@@ -228,7 +228,7 @@ Masusubaybayan mo ang lahat ng aktibong loan mo at ang status ng mga bayad sa Mo
    {
       id: 'when-do-i-get-repaid',
       question: 'Kailan ako mababayaran?',
-      answer: `Ang borrower ang nagtatakda ng due date kapag nag-post siya ng request — makikita mo ito nang malinaw sa loan card bago ka magpondo, kaya alam mo agad ang timeline.
+      answer: `Sa Pilipinas, 30 araw ang bawat loan at flat na 10% ang dagdag sa bayad (magpondo ng $15, $16.50 ang babalik sa iyo). Nasa loan card na ang due date bago ka magpondo, kaya alam mo agad ang timeline.
 
 Pagdating ng due date, diretsong magbabayad ang borrower sa wallet mo — kadalasan ang Base Account mo (o ang Instant Wallet mo, kung iyon ang gamit mo). Masusubaybayan mo ang status ng lahat ng aktibong loan mo sa Moo-lender Dashboard mo.`
    }
@@ -237,26 +237,26 @@ Pagdating ng due date, diretsong magbabayad ang borrower sa wallet mo — kadala
 const INDONESIAN_SHARED_FAQS: AccountFAQItem[] = [
    {
       id: 'does-moodeng-touch-money',
-      question: 'Apakah Moodeng memegang uang saya?',
+      question: 'Apakah Moodeng memegang uangku?',
       answer: `Tidak. Moodeng tidak memegang, menyimpan, atau memindahkan dana pengguna atas nama kamu.
 
-Pinjaman dikirim langsung dari dompet pemberi pinjaman ke dompet peminjam. Pembayaran kembali dikirim langsung dari dompet peminjam ke dompet pemberi pinjaman. Moodeng membantu lewat Papan Permintaan, verifikasi, status pembayaran kembali, dan pencatatan, agar kedua pihak bisa melihat dengan jelas apa yang terjadi.`
+Pinjaman dikirim langsung dari dompet moo-lender ke dompet peminjam. Pembayaran kembali dikirim langsung dari dompet peminjam ke dompet moo-lender. Moodeng membantu lewat papan permintaan, verifikasi, status pembayaran kembali, dan pencatatan, agar kedua pihak bisa melihat dengan jelas apa yang terjadi.`
    },
    {
       id: 'why-usdc',
-      question: 'Mengapa Moodeng memakai USDC?',
-      answer: `USDC adalah stablecoin yang dipatok 1:1 ke dolar AS. Diterbitkan oleh Circle, perusahaan keuangan AS yang teregulasi, USDC menjaga nilai pinjaman tetap bisa diprediksi. Pinjaman $20 hari ini tetap bernilai $20 saat dibayar kembali, bukan $15 atau $30. Pemberi pinjaman dan peminjam tidak menanggung risiko nilai tukar hanya karena ikut serta.
+      question: 'Kenapa Moodeng memakai USDC?',
+      answer: `USDC adalah stablecoin yang dipatok 1:1 ke dolar AS. Diterbitkan oleh Circle, perusahaan keuangan AS yang teregulasi, USDC menjaga nilai pinjaman tetap bisa diprediksi. Pinjaman $20 hari ini tetap bernilai $20 saat dibayar kembali, bukan $15 atau $30. Moo-lender dan peminjam tidak menanggung risiko nilai tukar hanya karena ikut serta.
 
-USDC juga cepat dikirim ke seluruh dunia dan, saat dipakai di Base dengan Instant Wallet atau Base Account kamu, sepenuhnya bebas biaya gas. Artinya, tidak ada biaya jaringan yang memotong pembayaran kamu: 100% yang kamu kirim sampai ke pemberi pinjaman.
+USDC juga cepat dikirim ke seluruh dunia dan, saat dipakai di Base dengan Instant Wallet atau Base Account kamu, sepenuhnya bebas biaya gas. Artinya, tidak ada biaya jaringan yang memotong pembayaran kamu: 100% yang kamu kirim sampai ke moo-lender.
 
 USDC juga diterima secara luas: semua bursa kripto besar mendukung setoran USDC, dan kamu bisa menukarnya ke mata uang biasa (dolar AS, peso, naira, dan lainnya) hampir di mana saja. Jadi saat kamu menerima pinjaman atau pembayaran kembali, kamu bisa memakainya secara on-chain, menyimpannya, atau mencairkannya. Pilihannya ada di tangan kamu.`
    },
    {
       id: 'how-to-get-verified',
-      question: 'Bagaimana cara saya diverifikasi?',
-      answer: `Verifikasi adalah pemeriksaan identitas singkat yang cukup dilakukan sekali. Cara yang disarankan adalah "Verifikasi ID Kamu": pemeriksaan singkat foto KTP atau kartu identitas nasional + selfie yang memakan waktu sekitar 3 menit dan tersedia di negara yang didukung. Jika kamu sudah memakai World App, kamu bisa memverifikasi dengan World ID sebagai gantinya.
+      question: 'Bagaimana cara memverifikasi identitasku?',
+      answer: `Verifikasi adalah pemeriksaan identitas singkat yang cukup dilakukan sekali. Cara yang disarankan adalah "Verifikasi ID kamu": pemeriksaan singkat foto KTP atau kartu identitas nasional + selfie yang memakan waktu sekitar 3 menit dan tersedia di negara yang didukung. Jika kamu sudah memakai World App, kamu bisa memverifikasi dengan World ID sebagai gantinya.
 
-Ketuk "Verifikasi Diri" di aplikasi untuk memulai. Sebagian besar pemeriksaan selesai dalam hitungan menit.`,
+Ketuk "Verifikasi diri" di aplikasi untuk memulai. Sebagian besar pemeriksaan selesai dalam hitungan menit.`,
       readMorePath: '/academy/money/verify',
       readMoreLabel: 'Baca panduan lengkap'
    }
@@ -265,7 +265,7 @@ Ketuk "Verifikasi Diri" di aplikasi untuk memulai. Sebagian besar pemeriksaan se
 const INDONESIAN_BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
-      question: 'Bagaimana cara mencairkan pinjaman saya ke rekening bank lokal?',
+      question: 'Bagaimana cara mencairkan pinjamanku ke rekening bank lokal?',
       answer: `Kirim USDC kamu ke exchange atau layanan yang mendukung USDC di jaringan Base, misalnya Binance P2P, jual di sana, lalu tarik mata uang lokal langsung ke rekening bank atau dompet digital kamu. Pastikan dulu layanan tersebut mendukung jaringan Base sebelum mengirim.
 
 Yang paling penting: selalu pilih Base sebagai jaringan saat mengirim USDC. Panduan lengkap berisi video panduan dan petunjuk langkah demi langkah.`,
@@ -274,30 +274,30 @@ Yang paling penting: selalu pilih Base sebagai jaringan saat mengirim USDC. Pand
    },
    {
       id: 'how-to-repay',
-      question: 'Bagaimana cara membayar pinjaman saya?',
+      question: 'Bagaimana cara membayar pinjamanku?',
       answer: `Buka layar Bayar. Di sana tertera jumlah persis yang harus dibayar dan alamat pembayarannya. Kirim USDC ke alamat itu dari dompet, exchange, atau layanan lokal mana pun. Jika kamu belum punya USDC, beli dulu (misalnya lewat Binance P2P, atau exchange atau aplikasi lain yang mendukung USDC di jaringan Base), dan selalu kirim di jaringan Base.
 
-Bayar kembali sebelum jatuh tempo. Pembayaran kembali tepat waktu menambah poin Pandesal kamu, dan setelah pinjaman sebesar limit penuh dilunasi tepat waktu, limit kamu kemungkinan besar naik. Panduan lengkap menjelaskan setiap cara membayar kembali.`,
+Bayar paling lambat pada tanggal jatuh tempo. Pembayaran tepat waktu menambah poin Pandesal kamu. Pinjam sebesar limit penuh dan bayar kembali tepat waktu, dan limit kamu kemungkinan besar naik. Dasbor kamu menampilkan hari terbaik untuk membayar. Panduan lengkap menjelaskan setiap cara membayar kembali.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Baca panduan lengkap'
    },
    {
       id: 'borrow-below-limit',
-      question: 'Bisakah saya meminjam di bawah limit kredit saya?',
+      question: 'Bisakah aku meminjam di bawah limit kreditku?',
       answer: `Bisa, dan kami justru menyarankannya, terutama saat kamu baru mulai. Meminjam di bawah limit disebut Trust-Building Loan.
 
-Pinjaman yang lebih kecil ini tidak dihitung untuk membuka Level Kredit berikutnya (untuk itu, kamu perlu meminjam sebesar limit penuh dan membayarnya kembali tepat waktu), tetapi pinjaman ini tetap membangun riwayat pembayaran kembali kamu dan memberi lebih banyak poin Pandesal daripada meminjam jumlah maksimum.
+Pinjaman yang lebih kecil ini tidak dihitung untuk membuka Level Kredit berikutnya (untuk itu, kamu perlu meminjam sebesar limit penuh dan membayarnya kembali tepat waktu), tetapi pinjaman ini tetap membangun riwayat pembayaran kembali kamu dan memberi kamu poin Pandesal setiap kali kamu membayar tepat waktu.
 
 Jadi, jika kamu ingin cepat membangun reputasi, Trust-Building Loan adalah cara yang tepat.`
    },
    {
       id: 'increase-credit-limit',
-      question: 'Bagaimana cara menaikkan limit kredit saya?',
+      question: 'Bagaimana cara menaikkan limit kreditku?',
       answer: `Limit kredit kamu kemungkinan besar naik saat kamu meminjam sebesar limit penuh dan membayarnya kembali tepat waktu. Pinjaman seperti ini disebut Credit-Building Loan.
 
-Jika limit kamu $20 dan kamu hanya meminjam $15, pinjaman itu tidak dihitung untuk naik ke level berikutnya, meskipun kamu melunasinya dengan sempurna. Sistem perlu melihat bahwa kamu sanggup menangani limit penuh sebelum menaikkan batasnya.
+Jika limit kamu $20 dan kamu hanya meminjam $15, pinjaman itu tidak dihitung untuk naik ke level berikutnya, meskipun kamu melunasinya dengan sempurna. Sistem perlu melihat bahwa kamu sanggup menangani limit penuh sebelum menaikkan limitnya.
 
-Naik satu langkah setiap kali: pinjam sebesar limit maksimum, bayar kembali tepat waktu, lalu ulangi. Dashboard kamu selalu menampilkan limit kamu.`
+Selangkah demi selangkah: pinjam sebesar limit penuh, bayar kembali tepat waktu, lalu ulangi. Limit kamu kemungkinan besar naik sedikit demi sedikit. Dasbor kamu menampilkan limit kamu dan hari terbaik untuk membayar.`
    }
 ];
 
@@ -305,16 +305,16 @@ const INDONESIAN_LENDER_FAQS: AccountFAQItem[] = [
    {
       id: 'what-are-iou-points',
       question: 'Apa itu poin IOU?',
-      answer: `Poin IOU adalah poin reputasi yang didapat pemberi pinjaman. Dalam model Tahun 1, setiap pinjaman yang didanai menghasilkan poin IOU dasar sesuai jumlah yang didanai, ditambah bonus tahap peminjam. Poin ini mencatat siapa saja yang aktif mendukung komunitas.
+      answer: `Poin IOU adalah poin reputasi yang didapat moo-lender. Dalam model Tahun 1, setiap pinjaman yang didanai menghasilkan poin IOU dasar sesuai jumlah yang didanai, ditambah bonus tahap peminjam. Poin ini mencatat siapa saja yang aktif mendukung komunitas.
 
 Saat ini IOU hanya berupa poin. Ke depannya, kami akan meluncurkan token yang juga bernama IOU, dan poin yang kamu kumpulkan akan dikonversi lewat airdrop. Memegang IOU akan membuka manfaat tambahan yang terkait dengan platform.
 
-IOU hanya untuk pemberi pinjaman. Peminjam membangun poin Pandesal dan Level Kredit. Jadi, jika kamu ingin mendapatkan IOU, danai permintaan pinjaman dari Papan Permintaan.`
+IOU hanya untuk moo-lender. Peminjam membangun poin Pandesal dan Level Kredit. Jadi, jika kamu ingin mendapatkan IOU, danai permintaan pinjaman dari papan permintaan.`
    },
    {
       id: 'how-borrowers-verify',
       question: 'Bagaimana peminjam diverifikasi?',
-      answer: `Setiap peminjam menyelesaikan verifikasi identitas satu kali: pemeriksaan foto kartu identitas nasional + selfie dengan deteksi duplikat, atau World ID bagi yang memakai World App. Dengan cara mana pun, verifikasi ini memastikan setiap peminjam adalah orang sungguhan yang unik, sehingga mencegah akun palsu dan bot.
+      answer: `Setiap peminjam menyelesaikan verifikasi identitas satu kali: pemeriksaan foto kartu identitas nasional + selfie dengan deteksi duplikat, atau World ID bagi yang memakai World App. Dengan cara mana pun, verifikasi ini memastikan setiap peminjam adalah orang sungguhan, bukan akun ganda, sehingga mencegah akun palsu dan bot.
 
 Setiap orang hanya bisa memverifikasi satu akun, jadi profil peminjam dan riwayat pembayaran kembali yang kamu lihat benar-benar milik orang yang sama. Pengguna yang diblokir juga tidak bisa begitu saja kembali dengan akun baru.`,
       readMorePath: '/academy/money/verify',
@@ -330,18 +330,18 @@ Jika mereka meminjam di bawah limit, pinjaman itu adalah Trust-Building Loan. Pi
    {
       id: 'how-to-fund-loan',
       question: 'Bagaimana cara mendanai pinjaman?',
-      answer: `Buka Papan Permintaan dan lihat permintaan pinjaman yang terbuka. Setiap permintaan menampilkan statistik peminjam, limit kredit, jumlah yang diminta, dan jangka waktu pembayaran kembali.
+      answer: `Buka papan permintaan dan lihat permintaan pinjaman yang terbuka. Setiap permintaan menampilkan statistik peminjam, limit kredit, jumlah yang diminta, dan jangka waktu pembayaran kembali.
 
 Saat menemukan permintaan yang ingin kamu danai, ketuk Danai lalu konfirmasi. USDC langsung keluar dari dompet kamu (biasanya Base Account kamu, atau Instant Wallet jika kamu memakainya) dan masuk langsung ke dompet peminjam. Tanpa perantara, tanpa penundaan.
 
-Kamu bisa memantau semua pinjaman aktif dan status pembayaran kembali dari Dasbor pemberi pinjaman.`
+Kamu bisa memantau semua pinjaman aktif dan status pembayaran kembali dari Dasbor moo-lender.`
    },
    {
       id: 'when-do-i-get-repaid',
-      question: 'Kapan saya dibayar kembali?',
-      answer: `Tanggal jatuh tempo ditentukan oleh peminjam saat membuat permintaan. Kamu bisa melihatnya dengan jelas di kartu pinjaman sebelum mendanai, jadi kamu selalu tahu jangka waktunya sejak awal.
+      question: 'Kapan uangku dibayar kembali?',
+      answer: `Di Filipina, setiap pinjaman berjangka 30 hari dan dikembalikan dengan tambahan tetap 10% (danai $15, kembali $16.50). Tanggal jatuh tempo sudah tertera di kartu pinjaman sebelum kamu mendanai, jadi kamu selalu tahu jangka waktunya sejak awal.
 
-Saat pinjaman jatuh tempo, peminjam membayar kembali langsung ke dompet kamu, biasanya Base Account kamu (atau Instant Wallet, jika kamu memakainya). Kamu bisa memantau status semua pinjaman aktif di Dasbor pemberi pinjaman.`
+Saat pinjaman jatuh tempo, peminjam membayar kembali langsung ke dompet kamu, biasanya Base Account kamu (atau Instant Wallet, jika kamu memakainya). Kamu bisa memantau status semua pinjaman aktif di Dasbor moo-lender.`
    }
 ];
 
@@ -388,7 +388,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
       question: 'ฉันจะชำระคืนเงินกู้ได้อย่างไร?',
       answer: `เปิดหน้า "ชำระคืน" ซึ่งจะแสดงยอดที่ต้องชำระและที่อยู่สำหรับชำระคืนอย่างชัดเจน ส่ง USDC ไปยังที่อยู่นั้นจากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศใดก็ได้ หากคุณยังไม่มี USDC ให้ซื้อก่อน (เช่น ผ่าน Binance P2P หรือแพลตฟอร์มแลกเปลี่ยนหรือแอปที่รองรับ USDC บนเครือข่าย Base) และใช้เครือข่าย Base ทุกครั้ง
 
-ชำระคืนก่อนวันครบกำหนด การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal ของคุณ และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น คู่มือฉบับเต็มอธิบายทุกวิธีในการชำระคืน`,
+ชำระคืนภายในวันครบกำหนด การชำระคืนตรงเวลาช่วยเพิ่มแต้ม Pandesal ของคุณ หากยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น แดชบอร์ดของคุณแสดงวันที่เหมาะที่สุดสำหรับการชำระคืน คู่มือฉบับเต็มอธิบายทุกวิธีในการชำระคืน`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'อ่านคู่มือฉบับเต็ม'
    },
@@ -397,7 +397,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
       question: 'ฉันยืมต่ำกว่าวงเงินได้ไหม?',
       answer: `ได้ และเราแนะนำให้ทำเช่นนั้น โดยเฉพาะเมื่อคุณเพิ่งเริ่มต้น การยืมต่ำกว่าวงเงินเรียกว่า Trust-Building Loan
 
-เงินกู้ขนาดเล็กเหล่านี้ไม่นับรวมในการปลดล็อกระดับเครดิตถัดไป (หากต้องการเลื่อนระดับ คุณต้องยืมเต็มวงเงินและชำระคืนตรงเวลา) แต่ช่วยสร้างประวัติการชำระคืน และทำให้คุณได้แต้ม Pandesal มากกว่าการยืมเต็มวงเงิน
+เงินกู้ขนาดเล็กเหล่านี้ไม่นับรวมในการปลดล็อกระดับเครดิตถัดไป (หากต้องการเลื่อนระดับ คุณต้องยืมเต็มวงเงินและชำระคืนตรงเวลา) แต่ช่วยสร้างประวัติการชำระคืน และทำให้คุณได้แต้ม Pandesal ทุกครั้งที่ชำระคืนตรงเวลา
 
 ดังนั้นหากคุณต้องการสร้างความน่าเชื่อถืออย่างรวดเร็ว Trust-Building Loan คือวิธีที่ดีมาก`
    },
@@ -408,7 +408,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
 
 หากวงเงินของคุณคือ $20 แต่คุณยืมเพียง $15 เงินกู้นั้นจะไม่นับรวมในการเลื่อนระดับถัดไป แม้คุณจะชำระคืนครบถ้วนตรงเวลาก็ตาม ระบบต้องเห็นว่าคุณจัดการเงินกู้เต็มวงเงินได้ก่อน จึงจะเพิ่มเพดานวงเงินให้
 
-ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ`
+ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ วงเงินของคุณน่าจะค่อย ๆ เพิ่มขึ้น แดชบอร์ดของคุณแสดงวงเงินและวันที่เหมาะที่สุดสำหรับการชำระคืน`
    }
 ];
 
@@ -450,7 +450,7 @@ IOU มีไว้สำหรับผู้ให้กู้เท่าน�
    {
       id: 'when-do-i-get-repaid',
       question: 'ฉันจะได้รับเงินชำระคืนเมื่อใด?',
-      answer: `ผู้ยืมเป็นผู้ตั้งวันครบกำหนดเมื่อโพสต์คำขอ คุณจะเห็นวันนี้อย่างชัดเจนบนการ์ดเงินกู้ก่อนปล่อยกู้ จึงรู้กำหนดเวลาล่วงหน้าเสมอ
+      answer: `ในฟิลิปปินส์ เงินกู้ทุกรายการมีระยะเวลา 30 วัน และชำระคืนพร้อมส่วนเพิ่มคงที่ 10% (ปล่อยกู้ $15 ได้คืน $16.50) วันครบกำหนดแสดงอยู่บนการ์ดเงินกู้ก่อนที่คุณจะปล่อยกู้ คุณจึงรู้กำหนดเวลาล่วงหน้าเสมอ
 
 เมื่อเงินกู้ถึงกำหนด ผู้ยืมจะชำระคืนตรงเข้ากระเป๋าเงินของคุณ (โดยปกติคือ Base Account หรือ Instant Wallet หากคุณใช้) คุณติดตามสถานะของเงินกู้ที่กำลังดำเนินอยู่ทั้งหมดได้จากแดชบอร์ดผู้ให้กู้`
    }
@@ -471,7 +471,7 @@ Khoản vay được chuyển trực tiếp từ ví người cho vay sang ví n
 
 USDC còn chuyển nhanh trên toàn cầu, và khi dùng trên Base với Instant Wallet hoặc Base Account thì hoàn toàn không mất phí gas. Điều đó có nghĩa là không có phí mạng nào bị trừ vào khoản trả nợ của bạn — 100% số tiền bạn gửi đều đến tay người cho vay.
 
-USDC cũng được chấp nhận rộng rãi: mọi sàn giao dịch crypto lớn đều hỗ trợ nạp USDC, và bạn có thể đổi USDC sang tiền pháp định (đô la Mỹ, peso, naira, v.v.) ở hầu hết mọi nơi. Vì vậy, khi nhận khoản vay hoặc được trả nợ, bạn có thể dùng USDC on-chain, giữ lại hoặc rút ra tiền mặt — tùy bạn lựa chọn.`
+USDC cũng được chấp nhận rộng rãi: mọi sàn giao dịch crypto lớn đều hỗ trợ nạp USDC, và bạn có thể đổi USDC sang tiền pháp định (đô la Mỹ, peso, naira, v.v.) ở hầu hết mọi nơi. Vì vậy, khi nhận khoản vay hoặc được trả nợ, bạn có thể dùng USDC on-chain, giữ lại hoặc rút tiền — tùy bạn lựa chọn.`
    },
    {
       id: 'how-to-get-verified',
@@ -499,7 +499,7 @@ const VIETNAMESE_BORROWER_FAQS: AccountFAQItem[] = [
       question: 'Tôi trả khoản vay bằng cách nào?',
       answer: `Mở màn hình "Trả nợ" — màn hình này hiển thị chính xác số tiền đến hạn và địa chỉ trả nợ. Gửi USDC đến địa chỉ đó từ bất kỳ ví, sàn giao dịch hoặc dịch vụ địa phương nào. Nếu bạn chưa có USDC, hãy mua trước (qua Binance P2P, hoặc một sàn giao dịch hay ứng dụng khác hỗ trợ USDC trên mạng Base — hãy kiểm tra điều này trước khi gửi) — luôn dùng mạng Base.
 
-Hãy trả trước ngày đến hạn — trả nợ đúng hạn giúp tăng điểm Pandesal, và sau khi trả đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng. Hướng dẫn đầy đủ sẽ giải thích từng cách trả nợ.`,
+Hãy trả chậm nhất vào ngày đến hạn — trả nợ đúng hạn giúp tăng điểm Pandesal. Vay toàn bộ hạn mức và trả đúng hạn, hạn mức của bạn nhiều khả năng sẽ tăng. Trang Tổng quan cho bạn thấy những ngày trả nợ tốt nhất. Hướng dẫn đầy đủ sẽ giải thích từng cách trả nợ.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Đọc hướng dẫn đầy đủ'
    },
@@ -519,7 +519,7 @@ Vì vậy, nếu bạn muốn nhanh chóng xây dựng uy tín, Trust-Building L
 
 Nếu hạn mức của bạn là $20 mà bạn chỉ vay $15, khoản đó không được tính để lên hạng tiếp theo — kể cả khi bạn trả đầy đủ, đúng hạn. Hệ thống cần thấy bạn quản lý được toàn bộ hạn mức trước khi nâng hạn mức.
 
-Từng bước một: vay tối đa hạn mức, trả đúng hạn, rồi lặp lại. Dashboard luôn hiển thị hạn mức của bạn.`
+Từng bước một: vay toàn bộ hạn mức, trả đúng hạn, rồi lặp lại. Hạn mức của bạn nhiều khả năng sẽ tăng dần. Trang Tổng quan hiển thị hạn mức và những ngày trả nợ tốt nhất.`
    }
 ];
 
@@ -561,7 +561,7 @@ Bạn có thể theo dõi tất cả khoản vay đang hoạt động và trạn
    {
       id: 'when-do-i-get-repaid',
       question: 'Khi nào tôi nhận được tiền trả nợ?',
-      answer: `Ngày đến hạn do người vay đặt khi đăng yêu cầu — bạn sẽ thấy rõ ngày này trên thẻ khoản vay trước khi cấp vốn, nên bạn luôn biết trước thời hạn.
+      answer: `Tại Philippines, mọi khoản vay đều có thời hạn 30 ngày và được trả kèm thêm mức cố định 10% (cấp vốn $15, nhận lại $16.50). Ngày đến hạn có sẵn trên thẻ khoản vay trước khi bạn cấp vốn, nên bạn luôn biết trước thời hạn.
 
 Khi khoản vay đến hạn, người vay sẽ trả trực tiếp vào ví của bạn — thường là Base Account (hoặc Instant Wallet, nếu bạn dùng). Bạn có thể theo dõi trạng thái tất cả khoản vay đang hoạt động trên trang Tổng quan người cho vay.`
    }

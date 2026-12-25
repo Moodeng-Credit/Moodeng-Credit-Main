@@ -80,7 +80,7 @@ const OPTION: Record<WhoAnswer, { person: Text; account: Text }> = {
    rent: { person: t('Rent or landlord', 'Upa o landlord'), account: t('Rent or landlord', 'Upa o landlord') },
    loan: { person: t('Paying a loan', 'Bayad sa utang'), account: t('Paying a loan', 'Bayad sa utang') },
    business: { person: t('Work or business', 'Trabaho o negosyo'), account: t('Work or business', 'Trabaho o negosyo') },
-   other: { person: t('Someone else', 'Iba pa'), account: t('Someone else', 'Iba pa') }
+   other: { person: t('Someone else', 'Ibang tao'), account: t('Someone else', 'Ibang tao') }
 };
 
 /** The taps for one question, in a fixed order. */

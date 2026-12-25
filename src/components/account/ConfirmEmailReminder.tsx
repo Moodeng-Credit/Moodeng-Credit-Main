@@ -8,6 +8,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useAccountEmail } from '@/hooks/useAccountEmail';
 
+import { currentSentences } from '@/i18n/sentences';
 import {
    describeEmailChangeError,
    dismissConfirmEmailReminder,
@@ -36,6 +37,7 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
    const [code, setCode] = useState('');
    const [error, setError] = useState<string | null>(null);
    const [notice, setNotice] = useState<string | null>(null);
+   const [noticeEmail, setNoticeEmail] = useState('');
    const [busy, setBusy] = useState<'confirm' | 'resend' | 'change' | null>(null);
    const [changing, setChanging] = useState(false);
    const [newEmail, setNewEmail] = useState('');
@@ -55,7 +57,7 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
       setBusy('confirm');
       try {
          await dispatch(confirmEmailChange({ email: pendingEmail, token: code })).unwrap();
-         showToast(TOAST_TYPES.SUCCESS, 'Email confirmed', `${pendingEmail} is now on your account.`);
+         showToast(TOAST_TYPES.SUCCESS, 'Email confirmed', currentSentences().emailConfirmed(pendingEmail));
          setCode('');
          notifyAccountEmailChanged();
          refresh();
@@ -72,7 +74,8 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
       setBusy('resend');
       try {
          await resendEmailChange(pendingEmail);
-         setNotice(`New code sent to ${pendingEmail}.`);
+         setNoticeEmail(pendingEmail);
+         setNotice('New code sent to');
       } catch (err) {
          setError(describeEmailChangeError(err).message);
       } finally {
@@ -93,7 +96,8 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
          const { pendingEmail: saved } = await requestEmailChange(newEmail);
          setChanging(false);
          setNewEmail('');
-         setNotice(`Code sent to ${saved}.`);
+         setNoticeEmail(saved);
+         setNotice('Code sent to');
          refresh();
       } catch (err) {
          setError(describeEmailChangeError(err).message);
@@ -129,7 +133,11 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
             <div className="min-w-0 flex-1">
                <p className="text-[16px] font-semibold leading-6 text-[#0f172b] dark:text-white">Confirm your email</p>
                <p className="text-[14px] leading-5 text-[#45556c] dark:text-[#c8b8e8]">
-                  We sent a code to <span className="break-all font-semibold">{pendingEmail}</span> ·{' '}
+                  We sent a code to{' '}
+                  <span data-i18n-skip className="break-all font-semibold">
+                     {pendingEmail}
+                  </span>{' '}
+                  ·{' '}
                   <button type="button" onClick={handleResend} disabled={busy !== null} className={linkClass}>
                      {busy === 'resend' ? 'Sending…' : 'Resend'}
                   </button>{' '}
@@ -193,7 +201,7 @@ export function ConfirmEmailReminder({ placement }: { placement: 'dashboard' | '
          ) : null}
          {notice ? (
             <p role="status" className="mt-2 text-[13px] font-semibold text-[#0D7A3C] dark:text-[#5DFFA0]">
-               {notice}
+               {notice} <span data-i18n-skip>{noticeEmail}</span>.
             </p>
          ) : null}
       </section>

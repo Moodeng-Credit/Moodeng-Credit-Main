@@ -11,7 +11,7 @@ interface AuthCardProps {
 }
 
 export default function AuthCard({ title, isSignUp, headerColor, mascotPosition, children }: AuthCardProps): JSX.Element {
-   const subtitle = 'Create your account to get started with moodeng.';
+   const subtitle = 'Create your account to get started with Moodeng.';
 
    return (
       <div className="w-full max-w-md mx-auto">

@@ -18,17 +18,17 @@ export const STATEMENT_STRINGS = {
    example: { en: 'Example', fil: 'Halimbawa' },
    k_30: { en: 'Your last 30 days', fil: 'Huling 30 araw mo' },
    a_why: { en: 'This helps us say yes faster. Everyone does this.', fil: 'Para mas mabilis kaming maka-oo. Ginagawa ito ng lahat.' },
-   a_q: { en: 'Show me your money in and out, last **30** days.', fil: 'Ipakita ang perang pumasok at lumabas, huling **30** araw.' },
+   a_q: { en: 'Show me your money in and out, last **30** days.', fil: 'Ipakita ang pera mong pumasok at lumabas sa huling **30** araw.' },
    // One line each on a 360 px phone since 2026-12-16: the picture above them needs the room (the links must not end
    // up under the button). "This month and last month is fine" went: the question already says the last 30 days.
-   a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Mula sa GCash, Maya o bangko' },
+   a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Mula sa GCash, Maya, bangko o pay app' },
    // 2026-12-21 (George, file first; Taglish needs the native check): was "A statement PDF or screenshots".
    // 2026-12-23 (George): a bank with no file for this month yet. Was "Best: the statement file (PDF)".
    a_n2: { en: 'Best: a PDF. Last month’s is fine', fil: 'Mas maganda: PDF. Okay ang last month' },
    // NEW 2026-12-21: the first card's gold goes to the steps; this link is for those who already have it.
    a_have: { en: 'I already have it', fil: 'Meron na ako' },
    // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
-   a_n4: { en: 'Don’t use it much? It still helps us', fil: 'Bihira gamitin? Makakatulong pa rin' },
+   a_n4: { en: 'Don’t use it much? It still helps us', fil: 'Bihira gamitin? Nakakatulong pa rin' },
    // NEW 2026-12-16 (Taglish needs the native check): the drawn "this, not that" (ListNotReceipt).
    eg_list: { en: 'The whole list', fil: 'Buong listahan' },
    eg_receipt: { en: 'Not one receipt', fil: 'Hindi resibo' },
@@ -41,7 +41,7 @@ export const STATEMENT_STRINGS = {
    w_other: { en: 'Other', fil: 'Iba' },
    w_more: { en: 'Which other one?', fil: 'Alin sa iba?' },
    w_nothere: { en: 'Not here', fil: 'Wala dito' },
-   h_line: { en: 'Here is how to get it from **{app}**.', fil: 'Ganito ito makukuha sa **{app}**.' },
+   h_line: { en: 'Here is how to get it from **{app}**.', fil: 'Ganito ito kunin sa **{app}**.' },
    h_line_gen: { en: 'Here is the easy way.', fil: 'Ito ang madaling paraan.' },
    h_r_pdf: { en: 'Email PDF', fil: 'Email PDF' },
    h_r_file: { en: 'File', fil: 'File' },
@@ -64,14 +64,14 @@ export const STATEMENT_STRINGS = {
    g_3: { en: 'Screenshot every page for the last 30 days', fil: 'I-screenshot ang bawat page ng huling 30 araw' },
    gc_1: { en: 'Open GCash. Tap Transactions or Activity', fil: 'Buksan ang GCash. I-tap ang Transactions o Activity' },
    gc_2: { en: 'Scroll down. Tap “Request transaction history”', fil: 'Mag-scroll pababa. I-tap ang “Request transaction history”' },
-   gc_3: { en: 'Check your email. Pick the dates: 30 days', fil: 'I-check ang email mo. Piliin ang petsa: 30 araw' },
+   gc_3: { en: 'Check your email address. Pick the dates: 30 days', fil: 'I-check ang email address mo. Piliin ang petsa: 30 araw' },
    gc_4: { en: 'Tap Submit Request', fil: 'I-tap ang Submit Request' },
    gc_5: {
       en: 'Open the email “Your GCash Transaction History”. Use the PDF',
       fil: 'Buksan ang email na “Your GCash Transaction History”. Gamitin ang PDF'
    },
    bp_1: { en: 'Open the BPI app and log in', fil: 'Buksan ang BPI app at mag-log in' },
-   bp_2: { en: 'Tap your account to see recent transactions', fil: 'I-tap ang account mo para makita ang transactions' },
+   bp_2: { en: 'Tap your account to see recent transactions', fil: 'I-tap ang account mo para makita ang recent transactions' },
    bp_3: { en: 'For a file, tap “My Statements”', fil: 'Para sa file, i-tap ang “My Statements”' },
    bp_4: { en: 'Pick the last 30 days. Tap Download', fil: 'Piliin ang huling 30 araw. I-tap ang Download' },
    my_1: { en: 'Open Maya. Find your Transactions', fil: 'Buksan ang Maya. Hanapin ang Transactions' },
@@ -89,7 +89,7 @@ export const STATEMENT_STRINGS = {
    gs_2: { en: 'Screenshot every page for the last 30 days', fil: 'I-screenshot ang bawat page ng huling 30 araw' },
    gt_1: { en: 'Open GoTyme. Tap Profile', fil: 'Buksan ang GoTyme. I-tap ang Profile' },
    gt_2: { en: 'Tap Bank statement', fil: 'I-tap ang Bank statement' },
-   gt_3: { en: 'Check your email address. Fill in the details', fil: 'I-check ang email address mo. Punan ang detalye' },
+   gt_3: { en: 'Check your email address. Fill in the details', fil: 'I-check ang email address mo. I-fill up ang details' },
    gt_4: { en: 'Open the email within an hour', fil: 'Buksan ang email sa loob ng isang oras' },
    gt_5: { en: 'Use the password in the email', fil: 'Gamitin ang password na nasa email' },
    ci_1: { en: 'Open CIMB Bank PH. Tap Accounts', fil: 'Buksan ang CIMB Bank PH. I-tap ang Accounts' },
@@ -109,14 +109,14 @@ export const STATEMENT_STRINGS = {
    co_2: { en: 'Click Assets. Click Spot', fil: 'I-click ang Assets. I-click ang Spot' },
    co_3: { en: 'Click Download History, top right', fil: 'I-click ang Download History, sa taas-kanan' },
    co_4: { en: 'Pick PHP and the dates', fil: 'Piliin ang PHP at ang mga petsa' },
-   pw_line: { en: 'That is fine. Add it as it is. I can usually open it.', fil: 'Okay lang ’yan. Ilagay lang nang ganyan. Kadalasan nabubuksan ko.' },
-   pw_cap: { en: 'If I can’t, I’ll ask you for the file’s password.', fil: 'Kung hindi, hihingin ko ang password ng file.' },
+   pw_line: { en: 'That is fine. Add it as it is. I can usually open it.', fil: 'Okay lang ’yan. Ilagay mo lang nang ganyan. Kadalasan, nabubuksan ko naman.' },
+   pw_cap: { en: 'If I can’t, I’ll ask you for the file’s password.', fil: 'Kung hindi, hihingin ko sa’yo ang password ng file.' },
    pw_hint_lab: { en: 'For {app}', fil: 'Para sa {app}' },
    pw_hint_gen: {
       en: 'The password is in the email or text that came with the file.',
       fil: 'Nasa email o text na kasama ng file ang password.'
    },
-   u_q: { en: 'Add your pages. I’ll check the dates as you go.', fil: 'Ilagay ang mga page. Titingnan ko ang mga petsa.' },
+   u_q: { en: 'Add your pages. I’ll check the dates as you go.', fil: 'Ilagay ang mga page mo. Titingnan ko ang mga petsa habang naglalagay ka.' },
    u_checking: { en: 'Checking the dates…', fil: 'Tinitingnan ang mga petsa…' },
    u_see: { en: 'I can see **{a}** to **{b}**.', fil: 'Kita ko ang **{a}** hanggang **{b}**.' },
    u_see2: { en: 'I can see **{a}** to **{b}** and **{c}** to **{d}**.', fil: 'Kita ko ang **{a}**–**{b}** at **{c}**–**{d}**.' },
@@ -144,7 +144,7 @@ export const STATEMENT_STRINGS = {
    u_seen_lab: { en: 'Seen: {a} to {b}', fil: 'Kita: {a} – {b}' },
    u_seen_lab2: { en: 'Seen: {a}–{b}, {c}–{d}', fil: 'Kita: {a}–{b}, {c}–{d}' },
    u_seen_all: { en: 'All 30 days', fil: 'Buong 30 araw' },
-   u_from: { en: '30 days ago', fil: '30 araw na nakaraan' },
+   u_from: { en: '30 days ago', fil: '30 araw ang nakaraan' },
    u_to: { en: 'Today', fil: 'Ngayon' },
    u_more: { en: 'Add more pages', fil: 'Magdagdag ng page' },
    u_all: { en: 'That is all I have', fil: 'Ito lang ang meron ako' },
@@ -171,7 +171,7 @@ export const STATEMENT_STRINGS = {
    bt_b: { en: 'No, it’s less', fil: 'Hindi, mas maliit' },
    bt_c: { en: 'No, it’s more', fil: 'Hindi, mas malaki' },
    bt_d: { en: 'That wasn’t me', fil: 'Hindi ako ’yon' },
-   bt_fb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsabi.' },
+   bt_fb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsasabi.' },
    k_loan: { en: 'Before your new loan', fil: 'Bago ang bagong loan mo' },
    l_q: { en: 'Before your new loan, show me your last **30** days.', fil: 'Bago ang bagong loan mo, ipakita ang huling **30** araw.' },
    l_stale: { en: 'Your last one is from **{date}**.', fil: 'Ang huli mo ay noong **{date}** pa.' },
@@ -183,26 +183,26 @@ export const STATEMENT_STRINGS = {
    f_title: { en: 'Your request', fil: 'Request mo' },
    f_amt: { en: 'How much?', fil: 'Magkano?' },
    f_cap: { en: 'The request form continues here.', fil: 'Dito tuloy ang request form.' },
-   k_oops: { en: 'One small thing', fil: 'Isang maliit na bagay' },
+   k_oops: { en: 'One small thing', fil: 'Isang maliit na bagay lang' },
    p_wrong: {
       en: 'This looks like a **payslip**. I need the list of money in and out.',
       fil: 'Mukhang **payslip** ito. Listahan ng pumasok at lumabas na pera ang kailangan ko.'
    },
    p_wrong_link: { en: 'I know how. Add the right one', fil: 'Alam ko na. Ilagay ang tama' },
-   p_blur: { en: 'I can’t read this one. Can you send a clearer one?', fil: 'Hindi ko mabasa ito. Puwede bang mag-send ng mas malinaw?' },
+   p_blur: { en: 'I can’t read this one. Can you send a clearer one?', fil: 'Hindi ko ito mabasa. Puwede ka bang mag-send ng mas malinaw?' },
    p_blur_n1: { en: 'A screenshot, not a photo of a screen', fil: 'Screenshot, hindi photo ng screen' },
    p_blur_n2: { en: 'The whole page, with the dates', fil: 'Buong page, kita ang mga petsa' },
    p_blur_btn: { en: 'Add it again', fil: 'Ilagay ulit' },
    // FIL: native check (the cut-off card, 2026-12-21)
    p_cut: { en: 'The amounts are cut off on this one.', fil: 'Putol ang mga halaga dito.' },
    p_cut_n1: { en: 'The whole page, nothing cut off', fil: 'Buong page, walang putol' },
-   p_cut_n2: { en: 'Amount and balance on every line', fil: 'Kita ang amount at balance sa bawat linya' },
+   p_cut_n2: { en: 'Amount and balance on every line', fil: 'Kita ang halaga at balance sa bawat linya' },
    p_cut_n0: { en: 'The PDF file itself, not a screenshot of it', fil: 'Ang PDF file mismo, hindi screenshot nito' },
    p_cut_pdf: { en: 'Show me how to get the {app} PDF', fil: 'Ipakita kung paano kunin ang PDF ng {app}' },
    p_cut_shot: { en: 'Send the whole page instead', fil: 'I-send na lang ang buong page' },
    p_name: {
       en: 'This one has another name on it. I need the one in your name.',
-      fil: 'Ibang pangalan ang nandito. ’Yung nasa pangalan mo ang kailangan ko.'
+      fil: 'Ibang pangalan ang nakalagay dito. ’Yung nakapangalan sa’yo ang kailangan ko.'
    },
    p_name_btn: { en: 'Add mine', fil: 'Ilagay ang akin' },
    p_name_link: { en: 'It is mine. The name is different.', fil: 'Akin ito. Iba lang ang pangalan.' },
@@ -213,7 +213,7 @@ export const STATEMENT_STRINGS = {
    p_lock_btn: { en: 'Open it', fil: 'Buksan' },
    p_lock_cap: {
       en: 'I only use it to open this file. Never your MPIN or login.',
-      fil: 'Pambukas ko lang ito ng file. Hindi ko kailangan ang MPIN o login mo.'
+      fil: 'Pambukas ko lang ito ng file. Hinding-hindi ko hihingin ang MPIN o login mo.'
    },
    p_lock3: { en: 'No problem. Let’s do it another way.', fil: 'Walang problema. Ibang paraan na lang.' },
    l3_1: { en: 'Save a copy without a password', fil: 'Mag-save ng kopyang walang password' },
@@ -267,12 +267,12 @@ export const STATEMENT_STRINGS = {
    ns_photo_s: { en: 'Ask someone at home', fil: 'Magpatulong sa kasama sa bahay' },
    ns_web: { en: 'Use the website on a computer', fil: 'Gamitin ang website sa computer' },
    ns_other: { en: 'Show other proof', fil: 'Magpakita ng ibang proof' },
-   ns_none: { en: 'I can’t do any of these', fil: 'Hindi ko magawa ang alinman dito' },
+   ns_none: { en: 'I can’t do any of these', fil: 'Hindi ko magawa ang kahit alin dito' },
    ph_line: { en: 'Ask someone to take photos of your screen.', fil: 'Magpakuha ng photo ng screen mo sa iba.' },
-   ph_1: { en: 'Hold steady. One page per photo', fil: 'Huwag gumalaw. Isang page kada photo' },
+   ph_1: { en: 'Hold steady. One page per photo', fil: 'I-steady ang phone. Isang page kada photo' },
    ph_2: { en: 'Dates and amounts easy to read', fil: 'Malinaw ang mga petsa at halaga' },
-   ph_3: { en: 'No glare on the screen', fil: 'Walang silaw sa screen' },
-   wb_line: { en: 'On a computer, your bank’s website can give the file.', fil: 'Sa computer, makukuha ang file sa website ng bangko.' },
+   ph_3: { en: 'No glare on the screen', fil: 'Walang glare sa screen' },
+   wb_line: { en: 'On a computer, your bank’s website can give the file.', fil: 'Sa computer, makukuha ang file sa website ng bangko mo.' },
    wb_1: { en: 'Log in on the bank’s own website', fil: 'Mag-log in sa mismong website ng bangko' },
    wb_2: { en: 'Download the statement for the last 30 days', fil: 'I-download ang statement ng huling 30 araw' },
    wb_3: { en: 'Add the file here', fil: 'Ilagay dito ang file' },
@@ -293,21 +293,21 @@ export const STATEMENT_STRINGS = {
    ad_btn: { en: 'Add photos', fil: 'Ilagay ang mga photo' },
    ad_got: { en: 'Got it. Thank you!', fil: 'Nakuha ko. Salamat!' },
    // NEW 2026-12-15: little money in this account → ask once for the one they use most (machine.askSecondAccount).
-   k_quiet: { en: 'One more thing', fil: 'Isa pang bagay' },
-   q_thanks: { en: 'Thank you! This still helps us, even if you don’t use it much.', fil: 'Salamat! Nakakatulong pa rin ito, kahit bihira mo gamitin.' },
+   k_quiet: { en: 'One more thing', fil: 'May isa pa' },
+   q_thanks: { en: 'Thank you! This still helps us, even if you don’t use it much.', fil: 'Salamat! Nakakatulong pa rin ito, kahit bihira mong gamitin.' },
    q_thanks_app: {
       en: 'Thank you! Your **{app}** still helps us, even if you don’t use it much.',
-      fil: 'Salamat! Nakakatulong pa rin ang **{app}** mo, kahit bihira mo gamitin.'
+      fil: 'Salamat! Nakakatulong pa rin ang **{app}** mo, kahit bihira mong gamitin.'
    },
    q_ask: {
       en: 'I don’t see much money moving here. Show me the one you use most too.',
-      fil: 'Kaunti lang ang galaw ng pera dito. Ipakita rin ang pinakagamit mo.'
+      fil: 'Kaunti lang ang galaw ng pera dito. Ipakita rin ang pinakamadalas mong gamitin.'
    },
    q_n1: { en: 'Maya, your bank, or another pay app', fil: 'Maya, bangko mo, o ibang pay app' },
    q_n2: { en: 'Where your pay or sales come in', fil: 'Kung saan pumapasok ang sweldo o benta mo' },
    q_add: { en: 'Add another account', fil: 'Magdagdag ng isa pang account' },
    q_only: { en: 'This is the only one I use', fil: 'Ito lang ang gamit ko' },
-   q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakagamit mo?' },
+   q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakamadalas mong gamitin?' },
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },
@@ -319,7 +319,7 @@ export const STATEMENT_STRINGS = {
    mt_ok: { en: 'Okay', fil: 'Okay' },
    mt_good: { en: 'Good', fil: 'Maganda' },
    mt_down_skip: { en: 'No proof added: your chances went down.', fil: 'Walang proof: bumaba ang tsansa mo.' },
-   mt_down_wrong: { en: 'Not the right page: your chances went down.', fil: 'Hindi tamang page: bumaba ang tsansa mo.' },
+   mt_down_wrong: { en: 'Not the right page: your chances went down.', fil: 'Hindi ito ang tamang page: bumaba ang tsansa mo.' },
    mt_up: { en: 'I can read it: your chances went up!', fil: 'Nabasa ko: tumaas ang tsansa mo!' },
    mt_up_voice: { en: 'I can hear you: your chances went up!', fil: 'Naririnig na kita: tumaas ang tsansa mo!' },
    mt_down_silent: { en: 'No voice heard: your chances went down.', fil: 'Walang boses na narinig: bumaba ang tsansa mo.' },
@@ -341,20 +341,89 @@ export const STATEMENT_STRINGS = {
    dk_payslip: { en: 'This is a payslip. I need the Transactions list.', fil: 'Payslip ito. Ang listahan sa Transactions ang kailangan ko.' },
    dk_bill: { en: 'This is a bill. I need the Transactions list.', fil: 'Bill ito. Ang listahan sa Transactions ang kailangan ko.' },
    dk_other: { en: 'This isn’t your transaction list.', fil: 'Hindi ito ang listahan ng transactions mo.' },
-   ck_wait: { en: 'Checking…', fil: 'Tinitingnan…' },
-   ck_none: { en: 'I don’t see it yet. It can take a minute.', fil: 'Hindi ko pa ito nakikita. Baka matagalan nang isang minuto.' },
+   ck_wait: { en: 'Checking…', fil: 'Chine-check…' },
+   ck_none: { en: 'I don’t see it yet. It can take a minute.', fil: 'Hindi ko pa ito nakikita. Baka abutin ng isang minuto.' },
    ck_bad: {
       en: 'I got it, but I can’t use it as proof. Send your Transactions list or a payslip.',
-      fil: 'Natanggap ko, pero hindi ito pwedeng proof. I-send ang listahan sa Transactions o payslip.'
+      fil: 'Natanggap ko, pero hindi ito puwedeng proof. I-send ang listahan sa Transactions o payslip.'
    },
    ck_got: { en: 'Got it! Thank you.', fil: 'Natanggap ko! Salamat.' },
    ck_again: { en: 'Check again', fil: 'Tingnan ulit' },
    ck_later: { en: 'I’ll come back later', fil: 'Babalik ako mamaya' },
    lt_line: {
       en: 'Okay! Your answers are saved. Send it when you can, then come back. I’ll remind you.',
-      fil: 'Sige! Naka-save ang mga sagot mo. I-send kapag kaya mo na, tapos bumalik. Ipapaalala ko.'
+      fil: 'Sige! Naka-save ang mga sagot mo. I-send kapag kaya mo na, tapos bumalik. Ipapaalala ko sa’yo.'
    },
    lt_note: { en: 'Your application is sent once your proof is in.', fil: 'Mase-send ang application mo kapag nandito na ang proof mo.' }
 } as const satisfies Record<string, Record<ILang, string>>;
 
 export type StatementKey = keyof typeof STATEMENT_STRINGS;
+
+/**
+ * Bahasa, Thai, Vietnamese for the lines built around a name, a date or a count ({x}), and for the meter's words (its bar is
+ * named "label: word" in one piece). The page translation looks up whole texts, so it can never find these: S() in
+ * words.ts takes them from here when the page is in one of these languages. Everything else on these cards is
+ * translated by the page (src/i18n). No ** here: in these languages a said line is one plain sentence.
+ * p_wrong is not here: the step swaps its word in the English, and each result has its own page translation.
+ */
+export type PageLang = 'id' | 'th' | 'vi';
+export const STATEMENT_WHOLE: Partial<Record<StatementKey, Record<PageLang, string>>> = {
+   h_line: { id: 'Begini cara mendapatkannya dari {app}.', th: 'วิธีรับไฟล์หรือรายการจาก {app} เป็นแบบนี้', vi: 'Đây là cách lấy từ {app}.' },
+   u_see: { id: 'Aku bisa lihat {a} sampai {b}.', th: 'ฉันเห็น {a} ถึง {b} แล้ว', vi: 'Mình thấy {a} đến {b}.' },
+   u_see2: { id: 'Aku bisa lihat {a}–{b} dan {c}–{d}.', th: 'ฉันเห็น {a}–{b} และ {c}–{d} แล้ว', vi: 'Mình thấy {a}–{b} và {c}–{d}.' },
+   u_need: { id: 'Aku masih butuh {a} sampai {b}.', th: 'ฉันยังขาด {a} ถึง {b}', vi: 'Mình vẫn cần {a} đến {b}.' },
+   u_need1: { id: 'Aku masih butuh {a}.', th: 'ฉันยังขาด {a}', vi: 'Mình vẫn cần {a}.' },
+   u_need2: { id: 'Aku masih butuh {a}–{b} dan {c}–{d}.', th: 'ฉันยังขาด {a}–{b} และ {c}–{d}', vi: 'Mình vẫn cần {a}–{b} và {c}–{d}.' },
+   // Names the button u_all: the same words as its page translation.
+   u_quiet: {
+      id: 'Tidak ada lagi setelah {a}? Ketuk “Hanya ini yang aku punya”.',
+      th: 'หลังจาก {a} ไม่มีแล้วใช่ไหม? แตะ “ฉันมีแค่นี้”',
+      vi: 'Sau {a} không còn gì? Nhấn “Tôi chỉ có vậy”.'
+   },
+   u_old: {
+      id: 'Yang ini sudah lama. Aku masih butuh {a} sampai {b}.',
+      th: 'อันนี้เก่าแล้ว ฉันยังขาด {a} ถึง {b}',
+      vi: 'Cái này cũ rồi. Mình vẫn cần {a} đến {b}.'
+   },
+   u_month: { id: 'Aku bisa lihat seluruh {m}. Terima kasih!', th: 'ฉันเห็นครบทั้งเดือน{m}แล้ว ขอบคุณ!', vi: 'Mình thấy đủ cả {m}. Cảm ơn bạn!' },
+   u_seen_month: { id: 'Seluruh {m}', th: 'ทั้งเดือน{m}', vi: 'Cả {m}' },
+   u_seen_lab: { id: 'Terlihat: {a} – {b}', th: 'เห็นแล้ว: {a} – {b}', vi: 'Đã thấy: {a} – {b}' },
+   u_seen_lab2: { id: 'Terlihat: {a}–{b}, {c}–{d}', th: 'เห็นแล้ว: {a}–{b}, {c}–{d}', vi: 'Đã thấy: {a}–{b}, {c}–{d}' },
+   u_n: { id: '{n} halaman', th: '{n} หน้า', vi: '{n} trang' },
+   u_send: { id: 'Kirim {n} halaman', th: 'ส่ง {n} หน้า', vi: 'Gửi {n} trang' },
+   saw: { id: 'Aku lihat sekitar ₱{in} masuk bulan ini.', th: 'ฉันเห็นว่าเดือนนี้มีเงินเข้าประมาณ ₱{in}', vi: 'Mình thấy khoảng ₱{in} tiền vào trong tháng này.' },
+   bt_q: {
+      id: 'Aku lihat sekitar ₱{bet} masuk ke {shop} bulan ini. Benar?',
+      th: 'ฉันเห็นว่าเดือนนี้มีเงินประมาณ ₱{bet} ไปที่ {shop} ใช่ไหม?',
+      vi: 'Mình thấy khoảng ₱{bet} chuyển đến {shop} tháng này. Đúng không?'
+   },
+   l_stale: { id: 'Yang terakhir darimu tanggal {date}.', th: 'อันล่าสุดของคุณเป็นของวันที่ {date}', vi: 'Bản gần nhất của bạn là ngày {date}.' },
+   l_same: { id: '{app}, seperti sebelumnya', th: '{app} เหมือนครั้งก่อน', vi: '{app}, như lần trước' },
+   p_cut_pdf: { id: 'Tunjukkan cara mendapatkan PDF {app}', th: 'แสดงวิธีรับ PDF ของ {app}', vi: 'Chỉ cho tôi cách lấy PDF của {app}' },
+   ns_file: { id: 'Ambil file dari {app} saja', th: 'ใช้ไฟล์จาก {app} แทน', vi: 'Hoặc lấy tệp từ {app}' },
+   q_thanks_app: {
+      id: 'Terima kasih! {app} kamu tetap membantu kami, meski jarang dipakai.',
+      th: 'ขอบคุณ! {app} ของคุณยังช่วยเราได้ แม้คุณจะไม่ค่อยได้ใช้',
+      vi: 'Cảm ơn bạn! {app} của bạn vẫn giúp được chúng tôi, dù bạn ít dùng.'
+   },
+   mt_label: { id: 'Peluangmu disetujui', th: 'โอกาสที่คุณจะได้รับอนุมัติ', vi: 'Cơ hội được duyệt của bạn' },
+   mt_low: { id: 'Rendah', th: 'ต่ำ', vi: 'Thấp' },
+   mt_ok: { id: 'Cukup', th: 'พอใช้', vi: 'Tạm ổn' },
+   mt_good: { id: 'Bagus', th: 'ดี', vi: 'Tốt' },
+   x_wrong1: {
+      id: 'Hampir! Buka Transactions di {app} dan kirim daftar itu.',
+      th: 'เกือบแล้ว! เปิด Transactions ใน {app} แล้วส่งรายการนั้นมา',
+      vi: 'Gần được rồi! Mở Transactions trong {app} rồi gửi danh sách đó.'
+   },
+   x_skip1: {
+      id: 'Semua pengguna {app} punya ini. Adanya di Transactions.',
+      th: 'ทุกคนที่ใช้ {app} มีสิ่งนี้ อยู่ใน Transactions',
+      vi: 'Ai dùng {app} cũng có cái này. Nó nằm trong Transactions.'
+   },
+   x_where: { id: 'Tunjukkan letaknya di {app}', th: 'แสดงให้ดูว่าอยู่ตรงไหนใน {app}', vi: 'Chỉ cho tôi chỗ đó trong {app}' },
+   dk_home: {
+      id: 'Ini layar utama {app} kamu. Aku butuh Transactions.',
+      th: 'นี่คือหน้าแรกของ {app} ฉันต้องการ Transactions',
+      vi: 'Đây là màn hình chính {app} của bạn. Mình cần Transactions.'
+   }
+};

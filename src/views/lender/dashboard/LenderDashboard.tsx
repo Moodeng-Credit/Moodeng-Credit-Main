@@ -208,9 +208,13 @@ function TransactionRow({ loan, borrowerAvatar, borrowerName, onClick }: Transac
 
          {/* Loan info */}
          <div className="flex-1 min-w-0 flex flex-col gap-1">
-            <p className="text-md-b1 font-semibold text-md-heading truncate">{loan.reason || 'Loan'}</p>
+            <p className="text-md-b1 font-semibold text-md-heading truncate" data-i18n-skip={Boolean(loan.reason) || undefined}>
+               {loan.reason || 'Loan'}
+            </p>
             <div className="flex items-center gap-1.5">
-               <span className="text-md-b3 text-md-neutral-1200 truncate max-w-[100px]">{borrowerName}</span>
+               <span className="text-md-b3 text-md-neutral-1200 truncate max-w-[100px]" data-i18n-skip={borrowerName !== 'Unknown' || undefined}>
+                  {borrowerName}
+               </span>
                <span className="w-1 h-1 rounded-full bg-md-neutral-600 shrink-0" />
                <span className="text-md-b3 text-md-neutral-1200 shrink-0">{formatDateShort(loan.fundedAt ?? loan.updatedAt)}</span>
             </div>
@@ -455,7 +459,7 @@ export default function LenderDashboard() {
                         className="text-left text-[18px] tracking-[-0.04em] leading-[1.2] font-semibold text-md-primary-2000 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2 rounded-sm"
                         aria-label="Edit display name"
                      >
-                        Hello, {firstName}
+                        Hello, <span data-i18n-skip={Boolean(user?.username) || undefined}>{firstName}</span>
                      </button>
                      <button
                         type="button"

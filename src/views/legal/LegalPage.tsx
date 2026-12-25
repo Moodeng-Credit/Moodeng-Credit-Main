@@ -107,7 +107,8 @@ export default function LegalPage({ type }: LegalPageProps) {
                className="rounded-[16px] border border-[#F2F0F5] bg-[#FDFBFD] px-5 py-4 sm:px-6"
             >
                <p className="mb-2 text-sm font-semibold tracking-[-0.02em]">Contents</p>
-               <ol className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+               {/* The legal text is English only: no single heading may switch language inside it. */}
+               <ol data-i18n-skip className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
                   {sections.map((section, index) => (
                      <li key={section.title}>
                         <a
@@ -121,7 +122,10 @@ export default function LegalPage({ type }: LegalPageProps) {
                </ol>
             </nav>
 
-            <div className="flex flex-col overflow-hidden rounded-[20px] border border-[#F2F0F5] bg-[#FDFBFD] shadow-[0px_2px_4px_rgba(27,28,29,0.04)]">
+            <div
+               data-i18n-skip
+               className="flex flex-col overflow-hidden rounded-[20px] border border-[#F2F0F5] bg-[#FDFBFD] shadow-[0px_2px_4px_rgba(27,28,29,0.04)]"
+            >
                {sections.map((section, index) => (
                   <section
                      key={section.title}

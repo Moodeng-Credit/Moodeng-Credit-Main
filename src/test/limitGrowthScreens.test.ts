@@ -79,6 +79,7 @@ describe('§1 Repay card states', () => {
          today: { when: 'Pay today', result: '+$1' },
          best: { when: 'Pay from Dec 21', result: '+$2' }
       });
+      expect(repay('early', { locale: 'id' })).toMatchObject({ best: { when: 'Bayar mulai 21 Des' } });
    });
    it('1b early with a spin', () => {
       const view = repay('spin');
@@ -104,6 +105,7 @@ describe('§1 Repay card states', () => {
    });
    it('1g grace and 1h late (late goes by phase, though amounts are reported)', () => {
       expect(repay('grace')).toEqual({ kind: 'chip', state: 'grace', text: 'Pay by Dec 23: limit +$1' });
+      expect(repay('grace', { locale: 'id' })).toMatchObject({ text: 'Bayar paling lambat 23 Des: limit +$1' });
       expect(repay('late')).toBeNull();
    });
    it('1i not a full-limit loan', () => {
@@ -206,6 +208,13 @@ describe('§3 month bar', () => {
          filled: 1
       });
       expect(getMonthBarView({ budget: 3, used: 3, resetsAt: '2027-01-05T10:00:00+08:00' })?.right).toBe('grows again Jan 5');
+      const reset = (locale: string) => getMonthBarView({ budget: 3, used: 1, resetsAt: '2026-12-21T10:00:00+08:00', locale })?.right;
+      expect(['fil', 'id', 'th', 'vi'].map(reset)).toEqual([
+         'magre-reset Dec 21',
+         'mulai lagi 21 Des',
+         'เริ่มใหม่ 21 ธ.ค.',
+         'làm mới 21 tháng Mười Hai'
+      ]);
       expect(getMonthBarView({ budget: 0, used: 0, resetsAt: null })).toBeNull();
    });
    it('only under their top', () => {

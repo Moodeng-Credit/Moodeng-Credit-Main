@@ -23,7 +23,7 @@ export const filipinoCoverageLanding: Record<string, string> = {
    // src/views/about/sections/CreditGrowthSystemSection.tsx
    At: 'Sa',
    ', we reward responsible borrowing by increasing your credit limit with successful repayments.':
-      ', ginagantimpalaan namin ang responsableng paghiram: tumataas ang credit limit mo kapag maayos kang nakapagbayad.',
+      ', nire-reward namin ang responsableng paghiram: tumataas ang credit limit mo kapag maayos kang nakapagbayad.',
    'Grow Your Credit Limit Through Step Borrowing': 'Palakihin ang credit limit mo sa unti-unting paghiram',
    'Your Credit Limit Grows with Every $20 You Borrow and Repay!':
       'Lumalaki ang credit limit mo sa bawat $20 na hinihiram at binabayaran mo!',
@@ -71,7 +71,7 @@ export const filipinoCoverageLanding: Record<string, string> = {
 
    // src/views/landing/sections/HeroSection.tsx
    'We created a new kind of Moo-lender to Borrower experience. There is no escrow and no middle-man. You borrow':
-      'Gumawa kami ng bagong klase ng moo-lender-to-borrower na karanasan. Walang escrow at walang middleman. Humihiram ka',
+      'Gumawa kami ng bagong klase ng moo-lender-to-borrower experience. Walang escrow at walang middleman. Humihiram ka',
    'directly from other users and build your credit score in the process.':
       'nang direkta sa ibang user, at nabubuo pa ang credit score mo habang ginagawa ito.',
 
@@ -107,20 +107,20 @@ export const filipinoCoverageLanding: Record<string, string> = {
    'Next-Level Credit Score': 'Next-level na credit score',
    'Your privacy matters.': 'Mahalaga ang privacy mo.',
    'Moodeng never collects your name, contacts, social media, SIM, or photos.':
-      'Hindi kailanman kinokolekta ng Moodeng ang pangalan, contacts, social media, SIM, o mga litrato mo.',
+      'Hindi kailanman kinokolekta ng Moodeng ang pangalan, contacts, social media, SIM, o photos mo.',
    'Your credit is based on repayments, not personal data.': 'Nakabatay ang credit mo sa pagbabayad, hindi sa personal data.',
    'Community Lending': 'Community lending',
-   'Connect with real people, not corporations': 'Makipag-ugnayan sa totoong tao, hindi sa korporasyon',
+   'Connect with real people, not corporations': 'Kumonekta sa mga totoong tao, hindi sa mga korporasyon',
    '. Our platform unites ethical': '. Pinagsasama-sama ng platform namin ang mga etikal at',
    real: 'totoong',
    'people who want to help, offering fairer terms and a personal touch.':
       'tao na gustong tumulong, na may mas patas na terms at personal na malasakit.',
-   'FAIR, TRANSPARENT & EMPOWERED': 'PATAS, TRANSPARENT AT MAY KAPANGYARIHAN',
+   'FAIR, TRANSPARENT & EMPOWERED': 'PATAS, TRANSPARENT AT EMPOWERED',
    'The Moodeng shortcut': 'Ang Moodeng shortcut',
    'June 13, 2024': 'Hunyo 13, 2024',
    'Need gas money to get to clinical rotations this week': 'Kailangan ng pang-gas para makapunta sa clinical rotations ngayong linggo',
    'Past loans : 30': 'Mga nakaraang loan : 30',
-   'Active loans : 2': 'Mga aktibong loan : 2',
+   'Active loans : 2': 'Mga active loan : 2',
    Days: 'Araw',
    'Send Your Help': 'Ipadala ang tulong mo',
    '$300.00 credit unlocked': '$300.00 na credit ang na-unlock',
@@ -152,14 +152,14 @@ export const filipinoCoverageLanding: Record<string, string> = {
       'Kumita habang sinusuportahan ang mga borrower sa mga lugar na kulang sa serbisyong pinansyal.',
 
    // src/views/landing/sections/CreditRebornSection.tsx
-   'Credit Reborn.': 'Credit, muling isinilang.',
+   'Credit Reborn.': 'Bagong simula ng credit.',
    'Repayment Rate': 'Rate ng pagbabayad',
    'New borrowers want to build their credit to unlock more credit':
       'Gusto ng mga bagong borrower na bumuo ng credit para mag-unlock ng mas malaking credit',
    'High stablecoin returns': 'Mataas na kita sa stablecoin',
-   'Get bang for your buck with strong reward incentives': 'Sulit ang pera mo sa malalakas na reward incentive',
+   'Get bang for your buck with strong reward incentives': 'Sulit ang pera mo dahil sa magagandang reward',
    '🌎 Be Helpful': '🌎 Tumulong',
-   'Impact people positively when they’re in financial need': 'Magkaroon ng magandang epekto sa mga taong gipit sa pera',
+   'Impact people positively when they’re in financial need': 'Makatulong sa mga taong gipit sa pera',
    'Credit Building': 'Pagbuo ng credit',
 
    // src/views/landing/sections/OurPartnershipsSection.tsx
@@ -187,7 +187,7 @@ export const filipinoCoverageLanding: Record<string, string> = {
       'Masarap malaman na totoong tao ang tinutulungan mo. Iyon ang mahalaga sa huli. Wala namang mawawala sa akin kung magpapahiram ako nang kaunti rito at doon.',
 
    // src/views/landing/sections/StartBuildingSection.tsx
-   'WITH MICROLOANS': 'SA PAMAMAGITAN NG MGA MICROLOAN',
+   'WITH MICROLOANS': 'GAMIT ANG MGA MICROLOAN',
    'Small Loans': 'Maliliit na loan',
    'Gradual Growth': 'Unti-unting paglago',
    Enable: 'I-enable',
@@ -204,13 +204,13 @@ export const filipinoCoverageLanding: Record<string, string> = {
    'Every borrower completes a one-time identity check before requesting a loan.':
       'Dumadaan ang bawat borrower sa identity check na isang beses lang gagawin bago mag-request ng loan.',
    'Identity checks help us start with users who can prove they are unique, real borrowers.':
-      'Dahil sa identity check, makakapagsimula kami sa mga user na kayang patunayang natatangi at totoong borrower sila.',
+      'Dahil sa identity check, makakapagsimula kami sa mga user na kayang patunayang unique at totoong borrower sila.',
    'Identity verification helps confirm one real person behind each borrower account.':
       'Tinutulungan ng identity verification na makumpirmang may isang totoong tao sa likod ng bawat borrower account.',
    'Verification is a trust signal, not a loan guarantee.': 'Senyales ng tiwala ang verification, hindi garantiya ng loan.',
    'Verified first': 'Verified muna',
    'Borrowers complete a quick ID + selfie check, or verify with World ID, before they can request loans. That gives moo-lenders a real-person signal, and the ID is checked by our verification partner, never stored by Moodeng.':
-      'Dumadaan ang mga borrower sa mabilis na ID + selfie check, o nagve-verify gamit ang World ID, bago sila makapag-request ng loan. Dahil dito, alam ng mga moo-lender na totoong tao ang kausap nila, at ang verification partner namin ang nagche-check ng ID — hindi ito kailanman iniimbak ng Moodeng.',
+      'Dumadaan ang mga borrower sa mabilis na ID + selfie check, o nagve-verify gamit ang World ID, bago sila makapag-request ng loan. Kaya alam ng mga moo-lender na totoong tao ang borrower, at ang verification partner namin ang nagche-check ng ID — hindi ito kailanman sine-save ng Moodeng.',
    'Borrowers who already use World App can verify with World ID instead of the ID + selfie check.':
       'Puwedeng mag-verify gamit ang World ID ang mga borrower na gumagamit na ng World App, sa halip na mag-ID + selfie check.',
    'We are starting with Filipinos and Southeast Asians working overseas. Small loans can cover urgent gaps and help borrowers build credit independently.':

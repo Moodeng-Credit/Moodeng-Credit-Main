@@ -180,7 +180,7 @@ describe('LenderFundedPopup', () => {
       env.locale = 'th';
       await render();
       expect(container.textContent).toContain('คุณปล่อยกู้ให้ Mimi แล้ว!');
-      expect(container.textContent).toContain('อยากรู้ไหมว่าเมื่อไหร่คุณจะได้รับเงินคืน');
+      expect(container.textContent).toContain('อยากรู้ไหมว่าเมื่อไรคุณจะได้รับเงินคืน');
       expect(buttonByText(container, 'แจ้งเตือนเมื่อได้รับเงินคืน')).toBeTruthy();
       expect(container.textContent).not.toContain('Notify Me When Repaid');
    });

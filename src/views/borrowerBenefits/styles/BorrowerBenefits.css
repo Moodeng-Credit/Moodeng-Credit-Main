@@ -416,3 +416,25 @@
       transform: translateY(0);
    }
 }
+
+/* Thai has marks above and below the letters, Vietnamese stacks its accents: tight headings ran into each other. */
+html[lang^='th'] #benefits :is(h1, h2, h3, .leading-none, .leading-tight, .text-3xl.leading-8) {
+   line-height: 1.3;
+}
+
+html[lang^='vi'] #benefits :is(.leading-none, .text-3xl.leading-8, .borrower-loan-video__copy h3, .borrower-testimonial-video__copy h3) {
+   line-height: 1.18;
+}
+
+@media (max-width: 1200px) {
+   html[lang^='vi'] #benefits .borrower-fast-global-section > div:first-child {
+      line-height: 1.18;
+   }
+}
+
+/* On phones Tailwind's text-4xl brings its own, tighter line height. */
+@media (max-width: 767px) {
+   html[lang^='vi'] #benefits [class*='max-md:text-4xl'] {
+      line-height: 1.18;
+   }
+}

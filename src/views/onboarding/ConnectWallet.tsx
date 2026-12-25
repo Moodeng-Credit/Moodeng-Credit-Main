@@ -373,9 +373,8 @@ function WalletSetupProgress({ phase }: { phase: WalletSetupPhase | null }) {
                />
             ))}
          </span>
-         <span className="text-md-b3 font-medium text-white/80">
-            Step {current + 1} of {WALLET_SETUP_STEPS.length}
-         </span>
+         {/* One piece of text ("Step 1 of 4"), so each language can order the words its own way. */}
+         <span className="text-md-b3 font-medium text-white/80">{`Step ${current + 1} of ${WALLET_SETUP_STEPS.length}`}</span>
       </span>
    );
 }

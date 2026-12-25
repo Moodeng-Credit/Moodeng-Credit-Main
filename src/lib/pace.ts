@@ -321,7 +321,7 @@ export const PACE_COPY = {
       loading: 'Loading…'
    },
    fil: {
-      questTitle: 'Gumawa ng isang bagay, kumita ng mas mataas na limit',
+      questTitle: 'Isang gawain lang para tumaas ang limit mo',
       questChomp: 'Manalo ng 3 round sa Shark Chomp.',
       questQuiz: 'Sagutin ang 3 mabilis na tanong tungkol sa pera.',
       start: 'Simulan',
@@ -335,11 +335,11 @@ export const PACE_COPY = {
       tryAgain: 'Subukan ulit',
       ok: 'OK',
       notNow: 'Hindi pa ito bukas ngayon.',
-      error: 'May nagkamali. Pakisubukan ulit.',
+      error: 'May nangyaring mali. Subukan ulit.',
       back: 'Bumalik',
       home: 'Bumalik sa home',
       questionOf: (n: number, total: number) => `Tanong ${n} sa ${total}`,
-      checking: 'Sinusuri…',
+      checking: 'Chine-check…',
       loading: 'Naglo-load…'
    }
 } as const;

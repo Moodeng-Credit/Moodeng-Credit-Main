@@ -25,7 +25,9 @@ export function DocExample({ spec, mustShow = EXAMPLE_MUST_SHOW }: { spec: DocEx
             </span>
             <span className="flex items-center gap-2 rounded-[10px] bg-[#f3ecff] px-2 py-1.5 dark:bg-[#2a2140]">
                <Mark n={1} />
-               <span className="truncate text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Juan Dela Cruz</span>
+               <span className="truncate text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]" data-i18n-skip="">
+                  Juan Dela Cruz
+               </span>
             </span>
             <ul className="flex flex-col gap-1.5" data-i18n-skip="">
                {spec.rows.map((row, i) => (

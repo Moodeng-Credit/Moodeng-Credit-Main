@@ -18,7 +18,11 @@ const BANDS = [
 
 const COPY: Record<DashboardV2Language, { title: string; body: string; thanks: string }> = {
    en: { title: 'How much do you earn a month?', body: 'It helps us set a limit that fits you.', thanks: 'Thanks! Saved.' },
-   fil: { title: 'Magkano ang kita mo kada buwan?', body: 'Para maitakda namin ang limit na bagay sa iyo.', thanks: 'Salamat! Na-save na.' }
+   fil: {
+      title: 'Magkano ang kita mo kada buwan?',
+      body: 'Para makapag-set kami ng limit na bagay sa iyo.',
+      thanks: 'Salamat! Na-save na.'
+   }
 };
 
 export default function AddIncomeCard({ userId, language }: { userId: string; language: DashboardV2Language }) {

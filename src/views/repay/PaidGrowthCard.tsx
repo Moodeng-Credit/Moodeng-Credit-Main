@@ -41,7 +41,7 @@ export const PAID_GROWTH_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-12)
       landed: (n: number) => `$${n} na ang limit mo`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-12)
-      landedSub: (a: number) => `+$${a} dahil nagbayad ka sa oras. Wala nang kailangang i-claim.`,
+      landedSub: (a: number) => `+$${a} dahil nagbayad ka on time. Wala nang kailangang i-claim.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
       graceEarned: 'Medyo late, pero may dagdag ka sa credit limit',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)

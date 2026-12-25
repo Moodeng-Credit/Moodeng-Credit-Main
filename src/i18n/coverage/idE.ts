@@ -196,11 +196,11 @@ export const indonesianCoverageE: Record<string, string> = {
    'One-time · about 3 minutes · free': 'Sekali saja · sekitar 3 menit · gratis',
    "What you'll need": 'Yang kamu perlukan',
    'Good, even lighting': 'Pencahayaan yang bagus dan merata',
-   'Tap "Verify Yourself" in the app and choose "Verify Your ID".': 'Ketuk "Verifikasi Diri" di aplikasi lalu pilih "Verifikasi ID Kamu".',
+   'Tap "Verify Yourself" in the app and choose "Verify Your ID".': 'Ketuk "Verifikasi diri" di aplikasi lalu pilih "Verifikasi ID kamu".',
    'Have your physical national ID ready and find good, even lighting.':
       'Siapkan KTP fisik kamu dan cari tempat dengan pencahayaan yang bagus dan merata.',
    'Complete the quick ID photo + selfie check — it takes about 3 minutes.':
-      'Selesaikan pengecekan cepat foto KTP + selfie — hanya sekitar 3 menit.',
+      'Selesaikan pengecekan cepat foto KTP + selfie — butuh sekitar 3 menit.',
    'Most checks finish in minutes. If yours needs a human review, we will notify you as soon as it is done — usually within a few hours, at most 1 business day.':
       'Sebagian besar pengecekan selesai dalam hitungan menit. Jika punyamu perlu ditinjau manual, kami akan memberi tahu begitu selesai — biasanya dalam beberapa jam, paling lama 1 hari kerja.',
    'Open Moodeng in Chrome or Safari. In-app browsers inside Facebook or Messenger are the most common reason a check gets stuck.':
@@ -212,7 +212,7 @@ export const indonesianCoverageE: Record<string, string> = {
    'Yes. If you are already verified in World App, either in person at an Orb or with a biometric passport, you can choose "Verify with World ID" and confirm through the World App instead of doing the ID check.':
       'Bisa. Jika kamu sudah terverifikasi di World App, baik langsung di Orb maupun dengan paspor biometrik, kamu bisa memilih "Verifikasi dengan World ID" dan mengonfirmasi lewat World App tanpa perlu pengecekan KTP.',
    'National ID verification is currently supported for Vietnam, Taiwan, South Korea, Philippines, Malaysia, Japan, Indonesia, Thailand.':
-      'Verifikasi KTP saat ini didukung untuk Vietnam, Taiwan, Korea Selatan, Filipina, Malaysia, Jepang, Indonesia, dan Thailand.',
+      'Verifikasi dengan kartu identitas nasional saat ini didukung untuk Vietnam, Taiwan, Korea Selatan, Filipina, Malaysia, Jepang, Indonesia, dan Thailand.',
    'Buy USDC and send it to your wallet on Base.': 'Beli USDC lalu kirim ke dompetmu di jaringan Base.',
    'Cash out USDC to your bank or e-wallet.': 'Cairkan USDC ke bank atau e-wallet kamu.',
    'Repay on time to earn Pandesal points.': 'Bayar tepat waktu untuk mendapat poin Pandesal.',
@@ -220,8 +220,8 @@ export const indonesianCoverageE: Record<string, string> = {
    'instead and confirm through the World App, rather than doing the ID photo check.':
       'sebagai gantinya dan konfirmasi lewat World App, tanpa perlu pengecekan foto KTP.',
    'Verification lives inside the app under “Verify Yourself”. It takes about 3 minutes and you only do it once.':
-      'Verifikasi ada di dalam aplikasi, di menu “Verifikasi Diri”. Hanya sekitar 3 menit dan cukup dilakukan sekali.',
-   'Verification & Security article': 'Artikel Verifikasi & Keamanan',
+      'Verifikasi ada di dalam aplikasi, di menu “Verifikasi diri”. Butuh sekitar 3 menit dan cukup dilakukan sekali.',
+   'Verification & Security article': 'Artikel verifikasi & keamanan',
 
    // src/views/academy/moneyGuideTopics.tsx
    'Your Moodeng wallet works with USDC on the Base network. Besides the in-app options — card purchase and bridging from another chain — here are common ways to get USDC into your wallet.':
@@ -285,13 +285,13 @@ export const indonesianCoverageE: Record<string, string> = {
    'Continue verification >': 'Lanjutkan verifikasi >',
    'Try again >': 'Coba lagi >',
    'View details >': 'Lihat detail >',
-   'Verify Yourself >': 'Verifikasi Diri >',
+   'Verify Yourself >': 'Verifikasi diri >',
    'Verified >': 'Terverifikasi >',
    'View status →': 'Lihat status →',
    'Continue verification →': 'Lanjutkan verifikasi →',
    'Try again →': 'Coba lagi →',
    'View details →': 'Lihat detail →',
-   'Verify Yourself →': 'Verifikasi Diri →',
+   'Verify Yourself →': 'Verifikasi diri →',
    'Verified →': 'Terverifikasi →',
    'In review': 'Sedang ditinjau',
    Unfinished: 'Belum selesai',
@@ -357,7 +357,7 @@ export const indonesianCoverageE: Record<string, string> = {
 
    // src/views/fund/FundBridge.tsx
    'No route available for this amount.': 'Tidak ada rute yang tersedia untuk jumlah ini.',
-   'Unsupported source chain.': 'Chain asal tidak didukung.',
+   'Unsupported source chain.': 'Jaringan asal tidak didukung.',
    'Bridge failed. Please try again.': 'Bridge gagal. Silakan coba lagi.',
    'Transaction cancelled.': 'Transaksi dibatalkan.',
    'Preparing…': 'Menyiapkan…',
@@ -382,7 +382,7 @@ export const indonesianCoverageE: Record<string, string> = {
    '~30 sec': '~30 detik',
    '~45 sec': '~45 detik',
    '~60 sec': '~60 detik',
-   'Live quote · Powered by': 'Harga langsung · Didukung oleh',
+   'Live quote · Powered by': 'Kurs terkini · Didukung oleh',
 
    // src/views/fund/FundWalletSheet.tsx
    // Overrides idB: "Send USDC on the" is followed by "Base network" (= "Jaringan Base"), so the
@@ -439,7 +439,7 @@ export const indonesianCoverageE: Record<string, string> = {
    'Account already exists': 'Akun sudah ada',
    'Logging you in…': 'Sedang masuk…',
    'Could not reach the server. Check your connection and try again.': 'Server tidak bisa dijangkau. Periksa koneksimu lalu coba lagi.',
-   'Already linked': 'Sudah tertaut',
+   'Already linked': 'Sudah terhubung',
    'Already registered': 'Sudah terdaftar',
    'Email address taken': 'Alamat email sudah dipakai',
    'Password too weak': 'Kata sandi terlalu lemah',
@@ -448,14 +448,14 @@ export const indonesianCoverageE: Record<string, string> = {
    'Verifying...': 'Memverifikasi...',
 
    // src/views/user-profile/UserProfile.tsx
-   'Lending Summary': 'Ringkasan Pendanaan',
-   'No Defaults': 'Tanpa Gagal Bayar',
-   'Borrowers Backed': 'Peminjam yang Didukung',
+   'Lending Summary': 'Ringkasan pendanaan',
+   'No Defaults': 'Tanpa gagal bayar',
+   'Borrowers Backed': 'Peminjam yang didukung',
    'No loans funded yet': 'Belum ada pinjaman yang didanai',
    'This moo-lender has not funded a loan yet, so there is nothing to summarise.':
       'Moo-lender ini belum mendanai pinjaman apa pun, jadi belum ada yang bisa diringkas.',
-   'Lending Patterns': 'Pola Pendanaan',
-   'Loans Funded': 'Pinjaman yang Didanai',
+   'Lending Patterns': 'Pola pendanaan',
+   'Loans Funded': 'Pinjaman yang didanai',
    'Who this moo-lender has backed and the status of each loan.': 'Siapa saja yang didukung moo-lender ini dan status setiap pinjamannya.',
    'Loan / borrower': 'Pinjaman / peminjam',
    'Usual amount funded': 'Jumlah dana biasanya',
@@ -477,17 +477,17 @@ export const indonesianCoverageE: Record<string, string> = {
    'Tap "Create Instant Wallet" — your wallet is created straight from your Moodeng login, no app needed. (Prefer a Base Account? Set one up at account.base.app and connect it instead.)':
       'Ketuk "Buat Instant Wallet" — dompetmu langsung dibuat dari login Moodeng kamu, tanpa perlu aplikasi. (Lebih suka Base Account? Buat di account.base.app lalu hubungkan sebagai gantinya.)',
    'Tap "Verify Yourself" and complete "Verify Your ID" — about 3 minutes.':
-      'Ketuk "Verifikasi Diri" lalu selesaikan "Verifikasi ID Kamu" — sekitar 3 menit.',
+      'Ketuk "Verifikasi diri" lalu selesaikan "Verifikasi ID kamu" — sekitar 3 menit.',
    'Open the Request Board and set your amount (up to your limit), repayment date, and a clear reason.':
-      'Buka Papan Permintaan lalu atur jumlahnya (maksimal sebesar limitmu), tanggal pembayaran kembali, dan alasan yang jelas.',
+      'Buka papan permintaan lalu atur jumlahnya (maksimal sebesar limitmu), tanggal pembayaran kembali, dan alasan yang jelas.',
    'Choose "Verify Your ID" — a photo of your national ID plus a selfie. Have good, even lighting.':
-      'Pilih "Verifikasi ID Kamu" — foto KTP ditambah selfie. Pastikan pencahayaannya bagus dan merata.',
+      'Pilih "Verifikasi ID kamu" — foto KTP ditambah selfie. Pastikan pencahayaannya bagus dan merata.',
    'Already use World App? You can choose "Verify with World ID" instead.':
       'Sudah pakai World App? Kamu bisa memilih "Verifikasi dengan World ID" sebagai gantinya.',
    'Most checks finish within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, at most 1 business day.':
       'Sebagian besar pengecekan selesai dalam hitungan menit. Jika punyamu perlu ditinjau manual, kami akan memberi tahu begitu selesai — biasanya dalam beberapa jam, paling lama 1 hari kerja.',
    'Choose "Verify Your ID" — the quick national ID photo + selfie check, about 3 minutes.':
-      'Pilih "Verifikasi ID Kamu" — pengecekan cepat foto KTP + selfie, sekitar 3 menit.',
+      'Pilih "Verifikasi ID kamu" — pengecekan cepat foto KTP + selfie, sekitar 3 menit.',
    'Already a World App user? Choose "Verify with World ID" instead.':
       'Sudah jadi pengguna World App? Pilih "Verifikasi dengan World ID" saja.',
    'If it is stuck, retry in a real browser (Chrome or Safari) and make sure the photo is clear and well lit.':
@@ -500,14 +500,14 @@ export const indonesianCoverageE: Record<string, string> = {
       'Gunakan browser biasa — Chrome atau Safari — bukan browser di dalam aplikasi lain.',
    'Try again at account.base.app.': 'Coba lagi di account.base.app.',
    'If it still fails, your network may be blocking Base — see "Base won\'t load (PLDT / Smart)".':
-      'Kalau masih gagal, jaringanmu mungkin memblokir Base — lihat "Base tidak mau memuat (PLDT / Smart)".',
+      'Kalau masih gagal, jaringanmu mungkin memblokir Base — lihat "Base tidak bisa dimuat (PLDT / Smart)".',
    'Switch Wi-Fi ↔ mobile data. If one network blocks it, the other often works.':
       'Ganti Wi-Fi ↔ data seluler. Kalau satu jaringan memblokirnya, jaringan lain sering kali bisa.',
    'Install the free "1.1.1.1" app by Cloudflare, turn it On, then reopen account.base.app.':
       'Pasang aplikasi gratis "1.1.1.1" dari Cloudflare, nyalakan, lalu buka lagi account.base.app.',
    'Or use a reputable free VPN like Proton VPN — turn it on before opening the sign-in page, connect to a nearby location, then reopen Moodeng.':
       'Atau pakai VPN gratis yang tepercaya seperti Proton VPN — nyalakan sebelum membuka halaman masuk, sambungkan ke lokasi terdekat, lalu buka lagi Moodeng.',
-   'Or copy the link and paste it into Chrome or Safari directly.': 'Atau salin tautannya dan tempel langsung di Chrome atau Safari.',
+   'Or copy the link and paste it into Chrome or Safari directly.': 'Atau salin link-nya dan tempel langsung di Chrome atau Safari.',
    'Then sign in and connect your wallet again from there.': 'Lalu masuk dan hubungkan dompetmu lagi dari sana.',
    'Open your wallet app and disconnect Moodeng if it shows as connected.':
       'Buka aplikasi dompetmu dan putuskan koneksi Moodeng jika tertulis masih terhubung.',
@@ -532,7 +532,7 @@ export const indonesianCoverageE: Record<string, string> = {
    'Continue in World App': 'Lanjutkan di World App',
    "World ID didn't open?": 'World ID tidak terbuka?',
    'Opening World ID...': 'Membuka World ID...',
-   'One moment — setting up your secure verification.': 'Tunggu sebentar — kami sedang menyiapkan verifikasi amanmu.',
+   'One moment — setting up your secure verification.': 'Tunggu sebentar — kami sedang menyiapkan verifikasi yang aman untukmu.',
    'Everything is ready. Tap "Open World App" to verify you. If you don\'t have World App yet, you\'ll be guided to install it — then return here to finish.':
       'Semua sudah siap. Ketuk "Buka World App" untuk memverifikasi dirimu. Kalau belum punya World App, kamu akan dipandu untuk memasangnya — lalu kembali ke sini untuk menyelesaikan.',
    'Everything is ready. Tap "Open World App" to verify your passport or ID. If you don\'t have World App yet, you\'ll be guided to install it — then return here to finish.':
@@ -552,7 +552,7 @@ export const indonesianCoverageE: Record<string, string> = {
    'This is taking longer than usual. Keep this screen open while Moodeng finishes syncing.':
       'Ini lebih lama dari biasanya. Biarkan layar ini tetap terbuka selagi Moodeng menyelesaikan sinkronisasi.',
    'This usually takes less than 10 seconds. Keep this screen open.': 'Biasanya kurang dari 10 detik. Biarkan layar ini tetap terbuka.',
-   'Your World ID is linked to Moodeng.': 'World ID kamu sudah tertaut ke Moodeng.',
+   'Your World ID is linked to Moodeng.': 'World ID kamu sudah terhubung ke Moodeng.',
    'Please try again or return to the previous step.': 'Silakan coba lagi atau kembali ke langkah sebelumnya.',
    'Verification complete': 'Verifikasi selesai',
    'Verification interrupted': 'Verifikasi terputus',
@@ -569,9 +569,9 @@ export const indonesianCoverageE: Record<string, string> = {
 
    // src/components/worldId/modal/AlreadyUsedModal.tsx
    'World ID Verification': 'Verifikasi World ID',
-   'World ID Already Linked': 'World ID sudah tertaut',
+   'World ID Already Linked': 'World ID sudah terhubung',
    'Your World ID got verified already and connected to one existing account. Moodeng didn’t allow another account to be verified with the same World ID.':
-      'World ID kamu sudah terverifikasi dan tertaut ke satu akun yang ada. Moodeng tidak mengizinkan akun lain diverifikasi dengan World ID yang sama.',
+      'World ID kamu sudah terverifikasi dan terhubung ke satu akun yang ada. Moodeng tidak mengizinkan akun lain diverifikasi dengan World ID yang sama.',
    // RequestBoard toast, ProgressHistory late-repayment line, transaction table header
    'This looks low-effort. Requests that appear to have no real effort may be deleted. Tap “Make Your Request” again to post it anyway.':
       'Alasan ini terlihat asal-asalan. Permintaan yang tampak dibuat tanpa usaha bisa dihapus. Ketuk “Kirim permintaanmu” lagi jika tetap ingin memposting.',

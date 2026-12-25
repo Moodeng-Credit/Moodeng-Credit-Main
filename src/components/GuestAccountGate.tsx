@@ -55,6 +55,7 @@ export function GuestAccountGate() {
    const [showPassword, setShowPassword] = useState(false);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
+   // The address a new code was just sent to.
    const [notice, setNotice] = useState<string | null>(null);
    const inApp = useMemo(() => detectInAppBrowser(), []);
    const helpLink = inApp.os === 'android' ? EXTERNAL_LINKS.support.messengerLoginCodeAndroid : EXTERNAL_LINKS.support.messengerLoginCode;
@@ -134,7 +135,7 @@ export function GuestAccountGate() {
          setPendingEmail(email);
          setCode('');
          setStage('code');
-         setNotice(`We sent a new code to ${email}.`);
+         setNotice(email);
       });
 
    const savePassword = (e: FormEvent) => {
@@ -212,7 +213,13 @@ export function GuestAccountGate() {
                   {inApp.isInApp && stage === 'code' ? (
                      <ol className="flex list-decimal flex-col gap-2 rounded-2xl bg-[#F2EEF7] py-4 pl-9 pr-4 text-sm leading-5 text-[#250650] dark:bg-[#2A1D40] dark:text-[#F8F4FF]">
                         <li>
-                           Open your email app and find our email sent to <strong>{pendingEmail ?? 'you'}</strong>.
+                           {pendingEmail ? (
+                              <>
+                                 Open your email app and find our email sent to <strong data-i18n-skip="">{pendingEmail}</strong>.
+                              </>
+                           ) : (
+                              'Open your email app and find our email sent to you.'
+                           )}
                         </li>
                         <li>
                            Tap <strong data-i18n-skip="">Confirm</strong>
@@ -267,7 +274,7 @@ export function GuestAccountGate() {
                      <form onSubmit={confirmCode} className="flex flex-col gap-3" noValidate>
                         <p className="text-sm text-[#4D4359] dark:text-[#C9BEDA]">
                            {`${inApp.isInApp ? 'Or type' : 'Type'} the ${EMAIL_CODE_LENGTH}-digit code from the email we sent to `}
-                           <strong>{pendingEmail ?? 'your email'}</strong>{' '}
+                           <strong data-i18n-skip={pendingEmail ? '' : undefined}>{pendingEmail ?? 'your email'}</strong>{' '}
                            (check spam too).
                         </p>
                         <input
@@ -283,7 +290,11 @@ export function GuestAccountGate() {
                            placeholder={'•'.repeat(EMAIL_CODE_LENGTH)}
                            className={`${inputClass} text-center text-2xl tracking-[0.3em]`}
                         />
-                        {notice ? <p role="status" className="text-sm font-semibold text-[#2E7D32]">{notice}</p> : null}
+                        {notice ? (
+                           <p role="status" className="text-sm font-semibold text-[#2E7D32]">
+                              We sent a new code to <span data-i18n-skip="">{notice}</span>.
+                           </p>
+                        ) : null}
                         {error ? <p role="alert" className="text-sm font-semibold text-[#B60413]">{error}</p> : null}
                         <button type="submit" disabled={busy || !pendingEmail} className={primaryClass}>
                            {busy ? <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden /> : null}

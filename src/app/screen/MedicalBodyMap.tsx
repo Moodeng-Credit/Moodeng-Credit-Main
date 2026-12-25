@@ -5,6 +5,7 @@
 // team card don't change.
 import { useState } from 'react';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    AREA_PROBLEMS,
    DOCTOR,
@@ -53,6 +54,9 @@ const bigChoice = (on: boolean) =>
    }`;
 
 export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick; onChange: (next: MedicalPick) => void }) {
+   const inEnglish = (useOptionalLocalization()?.locale ?? 'en') === 'en';
+   // The words on the page for a body part. "Back" alone is the app's Back button in every other language.
+   const partLabel = (part: string) => (part === 'Back' && !inEnglish ? 'The back' : part);
    // Any change means they have to look at the summary again.
    const set = (patch: Partial<MedicalPick>) => onChange({ ...value, confirmed: false, ...patch });
    const organCount = value.parts.filter((p) => ORGANS.includes(p)).length;
@@ -147,7 +151,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                         </button>
                      ) : (
                         <button className={pill(value.parts.includes(c))} key={c} onClick={() => togglePart(c)} type="button">
-                           {c}
+                           {partLabel(c)}
                         </button>
                      )
                   )}
@@ -155,7 +159,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                {inside ? (
                   <div className="flex flex-col gap-2 rounded-[16px] bg-[#f8f5fd] px-2 py-3 dark:bg-[#1f182c]">
                      <p className="text-center text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
-                        Which part inside? <span className="font-medium text-[#8a7f99]">Up to {MAX_ORGANS}</span>
+                        Which part inside? <span className="font-medium text-[#8a7f99]">{`Up to ${MAX_ORGANS}`}</span>
                      </p>
                      <div className="relative mx-auto w-full max-w-[300px]">
                         <img alt="" className="w-full select-none" draggable={false} src="/hippos/body/hippo-organs.webp" />
@@ -189,13 +193,20 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                      </div>
                      {tooMany ? (
                         <p className="text-center text-[13px] font-semibold text-[#c2410c]">
-                           Pick up to {MAX_ORGANS}: the main ones only 🙂
+                           {`Pick up to ${MAX_ORGANS}: the main ones only 🙂`}
                         </p>
                      ) : null}
                   </div>
                ) : null}
                {value.parts.length ? (
-                  <p className="text-center text-[14px] font-semibold text-[#7661f9] dark:text-[#b3a6ff]">{value.parts.join(' · ')}</p>
+                  <p className="text-center text-[14px] font-semibold text-[#7661f9] dark:text-[#b3a6ff]">
+                     {value.parts.map((part, i) => (
+                        <span key={part}>
+                           {i ? ' · ' : ''}
+                           <span>{partLabel(part)}</span>
+                        </span>
+                     ))}
+                  </p>
                ) : null}
             </div>
          ) : null}
@@ -205,7 +216,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                {value.parts.map((part) => (
                   <div className="flex flex-col gap-2" key={part}>
                      <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
-                        {part}: what is it? <span className="font-medium text-[#8a7f99]">Tap any</span>
+                        <span>{partLabel(part)}</span>: what is it? <span className="font-medium text-[#8a7f99]">Tap any</span>
                      </p>
                      <div className="flex flex-wrap gap-2">
                         {(AREA_PROBLEMS[part] ?? []).map((c) => (
@@ -318,7 +329,15 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          {confirmable ? (
             <div className="flex flex-col gap-3 rounded-[16px] border-2 border-[#7661f9] bg-[#f4f1fb] px-4 py-4 dark:bg-[#2a2140]">
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">So you’re telling us:</p>
-               <p className="text-[16px] leading-[23px] text-[#3b2f4a] dark:text-[#f5f0ff]">{medicalSummary(value)}</p>
+               <p className="text-[16px] leading-[23px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                  {/* Each pick is its own piece of text, so it can be shown in their language. */}
+                  {medicalSummary(value)
+                     .split(/( · |, (?!lungs\)))/)
+                     .map((piece, i) => (
+                        // eslint-disable-next-line react/no-array-index-key -- the picks in their fixed order
+                        <span key={i}>{partLabel(piece)}</span>
+                     ))}
+               </p>
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Is that right?</p>
                <div className="flex gap-2">
                   <button className={pill(false) + ' flex-1'} onClick={() => onChange({ ...value, confirmed: true })} type="button">

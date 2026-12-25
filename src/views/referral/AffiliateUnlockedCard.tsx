@@ -12,6 +12,7 @@ import { prepareShareImage, shareInvite } from '@/components/cards2/shareInvite'
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
 import { useLocalization } from '@/i18n';
+import type { LocaleCode } from '@/i18n/translations';
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
@@ -29,6 +30,14 @@ import { cardProgress } from '@/views/referral/sharkFighter/stampMath';
 
 const PRIMARY_GRADIENT = 'linear-gradient(77.66deg, #9584ff 0.5%, #6b55f7 98.16%)';
 const SAMPLE_CODE = 'MARIAC12345';
+
+/** "3 of 10 · 10th stamp = +$20 bonus": the 10 comes twice, which the page translator can't follow, so it is said here. */
+const COUNT_LINE: Partial<Record<LocaleCode, (filled: number, every: number, bonus: string) => string>> = {
+   fil: (filled, every, bonus) => `${filled} sa ${every} · ika-${every} na stamp = +${bonus} bonus`,
+   id: (filled, every, bonus) => `${filled} dari ${every} · stempel ke-${every} = bonus +${bonus}`,
+   th: (filled, every, bonus) => `${filled} จาก ${every} · แสตมป์ดวงที่ ${every} = โบนัส +${bonus}`,
+   vi: (filled, every, bonus) => `${filled}/${every} · con dấu thứ ${every} = thưởng +${bonus}`
+};
 
 export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boolean }) {
    const navigate = useNavigate();
@@ -52,6 +61,7 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    const link = code ? buildInviteLink(code) : '';
    // invite_reward = pandesal: the same card in Pandesal; null = cash, unchanged.
    const pandesal = pandesalInviteOf(data);
+   const { filled } = cardProgress(data.stamps, data.bonusEvery);
 
    // cards v2 hook (switch cards_v2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
    // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
@@ -69,7 +79,7 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
                      pandesal={pandesal}
                      stamps={cardProgress(data.stamps, data.bonusEvery).filled}
                      link={code ? link : ''}
-                     onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link) }) : 'failed')}
+                     onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link, locale) }) : 'failed')}
                      onPrepare={() => {
                         if (code) void prepareShareImage(copy, code).catch(() => undefined);
                      }}
@@ -105,13 +115,10 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
             />
          </button>
          <p className="text-[13px] font-semibold text-[#7a6fa3] dark:text-[#b3a9d9]">
-            {pandesal
-               ? inviteText(lang, 'unlockedCount', {
-                    f: cardProgress(data.stamps, data.bonusEvery).filled,
-                    e: data.bonusEvery,
-                    b: pandesal.bonus
-                 })
-               : `${cardProgress(data.stamps, data.bonusEvery).filled} of ${data.bonusEvery} · ${data.bonusEvery}th stamp = +$${data.bonusUsd} bonus`}
+            {COUNT_LINE[locale]?.(filled, data.bonusEvery, pandesal ? `${pandesal.bonus} Pandesal` : `$${data.bonusUsd}`) ??
+               (pandesal
+                  ? inviteText(lang, 'unlockedCount', { f: filled, e: data.bonusEvery, b: pandesal.bonus })
+                  : `${filled} of ${data.bonusEvery} · ${data.bonusEvery}th stamp = +$${data.bonusUsd} bonus`)}
          </p>
          <button
             type="button"
@@ -123,7 +130,7 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
             Share my fight 🥊
          </button>
          {sharing && code ? (
-            <ShareFightSheet streak={streak} caption={inviteMessage(code, link)} onClose={() => setSharing(false)} />
+            <ShareFightSheet streak={streak} caption={inviteMessage(code, link, locale)} onClose={() => setSharing(false)} />
          ) : null}
       </section>
    );

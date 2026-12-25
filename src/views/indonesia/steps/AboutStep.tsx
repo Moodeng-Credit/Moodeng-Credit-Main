@@ -17,7 +17,7 @@ import OnboardingBio from '@/views/onboarding/OnboardingBio';
 const COPY = {
    id: {
       title: 'Tentang kamu',
-      subtitle: 'Pekerjaan dan gajian.',
+      subtitle: 'Pekerjaan dan hari gajianmu.',
       done: 'Sudah diisi',
       edit: 'Ubah',
       next: 'Lanjut'

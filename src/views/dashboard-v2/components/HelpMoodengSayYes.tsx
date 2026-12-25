@@ -6,7 +6,9 @@ import { Link } from 'react-router-dom';
 import { useEvidenceSwitches } from '@/hooks/useEvidenceSwitches';
 import { useHelpCards } from '@/hooks/useHelpCards';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
+   gotItIn,
    HELP_COPY,
    type HelpCardId,
    type HelpLanguage,
@@ -16,6 +18,7 @@ import {
    openHelpCards
 } from '@/lib/evidence/helpCards';
 import { lazyPage } from '@/lib/lazyPage';
+import { homeLocale } from '@/views/dashboard-v2/homeCopy';
 
 // The bill / GScore send sheet: fetched only when one of those buttons is tapped (never with the switch off).
 const HelpSendSheet = lazyPage(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
@@ -204,6 +207,7 @@ export function HelpMoodengSayYesView({
    /** Bill / GScore: open the send sheet. */
    onSend?: (card: HelpSendCard) => void;
 }) {
+   const locale = homeLocale(language, useOptionalLocalization()?.locale);
    const [whyFor, setWhyFor] = useState<HelpCardId | null>(null);
    if (view.kind === 'none') return null;
    const sheetCard = view.kind === 'cards' ? (view.open.find((c) => c.id === whyFor) ?? null) : null;
@@ -234,7 +238,7 @@ export function HelpMoodengSayYesView({
                   >
                      <Tick />
                      <span className="flex-1">{row.label}</span>
-                     <span className="text-[13px] font-semibold">{HELP_COPY.gotIt[language]}</span>
+                     <span className="text-[13px] font-semibold">{gotItIn(locale)}</span>
                   </div>
                ))}
             </>
@@ -286,11 +290,12 @@ export function HelpMoodengSayYesView({
  * evidence_dashboard switch is on for them; then nothing until the answer lands, and nothing when nothing is open.
  */
 export default function HelpMoodengSayYes({ userId, language }: { userId: string; language: HelpLanguage }) {
+   const locale = homeLocale(language, useOptionalLocalization()?.locale);
    const switches = useEvidenceSwitches();
    const { facts, hiddenNow, doneNow, notNow, markDone, hideNow } = useHelpCards(userId, switches.dashboard);
    const view = useMemo<HelpView>(
-      () => (facts ? openHelpCards({ facts, lang: language, today: new Date(), hiddenNow, doneNow }) : { kind: 'none' }),
-      [facts, hiddenNow, doneNow, language]
+      () => (facts ? openHelpCards({ facts, lang: language, locale, today: new Date(), hiddenNow, doneNow }) : { kind: 'none' }),
+      [facts, hiddenNow, doneNow, language, locale]
    );
    // The send sheet open for this card (bill / GScore), with the card's own words kept while it is open.
    const [sending, setSending] = useState<OpenHelpCard | null>(null);

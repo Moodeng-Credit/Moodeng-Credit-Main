@@ -1,0 +1,58 @@
+// Filipino for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
+export const filPapers: Record<string, string> = {
+   'Uploading 1 of 3': 'Ina-upload ang 1 sa 3',
+   'Your application is waiting, not rejected. One question from the team:':
+      'Naghihintay ang application mo, hindi ito rejected. Isang tanong mula sa team:',
+   '1 of 3 done': '1 sa 3 tapos na',
+   '1 left': '1 na lang',
+   'This question is closed': 'Sarado na ang tanong na ito',
+   'You don’t need to do anything here.': 'Wala kang kailangang gawin dito.',
+   'One more step: answer one quick question about it. Go back to Moodeng, or open it here.':
+      'Isa pang hakbang: sagutin ang isang mabilis na tanong tungkol dito. Bumalik sa Moodeng, o buksan ito rito.',
+   'One more step: answer 2 quick questions about it. Go back to Moodeng, or open it here.':
+      'Isa pang hakbang: sagutin ang 2 mabilis na tanong tungkol dito. Bumalik sa Moodeng, o buksan ito rito.',
+   'Remove this file': 'Alisin ang file na ito',
+   'Sending 1 of 3…': 'Ipinapadala ang 1 sa 3…',
+   'Or let LINE use your photos': 'O payagan ang LINE na gamitin ang photos mo',
+   'Or let X use your photos': 'O payagan ang X na gamitin ang photos mo',
+   'Or let Snapchat use your photos': 'O payagan ang Snapchat na gamitin ang photos mo',
+   'Or let KakaoTalk use your photos': 'O payagan ang KakaoTalk na gamitin ang photos mo',
+   'Wrong password. 1 try left.': 'Mali ang password. 1 subok na lang ang natitira.',
+   'Please type your name the same as on your ID.': 'Paki-type ang pangalan mo nang kapareho ng nasa ID mo.',
+   'Every loan needs proof of income. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Sa bawat loan, kailangan ng proof of income. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'Every loan needs a new proof of income. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Sa bawat loan, kailangan ng bagong proof of income. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'Loans of $60 or more need proof of income. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Sa loan na $60 pataas, kailangan ng proof of income. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'Loans of $60 or more need a new proof of income for each loan. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Sa loan na $60 pataas, kailangan ng bagong proof of income sa bawat loan. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'The document you sent doesn’t show your income clearly enough. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Hindi sapat na malinaw ang kita mo sa document na na-send mo. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'The document you sent doesn’t show your income clearly enough for loans of $60 or more. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Hindi sapat na malinaw ang kita mo sa document na na-send mo para sa loan na $60 pataas. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: one recent GCash or Maya screenshot, bank statement or payslip.':
+      'Sorry, hindi namin nabasa ang document na na-send mo — sa amin ang problema. Paki-send ulit: isang bagong GCash o Maya screenshot, bank statement o payslip.',
+   'Every loan needs proof of income. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa bawat loan, kailangan ng proof of income. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Every loan needs a new proof of income. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa bawat loan, kailangan ng bagong proof of income. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Loans of $60 or more need proof of income. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa loan na $60 pataas, kailangan ng proof of income. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Loans of $60 or more need a new proof of income for each loan. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa loan na $60 pataas, kailangan ng bagong proof of income sa bawat loan. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'The document you sent doesn’t show your income clearly enough. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Hindi sapat na malinaw ang kita mo sa document na na-send mo. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'The document you sent doesn’t show your income clearly enough for loans of $60 or more. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Hindi sapat na malinaw ang kita mo sa document na na-send mo para sa loan na $60 pataas. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sorry, hindi namin nabasa ang document na na-send mo — sa amin ang problema. Paki-send ulit: huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Loans of $60 or more need at least two months of history. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa loan na $60 pataas, kailangan ng dalawang buwan pataas na history. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Loans of $60 or more need at least two months of history. Your last one shows about 1 week. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa loan na $60 pataas, kailangan ng dalawang buwan pataas na history. Mga 1 linggo ang nakikita sa huling na-send mo. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
+      'Sa loan na $60 pataas, kailangan ng dalawang buwan pataas na history. Mga 5 linggo ang nakikita sa huling na-send mo. Mag-send ng huling 2–3 buwan ng GCash, Maya o bank history mo (okay ang screenshots), o ng pinakabagong payslips mo.',
+   'We’re still reading the document you sent. Please try again in a minute.':
+      'Binabasa pa namin ang document na na-send mo. Subukan ulit pagkalipas ng isang minuto.'
+};

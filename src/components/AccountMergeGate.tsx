@@ -173,7 +173,7 @@ export function AccountMergeGate() {
             busy={busy}
             error={error}
             title={accountMergeText('moveTitle', lang)}
-            line={moveLine(move.name, lang)}
+            line={moveLine(move.name, locale)}
             button={accountMergeText('moveButton', lang)}
             no={accountMergeText('moveNo', lang)}
             onYes={() => {

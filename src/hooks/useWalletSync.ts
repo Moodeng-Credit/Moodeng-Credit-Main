@@ -8,6 +8,7 @@ import { useAccount, useAccountEffect, useDisconnect } from 'wagmi';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
+import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 import {
    completeWalletChangeIntent,
    getWalletChangeDisposition,
@@ -23,6 +24,52 @@ import {
 } from '@/lib/walletProvider';
 import { updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+
+// Sentences around a wallet address or an error can't be looked up by the page translator, so each language is here.
+interface WalletToastWords {
+   connected: (address: string) => string;
+   savedTo: (address: string) => string;
+   notSaved: (error: string) => string;
+   unknownError: string;
+}
+const WALLET_TOAST_WORDS: Record<LocaleCode, WalletToastWords> = {
+   en: {
+      connected: (address) => `Successfully connected to ${address}`,
+      savedTo: (address) =>
+         `This account is saved to ${address}. Switch back to that wallet, or update the saved wallet from Account Settings.`,
+      notSaved: (error) => `Could not save wallet connection. This might occur if the wallet is already in use.\n\nError: ${error}`,
+      unknownError: 'Unknown error'
+   },
+   fil: {
+      connected: (address) => `Nakakonekta na sa ${address}`,
+      savedTo: (address) =>
+         `Naka-save ang account na ito sa ${address}. Bumalik sa wallet na iyon, o palitan ang naka-save na wallet sa mga setting ng account.`,
+      notSaved: (error) => `Hindi ma-save ang wallet connection. Puwede itong mangyari kung ginagamit na ang wallet.\n\nError: ${error}`,
+      unknownError: 'Hindi kilalang error'
+   },
+   id: {
+      connected: (address) => `Berhasil terhubung ke ${address}`,
+      savedTo: (address) =>
+         `Akun ini tersimpan dengan dompet ${address}. Kembali ke dompet itu, atau ganti dompet yang tersimpan di Pengaturan akun.`,
+      notSaved: (error) => `Koneksi dompet tidak bisa disimpan. Ini bisa terjadi kalau dompetnya sudah dipakai.\n\nError: ${error}`,
+      unknownError: 'Error tidak diketahui'
+   },
+   th: {
+      connected: (address) => `เชื่อมต่อกับ ${address} สำเร็จแล้ว`,
+      savedTo: (address) =>
+         `บัญชีนี้บันทึกไว้กับกระเป๋าเงิน ${address} เปลี่ยนกลับไปใช้กระเป๋าเงินนั้น หรืออัปเดตกระเป๋าเงินที่บันทึกไว้ในการตั้งค่าบัญชี`,
+      notSaved: (error) => `บันทึกการเชื่อมต่อกระเป๋าเงินไม่สำเร็จ อาจเกิดจากกระเป๋าเงินนี้ถูกใช้งานอยู่แล้ว\n\nข้อผิดพลาด: ${error}`,
+      unknownError: 'ไม่ทราบสาเหตุ'
+   },
+   vi: {
+      connected: (address) => `Đã kết nối thành công với ${address}`,
+      savedTo: (address) =>
+         `Tài khoản này được lưu với ví ${address}. Hãy chuyển lại ví đó, hoặc cập nhật ví đã lưu trong Cài đặt tài khoản.`,
+      notSaved: (error) => `Không lưu được kết nối ví. Điều này có thể xảy ra nếu ví đã được sử dụng.\n\nLỗi: ${error}`,
+      unknownError: 'Không xác định'
+   }
+};
+const walletToastWords = () => WALLET_TOAST_WORDS[resolveLocaleCode(document.documentElement.lang) ?? 'en'];
 
 /**
  * Hook to synchronize wallet connection with user's stored wallet address
@@ -58,7 +105,7 @@ export function useWalletSync() {
          showToast(
             TOAST_TYPES.SUCCESS,
             'Wallet Connected',
-            `Successfully connected to ${address.slice(0, 6)}...${address.slice(-4)}`,
+            walletToastWords().connected(`${address.slice(0, 6)}...${address.slice(-4)}`),
             undefined,
             undefined
          );
@@ -157,7 +204,7 @@ export function useWalletSync() {
             showToast(
                TOAST_TYPES.ERROR,
                'Saved wallet mismatch',
-               `This account is saved to ${formatWalletAddressShort(storedWalletAddress)}. Switch back to that wallet, or update the saved wallet from Account Settings.`,
+               walletToastWords().savedTo(formatWalletAddressShort(storedWalletAddress)),
                undefined,
                undefined
             );
@@ -314,7 +361,7 @@ export function useWalletSync() {
                   showToast(
                      TOAST_TYPES.ERROR,
                      'Failed to Connect Wallet',
-                     `Could not save wallet connection. This might occur if the wallet is already in use.\n\nError: ${errorMessage || 'Unknown error'}`,
+                     walletToastWords().notSaved(errorMessage || walletToastWords().unknownError),
                      undefined,
                      undefined
                   );

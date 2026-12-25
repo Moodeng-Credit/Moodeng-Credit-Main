@@ -4,6 +4,7 @@
 // call. One purple main button per card (none while she reads or a video is sending). Nothing red.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
+import { wholeSentences } from '@/app/screen/intake/copy';
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
@@ -761,7 +762,8 @@ export function HistoryCard({
             <div className="howto rise">
                <span>{L('hS1')}</span>
                <em>›</em>
-               <span>{L('hS2')}</span>
+               {/* GCash's own menu word: never translated. */}
+               <span data-i18n-skip={lang === 'fil' || wholeSentences() ? '' : undefined}>{L('hS2')}</span>
                <em>›</em>
                <span>{L('hS3')}</span>
             </div>

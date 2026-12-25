@@ -75,6 +75,14 @@ describe('words', () => {
       expect(moveLine('Ni Example', 'en')).toBe('From now on, Facebook (Ni Example) opens this account, not the empty one.');
       expect(moveLine(null, 'en')).toBe('From now on, Facebook opens this account, not the empty one.');
    });
+   it('card 2 with a name is a whole sentence in every language', () => {
+      expect(moveLine('Ni Example', 'fil')).toContain('Mula ngayon, ang Facebook (Ni Example)');
+      expect(moveLine('Ni Example', 'id')).toBe('Mulai sekarang, Facebook (Ni Example) membuka akun ini, bukan yang kosong.');
+      expect(moveLine('Ni Example', 'th')).toContain('Facebook (Ni Example) จะเปิดบัญชีนี้');
+      expect(moveLine('Ni Example', 'vi')).toContain('Facebook (Ni Example) sẽ mở tài khoản này');
+      // No name: the English, which the page translator swaps whole.
+      expect(moveLine(null, 'th')).toBe('From now on, Facebook opens this account, not the empty one.');
+   });
    it('every string has both languages, no blanks or placeholders left, never scary words', () => {
       for (const w of Object.values(ACCOUNT_MERGE_STRINGS)) {
          for (const s of [w.en, w.fil]) {

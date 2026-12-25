@@ -55,8 +55,9 @@ const COPY = {
    telegram: { en: 'Telegram', fil: 'Telegram' },
    facebook: { en: 'Facebook', fil: 'Facebook' },
    email: { en: 'Email', fil: 'Email' },
-   gettingStarted: { en: 'New to Moodeng? Getting started →', fil: 'Bago sa Moodeng? Pagsisimula →' },
-   browseAll: { en: 'Browse all guides & updates →', fil: 'Tingnan ang lahat ng gabay at update →' }
+   // The space before each arrow is a non-breaking one: the arrow never stands alone on the next line.
+   gettingStarted: { en: 'New to Moodeng? Getting started\u00a0→', fil: 'Bago sa Moodeng? Pagsisimula\u00a0→' },
+   browseAll: { en: 'Browse all guides & updates\u00a0→', fil: 'Lahat ng gabay at update\u00a0→' }
 } satisfies Record<string, LocalizedText>;
 
 /** Flatten a topic into one lowercase haystack for search. */

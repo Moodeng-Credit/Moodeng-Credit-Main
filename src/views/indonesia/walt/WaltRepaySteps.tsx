@@ -18,7 +18,7 @@ const POLL_MS = 15_000;
 
 const T = {
    title: { id: 'Bayar dari Walt', en: 'Pay from Walt' },
-   sub: { id: 'Beli USDT dengan Rupiah di Walt, lalu kirim ke Moodeng.', en: 'Buy USDT with Rupiah in Walt, then send it to Moodeng.' },
+   sub: { id: 'Beli USDT dengan rupiah di Walt, lalu kirim ke Moodeng.', en: 'Buy USDT with Rupiah in Walt, then send it to Moodeng.' },
    s1: { id: 'Beli USDT di Walt P2P Express', en: 'Buy USDT on Walt P2P Express' },
    s1btn: { id: 'Buka Walt', en: 'Open Walt' },
    s2: { id: 'Kirim jumlah TEPAT ini ke alamat Moodeng', en: 'Send EXACTLY this amount to Moodeng' },
@@ -32,7 +32,7 @@ const T = {
    notWithdraw: { id: 'Pakai Transfer (gratis), BUKAN Withdraw (ada biaya).', en: 'Use Transfer (free), NOT Withdraw (it has a fee).' },
    sentBtn: { id: '✅ Sudah kirim', en: '✅ I’ve sent it' },
    waitingTeam: { id: 'Menunggu Moodeng mengonfirmasi…', en: 'Waiting for Moodeng to confirm…' },
-   waitingTeamBody: { id: 'Tim kami mengecek Walt, biasanya dalam beberapa jam (08–22 WIB).', en: 'Our team checks Walt, usually within a few hours (08–22 WIB).' },
+   waitingTeamBody: { id: 'Tim kami mengecek Walt, biasanya dalam beberapa jam (pukul 08–22 WIB).', en: 'Our team checks Walt, usually within a few hours (08–22 WIB).' },
    s2btn: { id: 'Tampilkan jumlah & alamat', en: 'Show amount & address' },
    copy: { id: 'Salin alamat', en: 'Copy address' },
    copyAmount: { id: 'Salin jumlah', en: 'Copy amount' },
@@ -45,12 +45,12 @@ const T = {
    validFor: { id: 'Berlaku 48 jam.', en: 'Good for 48 hours.' },
    s3: { id: 'Tunggu konfirmasi', en: 'Wait for confirmation' },
    waiting: { id: 'Menunggu pembayaranmu…', en: 'Waiting for your payment…' },
-   waitingBody: { id: 'Otomatis terdeteksi, biasanya 1–5 menit setelah Walt mengirim.', en: 'Detected automatically, usually 1–5 minutes after Walt sends.' },
+   waitingBody: { id: 'Terdeteksi otomatis, biasanya 1–5 menit setelah Walt mengirim.', en: 'Detected automatically, usually 1–5 minutes after Walt sends.' },
    received: { id: 'Uang diterima, sedang dicatat…', en: 'Money received, recording it…' },
    recorded: { id: 'Pembayaran tercatat! Terima kasih.', en: 'Payment recorded! Thank you.' },
    expired: { id: 'Jumlah ini sudah kedaluwarsa. Minta yang baru.', en: 'This amount expired. Get a new one.' },
    replaced: {
-      id: 'Ada jumlah yang lebih baru (mungkin dari Telegram). Kalau kamu sudah mengirim yang ini, tunggu saja — tetap tercatat.',
+      id: 'Ada jumlah yang lebih baru (mungkin dari Telegram). Kalau kamu sudah mengirim yang ini, tunggu saja — tetap dihitung.',
       en: 'There’s a newer amount (maybe from Telegram). If you already sent this one, just wait — it still counts.'
    },
    partial: { id: 'Pembayaran tercatat, tapi masih ada sisa.', en: 'Payment recorded, but there’s still some left.' },
@@ -71,7 +71,7 @@ const ERRORS: Record<string, Record<WaltLang, string>> = {
    busy: { id: 'Pembayaranmu sedang dicatat. Tunggu sebentar.', en: 'Your payment is being recorded. One moment.' },
    paused: { id: 'Pembayaran dari Walt sedang dijeda. Hubungi kami.', en: 'Paying from Walt is paused. Contact us.' },
    no_payout_wallet: { id: 'Pembayaran dari Walt belum tersedia. Hubungi kami.', en: 'Paying from Walt isn’t available yet. Contact us.' },
-   error: { id: 'Tidak bisa menyiapkan pembayaran sekarang. Coba lagi sebentar.', en: 'Couldn’t set up the payment right now. Try again in a minute.' }
+   error: { id: 'Pembayarannya belum bisa disiapkan sekarang. Tunggu sebentar, lalu coba lagi.', en: 'Couldn’t set up the payment right now. Try again in a minute.' }
 };
 
 type Props = {
@@ -181,7 +181,7 @@ export default function WaltRepaySteps({ isPreview, rupiahLeft = null, usdLeft, 
    );
 
    return (
-      <div className="space-y-4">
+      <div className="space-y-4" data-i18n-skip>
          <div className="flex items-start gap-3">
             <WaltIcon size={40} />
             <div className="min-w-0 flex-1">

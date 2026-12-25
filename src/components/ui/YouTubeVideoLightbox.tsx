@@ -16,7 +16,7 @@ interface YouTubeVideoLightboxProps {
 export default function YouTubeVideoLightbox({
    videoId,
    className = 'flex items-center text-blue-600 text-xs md:text-sm font-normal mt-4 sm:mt-0 space-x-1 hover:text-blue-700 transition-colors cursor-pointer bg-transparent border-none',
-   title = 'Credit Levelling Guide'
+   title = 'Credit Leveling Guide'
 }: YouTubeVideoLightboxProps): ReactElement {
    return (
       <LightGallery download={false} counter={false} closable plugins={[lgVideo]}>

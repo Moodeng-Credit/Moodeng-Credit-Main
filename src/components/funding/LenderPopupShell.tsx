@@ -30,25 +30,25 @@ const TURN_ON_BUTTON_COPY: Record<LocaleCode, { notificationsOn: string; turning
    fil: {
       notificationsOn: 'Naka-on ang Notifications',
       turningOn: 'Ino-on…',
-      saveFailed: 'Hindi namin na-save iyon. Puwede mong i-on ang mga notification mamaya sa Settings → Notifications.',
+      saveFailed: 'Hindi namin na-save iyon. Puwede mong i-on ang mga notification mamaya sa Mga setting → Mga notification.',
       done: 'Tapos na'
    },
    id: {
-      notificationsOn: 'Notifikasi Aktif',
+      notificationsOn: 'Notifikasi aktif',
       turningOn: 'Mengaktifkan…',
-      saveFailed: 'Kami tidak bisa menyimpannya. Kamu bisa mengaktifkan notifikasi nanti di Settings → Notifications.',
+      saveFailed: 'Kami tidak bisa menyimpannya. Kamu bisa mengaktifkan notifikasi nanti di Pengaturan → Notifikasi.',
       done: 'Selesai'
    },
    th: {
       notificationsOn: 'เปิดการแจ้งเตือนแล้ว',
       turningOn: 'กำลังเปิด…',
-      saveFailed: 'เราไม่สามารถบันทึกได้ คุณสามารถเปิดการแจ้งเตือนภายหลังได้ที่ Settings → Notifications',
+      saveFailed: 'เราไม่สามารถบันทึกได้ คุณสามารถเปิดการแจ้งเตือนภายหลังได้ที่ การตั้งค่า → การแจ้งเตือน',
       done: 'เสร็จสิ้น'
    },
    vi: {
-      notificationsOn: 'Đã Bật Thông Báo',
+      notificationsOn: 'Đã bật thông báo',
       turningOn: 'Đang bật…',
-      saveFailed: 'Chúng tôi không lưu được. Bạn có thể bật thông báo sau trong Settings → Notifications.',
+      saveFailed: 'Chúng tôi không lưu được. Bạn có thể bật thông báo sau trong Cài đặt → Thông báo.',
       done: 'Xong'
    }
 };

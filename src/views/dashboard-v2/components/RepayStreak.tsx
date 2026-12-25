@@ -9,6 +9,7 @@ import { formatCurrency } from '@/utils/decimalHelpers';
 
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useLocalization } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { buildCalendarLinks, prefersIcsCalendar } from '@/lib/calendarLinks';
 import type { ClaimableVoucher, MyRewards, RepayStreak } from '@/lib/friendReferrals';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
@@ -218,25 +219,35 @@ function EarlyPaidCard({ locale, unit = PHP_REWARD }: { locale: string; unit?: S
    );
 }
 
+/** The words that land in the phone's own calendar, where the page translator can't reach them. */
+const CALENDAR_COPY = {
+   en: { title: (amount: string) => `Repay Moodeng loan · $${amount}`, details: 'Repay today at https://moodeng.app/repay' },
+   fil: { title: (amount: string) => `Bayaran ang Moodeng loan · $${amount}`, details: 'Magbayad ngayon sa https://moodeng.app/repay' },
+   id: { title: (amount: string) => `Bayar pinjaman Moodeng · $${amount}`, details: 'Bayar hari ini di https://moodeng.app/repay' },
+   th: { title: (amount: string) => `ชำระเงินกู้ Moodeng · $${amount}`, details: 'ชำระวันนี้ที่ https://moodeng.app/repay' },
+   vi: { title: (amount: string) => `Trả khoản vay Moodeng · $${amount}`, details: 'Trả hôm nay tại https://moodeng.app/repay' }
+};
+
 /**
  * The calendar icon beside a loan's due day ("Add to calendar"): 9:00 that morning in the borrower's own zone, with an alert
  * the day before too. Opens the phone's calendar (Google link, or an .ics on Apple devices), so it works
  * for phone-only accounts.
  */
 export function AddDueToCalendar({ due, label }: { due: DashboardV2Due; label: string }) {
+   const words = CALENDAR_COPY[useOptionalLocalization()?.locale ?? 'en'] ?? CALENDAR_COPY.en;
    const link = useMemo(() => {
       const deadline = new Date(due.deadline);
       if (Number.isNaN(deadline.getTime())) return null;
       // The deadline is midnight after the due day, so 15 hours earlier is 9:00 on the due day.
       const links = buildCalendarLinks({
-         title: `Repay Moodeng loan · $${formatCurrency(due.amount)}`,
-         details: 'Repay today at https://moodeng.app/repay',
+         title: words.title(formatCurrency(due.amount)),
+         details: words.details,
          start: new Date(deadline.getTime() - 15 * 3_600_000),
          minutes: 30,
          alertsMinutesBefore: [0, 24 * 60]
       });
       return prefersIcsCalendar() ? { href: links.ics, download: 'moodeng-loan-due.ics' } : { href: links.google, download: undefined };
-   }, [due.amount, due.deadline]);
+   }, [due.amount, due.deadline, words]);
 
    if (!link) return null;
    return (
@@ -323,7 +334,7 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
          <StreakSteps streak={rewards.streak} unit={unit} />
          {voucher ? (
             <button type="button" onClick={() => setClaiming(voucher)} className={CLAIM_BUTTON}>
-               Claim ₱{voucher.amountPhp} food
+               {`Claim ₱${voucher.amountPhp} food`}
             </button>
          ) : unit.kind === 'pandesal' ? (
             <>

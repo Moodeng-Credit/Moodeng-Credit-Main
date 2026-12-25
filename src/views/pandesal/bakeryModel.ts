@@ -44,6 +44,9 @@ export const itemName = (lang: PdlLang, id: ItemId, amount = SHELF_DOLLARS, hide
 export const itemArtLabel = (id: ItemId, amount = SHELF_DOLLARS, hideAmount: boolean = isRaiseAmountHidden()): string | null =>
    id === 'limit' ? (hideAmount ? '↑' : `+$${money(amount)}`) : id === 'fee' ? `−$${money(amount)}` : id === 'lucky' ? '★' : null;
 
+/** "One lucky try" inside "Trade 25 Pandesal for one lucky try?" */
+const midSentence = (name: string) => name.replace(/^(One|Isang)\b/, (word) => word.toLowerCase());
+
 /** "Jan 20" / "Ene 20" from the server's Manila day (YYYY-MM-DD); null when it is not a day. */
 const MONTHS: Record<PdlLang, string[]> = {
    en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -192,7 +195,10 @@ export const counterView = (
    return {
       title: bt(lang, 'ask', {
          n: item.price,
-         item: id === 'limit' && hideAmount ? bt(lang, 'hn_limitAsk') : itemName(lang, id, item.gives ?? SHELF_DOLLARS, hideAmount)
+         item:
+            id === 'limit' && hideAmount
+               ? bt(lang, 'hn_limitAsk')
+               : midSentence(itemName(lang, id, item.gives ?? SHELF_DOLLARS, hideAmount))
       }),
       price: item.price,
       art: itemArtLabel(id, item.gives ?? SHELF_DOLLARS, hideAmount),

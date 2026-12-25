@@ -107,7 +107,7 @@ const ACCOUNT_COPY: Record<
       getInTouch: 'Get in Touch',
       commonQuestions: 'Common questions',
       viewMore: 'View More',
-      creditGuide: 'Watch our Credit Levelling Guide',
+      creditGuide: 'Watch our Credit Leveling Guide',
       verified: 'Verified',
       notVerified: 'Not Verified',
       connectWallet: 'Connect Wallet',
@@ -125,15 +125,15 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Mga setting ng account',
          loanHistory: 'Tingnan ang history ng mga loan transaction',
-         income: 'Ipadala ang proof of income',
+         income: 'Mag-send ng proof of income',
          affiliate: 'Kumita ng $5 bawat kaibigan'
       },
       contactItems: {
          community: 'Sumali sa komunidad namin',
          help: 'Humingi ng tulong',
-         contact: 'Makipag-ugnayan sa amin'
+         contact: 'I-message kami'
       },
-      getInTouch: 'Makipag-ugnayan',
+      getInTouch: 'Kausapin kami',
       commonQuestions: 'Mga karaniwang tanong',
       viewMore: 'Tingnan pa',
       creditGuide: 'Panoorin ang gabay namin sa Credit Leveling',
@@ -143,9 +143,9 @@ const ACCOUNT_COPY: Record<
       addBaseWallet: 'I-set up ang wallet',
       signOut: 'Mag-sign out',
       signOutTitle: 'Mag-sign out?',
-      signOutBody: 'Puwede kang mag-sign in ulit anumang oras. Mananatili sa wallet mo ang Pandesal points mo.',
+      signOutBody: 'Puwede kang mag-sign in ulit kahit kailan. Nasa wallet mo pa rin ang Pandesal points mo.',
       signingOut: 'Nagsa-sign out...',
-      cancel: 'Huwag na',
+      cancel: 'Cancel',
       settingsAria: 'Pumunta sa mga setting ng account',
       helpLabel: 'Tulong'
    },
@@ -155,14 +155,14 @@ const ACCOUNT_COPY: Record<
          settings: 'Pengaturan akun',
          loanHistory: 'Lihat riwayat transaksi pinjaman',
          income: 'Kirim bukti penghasilan',
-         affiliate: 'Dapat $5 per teman'
+         affiliate: 'Dapatkan $5 per teman'
       },
       contactItems: {
          community: 'Bergabung dengan komunitas',
          help: 'Dapatkan bantuan',
-         contact: 'Kontak kami'
+         contact: 'Hubungi kami'
       },
-      getInTouch: 'Hubungi kami',
+      getInTouch: 'Kontak',
       commonQuestions: 'Pertanyaan umum',
       viewMore: 'Lihat lainnya',
       creditGuide: 'Tonton panduan naik Level Kredit',
@@ -194,7 +194,7 @@ const ACCOUNT_COPY: Record<
       getInTouch: 'ช่องทางติดต่อ',
       commonQuestions: 'คำถามที่พบบ่อย',
       viewMore: 'ดูเพิ่มเติม',
-      creditGuide: 'ดูคู่มือการเลื่อนระดับเครดิต',
+      creditGuide: 'ดูคู่มือการเพิ่มระดับเครดิต',
       verified: 'ยืนยันแล้ว',
       notVerified: 'ยังไม่ได้ยืนยัน',
       connectWallet: 'เชื่อมต่อกระเป๋าเงิน',
@@ -356,6 +356,7 @@ export default function Account() {
                            displayName.length > 18 ? 'text-md-b1' : 'text-md-h6'
                         }`}
                         title={displayName}
+                        data-i18n-skip
                      >
                         {displayName}
                      </p>

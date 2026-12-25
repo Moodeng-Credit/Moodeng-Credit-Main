@@ -18,6 +18,7 @@ import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 import { ACCEPT, MAX_BYTES, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
@@ -553,6 +554,7 @@ function PaperRow({
    onGuideSheet: (from: 'upload' | 'fix' | 'strip') => void;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const locale = useOptionalLocalization()?.locale;
    const done = paper.state === 'done';
    const route = paperRoute(paper.id);
    const accept = route.kind === 'card' ? SEND_ACCEPT[route.card] : ACCEPT;
@@ -599,7 +601,7 @@ function PaperRow({
    // Over $20: two months. With some of it in hand the bar and the missing days say it, not the example pictures.
    const two = isTwoMonths(paper);
    const twoWords = TWO_MONTHS_COPY[language] ?? TWO_MONTHS_COPY.en;
-   const rest = two && canUpload ? missingDaysLine(paper, language) : null;
+   const rest = two && canUpload ? missingDaysLine(paper, language, locale) : null;
    const seenId = two ? 'papers_history_two' : paper.id;
    const strip = guided && !rest ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
@@ -706,7 +708,8 @@ function PaperRow({
                            from: paper.from,
                            window: paper.window
                         },
-                        language
+                        language,
+                        locale
                      )}
                      {/* A blurry photo in one batch: what to fix, and the days we still need. */}
                      {rest && fixCode !== 'short_history' ? <span className="block">{rest}</span> : null}
@@ -718,7 +721,7 @@ function PaperRow({
                      className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}
                   >
                      {two && over && paper.state === 'missing' ? <span className="block font-semibold">{twoWords.why(over)}</span> : null}
-                     {rest ?? paperText(paper.hint, language)}
+                     {rest ?? paperText(paper.hint, language, locale)}
                   </p>
                )}
                {!reading && !closed && paperTakesPlatformPay(paper) ? (

@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { callLessonDue, callLessonSrc, parseCallLesson } from '@/lib/callLesson';
+import { callLessonDue, callLessonLang, callLessonSrc, parseCallLesson } from '@/lib/callLesson';
 import ConnectBeforeKyc from '@/views/onboarding/ConnectBeforeKyc';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -303,5 +303,12 @@ describe('callLesson helpers', () => {
       expect(callLessonSrc()).toBe('/lessons/before-your-call.html?v=h');
       expect(callLessonSrc({ lang: 'tl' })).toBe('/lessons/before-your-call.html?v=h&l=tl');
       expect(callLessonSrc({ grows: false })).toBe('/lessons/before-your-call.html?v=h&g=0');
+      for (const lang of ['id', 'th', 'vi'] as const) expect(callLessonSrc({ lang })).toBe(`/lessons/before-your-call.html?v=h&l=${lang}`);
+      expect(callLessonSrc({ lang: 'en' })).toBe('/lessons/before-your-call.html?v=h');
+   });
+   it('every site language opens its own lesson; an unknown one opens English', () => {
+      expect(['en', 'fil', 'id', 'th', 'vi'].map(callLessonLang)).toEqual(['en', 'tl', 'id', 'th', 'vi']);
+      expect(callLessonLang('xx')).toBe('en');
+      expect(callLessonLang(null)).toBe('en');
    });
 });

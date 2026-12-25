@@ -1,6 +1,7 @@
 // Loans over $20 need two months of GCash or bank history (George, 2026-12-23; the rule: 20261223200000_history_two_months).
 // The pure part of how the screens explain it: which days we have, which are missing, and the words.
 // Several files count together, so somebody who sent one month is asked for the missing days only, never to start over.
+import { dayMonthIn, type OtherLanguage } from '@/lib/otherLanguages';
 import type { PapersLanguage } from '@/lib/papersStep';
 
 export const TWO_MONTHS_LABEL = 'Two months of GCash or bank history';
@@ -85,6 +86,36 @@ export const rangeWords = (r: DayRange, today: string, lang: PapersLanguage): st
       ? `${shortDay(r.from)} hanggang ${r.to >= today ? 'ngayon' : shortDay(r.to)}` // FIL: native check
       : `${shortDay(r.from)} to ${r.to >= today ? 'today' : shortDay(r.to)}`;
 
+/** "Now add 23 Oct to 22 Nov, from the same GCash." in the languages the page translates: one sentence around dates and a name. */
+const ADD_NOW: Record<
+   OtherLanguage,
+   { range: (from: string, to: string) => string; today: string; and: string; line: (what: string, app: string | null) => string }
+> = {
+   id: {
+      range: (from, to) => `${from} sampai ${to}`,
+      today: 'hari ini',
+      and: ' dan ',
+      line: (what, app) => `Sekarang tambahkan ${what}${app ? `, dari ${app} yang sama` : ''}.`
+   },
+   th: {
+      range: (from, to) => `${from} ถึง${/^\d/.test(to) ? ' ' : ''}${to}`,
+      today: 'วันนี้',
+      and: ' และ ',
+      line: (what, app) => `ตอนนี้เพิ่ม ${what}${app ? ` จาก ${app} เดิม` : ''}`
+   },
+   vi: {
+      range: (from, to) => `từ ${from} đến ${to}`,
+      today: 'hôm nay',
+      and: ' và ',
+      line: (what, app) => `Giờ hãy thêm ${what}${app ? `, từ cùng ${app} như trước` : ''}.`
+   }
+};
+export const addNowIn = (ranges: DayRange[], today: string, app: string | null, lang: OtherLanguage): string => {
+   const words = ADD_NOW[lang];
+   const days = ranges.map((r) => words.range(dayMonthIn(r.from, lang), r.to >= today ? words.today : dayMonthIn(r.to, lang)));
+   return words.line(days.join(words.and), app);
+};
+
 export type TwoMonthsWords = {
    why: (over: number) => string;
    together: string;
@@ -135,14 +166,14 @@ export const TWO_MONTHS_COPY: Record<PapersLanguage, TwoMonthsWords> = {
    },
    // FIL: native check (all of it)
    fil: {
-      why: (over) => `Lampas $${over} ang loan: dalawang buwan ang kailangan.`,
+      why: (over) => `Kapag lampas $${over} ang loan, dalawang buwan ang kailangan.`,
       together: 'Isang file o higit pa. Pagsasamahin namin.',
       have: 'Meron na kami',
       missing: 'Kulang pa',
       addNow: (what, app) => `I-add ngayon ang ${what}${app ? `, mula sa parehong ${app}` : ''}.`,
       addRest: 'I-add ang kulang na araw',
       how: 'Paano kunin ito',
-      less: (over) => `Isang buwan lang? Humiram ng $${over} o mas mababa`,
+      less: (over) => `Isang buwan lang ang meron ka? Humiram ng $${over} o mas mababa`,
       amount: (over) => `Kapag lampas $${over}, kailangan ng dalawang buwan ng GCash o bank history.`,
       sheetTitle: 'I-send ang dalawang buwan',
       sheetRest: 'I-send ang kulang na araw',

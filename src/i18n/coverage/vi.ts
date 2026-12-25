@@ -1,3 +1,4 @@
+import { vietnameseByScreen } from '@/i18n/coverage/byScreen/vi';
 import { vietnameseCoverageA } from '@/i18n/coverage/viA';
 import { vietnameseCoverageB } from '@/i18n/coverage/viB';
 import { vietnameseCoverageC } from '@/i18n/coverage/viC';
@@ -13,5 +14,6 @@ export const screenCoverage: Record<string, string> = {
    ...vietnameseCoverageE,
    ...vietnameseCoverageF,
    ...vietnameseCoverageG,
-   ...vietnameseCoverageLanding
+   ...vietnameseCoverageLanding,
+   ...vietnameseByScreen
 };

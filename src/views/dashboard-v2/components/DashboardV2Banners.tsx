@@ -9,8 +9,8 @@ import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 // Pandesal hook: the reward words follow voucher_rewards (today's words unless the server says pandesal).
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
-// Banners are exported from Figma as whole 440px-wide frames (20px side margins and copy baked in),
-// so each renders full width at its native aspect ratio.
+// The verify banner is exported from Figma as a whole 440px-wide frame (20px side margins and copy baked in),
+// so it renders full width at its native aspect ratio.
 const BANNER_BUTTON = 'block w-full transition active:scale-[0.99]';
 
 // Not verified yet: the banner shows their actual next step on the way to a first loan (wallet →
@@ -52,22 +52,22 @@ export function VerifyIdentityBanner({ onVerify }: { onVerify: () => void }) {
    );
 }
 
+// Real words, not the designer's picture (banner_2), so every language reads it in its own. Drawn to that picture's
+// measures in light mode; long words wrap.
 export function ConnectWalletBanner({ onConnect }: { onConnect: () => void }) {
    return (
-      <button type="button" onClick={onConnect} className={BANNER_BUTTON}>
-         <DesignImage
-            src={DASHBOARD_V2_ASSETS.connectWalletBanner}
-            alt="Connect Wallet: +10 Pandesal. Receive USDC loans."
-            className="aspect-[878/128] h-auto w-full dark:hidden"
-         />
-         {/* The exported banner has a white card baked in, so dark mode re-sets it in code. */}
-         <span className="mx-5 my-0.5 hidden h-[60px] items-center justify-between gap-2 rounded-[20px] border-2 border-dv2-tab bg-dv2-card px-2.5 text-left dark:flex">
+      <button type="button" onClick={onConnect} aria-label="Connect Wallet: +10 Pandesal. Receive USDC loans." className={BANNER_BUTTON}>
+         <span className="mx-[clamp(14px,4.4vw,19px)] flex min-h-[clamp(52px,14.6vw,64px)] items-center justify-between gap-2 rounded-lg border-2 border-[#e8e4ff] bg-white px-2 py-1 text-left dark:mx-5 dark:my-0.5 dark:min-h-[60px] dark:rounded-[20px] dark:border-dv2-tab dark:bg-dv2-card dark:px-2.5">
             <span className="flex min-w-0 flex-col">
-               <span className="truncate text-[clamp(17px,5.6vw,24px)] font-black italic leading-6 text-[#d9cfe6]">Connect Wallet</span>
-               <span className="truncate text-[clamp(12px,3.7vw,14px)] leading-[18px] text-[#8f819e]">Receive USDC loans</span>
+               <span className="text-[clamp(17px,5.4vw,23.5px)] font-black italic leading-[1.1] text-[#877897] dark:text-[clamp(17px,5.6vw,24px)] dark:leading-6 dark:text-[#d9cfe6]">
+                  Connect Wallet
+               </span>
+               <span className="text-[clamp(11px,3.1vw,13.5px)] leading-[1.25] text-[#c3bbce] dark:text-[clamp(12px,3.7vw,14px)] dark:leading-[18px] dark:text-[#8f819e]">
+                  Receive USDC loans
+               </span>
             </span>
-            <span className="shrink-0 rounded-full bg-[#6b55f7] px-[clamp(10px,3.7vw,16px)] py-1.5 text-[clamp(13px,4.2vw,16px)] font-bold leading-5 text-white">
-               +10Pandesal
+            <span className="flex h-[clamp(24px,6.8vw,30px)] shrink-0 items-center whitespace-nowrap rounded-full bg-[#6d57f7] px-[clamp(12px,4.2vw,18px)] text-[clamp(11px,3.1vw,13.5px)] font-bold text-white dark:h-8 dark:bg-[#6b55f7] dark:px-[clamp(10px,3.7vw,16px)] dark:text-[clamp(13px,4.2vw,16px)]">
+               +10 Pandesal
             </span>
          </span>
       </button>
@@ -95,8 +95,8 @@ const DECLINED_CONNECT_COPY = {
       cta: 'Connect'
    },
    fil: {
-      title: 'Hindi pumasa ang ID check mo',
-      body: 'Ayusin natin nang magkasama. I-connect ang Messenger at imemessage ka ng team para tumulong.',
+      title: 'Hindi natuloy ang ID check mo',
+      body: 'Ayusin natin nang magkasama. I-connect ang Messenger at ime-message ka ng team para matulungan ka.',
       cta: 'I-connect'
    }
 } as const;
@@ -165,7 +165,7 @@ const REMINDERS_COPY = {
       homeScreenBody: 'Tap Share, then "Add to Home Screen". Open Moodeng from your Home Screen, log in and turn on reminders.'
    },
    fil: {
-      title: 'Kunin ang reward reminder mo',
+      title: 'I-on ang reward reminder mo',
       body: 'Paalalahanan ka namin bago ang due date, para hindi mawala ang streak at food reward mo.',
       blockedTitle: 'Naka-block ang mga reminder',
       blockedBody: 'I-allow ang mga notification para sa moodeng.app sa browser settings mo.',

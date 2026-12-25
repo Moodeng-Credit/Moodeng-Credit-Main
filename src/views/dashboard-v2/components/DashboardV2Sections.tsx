@@ -82,9 +82,10 @@ export function RewardsWaitingCard({ claimable, onClaim }: { claimable: Claimabl
          <div className="flex items-center gap-3">
             <DesignImage src={DASHBOARD_V2_ASSETS.coupon} className="h-12 w-12 shrink-0 object-contain" />
             <div className="min-w-0 flex-1">
-               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">You have ₱{total} in rewards!</p>
+               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">{`You have ₱${total} in rewards!`}</p>
                <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">
-                  {claimable.length} {claimable.length === 1 ? 'food voucher is waiting for you' : 'food vouchers are waiting for you'}
+                  {/* One whole sentence, so every language can put the number where it belongs. */}
+                  {claimable.length === 1 ? '1 food voucher is waiting for you' : `${claimable.length} food vouchers are waiting for you`}
                </p>
             </div>
          </div>

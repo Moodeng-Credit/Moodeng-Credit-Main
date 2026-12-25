@@ -320,10 +320,12 @@ export default function VideoAnswersStep({
    // Never recorded: the questions are about their money (ph-no-capture: PostHog, data-clarity-mask: Clarity).
    const box = 'ph-no-capture flex flex-col gap-4 px-5 pb-6 pt-5';
    const words = question ? question[language] : null;
+   // Indonesian, Thai and Vietnamese readers get the English words, swapped by the page translator: only Filipino is left alone.
+   const noSwap = language === 'fil' ? true : undefined;
 
    if (thanks) {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.thanks} subtitle={t.thanksLine} title={t.thanks} />
             <PrimaryButton onClick={() => onDone(true)}>{t.carryOn}</PrimaryButton>
          </div>
@@ -394,7 +396,7 @@ export default function VideoAnswersStep({
 
    if (typing) {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             {trail}
             {questionCard}
             <textarea
@@ -420,7 +422,7 @@ export default function VideoAnswersStep({
    if (recording) {
       const ready = preview === 'rec' || (rec.phase === 'rec' && Boolean(words));
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             {trail}
             <div className="relative h-[min(58vh,520px)] w-full overflow-hidden rounded-[22px] bg-[#1b1426]">
                {rec.live ? <LiveCamera onFail={() => rec.fail('preview')} stream={rec.live} /> : null}
@@ -428,7 +430,10 @@ export default function VideoAnswersStep({
                   {ready ? words : rec.phase === 'starting' ? t.starting : t.asking}
                </div>
                {ready ? (
-                  <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-[14px] font-bold tabular-nums text-white">
+                  <span
+                     className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-1.5 text-[14px] font-bold tabular-nums text-white"
+                     data-i18n-skip
+                  >
                      <span aria-hidden="true" className="size-2.5 animate-pulse rounded-full bg-[#ff4d4f] motion-reduce:animate-none" />
                      {clock(rec.seconds)} / {clock(MAX_ANSWER_SECONDS)}
                   </span>
@@ -443,7 +448,7 @@ export default function VideoAnswersStep({
 
    if (heardAsk && rec.phase === 'preview') {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.ready} title={heardAsk === 'hard' ? t.unclear : t.silent} trail={trail} />
             <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
             {heardAsks.current.none > 1 ? typeLink : null}
@@ -453,7 +458,7 @@ export default function VideoAnswersStep({
 
    if (silent && (preview || rec.phase === 'preview')) {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.ready} title={t.silent} trail={trail} />
             <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
             {silentTakes > 1 ? typeLink : null}
@@ -464,7 +469,7 @@ export default function VideoAnswersStep({
    if (preview === 'watch' || preview === 'notsent' || rec.phase === 'preview') {
       const left = viaCamera ? 1 : RETAKES + 1 - takes;
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.watch} title={sending ? t.sending : t.watch} trail={trail} />
             {clipUrl ? (
                <video
@@ -496,7 +501,7 @@ export default function VideoAnswersStep({
    // The page cannot record: their own camera app, with the question on screen.
    if (filming) {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.ready} title={words ? t.count(set.next, set.total) : t.failed} trail={trail} />
             {questionCard}
             {note}
@@ -513,7 +518,7 @@ export default function VideoAnswersStep({
 
    if (preview === 'fail' || rec.phase === 'fail') {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             <ConnectHero image={HIPPO.ready} subtitle={rec.reason === 'denied' ? t.denied : undefined} title={t.failed} trail={trail} />
             {note}
             <PrimaryButton onClick={record}>{t.tryAgain}</PrimaryButton>
@@ -525,7 +530,7 @@ export default function VideoAnswersStep({
 
    if (excuse) {
       return (
-         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+         <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
             {trail}
             <VideoExcuseHelp
                lang={language}
@@ -542,7 +547,7 @@ export default function VideoAnswersStep({
 
    const first = set.next === 1;
    return (
-      <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+      <div className={box} data-clarity-mask="true" data-i18n-skip={noSwap} data-testid="video-answers">
          <ConnectHero
             image={first ? HIPPO.ready : HIPPO.next}
             subtitle={first ? t.subtitle : t.appears}

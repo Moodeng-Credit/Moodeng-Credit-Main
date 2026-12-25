@@ -64,7 +64,7 @@ function TikTokMessengerSteps() {
       <div className="rounded-xl bg-[#f3f7ff] px-3 py-3 text-[14px] leading-[20px] text-[#26143f]">
          <p className="font-bold">Messenger didn&apos;t open?</p>
          <ol className="mt-1 list-decimal pl-5">
-            <li>Leave TikTok and open the <b>Messenger</b> app</li>
+            <li>Leave TikTok and open <b>Messenger</b></li>
             <li>
                Search for <b>Moodeng Credit</b>
             </li>
@@ -1529,7 +1529,7 @@ export default function ContactsStep({
                         <div className="flex min-w-0 flex-col gap-0.5 text-left">
                            <span className="text-[18px] font-bold leading-[22px] text-[#4c239f]">Confirming on Messenger…</span>
                            <span className="text-[14px] leading-[18px] text-[#6b5b86]">
-                              Keep this screen open — it turns green on its own. Tap <b>Get Started</b> in Messenger if it asks.
+                              Keep this screen open — it turns green on its own. Tap <b data-i18n-skip>Get Started</b> in Messenger if it asks.
                            </span>
                            <ReopenMessengerLink
                               className="mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4"

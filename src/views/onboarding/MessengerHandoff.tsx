@@ -47,7 +47,6 @@ export default function MessengerHandoff() {
    const code = rawCode.trim().toUpperCase();
    const [searchParams] = useSearchParams();
    const fromFacebook = searchParams.get('from') === 'fb';
-   const where = fromFacebook ? 'in Facebook' : 'on your computer';
    const valid = MESSENGER_CODE_PATTERN.test(code);
    const phone = useMemo(detectPhone, []);
    const [copied, setCopied] = useState(false);
@@ -115,7 +114,9 @@ export default function MessengerHandoff() {
                <>
                   <h1 className="text-[26px] font-extrabold leading-[32px] text-[#1f7a3d]">✓ Connected!</h1>
                   <p className="text-[16px] leading-[22px] text-[#594d65]">
-                     Your Messenger is linked. Go back to Moodeng {where} to continue.
+                     {fromFacebook
+                        ? 'Your Messenger is linked. Go back to Moodeng in Facebook to continue.'
+                        : 'Your Messenger is linked. Go back to Moodeng on your computer to continue.'}
                   </p>
                   {fromFacebook && phone === 'ios' ? (
                      <p className="text-[15px] leading-[21px] text-[#594d65]">
@@ -127,7 +128,8 @@ export default function MessengerHandoff() {
                <>
                   <h1 className="text-[24px] font-extrabold leading-[30px] text-[#26143f]">This link doesn&apos;t look right</h1>
                   <p className="text-[16px] leading-[22px] text-[#594d65]">
-                     Go back to Moodeng {where} and tap <b>Connect Messenger</b> again for a new code.
+                     {fromFacebook ? 'Go back to Moodeng in Facebook and tap' : 'Go back to Moodeng on your computer and tap'}{' '}
+                     <b>Connect Messenger</b> again for a new code.
                   </p>
                </>
             ) : (
@@ -136,7 +138,8 @@ export default function MessengerHandoff() {
                   {phone === 'android' ? (
                      <>
                         <p className="text-[16px] leading-[22px] text-[#594d65]">
-                           Tap the button. Our chat opens in Messenger — tap <b>Get Started</b> or say hi, and you&apos;re connected.
+                           Tap the button. Our chat opens in Messenger — tap <b data-i18n-skip>Get Started</b> or say hi, and you&apos;re
+                           connected.
                         </p>
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
@@ -162,13 +165,14 @@ export default function MessengerHandoff() {
                            </button>
                         </div>
                         <p className="text-[14px] leading-[19px] text-[#877897]">
-                           No Messenger app? Open Facebook, search <b>Moodeng Credit</b>, tap Message, and send the code there.
+                           No Messenger app? Open Facebook, search <b data-i18n-skip>Moodeng Credit</b>, tap Message, and send the code
+                           there.
                         </p>
                      </>
                   ) : (
                      <>
                         <p className="text-[16px] leading-[22px] text-[#594d65]">
-                           Tap the button. Messenger opens and connects you — tap <b>Get Started</b> if it asks.
+                           Tap the button. Messenger opens and connects you — tap <b data-i18n-skip>Get Started</b> if it asks.
                         </p>
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
@@ -179,9 +183,10 @@ export default function MessengerHandoff() {
                            Open Messenger
                         </a>
                         <p className="text-[14px] leading-[19px] text-[#877897]">
-                           Didn&apos;t work? Send this code to <b>Moodeng Credit</b> on Messenger:{' '}
+                           Didn&apos;t work? Send this code to <b data-i18n-skip>Moodeng Credit</b> on Messenger:{' '}
                            <button
                               className="font-bold text-[#6b55f7] underline underline-offset-4"
+                              data-i18n-skip
                               onClick={() => void copy()}
                               type="button"
                            >
@@ -192,7 +197,9 @@ export default function MessengerHandoff() {
                      </>
                   )}
                   <p className="mt-2 rounded-2xl bg-[#e9f8ee] px-4 py-3 dark:bg-[#12301e] text-[15px] font-semibold leading-[20px] text-[#1f7a3d]">
-                     Then go back to Moodeng {where} — it turns green on its own.
+                     {fromFacebook
+                        ? 'Then go back to Moodeng in Facebook — it turns green on its own.'
+                        : 'Then go back to Moodeng on your computer — it turns green on its own.'}
                   </p>
                </>
             )}

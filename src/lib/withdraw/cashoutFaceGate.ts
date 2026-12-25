@@ -45,7 +45,7 @@ export const cashoutFaceStatusCopy = (
       case 'MISMATCH':
          return {
             title: "This doesn't match the account holder",
-            body: 'For your protection we could not confirm this is the person who verified this account. This cash-out has been held and our team has been notified. Please contact support.',
+            body: 'We could not confirm this is the person who verified this account. For your protection, this cash-out has been held and our team has been notified. Please contact support.',
             canRetry: false
          };
       case 'BLOCKED':

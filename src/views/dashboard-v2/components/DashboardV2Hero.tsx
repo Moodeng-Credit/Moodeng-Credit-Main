@@ -252,7 +252,7 @@ export default function DashboardV2Hero({
          <div className="absolute right-0 top-7 flex items-center gap-[11px]">
             <Link to="/help" className="flex w-[38px] flex-col items-center transition duration-150 hover:opacity-80 active:scale-90">
                <DesignImage src={DASHBOARD_V2_ASSETS.help} className="-mb-1 h-7 w-7" />
-               <span className="text-[14px] leading-[18px] tracking-[-0.56px] text-[#594d65]">Help</span>
+               <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] text-[#594d65]">Help</span>
             </Link>
             <Link
                to="/"
@@ -260,7 +260,7 @@ export default function DashboardV2Hero({
             >
                <span className="flex w-[38px] flex-col items-center">
                   <DesignImage src={DASHBOARD_V2_ASSETS.home} className="-mb-1 h-7 w-7" />
-                  <span className="text-[14px] leading-[18px] tracking-[-0.56px] text-white">Home</span>
+                  <span className="whitespace-nowrap text-[14px] leading-[18px] tracking-[-0.56px] text-white">Home</span>
                </span>
             </Link>
          </div>

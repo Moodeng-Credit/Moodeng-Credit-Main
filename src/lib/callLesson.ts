@@ -79,14 +79,20 @@ export const callLessonDue = (state: CallLessonState | undefined, userId: string
    return here !== 'done' && here !== 'skipped';
 };
 
+/** The languages the lesson page has besides English, by site language ('tl' is the page's code for Taglish). */
+export type CallLessonLang = 'en' | 'tl' | 'id' | 'th' | 'vi';
+const LESSON_LANGS: Record<string, CallLessonLang | undefined> = { fil: 'tl', id: 'id', th: 'th', vi: 'vi' };
+/** Site language → lesson language; one the lesson doesn't have gets English. */
+export const callLessonLang = (locale: string | null | undefined): CallLessonLang => LESSON_LANGS[locale ?? ''] ?? 'en';
+
 /**
  * The lesson page's own URL with the app's language. v=h hides the page's preview-only version switch; g=0 = their
  * limit does not grow ("When to pay" teaches on time vs late only).
  */
-export const callLessonSrc = (opts: { lang?: 'en' | 'tl'; grows?: boolean } = {}) => {
+export const callLessonSrc = (opts: { lang?: CallLessonLang; grows?: boolean } = {}) => {
    const q = new URLSearchParams();
    q.set('v', 'h');
    if (opts.grows === false) q.set('g', '0');
-   if (opts.lang === 'tl') q.set('l', 'tl');
+   if (opts.lang && opts.lang !== 'en') q.set('l', opts.lang);
    return `${CALL_LESSON_SRC}?${q.toString()}`;
 };
