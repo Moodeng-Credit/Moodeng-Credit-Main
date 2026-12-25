@@ -21,7 +21,7 @@ import { bangka, bushes, cloud, type CloudTone, dither, hash, hash2, palmCrown, 
 import type { BangkaSim } from '@/views/tansan/sims/bangka';
 
 const FIELD_W = 320;
-const SKY: Sky = { edge: 0.22 };
+const AIR: Sky = { edge: 0.22 };
 /** Screen units a boat moves for one stroke. */
 const K = 3;
 const LANES = [0.1, 0.29, 0.48];
@@ -434,7 +434,7 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
          x.restore();
          sun.x = ox + 170;
          sun.y = top - 20;
-         lighting.draw(x, W, H, MOODS.morning, lights, SKY);
+         lighting.draw(x, W, H, MOODS.morning, lights, AIR);
 
          x.save();
          x.translate(ox, 0);

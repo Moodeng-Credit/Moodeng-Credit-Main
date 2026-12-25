@@ -140,7 +140,7 @@ const bigSplash = kept((i) =>
 const BEAT = [0, 1, 2, 1];
 /** Pictures the race needs later, drawn one a frame during the countdown so nothing has to be made mid-pull. */
 const WARM = 50;
-const SKY: Sky = { edge: 0.28 };
+const AIR: Sky = { edge: 0.28 };
 const warm = (i: number): void => {
    if (i < 7) bigSplash(i);
    else if (i < 10) tugSharkFlop(i - 7);
@@ -1053,7 +1053,7 @@ export function createTugScene(sim: TugSim, rm: boolean): Renderer {
          mark.x = fit.sx + (fit.fx + MID) * U;
          mark.y = fit.sy + (gy + 2) * U;
          mark.power = rm ? 0 : Math.max(0, 1 - (R.t - crossAt) / 0.5) * 0.9;
-         lighting.draw(x, W, H, MOODS.gold, lights, SKY);
+         lighting.draw(x, W, H, MOODS.gold, lights, AIR);
 
          // numbers, sharp, on top
          x.save();

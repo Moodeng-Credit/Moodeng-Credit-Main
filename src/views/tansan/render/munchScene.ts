@@ -62,7 +62,7 @@ const FAR_TONES = ['#86a56f', '#9bb97f', '#b9d196'] as const;
 const NEAR_TONES = ['#3f7a2a', '#5a9a3a', '#86c058'] as const;
 /** Golden hour, kept light enough that the racers stay bright. */
 const EVENING: Mood = { tint: '#5a2a4a', dark: 0.06, warm: 0.2 };
-const SKY: Sky = { edge: 0.26 };
+const AIR: Sky = { edge: 0.26 };
 const STALK_LINE = '#2f5d2b';
 const CUT = '#eef6c0';
 const LEAVES = [C.leaf, C.leafLight, C.bambooLight, C.leafDark] as const;
@@ -699,7 +699,7 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
          heat.x = ax(fit.fx + METER + 2);
          heat.y = ay(gy - 5 - meter * (gy - 5 - (top0 - 15)));
          heat.power = 0.9 * glow * beat;
-         lighting.draw(x, W, H, EVENING, lights, SKY);
+         lighting.draw(x, W, H, EVENING, lights, AIR);
 
          // numbers and names, sharp, on top
          x.save();
