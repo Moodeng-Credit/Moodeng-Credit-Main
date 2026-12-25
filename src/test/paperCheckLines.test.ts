@@ -101,6 +101,9 @@ describe('what nobody checked, in "What our checks found"', () => {
          ],
          [label, 'May be betting, please look: Lucky Spin', 'may be betting, please look: Lucky Spin']
       ]);
+      // No name is left out without saying so.
+      expect(lines({ gambling_ai: ['A', 'B', 'C', 'D'] })[0][1]).toBe('May be betting, please look: A, B, C, D');
+      expect(lines({ gambling_ai: [...'ABCDEFGHIJ'] })[0][1]).toBe('May be betting, please look: A, B, C, D, E, F, G, H and 2 more');
       expect(lines({ asked: null, history_files: 1 })[0][0]).toBe('Money history (proof link), Jan 3');
    });
 
@@ -151,7 +154,7 @@ describe('what nobody checked, in "What our checks found"', () => {
          [
             'GCash history, Jan 21',
             'The photos couldn’t be checked for gambling (our check failed, nothing the borrower did). Please look at them yourself.',
-            'photos not checked for betting'
+            'not checked for betting'
          ],
          ['GCash history, Jan 21', 'May be betting, not on our list: Perya Go. Please look at the photos.', 'may be betting, please look']
       ]);
@@ -170,6 +173,37 @@ describe('what nobody checked, in "What our checks found"', () => {
       expect(checkLines({ not_checked: [{ ...unread, type: 'payslip', auto: true }] })[0]).toMatchObject({
          label: 'Payslip, Jan 19',
          words: 'Not read yet: our AI will try again by itself. Open it and look, or wait.'
+      });
+   });
+
+   it('a paper still being read, one that stopped, and one that stopped for good', () => {
+      const income = (o: Partial<NotChecked>) =>
+         checkLines({ not_checked: [{ paper: 'income', sent_at: '2026-01-09T03:00:00Z', unread: true, ...o }] })[0];
+      expect(income({ state: 'reading', auto: true })).toMatchObject({
+         label: 'Proof of income, Jan 9',
+         open: 'not read yet',
+         tone: 'wait'
+      });
+      expect(income({ state: 'reading' }).words).toContain('reading it now');
+      expect(income({ state: 'stopped', auto: true }).words).toBe(
+         'Not read yet: our AI will try again by itself. Open it and look, or wait.'
+      );
+      expect(income({ state: 'stopped', auto: false }).words).toBe(
+         'Nobody has read it yet, and our AI will not try again by itself. Open it and look.'
+      );
+   });
+
+   it('pages of a PDF nobody read, and photos from the sign-up interview', () => {
+      const sent_at = '2026-01-09T03:00:00Z';
+      expect(approveWarnings(checkLines({ not_checked: [{ paper: 'statement', app: 'maya', sent_at, pages_unread: true }] }))).toEqual([
+         'Maya history, Jan 9: some pages of the PDF were not checked for betting'
+      ]);
+      const interview = (o: Partial<NotChecked>) => checkLines({ not_checked: [{ paper: 'interview', sent_at, ...o }] })[0];
+      expect(interview({ photos: 2 }).words).toBe('2 photos not checked for betting. Open the photos and look.');
+      // The first read did compare the rows with our list: not "nobody read it".
+      expect(interview({ photos: 1, rows_checked: true })).toMatchObject({
+         label: 'Money history from the sign-up interview, Jan 9',
+         words: '1 photo not checked line by line for betting. Our first read only looked for the names on our list. Open the photos and look.'
       });
    });
 

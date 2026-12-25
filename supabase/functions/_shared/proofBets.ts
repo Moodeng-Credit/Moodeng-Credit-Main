@@ -211,6 +211,8 @@ const holderOn = async (svc: Svc, id: string, paths: string[], waitMs: number): 
  */
 export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean; waitMs?: number } = {}): Promise<{ ok: boolean; find?: BetFind; post?: { title: string; lines: string[] } | null; error?: string }> => {
    try {
+      // Before the files are looked up: one sent while this read runs was not read by it.
+      const readAt = new Date().toISOString();
       const [{ data: row }, { data: settings }] = await Promise.all([
          svc.from('proof_requests').select('id, user_id, items, files, bet_find').eq('id', id).maybeSingle(),
          svc.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
@@ -220,7 +222,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
       row.files = ((row.files ?? []) as FileRow[]).filter((f) => f.item !== BET_BUSINESS_ITEM);
       if (!row.files.length) return { ok: true, post: null };
       const before = (row.bet_find ?? null) as BetFind | null;
-      const find = await findBets(svc, row);
+      const find: BetFind = { ...(await findBets(svc, row)), read_at: readAt };
       const save = async () => {
          if (opts.dry) return;
          const { error } = await svc.from('proof_requests').update({ bet_find: find }).eq('id', id);
@@ -237,6 +239,7 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          else find.counts = true;
       }
       const told = before?.told_at && sameFind(before, find) ? before : null;
+      // Never its old read_at: these files were read now.
       if (told) Object.assign(find, { at: told.at, told_at: told.told_at, ...(told.done ? { done: told.done } : {}) });
       // Saved before the rule runs: betting_size reads it, and a reject that fails leaves the find on the page.
       await save();

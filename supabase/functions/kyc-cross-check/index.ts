@@ -58,6 +58,7 @@ import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
 import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
+import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
 import { postStuckPeople } from '../_shared/stuckPeople.ts';
@@ -450,9 +451,11 @@ serve(async (req) => {
       prescreen_gambling_retry?: string;
       /** 'run', or one borrower_statements id: its history photos nobody checked for betting (statementPhotoRecheck.ts). */
       statement_photo_recheck?: string;
-      /** With statement_photo_recheck: the next photos of a history a run just read some of. */
+      /** 'run', or one income_documents or proof_requests id: the same for its photos (latePaperPhotos.ts). */
+      late_paper_photos?: unknown;
+      /** With one of these two: the next photos of a paper a run just read some of. */
       again?: boolean;
-      /** With statement_photo_recheck and an id: start it and answer at once. */
+      /** With one of these two and an id: start it and answer at once. */
       start?: boolean;
       prescreen_held?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
@@ -680,6 +683,18 @@ serve(async (req) => {
       if (!UUID_RE.test(body.statement_photo_recheck)) return jsonResponse({ error: 'bad id' }, 400);
       if (body.start === true && !dry) return jsonResponse(await startOneRecheck(recheckDeps(svc), body.statement_photo_recheck));
       return jsonResponse(await recheckStatementPhotos(recheckDeps(svc), body.statement_photo_recheck, { dry, again: body.again === true }));
+   }
+   // Photos on proof of income and proof links nobody checked for betting, checked now (_shared/latePaperPhotos.ts; the
+   // sweep starts it). Nobody is turned down, held or messaged and the paper itself is not changed. "run", "dry" and
+   // "start" as above. Anything else under this name is refused here: further down the call would run the ID cross-check.
+   if (body.late_paper_photos !== undefined) {
+      const id = body.late_paper_photos;
+      if (typeof id !== 'string' || (id !== 'run' && !UUID_RE.test(id))) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      if (id === 'run') return jsonResponse({ started: await startLatePaperPhotos(svc, { dry }) });
+      if (body.start === true && !dry) return jsonResponse(await startOneLatePaper(latePaperDeps(svc), id));
+      return jsonResponse(await readLatePaper(latePaperDeps(svc), id, { dry, again: body.again === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false

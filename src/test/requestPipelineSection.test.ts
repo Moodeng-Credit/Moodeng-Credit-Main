@@ -11,12 +11,14 @@ import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 
 const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
 const adminRequestApprove = vi.fn();
+const adminPaperChecks = vi.fn();
 const draftAskPapers = vi.fn();
 const askForPapers = vi.fn();
 vi.mock('@/app/admin/teamNotesApi', async (real) => ({ ...(await real<object>()), loadTeamNotes: async () => [] }));
 vi.mock('@/app/admin/adminSupabase', () => ({
    listRequestPipeline: () => listRequestPipeline(),
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
+   adminPaperChecks: (...args: unknown[]) => adminPaperChecks(...args),
    turnDownRequest: vi.fn(),
    draftAskPapers: (...args: unknown[]) => draftAskPapers(...args),
    askForPapers: (...args: unknown[]) => askForPapers(...args),
@@ -73,6 +75,7 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = vi.fn();
    listRequestPipeline.mockReset().mockResolvedValue(PIPELINE_FIXTURES);
    adminRequestApprove.mockReset();
+   adminPaperChecks.mockReset().mockResolvedValue({ people: {}, not_checked: {}, at: '2026-01-22T03:00:00Z' });
    draftAskPapers.mockReset().mockResolvedValue({ ai: true, message: 'A payslip is enough, no COE needed.', notes: [] });
    askForPapers.mockReset().mockResolvedValue({ asked: 'Payslips for the whole month', remove_at: null });
    sharedDossier.mockReset().mockResolvedValue({
@@ -112,15 +115,23 @@ describe('RequestPipelineSection', () => {
          PIPELINE_FIXTURES.map((f) => (f.user_id === 'u-bea' ? { ...f, request: { ...f.request!, hold: null } } : f))
       );
       await tap('Approve: put it on the board');
-      expect(adminRequestApprove).toHaveBeenCalledWith('u-bea', 'checked by hand');
+      expect(adminRequestApprove).toHaveBeenCalledWith('u-bea', 'checked by hand', '2026-01-22T03:00:00Z');
       expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
    });
 
    it('photos nobody checked for betting: said above the Approve button and again before the yes, which stays possible', async () => {
       const not_checked = [
-         { paper: 'statement' as const, app: 'maya', sent_at: '2026-01-09T03:00:00Z', gambling_photos: 7, gambling_unchecked: 7, auto: false }
+         {
+            paper: 'statement' as const,
+            app: 'maya',
+            sent_at: '2026-01-09T03:00:00Z',
+            gambling_photos: 7,
+            gambling_unchecked: 7,
+            auto: false
+         }
       ];
       listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES.map((f) => (f.user_id === 'u-bea' ? { ...f, not_checked } : f)));
+      adminPaperChecks.mockResolvedValue({ people: {}, not_checked: { 'u-bea': not_checked }, at: '2026-01-22T03:00:00Z' });
       await show();
       await tap('Bea Cruz');
       const card = () => host.querySelector('.bento-ask')!.textContent ?? '';
@@ -133,6 +144,25 @@ describe('RequestPipelineSection', () => {
       adminRequestApprove.mockResolvedValue({ request: { hold: null } });
       await tap('Approve: put it on the board');
       expect(adminRequestApprove).toHaveBeenCalledTimes(1);
+   });
+
+   it('the Approve form reads that person again: no yes before the answer, and what came in since is said', async () => {
+      let answer: (v: unknown) => void = () => undefined;
+      adminPaperChecks.mockReturnValue(new Promise((done) => (answer = done)));
+      await show();
+      await tap('Bea Cruz');
+      expect(adminPaperChecks).not.toHaveBeenCalled();
+      await tap('Approve: put it on the board');
+      await tap('Papers checked by hand');
+      expect(adminPaperChecks).toHaveBeenCalledWith(['u-bea']);
+      const card = () => host.querySelector('.bento-ask')!.textContent ?? '';
+      expect(card()).toContain('Checking what nobody looked at…');
+      expect(button('Approve: put it on the board').disabled).toBe(true);
+      const link = { paper: 'link', asked: 'Maya history', sent_at: '2026-01-22T02:00:00Z', history_files: 1 };
+      await act(async () => answer({ people: {}, not_checked: { 'u-bea': [link] }, at: '2026-01-22T03:00:00Z' }));
+      expect(card()).toContain('Maya history (proof link), Jan 22: 1 file not checked for betting');
+      expect(card()).not.toContain('Checking what nobody looked at…');
+      expect(button('Approve: put it on the board').disabled).toBe(false);
    });
 
    it('reads the list again when a request was removed elsewhere on the page', async () => {
