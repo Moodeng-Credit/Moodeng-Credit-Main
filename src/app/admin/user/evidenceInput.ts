@@ -112,6 +112,8 @@ export type EvidenceRaw = {
       reviewed_by?: string | null;
       reviewed_at?: string | null;
    }>;
+   /** Betting on photos from Messenger that were not proof of income (_shared/receiptBets.ts). */
+   receiptBets?: Array<{ bet_find: unknown }>;
 };
 
 /**

@@ -47,6 +47,7 @@ import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
 import { checkProofBets } from '../_shared/proofBets.ts';
+import { tryReceiptBets } from '../_shared/receiptBets.ts';
 import {
    pingProofRequest,
    readProofAnswers,
@@ -424,6 +425,8 @@ serve(async (req) => {
       proof_recheck?: string;
       /** Betting in a proof link's files, again (proofBets.ts); only shows it unless "dry": false. */
       proof_bets?: string;
+      /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
+      receipt_bets_try?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
       refresh_checks?: boolean;
@@ -839,6 +842,17 @@ serve(async (req) => {
          return jsonResponse({ ok: true, started: true });
       }
       return jsonResponse(await check);
+   }
+   // {"receipt_bets_try": "<path in income-docs>"}: what the betting look at a Messenger receipt says (receiptBets.ts). Saves
+   // and sends nothing. "start": true answers at once, and what it found is in the log.
+   if (typeof body.receipt_bets_try === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const look = tryReceiptBets(svc, body.receipt_bets_try);
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(look);
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await look);
    }
    if (body.refresh_checks === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

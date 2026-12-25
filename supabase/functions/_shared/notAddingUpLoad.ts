@@ -107,7 +107,7 @@ export const withOthersPapers = async (svc: Svc, userId: string, facts: Json): P
 };
 
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
-   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings, links, statements] = await Promise.all([
+   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings, links, statements, receipts] = await Promise.all([
       idNameRows(svc, userId),
       rows(
          'evidence',
@@ -181,7 +181,9 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .eq('user_id', userId)
             .order('created_at', { ascending: false })
             .limit(5)
-      )
+      ),
+      // Betting on photos from Messenger that were not proof (receiptBets.ts).
+      rows('messenger photos', svc.from('receipt_bets').select('bet_find').eq('user_id', userId).order('created_at', { ascending: false }).limit(5))
    ]);
    const set = sets?.[0];
    const answers = set
@@ -218,7 +220,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
               ? { decision: str(set.decision), answers: answers as unknown as NonNullable<DoubtInput['video']>['answers'] }
               : undefined,
       billNote: str(notes?.[0]?.note),
-      bets: betsSeen({ links, statements, papers: docs })
+      bets: betsSeen({ links, statements, papers: docs, receipts })
    };
 }
 

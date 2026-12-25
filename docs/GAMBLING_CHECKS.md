@@ -43,6 +43,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
 | Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked  | `_shared/latePaperPhotos.ts`                          |
 | Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
+| Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app      | `_shared/receiptBets.ts`                              |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
 | Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
@@ -69,6 +70,24 @@ Where the team sees it (one set of words, `_shared/betFind.ts`): the Gambling ro
 proof link. On a proof link nothing is automatic when the history is in another person's name, when only the AI calls it
 betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
 Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
+
+## Receipts sent on Messenger
+
+George, 2026-12-25: "build the betting alert for messenger receipts". A photo from Messenger that is not proof of income
+(one payment receipt, a screenshot of an app) is answered and then removed from their papers. Until this day a betting name
+on it went with it: a receipt to a betting site only said "not proof of income" in a support ticket.
+
+- Before the photo is removed, `_shared/receiptBets.ts` looks for a betting name in three places: the line-by-line photo
+  read, the rows, and the reader's own words ("receipt for ₱500 paid to ...").
+- Found: one post "🎰 BETTING on a photo from Messenger" in the team chat (with the photo) and on Discord, once for the same
+  photo. A name only the AI calls betting, or a general word alone ("casino"), says "May be betting, please look".
+- It is kept in `public.receipt_bets` and shows in the Gambling row, in "What doesn't add up" and in the post about a loan
+  request.
+- **Nothing is automatic**, whatever the amount: one receipt does not say whose account paid. The borrower gets the same
+  answer as before, and is not told about it.
+- A photo our AI could not read for betting, with nothing in the reader's words, gives no post.
+- Try one photo: `kyc-cross-check` `{"receipt_bets_try": "<path in income-docs>", "start": true}` writes what it finds in
+  the function's log. It saves and sends nothing.
 
 ## How much was bet
 

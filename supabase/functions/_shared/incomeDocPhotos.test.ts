@@ -172,6 +172,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
       let patch: Any = null;
       let ins: Any = null;
       let one = false;
+      let gone = false;
       let cols: string[] | null = null;
       const rows = () => (tables[table] ??= []);
       const pick = (r: Any) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r });
@@ -182,6 +183,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
             return one ? made : [made];
          }
          const hit = rows().filter((r) => tests.every((t) => t(r)));
+         if (gone) tables[table] = rows().filter((r) => !hit.includes(r));
          if (patch) for (const r of hit) Object.assign(r, patch);
          return one ? (hit[0] ? pick(hit[0]) : null) : hit.map(pick);
       };
@@ -190,6 +192,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
          update: (p: Any) => (patch = p),
          upsert: (r: Any) => (ins = r),
          insert: (r: Any) => (ins = r),
+         delete: () => (gone = true),
          eq: (k: string, v: unknown) => tests.push((r) => r[k] === v),
          neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
          in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
@@ -666,4 +669,56 @@ e2e('a loan closed for another reason: the AI is sent what it was sent before', 
    const inputs = opinionInputs(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key')));
    assertEquals(inputs.length, 3);
    for (const i of inputs) assertEquals([i.borrower.loans_with_us[0].status, i.earlier_opinions_on_this_borrower[0].said], ['closed by us, no repayment seen', HELD]);
+});
+
+// ── A photo from Messenger that is not proof of income (receiptBets.ts, George 2026-12-25) ─────────────
+const RECEIPT = {
+   ...HISTORY, readable: false, unreadable_reason: 'Single payment receipt for ₱3,000.00 paid to BingoPlus via Sample Bank, not proof of income',
+   doc_type: 'other', holder_name: null, institution: 'Sample Bank', transactions: []
+};
+const BET_LINE = { ...line('BingoPlus', true, 'BingoPlus'), amount: 3000, dir: 'out', when: '2026-12-24' };
+const ASKED = 'Sent on Messenger';
+const UNASKED = 'Sent on Messenger · unasked';
+
+e2e('a betting receipt from Messenger: the team gets the alert, the paper still goes, nothing happens to them', async () => {
+   for (const note of [ASKED, UNASKED]) {
+      const w = world({ access: 'pending', docs: [send(1, { note })] });
+      const sent = await run([BET_LINE], () => analyseIncomeDocument(w.svc, D(1), 'key'), RECEIPT);
+      const post = sent.filter((s) => s.includes('/sendMessage') && s.includes('BETTING on a photo from Messenger'));
+      assertEquals(post.length, 1, note);
+      assert(post[0].includes('BingoPlus: ₱3,000 bet in all, 24 Dec.'), post[0]);
+      assert(sent.some((s) => s.includes('/sendPhoto')), 'the photo is under it');
+      const [row] = w.tables.receipt_bets;
+      assertEquals([row.user_id, row.bet_find.php, row.bet_find.counts, row.bet_find.paths, typeof row.told_at], [U, 3000, false, [`${U}/a1.png`], 'string']);
+      assertEquals([w.doc(), w.user().loan_access_status], [undefined, 'pending']);
+      // Not a word of it to the borrower.
+      assert(!/bingo|betting|gambl/i.test(toBorrower(sent)), toBorrower(sent));
+      // The same photo once more: no second post.
+      w.tables.income_documents.push(send(2, { note }));
+      const again = await run([BET_LINE], () => analyseIncomeDocument(w.svc, D(2), 'key'), RECEIPT);
+      assertEquals([again.some((s) => s.includes('BETTING on a photo')), w.tables.receipt_bets.length], [false, 1]);
+   }
+});
+
+e2e('the photo read is down: the reader’s own words still raise it', async () => {
+   const w = world({ docs: [send(1, { note: ASKED })] });
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), RECEIPT);
+   assert(toTeam(sent).includes('BingoPlus: ₱3,000 bet in all.'), toTeam(sent));
+   assertEquals(w.doc(), undefined);
+});
+
+e2e('an unasked history with one row, to a betting site: told too', async () => {
+   const w = world({ docs: [send(1, { note: UNASKED })] });
+   const sent = await run([], () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, transactions: [tx('2026-12-20', -300, 'Payment to BingoPlus')] });
+   assert(toTeam(sent).includes('BingoPlus: ₱300 bet in all, 20 Dec.'), toTeam(sent));
+   assertEquals(w.doc(), undefined);
+});
+
+e2e('a receipt from a shop: as before, no alert and nothing saved', async () => {
+   for (const note of [ASKED, UNASKED]) {
+      const w = world({ docs: [send(1, { note })] });
+      const sent = await run([line('Sample Store')], () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...RECEIPT, unreadable_reason: 'Single payment receipt for ₱500.00 paid to Sample Store, not proof of income' });
+      assert(!sent.some((s) => s.includes('🎰')), note);
+      assertEquals([w.tables.receipt_bets ?? [], w.doc()], [[], undefined]);
+   }
 });
