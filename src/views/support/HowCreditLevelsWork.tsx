@@ -688,7 +688,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Repay a full-limit loan on time, and your limit will probably go up.</p>
                <img
-                  src="/hippos/credit-building-scene.png"
+                  src="/hippos/credit-building-scene.webp"
                   alt="A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up"
                   loading="lazy"
                />
@@ -740,7 +740,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Trust is the currency before the credit.</p>
                <img
-                  src="/hippos/trust-building-scene.png"
+                  src="/hippos/trust-building-scene.webp"
                   alt="A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk"
                   loading="lazy"
                />
@@ -757,7 +757,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <h2>Do this, not that</h2>
                   <p>A few habits keep your climb steady and protect the Pandesal points you are earning.</p>
                </div>
-               <img src="/hippos/hippo-friendly-lock.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/hippo-friendly-lock.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-tips">
                {tips.map((tip) => (
@@ -778,7 +778,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <h2>Credit Levels, answered</h2>
                   <p>Quick answers to the questions borrowers ask most about levelling up.</p>
                </div>
-               <img src="/hippos/journal-hippo.png" alt="" className="hclw-section-mascot" loading="lazy" />
+               <img src="/hippos/journal-hippo.webp" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-faq">
                {faqs.map((item, index) => (
