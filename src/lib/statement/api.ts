@@ -5,6 +5,7 @@
 import { uploadIntakeFiles } from '@/lib/intake/api';
 import { parseStatementState, type ProofStatus, type ReadReply, type StatementState } from '@/lib/statement/machine';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { uploadTwice } from '@/lib/upload/keptUpload';
 
 export const STATE_TIMEOUT_MS = 6000;
 // Was 90 s until 2026-12-24: a read that was stopped by the server is started again by itself within this time.
@@ -60,7 +61,8 @@ export const submitStatement = async (id: string): Promise<SubmitReply | null> =
 
 /**
  * Upload: at registration into the pre-screening's own folder (the income questions' GCash card path, so the
- * same files count as that answer); before a loan into their own income-docs folder. Paths, or null.
+ * same files count as that answer); before a loan into their own income-docs folder. A file that fails is tried once more.
+ * Paths, or null.
  */
 export const uploadStatementFiles = async (
    where: { context: 'registration'; token: string } | { context: 'loan_request'; statementId: string },
@@ -77,9 +79,13 @@ export const uploadStatementFiles = async (
       const out: string[] = [];
       for (const f of files) {
          const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : f.type === 'image/webp' ? 'webp' : 'jpg';
-         const path = `${uid}/statement-${where.statementId.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-         const { error } = await sb().storage.from('income-docs').upload(path, f, { contentType: f.type, upsert: false });
-         if (error) return null;
+         const path = await uploadTwice({
+            bucket: 'income-docs',
+            file: f,
+            makePath: () => `${uid}/statement-${where.statementId.slice(0, 8)}-${crypto.randomUUID().slice(0, 8)}.${ext}`,
+            contentType: f.type
+         });
+         if (!path) return null;
          out.push(path);
       }
       return out;

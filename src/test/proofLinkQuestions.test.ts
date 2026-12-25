@@ -154,6 +154,8 @@ describe('the link page after Send', () => {
       supa.uploadFails = true;
       await open();
       await pick([new File(['x'], 'a.jpg', { type: 'image/jpeg' })]);
+      // Tried once more by itself, a second later.
+      await act(async () => void (await new Promise((r) => setTimeout(r, 1100))));
       expect(el.textContent).toContain('That didn’t send');
       await pick([new File(['x'], 'a.mov', { type: 'video/quicktime' })]);
       expect(answers()).toEqual([]);

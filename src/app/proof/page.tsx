@@ -36,6 +36,7 @@ import {
 } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { forgetKept, keptUpload } from '@/lib/upload/keptUpload';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 import { isApplicantAsk } from '../../../supabase/functions/_shared/applicantAskWords';
@@ -565,11 +566,14 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       let failed = 0;
       for (const p of good) {
          const safeName = p.file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file';
-         const path = `${token}/${p.item}/${crypto.randomUUID()}-${safeName}`;
-         const { error: uploadError } = await supabase.storage
-            .from('proof-requests')
-            .upload(path, p.file, { contentType: p.file.type, upsert: false });
-         if (uploadError) failed += 1;
+         // Sending again after a failure uploads only what is missing.
+         const path = await keptUpload(`${token}/${p.item}`, {
+            bucket: 'proof-requests',
+            file: p.file,
+            makePath: () => `${token}/${p.item}/${crypto.randomUUID()}-${safeName}`,
+            contentType: p.file.type
+         });
+         if (!path) failed += 1;
          else files.push({ item: p.item, path, name: p.file.name.slice(0, 200), mime: p.file.type, size: p.file.size });
          setSentCount((n) => n + 1);
       }
@@ -585,6 +589,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          if (a) clean[item.id] = { text: a.text?.trim() || undefined, missing: item.kind === 'proof' ? Boolean(a.missing) : undefined };
       }
       const { error: submitError } = await supabase.rpc('submit_proof_request', { p_token: token, p_answers: clean, p_files: files });
+      // Any other failure: the files that are up are used for the next try (a link that was recorded takes no second send).
+      if (!submitError || /closed|file not found/i.test(submitError.message)) forgetKept(good.map((p) => p.file));
       if (submitError) {
          trackProofLink('proof_link_failed', { why: /closed/i.test(submitError.message) ? 'closed' : 'submit' });
          if (await refreshed().catch(() => false)) return;

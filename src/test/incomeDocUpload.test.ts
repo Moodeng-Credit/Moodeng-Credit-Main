@@ -10,10 +10,11 @@ vi.mock('@/lib/supabase/client', () => ({
    })
 }));
 
-const { uploadIncomeDocuments } = await import('@/app/documents/incomeDocUpload');
+const { ACCEPT, ACCEPTED, uploadIncomeDocuments } = await import('@/app/documents/incomeDocUpload');
 
 const photo = (name: string) => new File(['x'], name, { type: 'image/png' });
-const FILES = [photo('one.png'), photo('two.png'), photo('three.png')];
+// New files for every test: one that is up already is not sent again.
+let FILES: File[] = [];
 const send = async (options: Parameters<typeof uploadIncomeDocuments>[1] = {}, files = FILES) => {
    const result = uploadIncomeDocuments(files, options);
    await vi.runAllTimersAsync();
@@ -34,6 +35,7 @@ const failing = (name: string, times: number, how: 'error' | 'throw' = 'error') 
 
 beforeEach(() => {
    vi.useFakeTimers();
+   FILES = [photo('one.png'), photo('two.png'), photo('three.png')];
    db.userId = 'u1';
    db.upload.mockReset().mockResolvedValue({ error: null });
    db.rpc.mockReset().mockResolvedValue({ data: 'doc-1', error: null });
@@ -102,10 +104,80 @@ describe('uploadIncomeDocuments', () => {
       expect(db.upload).toHaveBeenCalledTimes(3);
    });
 
+   it('sending again after a failure uploads only what is missing, and the send still has every file, in order', async () => {
+      const files = ['a.png', 'b.png', 'c.png'].map(photo);
+      failing('b.png', 2);
+      expect(await send({}, files)).toEqual({ ok: false, error: 'failed' });
+      const first = triesFor('a.png')[0][0];
+      db.upload.mockClear();
+      const onFileDone = vi.fn();
+      expect(await send({ onFileDone }, files)).toEqual({ ok: true, count: 3, id: 'doc-1' });
+      expect(db.upload).toHaveBeenCalledTimes(2);
+      expect(triesFor('a.png')).toHaveLength(0);
+      expect(onFileDone).toHaveBeenCalledTimes(3);
+      const sent = db.rpc.mock.calls[0][1].p_files as Array<{ name: string; path: string }>;
+      expect(sent.map((f) => f.name)).toEqual(['a.png', 'b.png', 'c.png']);
+      expect(sent[0].path).toBe(first);
+      expect(new Set(sent.map((f) => f.path)).size).toBe(3);
+   });
+
+   it('the file goes up exactly as they picked it', async () => {
+      const files = [photo('same.png')];
+      await send({}, files);
+      expect(db.upload.mock.calls[0][1]).toBe(files[0]);
+      expect(db.upload.mock.calls[0][2]).toEqual({ contentType: 'image/png', upsert: false });
+   });
+
+   it('the database said no: the files stay up. No answer, or a file it could not find: they go up fresh', async () => {
+      const tries = async (error: { code: string; message: string }) => {
+         const files = [photo('x.png')];
+         db.rpc.mockResolvedValueOnce({ data: null, error });
+         await send({}, files);
+         db.upload.mockClear();
+         await send({}, files);
+         return db.upload.mock.calls.length;
+      };
+      expect(await tries({ code: 'P0001', message: 'too many sends today' })).toBe(0);
+      expect(await tries({ code: '', message: 'TypeError: Failed to fetch' })).toBe(1);
+      expect(await tries({ code: 'P0001', message: 'file not found' })).toBe(1);
+   });
+
+   it('a second batch that was refused does not go up again; the first batch is not kept', async () => {
+      const many = Array.from({ length: 12 }, (_, i) => photo(`${i}.png`));
+      db.rpc
+         .mockResolvedValueOnce({ data: 'doc-1', error: null })
+         .mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'too many sends today' } });
+      await send({ paper: 'papers_history' }, many);
+      db.upload.mockClear();
+      expect(await send({ paper: 'papers_history' }, many.slice(10))).toEqual({ ok: true, count: 2, id: 'doc-1' });
+      expect(db.upload).not.toHaveBeenCalled();
+      await send({ paper: 'papers_history' }, many.slice(0, 1));
+      expect(db.upload).toHaveBeenCalledTimes(1);
+   });
+
+   it('another account on the same phone never gets the first one’s file', async () => {
+      const files = [photo('mine.png'), photo('late.png')];
+      failing('late.png', 2);
+      await send({}, files);
+      db.userId = 'u2';
+      expect(await send({}, files)).toMatchObject({ ok: true });
+      expect(db.rpc.mock.calls[0][1].p_files.every((f: { path: string }) => f.path.startsWith('u2/'))).toBe(true);
+   });
+
    it('no files, or signed out: nothing is submitted', async () => {
       expect(await send({}, [])).toEqual({ ok: false, error: 'failed' });
       db.userId = null;
       expect(await send()).toEqual({ ok: false, error: 'signin' });
       expect(db.rpc).not.toHaveBeenCalled();
+   });
+});
+
+describe('the papers picker', () => {
+   it('asks only for what the paper reader opens, so an iPhone hands its HEIC photo over as a JPEG', () => {
+      expect(ACCEPT.split(',')).toEqual(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+   });
+   it('a HEIC that is picked anyway is taken as before: the check says which photo to send', () => {
+      for (const type of [...ACCEPT.split(','), 'image/heic', 'image/heif']) expect(ACCEPTED.has(type)).toBe(true);
+      expect(ACCEPTED.has('image/gif')).toBe(false);
    });
 });
