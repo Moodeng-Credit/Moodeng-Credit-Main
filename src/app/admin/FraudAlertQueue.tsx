@@ -243,7 +243,8 @@ export default function FraudAlertQueue() {
                   <div className="space-y-3 pt-5">
                      <h4 className="text-xl font-black">Weak signs ({weak.length})</h4>
                      <p className="max-w-3xl text-base text-[#a89bb8]">
-                        Only about the internet connection. Many strangers share one phone network here, so this alone proves nothing.
+                        Mostly about the internet connection, or a wallet that was never finished. Many strangers share one phone network
+                        here, so this alone proves nothing.
                      </p>
                      <button aria-expanded={showWeak} className={secondaryButton} onClick={() => setShowWeak((v) => !v)} type="button">
                         {showWeak ? 'Hide the weak signs' : `Show the ${weak.length} weak signs`}
