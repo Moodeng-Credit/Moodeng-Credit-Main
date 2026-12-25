@@ -43,6 +43,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
 | Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked  | `_shared/latePaperPhotos.ts`                          |
 | Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
+| Messenger history     | a money history sent in the chat, also while we wait for the chat their payslip came in | `_shared/messengerPhotoIntake.ts` (then as proof of income) |
 | Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app      | `_shared/receiptBets.ts`                              |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |

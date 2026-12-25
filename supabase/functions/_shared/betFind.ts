@@ -151,20 +151,29 @@ export const statementSeen = (s: StatementRow): BetSeen | null => {
 };
 
 type PaperRow = { flags?: unknown; files?: unknown; decision?: unknown; decided_by?: unknown };
-/** The same for proof of income: its flag has the words already. One a person approved was looked at. Pure. */
+/** incomeDocPhotos.SAID_BET: their own answer names a betting site. That is not on the paper. */
+const SAID_BET = 'They told us a betting site themselves';
+/** What the team is asked to do with a "may be betting" flag: the box and the post say that themselves. */
+const TEAM_ASK = /\.\s+(?:Please|It can misread)\b.*$/s;
+/**
+ * The same for proof of income: its flag has the words already. One a person approved was looked at. A name only the AI
+ * calls betting ("may be betting, not on our list") is said too, as a question (2026-12-26: it was only on the paper's own
+ * page, so a loan request could go up without a word about it). Pure.
+ */
 export const paperSeen = (d: PaperRow): BetSeen | null => {
-   const flag = list(d.flags)
-      .map(obj)
-      .find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
+   const flags = list(d.flags).map(obj);
+   const sure = flags.find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
+   const flag = sure ?? flags.find((f) => f.code === 'gambling_maybe');
    if (!flag) return null;
    const by = str(d.decided_by);
    if (d.decision === 'approved' && by && !/^(?:auto|AI)/.test(by)) return null;
-   const words = (str(flag.detail) ?? 'Betting lines').replace(/^[^\p{L}\p{N}₱]+/u, '').replace(/[\s.]+$/, '');
+   const detail = str(flag.detail) ?? 'Betting lines';
+   const words = (sure ? detail : detail.replace(TEAM_ASK, '')).replace(/^[^\p{L}\p{N}₱]+/u, '').replace(/[\s.]+$/, '');
    return {
       from: 'paper',
-      text: `${words}, in the proof of income they sent`,
+      text: words.startsWith(SAID_BET) ? words : `${words}, in the proof of income they sent`,
       big: flag.severity === 'red',
-      unsure: false,
+      unsure: !sure,
       paths: list(d.files).flatMap((f) => str(obj(f).path) ?? []),
       origin: null
    };
