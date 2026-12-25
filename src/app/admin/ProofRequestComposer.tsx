@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Check, Plus, X } from 'lucide-react';
 
-import { createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
+import { agentProofRows, createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
+import AgentProofPicks from '@/app/admin/AgentProofPicks';
 import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
 import {
    customItemId,
@@ -17,6 +18,8 @@ import {
    proofLinkMessage,
    QUESTION_PRESETS
 } from '@/lib/proofRequests';
+
+import { agentItems, type Picked, pickPayments } from '../../../supabase/functions/_shared/agentProof';
 
 // "Ask for proof": pick what they said on the call (works at a company, visa abroad, business…), add
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
@@ -51,7 +54,7 @@ function Tick({ on, onClick, title, hint }: { on: boolean; onClick: () => void; 
 }
 
 /** The borrower's link in a read-only field, with Copy link and the ready-made Messenger message. */
-export function LinkBox({ token, firstName }: { token: string; firstName: string | null }) {
+export function LinkBox({ token, firstName, items }: { token: string; firstName: string | null; items?: ProofItem[] }) {
    // 'manual' = the browser blocked copying, so the text is selected and they press ⌘C / Ctrl+C.
    const [copied, setCopied] = useState<{ what: 'link' | 'message'; how: 'done' | 'manual' } | null>(null);
    const linkRef = useRef<HTMLInputElement>(null);
@@ -60,7 +63,7 @@ export function LinkBox({ token, firstName }: { token: string; firstName: string
       const field = what === 'link' ? linkRef.current : messageRef.current;
       let how: 'done' | 'manual' = 'done';
       try {
-         await navigator.clipboard.writeText(what === 'link' ? proofLink(token) : proofLinkMessage(firstName, token));
+         await navigator.clipboard.writeText(what === 'link' ? proofLink(token) : proofLinkMessage(firstName, token, items));
       } catch {
          how = 'manual';
          field?.focus();
@@ -97,7 +100,7 @@ export function LinkBox({ token, firstName }: { token: string; firstName: string
                className={`${INPUT} h-[92px] resize-none text-[13px]`}
                readOnly
                ref={messageRef}
-               value={proofLinkMessage(firstName, token)}
+               value={proofLinkMessage(firstName, token, items)}
             />
             <button
                className="mt-1 rounded-md border border-[#d9d0f0] px-3 py-1 text-[13px] font-semibold"
@@ -130,9 +133,31 @@ export default function ProofRequestComposer({
    const [send, setSend] = useState(true);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
-   const [made, setMade] = useState<{ token: string } | null>(null);
+   const [made, setMade] = useState<{ token: string; items: ProofItem[] } | null>(null);
    // undefined = still checking; null = no open link. One read when the modal opens, no polling.
    const [existing, setExisting] = useState<OpenProofLink | null | undefined>(undefined);
+   // "Proof they are an agent": picks = the casino payments they have to show, from the histories we have. Read on the first tick.
+   const [agent, setAgent] = useState<{ on: boolean; busy: boolean; sites: string[]; picks: Picked | null }>({
+      on: false,
+      busy: false,
+      sites: [],
+      picks: null
+   });
+   const toggleAgent = async () => {
+      const on = !agent.on;
+      setAgent((a) => ({ ...a, on }));
+      if (!on || agent.picks || agent.busy) return;
+      setAgent((a) => ({ ...a, busy: true }));
+      setError('');
+      try {
+         const { docs, merchants } = await agentProofRows(userId);
+         setAgent((a) => ({ ...a, busy: false, sites: merchants, picks: pickPayments(docs, merchants) }));
+      } catch {
+         // They can still add the payments by hand.
+         setAgent((a) => ({ ...a, busy: false, picks: { paid: [], back: [] } }));
+         setError('We could not read their history just now. Add the payments by hand, or try again.');
+      }
+   };
 
    useEffect(() => {
       let live = true;
@@ -150,6 +175,7 @@ export default function ProofRequestComposer({
    const editCustom = (id: string, patch: Partial<Custom>) => setCustoms((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
    const items: ProofItem[] = [
+      ...(agent.on && agent.picks ? (agentItems(agent.picks) ?? []) : []),
       ...PROOF_PRESETS.filter((p) => picked.includes(p.id)).map(({ id, kind, label, hint }) => ({ id, kind, label, hint })),
       ...customs
          .filter((c) => c.kind === 'proof' && c.label.trim())
@@ -164,7 +190,7 @@ export default function ProofRequestComposer({
       setError('');
       try {
          const result = await createProofRequest({ userId, items, message: message.trim() || null, send });
-         setMade({ token: result.token });
+         setMade({ token: result.token, items });
          onCreated?.();
       } catch (err) {
          setError(err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
@@ -200,7 +226,7 @@ export default function ProofRequestComposer({
                         ? 'Link made. Sending it to them on Messenger, Telegram and app notifications (whichever they have). You can also copy it below.'
                         : 'Link made, not sent. Copy it below and send it to them yourself.'}
                   </p>
-                  <LinkBox firstName={firstName ?? null} token={made.token} />
+                  <LinkBox firstName={firstName ?? null} items={made.items} token={made.token} />
                   <p className="text-[13px] text-[#6b6280]">
                      You’ll get a ping in the KYC Telegram group and Discord #kyc when they send it. Review in Admin → People → Proof
                      requests.
@@ -212,12 +238,28 @@ export default function ProofRequestComposer({
                      <section className="rounded-lg border border-[#d9d2ff] bg-[#f7f5ff] p-3">
                         <p className="text-[14px] font-bold">They already have a link that works</p>
                         <p className="mb-2 text-[13px] text-[#6b6280]">{openProofLinkStatus(existing)}</p>
-                        <LinkBox firstName={firstName ?? null} token={existing.token} />
+                        <LinkBox firstName={firstName ?? null} items={existing.items} token={existing.token} />
                         <p className="mt-2 text-[13px] text-[#6b6280]">Need to ask for something different? Make a new link below.</p>
                      </section>
                   ) : null}
                   <section>
                      <p className="mb-2 text-[15px] font-bold text-[#1c1530]">Proof to upload</p>
+                     <div className="mb-1.5">
+                        <Tick
+                           hint="They say the casino money is their players’. We pick payments from their history, they send the receipts."
+                           on={agent.on}
+                           onClick={() => void toggleAgent()}
+                           title="Proof they are an agent of a betting site"
+                        />
+                        {agent.on && agent.busy ? <p className="mt-1.5 text-[13px] text-[#6b6280]">Reading their history…</p> : null}
+                        {agent.on && agent.picks ? (
+                           <AgentProofPicks
+                              onChange={(picks) => setAgent((a) => ({ ...a, picks }))}
+                              picked={agent.picks}
+                              sites={agent.sites}
+                           />
+                        ) : null}
+                     </div>
                      <div className="grid gap-1.5 sm:grid-cols-2">
                         {PROOF_PRESETS.map((p) => (
                            <Tick hint={p.hint} key={p.id} on={picked.includes(p.id)} onClick={() => toggle(p.id)} title={p.label} />
@@ -320,7 +362,7 @@ export default function ProofRequestComposer({
 
                   <button
                      className={`w-full ${MAIN_BUTTON}`}
-                     disabled={busy || existing === undefined || !items.length || tooMany}
+                     disabled={busy || agent.busy || existing === undefined || !items.length || tooMany}
                      onClick={() => void create()}
                      type="button"
                   >

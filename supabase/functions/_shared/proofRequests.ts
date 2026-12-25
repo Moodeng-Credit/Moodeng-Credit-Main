@@ -1,5 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { isAgentLink } from './agentProof.ts';
+import { readAgentProof, splitAgent } from './agentProofCheck.ts';
 import { againMessage, askButton, askMessage, isApplicantAsk } from './applicantAskWords.ts';
 import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
@@ -115,6 +117,13 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
             / {2,}/g,
             ' '
          )
+      };
+   }
+   // An agent of a betting site (agentProof.ts). It also goes to people we said no to, so it promises nothing.
+   if (!askAgainNote && isAgentLink(items)) {
+      return {
+         title: 'Show us your work as an agent 📎',
+         body: 'You told us that you work for a betting site. Your history shows money going to it, so please show us that it was for your players. Tap below to see which payments we picked. It takes about 5 minutes, no sign-in needed.'
       };
    }
    // The papers rule: a loan request waits for these. Not a call follow-up, and never "rejected".
@@ -409,6 +418,30 @@ export const historiesOnFile = async (supabase: Pick<SupabaseClient, 'from'>, us
    return reads.flatMap((r) => [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e as Extracted | null) ?? []));
 };
 
+type Sent = {
+   id: string;
+   user_id: string;
+   items: Array<{ id: string; kind: 'proof' | 'question'; label: string }>;
+   answers: Record<string, Answer> | null;
+   files: Array<FileRow & { path: string }>;
+};
+/** What they sent, read by the AI. An agent's receipts are checked against their own history (agentProofCheck.ts), anything else on the link as always. */
+const readSent = async (
+   supabase: SupabaseClient,
+   row: Sent,
+   opts: Parameters<typeof readCallFollowupAnswers>[2]
+): Promise<FollowupRead | null> => {
+   if (!isAgentLink(row.items)) return await readCallFollowupAnswers(supabase, row, opts);
+   const { agent, rest } = splitAgent(row);
+   const [mine, others] = await Promise.all([
+      readAgentProof(supabase, agent, { forMs: opts?.forMs }),
+      rest ? readCallFollowupAnswers(supabase, rest, opts) : null
+   ]);
+   if (!mine || !others) return mine ?? others;
+   const worst = (['serious', 'some', 'none'] as const).find((w) => mine.worry === w || others.worry === w)!;
+   return { ...others, worry: worst, lines: [...mine.lines, ...others.lines], checks: [...(mine.checks ?? []), ...(others.checks ?? [])] };
+};
+
 /**
  * Read a request's files again without telling anyone (no team post, no message to the borrower). dry = only show it;
  * otherwise the new read replaces the one on the admin page.
@@ -425,9 +458,10 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    if (!row) return { ok: false, error: 'not found' };
    let copied: CopiedPapers | null = null;
    let locked = false;
-   const read = await readCallFollowupAnswers(
+   const read = await readSent(
       supabase,
       {
+         id: row.id,
          user_id: row.user_id,
          items: readable(row.items),
          answers: (row.answers ?? {}) as Record<string, Answer>,
@@ -577,9 +611,10 @@ const postFollowupRead = async (
               console.error('proof questions failed', err instanceof Error ? err.message : err)
            );
    try {
-      const read = await readCallFollowupAnswers(
+      const read = await readSent(
          supabase,
          {
+            id: row.id,
             user_id: row.user_id,
             items: readable(row.items),
             answers: (row.answers ?? {}) as Record<string, Answer>,

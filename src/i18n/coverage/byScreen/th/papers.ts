@@ -799,5 +799,17 @@ export const thPapers: Record<string, string> = {
    'Finish your sign-up': 'ทำการสมัครให้เสร็จ',
    'There are still steps left for you.': 'คุณยังมีขั้นตอนที่ต้องทำ',
    'Our team can look at your papers when you finish them.': 'ทีมของเราจะดูเอกสารของคุณได้เมื่อคุณทำครบทุกขั้นตอน',
-   'Finish my sign-up': 'ทำการสมัครของฉันให้เสร็จ'
+   'Finish my sign-up': 'ทำการสมัครของฉันให้เสร็จ',
+   'Receipts from your players': 'สลิปจากผู้เล่นของคุณ',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'เราเลือกรายการจ่ายเหล่านี้จากประวัติของคุณ สำหรับแต่ละรายการ ส่งสลิป GCash ของผู้เล่นที่ส่งเงินนั้นให้คุณ',
+   'Receipts for paying your players': 'สลิปที่คุณจ่ายให้ผู้เล่น',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'เงินนี้เข้ามาหาคุณจากเว็บไซต์นั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้ผู้เล่นแล้ว',
+   'Your agent page': 'หน้าเอเจนต์ของคุณ',
+   'A screenshot that shows your name or number, and what you earned.': 'ภาพหน้าจอที่เห็นชื่อหรือเบอร์ของคุณ และรายได้ที่คุณได้รับ',
+   'Your account on the site': 'บัญชีของคุณบนเว็บไซต์นั้น',
+   'A screenshot of the profile page, with the name or number on it.': 'ภาพหน้าจอของหน้าโปรไฟล์ที่เห็นชื่อหรือเบอร์',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'คุณบอกเราว่าคุณเป็นเอเจนต์ โปรดแสดงให้เราเห็นว่าเงินนี้เป็นของผู้เล่นของคุณ ใช้เวลาประมาณ 5 นาที'
 };

@@ -2,6 +2,7 @@ import { Navigate, useParams } from 'react-router-dom';
 
 import ProofRequestPage, { type ProofPagePreview } from '@/app/proof/page';
 import {
+   PROOF_PAGE_AGENT_SAMPLE,
    PROOF_PAGE_ASKED_AGAIN_SAMPLE,
    PROOF_PAGE_BETTING_SAMPLE,
    PROOF_PAGE_LINK_LOCKED_SAMPLE,
@@ -16,6 +17,7 @@ import {
 } from '@/app/proof/sample';
 
 const SAMPLES: Record<string, ProofPagePreview> = {
+   agent: PROOF_PAGE_AGENT_SAMPLE,
    'asked-again': PROOF_PAGE_ASKED_AGAIN_SAMPLE,
    betting: PROOF_PAGE_BETTING_SAMPLE,
    'link-locked': PROOF_PAGE_LINK_LOCKED_SAMPLE,

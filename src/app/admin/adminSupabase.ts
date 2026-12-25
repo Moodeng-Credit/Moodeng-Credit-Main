@@ -14,6 +14,8 @@ import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/li
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
+import type { HistoryDoc } from '../../../supabase/functions/_shared/agentProof';
+
 export type AdminRole = 'owner' | 'admin' | 'support';
 export type NoticeAudience = 'borrower' | 'lender' | 'candidate_lender' | 'admin';
 export type RestrictionStatus = 'active' | 'watchlist' | 'banned';
@@ -3040,7 +3042,7 @@ export async function latestOpenProofLink(userId: string): Promise<OpenProofLink
    const rows = await requireOk(
       getSupabaseBrowserClient()
          .from('proof_requests')
-         .select('id, token, created_at, sent_at, sent_via, opened_at, expires_at')
+         .select('id, token, created_at, sent_at, sent_via, opened_at, expires_at, items')
          .eq('user_id', userId)
          .eq('status', 'open')
          .gt('expires_at', new Date().toISOString())
@@ -3048,6 +3050,15 @@ export async function latestOpenProofLink(userId: string): Promise<OpenProofLink
          .limit(1)
    );
    return ((rows ?? []) as OpenProofLink[])[0] ?? null;
+}
+
+/** Their peso histories and our list of betting names, to pick the payments an agent has to prove (agentProof.ts). */
+export async function agentProofRows(userId: string): Promise<{ docs: HistoryDoc[]; merchants: string[] }> {
+   const data = (await requireOk(getSupabaseBrowserClient().rpc('admin_agent_proof_rows', { p_user: userId }))) as {
+      docs?: HistoryDoc[];
+      merchants?: string[];
+   } | null;
+   return { docs: data?.docs ?? [], merchants: data?.merchants ?? [] };
 }
 
 /** Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. */

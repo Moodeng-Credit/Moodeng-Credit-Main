@@ -1,5 +1,7 @@
 import type { ProofPagePreview } from '@/app/proof/page';
 
+import { agentItems } from '../../../supabase/functions/_shared/agentProof';
+
 // Sample data for /proof-preview (design check only, never writes).
 export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    stage: 'open',
@@ -63,6 +65,26 @@ export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
             hint: 'We saw payments to Play Zone in your history. If they were for your customers, show us that they sent you the money: GCash receipts or your chats with them.'
          }
       ]
+   }
+};
+/** Works for a betting site: the receipts behind payments we picked from the history (/proof-preview/agent). */
+export const PROOF_PAGE_AGENT_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      items: agentItems({
+         paid: [
+            { php: 500, who: 'Play Zone', day: '2026-11-22', at: '14:14' },
+            { php: 1200, who: 'Casino Plus', day: '2026-11-25', at: '20:05' },
+            { php: 350, who: 'ArionPlay', day: '2026-12-01', at: null }
+         ],
+         back: [{ php: 900, who: 'ArionPlay', day: '2026-11-26', at: '09:41' }]
+      })!
    }
 };
 export const PROOF_PAGE_PROMISE_SAMPLE: ProofPagePreview = {

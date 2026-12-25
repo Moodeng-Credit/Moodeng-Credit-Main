@@ -855,5 +855,18 @@ export const idPapers: Record<string, string> = {
    'Finish your sign-up': 'Selesaikan pendaftaranmu',
    'There are still steps left for you.': 'Masih ada langkah yang harus kamu selesaikan.',
    'Our team can look at your papers when you finish them.': 'Tim kami bisa memeriksa dokumenmu setelah kamu menyelesaikannya.',
-   'Finish my sign-up': 'Selesaikan pendaftaran saya'
+   'Finish my sign-up': 'Selesaikan pendaftaran saya',
+   'Receipts from your players': 'Bukti transfer dari pemain Anda',
+   'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.':
+      'Kami memilih pembayaran ini dari riwayat Anda. Untuk setiap pembayaran, kirim bukti GCash dari pemain yang mengirim uang itu kepada Anda.',
+   'Receipts for paying your players': 'Bukti Anda membayar pemain',
+   'This money came to you from the site. Send the receipt that shows you gave it to the player.':
+      'Uang ini masuk ke Anda dari situs itu. Kirim bukti yang menunjukkan bahwa Anda memberikannya kepada pemain.',
+   'Your agent page': 'Halaman agen Anda',
+   'A screenshot that shows your name or number, and what you earned.':
+      'Screenshot yang menampilkan nama atau nomor Anda, dan berapa penghasilan Anda.',
+   'Your account on the site': 'Akun Anda di situs itu',
+   'A screenshot of the profile page, with the name or number on it.': 'Screenshot halaman profil yang menampilkan nama atau nomornya.',
+   'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
+      'Anda memberi tahu kami bahwa Anda seorang agen. Tolong tunjukkan bahwa uang ini untuk pemain Anda. Perlu sekitar 5 menit.'
 };

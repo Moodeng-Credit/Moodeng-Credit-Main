@@ -126,6 +126,36 @@ again.
 Switch: `telegram_bot_settings.betting_goal_since` = the time to start from; no row = off. Look without doing anything:
 `{"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}`.
 
+## An agent shows it: receipts for payments we pick
+
+George, 2026-12-26: an agent should be able "to explain themselves but add evidence". Until then we only asked questions, and
+"it is my players' money" was their word. Now they show it, and they can't choose which payments: we pick them.
+
+`_shared/agentProof.ts` (picking and words, pure, also used by the admin page and the link page), `_shared/agentProofAsk.ts`
+(their histories, making the link), `_shared/agentProofCheck.ts` (reading what they send). It is a normal proof link with:
+
+| Ask                              | Item id         | What they send                                                                      |
+| -------------------------------- | --------------- | ----------------------------------------------------------------------------------- |
+| Receipts from your players       | `bet_business`  | for up to 3 casino payments of theirs: the receipt of the player who sent the money |
+| Receipts for paying your players | `agent_payouts` | for up to 2 withdrawals: the receipt that shows they passed it on                   |
+| Your agent page                  | `agent_page`    | a screenshot with their name or number and what they earned                         |
+| Your account on the site         | `agent_account` | the profile page with the name or number on it                                      |
+
+- **Picking:** the biggest payment of a day, different days first, from their peso histories of the last 120 days. Only rows
+  whose amount and day are printed, and whose running balance agrees with the row next to it. A name on our betting list, never
+  a general word ("casino") alone. The payments are saved on the ask (`items[].list`).
+- **Asked by itself:** when an agent has answered every betting question (above), in the daytime, once in 60 days, only while
+  nobody said yes or no. No casino payment in their history = not asked, the team decides as before.
+- **By hand:** "Ask for proof" → "Proof they are an agent of a betting site", for anyone, also someone we said no to. The team
+  can leave a payment out or add one.
+- **The check:** the AI only copies the receipts. Code compares: from a day before the payment until 5 minutes after it, 95% to
+  125% of the amount (a payout 75% to 102%, within a day after it), several receipts can add up, one receipt counts once. It
+  says when a receipt is in their own name, and when that money is not in a history of theirs that covers the day.
+- What they send here never goes to the automatic betting check: it shows betting by nature.
+- **A person decides, always.** "Looks good" on the link is the yes to the proof, not to a loan.
+
+Switch: `telegram_bot_settings.agent_proof` = `on`; anything else = not asked by itself (by hand always works).
+
 ## Receipts sent on Messenger
 
 George, 2026-12-25: "build the betting alert for messenger receipts". A photo from Messenger that is not proof of income

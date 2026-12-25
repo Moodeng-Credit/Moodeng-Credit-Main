@@ -30,6 +30,7 @@ import UserPicker from '@/app/admin/UserPicker';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
+import { listOf, paymentWords, PAYOUTS_ITEM } from '../../../supabase/functions/_shared/agentProof';
 import { linkBet } from '../../../supabase/functions/_shared/betFind';
 
 // Admin → People → Proof requests: every link sent to a new applicant after their call. "Needs a decision"
@@ -326,6 +327,13 @@ function RequestCard({
                      <p className="text-base font-bold text-white">
                         {i + 1}. {item.kind === 'question' ? '❓' : item.kind === 'promise' ? '✍️' : '📎'} {item.label}
                      </p>
+                     {listOf(item).length ? (
+                        <ul className="mt-1 text-sm text-[#cfc6dd]">
+                           {listOf(item).map((p, n) => (
+                              <li key={`${n}-${p.day}-${p.at}`}>{paymentWords(p, item.id === PAYOUTS_ITEM ? 'back' : 'paid')}</li>
+                           ))}
+                        </ul>
+                     ) : null}
                      {item.kind === 'promise' ? (
                         <p className="mt-1 text-base text-[#e6def2]">
                            {a.text ??

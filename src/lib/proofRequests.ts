@@ -3,9 +3,12 @@
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
 import { paperText } from '@/lib/papersStep';
 
+import { isAgentLink, type PickedPayment } from '../../supabase/functions/_shared/agentProof';
+
 /** 'promise' (made by the betting rule, migration 20261223150000): read it and sign with their full name, on its own card. */
 export type ProofItemKind = 'proof' | 'question' | 'promise';
-export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null };
+/** list = the payments of their own history that this ask is about (proof that they are an agent, agentProof.ts). */
+export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null; list?: PickedPayment[] };
 export type ProofAnswer = { text?: string; missing?: boolean };
 export type ProofAnswers = Record<string, ProofAnswer>;
 
@@ -146,8 +149,10 @@ export const linkChange = (was: ProofItem[], now: ProofItem[], onFile: string[] 
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
 
 /** The message the team pastes into Messenger when they send the link by hand. Pure. */
-export const proofLinkMessage = (firstName: string | null, token: string) =>
-   `Hi${firstName ? ` ${firstName}` : ''}! Thanks for the call 😊 To finish your application, please send the proof we talked about here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`;
+export const proofLinkMessage = (firstName: string | null, token: string, items?: ProofItem[]) =>
+   isAgentLink(items)
+      ? `Hi${firstName ? ` ${firstName}` : ''}! You told us you work for a betting site. Please show us that the money in your history was for your players. We picked the payments, you will see them here (about 5 minutes, no sign-in needed):\n${proofLink(token)}`
+      : `Hi${firstName ? ` ${firstName}` : ''}! Thanks for the call 😊 To finish your application, please send the proof we talked about here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`;
 
 /** The bits of an open link the admin sees again when they reopen "Ask for proof". */
 export type OpenProofLink = {
@@ -158,6 +163,7 @@ export type OpenProofLink = {
    sent_via: string[] | null;
    opened_at: string | null;
    expires_at: string;
+   items?: ProofItem[];
 };
 
 const bkk = (iso: string) =>

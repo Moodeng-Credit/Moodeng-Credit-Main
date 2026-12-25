@@ -12,6 +12,8 @@ import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
 
+import { getDateFormatterLocale } from '@/utils/dateFormatters';
+
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -39,6 +41,7 @@ import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
 import { forgetKept, keptUpload, stillUsable } from '@/lib/upload/keptUpload';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
+import { isAgentLink, listOf, pesos, type PickedPayment } from '../../../supabase/functions/_shared/agentProof';
 import { isApplicantAsk } from '../../../supabase/functions/_shared/applicantAskWords';
 
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
@@ -183,6 +186,33 @@ function WhoseName({ text, onChange }: { text: string | undefined; onChange: (te
             </>
          ) : null}
       </div>
+   );
+}
+
+/** The payments of their own history that an ask is about, as their GCash shows them: amount, who, day and time. */
+function PickedPayments({ list, locale }: { list: PickedPayment[]; locale: LocaleCode }) {
+   const when = (p: PickedPayment) =>
+      new Date(`${p.day}T${p.at ?? '00:00'}:00Z`).toLocaleString(getDateFormatterLocale(locale), {
+         month: 'short',
+         day: 'numeric',
+         ...(p.at ? { hour: 'numeric', minute: '2-digit', hour12: true } : {}),
+         timeZone: 'UTC'
+      });
+   return (
+      <ul className="flex flex-col gap-1.5" data-i18n-skip="" data-testid="picked-payments">
+         {list.map((p, i) => (
+            <li
+               className="flex items-baseline justify-between gap-3 rounded-[12px] bg-[#f8f1ff] px-3.5 py-2.5 text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]"
+               key={`${i}-${p.day}-${p.at}-${p.php}`}
+            >
+               <span className="min-w-0">
+                  <span className="block text-[16px] font-bold tabular-nums">{pesos(p.php)}</span>
+                  <span className="block truncate text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">{p.who}</span>
+               </span>
+               <span className="shrink-0 text-right text-[14px] font-semibold tabular-nums">{when(p)}</span>
+            </li>
+         ))}
+      </ul>
    );
 }
 
@@ -350,7 +380,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                {ask.total > 1 ? 'A few questions about what you sent' : 'One question about what you sent'}
             </p>
             <PaperQuestionBox
-               addFiles={{ onClick: () => addMore.current?.click(), label: addState === 'busy' ? 'Sending…' : PAPERS_COPY[ownLang].addFiles }}
+               addFiles={{
+                  onClick: () => addMore.current?.click(),
+                  label: addState === 'busy' ? 'Sending…' : PAPERS_COPY[ownLang].addFiles
+               }}
                ask={ask}
                copy={PAPERS_COPY[ownLang]}
                onAnswer={(id, answer) => onAnswer(id, typeof answer === 'string' ? answer : [answer])}
@@ -628,6 +661,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const waiting = papers || waits || request?.request_waits === true;
    // One question to someone who applied and had no call yet (New applicants → Ask them).
    const applicantAsk = isApplicantAsk(request?.items);
+   // Works for a betting site: the receipts behind payments we picked (agentProof.ts). It can go to someone turned down
+   // too, so it never says how their application stands.
+   const agentAsk = isAgentLink(request?.items);
    const promise = request?.items.some((i) => i.kind === 'promise') ? request.promise : undefined;
    const signed = stage === 'done' && request?.items.some((i) => i.kind === 'promise');
    const onFile = papers ? (request?.on_file ?? []) : [];
@@ -668,7 +704,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      ? promise.terms === 'limit'
                         ? 'Your agreement'
                         : 'Your promise'
-                     : waiting || applicantAsk
+                     : waiting || applicantAsk || agentAsk
                        ? 'One more thing'
                        : 'Finish your application'}
                </h1>
@@ -692,7 +728,13 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     {waiting || applicantAsk ? (
+                     {agentAsk ? (
+                        <ConnectHero
+                           image={CONNECT_HIPPOS.hello}
+                           title={HI[locale](request.first_name)}
+                           subtitle="You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes."
+                        />
+                     ) : waiting || applicantAsk ? (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
                            title={HI[locale](request.first_name)}
@@ -814,6 +856,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  ) : null}
                               </div>
                            </div>
+                           {listOf(item).length ? <PickedPayments list={listOf(item)} locale={locale} /> : null}
 
                            {item.kind === 'question' ? (
                               <textarea

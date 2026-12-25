@@ -8,6 +8,8 @@
 //
 // Switch: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL).
 import { adminUserUrl } from './adminCards.ts';
+import { askedWords, type Picked } from './agentProof.ts';
+import { agentPicks, askAgent } from './agentProofAsk.ts';
 import { isApplicantAsk } from './applicantAskWords.ts';
 import {
    askText,
@@ -168,11 +170,16 @@ export type GoalDeps = {
    ai: (feature: string, system: string, user: string) => Promise<unknown>;
    send: (contactId: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
    post: (svc: Svc, text: string, userId: string, username: string | null) => Promise<void>;
+   /** An agent who said it all shows it with receipts (agentProof.ts): which payments, and the link. */
+   picks: (svc: Svc, userId: string) => Promise<Picked | null>;
+   askProof: (svc: Svc, userId: string, picked: Picked) => Promise<boolean>;
 };
 const real: GoalDeps = {
    read: readChat,
    ai: (feature, system, user) => askTwice(feature, system, user),
    send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
+   picks: agentPicks,
+   askProof: askAgent,
    post: async (svc, text, userId, username) => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
       const url = adminUserUrl(userId, username);
@@ -237,6 +244,13 @@ const settled = (s: Screen | null, u: User | null) =>
 const langOf = (u: User): Lang =>
    u.preferred_locale === 'en' ? 'en' : u.market === 'ID' ? 'id' : u.preferred_locale === 'fil' ? 'fil' : 'en';
 const iso = (t: number) => new Date(t).toISOString();
+const isDaytime = (t: number) => daytimeBetween(t, t + 1) > 0;
+/** The next time it is day for them. */
+const morning = (now: number): number => {
+   let t = now;
+   while (!isDaytime(t)) t += HOUR / 4;
+   return t;
+};
 
 export type GoalRun = {
    who: string;
@@ -250,6 +264,7 @@ export type GoalRun = {
    closesLink?: boolean;
    flags?: string[];
    talk?: Line[];
+   proof?: Picked;
 };
 
 /** One person. dry = nothing saved, sent or posted. Throws when the chat or the AI can't be read. */
@@ -377,7 +392,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       now,
       lastWrote,
       teamTypedAt: teamTyped(recent),
-      daytime: (t) => daytimeBetween(t, t + 1) > 0,
+      daytime: isDaytime,
       waitingSince: askedAt && (!lastWrote || lastWrote <= askedAt) && !progress ? askedAt : null,
       putOffAt: progress ? null : lastAsked(recent.filter((m) => !lastWrote || Date.parse(m.at) <= lastWrote))
    });
@@ -457,10 +472,48 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    /** The list is settled, or we stop asking: the link, the flag and one post. */
    async function end(ended: Ended, asksSent: number): Promise<GoalRun> {
       const closes = ended.how === 'done' && !!link && !papersOpen;
+      // An agent with casino money in their history: next they show whose it was. If that can't be looked up, a person decides as before.
+      const picked =
+         matter === 'agent' && ended.how === 'done'
+            ? await deps.picks(svc, due.user_id).catch((err) => {
+                 console.error('[betting goal] agent proof not looked up:', err instanceof Error ? err.message : err);
+                 return null;
+              })
+            : null;
+      if (picked && !isDaytime(now)) {
+         const until = morning(now);
+         if (!o.dry && !(await take({ state: 'open', rounds: asksSent, retry_at: iso(until) })))
+            return { ...result, move: 'nothing', why: 'another run has it' };
+         return {
+            ...result,
+            move: 'wait',
+            until: iso(until),
+            why: 'the receipts are asked in the morning',
+            ...(o.dry ? { talk: lines, proof: picked } : {})
+         };
+      }
       const newFlags = flagsAfter(flags, matter as Matter, goals, moneySeen(s!.intake_reads));
-      const post = teamPost({ who, matter: matter as Matter, goals: listed(goals, covered), ended, rounds: asksSent, papersOpen });
+      const postWith = (proof: Picked | null) =>
+         teamPost({
+            who,
+            matter: matter as Matter,
+            goals: listed(goals, covered),
+            ended,
+            rounds: asksSent,
+            papersOpen,
+            proof: proof && askedWords(proof)
+         });
       const why = ended.how === 'person' ? ended.why : undefined;
-      if (o.dry) return { ...result, why, post, closesLink: closes, flags: newFlags, talk: lines };
+      if (o.dry)
+         return {
+            ...result,
+            why,
+            post: postWith(picked),
+            closesLink: closes,
+            flags: newFlags,
+            talk: lines,
+            ...(picked ? { proof: picked } : {})
+         };
       if (!(await take({ state: ended.how === 'done' ? 'done' : 'person', rounds: asksSent, ended_at: iso(now) })))
          return { ...result, move: 'nothing', why: 'another run has it' };
       if (closes) {
@@ -487,6 +540,14 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
                .eq('id', s!.id)
                .is('team_decision', null)
          );
+      // After the old link is closed, so this one is their newest. Not sent = the team decides without it.
+      const wentOut =
+         !!picked &&
+         (await deps.askProof(svc, due.user_id, picked).catch((err) => {
+            console.error('[betting goal] agent proof not asked:', err instanceof Error ? err.message : err);
+            return false;
+         }));
+      const post = postWith(wentOut ? picked : null);
       // One post when it is settled; when we stop, one post, and one more only if they said something new since.
       if (ended.how === 'done' || !saved?.told_at || progress) {
          await deps.post(svc, post, due.user_id, u!.username);

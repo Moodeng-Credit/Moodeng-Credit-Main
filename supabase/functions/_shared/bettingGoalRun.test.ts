@@ -121,7 +121,9 @@ const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true) => {
       read: () => Promise.resolve(chat),
       ai: ask,
       send: (_c, t) => (sent.push(t), Promise.resolve({ ok: sentOk })),
-      post: (_s, t) => (posts.push(t), Promise.resolve())
+      post: (_s, t) => (posts.push(t), Promise.resolve()),
+      picks: () => Promise.resolve(null),
+      askProof: () => Promise.resolve(false)
    };
    return { d, sent, posts };
 };
@@ -232,6 +234,63 @@ Deno.test('all answered: the link is closed with their words, the flag says what
    assertStringIncludes(flags[0], 'Luckyhippo.example');
    assertEquals(w.goal().state, 'done');
    assert(w.goal().told_at);
+});
+
+Deno.test('an agent who said it all and has casino money in their history: next the receipts, by day only', async () => {
+   const chat = [...CHAT, say(20, true, 'the money goes to the site, i dont bet')];
+   const all = (talk: string) => {
+      const n = lineOf(talk, 'goes to the site');
+      return [...three(talk), pick('money', 'the money goes to the site', 'the site’s account', n), pick('own', 'i dont bet', 'no', n)];
+   };
+   const picked = { paid: [{ php: 500, who: 'Play Zone', day: '2026-12-02', at: '14:14' }], back: [] };
+   const run = async (over: Partial<GoalDeps>, now = NOW, dry = false) => {
+      const w = world();
+      const { d, posts } = deps(chat, ai(all, PARTS));
+      const asked: unknown[] = [];
+      const r = await runBettingGoal(
+         w.svc,
+         { now, dry, ...(dry ? { ids: ['p1'] } : {}) },
+         {
+            ...d,
+            picks: () => Promise.resolve(picked),
+            askProof: (_s, user, p) => {
+               // The old link is closed and the list is done before the new one goes out.
+               asked.push([user, p, w.tables.proof_requests[0].status, w.goal().state]);
+               return Promise.resolve(true);
+            },
+            ...over
+         }
+      );
+      return { w, posts, asked, r };
+   };
+   const day = await run({});
+   assertEquals(day.asked, [['u1', picked, 'submitted', 'done']]);
+   assertEquals(day.posts.length, 1);
+   assertStringIncludes(day.posts[0], 'answered all our betting questions. Now they have to show it');
+   assertStringIncludes(day.posts[0], 'receipts for 1 casino payment we picked');
+   assertEquals(day.w.tables.pre_screenings[0].team_decision, null);
+
+   // 1 AM in Manila: nothing goes out, nothing is posted, and it comes back at 8.
+   const night = await run({}, Date.UTC(2026, 11, 20, 17));
+   assertEquals([night.asked.length, night.posts.length, night.w.goal().state], [0, 0, 'open']);
+   assertEquals(night.w.goal().retry_at, '2026-12-21T00:00:00.000Z');
+   assertEquals(night.w.tables.proof_requests[0].status, 'open');
+
+   // Nothing to pick, the look-up fails, or the link does not go out: a person decides, as before.
+   for (const over of [
+      { picks: () => Promise.resolve(null) },
+      { picks: () => Promise.reject(new Error('down')) },
+      { askProof: () => Promise.resolve(false) },
+      { askProof: () => Promise.reject(new Error('down')) }
+   ]) {
+      const r = await run(over);
+      assertEquals([r.posts.length, r.w.goal().state], [1, 'done']);
+      assertStringIncludes(r.posts[0], 'Your yes or no now');
+   }
+
+   const dry = await run({}, NOW, true);
+   assertEquals([dry.asked.length, dry.posts.length], [0, 0]);
+   assertStringIncludes((dry.r as unknown as { people: Array<{ post: string }> }).people[0].post, 'Now they have to show it');
 });
 
 Deno.test('a paper they were asked for keeps the link open', async () => {
