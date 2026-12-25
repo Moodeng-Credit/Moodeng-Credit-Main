@@ -201,7 +201,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'On Moodeng Credit you see the amount, any fees, the total and the due date before you accept, and paying early has no fee. If anything is not clear, ask us at support@moodeng.app before you accept. We also wrote [five questions for any loan app](/loan-app-check). This is for learning. It is not financial or legal advice.'
+               text: 'This is for learning. It is not financial or legal advice.'
             }
          ]
       }
@@ -266,7 +266,12 @@ export default defineArticle({
          href: 'https://www.bsp.gov.ph/Pages/InclusiveFinance/ConsumerAssistanceChannelsChatbot.aspx'
       }
    ],
-   related: ['/learn/loan-processing-fee-scam', '/learn/5-6-lending-explained', '/learn/which-debt-to-pay-first', '/loan-app-check'],
+   related: [
+      '/learn/loan-processing-fee-scam',
+      '/learn/5-6-lending-explained',
+      '/learn/which-debt-to-pay-first',
+      '/learn/budget-sweldo-15th-30th'
+   ],
    image: '/hippos/docstory/frame-a.webp',
    imageAlt: 'Moodeng the hippo reads a paper through a magnifying glass'
 });
