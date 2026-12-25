@@ -3,6 +3,12 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { Video } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
+import { heroAt, overAt, snackIcon } from '@/app/chomp/cardArt';
+import { housePixels } from '@/app/chomp/guardArt';
+import { HouseScene, MooGuard } from '@/app/chomp/HouseScene';
+import { createLagoon, type Fx, type Glide, glideAt, type Lagoon, type LagoonView } from '@/app/chomp/lagoon';
+import { Shore } from '@/app/chomp/Shore';
+import { PixelActor } from '@/games/pixel/PixelActor';
 import { useLocalization } from '@/i18n';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import {
@@ -14,6 +20,7 @@ import {
    luckyTryLine,
    startChompSession
 } from '@/lib/chompRewards';
+import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy } from '@/lib/pace';
 import {
    aimAt,
    applySnack,
@@ -25,12 +32,10 @@ import {
    type Food,
    FOOD_LIST,
    FOODS,
-   isFood,
    lessonFor,
    moveHippo,
    newWave,
    nextLevel,
-   type Pos,
    ROWS,
    sharkStepMs,
    SHOP,
@@ -41,7 +46,6 @@ import {
    WHEEL_TOTAL,
    wheelDueAfter
 } from '@/lib/sharkChomp';
-import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy } from '@/lib/pace';
 import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { PaceResultCard } from '@/views/pace/PaceCards';
@@ -60,26 +64,14 @@ import { tansanLangOf, tansanText } from '@/views/tansan/strings';
 // lagoon and move it around, she swims after it; a quick tap chomps toward where you tapped.
 // Desktop: arrows / WASD + space, or the same with the mouse.
 
+// Everything on this page is drawn by code: the lagoon (lagoon.ts), what lies round it (Shore.tsx), the cards
+// (cardArt.ts), Moodeng's House (HouseScene.tsx). These older pictures are only asked for where a browser cannot draw
+// (no canvas), so nothing of them is downloaded ahead.
 const SPRITES = {
-   run1: '/hippos/progress/hippo-jog.png',
-   run2: '/hippos/progress/hippo-sprint.png',
-   // Swimming down (toward you) / up (away): front and back walk frames (Gemini, 2026-11-25).
-   front1: '/chomp/walk-front-a.webp',
-   front2: '/chomp/walk-front-b.webp',
-   back1: '/chomp/walk-back-a.webp',
-   back2: '/chomp/walk-back-b.webp',
-   // Her nom poses (made with Gemini from the Moodeng art, 2026-11-25): mouth open, then a happy munch.
-   nomOpen: '/chomp/chomp-open.webp',
-   nomMunch: '/chomp/chomp-munch.webp',
-   // A cute-but-evil loan shark and the Filipino snacks hidden in the seaweed (Gemini, 2026-11-25).
-   shark: '/chomp/shark.webp',
    pandesal: '/chomp/food-pandesal.webp',
    mango: '/chomp/food-mango.webp',
    halohalo: '/chomp/food-halohalo.webp',
    turon: '/chomp/food-turon.webp',
-   hero: '/shark-fighter/fighter-moodeng.webp',
-   // Moodeng's House: Moo-Guard + the room. Listed here so they download with the rest when the page
-   // opens, not when the door is reached (on a slow phone the robot was missing; 2026-11-25).
    guardWave: '/chomp/guard-wave.webp',
    guardThumbs: '/chomp/guard-thumbs.webp',
    room: '/chomp/room.webp'
@@ -87,7 +79,6 @@ const SPRITES = {
 const BEST_KEY = 'md_chomp_best';
 // One tile of swimming. Held input repeats on exactly this beat, so a held direction is one continuous glide.
 const MOVE_MS = 165;
-const STRIDE_MS = 130;
 // A finger that moves this far (px), or stays down this long (ms), is steering, not tapping.
 const DRAG_PX = 12;
 const HOLD_MS = 220;
@@ -134,17 +125,6 @@ const buzz = (ms: number) => {
    }
 };
 
-// A glide from one tile to the next.
-type Glide = { from: Pos; to: Pos; start: number; dur: number };
-const glideAt = (g: Glide, now: number): Pos => {
-   const t = Math.min(1, Math.max(0, (now - g.start) / g.dur));
-   return { x: g.from.x + (g.to.x - g.from.x) * t, y: g.from.y + (g.to.y - g.from.y) * t };
-};
-const moving = (g: Glide, now: number) => now - g.start < g.dur && (g.from.x !== g.to.x || g.from.y !== g.to.y);
-
-// Little effects: the CHOMP! pop, eaten-shark poofs, the hit ring.
-type Fx = { kind: 'chomp' | 'poof' | 'hit' | 'pickup'; at: Pos; start: number; text?: string; flip?: boolean };
-
 // intro = the one-tap Play card; playing; house = Moodeng's House between levels (lesson, shop, wheel); over.
 type Phase = 'intro' | 'playing' | 'house' | 'over';
 
@@ -156,36 +136,24 @@ const FOOD_FX: Record<Food, string> = {
 };
 const FAST_MOVE_MS = 105;
 
-const useImages = () => {
-   const ref = useRef<Record<keyof typeof SPRITES, HTMLImageElement> | null>(null);
+// Draw Moo-Guard and the snacks while the start card is up, so the house opens without a hitch.
+const usePreload = () => {
    useEffect(() => {
-      const imgs = {} as Record<keyof typeof SPRITES, HTMLImageElement>;
-      (Object.keys(SPRITES) as Array<keyof typeof SPRITES>).forEach((k) => {
-         const img = new Image();
-         img.src = SPRITES[k];
-         imgs[k] = img;
-      });
-      ref.current = imgs;
+      const t = window.setTimeout(() => {
+         housePixels();
+         FOOD_LIST.forEach(snackIcon);
+      }, 900);
+      return () => window.clearTimeout(t);
    }, []);
-   return ref;
 };
 
-const ready = (img?: HTMLImageElement) => Boolean(img?.complete && img.naturalWidth > 0);
-
-// A sprite by name, loading it on first use if it isn't in the set yet (e.g. art added while a tab
-// was open). Never throws; the caller falls back while it loads.
-const sprite = (
-   ref: { current: Record<keyof typeof SPRITES, HTMLImageElement> | null },
-   key: keyof typeof SPRITES
-): HTMLImageElement | undefined => {
-   if (!ref.current) return undefined;
-   if (!ref.current[key]) {
-      const img = new Image();
-      img.src = SPRITES[key];
-      ref.current[key] = img;
-   }
-   return ref.current[key];
+/** A snack as it looks in the lagoon. */
+const snackPic = (f: Food) => {
+   const src = snackIcon(f);
+   return src ? { src, style: { imageRendering: 'pixelated' as const } } : { src: SPRITES[f] };
 };
+
+const calmMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function SharkChompPage() {
    const [params] = useSearchParams();
@@ -224,7 +192,9 @@ export default function SharkChompPage() {
    const canvasRef = useRef<HTMLCanvasElement | null>(null);
    const boardRef = useRef<HTMLDivElement | null>(null);
    const stateRef = useRef<ChompState>(newWave(1, Math.random));
-   const imgs = useImages();
+   usePreload();
+   const lagoon = useRef<Lagoon | null>(null);
+   const lagoonView = useRef<LagoonView | null>(null);
 
    const lastSharkStep = useRef(0);
    const hippoGlide = useRef<Glide>({ from: { x: 1, y: 1 }, to: { x: 1, y: 1 }, start: 0, dur: MOVE_MS });
@@ -498,329 +468,34 @@ export default function SharkChompPage() {
             c.style.height = `${H}px`;
          }
          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-         ctx.imageSmoothingQuality = 'high';
-
-         // Water, with slow ripples.
-         const water = ctx.createLinearGradient(0, 0, 0, H);
-         water.addColorStop(0, '#a8def7');
-         water.addColorStop(1, '#7cc6ec');
-         ctx.fillStyle = water;
-         ctx.fillRect(0, 0, W, H);
-         ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-         ctx.lineWidth = Math.max(1, t * 0.05);
-         for (let y = 1; y < ROWS - 1; y += 2) {
-            for (let x = 1; x < COLS - 1; x += 3) {
-               const ph = at / 900 + x * 1.3 + y * 0.7;
-               const cx = x * t + t / 2 + Math.sin(ph) * t * 0.25;
-               const cy = y * t + t * 0.7;
-               ctx.beginPath();
-               ctx.arc(cx, cy, t * 0.28, Math.PI * 1.15, Math.PI * 1.85);
-               ctx.stroke();
-            }
+         // The picture itself is in lagoon.ts: hand it the state of this moment.
+         if (!lagoon.current) lagoon.current = createLagoon();
+         const pressing = Boolean(heldDir.current && active);
+         if (!lagoonView.current) {
+            lagoonView.current = {
+               s,
+               at,
+               hippo: hippoGlide.current,
+               sharks: sharkGlides.current,
+               faceLeft: faceLeft.current,
+               pressing,
+               lungeAt: lungeAt.current,
+               fx: fx.current,
+               rm: calmMotion()
+            };
          }
-
-         // Rocks and seaweed (seaweed sways).
-         ctx.textAlign = 'center';
-         ctx.textBaseline = 'middle';
-         for (let y = 0; y < ROWS; y++) {
-            for (let x = 0; x < COLS; x++) {
-               const cell = s.grid[y][x];
-               const px = x * t;
-               const py = y * t;
-               if (cell === 'rock') {
-                  ctx.fillStyle = '#6f6888';
-                  ctx.beginPath();
-                  ctx.roundRect(px + 1, py + 2, t - 2, t - 2, t * 0.3);
-                  ctx.fill();
-                  ctx.fillStyle = '#8d86a6';
-                  ctx.beginPath();
-                  ctx.roundRect(px + 1, py + 1, t - 2, t - 5, t * 0.3);
-                  ctx.fill();
-                  ctx.fillStyle = 'rgba(255,255,255,0.18)';
-                  ctx.beginPath();
-                  ctx.roundRect(px + t * 0.18, py + t * 0.14, t * 0.4, t * 0.18, t * 0.1);
-                  ctx.fill();
-               } else if (cell === 'weed') {
-                  // A kelp clump on a sandy patch: five swaying blades, dark behind, light in front.
-                  ctx.fillStyle = 'rgba(214, 196, 150, 0.55)';
-                  ctx.beginPath();
-                  ctx.ellipse(px + t / 2, py + t * 0.82, t * 0.42, t * 0.15, 0, 0, Math.PI * 2);
-                  ctx.fill();
-                  const sway = Math.sin(at / 650 + x * 0.9 + y * 1.7);
-                  const blades = [
-                     { dx: -0.2, h: 0.62, c: '#2f8a4c' },
-                     { dx: 0.22, h: 0.66, c: '#2f8a4c' },
-                     { dx: 0.02, h: 0.82, c: '#3fa45d' },
-                     { dx: -0.1, h: 0.58, c: '#58c172' },
-                     { dx: 0.12, h: 0.54, c: '#6fd287' }
-                  ];
-                  for (const [i, b] of blades.entries()) {
-                     const bx = px + t / 2 + b.dx * t;
-                     const by = py + t * 0.84;
-                     const tipX = bx + sway * t * 0.12 * (1 + i * 0.15) + b.dx * t * 0.3;
-                     const tipY = by - b.h * t;
-                     ctx.fillStyle = b.c;
-                     ctx.beginPath();
-                     ctx.moveTo(bx - t * 0.07, by);
-                     ctx.quadraticCurveTo(bx - t * 0.1 + sway * t * 0.06, by - b.h * t * 0.55, tipX, tipY);
-                     ctx.quadraticCurveTo(bx + t * 0.1 + sway * t * 0.06, by - b.h * t * 0.5, bx + t * 0.07, by);
-                     ctx.closePath();
-                     ctx.fill();
-                  }
-               } else if (isFood(cell)) {
-                  // A snack: bobbing, with a soft glow so it's easy to spot.
-                  const bob = Math.sin(at / 300 + x + y) * t * 0.07;
-                  const glow = ctx.createRadialGradient(px + t / 2, py + t / 2, 0, px + t / 2, py + t / 2, t * 0.55);
-                  glow.addColorStop(0, 'rgba(255, 244, 180, 0.85)');
-                  glow.addColorStop(1, 'rgba(255, 244, 180, 0)');
-                  ctx.fillStyle = glow;
-                  ctx.fillRect(px, py, t, t);
-                  const img = imgs.current?.[cell];
-                  if (ready(img)) {
-                     const im = img as HTMLImageElement;
-                     const h = t * 0.8;
-                     const w = Math.min(t * 0.95, (h * im.naturalWidth) / im.naturalHeight);
-                     ctx.drawImage(im, px + (t - w) / 2, py + (t - h) / 2 + bob, w, (w * im.naturalHeight) / im.naturalWidth);
-                  }
-               }
-            }
-         }
-
-         // Characters, drawn back to front so whoever is lower on screen stands in front.
-         type Actor = { y: number; paint: () => void };
-         const actors: Actor[] = [];
-         const shadow = (cx: number, by: number, w: number) => {
-            ctx.fillStyle = 'rgba(20, 40, 80, 0.22)';
-            ctx.beginPath();
-            ctx.ellipse(cx, by, w, w * 0.32, 0, 0, Math.PI * 2);
-            ctx.fill();
-         };
-
-         for (const k of s.sharks) {
-            let g = sharkGlides.current.get(k.id);
-            if (!g) {
-               g = { from: { x: k.x, y: k.y }, to: { x: k.x, y: k.y }, start: at, dur: 1 };
-               sharkGlides.current.set(k.id, g);
-            }
-            const p = glideAt(g, at);
-            const goingRight = g.to.x > g.from.x || (g.to.x === g.from.x && k.dir === 'right');
-            const swim = moving(g, at);
-            actors.push({
-               y: p.y,
-               paint: () => {
-                  const cx = p.x * t + t / 2;
-                  const by = p.y * t + t * 0.92;
-                  shadow(cx, by, t * 0.34);
-                  const img = imgs.current?.shark;
-                  const h = t * 1.22;
-                  const w = h * (309 / 300);
-                  const hop = swim ? Math.abs(Math.sin(at / 95)) * t * 0.08 : Math.sin(at / 400 + k.id) * t * 0.03;
-                  ctx.save();
-                  ctx.translate(cx, by - hop);
-                  if (goingRight) ctx.scale(-1, 1);
-                  ctx.rotate(swim ? Math.sin(at / 95) * 0.06 : 0);
-                  if (ready(img)) ctx.drawImage(img as HTMLImageElement, -w / 2, -h, w, h);
-                  else {
-                     ctx.font = `${Math.floor(t * 0.8)}px system-ui, "Apple Color Emoji", sans-serif`;
-                     ctx.fillText('🦈', 0, -t * 0.45);
-                  }
-                  ctx.restore();
-               }
-            });
-         }
-
-         {
-            const g = hippoGlide.current;
-            const p = glideAt(g, at);
-            const walking = moving(g, at) || Boolean(heldDir.current && active);
-            const lunge = Math.max(0, 1 - (at - lungeAt.current) / 170);
-            const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[s.facing];
-            const lx = d[0] * lunge * t * 0.28;
-            const ly = d[1] * lunge * t * 0.28;
-            const hurt = at < s.invulnerableUntil;
-            actors.push({
-               y: p.y + 0.01,
-               paint: () => {
-                  const cx = p.x * t + t / 2 + lx;
-                  const by = p.y * t + t * 0.94 + ly;
-                  shadow(cx, by, t * 0.36);
-                  const stride = Math.floor(at / STRIDE_MS) % 2;
-                  // A chomp shows her nom: mouth open for the bite, then a happy munch.
-                  const sinceBite = at - lungeAt.current;
-                  const nom = sinceBite < 200 ? 'open' : sinceBite < 560 ? 'munch' : null;
-                  // She faces the way she swims: side frames left/right, front frames down, back frames up.
-                  const vertical = s.facing === 'up' || s.facing === 'down';
-                  const step = walking ? stride : 0;
-                  const wanted: keyof typeof SPRITES =
-                     nom === 'open'
-                        ? 'nomOpen'
-                        : nom === 'munch'
-                          ? 'nomMunch'
-                          : s.facing === 'down'
-                            ? step
-                               ? 'front2'
-                               : 'front1'
-                            : s.facing === 'up'
-                              ? step
-                                 ? 'back2'
-                                 : 'back1'
-                              : step
-                                ? 'run2'
-                                : 'run1';
-                  // Still loading? Show the plain side-view Moodeng meanwhile, never an emoji.
-                  const chosen = sprite(imgs, wanted);
-                  const usable = ready(chosen);
-                  const img = usable ? chosen : sprite(imgs, 'run1');
-                  const big = usable && (nom !== null || vertical);
-                  const nw = img?.naturalWidth || 80;
-                  const nh = img?.naturalHeight || 120;
-                  const h = big ? (nom ? t * 1.42 : t * 1.36) : t * 1.3 * (nh / 120);
-                  const w = h * (nw / nh);
-                  const bounce = walking ? Math.abs(Math.sin((at / STRIDE_MS) * Math.PI)) * t * 0.09 : 0;
-                  const breathe = walking ? 1 : 1 + Math.sin(at / 500) * 0.025;
-                  const squash = 1 + lunge * 0.14;
-                  ctx.save();
-                  ctx.translate(cx, by - bounce);
-                  if (faceLeft.current && (!vertical || nom || !usable)) ctx.scale(-1, 1);
-                  ctx.scale(squash, breathe / (1 + lunge * 0.06));
-                  if (hurt) ctx.globalAlpha = 0.6;
-                  if (at < s.fastUntil && walking) {
-                     ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-                     ctx.lineWidth = t * 0.05;
-                     for (let i = 0; i < 3; i++) {
-                        const yy = -h * (0.25 + i * 0.2);
-                        ctx.beginPath();
-                        ctx.moveTo(-w * 0.55, yy);
-                        ctx.lineTo(-w * (0.85 + ((at / 60 + i) % 3) * 0.08), yy);
-                        ctx.stroke();
-                     }
-                  }
-                  if (ready(img)) ctx.drawImage(img as HTMLImageElement, -w / 2, -h, w, h);
-                  if (at < s.shieldUntil) {
-                     // Halo-halo shield: a soft pastel bubble, blinking gently in its last second.
-                     const left = s.shieldUntil - at;
-                     ctx.globalAlpha = left < 1000 ? 0.35 + 0.35 * Math.abs(Math.sin(at / 90)) : 0.7;
-                     const bubble = ctx.createRadialGradient(0, -h * 0.45, h * 0.2, 0, -h * 0.45, h * 0.62);
-                     bubble.addColorStop(0, 'rgba(215, 198, 255, 0)');
-                     bubble.addColorStop(0.8, 'rgba(215, 198, 255, 0.35)');
-                     bubble.addColorStop(1, 'rgba(255, 255, 255, 0.9)');
-                     ctx.fillStyle = bubble;
-                     ctx.beginPath();
-                     ctx.arc(0, -h * 0.45, h * 0.62, 0, Math.PI * 2);
-                     ctx.fill();
-                  }
-                  ctx.restore();
-               }
-            });
-         }
-
-         if (s.portal) {
-            // The door to Moodeng's House: a warm glowing arch with a pulsing ring.
-            const px = s.portal.x * t;
-            const py = s.portal.y * t;
-            const pulse = (at % 1200) / 1200;
-            ctx.strokeStyle = `rgba(255, 210, 90, ${1 - pulse})`;
-            ctx.lineWidth = t * 0.08;
-            ctx.beginPath();
-            ctx.arc(px + t / 2, py + t * 0.55, t * (0.45 + pulse * 0.4), 0, Math.PI * 2);
-            ctx.stroke();
-            const door = ctx.createLinearGradient(0, py, 0, py + t);
-            door.addColorStop(0, '#fff3c4');
-            door.addColorStop(1, '#ffb703');
-            ctx.fillStyle = '#7661f9';
-            ctx.beginPath();
-            ctx.moveTo(px + t * 0.12, py + t * 0.95);
-            ctx.lineTo(px + t * 0.12, py + t * 0.42);
-            ctx.arc(px + t / 2, py + t * 0.42, t * 0.38, Math.PI, 0);
-            ctx.lineTo(px + t * 0.88, py + t * 0.95);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = door;
-            ctx.beginPath();
-            ctx.moveTo(px + t * 0.22, py + t * 0.95);
-            ctx.lineTo(px + t * 0.22, py + t * 0.45);
-            ctx.arc(px + t / 2, py + t * 0.45, t * 0.28, Math.PI, 0);
-            ctx.lineTo(px + t * 0.78, py + t * 0.95);
-            ctx.closePath();
-            ctx.fill();
-            ctx.font = `${Math.floor(t * 0.36)}px system-ui, "Apple Color Emoji", sans-serif`;
-            ctx.fillText('🏠', px + t / 2, py + t * 0.6 + Math.sin(at / 250) * t * 0.04);
-         }
-
-         actors.sort((a, b) => a.y - b.y).forEach((a) => a.paint());
-
-         // Effects on top.
-         fx.current = fx.current.filter((f) => at - f.start < 700);
-         for (const f of fx.current) {
-            const k = (at - f.start) / 700;
-            const cx = f.at.x * t + t / 2;
-            const cy = f.at.y * t + t / 2;
-            ctx.save();
-            if (f.kind === 'chomp') {
-               // Cute bite: little hearts and sparkles puff out, and a pink "nom!".
-               ctx.save();
-               ctx.font = `${Math.floor(t * 0.38)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-               for (let i = 0; i < 5; i++) {
-                  const a = -Math.PI / 2 + (i - 2) * 0.55;
-                  const r = t * (0.25 + k * 0.85);
-                  ctx.globalAlpha = Math.max(0, 1 - k * 1.2);
-                  ctx.fillText(i % 2 ? '✨' : '💕', cx + Math.cos(a) * r, cy + Math.sin(a) * r - k * t * 0.2);
-               }
-               ctx.restore();
-               ctx.globalAlpha = 1 - k;
-               // Keep the word inside the lagoon even when she bites at its edge.
-               ctx.translate(Math.min(W - t * 1.6, Math.max(t * 1.6, cx)), Math.max(t * 0.8, cy - t * 1.35 - k * t * 0.5));
-               const sc = 0.7 + Math.min(1, k * 4) * 0.5;
-               ctx.scale(sc, sc);
-               ctx.font = `800 ${Math.floor(t * 0.5)}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`;
-               ctx.lineWidth = t * 0.12;
-               ctx.lineJoin = 'round';
-               ctx.strokeStyle = '#ffffff';
-               ctx.strokeText('nom!', 0, 0);
-               ctx.fillStyle = '#f0609b';
-               ctx.fillText('nom!', 0, 0);
-            } else if (f.kind === 'poof') {
-               const img = imgs.current?.shark;
-               ctx.globalAlpha = Math.max(0, 1 - k * 1.3);
-               ctx.translate(cx, cy);
-               ctx.save();
-               ctx.rotate(k * 5);
-               ctx.scale(1 - k, 1 - k);
-               if (f.flip) ctx.scale(-1, 1);
-               if (ready(img)) ctx.drawImage(img as HTMLImageElement, -t * 0.5, -t * 0.62, t, t * 1.25);
-               ctx.restore();
-               ctx.font = `${Math.floor(t * 0.34)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-               for (let i = 0; i < 6; i++) {
-                  const a = (i / 6) * Math.PI * 2 + k;
-                  ctx.fillText('✨', Math.cos(a) * t * 0.45 * (1 + k), Math.sin(a) * t * 0.45 * (1 + k));
-               }
-               ctx.globalAlpha = 1 - k;
-               ctx.font = `800 ${Math.floor(t * 0.45)}px system-ui, sans-serif`;
-               ctx.fillStyle = '#ffffff';
-               ctx.strokeStyle = '#6b55f7';
-               ctx.lineWidth = t * 0.1;
-               ctx.strokeText(f.text ?? '', 0, -t * 0.7 - k * t * 0.5);
-               ctx.fillText(f.text ?? '', 0, -t * 0.7 - k * t * 0.5);
-            } else if (f.kind === 'hit') {
-               ctx.globalAlpha = 1 - k;
-               ctx.strokeStyle = '#ff4d6d';
-               ctx.lineWidth = t * 0.12;
-               ctx.beginPath();
-               ctx.arc(cx, cy, t * (0.4 + k * 0.6), 0, Math.PI * 2);
-               ctx.stroke();
-            } else if (f.kind === 'pickup') {
-               ctx.globalAlpha = 1 - k;
-               ctx.font = `800 ${Math.floor(t * 0.46)}px system-ui, "Apple Color Emoji", sans-serif`;
-               ctx.lineWidth = t * 0.1;
-               ctx.strokeStyle = '#6b55f7';
-               ctx.fillStyle = '#ffffff';
-               ctx.strokeText(f.text ?? '', cx, cy - t * 0.9 - k * t * 0.6);
-               ctx.fillText(f.text ?? '', cx, cy - t * 0.9 - k * t * 0.6);
-            }
-            ctx.restore();
-         }
+         const v = lagoonView.current;
+         v.s = s;
+         v.at = at;
+         v.hippo = hippoGlide.current;
+         v.sharks = sharkGlides.current;
+         v.faceLeft = faceLeft.current;
+         v.pressing = pressing;
+         v.lungeAt = lungeAt.current;
+         v.fx = fx.current;
+         lagoon.current.draw(ctx, W, H, v);
       },
-      [tile, imgs, active]
+      [tile, active]
    );
 
    // ── the loop: held movement on a steady beat, sharks on their clock, a redraw every frame ──────
@@ -940,6 +615,10 @@ export default function SharkChompPage() {
    const goldBtn =
       'flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#ffb703] text-[18px] font-bold text-[#3b2a00] shadow-[0_6px_16px_rgba(255,183,3,0.4)] active:scale-[0.98]';
 
+   // A card over the lagoon: solid, so its words are calm to read; it grows upward when it needs more room.
+   const cardBox =
+      'absolute inset-x-0 bottom-0 z-[1] flex min-h-full flex-col items-center justify-center gap-3 rounded-[22px] border-[3px] border-[#7661f9] bg-[#fffaf0] px-4 py-3 text-center shadow-[0_10px_28px_rgba(43,35,64,0.35)]';
+
    return (
       <main
          className="fixed inset-0 flex select-none flex-col bg-[#f8f1ff] text-[#594d65]"
@@ -965,18 +644,19 @@ export default function SharkChompPage() {
                </div>
             ) : null}
 
-            <div className="flex shrink-0 items-center justify-between px-1 text-[14px] font-bold">
+            {/* A cream pill (it reaches out past its line, so nothing below it moves). */}
+            <div className="-mx-2 -my-[5px] flex shrink-0 items-center justify-between rounded-full bg-[#fffaf0] px-3 py-[5px] text-[14px] font-bold shadow-[0_2px_0_rgba(43,35,64,0.18)]">
                <span className="flex items-center gap-1.5">
                   <span aria-label={`${hud.hearts} hearts`}>{'❤️'.repeat(Math.max(0, hud.hearts))}</span>
-                  <img alt="Bite" className="ml-1 h-[18px] w-auto" src={SPRITES.mango} />
+                  <img alt="Bite" className="ml-1 h-[18px] w-auto" {...snackPic('mango')} />
                   <span>{hud.reach}</span>
-                  {Date.now() < powers.shield ? <img alt="Shield on" className="h-[18px] w-auto" src={SPRITES.halohalo} /> : null}
-                  {Date.now() < powers.fast ? <img alt="Fast" className="h-[16px] w-auto" src={SPRITES.pandesal} /> : null}
+                  {Date.now() < powers.shield ? <img alt="Shield on" className="h-[18px] w-auto" {...snackPic('halohalo')} /> : null}
+                  {Date.now() < powers.fast ? <img alt="Fast" className="h-[16px] w-auto" {...snackPic('pandesal')} /> : null}
                </span>
                <span>Level {hud.wave}</span>
                <span className="flex items-center gap-1">
                   🍞 {coins}
-                  <span className="font-semibold text-[#9a8bab]">· {hud.score}</span>
+                  <span className="font-semibold text-[#7b6b8c]">· {hud.score}</span>
                </span>
             </div>
 
@@ -991,11 +671,11 @@ export default function SharkChompPage() {
                ref={boardRef}
                style={{ touchAction: 'none' }}
             >
-               <div className="relative overflow-hidden rounded-[18px] border-[3px] border-[#7661f9] shadow-[0_8px_24px_rgba(107,85,247,0.25)]">
+               <div className="relative border-[3px] border-transparent">
                   <canvas className="block" ref={canvasRef} />
 
                   {showCallScreen ? (
-                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffee] px-5 text-center">
+                     <div className={cardBox}>
                         <span className="text-[22px] font-bold">Your call is starting! 🎥</span>
                         <span className="text-[15px]">Have your ID ready and video on.</span>
                         {joinUrl ? (
@@ -1021,11 +701,12 @@ export default function SharkChompPage() {
                      </div>
                   ) : phase === 'intro' ? (
                      // One tap to play (George 2026-11-25: "one click and you can play, not 3 pages").
-                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffe6] px-5 text-center">
-                        <img
-                           alt="Moodeng the hippo chasing off an illegal OLA shark"
-                           className="max-h-[38%] w-auto object-contain"
-                           src={SPRITES.hero}
+                     <div className={cardBox}>
+                        <PixelActor
+                           at={heroAt}
+                           className="h-auto w-[300px] max-w-full"
+                           clip="hero"
+                           label="Moodeng the hippo chasing off an illegal OLA shark"
                         />
                         <span className="text-[26px] font-bold leading-tight">Chomp the illegal OLA sharks!</span>
                         <span className="text-[15px] leading-snug">
@@ -1034,11 +715,11 @@ export default function SharkChompPage() {
                         <button className={goldBtn} onClick={start} type="button">
                            ▶ Play
                         </button>
-                        <span className="text-[13px] text-[#7b6b8c]">Move your finger to swim · tap to chomp · grab snacks for power</span>
+                        <span className="text-[13px] text-[#6d5f7d]">Move your finger to swim · tap to chomp · grab snacks for power</span>
                      </div>
                   ) : phase === 'over' ? (
-                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffee] px-5 text-center">
-                        <img alt="" className="h-[30%] w-auto" src={SPRITES.shark} />
+                     <div className={cardBox}>
+                        <PixelActor at={overAt} className="h-auto w-[300px] max-w-full" clip="over" />
                         <span className="text-[26px] font-bold">The sharks got you!</span>
                         <span className="text-[16px]">
                            Level <b>{hud.wave}</b> · 🍞 {coins} · Score {hud.score}
@@ -1046,7 +727,9 @@ export default function SharkChompPage() {
                         {hud.score >= best && hud.score > 0 ? (
                            <span className="text-[15px] font-semibold text-[#2f7a3a]">🎉 New best!</span>
                         ) : null}
-                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to illegal OLAs and 5-6. Moodeng has your back.</span>
+                        <span className="text-[14px] text-[#7b6b8c]">
+                           In real life, say no to illegal OLAs and 5-6. Moodeng has your back.
+                        </span>
                         <button className={goldBtn} onClick={start} type="button">
                            Play again
                         </button>
@@ -1055,10 +738,17 @@ export default function SharkChompPage() {
                </div>
             </div>
 
-            <p className="shrink-0 pb-1 text-center text-[13px] font-semibold text-[#9a8bab]">
-               {phase === 'playing' ? 'Move your finger to swim · tap to chomp' : '\u00a0'}
+            <p className="shrink-0 pb-1 text-center text-[13px] font-semibold text-[#594d65]">
+               {phase === 'playing' ? (
+                  <span className="rounded-full bg-[#fffaf0] px-3 py-[3px]">Move your finger to swim · tap to chomp</span>
+               ) : (
+                  '\u00a0'
+               )}
             </p>
          </div>
+
+         {/* Sky, sea, beach and grass, behind everything. In the house it already turns to the next level's hour. */}
+         <Shore lagoon={canvasRef} resting={phase === 'house' || hidden} tile={tile} wave={phase === 'house' ? hud.wave + 1 : hud.wave} />
 
          {phase === 'house' ? (
             <HouseRoom
@@ -1258,11 +948,13 @@ export function HouseRoom(props: {
       return () => window.clearTimeout(start);
    }, [said]);
    const done = typed >= said.length;
+   const guardBox = useRef<HTMLDivElement | null>(null);
+   const pixels = housePixels();
    return (
       <div
          className="absolute inset-0 z-10 overflow-y-auto bg-[#f3ecff] bg-cover bg-top"
          style={{
-            backgroundImage: `url('${SPRITES.room}')`,
+            backgroundImage: pixels ? undefined : `url('${SPRITES.room}')`,
             paddingTop: 'max(12px, env(safe-area-inset-top))',
             paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
             touchAction: 'pan-y'
@@ -1273,6 +965,7 @@ export function HouseRoom(props: {
             @keyframes guardBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
             @keyframes bubbleIn { from { opacity: 0; transform: scale(0.8) translateY(10px); } to { opacity: 1; transform: none; } }
          `}</style>
+         {pixels ? <HouseScene guard={guardBox} /> : null}
          <div className="mx-auto flex min-h-full w-full max-w-[440px] flex-col gap-3 px-4">
             {callLabel ? (
                <div className="flex items-center justify-between gap-2 rounded-full bg-white/95 px-4 py-2 text-[14px] font-semibold text-[#594d65] shadow-sm">
@@ -1306,19 +999,12 @@ export function HouseRoom(props: {
             </button>
 
             {/* Moo-Guard walks in, then bobs while talking; thumbs up when done. */}
-            <div className="flex justify-center" style={{ animation: 'guardIn 650ms cubic-bezier(0.2, 0.9, 0.3, 1) both' }}>
-               <img
-                  alt="Moo-Guard, the robot guardian of Moodeng's House"
-                  className="h-[min(150px,18dvh)] w-auto drop-shadow-[0_10px_12px_rgba(60,40,90,0.3)]"
-                  draggable={false}
-                  onError={(e) => {
-                     // Still couldn't load: show plain Moodeng rather than a broken image.
-                     const img = e.currentTarget;
-                     if (!img.src.endsWith(GUARD_FALLBACK)) img.src = GUARD_FALLBACK;
-                  }}
-                  src={done ? SPRITES.guardThumbs : SPRITES.guardWave}
-                  style={{ animation: done ? 'none' : 'guardBob 600ms ease-in-out infinite' }}
-               />
+            <div
+               className="flex justify-center"
+               ref={guardBox}
+               style={{ animation: calmMotion() ? 'none' : 'guardIn 650ms cubic-bezier(0.2, 0.9, 0.3, 1) both' }}
+            >
+               <MooGuard done={done} plush={{ wave: SPRITES.guardWave, thumbs: SPRITES.guardThumbs, fallback: GUARD_FALLBACK }} />
             </div>
 
             {done ? (
@@ -1327,9 +1013,7 @@ export function HouseRoom(props: {
                      // Real rewards (chomp_level_reward): these land in their Moodeng account, not just the game.
                      <div className="flex flex-col items-center gap-1 rounded-[18px] border-2 border-[#3fb46a] bg-[#eefbf1] p-3 text-center text-[#2f7a3a] shadow-sm">
                         {reward.lucky ? (
-                           <span className="text-[17px] font-bold">
-                              {luckyTryLine(reward.lucky, !hideLuckyLimit, locale)}
-                           </span>
+                           <span className="text-[17px] font-bold">{luckyTryLine(reward.lucky, !hideLuckyLimit, locale)}</span>
                         ) : null}
                         {reward.points > 0 ? (
                            <span className="text-[15px] font-semibold">🍞 +{reward.points} Pandesal point in your Moodeng account</span>
@@ -1358,7 +1042,7 @@ export function HouseRoom(props: {
                                  onClick={() => onBuy(f)}
                                  type="button"
                               >
-                                 <img alt="" className="h-[32px] w-[40px] object-contain" src={SPRITES[f]} />
+                                 <img alt="" className="h-[32px] w-[40px] object-contain" {...snackPic(f)} />
                                  <span>{FOODS[f].name}</span>
                                  <span className="text-[11px] font-semibold text-[#7b6b8c]">{FOODS[f].power.split(':')[0]}</span>
                                  <span className="text-[#3b2a00]">🍞 {SHOP[f]}</span>
@@ -1383,7 +1067,9 @@ export function HouseRoom(props: {
                   </button>
                </>
             ) : (
-               <span className="text-center text-[13px] font-semibold text-[#594d65]">Tap the bubble to skip</span>
+               <span className="self-center rounded-full bg-[#fffaf0] px-3 py-1 text-center text-[13px] font-semibold text-[#594d65] shadow-sm">
+                  Tap the bubble to skip
+               </span>
             )}
          </div>
       </div>

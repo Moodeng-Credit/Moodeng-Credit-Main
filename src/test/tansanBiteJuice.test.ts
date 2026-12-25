@@ -28,6 +28,7 @@ function recorder() {
    const st = { save: 0, restore: 0, bigTurns: 0, bad: [] as string[], calls: 0 };
    const target: Record<string, unknown> = {
       createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
       measureText: () => ({ width: 10 }),
       save: () => st.save++,
       restore: () => st.restore++,
