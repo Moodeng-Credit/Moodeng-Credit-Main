@@ -1,4 +1,10 @@
-type Factor = { factor_type?: string; status?: string };
+export type Factor = { factor_type?: string; status?: string };
+
+/** The answer (403) for staff who still have to enter their code. */
+export const MFA_REQUIRED = {
+   error: 'Enter your authenticator code first: sign out, sign in again, then retry.',
+   code: 'mfa_required'
+} as const;
 
 /**
  * They set up an authenticator app but this session has not passed it. No verified app, or anything

@@ -19,6 +19,7 @@ import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supa
 
 import { getSetting, makeChain, makeTopUpDeps } from './feeDiscountChain.ts';
 import { sendTopUp, type TopUpResult } from './feeDiscountSender.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from './secondStep.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 type Json = (body: Record<string, unknown>, status?: number) => Response;
@@ -261,6 +262,7 @@ export const handleFeeDiscountAction = async (req: Request, body: Record<string,
 
    const role = await adminRole(svc, userId);
    if (!role) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    if (action === 'fee_discount_status') return json(await status(svc));
 

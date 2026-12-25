@@ -11,6 +11,7 @@ import { loadDecline, observeLine, runRequestDecline, teamCheckNote } from '../_
 import { postReminderAnswerCard } from '../_shared/reminderAnswers.ts';
 import { postDueMovedLine } from '../_shared/dueMove.ts';
 import { postPaidExtendedLine } from '../_shared/paidExtension.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
@@ -71,14 +72,14 @@ const authorizeInternalRequest = async (supabase: SupabaseClient, req: Request) 
    return { authorized: true, status: 200, error: null };
 };
 
-/** A signed-in, active Moodeng admin (as in admin-loan-notify). */
-const isAdminCaller = async (supabase: SupabaseClient, req: Request): Promise<boolean> => {
+/** A signed-in, active Moodeng admin (as in admin-loan-notify), or one who still has to enter their code. */
+const adminCaller = async (supabase: SupabaseClient, req: Request): Promise<'yes' | 'no' | 'mfa_required'> => {
    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
    // A user's session is a JWT; anything else is not worth asking the auth server about.
-   if (token.split('.').length !== 3) return false;
+   if (token.split('.').length !== 3) return 'no';
    const { data, error } = await supabase.auth.getUser(token);
    const id = data?.user?.id;
-   if (error || !id) return false;
+   if (error || !id) return 'no';
    const { data: admin } = await supabase
       .from('admin_users')
       .select('user_id')
@@ -86,7 +87,8 @@ const isAdminCaller = async (supabase: SupabaseClient, req: Request): Promise<bo
       .eq('active', true)
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
-   return Boolean(admin);
+   if (!admin) return 'no';
+   return needsAuthenticatorCode(token, data.user?.factors) ? 'mfa_required' : 'yes';
 };
 
 const INCOME_DOCS_URL = 'https://moodeng.app/admin/income-docs';
@@ -146,7 +148,11 @@ serve(async (req) => {
    const authorization = await authorizeInternalRequest(supabase, req);
    // Admin → Loan requests shows the team's post about a request. An admin's own sign-in may only READ it: below, their
    // call is always a dry run, so it can never post to Telegram or Discord.
-   const readOnly = !authorization.authorized && (await isAdminCaller(supabase, req));
+   const admin = authorization.authorized ? 'no' : await adminCaller(supabase, req);
+   if (admin === 'mfa_required') {
+      return new Response(JSON.stringify(MFA_REQUIRED), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+   }
+   const readOnly = admin === 'yes';
    if (!authorization.authorized && !readOnly) {
       return new Response(JSON.stringify({ error: authorization.error }), {
          status: authorization.status,

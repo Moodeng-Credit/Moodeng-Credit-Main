@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { stepForLocation } from '@/components/mecha/stepContext';
 
-import { needsAuthenticatorCode } from '../../supabase/functions/admin-reset-mfa/secondStep';
+import { needsAuthenticatorCode } from '../../supabase/functions/_shared/secondStep';
 import { postTurn, UNVERIFIED_POSTS_PER_HOUR } from '../../supabase/functions/stocks-claim/postTurn';
 import { clipContext } from '../../supabase/functions/support-chat/context';
 
@@ -112,11 +112,15 @@ describe('admin-reset-mfa', () => {
       for (const odd of ['', 'x', 'x.%%%.x', token({})]) expect(needsAuthenticatorCode(odd, [app])).toBe(false);
    });
 
-   it('lets only an owner reset an owner, after the wallet actions and never for the server token', () => {
+   it('lets only an owner reset a team member, after the wallet actions and never for the server token', () => {
       const code = fn('admin-reset-mfa');
       const rule = code.indexOf("if (callerId && callerRole !== 'owner')");
       expect(rule).toBeGreaterThan(code.lastIndexOf("body.action === 'pregenerate_instant_wallet'"));
       expect(rule).toBeLessThan(code.indexOf('mfa.listFactors('));
       expect(code).toContain(".select('user_id, role')");
+      const check = code.slice(rule, code.indexOf('mfa.listFactors('));
+      expect(check).toContain(".eq('user_id', targetUserId)");
+      expect(check).not.toContain(".eq('role'");
+      expect(check).toContain('if (targetStaff?.length) {');
    });
 });

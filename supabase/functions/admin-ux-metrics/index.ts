@@ -14,6 +14,7 @@ import {
 } from '../_shared/clarityDigest.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { aiName, chatFetch } from '../_shared/mainAi.ts';
 
@@ -370,6 +371,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    if (body?.action === 'search') return aiSearch(body);
 

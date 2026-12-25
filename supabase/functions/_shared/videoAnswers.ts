@@ -17,6 +17,7 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Heard, hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
+import { needsAuthenticatorCode } from './secondStep.ts';
 import { callTelegramApi } from './telegram.ts';
 import {
    fairFit,
@@ -99,6 +100,8 @@ export type VideoDeps = {
    /** Sends (or, with msg, rewrites) the team card. Returns the message. */
    card(text: string, userId: string, msg: { chat: string; msg: number } | null): Promise<{ chat: string; msg: number } | null>;
    isAdmin(userId: string): Promise<boolean>;
+   /** This team member still has to enter their authenticator code. */
+   needsCode(): Promise<boolean>;
    background(work: Promise<unknown>): void;
    pause(ms: number): Promise<void>;
    now(): number;
@@ -207,7 +210,7 @@ export const teamCardText = (input: {
 
 // ── the four calls ─────────────────────────────────────────────────────────────────────────────────────
 
-type Reply = Record<string, unknown> & { ok: boolean };
+export type Reply = Record<string, unknown> & { ok: boolean };
 const no = (error: string): Reply => ({ ok: false, error });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EXT = /\.(mp4|webm|mov|m4v|3gp)$/;
@@ -401,6 +404,7 @@ const readAll = async (deps: VideoDeps, s: SetRow, card: SetRow['team_card']) =>
 
 const reread = async (deps: VideoDeps, userId: string, setId: unknown): Promise<Reply> => {
    if (!(await deps.isAdmin(userId))) return no('not_allowed');
+   if (await deps.needsCode()) return no('mfa_required');
    const s = typeof setId === 'string' && UUID.test(setId) ? await deps.set(setId) : null;
    if (!s || s.status !== 'sent') return no('not_sent');
    deps.background(readAll(deps, s, s.team_card));
@@ -437,7 +441,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => {
    return r.data;
 };
 
-export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
+export const videoDeps = (svc: SupabaseClient, token: string): VideoDeps => ({
    facts: async (userId) => {
       const [docs, pre, loan, scans] = await Promise.all([
          svc
@@ -608,6 +612,11 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
    isAdmin: async (userId) => {
       const { data } = await svc.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).limit(1);
       return Boolean(data?.length);
+   },
+   needsCode: async () => {
+      const { data, error } = await svc.auth.getUser(token);
+      if (error || !data.user) throw new Error('session not read');
+      return needsAuthenticatorCode(token, data.user.factors);
    },
    background: (work) => {
       const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;

@@ -72,10 +72,11 @@ export function FaceStrip({ face, light = false }: { face?: AdminCallFace | null
    return (
       <div className="flex flex-wrap gap-3">
          {avatar ? (
-            <a href={avatar} target="_blank" rel="noreferrer" className="block no-underline">
+            // No link: the address comes from their own account details.
+            <div>
                <img src={avatar} alt="Profile picture" loading="lazy" referrerPolicy="no-referrer" onError={() => setAvatarBroken(true)} className={tile} />
                <p className={caption}>Profile</p>
-            </a>
+            </div>
          ) : null}
          {face.clip ? (
             <div>

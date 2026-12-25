@@ -94,6 +94,7 @@ const world = (over: Partial<VideoDeps> = {}) => {
          return Promise.resolve(msg ?? { chat: '-1', msg: 7 });
       },
       isAdmin: (u) => Promise.resolve(u === OTHER),
+      needsCode: () => Promise.resolve(false),
       background: (w) => {
          jobs.push(w);
       },
@@ -394,4 +395,13 @@ Deno.test('the sound check before an answer is sent: only for the question they 
    assertEquals(await plain.call('video_q_start', { context: 'loan' }), { ok: true, on: true, set: SET, total: 3, next: 1 });
    await plain.call('video_q_show', { set: SET, n: 1 });
    assertEquals(await plain.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
+});
+
+Deno.test('a team member who still has to enter their code cannot ask for a new read', async () => {
+   const w = world({ needsCode: () => Promise.resolve(true) });
+   await w.call('video_q_start');
+   for (const n of [1, 2, 3]) await w.answer(n);
+   await w.wait();
+   assertEquals(await w.call('video_q_reread', { set: SET }, OTHER), { ok: false, error: 'mfa_required' });
+   assertEquals(await w.call('video_q_reread', { set: SET }), { ok: false, error: 'not_allowed' });
 });
