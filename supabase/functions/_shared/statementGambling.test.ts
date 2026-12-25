@@ -362,3 +362,29 @@ Deno.test('a slow read goes on while the second one starts, and the first full a
       globalThis.fetch = real;
    }
 });
+
+Deno.test('a late first answer that is cut off or empty never beats a full second one, nor the other way round', async () => {
+   const real = globalThis.fetch;
+   const line = { text: 'Payment to ArionPlay', betting: true, name: 'ArionPlay' };
+   const answer = (n: number, cut = false) =>
+      new Response(JSON.stringify({ candidates: [{ finishReason: cut ? 'MAX_TOKENS' : 'STOP', content: { parts: [{ text: JSON.stringify({ lines: Array.from({ length: n }, () => line) }) }] } }] }));
+   const run = async (...plan: Array<[number, number, boolean?]>) => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+         const [wait, n, cut] = plan[calls++];
+         return new Promise((ok) => setTimeout(() => ok(answer(n, cut)), wait));
+      }) as typeof fetch;
+      const g = await scanForGambling({ files: [shot('a.jpg')], geminiKey: 'k', merchants: GAMBLING_SEED, timeoutMs: 100 });
+      return [g?.count, g?.blank ?? [], Boolean(g?.error)];
+   };
+   try {
+      assertEquals(await run([120, 0], [40, 5]), [5, [], false]);
+      assertEquals(await run([120, 1, true], [40, 5]), [5, [], false]);
+      assertEquals(await run([140, 5], [10, 0]), [5, [], false]);
+      // Neither is full: what the better one copied stays, and the screenshot is not "read".
+      assertEquals(await run([120, 3, true], [40, 1, true]), [3, [], true]);
+      assertEquals(await run([120, 0], [40, 0]), [0, ['a.jpg'], false]);
+   } finally {
+      globalThis.fetch = real;
+   }
+});

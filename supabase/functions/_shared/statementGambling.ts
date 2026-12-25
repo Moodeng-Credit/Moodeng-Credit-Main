@@ -436,8 +436,12 @@ async function readAllImages(key: string, images: readonly GamblingFile[], timeo
          )
       ).then(join);
       if (early === 'failed') return again;
-      const whole = again.then((r) => (r.unread.length ? Promise.reject(new Error('not all of it')) : r));
-      return Promise.any([first, whole]).catch(() => again);
+      // Cut off or without one line is not a full answer: it only counts when the other one is no better.
+      const full = (p: Promise<GroupRead>) => p.then((r) => (r.unread.length || r.blank.length ? Promise.reject(new Error('not all of it')) : r));
+      return Promise.any([full(first), full(again)]).catch(async () => {
+         const [a, b] = [await first.catch(() => null), await again];
+         return a && (a.unread.length - b.unread.length || b.lines.length - a.lines.length) < 0 ? a : b;
+      });
    };
    const all = join(await Promise.all(chunk(images, images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ).map(readGroup)));
    return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank };
