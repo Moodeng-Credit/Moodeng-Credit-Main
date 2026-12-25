@@ -15,14 +15,15 @@ export type OwnContact = {
 
 export const SAME_MESSAGE_MS = 2 * 60 * 1000;
 
-export type PageMessage = { mid: string; at: string; fromPerson: boolean; text: string | null };
+// source: Meta's own mark on where a message was typed or sent from ("mobile", "web"), when it gives one.
+export type PageMessage = { mid: string; at: string; fromPerson: boolean; text: string | null; source?: string };
 // complete: every message Meta holds was read (false when the read stopped at its page limit).
 export type PageConversation = { name: string | null; messages: PageMessage[]; complete: boolean };
 
 export type OwnReadMode = 'off' | 'on';
 export const ownReadMode = (value: unknown): OwnReadMode => (typeof value === 'string' && value.trim().toLowerCase() === 'on' ? 'on' : 'off');
 
-type GraphMessage = { id?: unknown; created_time?: unknown; from?: { id?: unknown }; message?: unknown };
+type GraphMessage = { id?: unknown; created_time?: unknown; from?: { id?: unknown }; message?: unknown; tags?: { data?: Array<{ name?: unknown }> } };
 
 /**
  * Meta's "next page" link as a path our Graph helper can call: the version prefix and the token are taken
@@ -51,12 +52,14 @@ export const pageMessagesFromGraph = (data: unknown, pageId: string): PageMessag
       const at = typeof m?.created_time === 'string' ? Date.parse(m.created_time) : NaN;
       if (!mid || Number.isNaN(at)) continue;
       const from = m.from?.id === undefined || m.from?.id === null ? '' : String(m.from.id);
+      const tag = (Array.isArray(m.tags?.data) ? m.tags.data : []).map((t) => String(t?.name ?? '')).find((t) => t.startsWith('source:'));
       out.push({
          mid,
          at: new Date(at).toISOString(),
          // No sender on a message: not counted as the person's (it must never open the 24h window by mistake).
          fromPerson: Boolean(from) && from !== pageId,
-         text: typeof m.message === 'string' && m.message ? m.message : null
+         text: typeof m.message === 'string' && m.message ? m.message : null,
+         ...(tag ? { source: tag.slice('source:'.length) } : {})
       });
    }
    return out;

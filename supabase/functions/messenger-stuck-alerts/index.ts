@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/adminCards.ts';
+import { runChatAnswers } from '../_shared/chatAnswers.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { sendEmail } from '../_shared/email.ts';
 import { appButton, idLocaleOf, idStepUrl } from '../_shared/idTrack.ts';
@@ -51,11 +52,17 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // daily pg_cron health check: see _shared/remindersStuckHandler.ts. It lives here because the
 // project is at Supabase's edge-function limit.
 //
+// Also keeps the answers borrowers give on Messenger to our questions as team notes (body `chat_answers: true`, its own
+// pg_cron job 'chat-answers-5min'): _shared/chatAnswers.ts. `start: true` answers at once and works on; `dry: true` with
+// contactIds + since saves nothing and gives back what it would save.
+//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -70,6 +77,14 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
+   if (body?.chat_answers === true) {
+      const work = runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since });
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(work.then((r) => console.log('[chat answers]', JSON.stringify(r))));
+         return json({ ok: true, started: true });
+      }
+      return json(await work);
+   }
    const now = Date.now();
    const posters = await sendDuePosters(svc, now);
 

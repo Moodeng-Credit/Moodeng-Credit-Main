@@ -62,6 +62,15 @@ describe('Team notes list', () => {
       expect(text()).toContain('electric bill');
    });
 
+   it('keeps their answers on Messenger apart, under their own name', async () => {
+      spy.notes = [...spy.notes, { ...note('c', 'chat', 'We asked: How are you paid? They said: "cash po"', 'Testcora Tres'), by: null }];
+      await show();
+      expect(text()).not.toContain('cash po');
+      await press('Answers on Messenger 1');
+      expect(text()).toContain('They said: "cash po"');
+      expect(text()).toContain('Their answers on Messenger, 23 Dec');
+   });
+
    it('takes a note off only when it was saved', async () => {
       await show();
       spy.down = 'admin_team_note_done';
@@ -125,6 +134,9 @@ describe('Notes on a Collect row', () => {
          'New date agreed, no fee.',
          'Papers not finished: electric bill.'
       ]);
+      const chat = note('c', 'chat', 'They said: "cash po"', 'Testcora Tres');
+      await act(async () => root.render(h(RowNotes, { notes: [chat, ...spy.notes] as TeamNote[] })));
+      expect([...host.querySelectorAll('li')].map((li) => li.textContent).at(-1)).toBe('They said: "cash po"');
       await act(async () => root.render(h(RowNotes, { notes: [] })));
       expect(text()).toBe('');
    });
