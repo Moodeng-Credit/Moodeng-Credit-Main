@@ -28,7 +28,7 @@ import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { aboutYouDoneHere } from '@/lib/aboutYou';
 import { householdPledgeDoneHere } from '@/lib/householdPledge';
-import { buildEmailConfirmationPath } from '@/lib/authPaths';
+import { codePage } from '@/lib/authPaths';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { cleanInviteInput, parkInviteCode, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { showPasswordlessSignup, showPhoneFirst } from '@/lib/phoneAuth';
@@ -150,7 +150,8 @@ function PasswordSignUpPage() {
    const navigateToEmailConfirmation = (nextEmail: string) => {
       // Replace so Back never returns to the sign-up form after a successful submit
       // (resubmitting the same email would just error as "already taken").
-      navigate(buildEmailConfirmationPath(nextEmail), { replace: true });
+      const page = codePage({ email: nextEmail });
+      navigate(page.to, { replace: true, state: page.state });
    };
 
    const processAuthResult = (result: unknown) => {

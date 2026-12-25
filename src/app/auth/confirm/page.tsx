@@ -8,7 +8,7 @@ import Loading from '@/components/Loading';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 import { takeNextPath } from '@/lib/authNext';
-import { buildEmailConfirmationPath, PENDING_VERIFICATION_EMAIL_KEY } from '@/lib/authPaths';
+import { codePage, PENDING_VERIFICATION_EMAIL_KEY } from '@/lib/authPaths';
 import { isMissingProviderEmailError } from '@/lib/facebookAuth';
 import { rememberFacebookConnectError } from '@/lib/facebookConnect';
 import { markPasswordRecoveryReady } from '@/lib/passwordRecovery';
@@ -374,13 +374,11 @@ export default function AuthConfirmPage() {
                      </p>
 
                      <Link
-                        to={
-                           isRecoveryContext
-                              ? '/forgot-password'
-                              : showCodeRecovery
-                                ? buildEmailConfirmationPath(pendingVerificationEmail)
-                                : '/sign-in'
-                        }
+                        {...(isRecoveryContext
+                           ? { to: '/forgot-password' }
+                           : showCodeRecovery
+                             ? codePage({ email: pendingVerificationEmail })
+                             : { to: '/sign-in' })}
                         className="flex h-14 w-full items-center justify-center rounded-2xl bg-[#6010D2] text-base font-semibold tracking-[-0.02em] text-[#FDFCFD] transition hover:opacity-95"
                      >
                         {isRecoveryContext

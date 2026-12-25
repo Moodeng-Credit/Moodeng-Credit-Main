@@ -6,7 +6,8 @@
 
 declare global {
    interface Window {
-      clarity?: ((...args: unknown[]) => void) & { q?: unknown[] };
+      /** `v` is set by the recorder once it has loaded; until then this is our own waiting list. */
+      clarity?: ((...args: unknown[]) => void) & { q?: unknown[]; v?: string };
    }
 }
 
@@ -15,8 +16,7 @@ const projectId = import.meta.env.VITE_PUBLIC_CLARITY_ID as string | undefined;
 // A Clarity project id is a short alphanumeric slug. Guard against the raw
 // dotenvx `encrypted:…` ciphertext leaking through as a truthy-but-invalid id
 // (same failure mode we guard PostHog against).
-const hasValidProjectId =
-   Boolean(projectId) && !projectId!.startsWith('encrypted:') && /^[a-z0-9]+$/i.test(projectId!);
+const hasValidProjectId = Boolean(projectId) && !projectId!.startsWith('encrypted:') && /^[a-z0-9]+$/i.test(projectId!);
 
 export const isClarityEnabled = import.meta.env.PROD && hasValidProjectId;
 
@@ -40,25 +40,44 @@ export function clarityDashboardUrls(): { dashboard: string; recordings: string;
 
 let started = false;
 
-/** Injects the Clarity tag exactly once. Safe to call unconditionally. */
+/** Call once at start-up: events and tags wait in a list until the recorder is there. Loads nothing. */
 export function initClarity(): void {
-   if (!isClarityEnabled || started || typeof window === 'undefined') {
-      return;
-   }
-   started = true;
-
-   // Standard Clarity bootstrap: stub the command queue, then async-load the tag.
+   if (!isClarityEnabled || typeof window === 'undefined') return;
    window.clarity =
       window.clarity ||
       function (...args: unknown[]) {
          (window.clarity!.q = window.clarity!.q || []).push(args);
       };
+}
 
+/** Loads the recorder, exactly once. Only trackers.ts calls this: never on a page whose address is a key. */
+export function startClarity(): void {
+   if (!isClarityEnabled || started || typeof window === 'undefined') return;
+   started = true;
    const script = document.createElement('script');
    script.async = true;
    script.src = `https://www.clarity.ms/tag/${projectId}`;
    const first = document.getElementsByTagName('script')[0];
    first?.parentNode?.insertBefore(script, first);
+}
+
+/** The address is about to become a key: no recording until the next full page load. */
+export function stopClarity(): void {
+   if (!started || !window.clarity) return;
+   if (window.clarity.v) {
+      window.clarity('stop');
+      return;
+   }
+   // Still loading, or in the 250 ms after a page change, when it has stopped itself and starts again on its own (seen on
+   // 0.8.60). A "stop" on the waiting list comes after it has noted the address. So it finds nothing to start with, and the
+   // browser's "do not track me" sign (Global Privacy Control), which it reads each time it is about to start.
+   try {
+      Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
+   } catch {
+      // A browser that does not let us: the rest still helps while it loads.
+   }
+   const nothing = () => undefined;
+   Object.defineProperty(window, 'clarity', { get: () => nothing, set: nothing, configurable: true });
 }
 
 /**

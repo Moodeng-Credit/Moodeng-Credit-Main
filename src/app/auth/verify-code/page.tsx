@@ -3,14 +3,14 @@ import { type ChangeEvent, type FormEvent, type JSX, useEffect, useMemo, useRef,
 import { ArrowLeft, CheckCircle2, HelpCircle, LoaderCircle, Mail, RefreshCcw } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { ThemeToggle } from '@/components/ThemeToggle';
 
 import { useResendCooldown } from '@/hooks/useResendCooldown';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
-import { PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
+import { codeTargetOf, PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
 import { detectInAppBrowser, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { describeOtpError } from '@/lib/otpErrors';
 import { clearPendingCode, type PendingCode, readPendingCode, savePendingCode } from '@/lib/pendingCode';
@@ -52,15 +52,23 @@ export default function AuthVerifyCodePage(): JSX.Element {
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
    const [searchParams] = useSearchParams();
+   const { state: pageState } = useLocation();
+   const sentTo = codeTargetOf(pageState, searchParams);
 
-   // What we're waiting for: from the URL, or (a killed Facebook page coming back) from storage.
+   // What we're waiting for: from the page before (authPaths.ts), or (a killed Facebook page coming back) from storage.
    const [pending, setPending] = useState<PendingCode | null>(() => readPendingCode());
-   const phoneCheck = checkPhPhone(searchParams.get('phone') ?? '');
-   const queryEmail = searchParams.get('email')?.trim() ?? '';
-   const phone = phoneCheck.kind === 'ok' ? phoneCheck.e164 : !queryEmail && pending?.channel === 'sms' ? pending.target : null;
-   const isSms = phone !== null;
+   const phoneCheck = checkPhPhone(sentTo.phone);
+   const queryEmail = sentTo.email;
+   const sentPhone = phoneCheck.kind === 'ok' ? phoneCheck.e164 : null;
+   const [storedPhone] = useState(() => (!queryEmail && pending?.channel === 'sms' ? pending.target : null));
+   const knownPhone = sentPhone ?? storedPhone;
    const storedEmail = typeof window !== 'undefined' ? (sessionStorage.getItem(PENDING_VERIFICATION_EMAIL_KEY)?.trim() ?? '') : '';
    const [email, setEmail] = useState(queryEmail || storedEmail || (pending?.channel === 'email' ? pending.target : ''));
+   // Opened in another browser, so we know neither: the empty box takes an email or a number. The box stays while they type
+   // ("09170000000" can still become an email), only the rest of the screen follows it.
+   const typedPhone = !knownPhone && /^[\d\s()+.-]+$/.test(email) ? checkPhPhone(email) : null;
+   const phone = knownPhone ?? (typedPhone?.kind === 'ok' ? typedPhone.e164 : null);
+   const isSms = phone !== null;
    const target = isSms ? phone : email.trim().toLowerCase();
    const matchingPending = pending && pending.target === target ? pending : null;
    const codeLength = isSms ? SMS_CODE_LENGTH : EMAIL_CODE_LENGTH;
@@ -121,7 +129,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
 
       const trimmedEmail = email.trim().toLowerCase();
       if (!isSms && !trimmedEmail) {
-         setError('Enter the email address the code was sent to.');
+         setError('Enter your email or number');
          return;
       }
       if (token.length < codeLength) {
@@ -184,7 +192,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
 
    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      void submitCode(code);
+      void submitCode(code.slice(0, codeLength));
    };
 
    const handleResend = async () => {
@@ -194,7 +202,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
 
       const trimmedEmail = email.trim().toLowerCase();
       if (!isSms && !trimmedEmail) {
-         setError('Enter your email first, then resend the code.');
+         setError('Enter your email or number');
          return;
       }
       if (!isSupabaseBrowserConfigured()) {
@@ -266,9 +274,9 @@ export default function AuthVerifyCodePage(): JSX.Element {
                      </h1>
                   </div>
 
-                  {isSms && phone ? (
+                  {knownPhone ? (
                      <p className="text-[22px] font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]">
-                        {formatPhLocal(phone)} <span className="text-base font-medium text-[#70617F]">·</span>{' '}
+                        {formatPhLocal(knownPhone)} <span className="text-base font-medium text-[#70617F]">·</span>{' '}
                         <button
                            type="button"
                            onClick={goBackToChange}
@@ -277,7 +285,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            Change
                         </button>
                      </p>
-                  ) : email.trim() && (queryEmail || storedEmail || matchingPending) ? (
+                  ) : !isSms && email.trim() && (queryEmail || storedEmail || matchingPending) ? (
                      <p className="break-all text-[20px] font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]">
                         {email.trim()} <span className="text-base font-medium text-[#70617F]">·</span>{' '}
                         <button
@@ -294,22 +302,23 @@ export default function AuthVerifyCodePage(): JSX.Element {
                            htmlFor="verification-email"
                            className="text-base font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]"
                         >
-                           Email address
+                           Email or mobile number
                         </label>
                         <div className="flex h-14 items-center gap-3 rounded-2xl border border-[#B5ACBE] bg-[#FBFAFD] px-4 shadow-[0_2px_4px_rgba(27,28,29,0.04)] dark:border-[#3D2D5A] dark:bg-[#1E1530]">
                            <Mail className="h-5 w-5 shrink-0 text-[#8336F0] dark:text-[#C084FC]" strokeWidth={1.8} />
                            <input
                               id="verification-email"
                               ref={emailInputRef}
-                              type="email"
+                              type="text"
+                              autoCapitalize="none"
                               value={email}
                               onChange={(event) => {
                                  setEmail(event.target.value);
                                  setError(null);
                                  setMessage(null);
                               }}
-                              placeholder="you@example.com"
-                              autoComplete="email"
+                              placeholder="Email or 0917 123 4567"
+                              autoComplete="username"
                               className="min-w-0 flex-1 bg-transparent text-base text-[#040033] outline-none placeholder:text-[#70617F] dark:text-[#F0EAFF] dark:placeholder:text-[#6B5880]"
                            />
                         </div>

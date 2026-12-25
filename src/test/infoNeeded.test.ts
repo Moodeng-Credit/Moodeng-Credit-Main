@@ -1,14 +1,17 @@
-import { createElement } from 'react';
+import { act, createElement } from 'react';
 
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
 
-import InfoNeededCard from '@/components/InfoNeeded';
+import InfoNeededCard, { InfoNeededRows } from '@/components/InfoNeeded';
 
 import WaitingCard from '@/app/screen/WaitingCard';
 import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded, parseLockedLink } from '@/lib/infoNeeded';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const BOTH: InfoNeeded = {
    lockedLink: null,
@@ -29,9 +32,23 @@ describe('what we still need from a borrower', () => {
       expect(parseInfoNeeded({ items: 'x', locked: {} })).toEqual({ amount: null, token: null, items: [], locked: null, lockedLink: null });
    });
 
-   it('the card names each thing, with the link and the password box', () => {
+   it('the button opens their page; the page itself never holds the key (Clarity records every link)', () => {
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      act(() => root.render(createElement(InfoNeededRows, { info: BOTH })));
+      expect(box.innerHTML).not.toContain('/proof/');
+      const send = Array.from(box.querySelectorAll('button')).find((b) => b.textContent === INFO_NEEDED_COPY.en.send);
+      act(() => send?.click());
+      expect(assign).toHaveBeenCalledWith('/proof/tok');
+      act(() => root.unmount());
+      vi.unstubAllGlobals();
+   });
+
+   it('the card names each thing, with the button and the password box', () => {
       const out = html(BOTH);
-      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', 'href="/proof/tok"', 'Password for bank.pdf', 'aria-label="PDF password"'])
+      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', '>Send<', 'Password for bank.pdf', 'aria-label="PDF password"'])
          expect(out).toContain(part);
    });
 
@@ -50,7 +67,8 @@ describe('what we still need from a borrower', () => {
       expect(card(undefined)).toContain('Nothing to do now');
       const asked = card({ ...BOTH, amount: null, locked: null, items: [{ label: 'Who pays you each month?', hint: null, kind: 'question' }] });
       expect(asked).toContain('waiting, not rejected');
-      expect(asked).toContain('href="/proof/tok"');
+      expect(asked).toContain('>Answer<');
+      expect(asked).not.toContain('/proof/tok');
       expect(asked).not.toContain('Nothing to do now');
    });
 
