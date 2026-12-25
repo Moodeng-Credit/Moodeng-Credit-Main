@@ -175,7 +175,8 @@ export const noteLine = (p: Pair): NoteLine => ({
    )
 });
 
-const ask = async (feature: string, system: string, user: string): Promise<unknown> => {
+/** One question to our main AI, answered in JSON. Throws when it can't be asked. */
+export const askJson = async (feature: string, system: string, user: string): Promise<unknown> => {
    const res = await chatFetch({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -197,7 +198,7 @@ const ask = async (feature: string, system: string, user: string): Promise<unkno
 };
 
 /** The answers in this chat that are new, checked twice. Throws when the AI can't be asked. */
-export const findAnswers = async (lines: ChatLine[], askAi: typeof ask = ask): Promise<Pair[]> => {
+export const findAnswers = async (lines: ChatLine[], askAi: typeof askJson = askJson): Promise<Pair[]> => {
    if (!worthReading(lines)) return [];
    const pairs = pairsInChat(await askAi('chat_answers', PICK_PROMPT, chatText(lines)), lines);
    if (!pairs.length) return [];
@@ -247,18 +248,18 @@ export type RunDeps = {
    find: (lines: ChatLine[]) => Promise<Pair[]>;
 };
 
-const real: RunDeps = {
-   read: async (svc, contactId) => {
-      const { data: psid } = await svc.rpc('messenger_psid_for', { p_id: contactId });
-      if (!isMetaPsid(psid)) return null;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), 15_000)));
-      const convo = await Promise.race([readPageConversation(svc, psid as string, MAX_MESSAGES), late]);
-      clearTimeout(timer);
-      return convo?.messages ?? null;
-   },
-   find: (lines) => findAnswers(lines)
+/** The last messages of a chat, both sides, from Meta's own copy. Null = not readable. */
+export const readChat = async (svc: Svc, contactId: string): Promise<PageMessage[] | null> => {
+   const { data: psid } = await svc.rpc('messenger_psid_for', { p_id: contactId });
+   if (!isMetaPsid(psid)) return null;
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), 15_000)));
+   const convo = await Promise.race([readPageConversation(svc, psid as string, MAX_MESSAGES), late]);
+   clearTimeout(timer);
+   return convo?.messages ?? null;
 };
+
+const real: RunDeps = { read: readChat, find: (lines) => findAnswers(lines) };
 
 const later = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b);
 

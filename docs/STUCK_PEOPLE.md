@@ -111,6 +111,12 @@ never shown as it is. `app_private.stage_flag_words` knows how each kind starts 
 "borrowing to repay other loans". Anything about health, and any kind it does not know, is "a warning on their page". A new
 kind of warning gets a line there.
 
+## Betting questions
+
+While our AI asks an applicant about betting (`docs/GAMBLING_CHECKS.md`, "The goal"), `person_stage` gives `detail.betting`
+(`state`, `total`, `answered`, `open`) and the line says how many are answered and which are open. Asked and no answer yet =
+their move (`ai_question_open`). When we stopped asking = our move (`team_decision`). A newer "Ask them" link goes first.
+
 ## Who is on the list
 
 **On the page and on Home: only people who stopped in the last 7 days, newest first** (George, 2026-12-25). It goes by

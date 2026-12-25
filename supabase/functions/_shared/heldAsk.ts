@@ -51,7 +51,7 @@ export type HeldKind =
 const BETTING = /gambl|casino|\bbets?\b|betting|okbet|sabong|\bslots?\b|lott?o|bingo|poker|arena ?plus|color game|jili|wager|🎰/i;
 const OURS = /check didn’t run$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$/;
 /** Betting found in the history they sent (statementGambling.gamblingRedFlag). */
-const HISTORY_BETS = /^🎰 (?:Gambling|Small betting|Betting) in their statement/;
+export const HISTORY_BETS = /^🎰 (?:Gambling|Small betting|Betting) in their statement/;
 const isLabel = (flag: string, code: string) => flag.startsWith(FLAG_LABEL[code]);
 
 /** Who can settle this red flag. Anything not known here waits for a person. Pure. */
