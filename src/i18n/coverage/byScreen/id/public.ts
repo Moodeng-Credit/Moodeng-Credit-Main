@@ -211,7 +211,6 @@ export const idPublic: Record<string, string> = {
       'Moodeng dimulai dengan pinjaman kecil. Bayar tepat waktu dan limitmu bisa naik. Setiap pinjaman yang kamu bayar kembali membangun catatan kreditmu.',
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Lihat siapa yang meminjam di Moodeng Credit, bagaimana kami memverifikasi ID mereka, dan apa yang bisa kamu periksa sebelum mendanai pinjaman USDC kecil. Pembayaran kembali tidak dijamin.',
-   'The name borrowers see': 'Nama yang dilihat peminjam',
    'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
       'Peminjam melihat nama tampilan atau nama penggunamu. Kamu bisa mengubah nama tampilan di akunmu. Moodeng mungkin memintamu memverifikasi ID, dan transaksi dompet bersifat publik di blockchain.',
    'You pick each request': 'Kamu memilih setiap permintaan',
@@ -347,7 +346,6 @@ export const idPublic: Record<string, string> = {
    'Loans repaid': 'Pinjaman dibayar kembali',
    'where we start': 'tempat kami mulai',
    'one-time check': 'pengecekan satu kali',
-   'The name borrowers see comparison': 'Perbandingan: Nama yang dilihat peminjam',
    'You pick each request comparison': 'Perbandingan: Kamu memilih setiap permintaan',
    'Look before you lend comparison': 'Perbandingan: Lihat dulu sebelum memberi pinjaman',
    'Earlier loans are shown comparison': 'Perbandingan: Pinjaman sebelumnya ditampilkan',

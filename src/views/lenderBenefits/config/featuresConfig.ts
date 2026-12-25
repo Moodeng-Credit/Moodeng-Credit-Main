@@ -5,11 +5,6 @@ export interface FeaturesConfigProps {
 
 export const featuresConfig: FeaturesConfigProps[] = [
    {
-      title: 'The name borrowers see',
-      description:
-         'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.'
-   },
-   {
       title: 'You pick each request',
       description: 'You read the reason, the amount and the date, then you decide. Nothing is chosen for you.'
    },
@@ -30,3 +25,7 @@ export const featuresConfig: FeaturesConfigProps[] = [
       description: 'When you fund a request, your USDC goes from your wallet to the borrower.'
    }
 ];
+
+/** Under the table, not in it: a table row says banks do this worse, and this is only something to know. */
+export const LENDER_NAME_NOTE =
+   'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.';

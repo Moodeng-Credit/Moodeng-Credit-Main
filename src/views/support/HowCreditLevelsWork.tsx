@@ -128,7 +128,7 @@ const faqsFor = (timing: TimingCopy) => [
    },
    {
       q: 'Why does the limit start small?',
-      a: 'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.'
+      a: 'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.'
    },
    {
       q: 'How long does it take to reach a higher limit?',

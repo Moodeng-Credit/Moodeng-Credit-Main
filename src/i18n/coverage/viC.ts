@@ -705,8 +705,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Không. Moodeng chỉ cho lên từng hạng một. Trả thêm hay trả sớm không giúp bỏ qua bước nào — mỗi hạn mức mới đều phải đạt được bằng cách hoàn thành hạng trước đó.',
    'Why does the limit start small?': 'Vì sao hạn mức đầu tiên lại nhỏ?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'Hạn mức khởi điểm nhỏ giúp giảm rủi ro cho moo-lender khi cấp vốn cho ai đó chưa có lịch sử vay. Khi bạn chứng minh được khả năng trả nợ đáng tin cậy, hạn mức của bạn và niềm tin của moo-lender sẽ cùng tăng lên.',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'Hạn mức khởi điểm nhỏ giúp giảm rủi ro cho moo-lender khi cấp vốn cho ai đó chưa có lịch sử vay.',
    'How long does it take to reach a higher limit?': 'Mất bao lâu để đạt hạn mức cao hơn?',
    'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
       'Không có mốc thời gian cố định, và chúng tôi không hứa hạn mức sẽ cao hơn. Điều quan trọng là trả nợ đúng hạn. Trang Tổng quan luôn hiển thị hạn mức của bạn.',

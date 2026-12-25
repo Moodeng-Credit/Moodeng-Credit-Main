@@ -782,8 +782,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Tidak. Moodeng menaikkan level satu per satu. Membayar ekstra atau lebih awal tidak melompati satu langkah pun — setiap limit baru didapat dengan melunasi level sebelumnya.',
    'Why does the limit start small?': 'Kenapa limitnya mulai dari yang kecil?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya. Seiring kamu membuktikan pembayaran yang bisa diandalkan, limitmu dan kepercayaan moo-lender tumbuh bersama.',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya.',
    'How long does it take to reach a higher limit?': 'Berapa lama waktu yang dibutuhkan untuk mencapai limit yang lebih tinggi?',
    'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
       'Tidak ada jangka waktu yang pasti, dan limit yang lebih tinggi tidak dijanjikan. Yang penting adalah membayar tepat waktu. Dasbor kamu selalu menampilkan limitmu.',

@@ -18,7 +18,6 @@ export const thLender: Record<string, string> = {
    'Couldn’t load the report. Please try again in a moment.': 'โหลดรายงานไม่สำเร็จ โปรดลองอีกครั้งในอีกสักครู่',
    'Reading payments on Base…': 'กำลังอ่านรายการชำระบน Base…',
    'Why Lend reading progress 11%': 'อ่านหน้าทำไมต้องปล่อยกู้ไปแล้ว 11%',
-   'The name borrowers see comparison': 'เปรียบเทียบ: ชื่อที่ผู้ยืมเห็น',
    'You pick each request comparison': 'เปรียบเทียบ: คุณเลือกคำขอเองทุกครั้ง',
    'Look before you lend comparison': 'เปรียบเทียบ: ดูก่อนปล่อยกู้',
    'Earlier loans are shown comparison': 'เปรียบเทียบ: แสดงเงินกู้ที่ผ่านมา',

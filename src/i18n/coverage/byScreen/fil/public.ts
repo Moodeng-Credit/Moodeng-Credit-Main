@@ -222,7 +222,6 @@ export const filPublic: Record<string, string> = {
       'Nagsisimula ang Moodeng sa maliliit na loan. Magbayad on time at puwedeng tumaas ang limit mo. Nadaragdagan ang credit record mo sa bawat loan na binabayaran mo.',
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Tingnan kung sino ang mga humihiram sa Moodeng Credit, paano namin vine-verify ang ID nila, at ano ang puwede mong i-check bago ka magpondo ng maliit na USDC loan. Hindi garantisado ang pagbabayad.',
-   'The name borrowers see': 'Ang pangalang nakikita ng mga borrower',
    'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
       'Nakikita ng mga borrower ang display name o username mo. Puwede mong palitan ang display name sa account mo. Puwedeng hilingin ng Moodeng na i-verify mo ang ID mo, at pampubliko sa blockchain ang mga transaction ng wallet.',
    'You pick each request': 'Ikaw ang pipili ng bawat request',

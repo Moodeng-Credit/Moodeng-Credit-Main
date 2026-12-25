@@ -334,7 +334,6 @@ export const viPublic: Record<string, string> = {
    // Why lend page
    'See who borrows on Moodeng Credit, how we verify their ID, and what you can check before you fund a small USDC loan. Repayment is not guaranteed.':
       'Xem ai vay trên Moodeng Credit, chúng tôi xác minh giấy tờ của họ thế nào, và bạn có thể kiểm tra gì trước khi cấp vốn cho một khoản vay USDC nhỏ. Việc trả nợ không được đảm bảo.',
-   'The name borrowers see': 'Tên mà người vay thấy',
    'Borrowers see your display name or your username. You can change your display name in your account. Moodeng may ask you to verify your ID, and wallet transactions are public on the blockchain.':
       'Người vay thấy tên hiển thị hoặc tên người dùng của bạn. Bạn có thể đổi tên hiển thị trong tài khoản. Moodeng có thể yêu cầu bạn xác minh giấy tờ tùy thân, và giao dịch của ví là công khai trên blockchain.',
    'You pick each request': 'Bạn tự chọn từng yêu cầu',
@@ -352,7 +351,6 @@ export const viPublic: Record<string, string> = {
    'Straight to the borrower': 'Thẳng đến người vay',
    'When you fund a request, your USDC goes from your wallet to the borrower.':
       'Khi bạn cấp vốn cho một yêu cầu, USDC đi từ ví của bạn đến người vay.',
-   'The name borrowers see comparison': 'So sánh: Tên mà người vay thấy',
    'You pick each request comparison': 'So sánh: Bạn tự chọn từng yêu cầu',
    'Look before you lend comparison': 'So sánh: Xem trước khi cho vay',
    'Earlier loans are shown comparison': 'So sánh: Hiển thị các khoản vay trước đây',

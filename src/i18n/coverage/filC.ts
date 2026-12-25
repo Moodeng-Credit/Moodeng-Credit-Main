@@ -441,8 +441,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Hindi. Paisa-isang level ang pag-akyat sa Moodeng. Hindi ka makakalaktaw ng hakbang dahil sa sobra o maagang bayad — nakukuha ang bawat bagong limit sa pagbabayad sa level bago nito.',
    'Why does the limit start small?': 'Bakit maliit ang panimulang limit?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record. Habang pinapatunayan mong maaasahan ka sa pagbabayad, sabay na lumalaki ang limit mo at ang tiwala ng mga moo-lender.',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record.',
    'How long does it take to reach a higher limit?': 'Gaano katagal bago maabot ang mas mataas na limit?',
    'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
       'Walang takdang timeline, at hindi namin ipinapangako ang mas mataas na limit. Ang mahalaga ay magbayad ka on time. Laging nakikita sa Dashboard mo ang limit mo.',

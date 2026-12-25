@@ -684,8 +684,8 @@ export const thaiCoverageC: Record<string, string> = {
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'ไม่ได้ Moodeng จะเพิ่มระดับทีละขั้นเท่านั้น การชำระเพิ่มหรือชำระก่อนกำหนดจะไม่ข้ามขั้นตอนใด ๆ — วงเงินใหม่แต่ละระดับต้องได้มาจากการชำระคืนระดับก่อนหน้า',
    'Why does the limit start small?': 'ทำไมวงเงินแรกจึงน้อย?',
-   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
-      'วงเงินเริ่มต้นที่น้อยช่วยลดความเสี่ยงให้ Moo-lender ที่ปล่อยกู้ให้กับผู้ที่ยังไม่มีประวัติ เมื่อคุณพิสูจน์ได้ว่าชำระคืนได้อย่างน่าเชื่อถือ วงเงินและความมั่นใจของ Moo-lender จะเพิ่มขึ้นไปพร้อมกัน',
+   'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet.':
+      'วงเงินเริ่มต้นที่น้อยช่วยลดความเสี่ยงให้ Moo-lender ที่ปล่อยกู้ให้กับผู้ที่ยังไม่มีประวัติ',
    'How long does it take to reach a higher limit?': 'ต้องใช้เวลานานแค่ไหนถึงจะได้วงเงินที่สูงขึ้น?',
    'There is no fixed timeline, and a higher limit is not promised. What counts is repaying on time. Your Dashboard always shows your limit.':
       'ไม่มีระยะเวลาที่แน่นอน และเราไม่ได้สัญญาว่าวงเงินจะสูงขึ้น สิ่งสำคัญคือการชำระคืนตรงเวลา แดชบอร์ดของคุณแสดงวงเงินของคุณเสมอ',
