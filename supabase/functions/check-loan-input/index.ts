@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { aiCheckTurn } from '../_shared/aiCheckTurn.ts';
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
 // HOOK: surprise video questions
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts';
@@ -365,6 +366,8 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_intake_read') {
+      // Far above what anyone sends in a day. The files stay, and the phone goes on as after a read that failed.
+      if (!(await aiCheckTurn(svc, userId, 'paper'))) return jsonResponse({ ok: false, error: 'limit' }, 400);
       const result = await readIntakeUpload(svc, userId, token, body.card, body.paths ?? body.path, Deno.env.get('DEEPSEEK_API_KEY'));
       return jsonResponse(result, result.ok ? 200 : 400);
    }
@@ -450,7 +453,11 @@ const handleStatement = async (req: Request, body: Record<string, unknown>) => {
    if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
    const svc = createClient(url, key);
    // The same files are read once: a repeat gets the answer already on its way (_shared/statementReadOnce.ts).
-   const result = await readStatementOnce(onceDeps(svc), userId, body, () => readStatementFiles(statementDeps(svc, Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+   const result = await readStatementOnce(onceDeps(svc), userId, body, async () => {
+      // Other proof is only kept, not read. Over today's limit: the same answer as a read that failed.
+      if (body.mode !== 'attach' && !(await aiCheckTurn(svc, userId, 'paper'))) return { ok: false, error: 'read_failed' };
+      return await readStatementFiles(statementDeps(svc, Deno.env.get('DEEPSEEK_API_KEY')), userId, body);
+   });
    return jsonResponse(result, result.ok ? 200 : 400);
 };
 
@@ -536,6 +543,9 @@ serve(async (req) => {
          // HOOK locked PDF on a proof link: the same, with the link's token.
          if (peek && typeof peek.kind === 'string' && PROOF_PDF_PASSWORD_KINDS.has(peek.kind)) return await handleProofPdfPassword(peek);
       }
+      // The AI check is for a signed-in person. Anyone else gets the same answer as when the AI is down.
+      const userId = callerUserId(req);
+      if (!userId) return jsonResponse({ ok: true, skipped: 'sign_in' });
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.
       if (!apiKey) {
@@ -560,6 +570,9 @@ serve(async (req) => {
       const basePrompt = kind === 'reason' ? `${LOAN_REASON_GUIDE}\n\n${REASON_OUTPUT_CONTRACT}` : PROMPTS[kind];
       const systemPrompt = `${basePrompt}\n${hintLanguageNote(locale, kind)}`;
       if (!text) return jsonResponse({ ok: false, hint: 'Add a bit more so lenders can understand.' });
+      const url = Deno.env.get('SUPABASE_URL');
+      const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (url && key && !(await aiCheckTurn(createClient(url, key), userId, 'text'))) return jsonResponse({ ok: true, skipped: 'limit' });
 
       const userContent = `Input: "${text}"`;
 
@@ -570,9 +583,8 @@ serve(async (req) => {
          .map((a) => ({ text: a.text.slice(0, 200), hint: typeof a.hint === 'string' ? a.hint.slice(0, 200) : '' }));
       let verdict: RawVerdict | null = null;
       let escalated = false;
-      const userId = callerUserId(req);
-      // The slower second reviewer is for a signed-in borrower who is stuck.
-      const wantsSecondOpinion = kind === 'reason' && body.escalate === true && userId !== null;
+      // The slower second reviewer is for a borrower who is stuck.
+      const wantsSecondOpinion = kind === 'reason' && body.escalate === true;
       // Started together with the second opinion (not after it), so a slow or failed second opinion
       // costs no extra wait.
       const quickCall = askDeepSeek({ apiKey, systemPrompt, userContent, thinking: false, timeoutMs: AI_TIMEOUT_MS });

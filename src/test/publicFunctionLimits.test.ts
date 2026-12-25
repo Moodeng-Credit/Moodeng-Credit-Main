@@ -42,9 +42,23 @@ describe('check-loan-input', () => {
       expect(code).toContain('.slice(0, MAX_INPUT_CHARS)');
    });
 
-   it('runs the slower second reviewer only for someone signed in', () => {
-      expect(code).toMatch(/const wantsSecondOpinion = [^;]*userId !== null;/);
-      expect(code.indexOf('const userId = callerUserId(req);\n      // The slower')).toBeGreaterThan(-1);
+   it('asks the AI about a text only for someone signed in who is under the daily limit', () => {
+      const main = code.slice(code.indexOf('serve(async (req)'));
+      const signedIn = main.indexOf("if (!userId) return jsonResponse({ ok: true, skipped: 'sign_in' });");
+      const turn = main.indexOf("userId, 'text'))) return jsonResponse({ ok: true, skipped: 'limit' });");
+      expect(signedIn).toBeGreaterThan(-1);
+      expect(turn).toBeGreaterThan(signedIn);
+      expect(main.indexOf('askDeepSeek(')).toBeGreaterThan(turn);
+   });
+
+   it('counts the reads of papers before the file is read, not proof that is only kept', () => {
+      const intake = code.slice(code.indexOf("if (body.kind === 'prescreen_intake_read') {"));
+      const taken = intake.indexOf("if (!(await aiCheckTurn(svc, userId, 'paper')))");
+      expect(taken).toBeGreaterThan(-1);
+      expect(taken).toBeLessThan(intake.indexOf('await readIntakeUpload('));
+      expect(code).toMatch(
+         /body\.mode !== 'attach' && !\(await aiCheckTurn\(svc, userId, 'paper'\)\)\) return \{ ok: false, error: 'read_failed' \};\s+return await readStatementFiles\(/
+      );
    });
 });
 

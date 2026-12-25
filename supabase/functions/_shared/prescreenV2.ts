@@ -13,6 +13,7 @@
 import { toBase64 } from './base64.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { aiCheckTurn } from './aiCheckTurn.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
@@ -740,7 +741,7 @@ export async function planJob(svc: SupabaseClient, userId: string, token: string
    }
    let plan: JobPlan | null = null;
    // Past the cap (Back → change the job again and again): the list, no more AI calls.
-   if (plans < MAX_PLANS) {
+   if (plans < MAX_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          // One retry: a few replies come back as broken JSON.
@@ -790,6 +791,7 @@ export async function coachAnswer(svc: SupabaseClient, userId: string, token: st
    const row = await ownOpenRow(svc, userId, token);
    const q = row?.questions.find((x) => x.id === qid);
    if (!row || !q) return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'tip'))) return { ok: true, hint: '', skipped: 'limit' };
    const key = await geminiKey(svc).catch(() => null);
    if (!key) return { ok: true, hint: '', skipped: 'no_key' };
    try {
@@ -853,7 +855,7 @@ export async function sendHelp(svc: SupabaseClient, userId: string, token: strin
    const fallback = sendHelpFallback(p, kind);
    let message = '';
    let by: 'ai' | 'ours' = 'ours';
-   if (p !== 'other' && (q || proof)) {
+   if (p !== 'other' && (q || proof) && (await aiCheckTurn(svc, userId, 'help'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          try {
@@ -1031,7 +1033,7 @@ export async function planMoney(svc: SupabaseClient, userId: string, token: stri
    const lang = ['fil', 'id'].includes(locale) ? locale : 'en';
    let plan: MoneyPlan | null = null;
    let by: 'ai' | 'list' = 'list';
-   if (plans < MAX_MONEY_PLANS) {
+   if (plans < MAX_MONEY_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          try {
@@ -1154,6 +1156,7 @@ export async function coachDoc(svc: SupabaseClient, userId: string, token: strin
    const isPhoto = q?.kind === 'photo';
    if (!row || !q || (q.kind !== 'doc' && !isPhoto) || !path.startsWith(`${token}/`) || path.includes('..'))
       return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'doc'))) return { ok: true, hint: '', skipped: 'limit' };
    const key = await geminiKey(svc).catch(() => null);
    if (!key) return { ok: true, hint: '', skipped: 'no_key' };
    try {
@@ -1275,6 +1278,7 @@ export async function soundTest(
    const row = await ownOpenRow(svc, userId, token);
    if (!row || !deps) return { skipped: row ? 'off' : 'not_found' };
    if (!new RegExp(`^${token}/soundtest-[0-9a-f-]{36}\\.wav$`).test(path)) return { skipped: 'bad_path' };
+   if (!(await aiCheckTurn(svc, userId, 'sound'))) return { skipped: 'limit' };
    const heard = await hearSound(deps, path, null);
    if (!heard) return { skipped: 'cant_say' };
    // Words came back, but not the line: not clear enough to write down what was said.
@@ -1309,6 +1313,7 @@ export async function coachClip(
    const isClip = q && (q.kind == null || q.kind === 'video');
    if (!row || !q || !isClip || !mime || !path.startsWith(`${token}/`) || path.includes('..'))
       return { ok: true, hint: '', skipped: 'not_found' };
+   if (!(await aiCheckTurn(svc, userId, 'clip'))) return { ok: true, hint: '', skipped: 'limit' };
    const listen = hears && qid === 'intro';
    // The sound check (hearGate.ts): the speech AI writes down the sound file, at the same time as Gemini looks. It
    // does not need Gemini, and what it says is kept for the team (pre_screenings.hear_checks).

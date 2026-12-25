@@ -359,9 +359,11 @@ Deno.test('the model reply is checked: junk is no read, no answer is never "diff
 Deno.test('the sound check before an answer is sent: only for the question they are on, never saved, "skip" when we cannot say', async () => {
    const heard: Array<[number, number | null]> = [];
    let on = true;
+   let turn = true;
    let says: 'ok' | 'none' | 'hard' | null = 'none';
    const w = world({
       hearOn: () => Promise.resolve(on),
+      hearTurn: () => Promise.resolve(turn),
       hear: (wav, seconds) => {
          heard.push([wav.length, seconds]);
          return Promise.resolve(says ? { verdict: says, why: 'x', words: '' } : null);
@@ -386,6 +388,12 @@ Deno.test('the sound check before an answer is sent: only for the question they 
    on = false;
    assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
    on = true;
+   // Over today's limit: "skip" too, and nothing is listened to.
+   const before = heard.length;
+   turn = false;
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });
+   assertEquals(heard.length, before);
+   turn = true;
    // Someone else, or an answer that is already in: refused.
    assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }, 'someone-else'), { ok: false, error: 'not_open' });
    await w.answer(1);
