@@ -9,7 +9,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts'
 import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout } from '../_shared/idManualFunding.ts'
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
-import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
+import { decodeUsdcTransfers, RPC_URL, rpcCall, transferSpendKey } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
 import { runRiskVerdict } from '../_shared/riskVerdict.ts'
 
@@ -18,15 +18,17 @@ import { runRiskVerdict } from '../_shared/riskVerdict.ts'
 const BITREPO_VAULT_ADDRESS = (Deno.env.get('BITREPO_VAULT_ADDRESS') || '0x1a59968e6B5E1c458B2Df429d2c111ed21E01443').toLowerCase()
 
 // The draw tx must have succeeded and moved exactly `amountBase` USDC from the vault to the borrower.
-async function verifyVaultDraw(txHash: string, borrowerWallet: string, amountBase: bigint): Promise<string | null> {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return 'Invalid txHash'
+// `spendKey` is that transfer's key in used_payment_hashes (the same one confirm-loan-payment spends).
+async function verifyVaultDraw(txHash: string, borrowerWallet: string, amountBase: bigint): Promise<{ spendKey: string } | { problem: string }> {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return { problem: 'Invalid txHash' }
   const receipt = await rpcCall(RPC_URL, 'eth_getTransactionReceipt', [txHash]).catch(() => null)
-  if (!receipt) return 'Draw transaction not found on Base yet'
-  if (receipt.status !== '0x1') return 'Draw transaction failed on-chain'
-  const paid = decodeUsdcTransfers(receipt.logs).some(
+  if (!receipt) return { problem: 'Draw transaction not found on Base yet' }
+  if (receipt.status !== '0x1') return { problem: 'Draw transaction failed on-chain' }
+  const paid = decodeUsdcTransfers(receipt.logs).find(
     (t) => t.from === BITREPO_VAULT_ADDRESS && t.to === borrowerWallet.toLowerCase() && t.value === amountBase,
   )
-  return paid ? null : 'That transaction is not a vault draw of this amount to this borrower'
+  if (!paid) return { problem: 'That transaction is not a vault draw of this amount to this borrower' }
+  return { spendKey: await transferSpendKey(receipt.transactionHash ?? txHash, paid.position) }
 }
 
 // Records a loan funded by a Moodeng admin (direct transfer OR smart-contract /
@@ -301,13 +303,15 @@ serve(async (req) => {
 
     const isSmart = fundingMethod === 'smart_contract'
     const isVault = fundingMethod === 'credit_line'
+    let drawKey: string | null = null
     if (isVault) {
       if (!txHash || !borrowerWallet || !funderWallet || principal == null) {
         return json({ error: 'A vault draw needs txHash, borrowerWallet, funderWallet and principal' }, 400)
       }
       const amountBase = BigInt(Math.round(Number(principal) * 1e6))
-      const problem = await verifyVaultDraw(String(txHash), String(borrowerWallet), amountBase)
-      if (problem) return json({ error: problem }, 422)
+      const draw = await verifyVaultDraw(String(txHash), String(borrowerWallet), amountBase)
+      if ('problem' in draw) return json({ error: draw.problem }, 422)
+      drawKey = draw.spendKey
     }
 
     const updates: Record<string, unknown> = {
@@ -372,6 +376,12 @@ serve(async (req) => {
 
     if (error) return json({ error: 'Failed to record funding', details: error.message }, 500)
     if (!data) return json({ error: 'This loan was funded by someone else a moment ago' }, 409)
+    if (drawKey) {
+      // This draw is this loan's: it can't be recorded for another one. The money has moved, so a failure here
+      // is only logged.
+      const { error: spendError } = await supabase.from('used_payment_hashes').insert({ hash: drawKey, loan_id: loanId })
+      if (spendError) console.error(`admin-fund-loan: draw key not saved for ${loanId}: ${spendError.message}`)
+    }
 
     // Reply as soon as the loan is saved. The follow-ups took up to 20 seconds, and an admin whose tab
     // dropped the request in that window saw no success message and a request still on the board.

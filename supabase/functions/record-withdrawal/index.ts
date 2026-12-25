@@ -3,13 +3,13 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { buildCashoutAlert, cashoutTxUrl, DEFAULT_CASHOUT_ALERT_CHAT_ID } from '../_shared/cashoutAlert.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
+import { getBlockTimestampMs, PaymentNotConfirmedError, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 
 // Server-side recorder for a borrower cash-out. The client used to insert `withdrawals` rows
 // directly (any amount / tx hash) and then trigger withdrawal-notification. Now the client only
-// sends the tx hash; this function verifies on Base that it is a successful USDC transfer FROM one
-// of the caller's wallets, records the on-chain amount and destination with the service role, and
-// fires the "on its way" notification.
+// sends the tx hash; this function verifies on Base that it is a recent, successful USDC transfer FROM
+// a wallet one of the caller's loans was paid out to, records the on-chain amount and destination with the
+// service role, and fires the "on its way" notification.
 //
 // Body: { txHash: string, exchange?: string }
 // Response: { withdrawalId } | { error, retry?: true }
@@ -36,6 +36,9 @@ const verifyAny = async (hash: string): Promise<VerifiedTransfer & { wallet: 'em
    }
    return { ...(await verifyPayment('base', hash)), wallet: 'base' };
 };
+
+// The app records a cash-out within a day (basePayReconciliation.ts MAX_ENTRY_AGE_MS); older ones aren't news.
+const MAX_CASHOUT_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 // deno-lint-ignore no-explicit-any
 type AdminClient = any;
@@ -183,22 +186,22 @@ serve(async (req) => {
       return jsonResponse({ error: err instanceof Error ? err.message : 'Verification failed' }, 422);
    }
 
-   const [ownUser, ownUsage, ownGrants] = await Promise.all([
-      admin.from('users').select('wallet_address').eq('id', callerId).maybeSingle(),
-      admin.from('wallet_usage_log').select('wallet_address').eq('user_id', callerId),
-      admin.from('embedded_wallet_grants').select('wallet_address').eq('user_id', callerId)
-   ]);
-   const callerWallets = new Set(
-      [
-         ownUser.data?.wallet_address,
-         ...((ownUsage.data ?? []) as { wallet_address: string | null }[]).map((r) => r.wallet_address),
-         ...((ownGrants.data ?? []) as { wallet_address: string | null }[]).map((r) => r.wallet_address)
-      ]
-         .filter((w): w is string => typeof w === 'string' && w.length > 0)
-         .map((w) => w.toLowerCase())
-   );
-   if (!callerWallets.has(transfer.from.toLowerCase())) {
+   // Only a wallet a FUNDED loan of theirs was paid out to: that address is fixed once the loan is funded. The
+   // wallet saved on the profile, the wallet log and an unfunded request's wallet hold whatever was typed in.
+   const { data: paidOut, error: paidOutError } = await admin
+      .from('loans')
+      .select('borrower_wallet')
+      .eq('borrower_user_id', callerId)
+      .not('funded_at', 'is', null);
+   if (paidOutError) return jsonResponse({ error: 'Failed to record withdrawal' }, 500);
+   const from = transfer.from.toLowerCase();
+   if (!((paidOut ?? []) as { borrower_wallet: string | null }[]).some((loan) => (loan.borrower_wallet ?? '').trim().toLowerCase() === from)) {
       return jsonResponse({ error: 'Transfer was not sent from your wallet' }, 403);
+   }
+   // An unreadable block time lets it pass, like confirm-loan-payment's freshness check.
+   const sentAt = await getBlockTimestampMs(transfer.blockNumber);
+   if (sentAt !== null && sentAt < Date.now() - MAX_CASHOUT_AGE_MS) {
+      return jsonResponse({ error: 'This transfer is too old to record' }, 422);
    }
 
    const amount = Number(transfer.micros) / 1_000_000;

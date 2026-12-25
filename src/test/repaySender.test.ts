@@ -44,7 +44,7 @@ describe('confirm-loan-payment uses both rules', () => {
    });
 
    it('holds on the proven sender, not on wallets the borrower typed in', () => {
-      expect(source).toContain('!presentedAdminToken && !senderIsProven');
-      expect(source).not.toContain('!presentedAdminToken && !senderIsKnown');
+      expect(source).toContain('!presentedAdminToken && (isUnclear || !senderIsProven)');
+      expect(source).not.toMatch(/!presentedAdminToken && \(?[^)]*!senderIsKnown/);
    });
 });
