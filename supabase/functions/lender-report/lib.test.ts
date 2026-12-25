@@ -23,6 +23,17 @@ Deno.test('passes only the password and the first forwarded address, whatever el
    assertEquals(calls, [{ p_password: 'nope', p_ip: '192.0.2.1' }]);
 });
 
+Deno.test('the address the network saw comes before the forwarded list', async () => {
+   const { calls, check } = spy({ error: 'wrong_password' });
+   const forwarded = '192.0.2.1, 10.0.0.1';
+   await handleLenderReport(post('{"password":"nope"}', { 'cf-connecting-ip': ' 198.51.100.7 ', 'x-forwarded-for': forwarded }), check);
+   await handleLenderReport(post('{"password":"nope"}', { 'cf-connecting-ip': ' ', 'x-forwarded-for': forwarded }), check);
+   assertEquals(calls, [
+      { p_password: 'nope', p_ip: '198.51.100.7' },
+      { p_password: 'nope', p_ip: '192.0.2.1' }
+   ]);
+});
+
 Deno.test('no address: null, so those callers share one count', async () => {
    const { calls, check } = spy({ error: 'locked' });
    assertEquals(await (await handleLenderReport(post('{"password":"nope"}'), check)).json(), { error: 'locked' });
