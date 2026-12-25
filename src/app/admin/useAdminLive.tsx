@@ -337,9 +337,7 @@ export function useAdminLiveReload(tables: AdminLiveTable[], reload: () => unkno
             result = undefined;
          }
          if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-            void Promise.resolve(result)
-               .catch(() => undefined)
-               .finally(done);
+            void Promise.resolve(result).catch(() => undefined).finally(done);
          } else {
             done();
          }

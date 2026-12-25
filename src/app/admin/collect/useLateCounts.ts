@@ -13,7 +13,7 @@ export interface LateNow extends CollectCounts {
 export interface LateCounts {
    /** Null until the first good read. After that the last good numbers, also when a later read fails. */
    late: LateNow | null;
-   /** 'failed' = there are no numbers and the last try did not work: that is not "nobody is late". */
+   /** 'failed' = the last try did not work, so `late` may be old. With no numbers yet it does not mean "nobody is late". */
    state: 'loading' | 'ready' | 'failed';
    reload: () => void;
 }
@@ -31,7 +31,7 @@ async function readLate(): Promise<LateNow> {
  */
 export function useLateCounts(enabled: boolean): LateCounts {
    const [late, setLate] = useState<LateNow | null>(null);
-   const [failed, setFailed] = useState(false);
+   const [state, setState] = useState<LateCounts['state']>('loading');
    const alive = useRef(false);
    const newest = useRef(0);
    const load = useCallback(async () => {
@@ -42,7 +42,7 @@ export function useLateCounts(enabled: boolean): LateCounts {
       // A slow read from before a mark was set must not put the old number back.
       if (!alive.current || mine !== newest.current) return;
       if (next) setLate(next);
-      setFailed(!next);
+      setState(next ? 'ready' : 'failed');
    }, [enabled]);
    useEffect(() => {
       alive.current = true;
@@ -55,8 +55,8 @@ export function useLateCounts(enabled: boolean): LateCounts {
    useAdminLiveReload(['loans', 'admin_audit_logs'], load);
    useNewDay(load);
    const reload = useCallback(() => {
-      setFailed(false);
+      setState((now) => (now === 'failed' ? 'loading' : now));
       void load();
    }, [load]);
-   return { late, state: late ? 'ready' : failed ? 'failed' : 'loading', reload };
+   return { late, state, reload };
 }

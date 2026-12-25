@@ -77,10 +77,10 @@ describe('the late number in the menu, on the chips and in Home’s list', () =>
          db.fail.clear();
          await act(async () => now.reload());
          expect(await page.shows('ready 12')).toBe(true);
-         // Once there are numbers, a failed read keeps them.
+         // Once there are numbers, a failed read keeps them, and says they may be old.
          db.fail.add(what);
          await act(async () => now.reload());
-         expect(page.text()).toBe('ready 12');
+         expect(await page.shows('failed 12')).toBe(true);
          await page.end();
       }
    );
@@ -130,6 +130,11 @@ describe('the late number in the menu, on the chips and in Home’s list', () =>
       expect(page.text()).toContain("Couldn't load “People late on a loan”. Try again");
       expect(page.text()).not.toContain('Nothing needs you');
       await page.end();
+      // With numbers from before: they stay, and the line says that they may be old.
+      const known = { latePeople: 12, lateRows: [] } as unknown as LateCounts['late'];
+      const old = await draw(h(HomeWorklistView, { groups: [others, lateGroup(counts({ late: known, state: 'failed' }), [])], now: NOW }));
+      expect(old.text()).toMatch(/People late on a loan ?12.*Couldn't load “People late on a loan”\. This list may be old\. Try again/);
+      await old.end();
    });
 
    it('Home lists the 12 with their number; with nobody late there is no line', async () => {
