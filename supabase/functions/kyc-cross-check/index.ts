@@ -60,6 +60,7 @@ import { postStatementCard } from '../_shared/statementCard.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
 import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { postStuckPeople } from '../_shared/stuckPeople.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { streetKey } from './address.ts';
@@ -458,6 +459,10 @@ serve(async (req) => {
       backup_reader?: boolean;
       proof_gaps?: string;
       prescreen_daily?: boolean;
+      /** 'post': who is stuck, on what and whose move (_shared/stuckPeople.ts). */
+      stuck_people?: string;
+      /** With stuck_people: the scheduled run, once per Bangkok day. */
+      daily?: boolean;
       prescreen_followup_read?: string;
       pdf_password_try?: string;
       pdf_password_user?: string;
@@ -516,6 +521,13 @@ serve(async (req) => {
    if (body.prescreen_daily === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningDaily(svc, { dry: body.dry === true }));
+   }
+   // 09:10 Bangkok (cron stuck-people-daily): who is stuck, on what and whose move, to the team's Telegram group
+   // (_shared/stuckPeople.ts, docs/STUCK_PEOPLE.md). {"dry": true} = return the text, send nothing. Messages no borrower.
+   if (body.stuck_people !== undefined) {
+      if (body.stuck_people !== 'post') return jsonResponse({ error: 'stuck_people must be "post"' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postStuckPeople(svc, { dry: body.dry === true, daily: body.daily === true }));
    }
    // ~75 s after a follow-up reply on Messenger (sendpulse-events): read the round (preScreenLoop.ts).
    if (typeof body.prescreen_followup_read === 'string') {

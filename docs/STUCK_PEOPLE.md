@@ -1,0 +1,108 @@
+# Who is stuck, and on what
+
+One function answers, for any person: which step they stand on, what blocks them, whose move it is and since when.
+Admin → Stuck people and the daily Telegram post both read it, so they always say the same words. It only reads: nobody
+is approved, turned down, held or messaged by it.
+
+| Piece | Where |
+|---|---|
+| `app_private.person_stage(user)` | The answer for one person. |
+| `app_private.stage_team_line(answer)` | The same answer as one sentence for the team. Pages and posts show it as it is. |
+| `app_private.stuck_people_rows(days)` | Everyone who is not `active` and not `closed`. |
+| `public.admin_stuck_people(days)` | The same rows, for admins and the service role. |
+| `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
+
+Each row also carries the risk group's label and its first line of evidence (`docs/RISK_GROUPS.md`), for reading only.
+It never changes the order, the step or who is listed, and it is empty when that function is missing or fails. The
+Telegram post does not show it.
+
+The rules it uses are not written again: papers come from the loan form's own check (`paper_states`), holds from
+`loans.on_hold_reason`, "did they answer" follows New applicants. Change them there.
+
+## Steps
+
+| Stage | Means | Whose move |
+|---|---|---|
+| `signup` | First questions not finished | them |
+| `contact` | First questions done, or a Messenger code asked for, and Messenger or WhatsApp not connected | them |
+| `interview_start` | Ready, never opened the interview | them |
+| `interview_open` | Interview opened, not sent | them |
+| `grading` | Sent, our AI has not graded it | our system, or us after 3 failed tries |
+| `decision` | Graded, no yes or no yet. Or they answered a question we asked after our yes or no, and nobody has looked | us |
+| `asked` | We asked something and wait for the answer | them, us when they say they cannot get any of it |
+| `book_call` | Told to book a call. Says so when they booked one and the slot was given up, or the call was cancelled, and by whom | them |
+| `call` | Call booked, missed, or done with no decision | nobody, them or us |
+| `form` | Approved, no request sent, or the last one ran out after 7 days with no newer form and no call waiting | them |
+| `papers` | A paper is missing on the form or on a held request | them, our system while the AI reads one, us when they say they cannot get any of what is missing (`paper_cannot_get`) or when the form does not let them send without us |
+| `team_check` | Request sent and held for the team | us |
+| `board` | On the board, not funded | us |
+| `active` | A loan is out and no request waits, or nothing to do. Not on the list. | nobody |
+| `closed` | Turned down, not a fit, blocked, or told "not yet" until a day. Not on the list. | nobody |
+
+The blocker codes, and where each hold reason goes, are listed at the top of
+`supabase/migrations/20261225219000_stuck_people.sql`. A hold reason nobody has listed reads "held: <reason>, a person
+must look". It is never called "on the board".
+
+## Since when
+
+- **Our yes or no**: from the first moment the team could decide. A new grade does not restart the wait.
+- **An answer to us**: from the day they sent it. A second answer after "ask again" counts as not looked at. It stays our
+  move until somebody looks, whatever its age. A yes, a no or a loan funded after we asked settles it.
+- **A paper they cannot get**: from the day they said so for the last one still missing.
+- **A request that ran out**: from the day it ran out. It is never called "on the board" or "held" after 7 days. The
+  sentence says what it was waiting for when it was held.
+- **A slot given up, or a call cancelled**: from that day. Read from the call request and from the booking log
+  (`call_events`), the newer one counts. The log does not note a cancel: then it only says the booked call was cancelled.
+- **The Messenger step**: from the last first question, or from the code they asked for when those are empty.
+
+"Never opened the loan form" is only said about people approved since Nov 19, 2026: forms are saved since late Nov 18.
+Before that it says "no loan request on record".
+
+## What it reads when it is there
+
+These come from other changes. Missing or failing, the list works without them.
+
+- `paper_cant_says`: "They say they cannot get: electric bill." Their own words are in `detail.cannot_get_why`, never in
+  the sentence. It counts as long as the paper reminders count it: 7 days, or since the link went out. When it is every
+  missing paper, the reminders stop and it is our move.
+- `paper_nudges`: when the last reminder about papers went out, or that it reached nobody.
+- `app_private.signup_stuck`: where the app saw them stop ("Stopped at: the photo at work"), a camera problem, why
+  Messenger is not connected, and that notifications are blocked. Labels only, never its raw `detail`.
+- `signup_email_nudges`: when the sign-up email went out, or that it reached nobody.
+
+"Messenger help was sent or tried" is our alert for people who did not finish connecting Messenger. It saves only the
+moment, not whether it arrived, so it never counts as "last told".
+
+## "To look at"
+
+The warnings of our own check can quote what someone typed, an illness or another borrower's username. So a warning is
+never shown as it is. `app_private.stage_flag_words` knows how each kind starts and gives a fixed phrase of ours, like
+"borrowing to repay other loans". Anything about health, and any kind it does not know, is "a warning on their page". A new
+kind of warning gets a line there.
+
+## Who is on the list
+
+- Everyone who joined in the last 45 days.
+- Whatever their join date: an open request (any hold), one that ran out in the last 45 days, a loan form never sent, an approval never used, a call
+  booked or never decided, an answer to us nobody has looked at.
+- Older people with a call missed, given up or cancelled, an interview or a question of ours in the last 45 days.
+- An open request shows even when they also have a loan out. An old form or a request that ran out does not.
+- Someone turned down is back on it only when we asked them something after that and they answered.
+- Not on it: test accounts, the team, lenders, affiliates, and the Indonesia track (it has its own steps).
+
+## The daily post
+
+Every day at 09:10 Bangkok (cron `stuck-people-daily`), to the pre-screening Telegram group. First the people who wait
+for us, longest first. Then how many wait on each step of theirs, with the three longest. Then what our own system still
+has to finish.
+
+- See it without sending: `kyc-cross-check {"stuck_people": "post", "dry": true}`.
+- Send it now by hand: `{"stuck_people": "post"}`. The cron adds `"daily": true`, which posts once a day.
+- Switch: `telegram_bot_settings.stuck_post`. The migration sets it to `off`. Set it to `on` once Admin → Stuck people is
+  live, because the post sends the team there. Running the migration again does not change it.
+- Another chat: `telegram_bot_settings.stuck_post_chat_id`.
+
+## Tests
+
+- `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
+- `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
