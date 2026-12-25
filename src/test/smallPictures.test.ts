@@ -65,6 +65,13 @@ describe('small pictures', () => {
       }
    });
 
+   it('the tab icon is a small file; shared links keep the big logo', () => {
+      const html = read('index.html');
+      const icon = /<link rel="icon"[^>]*href="([^"]+)"/.exec(html)?.[1] ?? '';
+      expect(statSync(inPublic(icon)).size).toBeLessThan(10_000);
+      expect(html).toContain('property="og:image" content="https://moodeng.app/brand/moodeng-logo.png"');
+   });
+
    it('the PNGs that others link to stay: emails, link previews, notifications', () => {
       const linked = [
          ...picturesIn('scripts/update-supabase-auth-email-templates.mjs'),

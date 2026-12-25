@@ -228,6 +228,20 @@ describe('the early picture', () => {
    });
 });
 
+describe('the early connection to the database', () => {
+   const connect = /<script id="connect-early">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+   it.each([
+      [URL_BASE, [URL_BASE]],
+      ['encrypted:abc', []],
+      ['%VITE_SUPABASE_URL%', []]
+   ])('with the address %s', (url, expected) => {
+      new Function(connect.replace('%VITE_SUPABASE_URL%', url))();
+      const links = [...document.head.querySelectorAll('link[rel=preconnect][crossorigin]')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(expected);
+      expect(asked).toEqual([]);
+   });
+});
+
 describe('the app asks for itself', () => {
    const openAndCount = async () => {
       openPage('/repay');
