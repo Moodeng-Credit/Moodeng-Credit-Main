@@ -285,6 +285,13 @@ export const settleGoals = (matter: Matter, parts: Part[], before: Goal[], found
    });
 };
 
+/** What the team reads: an open question of the link that only repeats our open points is not counted a second time. Pure. */
+export const listed = (goals: Goal[], covered: Same): Goal[] =>
+   goals.filter((g) => {
+      const same = g.state === 'open' ? covered.get(g.key) : undefined;
+      return !same?.whole || !same.points.some((k) => byKey(goals, k)?.state === 'open');
+   });
+
 // ---- Asking ---------------------------------------------------------------------------------------
 
 export type Ask = { team: string; en: string; local: string };

@@ -12,6 +12,7 @@ import {
    type Line,
    linkAnswerText,
    linkParts,
+   listed,
    matterOf,
    nextMove,
    openGoals,
@@ -171,7 +172,12 @@ Deno.test('a question of the link that repeats ours is not asked twice and is se
       goalAsks('asked', open, parts, covered, 'PH').map((a) => a.en.slice(0, 11)),
       ['Do you play', 'Who is Ben?']
    );
+   assertEquals(
+      listed(open, covered).map((g) => g.key),
+      ['own', 't2']
+   );
    const done = settleGoals('asked', parts, [], [goal('own', { said: 'no po', value: 'no' })], covered);
+   assertEquals(listed(done, covered).length, 3);
    assertEquals(done.find((g) => g.key === 't1')?.said, 'no po');
    assertEquals(
       openGoals(done).map((g) => g.key),
