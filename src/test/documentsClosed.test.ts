@@ -16,7 +16,12 @@ import { CLOSED_WORDS, closedBody, closedKindOf } from '../../supabase/functions
 
 type Reply = { data: unknown; error: unknown };
 const supa = vi.hoisted(() => {
-   const state = { status: null as unknown, user: { data: null, error: null } as Reply, loans: { data: [], error: null } as Reply };
+   const state = {
+      status: null as unknown,
+      plan: { data: null, error: null } as Reply,
+      user: { data: null, error: null } as Reply,
+      loans: { data: [], error: null } as Reply
+   };
    const query = (reply: () => Reply) => {
       const q: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'order', 'limit', 'is', 'in', 'not', 'maybeSingle', 'single']) q[m] = () => q;
@@ -27,7 +32,10 @@ const supa = vi.hoisted(() => {
       state,
       client: {
          auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u-made-up' } } }) },
-         rpc: (fn: string) => Promise.resolve({ data: fn === 'get_my_income_document' ? state.status : null, error: null }),
+         rpc: (fn: string) =>
+            Promise.resolve(
+               fn === 'my_old_loan_plan' ? state.plan : { data: fn === 'get_my_income_document' ? state.status : null, error: null }
+            ),
          from: (table: string) =>
             query(() => (table === 'users' ? state.user : table === 'loans' ? state.loans : { data: null, error: null }))
       }
@@ -86,6 +94,7 @@ beforeEach(() => {
    supa.state.status = null;
    supa.state.user = { data: { loan_access_status: 'approved', loan_access_retry_at: null }, error: null };
    supa.state.loans = { data: [], error: null };
+   supa.state.plan = { data: null, error: null };
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -94,14 +103,22 @@ afterEach(() => {
 
 describe('which words', () => {
    it('follows their loans', () => {
-      expect(closedKindOf([])).toBe('applied');
-      expect(closedKindOf([PAID])).toBe('repaid');
-      expect(closedKindOf([PAID, OPEN])).toBe('owing');
-      expect(closedKindOf([PAID, { ...OPEN, repayment_status: 'Partial' }])).toBe('owing');
-      expect(closedKindOf([{ ...OPEN, refunded_at: '2026-12-01' }])).toBe('applied');
-      expect(closedKindOf([{ ...OPEN, offplatform_settled_at: '2026-12-01' }])).toBe('applied');
-      expect(closedKindOf([{ loan_status: 'Requested', repayment_status: 'Unpaid' }])).toBe('applied');
-      expect(closedKindOf(null)).toBe('unknown');
+      expect(closedKindOf([], false)).toBe('applied');
+      expect(closedKindOf([PAID], false)).toBe('repaid');
+      expect(closedKindOf([PAID, OPEN], false)).toBe('owing');
+      expect(closedKindOf([PAID, { ...OPEN, repayment_status: 'Partial' }], false)).toBe('owing');
+      expect(closedKindOf([{ ...OPEN, refunded_at: '2026-12-01' }], false)).toBe('applied');
+      expect(closedKindOf([{ ...OPEN, offplatform_settled_at: '2026-12-01' }], false)).toBe('applied');
+      expect(closedKindOf([{ loan_status: 'Requested', repayment_status: 'Unpaid' }], false)).toBe('applied');
+      expect(closedKindOf(null, false)).toBe('unknown');
+   });
+   it('an old loan still being paid off reads "Paid" in their loans: it is said, and an unread one is never "you owe nothing"', () => {
+      expect(closedKindOf([PAID], true)).toBe('old_loan');
+      expect(closedKindOf([{ ...PAID, refunded_at: '2026-12-01' }], true)).toBe('old_loan');
+      expect(closedKindOf([PAID, OPEN], true)).toBe('owing');
+      expect(closedKindOf([PAID], null)).toBe('unknown');
+      expect(closedBody('old_loan')).toContain('old loan is still to be repaid');
+      expect(closedBody('old_loan')).not.toMatch(/due date|owe us/);
    });
    it('only someone who owes nothing is told so, and nobody is told why or "maybe later"', () => {
       expect(closedBody('repaid')).toContain("You don't owe us anything");
@@ -113,6 +130,24 @@ describe('which words', () => {
 });
 
 describe('Documents page, turned down', () => {
+   it('an old loan still being paid off: said, with no due date; paid off = the repaid words; unread = true for everyone', async () => {
+      const plan = { owed: 9, paid: 1, left: 8, per_loan: 1, extra: 0 };
+      supa.state.user = rejected();
+      supa.state.loans = { data: [PAID], error: null };
+      supa.state.plan = { data: { ...plan, status: 'active' }, error: null };
+      const text = await open();
+      expect(text).toContain('Your old loan is still to be repaid.');
+      expect(text).not.toMatch(/due date|owe us anything/);
+      nothingToDo(text);
+      act(() => root.unmount());
+      root = createRoot(container);
+      supa.state.plan = { data: { ...plan, paid: 9, left: 0, status: 'done' }, error: null };
+      expect(await open()).toContain(CLOSED_WORDS.repaid.title);
+      act(() => root.unmount());
+      root = createRoot(container);
+      supa.state.plan = { data: null, error: { message: 'offline' } };
+      expect(await open()).toContain(CLOSED_WORDS.unknown.title);
+   });
    it('repaid, with a send in review and an open question: the closed card, nothing else', async () => {
       supa.state.user = rejected();
       supa.state.loans = { data: [PAID], error: null };

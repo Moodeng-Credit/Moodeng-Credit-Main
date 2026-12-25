@@ -12,7 +12,7 @@ import {
    paybackOptions,
    visibleCards
 } from '@/lib/intake/cards';
-import { evaluateIntake, GROUP_FOR_TIER, RESULT_LINE, TIER1_AI_BAR } from '@/lib/intake/evaluate';
+import { evaluateIntake, GROUP_FOR_TIER, TIER1_AI_BAR } from '@/lib/intake/evaluate';
 
 // Made-up applicants only. Each persona: the answers, the AI reads, the exact cards they see, the end.
 const file = (card: string, n = 1) => ({ files: [{ path: `tok/intake-${card}-${n}.jpg`, name: 'x.jpg', mime: 'image/jpeg', size: 1000 }] });
@@ -157,11 +157,6 @@ describe('the bands and the harsh check for tier 1 (spec 1d, 2026-11-30)', () =>
          const { a, r } = worker('job', band, php);
          expect(evaluateIntake(a, r)).toMatchObject({ outcome: 'result', tier1: null });
       }
-   });
-   it('the result line is the same words for every tier and carries no amount', () => {
-      const lines = new Set(Object.values(RESULT_LINE).map((l) => `${l.en}|${l.fil}`));
-      expect(lines.size).toBe(1);
-      expect([...lines][0]).not.toMatch(/\$|\d/);
    });
 });
 

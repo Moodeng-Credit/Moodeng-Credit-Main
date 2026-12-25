@@ -23,6 +23,7 @@ export default function OldLoanCard({
    locale,
    preview = false,
    canBorrow = false,
+   closed = false,
    onStarted,
    className = ''
 }: {
@@ -31,6 +32,8 @@ export default function OldLoanCard({
    preview?: boolean;
    /** "Request a loan" is on the page now. */
    canBorrow?: boolean;
+   /** We can't lend to them: only what is left, nothing about a next loan and nothing to sign. */
+   closed?: boolean;
    /** The old loan is closed: the page reads its loans again. */
    onStarted: () => void;
    className?: string;
@@ -40,6 +43,13 @@ export default function OldLoanCard({
    const [reading, setReading] = useState(false);
    const words = oldLoanWords(locale, plan);
    if (plan.status === 'done') return null;
+   if (closed) {
+      return (
+         <section className={`${CARD} px-4 py-3.5 ${className}`} data-i18n-skip data-testid="old-loan-closed">
+            <p className="text-[16px] font-bold leading-5">{words.left}</p>
+         </section>
+      );
+   }
 
    const saved = (next: OldLoanPlan | null) => {
       queryClient.setQueryData(OLD_LOAN_PLAN_KEY, next);

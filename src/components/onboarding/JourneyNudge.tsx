@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
+import { useNextStepOnScreen } from '@/hooks/useNextStep';
 import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
@@ -20,7 +21,7 @@ import type { AppDispatch, RootState } from '@/store/store';
 // src/lib/verificationJourney.ts). Real users were leaving onboarding within seconds and wandering
 // the app with nothing pulling them back. Two things:
 //   1. A slim "Step 2 of 3 · Connect Messenger ›" bar above the bottom menu, on every screen that
-//      has it (except the request board, whose own card says the same thing).
+//      has it (except the request board, whose own card says the same thing, and home while the "next step" card is up).
 //   2. Once a day, opening the app on the dashboard / request board takes them to their next step.
 //      They can still leave from there ("Look around first"); it just doesn't happen by accident.
 //   3. While they wait on the team's ✅ after the call, it watches for the approval on every screen
@@ -94,6 +95,7 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
    const checkedRef = useRef(false);
    const [offset, setOffset] = useState(readOffset);
    const [hidden, setHidden] = useState(readHidden);
+   const nextStepOnScreen = useNextStepOnScreen();
    const dragRef = useRef<{ startY: number; startOffset: number; moved: boolean } | null>(null);
    const suppressClickRef = useRef(false);
 
@@ -230,7 +232,7 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
       }
    };
 
-   if (hidden || !active || !bottomNavVisible || location.pathname === '/request-board' || (!journey.step && !isIdTrack)) return null;
+   if (hidden || nextStepOnScreen || !active || !bottomNavVisible || location.pathname === '/request-board' || (!journey.step && !isIdTrack)) return null;
 
    return (
       <div

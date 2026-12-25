@@ -43,6 +43,14 @@ export const isRequestPastItsDueDay = (loan: Partial<Pick<Loan, 'dueDate' | 'due
  * Set by hand: update loans set on_hold_since = now(), on_hold_reason = 'team_hidden' where id = …
  */
 export const SILENT_TEAM_HOLD = 'team_hidden';
+/**
+ * Every hold the team keeps to itself: no screen of the borrower hints at it. The same two as in public.my_request_status
+ * and public.my_next_step.
+ */
+export const QUIET_HOLDS: readonly string[] = [SILENT_TEAM_HOLD, 'risk_stop'];
+/** Their own request is held and we say so on it. Pure. */
+export const showsHoldNotice = (loan: { onHoldSince?: string | null; onHoldReason?: string | null }): boolean =>
+   Boolean(loan.onHoldSince) && !QUIET_HOLDS.includes(loan.onHoldReason ?? '');
 
 /**
  * Shown on the request board: not expired, not on hold, and its due day not yet over. A request on

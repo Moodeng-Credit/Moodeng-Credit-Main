@@ -108,6 +108,7 @@ export default function MoreCard({
    onClaim,
    rewardModeEnabled = true,
    sharkRow = null,
+   closed = false,
    className
 }: {
    model: DashboardV2Model;
@@ -122,13 +123,15 @@ export default function MoreCard({
    rewardModeEnabled?: boolean;
    /** The Shark Fighter Card's row (it reads its own stamps). */
    sharkRow?: ReactNode;
+   /** We can't lend to them: no milestone about a next loan. */
+   closed?: boolean;
    className?: string;
 }) {
    // Food voucher or Pandesal, as the Milestones page decides it (Pandesal unless the server says vouchers).
    const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
    // Indonesian, Thai and Vietnamese have their own reward words; the page itself only knows English and Filipino.
    const locale = homeLocale(language === 'fil' ? 'fil' : 'en', useOptionalLocalization()?.locale);
-   const next = nextMilestone(model, voucherState === 'claimable');
+   const next = nextMilestone(model, voucherState === 'claimable', closed);
    const milestone = next ? milestoneInMode(next, rewardUnit) : null;
    const { summary } = model;
    const usd = (value: number) => `$${formatCurrency(value)}`;

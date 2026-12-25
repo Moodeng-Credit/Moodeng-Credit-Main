@@ -89,7 +89,7 @@ describe('page stylesheets', () => {
    it('keep their order (later ones win ties; sorting them alphabetically changes how pages look)', () => {
       const names = [...read('src/styles/pageStyles.ts').matchAll(/^import '.*\/([^/]+)\.css';$/gm)].map((m) => m[1]);
       expect(names.join(' ')).toBe(
-         'BorrowerBenefits MoodengBlogs AcademyGuide CreditLevelingGuide papersGuide HowCreditLevelsWork PublicGuide WhyUsdc signup cards2 style LenderBenefits recordSeal requestStatus baseLessons withdraw-theme'
+         'BorrowerBenefits MoodengBlogs AcademyGuide CreditLevelingGuide papersGuide HowCreditLevelsWork PublicGuide WhyUsdc signup cards2 style LenderBenefits recordSeal requestStatus nextStep baseLessons withdraw-theme'
       );
    });
 

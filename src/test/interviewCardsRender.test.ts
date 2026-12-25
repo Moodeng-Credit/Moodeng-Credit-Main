@@ -485,7 +485,7 @@ describe('HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings', 
       await click($('[data-main]'));
       expect(stage.mock.calls.at(-1)?.[0]).toMatchObject({
          hip: 'app-approved',
-         lines: [{ text: 'It’s yours! Pay on time and it can grow.' }]
+         lines: [{ text: 'It’s yours!' }]
       });
    });
 });

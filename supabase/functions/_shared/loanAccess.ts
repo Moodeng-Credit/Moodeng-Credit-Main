@@ -42,7 +42,7 @@ import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
-import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedLoan } from './closedWords.ts';
+import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedKind, type ClosedLoan } from './closedWords.ts';
 import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -373,6 +373,18 @@ const BORROWER_MESSAGES = {
       body: closedBody('repaid'),
       url: SITE_URL
    },
+   // An old loan we closed for them is still being paid off: never "you don't owe us anything".
+   no_new_loans_old_loan: {
+      title: CLOSED_WORDS.old_loan.title,
+      body: closedBody('old_loan'),
+      url: SITE_URL
+   },
+   // Their old loan plan couldn't be read: words that are true for everyone.
+   no_new_loans_unknown: {
+      title: CLOSED_WORDS.unknown.title,
+      body: closedBody('unknown'),
+      url: SITE_URL
+   },
    no_new_loans_never_borrowed: {
       title: CLOSED_WORDS.applied.title,
       body: closedBody('applied'),
@@ -659,7 +671,7 @@ export const loadApprovedFacts = async (svc: SupabaseClient, userId: string): Pr
       return {
          requestUsd: open ? Number(open.loan_amount) || null : null,
          borrowedBefore: lent.length > 0,
-         owing: closedKindOf(lent) === 'owing',
+         owing: closedKindOf(lent, false) === 'owing',
          limitUsd: Number((user as { cs?: number | string | null } | null)?.cs) || null
       };
    } catch {
@@ -1066,6 +1078,38 @@ const afterReject = async (
    return { ok: true, summary, ways: told.ways };
 };
 
+/** Is money still to pay on an old loan we closed for them (20261224100000_old_loan_plan.sql)? null = couldn't be read. */
+const oldLoanLeft = async (svc: SupabaseClient, userId: string): Promise<boolean | null> => {
+   try {
+      const { data: plans, error } = await svc.from('old_loan_plans').select('id, owed').eq('user_id', userId).eq('status', 'active');
+      if (error || !Array.isArray(plans)) return null;
+      const plan = plans[0] as { id: string; owed: number | string } | undefined;
+      if (!plan) return false;
+      const { data: parts, error: partsError } = await svc
+         .from('old_loan_plan_loans')
+         .select('amount, loans(repayment_status, refunded_at)')
+         .eq('plan_id', plan.id);
+      if (partsError || !Array.isArray(parts)) return null;
+      // Paid = the extra on each new loan they fully repaid (app_private.old_loan_plan_sums).
+      type Part = { amount: number | string; loans: { repayment_status?: string | null; refunded_at?: string | null } | null };
+      const paid = (parts as unknown as Part[])
+         .filter((p) => p.loans?.repayment_status === 'Paid' && !p.loans.refunded_at)
+         .reduce((sum, p) => sum + Number(p.amount), 0);
+      const left = Number(plan.owed) - paid;
+      return Number.isFinite(left) ? left > 0 : null;
+   } catch {
+      return null;
+   }
+};
+
+const NO_NEW_LOANS: Record<ClosedKind, BorrowerMessageKind> = {
+   repaid: 'no_new_loans',
+   owing: 'no_new_loans_owing',
+   old_loan: 'no_new_loans_old_loan',
+   applied: 'no_new_loans_never_borrowed',
+   unknown: 'no_new_loans_unknown'
+};
+
 /**
  * No new loans for someone we already approved or lent to (George 2026-12-13: gambling in their history, "if
  * someone wants a new loan"). rejectUser never undoes an approval; this does, on purpose: loan access goes to
@@ -1096,10 +1140,10 @@ export const stopNewLoans = async (
       .eq('borrower_user_id', userId)
       .eq('loan_status', 'Lent');
    // Unread loans: say the careful thing (the message that asks them to repay).
-   const closed = loansError ? 'owing' : closedKindOf((loans ?? []) as ClosedLoan[]);
+   const closed = loansError ? 'owing' : closedKindOf((loans ?? []) as ClosedLoan[], await oldLoanLeft(svc, userId));
    const owing = closed === 'owing';
-   await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : closed === 'repaid' ? 'no_new_loans' : 'no_new_loans_never_borrowed');
-   const summary = `🚫 No new loans${reason === 'team_request' ? ' (request turned down)' : ' (automatic)'} for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
+   await notifyBorrower(svc, borrower as BorrowerRow, NO_NEW_LOANS[closed]);
+   const summary = `🚫 No new loans${reason === 'team_request' ? ' (request turned down)' : ' (automatic)'} for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : closed === 'old_loan' ? '. Their old loan is still to be repaid.' : ''}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary, owing };
 };

@@ -1,0 +1,88 @@
+/* The "next step" card (NextStepCard). It wears the "Your request" card's clothes (.rs-card and its colours, in
+   requestStatus.css) so the two read as one family; only what is new is here, everything under .ns-. */
+.ns-top {
+   display: flex;
+   align-items: center;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.ns-since {
+   font-size: 13px;
+   line-height: 18px;
+   letter-spacing: -0.01em;
+   color: var(--rs-text);
+}
+/* Under the name of a thing we wait for: what exactly to send. */
+.ns-hint {
+   display: block;
+   margin-top: 2px;
+   font-size: 14px;
+   line-height: 19px;
+   font-weight: 400;
+   color: var(--rs-text);
+}
+/* The one thing to tap: gold, the only gold on the screen. A link, so it also works before the app has loaded. */
+.ns-btn {
+   margin-top: 14px;
+   margin-bottom: 4px;
+   min-height: 54px;
+   width: 100%;
+   border-radius: 16px;
+   padding: 0 20px;
+   font-size: 17px;
+   font-weight: 700;
+   letter-spacing: 0.01em;
+   background-image: linear-gradient(135deg, #ffe27a, #ffbe1a);
+   color: #4a2a00;
+   box-shadow: 0 4px 0 #d99a00;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 6px;
+   text-align: center;
+   text-decoration: none;
+   transition: transform 100ms ease-out;
+}
+.ns-btn:active {
+   transform: translateY(4px);
+   box-shadow: none;
+}
+.ns-btn svg {
+   width: 20px;
+   height: 20px;
+   flex: none;
+}
+.ns-btn:focus-visible {
+   outline: 3px solid #4f36ef;
+   outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+   .ns-btn {
+      transition: none;
+   }
+}
+
+/* The same label, date and "Message us" outside a card (the screen after the interview): the colours they need. */
+.ns-scope {
+   --rs-text: #70617f;
+   --rs-neutral-tint: #f3f0f7;
+   --rs-neutral-ink: #594d65;
+   --rs-amber-tint: #fff8e1;
+   --rs-amber-ink: #a24a00;
+}
+.dark .ns-scope {
+   --rs-text: #a89bb8;
+   --rs-neutral-tint: #2a2235;
+   --rs-neutral-ink: #d9cfe8;
+   --rs-amber-tint: #2a2110;
+   --rs-amber-ink: #f4c26b;
+}
+.ns-scope .ns-top {
+   justify-content: center;
+}
+.ns-scope .ns-btn {
+   margin-top: 0;
+}
+.ns-scope .rs-help {
+   margin: 0;
+}

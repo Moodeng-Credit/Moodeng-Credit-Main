@@ -746,8 +746,6 @@ export const UI = {
    resultSub: t('Here is where you start.', 'Dito ka magsisimula.'),
    firstLoan: t('Your first loan', 'Unang loan mo'),
    continue: t('Continue', 'Tuloy'),
-   heldTitle: t('Thanks. A person on our team will look at this.', 'Salamat. Titingnan ito ng isang tao sa team namin.'),
-   heldSub: t('We’ll message you within a day.', 'Magme-message kami sa loob ng isang araw.'),
    ok: t('OK', 'OK'),
    notYetTitle: t('Not yet', 'Hindi pa ngayon'),
    // Spec 6g: no "earn with us", money or invite code on "Not yet" (only verified / repaying people are paid).
