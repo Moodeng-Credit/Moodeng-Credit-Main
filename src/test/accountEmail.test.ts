@@ -11,6 +11,7 @@ type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 const h = vi.hoisted(() => ({
    user: { email: '', new_email: null as string | null } as Record<string, unknown>,
    profileEmail: 'phone_abc@moodeng.app',
+   readServerAuthUser: vi.fn(),
    updateUser: vi.fn(),
    resend: vi.fn(),
    confirmEmailChange: vi.fn((args: unknown) => ({ type: 'confirmEmailChange', args })),
@@ -20,7 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true,
    getSupabaseBrowserClient: () => ({
-      auth: { getUser: async () => ({ data: { user: h.user } }), updateUser: h.updateUser, resend: h.resend }
+      auth: { updateUser: h.updateUser, resend: h.resend }
    })
 }));
 vi.mock('@/lib/authRedirect', () => ({ getAuthRedirectUrl: () => 'https://moodeng.app/auth/confirm' }));
@@ -28,7 +29,10 @@ vi.mock('react-redux', () => ({
    useSelector: (select: (state: unknown) => unknown) => select({ auth: { user: { email: h.profileEmail } } }),
    useDispatch: () => () => ({ unwrap: h.unwrap })
 }));
-vi.mock('@/store/slices/authSlice', () => ({ confirmEmailChange: h.confirmEmailChange }));
+vi.mock('@/store/slices/authSlice', () => ({
+   confirmEmailChange: h.confirmEmailChange,
+   readServerAuthUser: h.readServerAuthUser
+}));
 vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 
 const { DUPLICATE_EMAIL_MESSAGE, describeEmailChangeError, dismissConfirmEmailReminder, hasRealEmail, isConfirmEmailReminderDismissed } =
@@ -89,6 +93,8 @@ describe('email in the Instant Wallet card, confirmed later', () => {
    beforeEach(() => {
       h.user = { email: '', new_email: null };
       h.profileEmail = 'phone_abc@moodeng.app';
+      h.readServerAuthUser.mockReset();
+      h.readServerAuthUser.mockImplementation(async () => ({ user: h.user, error: null }));
       h.updateUser.mockReset();
       h.resend.mockReset();
       h.confirmEmailChange.mockClear();
@@ -125,6 +131,17 @@ describe('email in the Instant Wallet card, confirmed later', () => {
       await submit(container.querySelector('form'));
       expect(h.updateUser).toHaveBeenCalledWith({ email: 'maria@example.com' }, { emailRedirectTo: 'https://moodeng.app/auth/confirm' });
       expect(container.textContent).toContain("We'll ask you to confirm maria@example.com later.");
+   });
+
+   it('opens with the answer the page already has, and asks the server again after an email change', async () => {
+      h.updateUser.mockResolvedValue({ data: { user: { new_email: 'maria@example.com' } }, error: null });
+      await render(createElement(WalletEmailField));
+      expect(h.readServerAuthUser.mock.calls).toEqual([[undefined]]);
+      await type(container.querySelector('#wallet-email') as HTMLInputElement, 'maria@example.com');
+      await submit(container.querySelector('form'));
+      const after = h.readServerAuthUser.mock.calls.slice(1);
+      expect(after.length).toBeGreaterThan(0);
+      for (const [options] of after) expect(options).toEqual({ maxAgeMs: 0 });
    });
 
    it('typing an email then leaving the field (tapping Create Instant Wallet) saves it too, once', async () => {
