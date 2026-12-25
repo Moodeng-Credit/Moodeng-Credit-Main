@@ -11,13 +11,24 @@ import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
-import { loadStuckPeople, STUCK_DAYS } from '@/app/admin/stuck/stuckApi';
-import { rowLinks, type StuckFacts, type StuckRow, stuckRows, stuckView, tabCounts, type TabKey, TABS } from '@/app/admin/stuck/stuckModel';
+import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import {
+   LIST_DAYS,
+   rowLinks,
+   type StuckFacts,
+   type StuckRow,
+   stuckRows,
+   stuckView,
+   tabCounts,
+   type TabKey,
+   TABS
+} from '@/app/admin/stuck/stuckModel';
 import { saveTrail } from '@/app/admin/trail/adminTrail';
 
-// Approvals → Stuck people (/admin/stuck): everyone who started and is not finished, the step they stopped at, what
-// stops them, whose move it is and since when. A tap on a person drops their details down under their row. Reading
-// only: nothing here messages a borrower or decides anything. Links: ?list=them, ?step=book_call, ?person=<user id>.
+// Approvals → Stuck people (/admin/stuck): everyone who started, is not finished and stopped in the last 7 days, the
+// newest first: the step they stopped at, what stops them, whose move it is and since when. A tap on a person drops
+// their details down under their row. Reading only: nothing here messages a borrower or decides anything.
+// Links: ?list=them, ?step=book_call, ?person=<user id>.
 
 /** How many people are drawn at once; the rest come with "Show more". */
 const PAGE = 60;
@@ -38,11 +49,10 @@ export default function StuckPeopleSection({ preview }: Props) {
    const [now, setNow] = useState(preview?.now ?? Date.now());
    const [search, setSearch] = useState('');
    const [week, setWeek] = useState(false);
-   const [newest, setNewest] = useState(false);
    const [limit, setLimit] = useState(PAGE);
    const [openId, setOpenId] = useState<string | null>(null);
-   // Someone a link asked for who is not on the list: said once, above the list.
-   const [gone, setGone] = useState(false);
+   // Someone a link asked for who is not on the list: said once, above the list. old = they stopped over 7 days ago.
+   const [gone, setGone] = useState<{ id: string; old: boolean } | null>(null);
    const asked = useRef(params.get('person'));
 
    const listParam = params.get('list');
@@ -83,8 +93,8 @@ export default function StuckPeopleSection({ preview }: Props) {
    const rows = useMemo(() => stuckRows(facts, now), [facts, now]);
    const counts = useMemo(() => tabCounts(rows), [rows]);
    const view = useMemo(
-      () => stuckView(rows, { tab, stage: step, search, joinedDays: week ? 7 : null, now, newest }),
-      [rows, tab, step, search, week, now, newest]
+      () => stuckView(rows, { tab, stage: step, search, joinedDays: week ? 7 : null, now }),
+      [rows, tab, step, search, week, now]
    );
    const loaded = !loading || rows.length > 0;
 
@@ -95,7 +105,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       asked.current = null;
       const hit = rows.find((r) => r.userId === id);
       if (!hit) {
-         setGone(true);
+         setGone({ id, old: facts.some((f) => f.user_id === id) });
          setParams({}, { replace: true });
          return;
       }
@@ -103,7 +113,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       setLimit(Number.MAX_SAFE_INTEGER);
       setOpenId(id);
       requestAnimationFrame(() => document.getElementById(`stuck-${id}`)?.scrollIntoView({ block: 'center' }));
-   }, [rows, loading, error, off, setParams]);
+   }, [facts, rows, loading, error, off, setParams]);
 
    // Only the people drawn: the first page of the list.
    let room = limit;
@@ -156,8 +166,8 @@ export default function StuckPeopleSection({ preview }: Props) {
             )}
          </div>
          <p className="bento-stuck-about">
-            Where each person stopped, what stops them, and whose move it is. Everyone who joined in the last {STUCK_DAYS} days, and anyone
-            older with a request, a loan form or a call still open. Tap a person to see more.
+            Where each person stopped, what stops them, and whose move it is. Only people who stopped in the last {LIST_DAYS} days, newest
+            first. Tap a person to see more.
          </p>
 
          <div role="group" aria-label="Whose move" className="bento-chips">
@@ -194,9 +204,6 @@ export default function StuckPeopleSection({ preview }: Props) {
                <button type="button" aria-pressed={week} onClick={() => setWeek((v) => !v)} className="bento-step">
                   Joined this week
                </button>
-               <button type="button" aria-pressed={newest} onClick={() => setNewest((v) => !v)} className="bento-step">
-                  Newest first
-               </button>
             </div>
             {view.stages.length > 1 || view.stage ? (
                <div role="group" aria-label="Step" className="bento-stuck-steps">
@@ -222,7 +229,16 @@ export default function StuckPeopleSection({ preview }: Props) {
 
          {gone ? (
             <p role="status" className="bento-notice">
-               <BentoState tone="good">That person is not stuck right now.</BentoState>
+               {gone.old ? (
+                  <>
+                     That person stopped more than {LIST_DAYS} days ago, so they are not on this list.{' '}
+                     <Link className="bento-link" to={`/admin/user/${gone.id}`}>
+                        Open their page
+                     </Link>
+                  </>
+               ) : (
+                  <BentoState tone="good">That person is not stuck right now.</BentoState>
+               )}
             </p>
          ) : null}
          {error ? (
@@ -250,7 +266,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                           : tab === 'us'
                             ? 'Nothing needs you right now.'
                             : tab === 'all'
-                              ? 'Nobody is stuck right now.'
+                              ? `Nobody got stuck in the last ${LIST_DAYS} days.`
                               : 'Nobody here right now.'}
                   </p>
                   {elsewhere ? (

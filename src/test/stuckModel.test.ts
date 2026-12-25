@@ -8,6 +8,8 @@ import {
    detailFacts,
    homeSummary,
    isListMissing,
+   LIST_DAYS,
+   onList,
    reachView,
    rowLinks,
    seenWords,
@@ -26,7 +28,8 @@ import {
 
 const NOW = STUCK_NOW;
 const rows = stuckRows(STUCK_FIXTURES, NOW);
-const row = (id: string) => rows.find((r) => r.userId === id)!;
+// One person's row, also for someone the list no longer keeps.
+const row = (id: string) => stuckRow(STUCK_FIXTURES.find((f) => f.user_id === id)!, NOW);
 const person = (over: Partial<StuckFacts>): StuckFacts => ({
    user_id: 'u-x',
    username: 'borrower-x',
@@ -284,17 +287,31 @@ describe('stuck people: values the list may start to send', () => {
 
 describe('stuck people: the lists', () => {
    it('counts who needs us, who we wait for, and what our own system holds', () => {
-      expect(tabCounts(rows)).toEqual({ us: 3, them: 9, system: 1, all: 13 });
+      expect(tabCounts(rows)).toEqual({ us: 3, them: 7, system: 1, all: 11 });
    });
 
-   it('each list has the longest waiting on top', () => {
+   it('someone who stopped over 7 days ago is not on it, whoever has the next move; no date stays', () => {
+      expect(LIST_DAYS).toBe(7);
+      expect(rows.map((r) => r.userId)).not.toContain('u-ivy');
+      expect(rows.map((r) => r.userId)).not.toContain('u-kara');
+      const at = (ms: number) => ({ since: new Date(NOW - ms).toISOString() });
+      const week = 7 * 24 * 3600 * 1000;
+      expect(onList(at(week), NOW)).toBe(true);
+      expect(onList(at(week + 1), NOW)).toBe(false);
+      expect(onList({ since: null }, NOW)).toBe(true);
+      for (const whose of ['us', 'them', 'system']) expect(stuckRows([person({ whose, ...at(week + 1) })], NOW)).toEqual([]);
+      // By when they stopped, not by when they joined.
+      expect(row('u-bea').joined).toBe('2026-11-28T06:00:00Z');
+   });
+
+   it('each list has the newest on top', () => {
       const us = stuckView(rows, { tab: 'us' });
       expect(us.groups).toHaveLength(1);
       expect(us.groups[0].title).toBe('Needs you');
-      expect(us.groups[0].rows.map((r) => r.name)).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
+      expect(us.groups[0].rows.map((r) => r.name)).toEqual(['Carlo Mendoza', 'Ana Reyes', 'Bea Cruz']);
       const them = stuckView(rows, { tab: 'them' }).groups[0].rows.map((r) => r.name);
-      expect(them[0]).toBe('Ivy Navarro');
-      expect(them[them.length - 1]).toBe('Leo Garcia');
+      expect(them[0]).toBe('Leo Garcia');
+      expect(them[them.length - 1]).toBe('Elmer Dela Cruz');
       expect(stuckView(rows, { tab: 'system' }).groups[0].rows.map((r) => r.name)).toEqual(['Dina Santos']);
    });
 
@@ -302,15 +319,15 @@ describe('stuck people: the lists', () => {
       const all = stuckView(rows, { tab: 'all' });
       expect(all.groups.map((g) => [g.title, g.rows.length])).toEqual([
          ['Needs you', 3],
-         ['Waiting on them', 9],
+         ['Waiting on them', 7],
          ['Our system', 1]
       ]);
-      expect(all.shown).toBe(13);
+      expect(all.shown).toBe(11);
    });
 
    it('someone with no date goes last, and whose move we cannot read is only in "All"', () => {
       const odd = stuckRows([...STUCK_FIXTURES, person({ user_id: 'u-odd', name: 'Odd One', whose: 'nobody', since: null })], NOW);
-      expect(tabCounts(odd)).toEqual({ us: 3, them: 9, system: 1, all: 14 });
+      expect(tabCounts(odd)).toEqual({ us: 3, them: 7, system: 1, all: 12 });
       const all = stuckView(odd, { tab: 'all' });
       expect(all.groups.map((g) => g.title)).toEqual(['Needs you', 'Waiting on them', 'Our system', 'Nobody’s move']);
       const noDate = stuckRows([person({ user_id: 'a', name: 'Aa', since: null }), person({ user_id: 'b', name: 'Bb' })], NOW);
@@ -320,13 +337,11 @@ describe('stuck people: the lists', () => {
    it('counts each step in the order a person moves; a tap on a step shows that many', () => {
       const them = stuckView(rows, { tab: 'them' });
       expect(them.stages.map((s) => `${s.words} ${s.count}`)).toEqual([
-         'Only signed up 1',
          'Not connected yet 1',
          'Interview not started 1',
          'Started, not finished 1',
          'We asked them 1',
          'Waiting to book 1',
-         'Can borrow, no request 1',
          'Papers missing 1',
          'wallet setup 1'
       ]);
@@ -334,7 +349,7 @@ describe('stuck people: the lists', () => {
       expect(papers.shown).toBe(1);
       expect(papers.groups[0].rows[0].name).toBe('Faye Villanueva');
       // The steps stay on screen while one is picked.
-      expect(papers.stages).toHaveLength(9);
+      expect(papers.stages).toHaveLength(7);
       const us = stuckView(rows, { tab: 'us' });
       expect(us.stages.map((s) => s.words)).toEqual(['Your yes or no', 'Call', 'Our check']);
    });
@@ -353,22 +368,19 @@ describe('stuck people: the lists', () => {
       expect(stuckView(rows, { tab: 'us', search: 'faye' }).shown).toBe(0);
    });
 
-   it('"Joined this week" leaves out the old sign-ups; "Newest first" turns the order', () => {
+   it('"Joined this week" leaves out the old sign-ups', () => {
       const week = stuckView(rows, { tab: 'them', joinedDays: 7, now: NOW });
-      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Gino Ramos', 'Mara Lim', '@borrower-h', 'Jun Bautista', 'Leo Garcia']);
-      const newest = stuckView(rows, { tab: 'them', newest: true }).groups[0].rows.map((r) => r.name);
-      expect(newest[0]).toBe('Leo Garcia');
-      expect(newest[newest.length - 1]).toBe('Ivy Navarro');
+      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Leo Garcia', 'Jun Bautista', '@borrower-h', 'Mara Lim', 'Gino Ramos']);
    });
 });
 
 describe('stuck people: Home, the person page, and where a row leads', () => {
-   it('Home: the three numbers and the three who wait for us the longest', () => {
+   it('Home: the three numbers and the three newest who wait for us', () => {
       const home = homeSummary(rows);
-      expect(home.line).toBe('3 need you · 9 waiting on them · 1 our system');
-      expect(home.oldest.map((r) => `${r.name} ${r.waiting}`)).toEqual(['Bea Cruz 5 days', 'Ana Reyes 2 days', 'Carlo Mendoza 22 h']);
+      expect(home.line).toBe('3 need you · 7 waiting on them · 1 our system');
+      expect(home.newest.map((r) => `${r.name} ${r.waiting}`)).toEqual(['Carlo Mendoza 22 h', 'Ana Reyes 2 days', 'Bea Cruz 5 days']);
       expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW)).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([]).oldest).toEqual([]);
+      expect(homeSummary([]).newest).toEqual([]);
    });
 
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {

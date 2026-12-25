@@ -6,7 +6,7 @@ import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { loadChecklist, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
-import { type Checklist, checklistAnswer, type ChecklistState, type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
+import { type Checklist, checklistAnswer, type ChecklistState, onList, type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
 // as the Stuck people list and the team's Telegram post, and under it the one checklist (ID, job, pay, money history,
@@ -61,7 +61,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
 
    const where = got ? whereNow(got.facts, userId, got.now) : null;
    const lines = list?.lines ?? [];
-   // The list keeps 45 days: someone older still gets the checklist's own sentence.
+   // The database's list goes back 45 days: someone older still gets the checklist's own sentence.
    const words = where?.words ?? (lines.length ? list?.line : '');
    if (!words) return null;
    const whose = checklistAnswer(list) || (where ? WHOSE[where.row.list] : '');
@@ -72,7 +72,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
             {whose ? (
                <>
                   {' · '}
-                  {where ? (
+                  {where && got && onList(where.row, got.now) ? (
                      <Link className="font-semibold text-[#b99cff] underline underline-offset-2" to={`/admin/stuck?person=${userId}`}>
                         {whose}
                      </Link>

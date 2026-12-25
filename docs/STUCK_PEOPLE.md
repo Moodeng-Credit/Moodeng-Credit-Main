@@ -103,6 +103,13 @@ kind of warning gets a line there.
 
 ## Who is on the list
 
+**On the page and on Home: only people who stopped in the last 7 days, newest first** (George, 2026-12-25). It goes by
+when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
+The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
+older than 7 days is off this page but not lost.
+
+What the database returns:
+
 - Everyone who joined in the last 45 days.
 - Whatever their join date: an open request (any hold), one that ran out in the last 45 days, a loan form never sent, an approval never used, a call
   booked or never decided, an answer to us nobody has looked at.
