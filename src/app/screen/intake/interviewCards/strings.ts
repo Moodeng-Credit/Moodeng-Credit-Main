@@ -24,6 +24,13 @@ export const CARD_STRINGS = {
    fbIdk: { en: 'That’s okay. Let’s keep going.', fil: 'Okay lang ’yan. Tuloy tayo.' },
    back: { en: 'Back', fil: 'Bumalik' },
    checking: { en: 'One moment…', fil: 'Sandali lang…' },
+   // The interview could not be loaded (weak connection): InterviewStartCard.tsx.
+   startFail: { en: 'The next questions did not load.', fil: 'Hindi na-load ang mga susunod na tanong.' },
+   startSaved: {
+      en: 'Your answers are saved. Check your internet, then try again.',
+      fil: 'Naka-save ang mga sagot mo. I-check ang internet mo, tapos subukan ulit.'
+   },
+   startGoOn: { en: 'Go on without them', fil: 'Magpatuloy nang wala ang mga ito' },
    uploadFailed: {
       en: 'That didn’t go through. Try again, or tap “I don’t have one right now”.',
       fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako nito ngayon”.'

@@ -554,7 +554,7 @@ const ask = (item: string, seq: number) => ({
 });
 
 describe('InterviewFlow', () => {
-   it('off (or the start call fails): nothing mounts, today’s flow goes on', async () => {
+   it('off: nothing mounts, today’s flow goes on; the start call fails: "Try again", nothing skipped', async () => {
       api.startInterview.mockResolvedValueOnce({ on: false });
       const onDone = vi.fn();
       await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone }));
@@ -565,8 +565,10 @@ describe('InterviewFlow', () => {
       const again = vi.fn();
       await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: again, key: 2 }));
       await settle();
-      expect(again).toHaveBeenCalled();
+      expect(again).not.toHaveBeenCalled();
       expect($('.ivx')).toBeNull();
+      expect(container.textContent).toContain('The next questions did not load.');
+      expect(container.textContent).toContain('Try again');
    });
    it('prescreen_config.interview off: the income cards never mount it or call it', async () => {
       await mount(

@@ -27,6 +27,7 @@ import { detectInAppBrowser, metaIosHost, setInAppNoticeHidden } from '@/lib/inA
 import { buildArmedUrl, copyTextFromTap, stripFbCode } from '@/lib/inAppHandoff';
 import { loadMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getLastPushFailure, type PushFailure } from '@/lib/push/webPushClient';
+import { reportSignupStuck } from '@/lib/signupStuck';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
 import { useReplayClass } from '@/components/motion/TapDelight';
@@ -71,6 +72,28 @@ function TikTokMessengerSteps() {
                <b>Paste</b> the code and tap <b>Send</b>, then come back here
             </li>
          </ol>
+      </div>
+   );
+}
+
+/** Messenger did not open: the other way in, at once, as one clear button (it was a single amber line people read past). */
+function DidntOpenCard({ code, onPageLink }: { code: string; onPageLink: () => void }) {
+   return (
+      <div className="flex flex-col gap-2 rounded-2xl border-2 border-[#f0b44c] bg-[#fff8ec] px-4 py-3" data-testid="messenger-didnt-open">
+         <p className="text-[16px] font-extrabold leading-[21px] text-[#26143f]">Messenger didn&apos;t open?</p>
+         <p className="text-[14px] font-semibold leading-[19px] text-[#594d65]">
+            Open our Facebook page, tap Message, and send this code: <b className="whitespace-nowrap text-[#26143f]">{code}</b>
+         </p>
+         <a
+            href={MOODENG_FACEBOOK_PAGE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onPageLink}
+            className="flex min-h-[48px] items-center justify-center rounded-full border-2 border-[#0866FF] bg-white px-4 text-[15px] font-bold text-[#0866FF]"
+         >
+            Open our Facebook page
+         </a>
+         <p className="text-[13px] leading-[17px] text-[#594d65]">This page turns green by itself when we get your code.</p>
       </div>
    );
 }
@@ -481,6 +504,7 @@ export default function ContactsStep({
       remindersStuckReportedRef.current = true;
       const os = androidMessenger ? 'android' : isIOSBrowser() ? 'ios' : 'other';
       track('contact_push_stuck_reported', { source, reason: remindersStuckReason, os });
+      reportSignupStuck('reminders', remindersStuckReason, os);
       void getSupabaseBrowserClient()
          .functions.invoke('messenger-stuck-alerts', {
             body: {
@@ -681,6 +705,8 @@ export default function ContactsStep({
          if (backupTrackedRef.current) return;
          backupTrackedRef.current = true;
          track('contact_verify_backup_shown', { source, channel: 'messenger', reason, attempts: attemptsRef.current });
+         // The team sees why, too (signup_stuck_reports): until now this reason lived only in PostHog.
+         reportSignupStuck('contact', reason, source);
       },
       [source]
    );
@@ -738,6 +764,7 @@ export default function ContactsStep({
       window.history.replaceState(window.history.state, '', url.toString());
       setNoMessengerApp(true);
       track('contact_verify_no_messenger_app', { source, channel: 'messenger' });
+      reportSignupStuck('contact', 'no_messenger_app', source);
    }, [source]);
 
    // Tapped, but the page never went to the background: Messenger didn't open at all.
@@ -748,6 +775,7 @@ export default function ContactsStep({
          if (openedAtRef.current !== openedAt || document.visibilityState !== 'visible') return;
          if (lastHiddenAtRef.current !== null && lastHiddenAtRef.current >= openedAt) return;
          track('contact_verify_not_opened', { source, channel: 'messenger', attempt: attemptsRef.current, android: isAndroidBrowser() });
+         reportSignupStuck('contact', 'not_opened', source);
          setMessengerDidntOpen(true);
          showBackup('not_opened');
       }, NOT_OPENED_AFTER_MS);
@@ -870,6 +898,9 @@ export default function ContactsStep({
       armNotOpenedCheck();
    };
 
+   const didntOpenPageTapped = () =>
+      track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current, didnt_open: true });
+
    // Android in Facebook's browser: the first tap copies the code and shows the paste card; Messenger
    // opens on its own when the countdown ends.
    const showPasteCard = () => {
@@ -911,6 +942,7 @@ export default function ContactsStep({
       const stuck = window.setTimeout(() => {
          if (document.visibilityState === 'visible') {
             track('contact_verify_auto_open_ignored', { source, channel: 'messenger' });
+            reportSignupStuck('contact', 'auto_open_ignored', source);
             setAutoOpenStuck(true);
          }
       }, 2000);
@@ -1031,6 +1063,7 @@ export default function ContactsStep({
       } catch (err) {
          console.error(`start verification failed (${channel})`, err);
          track('contact_verify_start_failed', { source, channel });
+         if (channel === 'messenger') reportSignupStuck('contact', 'start_failed', source);
          setVerifyError("Couldn't start verification — try again in a moment.");
       } finally {
          setStartingChannel(null);
@@ -1327,6 +1360,7 @@ export default function ContactsStep({
                                  Copy didn&apos;t work here. Press and hold the code above, then tap Copy.
                               </p>
                            ) : null}
+                           {messengerDidntOpen ? <DidntOpenCard code={messengerCode} onPageLink={didntOpenPageTapped} /> : null}
                            {externalHowTo ? (
                               <MenuGuide onClose={() => setExternalHowTo(false)} os="ios" />
                            ) : (
@@ -1435,9 +1469,7 @@ export default function ContactsStep({
                                  </p>
                               </div>
                            ) : messengerDidntOpen ? (
-                              <p className="rounded-xl bg-[#fff4e0] px-3 py-2 text-[14px] font-semibold leading-[19px] text-[#9a5b00]">
-                                 Messenger didn&apos;t open? Open Facebook, search Moodeng Credit, tap Message, and say hi.
-                              </p>
+                              <DidntOpenCard code={messengerCode} onPageLink={didntOpenPageTapped} />
                            ) : null}
                            {androidInApp ? null : (
                               <ol className="flex flex-col gap-1.5 text-[14px] leading-[19px] text-[#594d65]">

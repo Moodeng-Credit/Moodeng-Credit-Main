@@ -46,6 +46,15 @@ import {
    savePreScreening
 } from '@/lib/preScreening';
 import {
+   answersRanOut,
+   markPastIncome,
+   markPastVideos,
+   nextResumeMark,
+   readResumeMark,
+   type ResumeMark,
+   writeResumeMark
+} from '@/app/screen/resumeMark';
+import {
    clipHint,
    coachHint,
    docHint,
@@ -788,6 +797,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
    const [intakeResult, setIntakeResult] = useState<IntakeFinish | null>(null);
    const intakeEnd = useRef<IntakeFinish | null>(null);
+   // Picked up with every income card answered: the income part opens at its end (statement step, interview).
+   const [intakeAtEnd, setIntakeAtEnd] = useState(false);
+   // Their earlier answers are gone (20 hours): said on the first screen, never a silent new start.
+   const [ranOut, setRanOut] = useState(false);
    const [coached, setCoached] = useState<Record<string, Coached>>(
       preview?.coach
          ? { purpose: { first: 'For my bills this month', hint: 'Tell us which bills, like electricity or rent, so we understand.' } }
@@ -882,9 +895,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
    const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
 
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
    useEffect(() => {
       if (preview || !token) return;
-      if (stage === 'done') return writeProgress(null);
+      if (stage === 'done') {
+         writeResumeMark(null);
+         return writeProgress(null);
+      }
+      // Past the videos: a reload goes back to where they were, not to the videos (resumeMark.ts).
+      if (stage === 'question' || stage === 'proof' || stage === 'intake' || stage === 'intake_end') markPastVideos(token, userId);
       if (stage !== 'question' && stage !== 'proof') return;
       writeProgress({
          token,
@@ -918,7 +937,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       choices,
       plannedFor,
       moneyFor,
-      intakeBoot
+      intakeBoot,
+      userId
    ]);
 
    // Saved on the server as they go (pre_screening_save): proof files and videos watched.
@@ -1056,6 +1076,26 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setStage(progress.stage);
          return;
       }
+      // They already started this interview on this phone and the page reloaded (the phone dropped it while
+      // they picked a file, or a new version loaded): straight back to where they were. No name box, no
+      // videos again. The answers come from the server, as after a tap on Start.
+      const mark = saved && !saved.done ? readResumeMark(saved.token, userId) : null;
+      if (mark) {
+         setName(mark.name);
+         trackPrescreenStep('resume', { past_videos: mark.pastVideos });
+         // Never leave them on the loading screen: anything unexpected shows the first screen.
+         void begin(mark).catch(() => {
+            setBusy(false);
+            loadIntro();
+         });
+         return;
+      }
+      if (saved && !saved.done && answersRanOut(saved.token, userId)) setRanOut(true);
+      loadIntro();
+   };
+
+   // The first screen: what is coming, their name, Start.
+   const loadIntro = () => {
       void startRpc({ p_name: null, p_ref: null, p_browser: null }).then(({ data, error: rpcError }) => {
          const res = data as {
             status?: string;
@@ -1081,12 +1121,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       });
    };
 
-   const begin = async () => {
+   // `resume` = picked up by itself after a reload (startForm), with the name they typed the first time.
+   const begin = async (resume?: ResumeMark) => {
       if (preview) return setStage('video');
       setBusy(true);
       setError(null);
       const { browser, os } = describeBrowser();
-      const { data, error: rpcError } = await startRpc({ p_name: name, p_ref: ref || null, p_browser: `${browser} · ${os}` });
+      const startName = resume?.name ?? name;
+      const { data, error: rpcError } = await startRpc({ p_name: startName, p_ref: ref || null, p_browser: `${browser} · ${os}` });
       setBusy(false);
       const res = data as {
          status?: string;
@@ -1104,13 +1146,25 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          draft_intake?: IntakeBoot['answers'] | null;
          intake_reads?: IntakeBoot['reads'] | null;
       } | null;
+      // Picking up by itself failed: show the first screen, as a reload always did before.
+      if (resume && (rpcError || (res?.status !== 'open' && res?.status !== 'sent'))) return loadIntro();
       if (rpcError)
          return setError(/bad_name/.test(rpcError.message) ? 'Please type your name.' : 'Something went wrong. Please try again.');
       if (res?.status === 'busy') return setStage('busy');
       if (res?.status === 'sent') return setStage('waiting');
       if (res?.status !== 'open' || !res.token) return setStage('closed');
-      setToken(res.token);
       savePreScreening(res.token, false);
+      // The server no longer had that interview (20 hours) and gave a new, empty one: say so on the first screen.
+      if (resume && res.token !== resume.token) {
+         setRanOut(true);
+         return loadIntro();
+      }
+      setToken(res.token);
+      // Remember the start on this phone, so a reload comes straight back in. "Past the videos" only counts
+      // for the same interview (the server starts a new one after 20 hours).
+      const pastVideos = resume?.token === res.token && resume.pastVideos;
+      const before = readResumeMark(res.token, userId);
+      if (userId) writeResumeMark(nextResumeMark(before, res.token, userId, startName));
       const list = videosOf(res);
       setAskProof(res.proof !== false);
       setVideos(list);
@@ -1122,14 +1176,23 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
       setIntakeBoot(boot);
       if (boot) void loadIntakePictures(); // HOOK intake pictures: asked now, so the first income card already knows
-      // Picked up with every income card answered: don't send them through the cards again after medical.
+      // Picked up with every income card answered: don't send them through the cards again after medical. The
+      // statement step and the follow-up interview come after the cards: unless this phone knows they are done too,
+      // the income part opens at its end and goes on from there (each says by itself when nothing is left to ask).
       const doneWhy = boot ? notYetReason(visibleAnswers(boot.answers, boot.reads)) : null;
+      const cardsDone = boot !== null && !firstOpenCard(boot.answers, boot.reads);
       const doneBefore: IntakeFinish | null =
-         boot && !firstOpenCard(boot.answers, boot.reads) ? { notYet: doneWhy !== null, notYetReason: doneWhy } : null;
+         cardsDone && (doneWhy !== null || before?.pastIncome) ? { notYet: doneWhy !== null, notYetReason: doneWhy } : null;
+      setIntakeAtEnd(cardsDone && !doneBefore);
       setIntakeResult(doneBefore);
       intakeEnd.current = doneBefore;
       const draft = Array.isArray(res.draft) ? res.draft : [];
-      if (!draft.length) return setStage(list.length ? 'video' : 'question');
+      // The videos they had played to the end before the reload still count for the team.
+      const watchedBefore = new Set(list.slice(0, Math.max(0, res.draft_videos ?? 0)).map((v) => v.id));
+      if (!draft.length) {
+         if (pastVideos) setWatched(watchedBefore);
+         return setStage(list.length && !pastVideos ? 'video' : 'question');
+      }
 
       // Their answers were saved as they went: pick up where they left off.
       const qs = res.questions ?? [];
@@ -1151,11 +1214,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       const at = gap >= 0 ? gap : Math.max(0, qs.length - 1);
       const beforeMedical = gap < 0 || qs[gap].kind === 'medical';
       const next: 'question' | 'proof' | 'intake' =
-         proofFirst && beforeMedical ? 'proof' : boot && beforeMedical && firstOpenCard(boot.answers, boot.reads) ? 'intake' : 'question';
+         proofFirst && beforeMedical ? 'proof' : boot && beforeMedical && !doneBefore ? 'intake' : 'question';
       setIndex(at);
       setAfterVideos(next);
       if ((res.draft_videos ?? 0) >= list.length) {
          setWatched(new Set(list.map((v) => v.id)));
+         return setStage(next);
+      }
+      if (pastVideos) {
+         setWatched(watchedBefore);
          return setStage(next);
       }
       setStage(list.length ? 'video' : next);
@@ -1320,7 +1387,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          if (questions[index]?.kind === 'medical' && index > 0) setIndex(index - 1);
          return setStage('question');
       }
-      if (questions[index]?.kind === 'medical' && intakeBoot) return setStage('intake');
+      if (questions[index]?.kind === 'medical' && intakeBoot) {
+         if (token) markPastIncome(token, userId, false);
+         return setStage('intake');
+      }
       if (questions[index]?.kind === 'medical' && askProof) return setStage('proof');
       if (index > 0) setIndex(index - 1);
    };
@@ -1336,6 +1406,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setIntakeBoot(boot);
       setIntakeResult(result);
       intakeEnd.current = result;
+      setIntakeAtEnd(false);
+      if (token && !result.notYet && !result.unfinished) markPastIncome(token, userId, true);
       // HOOK proof required: the proof is in after a refused send: send again (every other answer is in).
       if (needProof) {
          setNeedProof(false);
@@ -1702,7 +1774,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                <div className={card}>
                   <ConnectHero
                      image={CONNECT_HIPPOS.hello}
-                     subtitle="Then connect Facebook and answer a few quick questions. About 5 minutes."
+                     subtitle="Then connect Facebook and answer a few questions. About 30 minutes."
                      title="First, make your Moodeng account"
                   />
                   <a className="block" href={`${signUpBase}?prescreen=1`}>
@@ -1757,7 +1829,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                <div className={card}>
                   <ConnectHero
                      image={CONNECT_HIPPOS.hello}
-                     subtitle="About 5 minutes. It helps the team get to know you before you apply."
+                     subtitle={`${intakeOffered ? 'About 30 minutes' : 'About 15 minutes'}. It helps the team get to know you before you apply.`}
                      title="Say hi to Moodeng!"
                      trail={trail('You')}
                   />
@@ -1772,6 +1844,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      {intakeOffered ? <li>💰 A few taps about your money, and proof of your income</li> : null}
                      {v2 ? <li>🩺 One health question</li> : null}
                   </ul>
+                  {ranOut ? (
+                     <p className="rounded-xl bg-[#fff4e0] px-3 py-2 text-[14px] font-semibold leading-[19px] text-[#9a5b00]" role="status">
+                        Your earlier answers ran out after 20 hours. Please start again.
+                     </p>
+                  ) : null}
+                  {/* What to have at hand, and that stopping is fine: people who met the papers step unready left. */}
+                  <div className="flex flex-col gap-1 rounded-xl bg-[#f4f0ff] px-3 py-2 text-[14px] leading-[19px] text-[#594d65] dark:bg-[#2a2140] dark:text-[#d9cfe8]">
+                     {intakeOffered || askProof ? <p>Have ready: 1 month of proof of income, like payslips or your GCash history.</p> : null}
+                     <p>Need a break? Come back within 20 hours. Your answers are saved.</p>
+                  </div>
                   <div>
                      <label className="mb-1.5 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe8]" htmlFor="screen-name">
                         Your full name
@@ -1840,7 +1922,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      }
                      trail={trail(stepOf(question))}
                   />
-                  {v2 && question.kind !== 'photo' && !selfieStep ? (
+                  {/* Not while the income part is still ahead: it is most of the time and is not in this count. */}
+                  {v2 && question.kind !== 'photo' && !selfieStep && !(intakeBoot && !intakeResult) ? (
                      <p className="-mt-1 text-center text-[13px] font-semibold text-[#8a7f99] dark:text-[#a89bb8]">
                         ⏱ About {minutesLeft(questions, index, askProof && !uploadedDocs)} min left
                      </p>
@@ -2275,6 +2358,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             ) : null}
             {stage === 'intake' && intakeBoot && !dealDue ? (
                <IntakeFlow
+                  atEnd={intakeAtEnd}
                   boot={intakeBoot}
                   interview={interviewOn}
                   locale={locale}
