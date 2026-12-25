@@ -14,6 +14,7 @@ import {
    bandLabel,
    BANDS,
    collectCounts,
+   firstOnTimeBand,
    owedSplit,
    rowsInBand,
    sumRows
@@ -81,7 +82,13 @@ export default function MoneyTodayCard({ className }: { className?: string }) {
                   )}
                </div>
                <div className="grid grid-cols-2 gap-2 min-[700px]:grid-cols-3">
-                  <Tile dot="bg-emerald-400" label="Not late" sub="Not due yet" to="/admin/collect" value={usd(split.onTime)} />
+                  <Tile
+                     dot="bg-emerald-400"
+                     label="Not late"
+                     sub="Not due yet"
+                     to={bandHref(firstOnTimeBand(data))}
+                     value={usd(split.onTime)}
+                  />
                   <Tile
                      dot="bg-red-400"
                      label="Late"
