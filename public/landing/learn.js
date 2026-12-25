@@ -20,7 +20,7 @@
       { href: '/safe', title: 'Your phone stays yours', line: 'What we ask for, and what we never touch.' },
       { href: '/credit-record', title: 'Your credit record', line: 'What it shows, who sees it, how to share it.' },
       { href: '/funded', title: 'Funded on Moodeng', line: 'Real loans, as they happen.' },
-      { href: '/stories', title: 'Moo-borrower stories', line: 'Their own videos and messages.' },
+      { href: '/stories', title: 'Moo-borrower stories', line: 'What they wrote to us, word for word.' },
       { href: '/loan-app-check', title: 'Five questions for any loan app', line: 'How to tell a fair lender from an illegal OLA.' },
       { href: '/sideline', title: 'Add a sideline', line: 'Do the math before you buy the stock.' },
       { href: '/how-it-works', title: 'How it works', line: 'From sign-up to cash, step by step.' }

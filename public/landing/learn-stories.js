@@ -1,6 +1,6 @@
-// /stories (2026-12-25): the prints on the line swing. Each print is a small pendulum: dragging the
+// /stories (2026-12-25): the notes on the line swing. Each note is a small pendulum: dragging the
 // strip, brushing past it with the mouse or pulling one sideways pushes it, and it settles by itself.
-// Without this script the prints simply hang still, the strip still scrolls, and every link works.
+// Without this script the notes simply hang still and the strip still scrolls.
 (function () {
    var wall = document.querySelector('[data-st-wall]');
    if (!wall) return;
@@ -10,7 +10,6 @@
    var frame = 0;
    var last = 0;
    var held = null;
-   var moved = 0;
    var limit = function (n, max) {
       return Math.max(-max, Math.min(max, n));
    };
@@ -68,9 +67,8 @@
       return -1;
    };
 
-   // A mouse can pull a print (all four fit) or drag the strip (they do not).
+   // A mouse can pull a note (all five fit) or drag the strip (they do not).
    wall.addEventListener('pointerdown', function (event) {
-      moved = 0;
       if (event.pointerType !== 'mouse' || event.button !== 0) return;
       var at = indexOf(event.target);
       if (at < 0) return;
@@ -88,7 +86,6 @@
       }
       var by = event.clientX - held.last;
       held.last = event.clientX;
-      moved = Math.max(moved, Math.abs(event.clientX - held.x));
       if (held.slides) {
          wall.scrollLeft -= by;
          return;
@@ -114,15 +111,4 @@
    wall.addEventListener('dragstart', function (event) {
       event.preventDefault();
    });
-   // Letting go after a pull is not a tap: do not open the video.
-   wall.addEventListener(
-      'click',
-      function (event) {
-         if (moved < 7) return;
-         moved = 0;
-         event.preventDefault();
-         event.stopPropagation();
-      },
-      true
-   );
 })();
