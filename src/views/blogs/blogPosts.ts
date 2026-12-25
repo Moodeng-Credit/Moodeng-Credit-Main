@@ -104,7 +104,7 @@ export const blogPosts: BlogPost[] = [
       publishedAt: 'May 2026',
       readTime: '11 min read',
       audience: 'Borrowers',
-      image: '/hippos/journal-hippo-no-eyebrows.webp',
+      image: '/hippos/journal-hippo-no-eyebrows.png',
       imageAlt: 'Moodeng hippo writing in a journal',
       accent: 'violet',
       sections: [
