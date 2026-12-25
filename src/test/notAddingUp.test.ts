@@ -528,12 +528,12 @@ describe('time at work', () => {
       expect(r('almost 2 years')).toEqual([18, 24]);
       expect(r('more than 2 years')).toEqual([24, 'more']);
       expect(r('for two months')).toEqual([2, 3]);
-      expect(r('33 years old. 9 years.')).toEqual([108, 119]);
-      expect(r('51 year old, at Sample Corp for almost 2 years')).toEqual([18, 24]);
-      expect(r('Call center agent since June 2026')).toEqual([5, 6]);
-      expect(r('Just newly hired on November 18, 2026.')).toEqual([0, 1]);
-      expect(r('Chef here since February 2022')?.[0]).toBeGreaterThan(50);
-      expect(r('33 years old')).toBeNull();
+      expect(r('31 years old. 9 years.')).toEqual([108, 119]);
+      expect(r('48 year old, at Sample Corp for almost 2 years')).toEqual([18, 24]);
+      expect(r('Store cashier since June 2026')).toEqual([5, 6]);
+      expect(r('Just newly hired on November 16, 2026.')).toEqual([0, 1]);
+      expect(r('Baker here since March 2022')?.[0]).toBeGreaterThan(50);
+      expect(r('31 years old')).toBeNull();
       expect(r('paid on the 15th and 30th')).toBeNull();
    });
    it('takes only a sentence about this job from the notes', () => {

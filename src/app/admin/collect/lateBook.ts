@@ -156,7 +156,7 @@ export function buildLateBook(
          money: label?.money ?? null,
          team: !isRealAccount(userId, false),
          indonesia: loan.market === 'ID',
-         first: daysLate != null && contactFirst({ days_until_due: 0 - daysLate, borrower: person })
+         first: !label?.notCounted && daysLate != null && contactFirst({ days_until_due: 0 - daysLate, borrower: person })
       };
    });
    return { rows, today: manilaToday(new Date(now)), labelsMissing: rows.length > 0 && labels.size === 0 };
@@ -179,6 +179,13 @@ const byUrgency = (a: BookRow, b: BookRow): number => {
       a.loanId.localeCompare(b.loanId)
    );
 };
+
+/** People who are late only on loans marked "not counted". A page with a late list of its own leaves them out of it. */
+export function lateOnlyMarked(book: LateBook): ReadonlySet<string> {
+   const late = book.rows.filter((row) => (row.daysLate ?? 0) > 0);
+   const counted = new Set(late.filter((row) => row.notCounted == null).map((row) => row.userId));
+   return new Set(late.map((row) => row.userId).filter((id) => !counted.has(id)));
+}
 
 /** One band's loans, most urgent first. */
 export const rowsInBand = (book: LateBook, key: BandKey): BookRow[] => book.rows.filter((row) => inBand(row, key)).sort(byUrgency);
@@ -217,15 +224,15 @@ export const sumRows = (rows: readonly BookRow[]): Sum => ({
    dollars: cents(rows.reduce((sum, row) => sum + row.dueDollars, 0))
 });
 
+/** One group's people and dollars. "Not counted" is about the whole loan, the same dollars as Home's card (owedSplit). */
+export const sumBand = (book: LateBook, key: BandKey): Sum => {
+   const rows = rowsInBand(book, key);
+   const sum = sumRows(rows);
+   return key === 'not-counted' ? { ...sum, dollars: cents(rows.reduce((total, row) => total + row.leftDollars, 0)) } : sum;
+};
+
 export type BandTotal = Sum & (typeof BANDS)[number];
-export const bandTotals = (book: LateBook): BandTotal[] =>
-   BANDS.map((band) => {
-      const rows = rowsInBand(book, band.key);
-      // "Not counted" is about the whole loan, the same dollars as Home's card (owedSplit).
-      return band.key === 'not-counted'
-         ? { ...band, ...sumRows(rows), dollars: cents(rows.reduce((sum, row) => sum + row.leftDollars, 0)) }
-         : { ...band, ...sumRows(rows) };
-   });
+export const bandTotals = (book: LateBook): BandTotal[] => BANDS.map((band) => ({ ...band, ...sumBand(book, band.key) }));
 
 export interface CollectCounts {
    latePeople: number;

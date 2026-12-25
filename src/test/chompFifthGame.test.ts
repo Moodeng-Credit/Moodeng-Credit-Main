@@ -182,7 +182,7 @@ describe('games on: Shark Chomp is the fifth game', () => {
       expect(tile.getAttribute('href')).toBe('/chomp');
       expect(tile.querySelector('b')?.textContent).toBe('Shark Chomp');
       expect(tile.querySelector('.cost.free')?.textContent).toBe('Free to play');
-      expect(tile.querySelector('img.p')?.getAttribute('src')).toBe('/chomp/chomp-open.webp');
+      expect(tile.querySelector('canvas')).not.toBeNull(); // its own picture, drawn by code like the other stalls
    });
    it('house: "+1 🥖" and what is left today', async () => {
       const r = parseLevelReward({ points: 0, bonus: false, banked: false, pandesal: { earned: 1, left_today: 4, to_spend: 9 } });

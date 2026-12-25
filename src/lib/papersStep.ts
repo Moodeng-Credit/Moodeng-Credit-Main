@@ -4,7 +4,17 @@
 // pure part: reading the server's answer, whether the request may go out, and the words for each row.
 // The step itself: @/views/dashboard/components/PapersStep. The trigger + proof guard stay as the backstop.
 import { type BillWhose, parseBillWhose } from '@/lib/billName';
-import { daysToSend, type HistoryWindow, isTwoMonths, parseHistoryWindow, rangeWords, sameApp, TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { dayMonthWords, type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
+import {
+   addNowIn,
+   daysToSend,
+   type HistoryWindow,
+   isTwoMonths,
+   parseHistoryWindow,
+   rangeWords,
+   sameApp,
+   TWO_MONTHS_COPY
+} from '@/lib/twoMonths';
 
 export type PaperId = 'papers_history' | 'papers_payslips' | 'papers_bill' | 'papers_electric' | 'papers_gscore' | 'papers_pay_lands';
 export const PAPER_IDS: readonly PaperId[] = [
@@ -251,7 +261,8 @@ export const PAPERS_COPY = {
       saveNote: 'Save',
       noteLabel: 'A note for our team',
       noteExample: 'Example: My pay was late this month',
-      wrongPassword: (left: number) => (left > 0 ? `Wrong password. ${left} tries left.` : 'Wrong password. Send a new file.'),
+      wrongPassword: (left: number) =>
+         left > 0 ? `Wrong password. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong password. Send a new file.',
       platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
       questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
       answerLabel: 'Your answer',
@@ -265,7 +276,7 @@ export const PAPERS_COPY = {
    // FIL: native check
    fil: {
       title: 'Bago mo i-send',
-      subtitle: 'I-send ito para matuloy ang request mo.',
+      subtitle: 'I-send ang mga ito para matuloy ang request mo.',
       have: 'Meron na kami nito',
       reading: 'Chine-check…',
       waiting: 'Na-send na. Titingnan ito ng team namin.',
@@ -287,8 +298,8 @@ export const PAPERS_COPY = {
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
       tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
-      uploadingOf: (n: number, total: number) => `Sine-send ${n} ng ${total}…`,
-      tooBig: 'Masyadong malaki ang file. Mag-send ng below 10 MB.',
+      uploadingOf: (n: number, total: number) => `Sine-send ang ${n} sa ${total}…`,
+      tooBig: 'Masyadong malaki ang file. Mag-send ng mas maliit sa 10 MB.',
       password: 'Password ng PDF',
       openPdf: 'Buksan',
       addNote: 'Mag-add ng note',
@@ -297,9 +308,9 @@ export const PAPERS_COPY = {
       noteLabel: 'Note para sa team namin',
       noteExample: 'Halimbawa: Na-late ang sahod ko ngayong buwan',
       wrongPassword: (left: number) =>
-         left > 0 ? `Mali ang password. ${left} pa ang natitira.` : 'Mali ang password. Mag-send ng bagong file.',
-      platformPay: 'Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
-      questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} ng ${total}` : 'Isang tanong'),
+         left > 0 ? `Mali ang password. ${left} subok na lang ang natitira.` : 'Mali ang password. Mag-send ng bagong file.',
+      platformPay: 'Sa Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
+      questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} sa ${total}` : 'Isang tanong'),
       answerLabel: 'Sagot mo',
       answerHint: 'I-type ang sagot mo',
       answerHintFile: 'Hindi ma-send? Sabihin kung bakit',
@@ -324,7 +335,7 @@ const FIL_TEXT: Record<string, string> = {
       'Huling 30 araw, o buong statement ng nakaraang buwan, kita ang mga petsa',
    'Payslips for the whole month': 'Payslips ng buong buwan',
    'Paid twice a month? Send both payslips. A COE with your pay also works':
-      'Dalawang beses ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
+      'Dalawang beses kada buwan ang sahod? I-send ang dalawang payslip. Puwede rin ang COE na may sahod mo',
    'Proof of what you earn': 'Patunay ng kinikita mo',
    'Your earnings or payout screen, or your sales records for the month': 'Screen ng kita o payout mo, o sales records mo ngayong buwan',
    'The bill': 'Ang bill',
@@ -339,11 +350,20 @@ const FIL_TEXT: Record<string, string> = {
    'A screenshot of the GScore screen in your GCash app': 'Screenshot ng GScore sa GCash app mo',
    'Where your pay arrives': 'Kung saan pumapasok ang sahod mo',
    'The history of the account your pay goes into, showing your last payday':
-      'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod'
+      'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod',
+   'The history of the account your pay goes into, showing your last payday. Paid in cash? Tap “I don’t have this” and tell us':
+      'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin',
+   'Who made the betting payments?': 'Sino ang gumawa ng mga bayad sa betting?',
+   'Sign your promise': 'Pirmahan ang pangako mo',
+   'Read it, then type your full name.': 'Basahin ito, tapos i-type ang buong pangalan mo.',
+   'Read and sign your agreement': 'Basahin at pirmahan ang kasunduan mo',
+   'It is about betting. Read it, then type your full name.': 'Tungkol ito sa betting. Basahin ito, tapos i-type ang buong pangalan mo.',
+   'One more thing for our team': 'Isa pang bagay para sa team namin'
 };
 // "…from 30 Nov to today" carries the payday, so it is matched by its words, not looked up.
 // FIL: native check
-const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+const PAY_FROM =
+   /^The history of the account your pay goes into, from (\d{1,2} [A-Z][a-z]{2}) to today(\. Paid in cash\? Tap “I don’t have this” and tell us)?$/;
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
@@ -353,16 +373,61 @@ const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months
 const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
 // The betting question names the site it saw (betting_business_proof).
 // FIL: native check
-const BETS_SEEN = /^We saw payments to (.{2,80}) in your history\. If they were for your customers, show us/;
+// Up to four names of up to 40 letters each.
+const BETS_SEEN = /^We saw payments to (.{2,170}) in your history\. If they were for your customers, show us/;
+// The question before it: who made them (betting_explain_contract).
+// FIL: native check
+const BETS_WHO = /^We saw payments to (.{2,170}) in your history\. Tell us who made them/;
 /** The account that row asks for by name (what they said on the "How do you get paid?" card), or null. Pure. */
 export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string | null =>
    p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough') ? (YOUR_PAY_FROM.exec(p.hint)?.[1] ?? null) : null;
-export const paperText = (text: string, lang: PapersLanguage): string => {
+// The hints with a name inside, in the languages the page translates. The page's own list knows them only for GCash, Maya and
+// "betting sites", so those (and every other text) go out in English and are swapped there.
+const NAMED_TEXT: Record<
+   OtherLanguage,
+   { account: (name: string, from: string) => string; betsSeen: (names: string) => string; betsWho: (names: string) => string }
+> = {
+   id: {
+      account: (name, from) => `Riwayat ${name} kamu, dari ${from} sampai hari ini`,
+      betsSeen: (names) =>
+         `Kami melihat pembayaran ke ${names} di riwayatmu. Kalau itu untuk pelangganmu, tunjukkan bahwa mereka yang mengirimimu uangnya: struk GCash atau chat kamu dengan mereka.`,
+      betsWho: (names) =>
+         `Kami melihat pembayaran ke ${names} di riwayatmu. Beri tahu kami siapa yang melakukannya, dan siapa lagi yang memakai akun ini. Kalau itu kamu, bilang saja.`
+   },
+   th: {
+      account: (name, from) => `ประวัติ ${name} ของคุณ ตั้งแต่ ${from} ถึงวันนี้`,
+      betsSeen: (names) =>
+         `เราเห็นการจ่ายเงินให้ ${names} ในประวัติของคุณ ถ้าเป็นการจ่ายแทนลูกค้า แสดงให้เราเห็นว่าลูกค้าส่งเงินให้คุณ: ใบเสร็จ GCash หรือแชทของคุณกับลูกค้า`,
+      betsWho: (names) =>
+         `เราเห็นการจ่ายเงินให้ ${names} ในประวัติของคุณ บอกเราว่าใครเป็นคนจ่าย และมีใครอีกบ้างที่ใช้บัญชีนี้ ถ้าเป็นคุณเอง ก็บอกเราได้เลย`
+   },
+   vi: {
+      account: (name, from) => `Lịch sử ${name} của bạn, từ ${from} đến hôm nay`,
+      betsSeen: (names) =>
+         `Chúng tôi thấy các khoản thanh toán cho ${names} trong lịch sử của bạn. Nếu là trả giúp khách hàng, hãy cho chúng tôi thấy họ đã gửi tiền cho bạn: biên lai GCash hoặc tin nhắn của bạn với họ.`,
+      betsWho: (names) =>
+         `Chúng tôi thấy các khoản thanh toán cho ${names} trong lịch sử của bạn. Hãy cho chúng tôi biết ai đã thực hiện, và còn ai dùng tài khoản này. Nếu là bạn, cứ nói vậy.`
+   }
+};
+const namedText = (text: string, lang: OtherLanguage): string => {
+   const yours = YOUR_PAY_FROM.exec(text);
+   if (yours) return NAMED_TEXT[lang].account(yours[1], dayMonthWords(yours[2], lang));
+   const bets = BETS_SEEN.exec(text) ?? BETS_WHO.exec(text);
+   if (!bets || bets[1] === 'betting sites') return text;
+   return BETS_SEEN.test(text) ? NAMED_TEXT[lang].betsSeen(bets[1]) : NAMED_TEXT[lang].betsWho(bets[1]);
+};
+/** `locale` = the page's language: a text with a name inside has its own words in Indonesian, Thai and Vietnamese. Pure. */
+export const paperText = (text: string, lang: PapersLanguage, locale?: string | null): string => {
+   const other = lang === 'fil' ? null : otherLanguage(locale);
+   if (other) return namedText(text, other);
    if (lang !== 'fil') return text;
    const yours = YOUR_PAY_FROM.exec(text);
    if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
    const from = PAY_FROM.exec(text);
-   if (from) return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon`;
+   if (from) {
+      const cash = from[2] ? '. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin' : '';
+      return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon${cash}`;
+   }
    const two = TWO_FROM.exec(text);
    if (two) return `Mula ${two[1]} hanggang ngayon, o buong statements ng huling dalawang buwan`;
    const same = SAME_FROM.exec(text);
@@ -370,6 +435,9 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
    const bets = BETS_SEEN.exec(text);
    if (bets)
       return `May nakita kaming bayad sa ${bets[1]} sa history mo. Kung para sa mga customer mo iyon, ipakita na sila ang nagpadala ng pera: GCash receipts o chats ninyo.`;
+   const who = BETS_WHO.exec(text);
+   if (who)
+      return `May nakita kaming bayad sa ${who[1]} sa history mo. Sabihin sa amin kung sino ang gumawa ng mga ito, at kung sino pa ang gumagamit ng account na ito. Kung ikaw, sabihin mo lang.`;
    return FIL_TEXT[text] ?? text;
 };
 
@@ -383,20 +451,27 @@ export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 
    (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
 
 /** "Now add 23 Oct to 22 Nov.": two months are asked and we have some of them. Null = nothing seen yet. Pure. */
-export function missingDaysLine(paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>, lang: PapersLanguage): string | null {
+export function missingDaysLine(
+   paper: Pick<Paper, 'id' | 'label' | 'hint' | 'from' | 'window'>,
+   lang: PapersLanguage,
+   locale?: string | null
+): string | null {
    if (!isTwoMonths(paper) || !paper.window) return null;
    const { ranges, today, rest } = daysToSend(paper);
    if (!rest) return null;
    const and = lang === 'fil' ? ' at ' : ' and ';
    // Many small holes: the whole of it says it better than a list of dates.
    const list = ranges.length > 2 ? [{ from: ranges[0].from, to: ranges[ranges.length - 1].to }] : ranges;
+   const other = lang === 'fil' ? null : otherLanguage(locale);
+   if (other) return addNowIn(list, today, sameApp(paper.hint), other);
    return TWO_MONTHS_COPY[lang].addNow(list.map((r) => rangeWords(r, today, lang)).join(and), sameApp(paper.hint));
 }
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
    paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from' | 'window'> & { label?: string; hint?: string },
-   lang: PapersLanguage
+   lang: PapersLanguage,
+   locale?: string | null
 ): string {
    const fil = lang === 'fil';
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
@@ -407,7 +482,8 @@ export function paperFixLine(
          if (paper.id === 'papers_history' && paper.from) {
             const rest = missingDaysLine(
                { id: paper.id, label: paper.label ?? '', hint: paper.hint ?? '', from: paper.from, window: paper.window },
-               lang
+               lang,
+               locale
             );
             if (rest) return rest;
             if (!paper.days)

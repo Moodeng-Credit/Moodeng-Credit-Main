@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { currentSentences } from '@/i18n/sentences';
 import { ACADEMY_QUIZ_POINTS_PER_CORRECT_ANSWER, computeAcademyQuizPoints } from '@/shared/points';
 import '@/views/academy/AcademyGuide.css';
@@ -254,11 +256,22 @@ const LoanChoiceScreen = (): JSX.Element => (
    </div>
 );
 
+// The page translation only changes page text, so the example answers typed into the practice form are picked here.
+const EXAMPLE_ANSWERS: Record<LocaleCode, { timeline: string; reason: string }> = {
+   en: { timeline: '2 days', reason: 'groceries before payday' },
+   fil: { timeline: '2 araw', reason: 'groceries bago ang sahod' },
+   id: { timeline: '2 hari', reason: 'belanja kebutuhan sebelum gajian' },
+   th: { timeline: '2 วัน', reason: 'ซื้อของกินของใช้ก่อนเงินเดือนออก' },
+   vi: { timeline: '2 ngày', reason: 'mua đồ ăn trước ngày lĩnh lương' }
+};
+
 const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessage) => void }): JSX.Element => {
+   const example = EXAMPLE_ANSWERS[useOptionalLocalization()?.locale ?? 'en'];
    const [amount, setAmount] = useState('15');
-   const [timeline, setTimeline] = useState('2 days');
+   // null until they type. Mecha's sentence keeps the English example: its translation is found by the whole sentence.
+   const [timeline, setTimeline] = useState<string | null>(null);
    const [payback, setPayback] = useState('17');
-   const [reason, setReason] = useState('groceries before payday');
+   const [reason, setReason] = useState<string | null>(null);
 
    return (
       <div className="academy-screen academy-screen--request">
@@ -289,7 +302,11 @@ const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessag
                </div>
                <label className="academy-input-label">
                   <span>Repayment timeline</span>
-                  <input value={timeline} onChange={(event) => setTimeline(event.target.value)} aria-label="Repayment timeline" />
+                  <input
+                     value={timeline ?? example.timeline}
+                     onChange={(event) => setTimeline(event.target.value)}
+                     aria-label="Repayment timeline"
+                  />
                </label>
                <label className="academy-input-label">
                   <span>Payback amount</span>
@@ -302,7 +319,12 @@ const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessag
                </label>
                <label className="academy-input-label">
                   <span>Reason</span>
-                  <textarea value={reason} onChange={(event) => setReason(event.target.value)} aria-label="Reason" rows={2} />
+                  <textarea
+                     value={reason ?? example.reason}
+                     onChange={(event) => setReason(event.target.value)}
+                     aria-label="Reason"
+                     rows={2}
+                  />
                </label>
                <button
                   className="academy-primary"
@@ -310,7 +332,7 @@ const RequestScreen = ({ onMechaAction }: { onMechaAction: (message: MechaMessag
                   onClick={() =>
                      onMechaAction({
                         title: 'Nice practice request.',
-                        body: `Nice! Although you will need to verify and submit the real loan application in the app, it is great to see you try the flow. Mecha likes the practice: $${amount || '0'} for ${timeline || 'your timeline'}, with $${payback || '0'} paid back.`
+                        body: `Nice! Although you will need to verify and submit the real loan application in the app, it is great to see you try the flow. Mecha likes the practice: $${amount || '0'} for ${(timeline ?? EXAMPLE_ANSWERS.en.timeline) || 'your timeline'}, with $${payback || '0'} paid back.`
                      })
                   }
                >
@@ -463,7 +485,7 @@ export default function AcademyGuide(): JSX.Element {
    const activeQuestion = quizQuestions[quizIndex];
    const activeAnswer = activeQuestion ? quizAnswers[activeQuestion.id] : '';
    const quizPassed = quizStatus === 'score' && quizScore >= quizPassingScore;
-   const quizReward = 'Academy score';
+   const quizReward = 'your Academy score';
    const quizClaimPath = quizRole === 'borrower' ? '/verify-world-id' : '/sign-up';
    const quizClaimLabel = quizRole === 'borrower' ? 'Verify World ID' : 'Register';
 
@@ -791,8 +813,7 @@ export default function AcademyGuide(): JSX.Element {
                         <span>Moodeng Academy Quiz</span>
                         <h3>Ready for the check?</h3>
                         <p>
-                           Answer {quizQuestions.length} quick questions. Each correct answer earns {ACADEMY_QUIZ_POINTS_PER_CORRECT_ANSWER}{' '}
-                           points toward your Academy score.
+                           {`Answer ${quizQuestions.length} quick questions. Each correct answer earns ${ACADEMY_QUIZ_POINTS_PER_CORRECT_ANSWER} points toward your Academy score.`}
                         </p>
                         <button type="button" onClick={resetQuiz}>
                            Start quiz

@@ -66,12 +66,13 @@ function formatCurrency(amount: number): string {
    }).format(amount);
 }
 
-function formatMemberSince(dateStr: string | null | undefined): string {
-   if (!dateStr) return '—';
+function formatMemberSince(dateStr: string | null | undefined): { date: string; days: string } {
+   if (!dateStr) return { date: '—', days: '' };
    const date = new Date(dateStr);
    const formatted = date.toLocaleDateString(currentDateLocale(), { month: 'long', day: 'numeric', year: 'numeric' });
    const daysDiff = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24));
-   return `${formatted} (${daysDiff} days)`;
+   // Two pieces on the page: the date is already in the reader's language, the day count gets translated.
+   return { date: formatted, days: ` (${daysDiff} days)` };
 }
 
 function formatYAxis(value: number): string {
@@ -274,7 +275,7 @@ export default function LenderPerformance() {
                         className="text-left text-[18px] tracking-[-0.04em] leading-[1.2] font-semibold text-md-primary-2000 underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2 rounded-sm"
                         aria-label="Edit display name"
                      >
-                        Hello, {firstName}
+                        Hello, <span data-i18n-skip={Boolean(user?.username) || undefined}>{firstName}</span>
                      </button>
                      <button
                         type="button"
@@ -284,7 +285,10 @@ export default function LenderPerformance() {
                      >
                         <span className="text-md-b3 font-semibold capitalize text-md-neutral-100 whitespace-nowrap">IOU {iouPoints}</span>
                      </button>
-                     <p className="text-md-b3 font-normal text-md-neutral-1400">Member since {memberSince}</p>
+                     <p className="text-md-b3 font-normal text-md-neutral-1400">
+                        Member since {memberSince.date}
+                        {memberSince.days}
+                     </p>
                   </div>
                </div>
 

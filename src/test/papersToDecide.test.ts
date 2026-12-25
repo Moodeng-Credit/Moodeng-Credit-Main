@@ -4,6 +4,7 @@ import {
    incomePaperNeedsDecision,
    incomePapersToDecide,
    loadPapersToDecide,
+   loadPreScreeningsToDecide,
    personUndecided,
    preScreeningNeedsDecision,
    preScreeningsToDecide,
@@ -14,6 +15,8 @@ import {
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
 
+const stuck = vi.hoisted(() => ({ load: async (): Promise<unknown> => ({ on: false }) }));
+vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load() }));
 const reads: Record<string, { data: unknown; error: unknown }> = {};
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
@@ -92,12 +95,59 @@ describe('which papers need a decision', () => {
    });
 });
 
+describe('our own accounts', () => {
+   const team = { ...person, is_test: true };
+   it('never wait for a decision, and neither do the test cards', () => {
+      expect(incomePaperNeedsDecision({ ...paper, user: team })).toBe(false);
+      expect(proofNeedsReview({ status: 'submitted', user: team })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: { ...screen.user, is_test: true } })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: null, name: 'TEST CARD - please ignore' })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: null, name: 'Testa Cardo' })).toBe(true);
+   });
+});
+
+describe('who is held up comes first', () => {
+   const approved = { ...person, id: 'u9', loan_access_status: 'approved' };
+   it('income papers: someone without an answer goes above an old red paper of someone who can already borrow', () => {
+      const list = incomePapersToDecide([{ ...paper, id: 'old', risk: 'red', created_at: '2026-11-01T00:00:00Z', user: approved }, paper]);
+      expect(list.map((p) => [p.id, p.later])).toEqual([
+         ['d1', false],
+         ['old', true]
+      ]);
+      expect(list[1].why).toBe('Already approved, but this paper is marked red');
+   });
+   it('proofs: an open loan request goes above an older proof nothing waits on', () => {
+      const row = { status: 'submitted', submitted_at: null, user: approved };
+      const rows = [
+         { ...row, id: 'old', created_at: '2026-11-01T00:00:00Z' },
+         { ...row, id: 'asks', created_at: '2026-12-09T00:00:00Z', user: { ...approved, id: 'u8' } }
+      ];
+      expect(proofsToReview(rows, new Set(['u8'])).map((p) => [p.id, p.why])).toEqual([
+         ['asks', 'Asking for a loan now'],
+         ['old', 'Already approved, no request open']
+      ]);
+      // We could not read who is asking: the longest wait first, and nobody is said to be fine.
+      expect(proofsToReview(rows).map((p) => [p.id, p.later, p.why])).toEqual([
+         ['old', false, undefined],
+         ['asks', false, undefined]
+      ]);
+   });
+});
+
 describe('the lists', () => {
    it('are oldest first and link to where each is decided', () => {
       const list = preScreeningsToDecide([screen, { ...screen, id: 's2', user_id: null, user: null, created_at: '2026-12-01T00:00:00Z' }]);
       expect(list.map((p) => p.id)).toEqual(['s2', 's1']);
       expect(list[1]).toMatchObject({ userId: 'u2', name: 'Ben Test', href: '/admin/pre-screening?screen=s1' });
       expect(incomePapersToDecide([paper])[0]).toMatchObject({ userId: 'u1', name: 'Ana Test', href: '/admin/income-docs?doc=d1' });
+   });
+   it('an income paper says what the AI thought of it', () => {
+      const says = (verdict: string | null) => incomePapersToDecide([{ ...paper, verdict }])[0].why;
+      expect(['looks_good', 'needs_review', null].map(says)).toEqual([
+         'Looks good to the AI',
+         'The AI wants a person to look',
+         'No yes or no yet'
+      ]);
    });
    it('a proof waits since it was sent back, not since we asked', () => {
       const row = { id: 'p1', status: 'submitted', created_at: '2026-12-01T00:00:00Z', submitted_at: '2026-12-09T00:00:00Z', user: person };
@@ -119,6 +169,48 @@ describe('the lists', () => {
       const rows = [{ id: id(1), created_at: '2026-12-01T00:00:00Z' }];
       expect((await withOlderRows(rows, [id(1), id(2), null, 'broken'], read)).map((r) => r.id)).toEqual([id(1), id(2)]);
       expect(read).toHaveBeenCalledExactlyOnceWith([id(2)]);
+   });
+});
+
+describe('whose turn it is, from Stuck people', () => {
+   const now = Date.parse('2026-12-25T00:00:00Z');
+   const asked = (since: string) => new Map([['u2', { stage: 'asked', whose: 'them', since }]]);
+   const scored = { ...screen, score: 80 };
+
+   it('someone we asked something is not waiting for us, until a week went by without an answer', () => {
+      expect(preScreeningsToDecide([scored], asked('2026-12-23T00:00:00Z'), now)).toEqual([]);
+      expect(preScreeningsToDecide([scored], asked('2026-12-17T00:00:00Z'), now)[0].why).toBe(
+         'AI score 80 of 100 · we asked them something 8 days ago, no answer'
+      );
+   });
+   it('names the score, their answer and the warning, and waits since we could decide', () => {
+      const standing = {
+         stage: 'decision',
+         whose: 'us',
+         since: '2026-12-24T08:00:00Z',
+         detail: { answered_at: '2026-12-24T08:00:00Z' },
+         team_line: 'They answered your question Dec 24: waiting 16 hours for your yes or no. To look at: borrowing to repay other loans.'
+      };
+      expect(preScreeningsToDecide([scored], new Map([['u2', standing]]), now)[0]).toMatchObject({
+         why: 'AI score 80 of 100 · they answered your question · look at: borrowing to repay other loans',
+         waitingSince: '2026-12-24T08:00:00Z'
+      });
+   });
+   it('never says somebody answered when no answer is saved', () => {
+      const why = (detail: Record<string, unknown>) =>
+         preScreeningsToDecide([scored], new Map([['u2', { stage: 'decision', whose: 'us', since: null, detail }]]), now)[0].why;
+      expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: true })).toBe('AI score 80 of 100');
+      expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: false })).toBe('AI score 80 of 100 · asked on Messenger, never answered');
+   });
+   it('leaves nobody out when that list cannot be read', async () => {
+      reads.pre_screenings = { data: [scored], error: null };
+      stuck.load = async () => {
+         throw new Error('down');
+      };
+      expect((await loadPreScreeningsToDecide()).map((p) => p.why)).toEqual(['AI score 80 of 100']);
+      stuck.load = async () => ({ on: true, facts: [{ user_id: 'u2', stage: 'asked', whose: 'them', since: new Date().toISOString() }] });
+      expect(await loadPreScreeningsToDecide()).toEqual([]);
+      stuck.load = async () => ({ on: false });
    });
 });
 

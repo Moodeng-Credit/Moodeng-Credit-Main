@@ -1,5 +1,5 @@
--- Only people with a Philippine or Indonesian ID can request a loan (George 2026-12-03). A borrower in Spain
--- passed the ID check with a Spanish ID card on 2026-11-02, got $15 the same day and won't pay. Nothing used the
+-- Only people with a Philippine or Indonesian ID can request a loan (George 2026-12-03). A borrower
+-- passed the ID check with another country's ID card and got a loan. Nothing used the
 -- ID's country. Filipino workers abroad are fine: they show a Philippine ID.
 --
 -- Rule: their ID check (public.kyc_identities, filled by kyc-cross-check from Didit) shows an ID from another

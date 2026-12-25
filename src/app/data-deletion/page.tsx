@@ -57,7 +57,7 @@ const sections = [
          <>
             <p className="text-base leading-6 tracking-[-0.02em] text-[#4D4359]">
                You can stop Facebook sharing your information with Moodeng at any time: in Facebook, go to{' '}
-               <span className="font-semibold text-[#040033]">
+               <span className="font-semibold text-[#040033]" data-i18n-skip="">
                   Settings &amp; privacy → Settings → Apps and websites → Moodeng Credit → Remove
                </span>
                .

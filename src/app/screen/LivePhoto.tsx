@@ -298,7 +298,7 @@ export default function LivePhoto({
             <div
                className={`self-center rounded-full px-3 py-1 text-[14px] font-bold ${urgent ? 'bg-[#fdecea] text-[#c2410c]' : 'bg-[#f4f1fb] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]'}`}
             >
-               ⏱ {clock(left)} left
+               {`⏱ ${clock(left)} left`}
             </div>
          ) : null}
 

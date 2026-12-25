@@ -15,11 +15,11 @@ site still runs today's flow.
 1. **No-shows.** Today a borrower without a referral *books* a video call and their loan request
    posts to lenders immediately. Showing up changes nothing for them, so they don't. Three
    no-shows in a row.
-2. **Strangers treat it as free money** (Emma): TikTok leads (Jessa, Shiena, Cris) have no
+2. **Strangers treat it as free money** (Emma): TikTok leads have no
    reputation at stake.
-3. **Referred borrowers couldn't repay** (Jaja, Nina, Neri): no way to deposit or cash out locally,
+3. **Some referred borrowers couldn't repay**: no way to deposit or cash out locally,
    so due dates kept getting extended.
-4. **No contact line:** 101 borrowers, **0** verified Facebook/WhatsApp; 14 of them already funded.
+4. **No contact line:** no borrower had a verified Facebook/WhatsApp, the funded ones included.
 
 The fix: **nobody new can post a loan request until they've attended a call and an admin taps
 "Showed up."** Referred borrowers' call is with **Emma**, to set them up with a local exchange

@@ -54,15 +54,15 @@ const T = {
    toWalt: { id: 'Ke Walt kamu', en: 'To your Walt' },
    change: { id: 'Ganti', en: 'Change' },
    noPaste: {
-      id: 'Lewat BNB Smart Chain ke alamat Walt yang tersimpan. Tidak perlu tempel apa pun.',
+      id: 'Lewat BNB Smart Chain ke alamat Walt yang tersimpan. Kamu tidak perlu menempel apa pun.',
       en: 'Over BNB Smart Chain to your saved Walt address. Nothing to paste.'
    },
    amount: { id: 'Jumlah', en: 'Amount' },
    all: { id: 'Semua', en: 'All' },
    balance: { id: 'Saldo', en: 'Balance' },
-   checking: { id: 'Cek saldo…', en: 'Checking balance…' },
+   checking: { id: 'Mengecek saldo…', en: 'Checking balance…' },
    youSend: { id: 'Kamu kirim', en: 'You send' },
-   waltGets: { id: 'Walt terima', en: 'Walt gets' },
+   waltGets: { id: 'Masuk ke Walt', en: 'Walt gets' },
    becomesUsdt: { id: 'jadi USDT di Walt', en: 'becomes USDT in Walt' },
    fee: { id: 'Biaya', en: 'Fee' },
    time: { id: 'Waktu', en: 'Time' },
@@ -73,7 +73,7 @@ const T = {
    tracking: { id: 'Sedang dikirim ke Walt…', en: 'On its way to Walt…' },
    confirming: { id: 'Sedang dikonfirmasi — jangan kirim lagi', en: 'Confirming — don’t send again' },
    confirmingBody: {
-      id: 'Pembayaran sudah disetujui. Tunggu di sini, jangan kirim ulang.',
+      id: 'Pembayaranmu sudah disetujui. Tunggu di sini, jangan kirim lagi.',
       en: 'Your payment was approved. Wait here and don’t send it again.'
    },
    stuckTitle: { id: 'Belum ada kabar', en: 'No update yet' },
@@ -90,18 +90,18 @@ const T = {
    trackingBody: { id: 'Biasanya beberapa detik.', en: 'Usually a few seconds.' },
    slow: { id: 'Agak lama. Uang kamu aman — kami terus cek.', en: 'Taking a little longer. Your money is safe — we keep checking.' },
    doneTitle: { id: 'Sudah sampai di Walt ✅', en: 'Arrived in Walt ✅' },
-   doneBody: { id: 'Jual USDT ke Rupiah di P2P.', en: 'Sell USDT for Rupiah on P2P.' },
+   doneBody: { id: 'Jual USDT ke rupiah di P2P.', en: 'Sell USDT for Rupiah on P2P.' },
    openWalt: { id: 'Buka Walt', en: 'Open Walt' },
    finish: { id: 'Selesai', en: 'Done' },
    refundTitle: { id: 'Uang dikembalikan', en: 'Money refunded' },
    refundBody: {
-      id: 'Transfer tidak jadi. Uangnya kembali ke dompet Moodeng kamu.',
+      id: 'Transfernya tidak berhasil. Uangnya kembali ke dompet Moodeng kamu.',
       en: 'The transfer didn’t go through. The money went back to your Moodeng wallet.'
    },
    failTitle: { id: 'Transfer bermasalah', en: 'Transfer problem' },
-   failBody: { id: 'Hubungi kami, kami bantu cek. Simpan halaman ini.', en: 'Contact us and we’ll check it. Keep this page.' },
+   failBody: { id: 'Hubungi kami, nanti kami cek. Jangan tutup halaman ini.', en: 'Contact us and we’ll check it. Keep this page.' },
    notSent: { id: 'Belum terkirim. Uang kamu aman — tidak ada yang hilang.', en: 'Not sent. Your money is safe — nothing was lost.' },
-   quoteFail: { id: 'Tidak bisa dapat harga sekarang. Coba lagi sebentar.', en: 'Couldn’t get a price right now. Try again in a minute.' },
+   quoteFail: { id: 'Harganya belum bisa kami cek sekarang. Tunggu sebentar, lalu coba lagi.', en: 'Couldn’t get a price right now. Try again in a minute.' },
    priceMoved: { id: 'Harga berubah. Coba lagi.', en: 'The price changed. Try again.' },
    tryAgain: { id: 'Coba lagi', en: 'Try again' },
    noWalt: { id: 'Simpan alamat Walt kamu dulu.', en: 'Save your Walt address first.' },
@@ -109,6 +109,11 @@ const T = {
    min: { id: 'Minimal $1', en: 'Minimum $1' },
    max: { id: 'Maksimal $500 sekali kirim', en: 'Up to $500 per send' },
    over: { id: 'Lebih dari saldo kamu', en: 'More than your balance' },
+   tooSmall: { id: 'Jumlah itu terlalu kecil untuk dikirim.', en: 'That amount is too small to send.' },
+   badAmount: { id: 'Tulis jumlah seperti 10 atau 10.50.', en: 'Enter an amount like 10 or 10.50.' },
+   notEnough: { id: 'USDC di dompet Moodeng kamu tidak cukup.', en: 'Not enough USDC in your Moodeng wallet.' },
+   noWallet: { id: 'Buat dompet Moodeng kamu dulu.', en: 'Set up your Moodeng wallet first.' },
+   paused: { id: 'Transfer ke Walt sedang dijeda untuk sementara.', en: 'Walt transfers are paused for now.' },
    loadFail: { id: 'Tidak bisa memuat. Coba lagi.', en: 'Couldn’t load. Try again.' }
 } satisfies Record<string, Record<WaltLang, string>>;
 
@@ -130,14 +135,19 @@ type Props = {
 
 const PREVIEW_WALT = '0x9F8e7D6c5B4a39281706F5e4D3c2B1a098765432';
 
-const errorText = (err: unknown, lang: WaltLang) => {
-   if (err instanceof RelayWaltError) {
-      if (err.code === 'no_walt') return T.noWalt[lang];
-      if (['bad_amount', 'amount_too_low', 'amount_too_high', 'insufficient', 'no_wallet', 'bridge_off'].includes(err.code))
-         return err.message;
-   }
-   return T.quoteFail[lang];
+// By the server's code (relay.ts): its own message is English only.
+const ERROR_TEXT: Record<string, Record<WaltLang, string>> = {
+   no_walt: T.noWalt,
+   bad_amount: T.badAmount,
+   amount_too_low: T.tooSmall,
+   amount_too_high: T.max,
+   insufficient: T.notEnough,
+   no_wallet: T.noWallet,
+   bridge_off: T.paused
 };
+
+const errorText = (err: unknown, lang: WaltLang) =>
+   ((err instanceof RelayWaltError ? ERROR_TEXT[err.code] : undefined) ?? T.quoteFail)[lang];
 
 export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, send, onDone }: Props) {
    const { lang, toggle } = useWaltLang();
@@ -205,7 +215,7 @@ export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, s
    const amtNum = Number(amount);
    const amountError = useMemo(() => {
       if (!amount) return null;
-      if (!/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isFinite(amtNum)) return T.min[lang];
+      if (!/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isFinite(amtNum)) return T.badAmount[lang];
       if (amtNum < MIN_USD) return T.min[lang];
       if (amtNum > MAX_USD) return T.max[lang];
       if (spendable != null && amtNum > spendable) return T.over[lang];
@@ -373,14 +383,14 @@ export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, s
 
    if (loadState === 'loading') {
       return (
-         <div className="flex items-center justify-center py-[48px] text-[var(--text-muted)]">
+         <div data-i18n-skip className="flex items-center justify-center py-[48px] text-[var(--text-muted)]">
             <Loader2 className="h-[22px] w-[22px] animate-spin" aria-hidden="true" />
          </div>
       );
    }
    if (loadState === 'error') {
       return (
-         <div className="space-y-[12px] py-[24px] text-center">
+         <div className="space-y-[12px] py-[24px] text-center" data-i18n-skip>
             {header}
             <p className="text-[14px] text-[var(--text-muted)]">{T.loadFail[lang]}</p>
             <GoldButton onClick={() => void load()}>{T.tryAgain[lang]}</GoldButton>
@@ -389,7 +399,7 @@ export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, s
    }
    if (!walt) {
       return (
-         <div className="space-y-[14px] py-[16px]">
+         <div className="space-y-[14px] py-[16px]" data-i18n-skip>
             {header}
             <div className="flex flex-col items-center gap-[10px] text-center">
                <WaltIcon size={56} />
@@ -404,7 +414,7 @@ export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, s
       const sentAmount = transfer?.amountIn ?? amount;
       const got = transfer?.amountOut ? Number(transfer.amountOut) : null;
       return (
-         <div className="space-y-[16px] py-[8px]">
+         <div className="space-y-[16px] py-[8px]" data-i18n-skip>
             {header}
             <div className="flex flex-col items-center gap-[10px] rounded-[18px] border-2 border-[var(--border-card)] bg-[var(--surface)] px-[18px] py-[24px] text-center">
                {phase === 'tracking' ? (
@@ -506,7 +516,7 @@ export default function WaltCashoutFlow({ isPreview, spendable, walletAddress, s
 
    const busy = phase === 'quoting' || phase === 'sending';
    return (
-      <div className="space-y-[14px] py-[4px]">
+      <div className="space-y-[14px] py-[4px]" data-i18n-skip>
          {header}
 
          {/* Saved Walt address — nothing to paste */}

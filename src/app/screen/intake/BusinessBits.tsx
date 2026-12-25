@@ -10,6 +10,8 @@ import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { BIZ_OTHER, BIZ_TEXT_MAX, bizAnswerOk, type BizAsk, type BizPhoto } from '@/lib/intake/business';
 import type { Lang } from '@/lib/intake/cards';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -24,6 +26,10 @@ const ACCEPT: Record<BizPhoto['how'], string> = {
    screenshot: 'image/jpeg,image/png,image/webp',
    video: 'video/mp4,video/webm,video/quicktime'
 };
+
+// "When is your next harvest or sale?" → "Later" = further away than next month. The page translation's "Later" is the
+// button that means "not now", so the languages it words get their own here (Filipino has its own in the table).
+const LATER_SALE: Partial<Record<LocaleCode, string>> = { id: 'Setelah itu', th: 'หลังจากนั้น', vi: 'Muộn hơn nữa' };
 
 /**
  * One business photo: a drawn example of a good one with one tip (BizExample; the video: its hint line), one button
@@ -147,6 +153,8 @@ export function BizAskCard({
    /** For the preview harness only. */
    startOther?: boolean;
 }) {
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   const laterSale = ask.id === 'harvest' ? LATER_SALE[locale] : undefined;
    const [picked, setPicked] = useState<string | null>(value?.v ?? null);
    const [other, setOther] = useState(startOther || value?.v === BIZ_OTHER.id);
    const [text, setText] = useState(value?.text ?? '');
@@ -208,7 +216,7 @@ export function BizAskCard({
                // A one-tap answer: the flow keeps the highlight a moment, then goes on.
                send({ v: id }, true);
             }}
-            options={ask.options ?? []}
+            options={(ask.options ?? []).map((o) => (laterSale && o.id === 'later' ? { ...o, label: { ...o.label, en: laterSale } } : o))}
             value={picked}
          />
          {ask.other ? (

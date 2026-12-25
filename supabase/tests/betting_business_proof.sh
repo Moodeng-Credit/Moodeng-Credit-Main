@@ -366,22 +366,22 @@ has 'text: new' "select private.approved_sms('$(id 30)'); select body from publi
 has 'text: borrowed before' "select private.approved_sms('$(id 31)'); select body from public.texts order by ctid desc limit 1" 'Welcome back!'
 has 'text: request waiting' "select private.approved_sms('$(id 32)'); select body from public.texts order by ctid desc limit 1" 'We have your $29 loan request'
 
-# --- The contract (20261223180000): betting of a husband on a shared account.
+# --- The contract (20261223180000): betting of a family member on a shared account.
 user 40; paid 40; bets 40 977 null; ins ct 40
-run -c "insert into public.pre_screenings (user_id, payslip_month) values ('$(id 40)', '{\"net\": 9938, \"status\": \"full\", \"agreed\": true, \"months\": 1}')"
+run -c "insert into public.pre_screenings (user_id, payslip_month) values ('$(id 40)', '{\"net\": 9757, \"status\": \"full\", \"agreed\": true, \"months\": 1}')"
 run -c "insert into public.kyc_identities (user_id, session_status, full_name) values ('$(id 40)', 'Approved', 'Bea Lim Santos')"
 check 'contract: first held for a person' "$(held ct)" 'team_check'
-check 'contract: take-home pay' "select app_private.take_home_php('$(id 40)')::int" '9938'
-run -c "select app_private.bet_contract_send('$(id 40)', 'My husband plays, we share the GCash.')" > /dev/null
+check 'contract: take-home pay' "select app_private.take_home_php('$(id 40)')::int" '9757'
+run -c "select app_private.bet_contract_send('$(id 40)', 'My brother plays, we share the GCash.')" > /dev/null
 check 'contract: now their turn' "$(held ct)" 'awaiting_proof'
 check 'contract: one link, sent once' "select count(*) || ' ' || (select count(*) from public.calls c join public.proof_requests p on p.id = c.id where p.user_id = '$(id 40)') from public.proof_requests where user_id = '$(id 40)'" '1 1'
 check 'contract: asking twice is one link' "select app_private.bet_contract_send('$(id 40)', 'x') = (select id from public.proof_requests where user_id = '$(id 40)')" 't'
 C=$(tok 40)
-has 'contract: limit in pesos' "select public.get_proof_request('$C')->'promise'->>'en'" 'more than ₱496 a month. That is 5% of my take-home pay of ₱9,938'
-has 'contract: their own words' "select public.get_proof_request('$C')->'promise'->>'fil'" 'My husband plays, we share the GCash.'
+has 'contract: limit in pesos' "select public.get_proof_request('$C')->'promise'->>'en'" 'more than ₱487 a month. That is 5% of my take-home pay of ₱9,757'
+has 'contract: their own words' "select public.get_proof_request('$C')->'promise'->>'fil'" 'My brother plays, we share the GCash.'
 has 'contract: not her name' "select public.sign_proof_promise('$C', 'Juan Cruz')" 'not the name on the ID'
 check 'contract: signed' "set role anon; select public.sign_proof_promise('$C', 'Bea Santos')->>'ok'" 'true'
-check 'contract: what we keep' "select terms || ' ' || limit_php || ' ' || pay_php || ' ' || (body like '%₱496%') || ' ' || (for_link is null) from public.borrower_promises where user_id = '$(id 40)'" 'limit 496 9938 true true'
+check 'contract: what we keep' "select terms || ' ' || limit_php || ' ' || pay_php || ' ' || (body like '%₱487%') || ' ' || (for_link is null) from public.borrower_promises where user_id = '$(id 40)'" 'limit 487 9757 true true'
 check 'contract: signed, not held for the old bets' "$(held ct)" '-'
 gone ct; ins ct2 40
 check 'contract: next request, nothing new' "$(held ct2)" '-'

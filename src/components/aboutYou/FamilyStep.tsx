@@ -19,11 +19,11 @@ const COPY = {
       next: 'Tuloy',
       error: 'Hindi na-save. Subukan ulit.'
    },
-   id: { title: 'Keluarga kamu', subtitle: '2 ketukan cepat, lalu pengajuanmu.', next: 'Lanjut', error: 'Gagal menyimpan. Coba lagi.' },
+   id: { title: 'Keluarga kamu', subtitle: '2 ketukan cepat, lalu permintaanmu.', next: 'Lanjut', error: 'Gagal menyimpan. Coba lagi.' },
    th: { title: 'ครอบครัวของคุณ', subtitle: 'แตะแค่ 2 ครั้ง แล้วไปต่อที่คำขอของคุณ', next: 'ต่อไป', error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง' },
    vi: {
-      title: 'Gia đình bạn',
-      subtitle: '2 lần chạm nhanh, rồi đến yêu cầu của bạn.',
+      title: 'Gia đình của bạn',
+      subtitle: '2 lần nhấn nhanh, rồi đến yêu cầu của bạn.',
       next: 'Tiếp tục',
       error: 'Không lưu được. Thử lại.'
    }

@@ -4,11 +4,11 @@ export const indonesianCoverageLanding: Record<string, string> = {
    // src/views/borrowerBenefits/sections/HeroSection.tsx
    'Microloans with USDC to build your credit': 'Pinjaman mikro USDC untuk membangun kreditmu',
    'connects borrowers directly with people willing to lend. There is no escrow desk and no middle-man setting the rules: you request, a moo-lender funds, and your repayment record grows from there.':
-      'menghubungkan peminjam langsung dengan orang yang mau memberi pinjaman. Tidak ada meja escrow dan tidak ada perantara yang membuat aturan: kamu mengajukan, moo-lender mendanai, dan riwayat pembayaranmu tumbuh dari situ.',
+      'menghubungkan peminjam langsung dengan orang yang mau memberi pinjaman. Tidak ada layanan escrow dan tidak ada perantara yang membuat aturan: kamu mengajukan, moo-lender mendanai, dan riwayat pembayaranmu tumbuh dari situ.',
 
    // src/views/borrowerBenefits/sections/OurMissionSection.tsx
    ", you're building a fairer financial world. Say goodbye to predatory apps that overcharge. We're restoring trust in personal finance, one transaction at a time.":
-      ', kamu ikut membangun dunia keuangan yang lebih adil. Ucapkan selamat tinggal pada aplikasi pinjaman yang menjerat dengan biaya selangit. Kami memulihkan kepercayaan pada keuangan pribadi, satu transaksi demi satu transaksi.',
+      ', kamu ikut membangun dunia keuangan yang lebih adil. Ucapkan selamat tinggal pada aplikasi pinjaman yang menjerat dengan biaya selangit. Kami memulihkan kepercayaan pada keuangan pribadi, transaksi demi transaksi.',
 
    // src/views/borrowerBenefits/sections/OurRoadmapSection.tsx
    Now: 'Sekarang',
@@ -24,7 +24,7 @@ export const indonesianCoverageLanding: Record<string, string> = {
    // src/views/lenderBenefits/config/mostNeededConfig.ts
    // Rendered as "{mainNumber} {subtitle}", e.g. "First market" and "Small steps".
    market: 'yang kami masuki',
-   steps: 'dulu',
+   steps: 'langkah',
 
    // src/views/lenderBenefits/config/featuresConfig.ts
    'Anonymous Lending': 'Memberi pinjaman secara anonim',
@@ -38,7 +38,7 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Keep going forever and grow!': 'Terus melangkah dan berkembang!',
 
    // src/views/about/sections/DirectLendBorrowSection.tsx
-   'How Direct Lend & Borrow Works': 'Cara Kerja Memberi & Menerima Pinjaman Langsung',
+   'How Direct Lend & Borrow Works': 'Cara kerja memberi & menerima pinjaman langsung',
    'Repayment + Interest': 'Pembayaran kembali + bunga',
 
    // src/views/about/sections/MoodengCreditSection.tsx
@@ -59,9 +59,9 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Hi there! I am Mecha! Leader of the Mechas, here to help': 'Halo! Aku Mecha! Pemimpin para Mecha, di sini untuk membantu',
    'explain how her platform works!': 'menjelaskan cara kerja platformnya!',
    'Your available credit limit: $15': 'Limit kredit yang tersedia: $15',
-   'Set Your Own Terms': 'Tentukan Ketentuanmu Sendiri',
+   'Set Your Own Terms': 'Atur ketentuanmu sendiri',
    '2. Choose repayment timeline': '2. Pilih jadwal pembayaran kembali',
-   Screenshot: 'Tangkapan layar',
+   Screenshot: 'Screenshot',
 
    // src/views/landing/config/partnersConfig.ts
    'TRUSTED BY PARTNERS AND INDIVIDUAL CREDIT BUILDERS': 'DIPERCAYA OLEH MITRA DAN PARA PEMBANGUN KREDIT',
@@ -93,7 +93,7 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'No Documents': 'Tanpa dokumen',
    'No Banks': 'Tanpa bank',
    'Worth Learning': 'Layak dipelajari',
-   'SET YOUR TERMS': 'TENTUKAN KETENTUANMU',
+   'SET YOUR TERMS': 'ATUR KETENTUANMU',
    'Get the Freedom to Choose Your...': 'Bebas memilih...',
    'Interest Rate': 'Suku bunga',
    'Payback Time': 'Waktu pembayaran kembali',
@@ -105,16 +105,16 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Icon clock': 'Ikon jam',
 
    // src/views/landing/sections/RevolutionizeSection.tsx
-   'A New Era of Microloans': 'Era Baru Pinjaman Mikro',
+   'A New Era of Microloans': 'Era baru pinjaman mikro',
    'No hidden fees, no surprises, and no changes.': 'Tanpa biaya tersembunyi, tanpa kejutan, dan tanpa perubahan mendadak.',
    "Everything is safely tracked on our blockchain, so you always know exactly what you're paying.":
       'Semuanya tercatat aman di blockchain kami, jadi kamu selalu tahu persis berapa yang kamu bayar.',
-   'Next-Level Credit Score': 'Skor Kredit Generasi Baru',
+   'Next-Level Credit Score': 'Skor kredit generasi baru',
    'Your privacy matters.': 'Privasimu penting.',
    'Moodeng never collects your name, contacts, social media, SIM, or photos.':
       'Moodeng tidak pernah mengumpulkan nama, kontak, media sosial, kartu SIM, atau fotomu.',
    'Your credit is based on repayments, not personal data.': 'Kreditmu dinilai dari pembayaran kembali, bukan dari data pribadi.',
-   'Community Lending': 'Pinjaman Komunitas',
+   'Community Lending': 'Pinjaman komunitas',
    'Connect with real people, not corporations': 'Terhubung dengan orang sungguhan, bukan korporasi',
    '. Our platform unites ethical': '. Platform kami menyatukan orang-orang',
    real: 'sungguhan',
@@ -128,15 +128,15 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Active loans : 2': 'Pinjaman aktif : 2',
    Payback: 'Pengembalian',
    Days: 'Hari',
-   'Send Your Help': 'Kirim Bantuanmu',
+   'Send Your Help': 'Kirim bantuanmu',
    '$300.00 credit unlocked': 'Limit kredit $300.00 terbuka',
    'REVOLUTIONIZE MICROLOANS': 'REVOLUSI PINJAMAN MIKRO',
    '& REIMAGINE CREDIT': '& WAJAH BARU KREDIT',
    'Emoji light bulb': 'Emoji bola lampu',
 
    // src/views/landing/sections/LoanOptionsSection.tsx
-   'Loan Options for a New Era': 'Pilihan Pinjaman untuk Era Baru',
-   'Traditional Loans': 'Pinjaman Tradisional',
+   'Loan Options for a New Era': 'Pilihan pinjaman untuk era baru',
+   'Traditional Loans': 'Pinjaman tradisional',
    'High Interest Rates': 'Suku bunga tinggi',
    'Collateral Required': 'Wajib ada jaminan',
    'Only Local Lenders in Local Currency': 'Hanya pemberi pinjaman lokal, dalam mata uang lokal',
@@ -147,18 +147,18 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Mdi cross circle': 'Ikon silang',
 
    // src/views/landing/sections/WhyLendSection.tsx
-   'Why Lend to': 'Kenapa Memberi Pinjaman ke',
-   'Real People': 'Orang Sungguhan',
-   'Directly?': 'Secara Langsung?',
+   'Why Lend to': 'Kenapa beri pinjaman ke',
+   'Real People': 'orang sungguhan',
+   'Directly?': 'secara langsung?',
    'Token rewards': 'Hadiah token',
    'Earn tokens by lending. Help govern the platform you support.':
       'Dapatkan token dengan memberi pinjaman. Ikut menentukan arah platform yang kamu dukung.',
-   'Passive Income': 'Penghasilan Pasif',
+   'Passive Income': 'Penghasilan pasif',
    'Generate returns while supporting borrowers in underserved regions.':
       'Raih imbal hasil sambil mendukung peminjam di wilayah yang kurang terlayani.',
 
    // src/views/landing/sections/CreditRebornSection.tsx
-   'Credit Reborn.': 'Kredit, Terlahir Kembali.',
+   'Credit Reborn.': 'Kredit, terlahir kembali.',
    'Repayment Rate': 'Tingkat pembayaran kembali',
    'New borrowers want to build their credit to unlock more credit':
       'Peminjam baru ingin membangun kredit agar bisa membuka limit yang lebih besar',
@@ -166,18 +166,18 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Get bang for your buck with strong reward incentives': 'Untung maksimal dengan insentif hadiah yang besar',
    '🌎 Be Helpful': '🌎 Bermanfaat',
    'Impact people positively when they’re in financial need': 'Beri dampak baik bagi orang yang sedang butuh bantuan keuangan',
-   'Credit Building': 'Membangun Kredit',
+   'Credit Building': 'Membangun kredit',
 
    // src/views/landing/sections/OurPartnershipsSection.tsx
    'OUR PARTNERSHIPS': 'KEMITRAAN KAMI',
    'GIVE HELP': 'BERI BANTUAN',
-   'SE Asia Emergency Care': 'Perawatan Darurat Asia Tenggara',
+   'SE Asia Emergency Care': 'Perawatan darurat Asia Tenggara',
    'Financing specialized treatments beyond national insurance coverage.':
       'Membiayai perawatan khusus yang tidak ditanggung asuransi nasional.',
-   'Water for Villages': 'Air untuk Desa',
+   'Water for Villages': 'Air untuk desa',
    'Funding sustainable village water infrastructure through community microloans.':
       'Mendanai infrastruktur air desa yang berkelanjutan lewat pinjaman mikro komunitas.',
-   'School Supplies in India': 'Perlengkapan Sekolah di India',
+   'School Supplies in India': 'Perlengkapan sekolah di India',
    'Helping families get school essentials': 'Membantu keluarga mendapatkan perlengkapan sekolah',
 
    // src/views/landing/sections/WhatPeopleSaySection.tsx
@@ -188,7 +188,7 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'As a lender it is cool to see it’s on-chain only. I gave it a try and threw some money on some people with interesting stories. Happy to help them! Getting paid back is a plus too.':
       'Sebagai pemberi pinjaman, keren rasanya semuanya on-chain. Aku mencoba dan meminjamkan sedikit uang ke beberapa orang dengan cerita yang menarik. Senang bisa membantu! Uangnya kembali juga, itu bonus.',
    'Username: CryptoLendingPro18': 'Nama pengguna: CryptoLendingPro18',
-   'Active Moo-lender': 'Moo-lender Aktif',
+   'Active Moo-lender': 'Moo-lender aktif',
    'I was worried if it was a meme. But, because there’s no middle-man I figured since they can’t touch the money, I will give it a try. Happy it works! Now I am building credit now.':
       'Awalnya aku khawatir ini cuma meme. Tapi karena tidak ada perantara, mereka tidak bisa menyentuh uangnya, jadi aku coba. Senang ternyata berhasil! Sekarang aku sedang membangun kredit.',
    'Username: GlobalStudentDreams2005': 'Nama pengguna: GlobalStudentDreams2005',
@@ -198,10 +198,10 @@ export const indonesianCoverageLanding: Record<string, string> = {
 
    // src/views/landing/sections/StartBuildingSection.tsx
    'WITH MICROLOANS': 'DENGAN PINJAMAN MIKRO',
-   'Small Loans': 'Pinjaman Kecil',
-   'Gradual Growth': 'Tumbuh Bertahap',
+   'Small Loans': 'Pinjaman kecil',
+   'Gradual Growth': 'Tumbuh bertahap',
    Enable: 'Aktifkan',
-   'Trust Building': 'Membangun Kepercayaan',
+   'Trust Building': 'Membangun kepercayaan',
    // src/views/lenderBenefits (verification copy corrected to ID + selfie / World ID)
    'Identity verified': 'Identitas terverifikasi',
    'Borrowers pass a quick ID + selfie check, or verify with World ID, before they can request funding.':
@@ -214,13 +214,13 @@ export const indonesianCoverageLanding: Record<string, string> = {
    'Every borrower completes a one-time identity check before requesting a loan.':
       'Setiap peminjam menyelesaikan cek identitas satu kali sebelum mengajukan pinjaman.',
    'Identity checks help us start with users who can prove they are unique, real borrowers.':
-      'Cek identitas membantu kami memulai dengan pengguna yang bisa membuktikan bahwa mereka peminjam nyata dan unik.',
+      'Cek identitas membantu kami memulai dengan pengguna yang bisa membuktikan bahwa mereka peminjam sungguhan, bukan akun ganda.',
    'Identity verification helps confirm one real person behind each borrower account.':
-      'Verifikasi identitas membantu memastikan ada satu orang nyata di balik setiap akun peminjam.',
+      'Verifikasi identitas membantu mengonfirmasi bahwa ada satu orang nyata di balik setiap akun peminjam.',
    'Verification is a trust signal, not a loan guarantee.': 'Verifikasi adalah sinyal kepercayaan, bukan jaminan pinjaman.',
    'Verified first': 'Terverifikasi dulu',
    'Borrowers complete a quick ID + selfie check, or verify with World ID, before they can request loans. That gives moo-lenders a real-person signal, and the ID is checked by our verification partner, never stored by Moodeng.':
-      'Peminjam menyelesaikan cek ID + selfie singkat, atau verifikasi dengan World ID, sebelum bisa mengajukan pinjaman. Moo-lender jadi tahu bahwa peminjamnya orang sungguhan, dan ID diperiksa oleh mitra verifikasi kami, tidak pernah disimpan oleh Moodeng.',
+      'Peminjam menyelesaikan cek ID + selfie singkat, atau verifikasi dengan World ID, sebelum bisa mengajukan pinjaman. Ini memberi moo-lender sinyal bahwa peminjamnya orang sungguhan, dan ID diperiksa oleh mitra verifikasi kami, tidak pernah disimpan oleh Moodeng.',
    'Borrowers who already use World App can verify with World ID instead of the ID + selfie check.':
       'Peminjam yang sudah memakai World App bisa verifikasi dengan World ID sebagai pengganti cek ID + selfie.',
    'We are starting with Filipinos and Southeast Asians working overseas. Small loans can cover urgent gaps and help borrowers build credit independently.':

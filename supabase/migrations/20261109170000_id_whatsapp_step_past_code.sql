@@ -2,8 +2,8 @@
 -- code sent from a +62 number (contact_verification_codes.sender_wa_id), not only while
 -- users.whatsapp_verified_at is set.
 --
--- 2026-11-09: a tester verified on Oct 26 from his +62 number, but his users.whatsapp_verified_at was
--- later cleared. The step asked again, SendPulse didn't pass his new code on, and he went round in a
+-- A tester verified from a +62 number, but users.whatsapp_verified_at was
+-- later cleared. The step asked again, SendPulse didn't pass the new code on, and they went round in a
 -- loop on step 2 with no way out. A code row the server confirmed is the same proof, so it counts.
 -- Only the `whatsapp` line changes; the rest is 20261108130000_indonesia_walt_username_step.sql as-is.
 

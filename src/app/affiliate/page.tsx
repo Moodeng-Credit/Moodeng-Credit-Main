@@ -9,6 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
 import { useLocalization } from '@/i18n';
+import type { LocaleCode } from '@/i18n/translations';
 import {
    AFFILIATE_DUE_SOON_SAMPLE,
    AFFILIATE_OVERDUE_SAMPLE,
@@ -60,7 +61,7 @@ import { ShareSheet, VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2R
 import InvitePandesalClaim from '@/views/referral/InvitePandesalClaim';
 import { type InviteLang, inviteLang, inviteText, pandesalInviteOf, rowPandesalAmount } from '@/views/referral/inviteRewardCopy';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
-import { inviteMessage } from '@/views/referral/sharkFighter/inviteMessage';
+import { inviteMessage, inviteShareLine } from '@/views/referral/sharkFighter/inviteMessage';
 import { SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
 /*
@@ -78,8 +79,170 @@ const CARD_GRADIENT = 'linear-gradient(160deg, #8f7dff 0%, #6b55f7 55%, #5a44e6 
 const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
 const SEEN_KEY = 'moodeng_affiliate_paid_seen';
 
+/*
+ * Lines built around a date, a month name, a code or a person's name. The page translator swaps whole pieces of text
+ * and knows numbers only, so these are written here in every language. The English must stay word for word
+ * (src/test/inviteShareOff.test.ts compares the page with a saved copy).
+ */
+type AffiliateSay = Record<
+   | 'copyCode'
+   | 'copyLink'
+   | 'joined'
+   | 'paidOn'
+   | 'loanOut'
+   | 'tooEarly'
+   | 'wasDue'
+   | 'ended'
+   | 'invoiceTitle'
+   | 'invoicePaid'
+   | 'invoiceSent'
+   | 'invoiceSentAmount'
+   | 'lineRepaid'
+   | 'lineFunded'
+   | 'aFriend'
+   | 'inviteLink'
+   | 'shareTitle'
+   | 'shareUser'
+   | 'sharePartner',
+   string
+>;
+
+const SAY: Record<LocaleCode, AffiliateSay> = {
+   en: {
+      copyCode: 'Copy code {code}',
+      copyLink: 'Copy this link',
+      joined: 'Joined {date}',
+      paidOn: 'We paid you on {date}',
+      loanOut: 'Their loan is out — we pay you on {date}',
+      tooEarly:
+         'Paid more than 2 weeks before it was due — doesn’t count. If they pay their next loan in its last 2 weeks, you get {amount}.',
+      wasDue: 'Was due {date}',
+      ended: 'It ended on {date}. There are no new earnings after that.',
+      invoiceTitle: '🧾 Your {month} invoice',
+      invoicePaid: '✅ {month} invoice paid — {amount}.',
+      invoiceSent: '🧾 {month} invoice sent. We’ll pay you soon.',
+      invoiceSentAmount: '🧾 {month} invoice sent — {amount}. We’ll pay you soon.',
+      lineRepaid: '{name} repaid',
+      lineFunded: '{name} funded',
+      aFriend: 'a friend',
+      inviteLink: 'Invite link',
+      shareTitle: 'Small loans on Moodeng Credit',
+      shareUser: 'I use Moodeng Credit for small loans. Join with my link (code {code}):',
+      sharePartner: 'Need a small loan? Try Moodeng Credit. Join with my link (code {code}):'
+   },
+   fil: {
+      copyCode: 'Kopyahin ang code {code}',
+      copyLink: 'Kopyahin ang link na ito',
+      joined: 'Sumali noong {date}',
+      paidOn: 'Binayaran ka namin noong {date}',
+      loanOut: 'Na-send na ang loan nila — babayaran ka namin sa {date}',
+      tooEarly:
+         'Nagbayad nang higit 2 linggo bago ang due date — hindi bilang. Kung bayaran nila ang susunod na loan sa huling 2 linggo nito, may {amount} ka.',
+      wasDue: 'Due noong {date}',
+      ended: 'Natapos ito noong {date}. Wala nang bagong kita pagkatapos noon.',
+      invoiceTitle: '🧾 Invoice mo para sa {month}',
+      invoicePaid: '✅ Bayad na ang invoice para sa {month} — {amount}.',
+      invoiceSent: '🧾 Na-send na ang invoice para sa {month}. Malapit ka na naming bayaran.',
+      invoiceSentAmount: '🧾 Na-send na ang invoice para sa {month} — {amount}. Malapit ka na naming bayaran.',
+      lineRepaid: '{name}, nagbayad na',
+      lineFunded: '{name}, na-fund na ang loan',
+      aFriend: 'isang kaibigan',
+      inviteLink: 'Invite link',
+      shareTitle: 'Maliliit na loan sa Moodeng Credit',
+      shareUser: 'Gumagamit ako ng Moodeng Credit para sa maliliit na loan. Sumali gamit ang link ko (code {code}):',
+      sharePartner: 'Kailangan mo ba ng maliit na loan? Subukan ang Moodeng Credit. Sumali gamit ang link ko (code {code}):'
+   },
+   id: {
+      copyCode: 'Salin kode {code}',
+      copyLink: 'Salin link ini',
+      joined: 'Bergabung {date}',
+      paidOn: 'Sudah kami bayar pada {date}',
+      loanOut: 'Pinjaman mereka sudah cair — kami akan membayarmu pada {date}',
+      tooEarly:
+         'Dibayar lebih dari 2 minggu sebelum jatuh tempo — tidak dihitung. Kalau mereka membayar pinjaman berikutnya dalam 2 minggu terakhirnya, kamu dapat {amount}.',
+      wasDue: 'Jatuh tempo {date}',
+      ended: 'Program ini berakhir pada {date}. Tidak ada penghasilan baru setelah itu.',
+      invoiceTitle: '🧾 Invoice {month} kamu',
+      invoicePaid: '✅ Invoice {month} sudah dibayar — {amount}.',
+      invoiceSent: '🧾 Invoice {month} sudah terkirim. Kami akan segera membayarmu.',
+      invoiceSentAmount: '🧾 Invoice {month} sudah terkirim — {amount}. Kami akan segera membayarmu.',
+      lineRepaid: '{name} sudah melunasi',
+      lineFunded: '{name} sudah didanai',
+      aFriend: 'seorang teman',
+      inviteLink: 'Link undangan',
+      shareTitle: 'Pinjaman kecil di Moodeng Credit',
+      shareUser: 'Aku pakai Moodeng Credit untuk pinjaman kecil. Gabung lewat link-ku (kode {code}):',
+      sharePartner: 'Butuh pinjaman kecil? Coba Moodeng Credit. Gabung lewat link-ku (kode {code}):'
+   },
+   th: {
+      copyCode: 'คัดลอกโค้ด {code}',
+      copyLink: 'คัดลอกลิงก์นี้',
+      joined: 'เข้าร่วมเมื่อ {date}',
+      paidOn: 'เราจ่ายเงินให้คุณเมื่อ {date}',
+      loanOut: 'เพื่อนได้รับเงินกู้แล้ว — เราจะจ่ายให้คุณวันที่ {date}',
+      tooEarly: 'จ่ายก่อนครบกำหนดเกิน 2 สัปดาห์ — ไม่นับ ถ้าเพื่อนจ่ายเงินกู้ก้อนถัดไปในช่วง 2 สัปดาห์สุดท้าย คุณจะได้ {amount}',
+      wasDue: 'ครบกำหนดเมื่อ {date}',
+      ended: 'โปรแกรมสิ้นสุดเมื่อ {date} หลังจากนั้นจะไม่มีรายได้ใหม่',
+      invoiceTitle: '🧾 ใบแจ้งหนี้เดือน{month}ของคุณ',
+      invoicePaid: '✅ จ่ายใบแจ้งหนี้เดือน{month}แล้ว — {amount}',
+      invoiceSent: '🧾 ส่งใบแจ้งหนี้เดือน{month}แล้ว เราจะจ่ายให้คุณเร็ว ๆ นี้',
+      invoiceSentAmount: '🧾 ส่งใบแจ้งหนี้เดือน{month}แล้ว — {amount} เราจะจ่ายให้คุณเร็ว ๆ นี้',
+      lineRepaid: '{name} ชำระคืนแล้ว',
+      lineFunded: '{name} ได้รับเงินกู้แล้ว',
+      aFriend: 'เพื่อนคนหนึ่ง',
+      inviteLink: 'ลิงก์ชวนเพื่อน',
+      shareTitle: 'เงินกู้ก้อนเล็กที่ Moodeng Credit',
+      shareUser: 'ฉันใช้ Moodeng Credit สำหรับเงินกู้ก้อนเล็ก สมัครผ่านลิงก์ของฉันได้เลย (โค้ด {code}):',
+      sharePartner: 'ต้องการเงินกู้ก้อนเล็กไหม? ลอง Moodeng Credit สมัครผ่านลิงก์ของฉันได้เลย (โค้ด {code}):'
+   },
+   vi: {
+      copyCode: 'Sao chép mã {code}',
+      copyLink: 'Sao chép liên kết này',
+      joined: 'Tham gia {date}',
+      paidOn: 'Chúng tôi đã trả bạn vào {date}',
+      loanOut: 'Khoản vay của họ đã được giải ngân — chúng tôi sẽ trả bạn vào {date}',
+      tooEarly:
+         'Trả trước ngày đến hạn hơn 2 tuần — không được tính. Nếu họ trả khoản vay tiếp theo trong 2 tuần cuối của khoản vay đó, bạn nhận {amount}.',
+      wasDue: 'Đã đến hạn {date}',
+      ended: 'Chương trình kết thúc vào {date}. Sau đó không có thu nhập mới.',
+      invoiceTitle: '🧾 Hóa đơn {month} của bạn',
+      invoicePaid: '✅ Hóa đơn {month} đã được thanh toán — {amount}.',
+      invoiceSent: '🧾 Đã gửi hóa đơn {month}. Chúng tôi sẽ sớm trả bạn.',
+      invoiceSentAmount: '🧾 Đã gửi hóa đơn {month} — {amount}. Chúng tôi sẽ sớm trả bạn.',
+      lineRepaid: '{name} đã trả xong',
+      lineFunded: '{name} đã được cấp vốn',
+      aFriend: 'một người bạn',
+      inviteLink: 'Liên kết mời',
+      shareTitle: 'Khoản vay nhỏ trên Moodeng Credit',
+      shareUser: 'Mình dùng Moodeng Credit cho các khoản vay nhỏ. Tham gia qua liên kết của mình (mã {code}):',
+      sharePartner: 'Cần một khoản vay nhỏ? Thử Moodeng Credit nhé. Tham gia qua liên kết của mình (mã {code}):'
+   }
+};
+
+const say = (locale: LocaleCode, key: keyof AffiliateSay, vars: Record<string, string> = {}): string =>
+   (SAY[locale] ?? SAY.en)[key].replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+
+/** How dates are written: English stays the phone's own way, as before. Thai keeps our year (2026, not 2569), like dateFormatters.ts. */
+const DATE_LOCALE: Record<LocaleCode, string | undefined> = {
+   en: undefined,
+   fil: 'en-US',
+   id: 'id-ID',
+   th: 'th-TH-u-ca-gregory',
+   vi: 'vi-VN'
+};
+
+/** An invoice line from the server ("CODE: Ana repaid", "Invite link: a friend repaid"): the name stays, the words are translated. */
+const invoiceLine = (label: string, locale: LocaleCode): string => {
+   const m = /^(.+?): (.+) (repaid|funded)$/.exec(label);
+   if (!m || locale === 'en') return label;
+   const from = m[1] === 'Invite link' ? say(locale, 'inviteLink') : m[1];
+   const name = m[2] === 'a friend' ? say(locale, 'aFriend') : m[2];
+   return `${from}: ${say(locale, m[3] === 'funded' ? 'lineFunded' : 'lineRepaid', { name })}`;
+};
+
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const shortDate = (iso: string, locale: LocaleCode) =>
+   new Date(iso).toLocaleDateString(DATE_LOCALE[locale], { month: 'short', day: 'numeric' });
 
 const readSeen = () => {
    try {
@@ -196,7 +359,7 @@ function HowItWorks({ payout, open, onFunding = false }: { payout: number; open:
             ))}
          </ol>
          <p className="mt-3 rounded-[14px] bg-[#f3f0ff] px-3 py-2 text-[14px] font-medium leading-5 text-[#594d65] dark:bg-white/5 dark:text-[#d9cfe6]">
-            👇 Below you can see each friend and what they still need to do. Friend forgot your code? Use “Add a friend” at the bottom.
+            👇 Below you can see each friend and what they still need to do. Friend forgot your code? Tap “Add them” at the bottom.
          </p>
       </details>
    );
@@ -229,6 +392,7 @@ function CodeCard({
    pdl?: { big: string; unit: string } | null;
 }) {
    const { copied, copy } = useCopy();
+   const { locale } = useLocalization();
    const [showOthers, setShowOthers] = useState(false);
    return (
       <section
@@ -245,7 +409,7 @@ function CodeCard({
                type="button"
                onClick={() => copy(main.code)}
                className="relative flex-1 overflow-visible rounded-[14px] bg-gradient-to-b from-white to-[#ece8ff] px-3 pb-3 pt-2.5 text-left"
-               aria-label={`Copy code ${main.code}`}
+               aria-label={say(locale, 'copyCode', { code: main.code })}
             >
                <span className="inline-block -rotate-3 rounded-[6px] bg-[#e6dcff] px-2 py-0.5 text-[12px] font-extrabold italic text-[#6b55f7]">
                   Your code
@@ -282,7 +446,7 @@ function CodeCard({
                {main.boost_amount > 0 ? (
                   <div className="rounded-[14px] bg-gradient-to-b from-[#fff7c9] to-[#ffe27a] px-2 py-1.5 text-center">
                      <span className="block text-[11px] font-extrabold italic text-[#7a4d00]">For your friend</span>
-                     <span className="block text-[13px] font-bold leading-4 text-[#6b55f7]">+{money(main.boost_amount)} loan limit</span>
+                     <span className="block text-[13px] font-bold leading-4 text-[#6b55f7]">{`+${money(main.boost_amount)} loan limit`}</span>
                   </div>
                ) : null}
             </div>
@@ -323,7 +487,7 @@ function CodeCard({
                   className="flex w-full items-center justify-between text-[13px] font-semibold text-white/90"
                   aria-expanded={showOthers}
                >
-                  Other codes ({others.length})
+                  {`Other codes (${others.length})`}
                   <ChevronDown className={clsx('h-4 w-4 transition-transform', showOthers && 'rotate-180')} />
                </button>
                {showOthers ? (
@@ -355,6 +519,7 @@ const POSTER_ORIGIN = 'https://moodeng.app';
 
 function PosterQr({ code }: { code: string }) {
    const link = buildInviteLink(code, POSTER_ORIGIN);
+   const { locale } = useLocalization();
    const [copied, setCopied] = useState(false);
    const canvasId = `poster-qr-${code}`;
 
@@ -364,7 +529,7 @@ function PosterQr({ code }: { code: string }) {
          setCopied(true);
          window.setTimeout(() => setCopied(false), 1500);
       } catch {
-         window.prompt('Copy this link', link);
+         window.prompt(say(locale, 'copyLink'), link);
       }
    };
 
@@ -413,9 +578,9 @@ function PosterQr({ code }: { code: string }) {
                <button
                   type="button"
                   onClick={() => void copyLink()}
-                  className="flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#efeaff] text-[15px] font-bold text-[#6b55f7] dark:bg-[#2c2439] dark:text-[#b3a6ff]"
+                  className="flex min-h-10 items-center justify-center gap-1.5 text-balance rounded-full bg-[#efeaff] px-1 py-0.5 text-[15px] leading-[18px] font-bold text-[#6b55f7] dark:bg-[#2c2439] dark:text-[#b3a6ff]"
                >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copied ? <Check className="h-4 w-4 shrink-0" /> : <Copy className="h-4 w-4 shrink-0" />}
                   {copied ? 'Copied' : 'Copy link'}
                </button>
                <button
@@ -510,7 +675,7 @@ function Milestones({ referrals }: { referrals: AffiliateReferral[] }) {
                            {m.title}
                         </p>
                         <p className={clsx('text-[13px] leading-4', isNext ? 'text-[#e39b12]' : 'text-[#7b6b8c] dark:text-[#a99cba]')}>
-                           {m.progress}/{m.goal} friends
+                           {`${m.progress}/${m.goal} friends`}
                         </p>
                      </div>
                      {m.done ? (
@@ -572,7 +737,7 @@ function StepTrack({ step, tone, flag }: { step: 1 | 2 | 3 | 4; tone: 'purple' |
                   />
                   <span
                      className={clsx(
-                        'mt-1 text-center text-[11px] leading-3',
+                        'mt-1 px-1 text-center text-[11px] leading-3',
                         reached ? 'font-semibold' : 'text-[#7b6b8c] dark:text-[#a99cba]'
                      )}
                      style={reached ? { color } : undefined}
@@ -657,25 +822,39 @@ const CHECK_TONE: Record<AffiliateCheckTone, string> = {
    red: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
 };
 
-const callTime = (iso: string) =>
-   new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const callTime = (iso: string, locale: LocaleCode) =>
+   new Date(iso).toLocaleString(DATE_LOCALE[locale], {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+   });
 
 /** Documents + call status for a friend who isn't approved yet. */
 function FriendChecks({ checks }: { checks: AffiliateCheck[] }) {
+   const { locale } = useLocalization();
    if (checks.length === 0) return null;
    return (
       <div className="mt-2 flex flex-wrap gap-1.5">
          {checks.map((c) => (
             <span key={c.kind} className={clsx('rounded-full px-2.5 py-0.5 text-[12px] font-semibold leading-5', CHECK_TONE[c.tone])}>
                {c.kind === 'docs' ? '📄' : '📞'} {c.label}
-               {c.at ? ` · ${callTime(c.at)}` : ''}
+               {c.at ? ` · ${callTime(c.at, locale)}` : ''}
             </span>
          ))}
       </div>
    );
 }
 
-function hintText(r: AffiliateReferral, stage: AffiliateStage, paused: boolean, todo: string | null = null, pdl: RowPandesal = null) {
+function hintText(
+   r: AffiliateReferral,
+   stage: AffiliateStage,
+   paused: boolean,
+   locale: LocaleCode,
+   todo: string | null = null,
+   pdl: RowPandesal = null
+) {
    if (pdl) {
       const n = { n: pdl.n };
       if (stage === 'owed' || stage === 'repaid')
@@ -685,22 +864,27 @@ function hintText(r: AffiliateReferral, stage: AffiliateStage, paused: boolean, 
               ? inviteText(pdl.lang, 'hintWaiting', n)
               : inviteText(pdl.lang, 'hintLocked', n);
       if (stage === 'locked') return inviteText(pdl.lang, 'hintLocked', n);
-      if (stage === 'too_early') return inviteText(pdl.lang, 'hintEarly', n);
+      // Its number comes twice (2 weeks … 2 weeks), which the page translator can't follow: say it here.
+      if (stage === 'too_early')
+         return locale === 'en' || locale === 'fil'
+            ? inviteText(pdl.lang, 'hintEarly', n)
+            : say(locale, 'tooEarly', { amount: `${pdl.n} Pandesal` });
       if (stage === 'borrowed' && !r.claimed && !r.repaid_not_counted) return inviteText(pdl.lang, 'hintBorrowed', n);
    }
    if (todo && (stage === 'signed_up' || stage === 'checking')) return r.added_by_you ? `Added by you · ${todo}` : todo;
-   if (stage === 'paid') return r.paid_at ? `We paid you on ${shortDate(r.paid_at)}` : 'We paid you';
+   if (stage === 'paid') return r.paid_at ? say(locale, 'paidOn', { date: shortDate(r.paid_at, locale) }) : 'We paid you';
    if (stage === 'voucher') return `₱${r.voucher_php ?? 250} food voucher instead of ${money(r.payout_amount)}`;
    if (stage === 'owed') {
       if (paused) return 'Repay your loan first — then we send it';
       if (r.funded_reward)
-         return `Their loan is out — we pay you on ${nextAffiliatePayday().toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}`;
+         return say(locale, 'loanOut', {
+            date: nextAffiliatePayday().toLocaleDateString(DATE_LOCALE[locale], { month: 'short', day: 'numeric', timeZone: 'UTC' })
+         });
       return 'They repaid — we’ll send your money';
    }
    if (stage === 'locked') return 'Repay a loan yourself to unlock it';
    if (stage === 'rejected') return 'Not approved by our team — they can’t borrow';
-   if (stage === 'too_early')
-      return `Paid more than 2 weeks before it was due — doesn’t count. If they pay their next loan in its last 2 weeks, you get ${money(r.payout_amount)}.`;
+   if (stage === 'too_early') return say(locale, 'tooEarly', { amount: money(r.payout_amount) });
    if (stage === 'checking') return 'Our team is checking them now';
    if (stage === 'approved') return r.claimed ? 'Approved · tracked, no payout' : 'Approved — they can take a loan now';
    if (r.claimed) return 'Added by you · tracked, no payout';
@@ -730,6 +914,7 @@ function FriendRow({
    /** Personal friend in Pandesal mode (or already rewarded in Pandesal); null = money, unchanged. */
    pdl?: RowPandesal;
 }) {
+   const { locale } = useLocalization();
    const realStage = referralStage(r, unlocked);
    // Pandesal is never "money owed to you": the gold owed look is for money only.
    const stage = pdl && realStage === 'owed' ? 'repaid' : realStage;
@@ -759,7 +944,7 @@ function FriendRow({
                   {r.full_name || r.first_name}
                </p>
                <p className="text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">
-                  Joined {shortDate(r.joined_at)}
+                  {say(locale, 'joined', { date: shortDate(r.joined_at, locale) })}
                   {showCode ? ` · ${r.code}` : ''}
                </p>
                <FriendWho r={r} />
@@ -790,7 +975,7 @@ function FriendRow({
                     : 'text-[#7b6b8c] dark:text-[#a99cba]'
             )}
          >
-            {hintText(r, realStage, paused, todo, pdl)}
+            {hintText(r, realStage, paused, locale, todo, pdl)}
          </p>
          {canVoucher ? (
             <button
@@ -798,7 +983,7 @@ function FriendRow({
                onClick={() => onVoucher(r)}
                className="mt-1.5 text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
             >
-               Take a ₱{voucherPhp} food voucher instead
+               {`Take a ₱${voucherPhp} food voucher instead`}
             </button>
          ) : null}
       </li>
@@ -838,7 +1023,8 @@ function Friends({
                pdlLine.head
             ) : (
                <>
-                  Signed up → Approved → Has a loan → Repaid = <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{money(payout)} for you</b>
+                  Signed up → Approved → Has a loan → Repaid ={' '}
+                  <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{`${money(payout)} for you`}</b>
                </>
             )}
          </p>
@@ -918,6 +1104,8 @@ function ClaimFriend({
       }
    });
    const errorText = claimErrorText((mutation.error as { message?: string } | null)?.message);
+   // The server puts the friend's name in this one: keep the name in its own piece so the words around it are translated.
+   const alreadyAdded = /^You already added (.+) — we're checking it\.$/.exec(errorText ?? '')?.[1];
    const field =
       'h-[44px] rounded-[10px] border border-[#e1dbe8] bg-white px-3 text-[16px] text-[#594d65] dark:border-[#3a3047] dark:bg-[#1d1726] dark:text-[#e6def2]';
 
@@ -965,7 +1153,17 @@ function ClaimFriend({
                      maxLength={120}
                      className={field}
                   />
-                  {errorText ? <p className="text-[14px] text-red-600 dark:text-red-400">{errorText}</p> : null}
+                  {errorText ? (
+                     <p className="text-[14px] text-red-600 dark:text-red-400">
+                        {alreadyAdded ? (
+                           <>
+                              You already added <span data-i18n-skip>{alreadyAdded}</span> — we&apos;re checking it.
+                           </>
+                        ) : (
+                           errorText
+                        )}
+                     </p>
+                  ) : null}
                   <button
                      type="submit"
                      disabled={name.trim().length < 2 || mutation.isPending}
@@ -998,7 +1196,7 @@ function ClaimFriend({
          )}
          {sent ? (
             <p className="mt-3 rounded-[10px] bg-emerald-50 px-3 py-2 text-[14px] font-medium text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-               Got it — we&apos;re checking {sent}. They&apos;ll show up above once we find them.
+               Got it — we&apos;re checking <span data-i18n-skip>{sent}</span>. They&apos;ll show up above once we find them.
             </p>
          ) : null}
          {claims.length ? (
@@ -1030,6 +1228,12 @@ const shortWallet = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
 
 function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sample: boolean }) {
    const queryClient = useQueryClient();
+   const { locale } = useLocalization();
+   const monthName = (month: string) => {
+      const name = invoiceMonthName(month, DATE_LOCALE[locale]);
+      // "Tháng 11" always sits mid-sentence here: "Hóa đơn tháng 11 của bạn".
+      return locale === 'vi' ? name.toLowerCase() : name;
+   };
    const [justSent, setJustSent] = useState(false);
    const mutation = useMutation({
       mutationFn: () => (sample ? Promise.resolve() : submitAffiliateInvoice('')),
@@ -1051,7 +1255,7 @@ function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sampl
 
    if (mode === 'sent') {
       const latest = state.invoices[0];
-      const month = latest ? invoiceMonthName(latest.month) : state.openMonth ? invoiceMonthName(state.openMonth) : '';
+      const month = latest ? monthName(latest.month) : state.openMonth ? monthName(state.openMonth) : '';
       const paid = !justSent && latest?.paid;
       return (
          <section
@@ -1064,26 +1268,28 @@ function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sampl
             aria-label="Your invoice"
          >
             {paid
-               ? `✅ ${month} invoice paid — ${money(latest.amount)}.`
-               : `🧾 ${month} invoice sent${latest && !justSent ? ` — ${money(latest.amount)}` : ''}. We’ll pay you soon.`}
+               ? say(locale, 'invoicePaid', { month, amount: money(latest.amount) })
+               : latest && !justSent
+                 ? say(locale, 'invoiceSentAmount', { month, amount: money(latest.amount) })
+                 : say(locale, 'invoiceSent', { month })}
          </section>
       );
    }
 
-   const month = invoiceMonthName(state.openMonth ?? '');
+   const month = monthName(state.openMonth ?? '');
    const errorText = mutation.error ? invoiceErrorText((mutation.error as { message?: string }).message) : null;
    return (
       <section className="mt-4 rounded-[14px] bg-dv2-card p-4" aria-label="Send your invoice">
-         <h3 className="text-[17px] font-bold text-[#594d65] dark:text-[#e6def2]">🧾 Your {month} invoice</h3>
+         <h3 className="text-[17px] font-bold text-[#594d65] dark:text-[#e6def2]">{say(locale, 'invoiceTitle', { month })}</h3>
          <p className="mt-1 text-[30px] font-bold leading-9 text-[#e39b12]">{money(state.amount)}</p>
          <ul className="mt-2 flex flex-col gap-1 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
             {state.items.slice(0, 8).map((i) => (
                <li key={i.id} className="flex justify-between gap-3">
-                  <span className="truncate">{i.label}</span>
+                  <span className="truncate">{invoiceLine(i.label, locale)}</span>
                   <span className="shrink-0">{money(i.amount)}</span>
                </li>
             ))}
-            {state.items.length > 8 ? <li>…and {state.items.length - 8} more</li> : null}
+            {state.items.length > 8 ? <li>{`…and ${state.items.length - 8} more`}</li> : null}
             {state.ahead > 0 ? (
                <li className="flex justify-between gap-3">
                   <span>Already paid ahead</span>
@@ -1092,9 +1298,8 @@ function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sampl
             ) : null}
          </ul>
          <p className="mt-2 text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">
-            {state.walletAddress
-               ? `Paid in USDC to your Moodeng wallet ${shortWallet(state.walletAddress)}`
-               : 'Paid in USDC to your Moodeng wallet'}
+            Paid in USDC to your Moodeng wallet
+            {state.walletAddress ? <span data-i18n-skip> {shortWallet(state.walletAddress)}</span> : null}
          </p>
          {errorText ? <p className="mt-2 text-[14px] text-red-600 dark:text-red-400">{errorText}</p> : null}
          <button
@@ -1121,6 +1326,7 @@ function PaymentsSent({
    aheadLeft: number;
    payout: number;
 }) {
+   const { locale } = useLocalization();
    const friends = payout > 0 ? Math.floor(aheadLeft / payout + 0.001) : 0;
    return (
       <section className="mt-4 rounded-[14px] bg-dv2-card px-4 py-3" aria-label="Money we sent you">
@@ -1132,7 +1338,7 @@ function PaymentsSent({
                   className="flex items-center justify-between gap-3 text-[14px] text-[#594d65] dark:text-[#d9cfe6]"
                >
                   <span>
-                     <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{money(p.amount)}</b> · {shortDate(p.sent_at)}
+                     <b className="text-[#6b55f7] dark:text-[#b3a6ff]">{money(p.amount)}</b> · {shortDate(p.sent_at, locale)}
                   </span>
                   {p.tx_hash ? (
                      <a
@@ -1149,11 +1355,11 @@ function PaymentsSent({
          </ul>
          {aheadLeft > 0 ? (
             <p className="mt-2 rounded-[10px] bg-emerald-50 px-3 py-2 text-[13px] font-medium leading-5 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-200">
-               🎉 {money(aheadLeft)} is paid ahead
-               {friends > 0
-                  ? ` — it covers your next ${friends === 1 ? 'friend' : `${friends} friends`} who repay${friends === 1 ? 's' : ''}`
-                  : ''}
-               . You already have it.
+               {friends > 1
+                  ? `🎉 ${money(aheadLeft)} is paid ahead — it covers your next ${friends} friends who repay. You already have it.`
+                  : friends === 1
+                    ? `🎉 ${money(aheadLeft)} is paid ahead — it covers your next friend who repays. You already have it.`
+                    : `🎉 ${money(aheadLeft)} is paid ahead. You already have it.`}
             </p>
          ) : null}
       </section>
@@ -1163,7 +1369,8 @@ function PaymentsSent({
 /* ---------- Closed partner: frozen totals, never a friend's name or loan ---------- */
 
 function ClosedSummary({ summary }: { summary: AffiliateClosedSummary }) {
-   const ended = new Date(summary.endedAt).toLocaleDateString('en-US', {
+   const { locale } = useLocalization();
+   const ended = new Date(summary.endedAt).toLocaleDateString(DATE_LOCALE[locale] ?? 'en-US', {
       month: 'long',
       day: 'numeric',
       year: 'numeric',
@@ -1177,9 +1384,7 @@ function ClosedSummary({ summary }: { summary: AffiliateClosedSummary }) {
       <>
          <section className="mt-8 rounded-[14px] bg-dv2-card p-5 text-center">
             <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">Your partner program has ended</p>
-            <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
-               It ended on {ended}. There are no new earnings after that.
-            </p>
+            <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">{say(locale, 'ended', { date: ended })}</p>
          </section>
          <section className="mt-4 flex rounded-[14px] bg-dv2-card px-2 py-4" aria-label="Your totals">
             {cells.map((c, i) => (
@@ -1214,7 +1419,7 @@ function PaidPopup({ amount, count, onClose }: { amount: number; count: number; 
          >
             <img src="/hippos/party.webp" width={480} height={424} alt="" className="mx-auto h-[130px] w-auto" />
             <p id="aff-paid-title" className="mt-2 text-[30px] font-black italic leading-9 text-[#6b55f7] dark:text-[#b3a6ff]">
-               You got paid {money(amount)}!
+               {`You got paid ${money(amount)}!`}
             </p>
             <p className="mt-1 text-[15px] leading-5 text-[#594d65] dark:text-[#cfc4dd]">
                {count === 1 ? 'A friend you invited repaid their loan.' : `${count} friends you invited repaid their loans.`} Thank you for
@@ -1236,8 +1441,8 @@ function PaidPopup({ amount, count, onClose }: { amount: number; count: number; 
 /* ---------- Admin view ---------- */
 
 const OVERDUE_ID = 'overdue-friends';
-const dueDay = (ymd: string) =>
-   ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+const dueDay = (ymd: string, locale: LocaleCode) =>
+   ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(DATE_LOCALE[locale], { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
 
 /** Top of the page: "2 friends need a reminder" — taps down to the list. */
 function OverdueBadge({ count }: { count: number }) {
@@ -1258,6 +1463,7 @@ function OverdueBadge({ count }: { count: number }) {
 
 /** Friends on your code whose loan is past due, worst first. Only ever your own people (affiliate_overdue_for). */
 function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
+   const { locale } = useLocalization();
    return (
       <section id={OVERDUE_ID} className="mt-6 scroll-mt-4">
          <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Overdue Friends</h2>
@@ -1284,7 +1490,9 @@ function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
                            WhatsApp {whatsappDisplay(f.whatsapp)}
                         </a>
                      ) : null}
-                     <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">Was due {dueDay(f.due_date)}</p>
+                     <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">
+                        {say(locale, 'wasDue', { date: dueDay(f.due_date, locale) })}
+                     </p>
                   </div>
                   <div className="shrink-0 text-right">
                      <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
@@ -1307,6 +1515,7 @@ function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
  * Only for codes the team switched on (affiliate_due_soon_for); everyone else gets an empty list and sees nothing.
  */
 function DueSoonFriends({ friends }: { friends: AffiliateDueSoonFriend[] }) {
+   const { locale } = useLocalization();
    return (
       <section className="mt-6">
          <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Due in the next 10 days</h2>
@@ -1339,7 +1548,7 @@ function DueSoonFriends({ friends }: { friends: AffiliateDueSoonFriend[] }) {
                   <div className="shrink-0 text-right">
                      <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
                      <p className="mt-0.5 text-[13px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">{dueSoonText(f.days_left)}</p>
-                     <p className="mt-0.5 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">{dueDay(f.due_date)}</p>
+                     <p className="mt-0.5 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">{dueDay(f.due_date, locale)}</p>
                   </div>
                </div>
             ))}
@@ -1550,13 +1759,13 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
    const shareText = !main
       ? ''
       : isAffiliateOnly && !adminView
-        ? `Need a small loan? Try Moodeng Credit. Join with my link (code ${main.code}):`
-        : `I use Moodeng Credit for small loans. Join with my link (code ${main.code}):`;
+        ? say(locale, 'sharePartner', { code: main.code })
+        : say(locale, 'shareUser', { code: main.code });
    const isShark = main?.personal === true && !isAffiliateOnly;
    const sharkPdl = isShark ? pdlInvite : null;
    const copyInviteMessage = () => {
       if (!main) return;
-      void navigator.clipboard?.writeText(inviteMessage(main.code, shareLink)).then(() => {
+      void navigator.clipboard?.writeText(inviteMessage(main.code, shareLink, locale)).then(() => {
          setShareCopied(true);
          window.setTimeout(() => setShareCopied(false), 1500);
       });
@@ -1735,13 +1944,9 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
          {sharing ? (
             <ShareSheet
                link={shareLink}
-               text={
-                  isShark
-                     ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, hindi illegal OLA, walang 5-6 😤 Code ko: ${main.code}`
-                     : shareText
-               }
-               title="Small loans on Moodeng Credit"
-               copyText={isShark ? inviteMessage(main.code, shareLink) : `${shareText} ${shareLink}`}
+               text={isShark ? inviteShareLine(main.code, locale) : shareText}
+               title={say(locale, 'shareTitle')}
+               copyText={isShark ? inviteMessage(main.code, shareLink, locale) : `${shareText} ${shareLink}`}
                onClose={() => setSharing(false)}
                onCopied={() => {
                   setShareCopied(true);

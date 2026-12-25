@@ -80,8 +80,8 @@ describe('phone account details', () => {
    });
 
    it('gives Facebook sign-ups without an email a placeholder, recognised like the others', () => {
-      const email = facebookPlaceholderEmail('5038e60e-0000-4000-8000-123456789abc');
-      expect(email).toBe('facebook_5038e60e000040008000123456789abc@moodeng.app');
+      const email = facebookPlaceholderEmail('fdfef80e-0000-4000-8000-123456789abc');
+      expect(email).toBe('facebook_fdfef80e000040008000123456789abc@moodeng.app');
       expect(isPlaceholderEmail(email)).toBe(true);
    });
 
@@ -123,7 +123,7 @@ describe('flags', () => {
    });
 
    it('phNetwork: Globe/TM, DITO and Smart/TNT/Sun by prefix; unclear prefixes are unknown', () => {
-      expect(phNetwork('+639569967993')).toBe('globe');
+      expect(phNetwork('+639560000000')).toBe('globe');
       expect(phNetwork('+639171234567')).toBe('globe');
       expect(phNetwork('+639911234567')).toBe('dito');
       expect(phNetwork('+639181234567')).toBe('smart');

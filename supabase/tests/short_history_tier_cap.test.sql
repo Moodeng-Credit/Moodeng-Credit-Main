@@ -95,15 +95,15 @@ select pg_temp.check('W12 intake: 8-day statement (period_days 331 ignored) caps
   pg_temp.c(87655312)->>'group' = 'g2' and (pg_temp.c(87655312)->>'weak_proof')::boolean and pg_temp.c(87655312)->>'source' = 'ai_evidence', pg_temp.c(87655312)::text);
 -- W13: a month-long statement: unchanged (tier 4 at most on an intake read).
 select pg_temp.mk(87655313, '25k_plus');
-select pg_temp.intake(87655313, '{"gcash": {"statement": true, "doc_type": "gcash_history", "monthly_php": 28951, "history": {"span_days": 32}}}'::jsonb, 28951);
+select pg_temp.intake(87655313, '{"gcash": {"statement": true, "doc_type": "gcash_history", "monthly_php": 28400, "history": {"span_days": 32}}}'::jsonb, 28400);
 select pg_temp.check('W13 intake: 32-day statement stays tier 4', pg_temp.c(87655313)->>'group' = 'g4' and pg_temp.c(87655313)->'weak_proof' is null, pg_temp.c(87655313)::text);
 -- W14: a payslip proof with a 1-day statement beside it: the payslip is the figure, unchanged.
 select pg_temp.mk(87655314, '25k_plus');
-select pg_temp.intake(87655314, '{"proof": {"doc_type": "payslip", "monthly_php": 32121}, "gcash": {"statement": true, "history": {"span_days": 1}}}'::jsonb, 32121);
+select pg_temp.intake(87655314, '{"proof": {"doc_type": "payslip", "monthly_php": 31800}, "gcash": {"statement": true, "history": {"span_days": 1}}}'::jsonb, 31800);
 select pg_temp.check('W14 intake: payslip proof not capped by a short statement', pg_temp.c(87655314)->>'group' = 'g4' and pg_temp.c(87655314)->'weak_proof' is null, pg_temp.c(87655314)::text);
 -- W15: a short statement a person corrected (team_correction) is the team's figure: unchanged.
 select pg_temp.mk(87655315, '25k_plus');
-select pg_temp.intake(87655315, '{"gcash": {"statement": true, "monthly_php": 25331, "history": {"span_days": 10}, "team_correction": {"why": "checked"}}}'::jsonb, 25331);
+select pg_temp.intake(87655315, '{"gcash": {"statement": true, "monthly_php": 26550, "history": {"span_days": 10}, "team_correction": {"why": "checked"}}}'::jsonb, 26550);
 select pg_temp.check('W15 intake: a team-corrected short statement keeps tier 4', pg_temp.c(87655315)->>'group' = 'g4', pg_temp.c(87655315)::text);
 -- W16: limit_intake_evidence still answers for has_income_proof (the weak mark is extra, never a null).
 select pg_temp.check('W16 weak intake evidence is still evidence', app_private.limit_intake_evidence(pg_temp.u(87655312)) ? 'monthly_php'

@@ -10,9 +10,9 @@ Deno.test('the line: ₱1,000 unless the setting says otherwise; 0 switches it o
 });
 
 Deno.test('a PDF line: the amount, never the balance after it; one number alone is not read', () => {
-   assertEquals(amountOnLine('2026-12-06 02:21 PM Payment to Play Zone # 10.00 93.51'), 10);
-   assertEquals(amountOnLine('Payment to Play Zone 1,200.00 93.51'), 1200);
-   assertEquals(amountOnLine('Payment to Play Zone 93.51'), null);
+   assertEquals(amountOnLine('2026-12-05 03:40 PM Payment to Play Zone # 20.00 88.40'), 20);
+   assertEquals(amountOnLine('Payment to Play Zone 1,200.00 88.40'), 1200);
+   assertEquals(amountOnLine('Payment to Play Zone 88.40'), null);
    assertEquals(amountOnLine('Payment to Play Zone 1234567890123'), null);
 });
 
@@ -37,7 +37,7 @@ Deno.test('a statement: its rows or its files, whichever is more; names with no 
 });
 
 Deno.test('the day of each bet: what a person accepted before is told from what is new', () => {
-   assertEquals(dayIn('2026-12-09 02:21 PM Payment to Play Zone 200.00 93.51'), '2026-12-09');
+   assertEquals(dayIn('2026-12-09 03:40 PM Payment to Play Zone 200.00 88.40'), '2026-12-09');
    assertEquals(dayIn('Dec 9, 2026 2:21 PM'), '2026-12-09');
    assertEquals(dayIn('9 December 2026'), '2026-12-09');
    for (const no of ['12/09/2026', '2:21 PM', 'Dec 9', 'Feb 31, 2026', '2026-13-01', '', null]) assertEquals(dayIn(no), null, String(no));

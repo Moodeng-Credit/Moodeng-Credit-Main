@@ -52,12 +52,12 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Yeahh! You’re booked 🎉': 'Yehey! Naka-book ka na 🎉',
    'Pick a new time for your 15-min call.': 'Pumili ng bagong oras para sa 15-min call mo.',
    'Pick a new time for your 15-min call with Emma.': 'Pumili ng bagong oras para sa 15-min call mo kay Emma.',
-   'Quick 15-min call with Emma before your first loan.': 'Mabilis na 15-min call kay Emma bago ang unang loan mo.',
+   'Quick 15-min call with Emma before your first loan.': 'Mabilis na 15-min call kay Emma bago ang una mong loan.',
    'We meet every borrower — approval within a day.': 'Kinakausap namin ang bawat borrower. May sagot sa loob ng isang araw.',
    'Great work — moo-lenders will see it beside your request.': 'Ayos! Makikita ito ng moo-lenders sa tabi ng request mo.',
    "That's okay. Pick a new time below. Miss 2 calls and you can't book again.":
       'Okay lang. Pumili ng bagong oras sa baba. Kapag 2 calls ang na-miss mo, hindi ka na makakapag-book ulit.',
-   '🦈 Play Shark Chomp while you wait': '🦈 Maglaro habang naghihintay',
+   '🦈 Play Shark Chomp while you wait': '🦈 Laruin ang Shark Chomp habang naghihintay',
    '3 things to know before your call': '3 bagay na dapat malaman bago ang call mo',
    '1 hour before your call.': '1 oras bago ang call mo.',
    '📱 Get a text reminder': '📱 Magpa-remind sa text',
@@ -88,18 +88,18 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'or your number': 'o ang number mo',
    'Enter the email address the code was sent to.': 'Ilagay ang email address kung saan na-send ang code.',
    'Enter the 6-digit code from the text.': 'Ilagay ang 6-digit code na nasa text.',
-   'Resend in 30s': 'Ipa-send ulit sa loob ng 30s',
+   'Resend in 30s': 'I-resend pagkatapos ng 30s',
    'No code yet?': 'Wala pang code?',
    'Get help on Messenger': 'Humingi ng tulong sa Messenger',
    'Use Facebook instead': 'Facebook na lang ang gamitin',
    'Get it by email': 'Kunin sa email',
    'Enter the 6-digit code we sent to you@example.com.': 'Ilagay ang 6-digit code na na-send namin sa you@example.com.',
    'Wrong email? Change it': 'Maling email? Palitan ito',
-   'Resend code in 30s': 'Ipa-send ulit ang code sa loob ng 30s',
+   'Resend code in 30s': 'I-resend ang code pagkatapos ng 30s',
    'Saved on this phone as you go — you can leave and finish later.':
       'Naka-save na ito sa phone mo. Puwede kang umalis at tapusin ito mamaya.',
-   'how you describe your work': 'kung paano mo ilalarawan ang trabaho mo',
-   'your payday': 'ang payday mo',
+   'how you describe your work': 'klase ng trabaho mo',
+   'your payday': 'araw ng sahod mo',
    'Connecting securely…': 'Kumokonekta nang ligtas…',
    'Saving it to your account…': 'Sine-save sa account mo…',
    'Done — your wallet is ready!': 'Tapos na, handa na ang wallet mo!',
@@ -130,7 +130,7 @@ export const filipinoCoverageGaps: Record<string, string> = {
    '✓ Connected!': '✓ Connected na!',
    'To go back, swipe right along the bottom edge of the screen, or tap':
       'Para bumalik, mag-swipe pakanan sa pinakababa ng screen, o i-tap ang',
-   'at the top left.': 'sa itaas sa kaliwa.',
+   'at the top left.': 'sa kaliwang itaas.',
    "This link doesn't look right": 'Parang may mali sa link na ito',
    'again for a new code.': 'ulit para sa bagong code.',
    'Tap the button. Our chat opens in Messenger — tap': 'I-tap ang button. Bubukas ang chat namin sa Messenger. I-tap ang',
@@ -143,7 +143,7 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'if it asks.': 'kung lumabas ito.',
    "Didn't work? Send this code to": 'Hindi gumana? I-send ang code na ito kay',
    'on Messenger:': 'sa Messenger:',
-   '(copied)': '(na-copy na)',
+   '(copied)': '(nakopya na)',
    'Then go back to Moodeng': 'Tapos bumalik sa Moodeng',
    '— it turns green on its own.': '— kusa itong magiging green.',
    'Send your code on Messenger': 'I-send ang code mo sa Messenger',
@@ -157,16 +157,16 @@ export const filipinoCoverageGaps: Record<string, string> = {
       'Hindi pumapayag ang app na ito na mag-copy. Pindutin nang matagal ang code para ma-copy, o i-type ito sa WhatsApp.',
 
    // Opening the page in a browser
-   'Tap ⋮ up here': 'I-tap ang ⋮ dito',
-   'at the top right of the screen': 'sa itaas sa kanan ng screen',
-   'No menu? Copy the link and paste it into Chrome.': 'Walang menu? I-copy ang link at i-paste sa Chrome.',
+   'Tap ⋮ up here': 'I-tap ang ⋮ dito sa itaas',
+   'at the top right of the screen': 'sa kanang itaas ng screen',
+   'No menu? Copy the link and paste it into Chrome.': 'Walang menu? Kopyahin ang link at i-paste sa Chrome.',
    'Chrome didn’t open?': 'Hindi bumukas ang Chrome?',
    'Open Moodeng in': 'Buksan ang Moodeng sa',
    "Don't see it? It may say": 'Hindi mo makita? Baka ang nakasulat ay',
-   'Tap ••• at the top right': 'I-tap ang ••• sa itaas sa kanan',
+   'Tap ••• at the top right': 'I-tap ang ••• sa kanang itaas',
    'Tap ⋮ at the top right': 'I-tap ang ⋮ sa itaas sa kanan',
    'Your repay link is copied, so you can also paste it into Chrome.':
-      'Na-copy na ang link ng bayad mo, kaya puwede mo rin itong i-paste sa Chrome.',
+      'Na-copy na ang repay link mo, kaya puwede mo rin itong i-paste sa Chrome.',
 
    // Photos: when the picker will not open
    'Can’t open your photos? No problem 🙂': 'Hindi mabuksan ang photos mo? Okay lang 🙂',
@@ -186,9 +186,9 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'About your application': 'Tungkol sa application mo',
    "Thank you for applying. We can't offer you a loan yet.": 'Salamat sa pag-apply. Hindi ka pa namin mabibigyan ng loan.',
    "Thank you for applying. We can't offer you a loan.": 'Salamat sa pag-apply. Hindi ka namin mabibigyan ng loan.',
-   'Step 1 of 3:': 'Step 1 ng 3:',
+   'Step 1 of 3:': 'Hakbang 1 sa 3:',
    'Repayments will show here after a moo-lender funds your first loan.':
-      'Lalabas dito ang mga bayad kapag na-fund na ng moo-lender ang unang loan mo.',
+      'Lalabas dito ang mga bayad kapag napondohan na ng moo-lender ang unang loan mo.',
 
    // Pay page
    'Next loan: up to $15': 'Susunod na loan: hanggang $15',
@@ -261,11 +261,11 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Tap Receive': 'I-tap ang Receive',
    'Search usdc → USD Coin': 'I-search ang usdc → USD Coin',
    'Pick Solana': 'Piliin ang Solana',
-   'Copy your address': 'I-copy ang address mo',
+   'Copy your address': 'Kopyahin ang address mo',
    'Tap the copy icon.': 'I-tap ang copy icon.',
    'Paste it here': 'I-paste dito',
    'That’s the Ethereum address. Pick Solana in Maya, then copy again.':
-      'Ethereum address iyan. Piliin ang Solana sa Maya, tapos i-copy ulit.',
+      'Ethereum address iyan. Piliin ang Solana sa Maya, tapos kopyahin ulit.',
    '⚠️ Solana network only': '⚠️ Solana network lang',
    'Save Maya address': 'I-save ang Maya address',
    'Once only.': 'Isang beses lang.',
@@ -274,7 +274,7 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Send to Maya isn’t open yet.': 'Hindi pa bukas ang pag-send sa Maya.',
    'Confirming — don’t send again': 'Kinukumpirma. Huwag mag-send ulit',
    'On its way to Maya…': 'Papunta na sa Maya…',
-   'Taking a little longer. Your money is safe — we keep checking.': 'Medyo matagal. Ligtas ang pera mo, tinitingnan pa rin namin.',
+   'Taking a little longer. Your money is safe — we keep checking.': 'Medyo matagal. Ligtas ang pera mo — chine-check pa rin namin.',
    'Your payment was approved. Wait here and don’t send it again.':
       'Na-approve na ang payment mo. Maghintay dito at huwag nang mag-send ulit.',
    'Usually a few seconds.': 'Kadalasan ilang segundo lang.',
@@ -296,17 +296,17 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Add your Facebook and WhatsApp': 'I-add ang Facebook at WhatsApp mo',
    'Add your Facebook and WhatsApp so we can reach you. We also have a':
       'I-add ang Facebook at WhatsApp mo para makausap ka namin. Mayroon din kaming',
-   'added. Thanks for telling us!': 'na-add na. Salamat sa pagsabi!',
+   'added. Thanks for telling us!': 'na-add na. Salamat sa pagsasabi!',
    'added. You both earn rewards when you repay.': 'na-add na. Pareho kayong may reward kapag nagbayad ka.',
    'How will you pay it back?': 'Paano mo ito babayaran?',
-   'Checking...': 'Tinitingnan...',
+   'Checking...': 'Chine-check...',
    'Our team is checking this request': 'Tinitingnan ng team ang request na ito',
    "We can't send this request": 'Hindi namin mai-send ang request na ito',
    "We're sending you a message about it now.": 'Magme-message kami sa’yo tungkol dito ngayon.',
    'Edit request': 'I-edit ang request',
    'Last payment': 'Huling bayad',
    'Your loan arrives here. It takes a few seconds.': 'Dito darating ang loan mo. Ilang segundo lang.',
-   'Last step: your wallet': 'Huling step: wallet mo',
+   'Last step: your wallet': 'Huling hakbang: wallet mo',
    'Make my wallet & send': 'Gawin ang wallet ko at i-send',
 
    // Paydays
@@ -315,12 +315,12 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Tap your 2nd payday': 'I-tap ang ika-2 payday mo',
    'Or tap your day': 'O i-tap ang araw mo',
    'Paid once a month': 'Isang beses sa isang buwan',
-   '2 other days': '2 ibang araw',
+   '2 other days': 'Ibang 2 araw',
    'My pay day changes': 'Nag-iiba ang payday ko',
 
    // Proof before the first loan
    'We couldn’t use the last one. Please send it again.': 'Hindi namin nagamit ang huling na-send mo. Paki-send ulit.',
-   'The team couldn’t accept the last one. Send another.': 'Hindi natanggap ng team ang huling na-send mo. Mag-send ng iba.',
+   'The team couldn’t accept the last one. Send another.': 'Hindi na-accept ng team ang huling na-send mo. Mag-send ng iba.',
    '📱 GCash, Maya or bank history (last 30 days)': '📱 GCash, Maya o bank history (huling 30 araw)',
    '🧾 or your payslip': '🧾 o payslip mo',
    '🛵 or your earnings screen (Grab, Shopee, Upwork…)': '🛵 o ang screen ng kita mo (Grab, Shopee, Upwork…)',
@@ -371,15 +371,18 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'SOL and USDC to Base · opens Superbridge': 'SOL at USDC papuntang Base · magbubukas ang Superbridge',
 
    // Interview start and the Messenger step (job F, 2026-12-25). FIL: native check
-   'Then connect Facebook and answer a few questions. About 30 minutes.': 'Tapos i-connect ang Facebook at sagutin ang ilang tanong. Mga 30 minuto.',
+   'Then connect Facebook and answer a few questions. About 30 minutes.':
+      'Tapos i-connect ang Facebook at sagutin ang ilang tanong. Mga 30 minuto.',
    'About 30 minutes. It helps the team get to know you before you apply.': 'Mga 30 minuto. Para makilala ka ng team bago ka mag-apply.',
    'About 15 minutes. It helps the team get to know you before you apply.': 'Mga 15 minuto. Para makilala ka ng team bago ka mag-apply.',
    'Have ready: 1 month of proof of income, like payslips or your GCash history.':
-      'Ihanda: 1 buwan ng proof ng kita, tulad ng payslip o GCash history mo.',
+      'Ihanda: 1 buwan ng proof of income, tulad ng payslip o GCash history mo.',
    'Need a break? Come back within 20 hours. Your answers are saved.':
-      'Kailangan ng pahinga? Bumalik sa loob ng 20 oras. Naka-save ang mga sagot mo.',
-   'Open our Facebook page, tap Message, and send this code:': 'Buksan ang Facebook page namin, i-tap ang Message, at i-send ang code na ito:',
+      'Kailangan mo ng pahinga? Bumalik sa loob ng 20 oras. Naka-save ang mga sagot mo.',
+   'Open our Facebook page, tap Message, and send this code:':
+      'Buksan ang Facebook page namin, i-tap ang Message, at i-send ang code na ito:',
    'This page turns green by itself when we get your code.': 'Kusang magiging green ang page na ito kapag natanggap namin ang code mo.',
-   'Your earlier answers ran out after 20 hours. Please start again.': 'Nag-expire na ang mga dating sagot mo pagkalipas ng 20 oras. Magsimula ulit.',
+   'Your earlier answers ran out after 20 hours. Please start again.':
+      'Nag-expire na ang mga dating sagot mo pagkalipas ng 20 oras. Magsimula ulit.',
    'About 30 minutes, then the team takes a look.': 'Mga 30 minuto, tapos titingnan ng team.'
 };

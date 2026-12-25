@@ -299,14 +299,16 @@ export default function DashboardV2Milestones() {
                                  />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-[18px] font-medium leading-6 text-[#833000] dark:text-[#ffc46b]">
-                                       {tier.step ? <>Repay {tier.step} loans on time in a row</> : <>Grow Moodeng to {tier.label}</>}
+                                       {/* One piece of text, so the page translation can move the number inside the sentence. */}
+                                       {tier.step ? `Repay ${tier.step} loans on time in a row` : <>Grow Moodeng to {tier.label}</>}
                                     </p>
                                     <p className="text-[16px] leading-[18px] text-[#f90]">
                                        {/* Pandesal wording only when the server says so (voucher_rewards, my_pandesal().rewards_mode). */}
                                        {rewardUnit.kind === 'pandesal' ? (
                                           <>Reward: {pandesalRowReward(tier, rewardUnit)}</>
                                        ) : (
-                                          <>Reward: ₱{tier.amountPhp} food voucher</>
+                                          // The label and the value as two pieces, like the milestone rows above ("Reward:" + "₱50 food voucher").
+                                          <>Reward: {`₱${tier.amountPhp} food voucher`}</>
                                        )}
                                     </p>
                                  </div>

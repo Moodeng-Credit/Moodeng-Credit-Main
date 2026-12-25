@@ -4,7 +4,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ArrowRight, Banknote, Check, Landmark, Loader2 } from 'lucide-react';
 
-import { datesText, EVIDENCE, PARTS, pesoText, UI } from '@/app/screen/intake/copy';
+import { datesText, EVIDENCE, PARTS, pesoText, UI, wholeSentences } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { Lang } from '@/lib/intake/cards';
@@ -15,9 +15,13 @@ import type { PartId } from '@/lib/intake/variety';
 import type { HowToStep } from '@/lib/statement/howto';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
-/** "When did you **start** this job?" → the starred words bold. A string with no stars comes back unchanged. */
+/**
+ * "When did you **start** this job?" → the starred words bold. A string with no stars comes back unchanged. In a language
+ * the page translates (wholeSentences) it stays one plain sentence: its pieces cannot be put in another word order.
+ */
 export const boldText = (text: string): ReactNode => {
    if (!text.includes('**')) return text;
+   if (wholeSentences()) return text.replaceAll('**', '');
    return text.split('**').map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>));
 };
 

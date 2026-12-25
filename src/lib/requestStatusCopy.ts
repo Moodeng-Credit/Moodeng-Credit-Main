@@ -78,7 +78,7 @@ export const requestStepsRead = (now: number, needsYou: boolean, language: Reque
       return language === 'fil' ? `Tapos na: ${done}. Hinihintay: ${name}` : `Done: ${done}. Waiting for: ${name}`;
    }
    return language === 'fil'
-      ? `Step ${now + 1} ng 4: ${name}${needsYou ? ', may kailangan sa iyo' : ''}`
+      ? `Hakbang ${now + 1} sa 4: ${name}${needsYou ? ', may kailangan sa iyo' : ''}`
       : `Step ${now + 1} of 4: ${name}${needsYou ? ', needs you' : ''}`;
 };
 

@@ -202,7 +202,7 @@ export function BorrowerProfileView({ rows, loading = false, error = null }: { r
             <Tile
                label="Loans paid on time"
                value={total ? pct(onTimeRate(total)) : '—'}
-               note={total?.due ? `${total.onTime} of ${total.due} due · ${total.overdue} still overdue` : 'no loans due yet'}
+               note={total?.due ? `${total.onTime} of ${total.due} due · ${total.overdue} not paid yet` : 'no loans due yet'}
             />
          </div>
 

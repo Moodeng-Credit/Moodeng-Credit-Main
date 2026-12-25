@@ -40,13 +40,13 @@ export const EARLY_PLAY_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       spin: 'I-spin na',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      spinLimit: 'I-spin para sa tsansang +$1',
+      spinLimit: 'I-spin para sa chance na +$1',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
       hQuestChomp: 'Quest ngayon: manalo ng 3 round sa Shark Chomp → maliit na dagdag sa puwede mong hiramin.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
       hQuestQuiz: 'Quest ngayon: sagutin ang 3 mabilis na tanong tungkol sa pera → maliit na dagdag sa puwede mong hiramin.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
-      hSpinLimit: 'I-spin para sa tsansang dagdag'
+      hSpinLimit: 'I-spin para sa chance na madagdagan'
    }
 } as const;
 

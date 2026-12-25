@@ -101,8 +101,8 @@ describe('where a fact came from', () => {
    });
 
    it('an amount is read as people write it, and part of a longer number is not it', () => {
-      expect(['Net Salary : 25,633.14', '₱25,633', '25633.10'].every((t) => hasAmount(t, 25_633.14))).toBe(true);
-      expect(['125,633.14', '2,563.31', 'Net Salary'].some((t) => hasAmount(t, 25_633.14))).toBe(false);
+      expect(['Net Salary : 24,815.27', '₱24,815', '24815.10'].every((t) => hasAmount(t, 24_815.27))).toBe(true);
+      expect(['124,815.27', '2,481.52', 'Net Salary'].some((t) => hasAmount(t, 24_815.27))).toBe(false);
       expect(
          pageOfAmount(
             {
@@ -149,18 +149,18 @@ describe('which file opens', () => {
 });
 
 describe('the amount the row quotes, in the marks', () => {
-   const quote = { paper: { paths: [] }, amount: 26_956.35, say: '₱26,956' };
+   const quote = { paper: { paths: [] }, amount: 27_340.65, say: '₱27,340' };
    const at = (key: string, n: number, marks: PaperMark[] | null) => ({ key, file: n, marks });
    const net = (text: string) => [mark('net_pay', text)];
 
    it('is found on the quoted paper before another one with the same amount', () => {
-      const pages = [at('other', 0, net('26,956.35')), at('own', 0, net('31,703.21')), at('own', 1, net('Net pay 26,956.35'))];
+      const pages = [at('other', 0, net('27,340.65')), at('own', 0, net('30,912.48')), at('own', 1, net('Net pay 27,340.65'))];
       expect(quotedAmount(pages, quote, 'own', ['net_pay'])).toEqual({ on: { key: 'own', file: 1, page: 1 }, gone: false });
    });
 
    it('is only called gone when every page of that payslip shows another take-home pay', () => {
-      const one = at('own', 0, net('31,703.21'));
-      expect(quotedAmount([one, at('own', 1, net('25,633.14'))], quote, 'own', ['net_pay']).gone).toBe(true);
+      const one = at('own', 0, net('30,912.48'));
+      expect(quotedAmount([one, at('own', 1, net('24,815.27'))], quote, 'own', ['net_pay']).gone).toBe(true);
       expect(quotedAmount([one, at('own', 1, [])], quote, 'own', ['net_pay']).gone).toBe(false);
       expect(quotedAmount([one, at('own', 1, null)], quote, 'own', ['net_pay']).gone).toBe(false);
       expect(quotedAmount([at('own', 0, [mark('pay_in', '500.00')])], quote, 'own', ['pay_in']).gone).toBe(false);

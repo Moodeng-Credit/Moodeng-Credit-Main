@@ -1,6 +1,7 @@
 // "Whose name is on the bill?" under a bill on the loan form (migration 20261218020000). The server compares the name on it
 // with their ID; only another name (or one it could not read or compare) is asked about. Another name is normal: the answer is
 // for the team and never turns anything down. Pure.
+import { type OtherLanguage, otherLanguage } from '@/lib/otherLanguages';
 import type { PapersLanguage } from '@/lib/papersStep';
 
 export const BILL_WHO = ['me', 'parent', 'spouse', 'sibling', 'child', 'landlord', 'other'] as const;
@@ -71,10 +72,10 @@ export const BILL_NAME_COPY: Record<
    },
    fil: {
       under: (name) => `Nakapangalan ito kay ${name}.`,
-      whoIs: 'Sino siya sa iyo?',
+      whoIs: 'Kaano-ano mo siya?',
       whoseName: 'Kanino nakapangalan ang bill na ito?',
       nameLabel: 'Pangalan sa bill',
-      wordsLabel: 'Sino siya sa iyo?',
+      wordsLabel: 'Kaano-ano mo siya?',
       wordsExample: 'Halimbawa: tita ko',
       save: 'I-save',
       change: 'Baguhin',
@@ -86,7 +87,21 @@ export const BILL_NAME_COPY: Record<
          sibling: 'Kapatid ko',
          child: 'Anak ko',
          landlord: 'Landlord ko',
-         other: 'Iba pa'
+         other: 'Ibang tao'
       }
    }
+};
+
+// The question has the name inside, so the page translator cannot match it: its own words for these languages.
+const BILL_UNDER: Record<OtherLanguage, (name: string) => string> = {
+   id: (name) => `Ini atas nama ${name}. Siapa dia bagimu?`,
+   th: (name) => `บิลนี้เป็นชื่อของ ${name} เขาเป็นอะไรกับคุณ?`,
+   vi: (name) => `Hóa đơn này đứng tên ${name}. Người đó là gì của bạn?`
+};
+/** "This is under Ana Cruz. Who is that to you?" in the page's language. Pure. */
+export const billUnderQuestion = (name: string, lang: PapersLanguage, locale?: string | null): string => {
+   const other = lang === 'fil' ? null : otherLanguage(locale);
+   if (other) return BILL_UNDER[other](name);
+   const copy = BILL_NAME_COPY[lang] ?? BILL_NAME_COPY.en;
+   return `${copy.under(name)} ${copy.whoIs}`;
 };

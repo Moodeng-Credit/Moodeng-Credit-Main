@@ -1,7 +1,7 @@
 -- Shark Fighter Card (George, 2026-11-22). Everyday borrowers' personal invite codes now pay $2 per friend
 -- (was $5) and only when the friend repays ON TIME (by the end of the due day, on top of the existing 48h +
 -- last-2-weeks rules). Every 10 friends paid = a full stamp card = a $20 bonus row (kind 'bonus').
--- Team-made / partner codes (referral_codes: Angel, Irish, Belle…) keep their own payout_amount ($5).
+-- Team-made / partner codes (referral_codes) keep their own payout_amount ($5).
 -- Amounts live in telegram_bot_settings.friend_reward: {"usd": 2, "bonus_every": 10, "bonus_usd": 20}.
 -- No personal-code payouts existed when this shipped, so no promise changes.
 

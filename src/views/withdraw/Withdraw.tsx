@@ -25,6 +25,7 @@ import { erc20Abi } from 'viem';
 import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi';
 
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
+import { OPEN_WORD } from '@/components/guide/openWord';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
@@ -39,7 +40,7 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
-import { useLocalization } from '@/i18n';
+import { type LocaleCode, useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
@@ -58,6 +59,11 @@ import { WaltIcon } from '@/views/indonesia/walt/waltUi';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 
 import './withdraw-theme.css';
+
+/** "Open" in front of a bold tap path. */
+function OpenWord() {
+   return <span data-i18n-skip="">{OPEN_WORD[useLocalization().locale]}</span>;
+}
 
 const FONT = `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", sans-serif`;
 
@@ -508,7 +514,11 @@ function TimelineStep({
    );
 }
 
+// "USDC on Base": the little word between the two, which can't be translated on its own.
+const ON_NETWORK: Record<LocaleCode, string> = { en: 'on', fil: 'sa', id: 'di jaringan', th: 'บนเครือข่าย', vi: 'trên mạng' };
+
 function BaseOnlyNotice({ className = '' }: { className?: string }) {
+   const { locale } = useLocalization();
    return (
       <div
          className={`rounded-[16px] bg-[var(--surface-2)] border border-[var(--border-1)] p-[16px] flex items-start gap-[12px] ${className}`}
@@ -516,7 +526,7 @@ function BaseOnlyNotice({ className = '' }: { className?: string }) {
          <ShieldAlert className="w-[20px] h-[20px] text-[var(--accent)] shrink-0 mt-[1px]" />
          <p className="text-[13px] leading-[21px] text-[var(--text-2)]">
             Send only <UsdcMark className="inline-block w-[15px] h-[15px] align-[-3px] mx-[1px]" />{' '}
-            <span className="font-semibold text-[var(--ink)]">USDC</span> on{' '}
+            <span className="font-semibold text-[var(--ink)]">USDC</span> <span data-i18n-skip="">{ON_NETWORK[locale]}</span>{' '}
             <BaseMark className="inline-block w-[14px] h-[14px] align-[-3px] mx-[1px]" />{' '}
             <span className="font-semibold text-[var(--ink)]">Base</span>. A different coin or network can't be recovered.
          </p>
@@ -735,7 +745,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                {isIndo ? 'Mau dicairkan ke mana?' : 'How would you like to cash out?'}
             </p>
             <p className="text-[13px] text-[var(--text-muted)] leading-[18px] mb-[14px]">
-               {isIndo ? 'Kirim ke Walt di Telegram, lalu jual ke Rupiah.' : 'Pick where to get your cash.'}
+               {isIndo ? 'Kirim ke Walt di Telegram, lalu jual ke rupiah.' : 'Pick where to get your cash.'}
             </p>
             {/* Every provider is shown to everyone — see the note on `region` above for why
                 location must never hide or reorder these based on an IP guess. Coins.ph stays
@@ -771,7 +781,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                         recommended
                         icon={<WaltIcon />}
                         name="Kirim ke Walt (Telegram)"
-                        line1="Jual USDT ke Rupiah di Walt P2P"
+                        line1="Jual USDT ke rupiah di Walt P2P"
                         line2="Biaya ≈ $0.07 · beberapa detik"
                      />
                      <PickerRow
@@ -1155,7 +1165,7 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
    );
    const stepText = 'text-[13px] leading-[18px] text-[var(--text-muted)]';
    // PDAX often credits USDC on Base straight into the peso balance, so "0 USDC" there can mean it
-   // already arrived (2026-11-05: a borrower's $20 showed up as PHP). Check that first, on PDAX only.
+   // already arrived (a borrower's USDC showed up as PHP). Check that first, on PDAX only.
    const pesoFirst = exchange === 'PDAX';
    const n = pesoFirst ? 1 : 0;
 
@@ -1703,7 +1713,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                <DoneRow>
                   <span className="flex items-center justify-between gap-2">
                      <span>
-                        {cfg.short} address{addrValid ? ` …${address.trim().slice(-4)}` : ''}
+                        {`${cfg.short} address`}
+                        {addrValid ? ` …${address.trim().slice(-4)}` : ''}
                      </span>
                      <button
                         type="button"
@@ -1943,7 +1954,7 @@ const PDAX_FLOW: AppFlowConfig = {
          img: '/cashout-guides/pdax/step1-sell.webp'
       },
       {
-         title: <span className="font-bold">Portfolio → Cash out</span>,
+         title: <span className="font-bold" data-i18n-skip="">Portfolio → Cash out</span>,
          img: '/cashout-guides/pdax/step2-cashout.webp'
       },
       { title: 'Pick your bank or GCash', img: '/cashout-guides/pdax/step3-bank.webp' },
@@ -2003,7 +2014,7 @@ const COINSPH_FLOW: AppFlowConfig = {
       {
          title: (
             <>
-               Tap <span className="font-bold">Trade → Sell</span>, then select <span className="font-bold">USDC</span>
+               Tap <span className="font-bold" data-i18n-skip="">Trade → Sell</span>, then select <span className="font-bold">USDC</span>
             </>
          ),
          helper: 'Enter the amount and tap Sell Now. Your PHP balance updates instantly.'
@@ -2011,7 +2022,7 @@ const COINSPH_FLOW: AppFlowConfig = {
       {
          title: (
             <>
-               Go to <span className="font-bold">Portfolio → Withdraw / Cash Out</span>
+               Go to <span className="font-bold" data-i18n-skip="">Portfolio → Withdraw / Cash Out</span>
             </>
          ),
          helper: 'Tap the Withdraw or Cash Out button from your portfolio screen.'
@@ -2077,7 +2088,7 @@ const KRAKEN_FLOW: AppFlowConfig = {
       {
          title: (
             <>
-               Tap <span className="font-bold">Sell</span>, then choose <span className="font-bold">USDC → EUR</span>
+               Tap <span className="font-bold" data-i18n-skip="">Sell</span>, then choose <span className="font-bold">USDC → EUR</span>
             </>
          ),
          helper: 'Enter the amount and confirm. Your EUR balance updates right away.'
@@ -2138,7 +2149,7 @@ const COINBASE_FLOW: AppFlowConfig = {
       {
          title: (
             <>
-               Open <span className="font-bold">USDC → Sell</span>, then choose <span className="font-bold">EUR</span>
+               <OpenWord /> <span className="font-bold">USDC → Sell</span>, then choose <span className="font-bold">EUR</span>
             </>
          ),
          helper: 'Enter the amount and confirm. The euros land in your Coinbase EUR balance.'
@@ -2146,13 +2157,13 @@ const COINBASE_FLOW: AppFlowConfig = {
       {
          title: (
             <>
-               Tap <span className="font-bold">Transfer → Cash out</span>
+               Tap <span className="font-bold" data-i18n-skip="">Transfer → Cash out</span>
             </>
          ),
          helper: 'Pick SEPA bank transfer and link your bank account (IBAN) if you have not already.'
       },
       {
-         title: 'Enter the amount and confirm the cash out',
+         title: 'Enter the amount and confirm the cash-out',
          helper: 'SEPA transfers usually arrive the same or next business day.',
          danger: "Double-check your IBAN before confirming — wrong transfers can't be reversed."
       }
@@ -2454,7 +2465,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
                      n={1}
                      title={
                         <>
-                           Open <span className="font-bold">P2P Trading → Sell → USDC</span>
+                           <OpenWord /> <span className="font-bold">P2P Trading → Sell → USDC</span>
                         </>
                      }
                   />

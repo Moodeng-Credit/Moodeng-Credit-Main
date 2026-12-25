@@ -6,9 +6,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { isAdminTab } from '@/app/admin/adminNav';
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
-import { billsGroup, callGroups, HOME_WORK_LOADERS } from '@/app/admin/home/homeData';
+import { billsGroup, callGroups, HOME_WORK_LOADERS, paperGroup } from '@/app/admin/home/homeData';
 import { HomeWorklistView } from '@/app/admin/home/HomeWorklist';
-import { firstItems, homeChipCounts, type HomeWorkGroup, orderGroups, waitingWords, workStatus } from '@/app/admin/home/homeWorkModel';
+import {
+   firstItems,
+   homeChipCounts,
+   type HomeWorkGroup,
+   orderGroups,
+   waitingFor,
+   waitingWords,
+   withAlso,
+   workStatus
+} from '@/app/admin/home/homeWorkModel';
 import { createHomeWorkStore } from '@/app/admin/home/homeWorkStore';
 import { nextLook, parseLook, SAME_LOOK_MS } from '@/app/admin/home/lastLook';
 
@@ -43,6 +52,66 @@ describe('home worklist rules', () => {
       ]);
       expect(ordered.map((g) => g.key)).toEqual(['requests', 'calls', 'bills', 'something-new', 'creators']);
       expect(ordered[0].items.map((item) => item.id)).toEqual(['requests2', 'requests1', 'requests0']);
+   });
+
+   it('what holds nobody up goes under the others, however long it waits', () => {
+      const papers = group('proof-requests', 3);
+      papers.items[2] = { ...papers.items[2], later: true };
+      expect(orderGroups([papers])[0].items.map((item) => item.id)).toEqual(['proof-requests1', 'proof-requests0', 'proof-requests2']);
+   });
+
+   it('a line says what else of the same person waits, and only what is counted', () => {
+      const [calls, screens, creators] = withAlso([
+         group('calls', 1, { tone: 'now' }),
+         group('pre-screening', 2),
+         group('creators', 1, { tone: 'plain' })
+      ]);
+      expect(calls.items[0].detail).toBe('also here with: a pre-screening');
+      expect(screens.items.map((item) => item.detail)).toEqual(['also here with: a call', undefined]);
+      expect(creators.items[0].detail).toBeUndefined();
+      const [later] = withAlso([group('calls', 1, { planned: true }), group('income-docs', 1)]).slice(1);
+      expect(later.items[0].detail).toBeUndefined();
+   });
+
+   it('three papers of one person are one line, and still count as three', () => {
+      const paper = (id: string, userId: string | null) => ({
+         id,
+         kind: 'income-paper' as const,
+         userId,
+         name: `Person ${userId}`,
+         waitingSince: ago(5),
+         later: false,
+         why: 'No yes or no yet',
+         href: `/admin/income-docs?doc=${id}`
+      });
+      const got = paperGroup({ key: 'income-docs', title: 'Income papers', seeAllHref: '/admin/income-docs' }, [
+         paper('a', 'u1'),
+         paper('b', 'u2'),
+         paper('c', 'u1'),
+         paper('d', 'u1'),
+         paper('e', null)
+      ]);
+      expect(got.items.map((item) => [item.id, item.detail])).toEqual([
+         ['a', '3 papers · No yes or no yet'],
+         ['b', 'No yes or no yet'],
+         ['e', 'No yes or no yet']
+      ]);
+      expect(got.total).toBe(5);
+      expect(firstItems(got).seeAll).toBe(5);
+   });
+
+   it("a person's page lists what waits about them, and nothing Home does not count", () => {
+      const groups = [
+         group('proof-requests', 2),
+         group('requests', 1, { tone: 'now' }),
+         group('calls-today', 3, { tone: 'now', planned: true }),
+         group('creators', 2, { tone: 'plain' })
+      ];
+      expect(waitingFor(groups, 'u0', NOW).map((line) => [line.title, line.waiting, line.href])).toEqual([
+         ['Loan request to decide', 'waiting 1 hour', '/admin/requests'],
+         ['Proof sent in, to check', 'waiting 1 hour', '/admin/proof-requests']
+      ]);
+      expect(waitingFor(groups, 'u2', NOW)).toEqual([]);
    });
 
    it('a group handed in from elsewhere replaces its namesake instead of counting twice', () => {

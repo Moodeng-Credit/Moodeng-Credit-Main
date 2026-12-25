@@ -3,6 +3,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Check, ExternalLink, Smartphone } from 'lucide-react';
 
 import { swipeTarget } from '@/components/guide/guideSwipe';
+import { OPEN_WORD } from '@/components/guide/openWord';
+
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { readStep, writeStep } from '@/lib/stepMemory';
 import { Card, GoldButton, SoftButton } from '@/views/indonesia/ui';
 
@@ -36,6 +39,9 @@ export type GuideCard = {
    wrap?: (card: ReactNode) => ReactNode;
 };
 
+// The tap path's chips are the other app's own button names, which stay as that app shows them. These are what to do.
+const PATH_ACTION = /^(paste|confirm)\b/i;
+
 const wrapCard = (card: GuideCard, node: ReactNode) => (card.wrap ? card.wrap(node) : node);
 
 type Props = {
@@ -57,6 +63,7 @@ type Props = {
 };
 
 export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
+   const locale = useOptionalLocalization()?.locale ?? 'en';
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
       return typeof saved === 'number' && saved >= 0 && saved <= cards.length ? saved : 0;
@@ -208,7 +215,10 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                        <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
                           {card.path.split('→').map((part, i, all) => (
                              <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
-                                <span className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]">
+                                <span
+                                   className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]"
+                                   data-i18n-skip={PATH_ACTION.test(part.trim()) ? undefined : ''}
+                                >
                                    {part.trim()}
                                 </span>
                                 {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
@@ -235,7 +245,7 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, openApp
                        </p>
                     ) : card.open && onOpenApp ? (
                        <SoftButton onClick={onOpenApp}>
-                          Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
+                          {`${OPEN_WORD[locale]} ${appName}`} <ExternalLink className="size-4" aria-hidden="true" />
                        </SoftButton>
                     ) : null}
 

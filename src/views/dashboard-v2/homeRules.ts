@@ -1,4 +1,5 @@
 import { growthPaced, type LimitGrowth } from '@/lib/limitGrowth';
+import { otherLanguage, shortDayIn } from '@/lib/otherLanguages';
 import type { HomeCopy } from '@/views/dashboard-v2/homeCopy';
 import type { DashboardV2Due, DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
 
@@ -29,6 +30,20 @@ export const dayRange = (from: string, to: string): string => {
    return fromMonth === toMonth ? `${from}–${toDay}` : `${from}–${to}`;
 };
 
+/** A day from here, as the page's language writes it: "27 Des" in Bahasa (Thai and Vietnamese too), else as it came. */
+export const dayWords = (day: string, locale?: string | null): string => {
+   const lang = otherLanguage(locale);
+   return lang ? shortDayIn(day, lang) : day;
+};
+
+/** dayRange in the page's language: "24–27 Des", "30 Des–2 Jan". */
+const rangeWords = (from: string, to: string, locale?: string | null): string => {
+   if (!otherLanguage(locale)) return dayRange(from, to);
+   if (from === to) return dayWords(to, locale);
+   const [fromMonth, fromDay] = from.split(' ');
+   return `${fromMonth === to.split(' ')[0] ? fromDay : dayWords(from, locale)}–${dayWords(to, locale)}`;
+};
+
 /** Late first, then the soonest: the first one is the payment the home is about. */
 export const orderDues = (dues: DashboardV2Due[]): DashboardV2Due[] =>
    [...dues].sort((a, b) => Number(b.isOverdue) - Number(a.isOverdue) || a.daysRemaining - b.daysRemaining);
@@ -51,7 +66,8 @@ export const canAddWithThisRepay = (growth: LimitGrowth | null | undefined, main
 export const getLimitLine = (
    growth: LimitGrowth | null | undefined,
    dues: DashboardV2Due[],
-   copy: HomeCopy['limitLine']
+   copy: HomeCopy['limitLine'],
+   locale?: string | null
 ): string | null => {
    const main = orderDues(dues)[0];
    if (
@@ -72,7 +88,9 @@ export const getLimitLine = (
    const lastDay = dueDay({ deadline: main.finalDeadline ?? main.deadline, zone: main.zone });
    const from = shortDay(start, main.zone);
    const to = dueDay(main);
-   return from && to && lastDay === to && Date.parse(main.deadline) - 60_000 >= start ? copy.window(dayRange(from, to)) : copy.onTime;
+   return from && to && lastDay === to && Date.parse(main.deadline) - 60_000 >= start
+      ? copy.window(rangeWords(from, to, locale))
+      : copy.onTime;
 };
 
 /** Money waiting for them goes above the pay block while paying is still more than 3 days away (and with no loan). */

@@ -54,7 +54,7 @@ const loan = (who: string, days: number, owed: number, id?: string): MoneyLoan =
    due_date: `${new Date(Date.now() + days * DAY).toISOString().slice(0, 10)}T00:00:00+00:00`
 });
 
-const jomar = person('u1', 'Jomar Bituin', { overdueLoanCount: 1, outstandingDue: 66.5 });
+const danilo = person('u1', 'Danilo Bituin', { overdueLoanCount: 1, outstandingDue: 66.5 });
 const lovely = person('u2', 'Lovely Sampaguita', { outstandingDue: 80 });
 const newbie = person('u3', 'Joy Bangus', { activeLoanCount: 0, borrowedLoanCount: 0, loan_access_status: 'pending', outstandingDue: 0 });
 
@@ -89,7 +89,7 @@ describe('Admin → Users, as drawn', () => {
                   } as never,
                   search: '',
                   selectedUserId: '',
-                  users: [jomar, lovely, newbie],
+                  users: [danilo, lovely, newbie],
                   ...over
                })
             )
@@ -111,7 +111,7 @@ describe('Admin → Users, as drawn', () => {
    it('says who is late, how much, and marks only their row', () => {
       draw();
       expect(late()?.textContent).toContain('$66.50');
-      expect(late()?.textContent).toMatch(/1 person: ?Jomar, [45] days/);
+      expect(late()?.textContent).toMatch(/1 person: ?Danilo, [45] days/);
       // Late is under Overdue only; Owe now holds who is not late.
       expect(row('u1')).toBeNull();
       expect(row('u2')?.hasAttribute('data-late')).toBe(false);
@@ -145,7 +145,7 @@ describe('Admin → Users, as drawn', () => {
    });
 
    it('a late row says so in words on a tab with no Due column', () => {
-      draw({ users: [{ ...jomar, openRequestCount: 1 }, lovely] });
+      draw({ users: [{ ...danilo, openRequestCount: 1 }, lovely] });
       act(() => box.querySelector<HTMLButtonElement>('[data-stage="asked"]')?.click());
       expect(row('u1')?.textContent).toMatch(/[45] days late/);
    });
@@ -153,7 +153,7 @@ describe('Admin → Users, as drawn', () => {
    it('no late box while loading or in a linked search', () => {
       draw({ loaded: false });
       expect(late()).toBeNull();
-      draw({ search: 'jomar' });
+      draw({ search: 'danilo' });
       expect(late()).toBeNull();
       expect(row('u1')).not.toBeNull();
    });
@@ -182,7 +182,7 @@ describe('Admin → Users, as drawn', () => {
          OldLoanPlanRow
       >;
       const mark = (id: string) => row(id)?.querySelector('[data-testid="row-plan"]')?.textContent;
-      draw({ plans, users: [jomar, lovely, closed] });
+      draw({ plans, users: [danilo, lovely, closed] });
       expect(late()?.textContent).toContain('$66.50');
       expect(late()?.querySelector('[data-testid="late-program"]')?.textContent).toBe('$66.50 of it: 1 person offered the Mahjid program');
       expect(mark('u2')).toBeUndefined();
@@ -192,7 +192,7 @@ describe('Admin → Users, as drawn', () => {
       act(() => box.querySelector<HTMLButtonElement>('[data-stage="can_borrow"]')?.click());
       expect(mark('u4')).toBe('Mahjid program, $15.50 left');
       expect(row('u4')?.textContent).toContain('1 time');
-      draw({ plans, selectedUserId: 'u4', users: [jomar, lovely, closed] });
+      draw({ plans, selectedUserId: 'u4', users: [danilo, lovely, closed] });
       const manage = row('u4')?.querySelector('[data-testid="manage-plan"]');
       expect(manage?.textContent).toContain('$15.50 of $16.50 left, $1 a loan');
       expect(manage?.querySelector('a')?.getAttribute('href')).toBe('/admin/old-loan-plans');
@@ -207,10 +207,10 @@ describe('Admin → Users, as drawn', () => {
          { loan_id: 'l4', money: 'own', not_counted: 'written_down' }
       ]);
       const onMarkLoan = vi.fn(() => Promise.resolve());
-      draw({ loanLabels, loans, onMarkLoan, users: [jomar, lovely, tala] });
+      draw({ loanLabels, loans, onMarkLoan, users: [danilo, lovely, tala] });
       // Without the labels both would be late: $166.50.
       expect(late()?.querySelector('.bento-num')?.textContent).toBe('$66.50');
-      expect(late()?.textContent).toMatch(/1 person: ?Jomar/);
+      expect(late()?.textContent).toMatch(/1 person: ?Danilo/);
       expect(late()?.querySelector('[data-testid="late-by-money"]')?.textContent).toBe('BitRepo $66.50');
       expect(late()?.querySelector('[data-testid="late-not-counted"]')?.textContent).toBe('1 not counted, $100: Tala, written down');
       // Overdue holds and counts only the loans that count.
@@ -239,7 +239,7 @@ describe('Admin → Users, as drawn', () => {
          loans,
          onMarkLoan,
          selectedUserId: 'u4',
-         users: [jomar, lovely, tala]
+         users: [danilo, lovely, tala]
       });
       expect(people()).toEqual(['u2', 'u4']);
       // What we write down about her stays true: she has a late loan, whatever the tabs count.

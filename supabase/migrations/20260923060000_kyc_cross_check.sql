@@ -3,7 +3,7 @@
 -- Didit duplicate-face/device warnings).
 --
 -- Filled by the kyc-cross-check edge function, which pulls every Didit session (declined ones too —
--- a declined attempt with someone else's ID is exactly what caught the Suganda family), stores what
+-- a declined attempt with someone else's ID is exactly what caught one family of accounts), stores what
 -- it hasn't seen, compares everyone, and reports new matches to Discord #kyc + the Telegram fraud
 -- group. Runs daily at 01:00 UTC (08:00 Bangkok/Jakarta) and on demand.
 --

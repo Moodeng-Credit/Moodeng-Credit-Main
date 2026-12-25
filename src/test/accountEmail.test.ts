@@ -177,7 +177,7 @@ describe('email in the Instant Wallet card, confirmed later', () => {
       await type(container.querySelector('input[aria-label="Code from the email"]') as HTMLInputElement, '12345678');
       await submit(container.querySelector('form'));
       expect(h.confirmEmailChange).toHaveBeenCalledWith({ email: 'maria@example.com', token: '12345678' });
-      expect(h.showToast).toHaveBeenCalled();
+      expect(h.showToast).toHaveBeenCalledWith('success', 'Email confirmed', 'maria@example.com is now on your account.');
    });
 
    it('reminder: Resend asks for a new email_change code', async () => {

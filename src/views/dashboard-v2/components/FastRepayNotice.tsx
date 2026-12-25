@@ -22,8 +22,10 @@ import type { RootState } from '@/store/store';
 import type { Loan } from '@/types/loanTypes';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
+import { dayInSentence } from '@/views/dashboard-v2/dashboardV2Model';
 import { type FastRepayNotice, getFastRepayNotice, isFastRepayNoticeDue } from '@/views/dashboard-v2/fastRepayNotice';
 import { getFastRepayNotice as getFastRepayNoticeStaging } from '@/views/dashboard-v2/fastRepayNoticeStaging';
+import { sentenceDateLocale } from '@/views/dashboard-v2/limitSpinDisplay';
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 // "Before you repay" carousel (George, 2026-11-24): for a loan funded under 48 hours ago, one or two
@@ -106,14 +108,14 @@ const COPY = {
       whyTitle: 'Bakit 2+ araw?',
       whyTitleHalf: 'Bakit sa 2nd half?',
       whyLines: [
-         'Tumataas ang limit kapag kaya mong hawakan ang loan at magbayad sa oras.',
+         'Tumataas ang limit kapag kaya mong hawakan ang loan at magbayad on time.',
          'Hindi pa iyon makikita kung babayaran mo agad sa 1–2 araw.',
-         'Hawakan nang 2+ araw, magbayad sa oras → tataas ang limit.'
+         'Hawakan nang 2+ araw, magbayad on time → tataas ang limit.'
       ],
       whyLinesHalf: [
-         'Tumataas ang limit kapag kaya mong hawakan ang loan at magbayad sa oras.',
+         'Tumataas ang limit kapag kaya mong hawakan ang loan at magbayad on time.',
          'Hindi pa iyon makikita kung babayaran mo sa unang kalahati.',
-         'Magbayad sa 2nd half, sa oras → tataas ang limit.'
+         'Magbayad sa 2nd half, on time → tataas ang limit.'
       ],
       back: 'Bumalik',
       next: 'Susunod',
@@ -126,13 +128,136 @@ const COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       whyLinesGrow: (d: string) => [
          'May dagdag tuwing nagbabayad ka.',
-         'Kapag mas matagal mong hawak ang loan, kita na kaya mo ito.',
-         `Magbayad mula ${d}, sa oras → mas lalaki ang limit mo.`
+         'Kapag mas matagal mong hawak ang loan, makikita namin na kaya mo ito.',
+         `Magbayad mula ${d}, on time → mas lalaki ang limit mo.`
       ],
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       payToday: 'Magbayad ngayon',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       payFrom: (d: string) => `Magbayad mula ${d}`
+   },
+   id: {
+      title: 'Sebelum kamu bayar',
+      limitTitle: 'Pegang pinjamanmu 2+ hari',
+      limitTitleHalf: 'Bayar di paruh kedua masa pinjaman',
+      before: (when: string) => `Sebelum ${when}`,
+      from: (when: string) => `Mulai ${when}`,
+      limitStays: (amount: number) => `Tetap $${amount}`,
+      limitUp: (amount: number) => `Limit $${amount}`,
+      hHeadline: 'Tunggu, dan limitmu naik lebih banyak',
+      hHeadlineOld: 'Tunggu, dan limitmu naik',
+      hGrows: 'Limit naik',
+      hGrowsMore: 'Limit naik lebih banyak',
+      foodTitle: 'Hari terbaik untuk bayar',
+      noReward: 'Tanpa hadiah',
+      why: 'Kenapa?',
+      whyTitle: 'Kenapa 2+ hari?',
+      whyTitleHalf: 'Kenapa paruh kedua?',
+      whyLines: [
+         'Limitmu naik kalau kamu menunjukkan bisa memegang pinjaman dan membayar tepat waktu.',
+         'Membayar dalam 1–2 hari belum menunjukkan itu.',
+         'Pegang 2+ hari, bayar tepat waktu → limit naik.'
+      ],
+      whyLinesHalf: [
+         'Limitmu naik kalau kamu menunjukkan bisa memegang pinjaman dan membayar tepat waktu.',
+         'Membayar di paruh pertama belum menunjukkan itu.',
+         'Bayar di paruh kedua, tepat waktu → limit naik.'
+      ],
+      back: 'Kembali',
+      next: 'Berikutnya',
+      gotIt: 'Mengerti',
+      close: 'Tutup',
+      limitTitleGrow: 'Tunggu sebentar, naik lebih banyak',
+      whyTitleGrow: 'Kenapa lebih banyak nanti?',
+      whyLinesGrow: (d: string) => [
+         'Setiap pembayaran selalu menambah sedikit.',
+         'Memegang pinjaman lebih lama menunjukkan kamu mampu.',
+         `Bayar mulai ${d}, tepat waktu → limitmu naik lebih banyak.`
+      ],
+      payToday: 'Bayar hari ini',
+      payFrom: (d: string) => `Bayar mulai ${d}`
+   },
+   th: {
+      title: 'ก่อนชำระคืน',
+      limitTitle: 'ถือเงินกู้ไว้ 2 วันขึ้นไป',
+      limitTitleHalf: 'ชำระในช่วงครึ่งหลังของเงินกู้',
+      before: (when: string) => `ก่อน ${when}`,
+      from: (when: string) => `ตั้งแต่ ${when}`,
+      limitStays: (amount: number) => `คงเดิม $${amount}`,
+      limitUp: (amount: number) => `วงเงิน $${amount}`,
+      hHeadline: 'รออีกนิด วงเงินจะเพิ่มมากขึ้น',
+      hHeadlineOld: 'รออีกนิด แล้ววงเงินจะเพิ่ม',
+      hGrows: 'วงเงินเพิ่ม',
+      hGrowsMore: 'วงเงินเพิ่มมากขึ้น',
+      foodTitle: 'วันที่ดีที่สุดในการชำระ',
+      noReward: 'ไม่มีรางวัล',
+      why: 'ทำไม?',
+      whyTitle: 'ทำไมต้อง 2 วันขึ้นไป?',
+      whyTitleHalf: 'ทำไมต้องครึ่งหลัง?',
+      whyLines: [
+         'วงเงินจะเพิ่มเมื่อคุณแสดงให้เห็นว่าถือเงินกู้ได้และชำระตรงเวลา',
+         'การชำระคืนภายใน 1–2 วันยังไม่แสดงให้เห็นสิ่งนั้น',
+         'ถือไว้ 2 วันขึ้นไป ชำระตรงเวลา → วงเงินเพิ่ม'
+      ],
+      whyLinesHalf: [
+         'วงเงินจะเพิ่มเมื่อคุณแสดงให้เห็นว่าถือเงินกู้ได้และชำระตรงเวลา',
+         'การชำระคืนในช่วงครึ่งแรกยังไม่แสดงให้เห็นสิ่งนั้น',
+         'ชำระในช่วงครึ่งหลัง ตรงเวลา → วงเงินเพิ่ม'
+      ],
+      back: 'ย้อนกลับ',
+      next: 'ถัดไป',
+      gotIt: 'เข้าใจแล้ว',
+      close: 'ปิด',
+      limitTitleGrow: 'รออีกนิด เพิ่มได้มากกว่า',
+      whyTitleGrow: 'ทำไมทีหลังถึงเพิ่มมากกว่า?',
+      whyLinesGrow: (d: string) => [
+         'การชำระคืนช่วยเพิ่มวงเงินเล็กน้อยเสมอ',
+         'การถือเงินกู้นานขึ้นแสดงว่าคุณดูแลได้',
+         `ชำระตั้งแต่ ${d} ตรงเวลา → วงเงินเพิ่มมากขึ้น`
+      ],
+      payToday: 'ชำระวันนี้',
+      payFrom: (d: string) => `ชำระตั้งแต่ ${d}`
+   },
+   vi: {
+      title: 'Trước khi bạn trả',
+      limitTitle: 'Giữ khoản vay từ 2 ngày trở lên',
+      limitTitleHalf: 'Trả vào nửa sau của kỳ vay',
+      before: (when: string) => `Trước ${when}`,
+      from: (when: string) => `Từ ${when}`,
+      limitStays: (amount: number) => `Vẫn $${amount}`,
+      limitUp: (amount: number) => `Hạn mức $${amount}`,
+      hHeadline: 'Đợi thêm, hạn mức tăng nhiều hơn',
+      hHeadlineOld: 'Đợi thêm, hạn mức sẽ tăng',
+      hGrows: 'Hạn mức tăng',
+      hGrowsMore: 'Hạn mức tăng nhiều hơn',
+      foodTitle: 'Những ngày trả tốt nhất',
+      noReward: 'Không có thưởng',
+      why: 'Vì sao?',
+      whyTitle: 'Vì sao từ 2 ngày trở lên?',
+      whyTitleHalf: 'Vì sao nửa sau?',
+      whyLines: [
+         'Hạn mức tăng khi bạn cho thấy mình giữ được khoản vay và trả đúng hạn.',
+         'Trả lại trong 1–2 ngày chưa cho thấy điều đó.',
+         'Giữ từ 2 ngày trở lên, trả đúng hạn → hạn mức tăng.'
+      ],
+      whyLinesHalf: [
+         'Hạn mức tăng khi bạn cho thấy mình giữ được khoản vay và trả đúng hạn.',
+         'Trả trong nửa đầu chưa cho thấy điều đó.',
+         'Trả vào nửa sau, đúng hạn → hạn mức tăng.'
+      ],
+      back: 'Quay lại',
+      next: 'Tiếp theo',
+      gotIt: 'Đã hiểu',
+      close: 'Đóng',
+      limitTitleGrow: 'Đợi một chút, tăng nhiều hơn',
+      whyTitleGrow: 'Vì sao trả sau tăng nhiều hơn?',
+      whyLinesGrow: (d: string) => [
+         'Mỗi lần trả nợ đều giúp hạn mức tăng một chút.',
+         'Giữ khoản vay lâu hơn cho thấy bạn quản lý được.',
+         `Trả từ ${d}, đúng hạn → hạn mức tăng nhiều hơn.`
+      ],
+      payToday: 'Trả hôm nay',
+      payFrom: (d: string) => `Trả từ ${d}`
    }
 };
 
@@ -348,7 +473,7 @@ export function FastRepayCarousel({
    where: 'dashboard' | 'repay';
    onClose: () => void;
 }) {
-   const copy = locale === 'fil' ? COPY.fil : COPY.en;
+   const copy = COPY[locale as keyof typeof COPY] ?? COPY.en;
    const hideAmount = useRaiseAmountHidden();
    // Its own copy: the food card's picture (baker in Pandesal mode). Without it the carousel crashed the dashboard.
    const rewardUnit = useStreakRewardUnit();
@@ -372,7 +497,7 @@ export function FastRepayCarousel({
    const secondHalf = onSecondHalfRule(notice.fundedAt);
    const atDay7 =
       Boolean(notice.fundedAt) && notice.countsFrom.getTime() === Date.parse(notice.fundedAt as string) + EARLY_MIN_DAYS * 86_400_000;
-   const when = notice.countsFrom.toLocaleString('en-US', {
+   const when = notice.countsFrom.toLocaleString(sentenceDateLocale(locale), {
       month: 'short',
       day: 'numeric',
       ...(secondHalf && !atDay7 ? {} : { hour: 'numeric', minute: '2-digit' }),
@@ -380,7 +505,11 @@ export function FastRepayCarousel({
    });
    // +$1 rule: pay now adds a little, waiting adds more (the server's numbers; the date alone).
    const choice = notice.choice ?? null;
-   const choiceDay = notice.countsFrom.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: notice.zone });
+   const choiceDay = notice.countsFrom.toLocaleDateString(sentenceDateLocale(locale), {
+      month: 'short',
+      day: 'numeric',
+      timeZone: notice.zone
+   });
    const limitTitle = choice ? copy.limitTitleGrow : secondHalf ? copy.limitTitleHalf : copy.limitTitle;
    const whyTitle = choice ? copy.whyTitleGrow : secondHalf ? copy.whyTitleHalf : copy.whyTitle;
    const whyLines = choice ? copy.whyLinesGrow(choiceDay) : secondHalf ? copy.whyLinesHalf : copy.whyLines;
@@ -522,8 +651,12 @@ export function FastRepayCarousel({
                         </>
                      ) : notice.reward ? (
                         <ul className="flex w-full flex-col gap-2">
-                           <TimeRow good={false} result={copy.noReward} when={copy.before(notice.reward.from)} />
-                           <TimeRow good result={notice.reward.label} when={`${notice.reward.from} – ${notice.reward.to}`} />
+                           <TimeRow good={false} result={copy.noReward} when={copy.before(dayInSentence(notice.reward.from, locale))} />
+                           <TimeRow
+                              good
+                              result={notice.reward.label}
+                              when={`${dayInSentence(notice.reward.from, locale)} – ${dayInSentence(notice.reward.to, locale)}`}
+                           />
                         </ul>
                      ) : (
                         <p className="text-[18px] font-bold leading-6 text-[#2f8a4a] dark:text-[#7fd693]">{notice.rewardLine}</p>

@@ -112,8 +112,9 @@ export default function MarketingSection() {
       void load();
    }, [load]);
 
-   // Live: a loan funded or repaid, or a borrower's limit or status changing, refreshes the page.
-   useAdminLiveReload(['loans', 'users'], load);
+   // Live: a loan funded or repaid, or a borrower's limit or status changing, refreshes the page. So does marking a loan
+   // "not counted", which only writes to the log.
+   useAdminLiveReload(['loans', 'users', 'admin_audit_logs'], load);
 
    const run = async (fn: () => Promise<void>) => {
       setBusy(true);
@@ -139,7 +140,7 @@ export default function MarketingSection() {
       const funnel30 = funnel(data.users, data.loans, addDays(today, -29), today);
       const funnel60 = funnel(data.users, data.loans, addDays(today, -59), today);
       const ret = retention(data.loans);
-      const contacts = whoToContact(data.loans, data.users, today);
+      const contacts = whoToContact(data.loans, data.users, today, data.labels);
       const yieldPerLoan = averageYield(data.loans, addDays(today, -60));
       return { slots, cac, funnel30, funnel60, ret, contacts, yieldPerLoan };
    }, [data, month, effectiveToday, today]);

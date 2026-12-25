@@ -121,7 +121,7 @@ export function lateNow(
    return { total: exact ? total : null, people };
 }
 
-/** "Jomar, 4 days · Marites, 1 day and 3 more". Pure. */
+/** "Danilo, 4 days · Marites, 1 day and 3 more". Pure. */
 export function lateNames(people: LateNow['people'], show = 3): string {
    const names = people.slice(0, show).map((p) => (p.days == null ? p.name : `${p.name}, ${plural(p.days, 'day')}`));
    const more = people.length - show;
@@ -160,7 +160,7 @@ export function notCountedLate(
    return { total: people.reduce((sum, p) => sum + p.amount, 0), people };
 }
 
-/** "Belle, separate · Ana, written down". Pure. */
+/** "Bea, separate · Ana, written down". Pure. */
 export const notCountedNames = (people: NotCountedLate['people'], words: Record<NotCountedKind, string>): string =>
    people.map((p) => `${p.name}, ${words[p.kind]}`).join(' · ');
 

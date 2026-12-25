@@ -18,7 +18,7 @@ import { AppIcon, GoldLink, SoftLink } from '@/views/indonesia/ui';
 const COPY = {
    id: {
       cta: 'Chat di WhatsApp',
-      sentTitle: 'Di WhatsApp: tekan kirim ➤',
+      sentTitle: 'Di WhatsApp: ketuk kirim ➤',
       sentBody: 'Kami balas di sana dan pandu kamu, langkah demi langkah.',
       again: 'Buka WhatsApp lagi',
       notOpening: 'WhatsApp tidak terbuka?',

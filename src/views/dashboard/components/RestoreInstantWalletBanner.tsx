@@ -38,12 +38,12 @@ const COPY: Record<LocaleCode, RestoreCopy> = {
       doneBody: 'Nakakonekta na ulit ang Instant Wallet mo.'
    },
    id: {
-      title: 'Pulihkan Instant Wallet Anda',
-      body: 'Dompet Anda aman, tetapi saat ini tidak terhubung ke akun Anda. Ketuk untuk menghubungkannya lagi. Hanya butuh beberapa detik.',
-      button: 'Pulihkan dompet saya',
+      title: 'Pulihkan Instant Wallet kamu',
+      body: 'Dompetmu aman, tetapi saat ini tidak terhubung ke akunmu. Ketuk untuk menghubungkannya lagi. Hanya butuh beberapa detik.',
+      button: 'Pulihkan dompetku',
       working: 'Memulihkan…',
       doneTitle: 'Dompet dipulihkan',
-      doneBody: 'Instant Wallet Anda terhubung kembali.'
+      doneBody: 'Instant Wallet kamu terhubung kembali.'
    },
    th: {
       title: 'กู้คืน Instant Wallet ของคุณ',

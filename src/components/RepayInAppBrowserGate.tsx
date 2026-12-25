@@ -33,6 +33,8 @@ export default function RepayInAppBrowserGate({
    const stopWatchingRef = useRef<(() => void) | null>(null);
    useEffect(() => () => stopWatchingRef.current?.(), []);
    const appLabel = info.appName ?? 'this app';
+   // The same at the start of a sentence.
+   const appLabelStart = info.appName ?? 'This app';
    const showSafari = info.os === 'ios';
 
    const handleCopy = () => {
@@ -59,8 +61,8 @@ export default function RepayInAppBrowserGate({
             Finish repaying in your browser
          </h1>
          <p className="mt-3 text-center text-[15px] leading-6 text-[#5F536D] dark:text-[#B5ACBE]">
-            {appLabel}&apos;s in-app browser can&apos;t open your wallet, so a repayment gets stuck here. Open this page in Chrome or Safari
-            to pay — it only takes a few seconds.
+            {appLabelStart}&apos;s in-app browser can&apos;t open your wallet, so a repayment gets stuck here. Open this page in Chrome or
+            Safari to pay — it only takes a few seconds.
          </p>
 
          {/* Copy-link box — the always-works path: copy → open your browser → paste. */}
@@ -109,13 +111,19 @@ export default function RepayInAppBrowserGate({
          {chromeFailed ? (
             <div role="status" className="mt-4 rounded-2xl border-2 border-[#6c3fe0] bg-[#faf8ff] px-4 py-3 dark:bg-[#1f1830]">
                <p className="text-[15px] font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">
-                  {appLabel} blocked Chrome. Two taps to fix it:
+                  {appLabelStart} blocked Chrome. Two taps to fix it:
                </p>
                <p className="mt-1.5 text-[14px] leading-snug text-[#3b3350] dark:text-[#D8CEE6]">
                   1. Tap <span className="font-bold">⋮</span> at the top right of the screen
                   <br />
-                  2. Choose <span className="font-semibold">Open in Chrome</span> or{' '}
-                  <span className="font-semibold">Open in external browser</span>
+                  2. Choose{' '}
+                  <span className="font-semibold" data-i18n-skip="">
+                     Open in Chrome
+                  </span>{' '}
+                  or{' '}
+                  <span className="font-semibold" data-i18n-skip="">
+                     Open in external browser
+                  </span>
                </p>
                <p className="mt-1.5 text-[13px] text-[#5b5470] dark:text-[#B5ACBE]">
                   Your repay link is copied, so you can also paste it into Chrome.
@@ -124,8 +132,11 @@ export default function RepayInAppBrowserGate({
          ) : null}
 
          <p className="mt-3 text-center text-[13px] leading-snug text-[#8a7fa0] dark:text-[#9a8fb0]">
-            If a button doesn&apos;t open your browser, tap <span className="font-semibold">•••</span> at the top of {appLabel}
-            and choose <span className="font-semibold">Open in Browser</span>, then paste the link.
+            If a button doesn&apos;t open your browser, tap <span className="font-semibold">•••</span> at the top of {appLabel} and choose{' '}
+            <span className="font-semibold" data-i18n-skip="">
+               Open in Browser
+            </span>
+            , then paste the link.
          </p>
 
          <div className="mt-4 text-center">

@@ -1,7 +1,7 @@
 -- The 11:00 Bangkok "send by hand" list for Messenger-only borrowers now works without the Mac relay:
 -- each person gets a ready-to-paste message (amount as "20 USDC", no "$") and the team sends it from the
--- Page inbox. Typed Page-inbox messages reach people even weeks after their last message (Daecon,
--- 2026-11-24), while SendPulse template campaigns were all rejected by Meta for the "$" in "$20".
+-- Page inbox. Typed Page-inbox messages reach people even weeks after their last message (seen in
+-- November), while SendPulse template campaigns were all rejected by Meta for the "$" in "$20".
 -- Same schedule (pg_cron messenger-reminder-watchdog, 04:00 UTC) and same switch (messenger_relay_enabled).
 create or replace function private.messenger_reminder_watchdog()
 returns void language plpgsql security definer set search_path = ''

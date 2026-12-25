@@ -2077,7 +2077,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         {coeFile ? (
                            <div className="flex items-center gap-2 rounded-[12px] bg-[#f4f1fb] px-3 py-2 text-[14px] text-[#3b2f4a] dark:bg-[#1b1526] dark:text-[#f5f0ff]">
                               <span>{coeFile.type === 'application/pdf' ? '📄' : '🖼️'}</span>
-                              <span className="min-w-0 flex-1 truncate">{coeFile.name}</span>
+                              <span className="min-w-0 flex-1 truncate" data-i18n-skip="">{coeFile.name}</span>
                               {busy ? null : (
                                  <button
                                     aria-label="Remove"
@@ -2239,10 +2239,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                               key={`${file.name}-${i}`}
                            >
                               <span>{file.type === 'application/pdf' ? '📄' : '🖼️'}</span>
-                              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                              <span className="min-w-0 flex-1 truncate" data-i18n-skip="" id={`proof-file-${i}`}>{file.name}</span>
                               {busy ? null : (
                                  <button
-                                    aria-label={`Remove ${file.name}`}
+                                    aria-describedby={`proof-file-${i}`}
+                                    aria-label="Remove"
                                     className="-mx-[11px] -my-2.5 flex size-11 shrink-0 items-center justify-center text-[16px] font-bold text-[#8a7f99]"
                                     onClick={() => {
                                        setDocs((prev) => prev.filter((_, j) => j !== i));

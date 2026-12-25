@@ -544,7 +544,7 @@ export function PasswordlessAuthForm({
                      onClick={() => openInSafari(window.location.href, inApp)}
                      className="font-semibold text-[#6010D2] underline underline-offset-2 dark:text-[#C084FC]"
                   >
-                     Open in {browserName}
+                     {`Open in ${browserName}`}
                   </button>
                )}
                .

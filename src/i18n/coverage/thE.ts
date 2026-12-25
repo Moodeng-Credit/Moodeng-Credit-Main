@@ -106,7 +106,7 @@ export const thaiCoverageE: Record<string, string> = {
    'payment is actually in your account': 'เงินจะเข้าบัญชีของคุณจริง ๆ',
    '. Check it yourself first.': ' ตรวจสอบด้วยตัวเองก่อนทุกครั้ง',
    'Visit moneybees.ph': 'ไปที่ moneybees.ph',
-   'Start from their official website and follow their process.': 'เริ่มจากเว็บไซต์ทางการของพวกเขา แล้วทำตามขั้นตอน',
+   'Start from their official website and follow their process.': 'เริ่มจากเว็บไซต์ทางการของผู้ให้บริการ แล้วทำตามขั้นตอน',
    'Moneybees handles ID checks, the rate, and the payout directly with you.':
       'Moneybees จะดูแลการตรวจสอบบัตรประชาชน อัตราแลกเปลี่ยน และการจ่ายเงินกับคุณโดยตรง',
    'Moneybees is an external option some users may use to buy or sell crypto through Moneybees’ own process. It isn’t operated by Moodeng — you’ll need to follow Moneybees’ instructions directly.':
@@ -117,7 +117,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Send to GCrypto': 'ส่งไปยัง GCrypto',
    'Send to PDAX': 'ส่งไปยัง PDAX',
    'Withdrawal sent': 'ส่งเงินแล้ว',
-   'Your funds are on their way to your exchange.': 'เงินของคุณกำลังส่งไปยังแพลตฟอร์มแลกเปลี่ยนคริปโตของคุณ',
+   'Your funds are on their way to your exchange.': 'กำลังส่งเงินของคุณไปยังแพลตฟอร์มแลกเปลี่ยนคริปโตของคุณ',
    'Could not verify this cash-out. Please try again.': 'ไม่สามารถยืนยันการถอนเงินครั้งนี้ได้ โปรดลองอีกครั้ง',
    // src/views/academy/AcademyGuide.tsx
    'Step 1': 'ขั้นตอนที่ 1',
@@ -154,7 +154,7 @@ export const thaiCoverageE: Record<string, string> = {
    'To hide from moo-lenders': 'เพื่อซ่อนตัวจาก Moo-lender',
    'To hide repayment history': 'เพื่อซ่อนประวัติการชำระคืน',
    'To skip World ID': 'เพื่อข้ามการยืนยัน World ID',
-   'Trust-building': 'การสร้างความน่าเชื่อถือ',
+   'Trust-building': 'Trust-Building',
    'A moo-lender loan': 'เงินกู้ของ Moo-lender',
    'Already repaid': 'ชำระคืนแล้ว',
    'Changing names often': 'เปลี่ยนชื่อบ่อย ๆ',
@@ -164,17 +164,17 @@ export const thaiCoverageE: Record<string, string> = {
    'Submit answer': 'ส่งคำตอบ',
    'Academy passed': 'ผ่านอะคาเดมีแล้ว',
    'You scored 4 of 5. Log in and finish the borrower flow to keep going.':
-      'คุณได้ 4 จาก 5 คะแนน เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ยืมให้เสร็จเพื่อไปต่อ',
+      'คุณตอบถูก 4 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ยืมให้เสร็จเพื่อไปต่อ',
    'You scored 5 of 5. Log in and finish the borrower flow to keep going.':
-      'คุณได้ 5 จาก 5 คะแนน เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ยืมให้เสร็จเพื่อไปต่อ',
+      'คุณตอบถูก 5 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับผู้ยืมให้เสร็จเพื่อไปต่อ',
    'You scored 4 of 5. Log in and finish the moo-lender flow to keep going.':
-      'คุณได้ 4 จาก 5 คะแนน เข้าสู่ระบบแล้วทำขั้นตอนสำหรับ Moo-lender ให้เสร็จเพื่อไปต่อ',
+      'คุณตอบถูก 4 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับ Moo-lender ให้เสร็จเพื่อไปต่อ',
    'You scored 5 of 5. Log in and finish the moo-lender flow to keep going.':
-      'คุณได้ 5 จาก 5 คะแนน เข้าสู่ระบบแล้วทำขั้นตอนสำหรับ Moo-lender ให้เสร็จเพื่อไปต่อ',
-   'You scored 0 of 5. Score 4 of 5 to unlock Academy score.': 'คุณได้ 0 จาก 5 คะแนน ต้องได้ 4 จาก 5 เพื่อปลดล็อกคะแนนอะคาเดมี',
-   'You scored 1 of 5. Score 4 of 5 to unlock Academy score.': 'คุณได้ 1 จาก 5 คะแนน ต้องได้ 4 จาก 5 เพื่อปลดล็อกคะแนนอะคาเดมี',
-   'You scored 2 of 5. Score 4 of 5 to unlock Academy score.': 'คุณได้ 2 จาก 5 คะแนน ต้องได้ 4 จาก 5 เพื่อปลดล็อกคะแนนอะคาเดมี',
-   'You scored 3 of 5. Score 4 of 5 to unlock Academy score.': 'คุณได้ 3 จาก 5 คะแนน ต้องได้ 4 จาก 5 เพื่อปลดล็อกคะแนนอะคาเดมี',
+      'คุณตอบถูก 5 จาก 5 ข้อ เข้าสู่ระบบแล้วทำขั้นตอนสำหรับ Moo-lender ให้เสร็จเพื่อไปต่อ',
+   'You scored 0 of 5. Score 4 of 5 to unlock Academy score.': 'คุณตอบถูก 0 จาก 5 ข้อ ต้องตอบถูก 4 จาก 5 ข้อเพื่อปลดล็อกคะแนนอะคาเดมี',
+   'You scored 1 of 5. Score 4 of 5 to unlock Academy score.': 'คุณตอบถูก 1 จาก 5 ข้อ ต้องตอบถูก 4 จาก 5 ข้อเพื่อปลดล็อกคะแนนอะคาเดมี',
+   'You scored 2 of 5. Score 4 of 5 to unlock Academy score.': 'คุณตอบถูก 2 จาก 5 ข้อ ต้องตอบถูก 4 จาก 5 ข้อเพื่อปลดล็อกคะแนนอะคาเดมี',
+   'You scored 3 of 5. Score 4 of 5 to unlock Academy score.': 'คุณตอบถูก 3 จาก 5 ข้อ ต้องตอบถูก 4 จาก 5 ข้อเพื่อปลดล็อกคะแนนอะคาเดมี',
    Register: 'สมัครสมาชิก',
 
    // src/views/academy/MoneyGuide.tsx
@@ -183,7 +183,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash. The full guide has a video walkthrough.':
       'ส่ง USDC ไปยังแพลตฟอร์มแลกเปลี่ยนคริปโตหรือบริการในประเทศ ขายเป็นเงินสกุลท้องถิ่น แล้วถอนเข้าธนาคารหรือ GCash ของคุณ คู่มือฉบับเต็มมีวิดีโอสาธิตด้วย',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time earns Pandesal points, and after a full-limit loan repaid on time, your credit limit will probably go up.':
-      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศ การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
+      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยน หรือบริการในประเทศ การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และเมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น',
 
    // src/views/academy/VerifyGuide.tsx
    'One-time · about 3 minutes · free': 'ทำครั้งเดียว · ประมาณ 3 นาที · ฟรี',
@@ -208,7 +208,7 @@ export const thaiCoverageE: Record<string, string> = {
    'National ID verification is currently supported for Vietnam, Taiwan, South Korea, Philippines, Malaysia, Japan, Indonesia, Thailand.':
       'ขณะนี้รองรับการยืนยันด้วยบัตรประชาชนสำหรับเวียดนาม ไต้หวัน เกาหลีใต้ ฟิลิปปินส์ มาเลเซีย ญี่ปุ่น อินโดนีเซีย และไทย',
    'Buy USDC and send it to your wallet on Base.': 'ซื้อ USDC แล้วส่งเข้ากระเป๋าเงินของคุณบนเครือข่าย Base',
-   'Cash out USDC to your bank or e-wallet.': 'ถอน USDC เป็นเงินสดเข้าธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์',
+   'Cash out USDC to your bank or e-wallet.': 'แลก USDC เป็นเงินเข้าธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์ของคุณ',
    'Repay on time to earn Pandesal points.': 'ชำระคืนตรงเวลาเพื่อรับแต้ม Pandesal',
    'Open the app to verify': 'เปิดแอปเพื่อยืนยันตัวตน',
    'instead and confirm through the World App, rather than doing the ID photo check.':
@@ -224,7 +224,7 @@ export const thaiCoverageE: Record<string, string> = {
    'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.':
       'หากแอป GCash ของคุณเปิดใช้งานคริปโตแล้ว ให้ซื้อ USDC และถอนผ่าน USDCBASE',
    'An over-the-counter service some users may use to buy crypto. Follow Moneybees’ instructions directly on their site.':
-      'บริการซื้อขายนอกตลาด (OTC) ที่ผู้ใช้บางคนอาจใช้ซื้อคริปโต ทำตามคำแนะนำของ Moneybees บนเว็บไซต์ของพวกเขาโดยตรง',
+      'บริการซื้อขายนอกตลาด (OTC) ที่ผู้ใช้บางคนอาจใช้ซื้อคริปโต ทำตามคำแนะนำบนเว็บไซต์ของ Moneybees โดยตรง',
    'The key detail: always choose Base as the network. Sending on the wrong network can result in lost funds.':
       'สิ่งสำคัญ: เลือกเครือข่าย Base ทุกครั้ง การส่งผิดเครือข่ายอาจทำให้เงินสูญหาย',
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash.':
@@ -235,7 +235,7 @@ export const thaiCoverageE: Record<string, string> = {
    'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.':
       'หากแอป GCash ของคุณเปิดใช้งานคริปโตแล้ว คุณสามารถรับคริปโตที่รองรับและแปลงได้ใน GCash',
    'An over-the-counter service some users may use to sell crypto. Follow Moneybees’ instructions directly on their site.':
-      'บริการซื้อขายนอกตลาด (OTC) ที่ผู้ใช้บางคนอาจใช้ขายคริปโต ทำตามคำแนะนำของ Moneybees บนเว็บไซต์ของพวกเขาโดยตรง',
+      'บริการซื้อขายนอกตลาด (OTC) ที่ผู้ใช้บางคนอาจใช้ขายคริปโต ทำตามคำแนะนำบนเว็บไซต์ของ Moneybees โดยตรง',
    'The key detail: always select Base as the network when depositing to an exchange. Using the wrong network can result in lost funds.':
       'สิ่งสำคัญ: เลือกเครือข่าย Base ทุกครั้งเมื่อฝากเข้าแพลตฟอร์มแลกเปลี่ยนคริปโต การใช้ผิดเครือข่ายอาจทำให้เงินสูญหาย',
    'Open the Repay screen to see the amount due and copy the repayment address.':
@@ -243,7 +243,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Send USDC to that address from a wallet, an exchange, or a local service — always on the Base network.':
       'ส่ง USDC ไปยังที่อยู่นั้นจากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยนคริปโต หรือบริการในประเทศ โดยใช้เครือข่าย Base เสมอ',
    'Don’t hold USDC yet? Buy it first, send it to your wallet, then repay from there.':
-      'ยังไม่มี USDC ใช่ไหม ซื้อก่อน ส่งเข้ากระเป๋าเงินของคุณ แล้วชำระคืนจากกระเป๋าเงินนั้น',
+      'ยังไม่มี USDC ใช่ไหม? ซื้อก่อน ส่งเข้ากระเป๋าเงินของคุณ แล้วชำระคืนจากกระเป๋าเงินนั้น',
    'Buy USDC with PHP, then use Send Crypto → External Wallet → Base network.':
       'ซื้อ USDC ด้วย PHP แล้วใช้ Send Crypto → External Wallet → เครือข่าย Base',
    'Always repay before the due date — on-time repayment builds your Pandesal points and unlocks higher credit levels. And always choose Base as the network.':
@@ -254,8 +254,8 @@ export const thaiCoverageE: Record<string, string> = {
       'ผู้ยืมส่วนใหญ่ใช้ทั้งสองแบบ — Trust-Building Loan เพื่อให้บัญชีมีความเคลื่อนไหว และ Credit-Building Loan เพื่อไต่ระดับ',
 
    // src/views/user-profile/UserProfile.tsx
-   'Trust-building loans': 'เงินกู้สร้างความน่าเชื่อถือ',
-   'Credit-building loans': 'เงินกู้เพิ่มระดับเครดิต',
+   'Trust-building loans': 'Trust-Building Loan',
+   'Credit-building loans': 'Credit-Building Loan',
 
    // src/views/help/helpTopics.ts
    'There are two kinds of loans. A Credit-Building Loan is at your full current limit — repay one on time and your limit will probably go up. A Trust-Building Loan is any smaller loan below your limit; it still grows your repayment record and reputation with moo-lenders, but it does not raise your Credit Level. Most borrowers use both — Trust-Building Loans to keep their repayment record active, Credit-Building Loans to grow the limit.':
@@ -291,7 +291,7 @@ export const thaiCoverageE: Record<string, string> = {
    // src/components/worldId/WorldIdVerificationOverlays.tsx
    'Getting World ID ready...': 'กำลังเตรียม World ID...',
    'Continue in World App': 'ดำเนินการต่อใน World App',
-   "World ID didn't open?": 'World ID ไม่เปิดใช่ไหม',
+   "World ID didn't open?": 'World ID ไม่เปิดใช่ไหม?',
    'Opening World ID...': 'กำลังเปิด World ID...',
    'One moment — setting up your secure verification.': 'รอสักครู่ — กำลังตั้งค่าการยืนยันตัวตนที่ปลอดภัยให้คุณ',
    'Everything is ready. Tap "Open World App" to verify you. If you don\'t have World App yet, you\'ll be guided to install it — then return here to finish.':
@@ -306,7 +306,7 @@ export const thaiCoverageE: Record<string, string> = {
       'World App จะเปิดขึ้นเพื่อยืนยันหนังสือเดินทางหรือบัตรประชาชนของคุณ เปิดหน้าจอนี้ค้างไว้ — คุณจะกลับมาที่นี่เพื่อทำให้เสร็จ',
    'Open World App': 'เปิด World App',
    'Open World ID': 'เปิด World ID',
-   'Still verifying your World ID': 'ยังคงยืนยัน World ID ของคุณอยู่',
+   'Still verifying your World ID': 'ยังอยู่ระหว่างยืนยัน World ID ของคุณ',
    'Verifying your World ID': 'กำลังยืนยัน World ID ของคุณ',
    'Verification Successful': 'ยืนยันตัวตนสำเร็จ',
    'Verification is taking too long': 'การยืนยันตัวตนใช้เวลานานเกินไป',
@@ -322,7 +322,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Your status has been updated securely.': 'อัปเดตสถานะของคุณอย่างปลอดภัยแล้ว',
    'The verification did not finish. Try again when you are ready.': 'การยืนยันตัวตนยังไม่เสร็จ ลองอีกครั้งเมื่อคุณพร้อม',
    'Your verification is being processed securely.': 'กำลังดำเนินการยืนยันตัวตนของคุณอย่างปลอดภัย',
-   'Need help verifying?': 'ต้องการความช่วยเหลือในการยืนยันตัวตนใช่ไหม',
+   'Need help verifying?': 'ต้องการความช่วยเหลือในการยืนยันตัวตนใช่ไหม?',
    'If World ID finished but Moodeng did not update, choose a support channel.':
       'หาก World ID ทำเสร็จแล้วแต่ Moodeng ยังไม่อัปเดต ให้เลือกช่องทางติดต่อฝ่ายช่วยเหลือ',
    'No further action is needed.': 'คุณไม่ต้องทำอะไรเพิ่มเติม',
@@ -344,7 +344,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Loan repaid 6 days after the due date.': 'ชำระคืนเงินกู้ช้ากว่าวันครบกำหนด 6 วัน',
    'Loan repaid 7 days after the due date.': 'ชำระคืนเงินกู้ช้ากว่าวันครบกำหนด 7 วัน',
    // useDashboardData unlock requirement (identity check, not World ID only); id withdraw fragment
-   'Verify your identity to start borrowing': 'ยืนยันตัวตนเพื่อเริ่มกู้เงิน',
+   'Verify your identity to start borrowing': 'ยืนยันตัวตนเพื่อเริ่มยืม',
    // Strings added on staging (World ID errors, reason check, reminder setup, verify page)
    'Add your Facebook and turn on notifications so we can reach you the moment your review is done.':
       'เพิ่ม Facebook ของคุณและเปิดการแจ้งเตือน เพื่อให้เราติดต่อคุณได้ทันทีเมื่อตรวจสอบเสร็จ',
@@ -372,7 +372,7 @@ export const thaiCoverageE: Record<string, string> = {
    'Tell moo-lenders what the money will be used for. Update your reason, then tap “Make Your Request” again.':
       'บอก Moo-lender ว่าคุณจะนำเงินไปใช้ทำอะไร แก้ไขเหตุผลของคุณ แล้วแตะ “ส่งคำขอของคุณ” อีกครั้ง',
    'Please write your reason in English — the moo-lenders reading it only read English. Update your reason, then tap “Make Your Request” again.':
-      'โปรดเขียนเหตุผลเป็นภาษาอังกฤษ เพราะ Moo-lender ที่อ่านไม่เข้าใจภาษาตากาล็อก แก้ไขเหตุผลของคุณ แล้วแตะ “ส่งคำขอของคุณ” อีกครั้ง',
+      'โปรดเขียนเหตุผลเป็นภาษาอังกฤษ — Moo-lender ที่อ่านเหตุผลของคุณอ่านได้แต่ภาษาอังกฤษ แก้ไขเหตุผลของคุณ แล้วแตะ “ส่งคำขอของคุณ” อีกครั้ง',
    'Your info is missing': 'ข้อมูลของคุณยังไม่ครบ',
    'We need your "About you" details before posting. Close this and tap Request a loan again to fill them in — or tap Help and we\'ll sort it out.':
       'เราต้องการรายละเอียด "เกี่ยวกับคุณ" ก่อนโพสต์ ปิดหน้านี้แล้วแตะ ขอเงินกู้ อีกครั้งเพื่อกรอกข้อมูล หรือแตะ ช่วยเหลือ แล้วเราจะช่วยจัดการให้',
@@ -413,7 +413,7 @@ export const thaiCoverageE: Record<string, string> = {
       'ไม่มีแอป Messenger? เปิด Facebook ค้นหา Moodeng Credit แตะส่งข้อความ แล้วส่งรหัสที่นั่น',
    '1 min': '1 นาที',
    'Getting your code…': 'กำลังรับรหัสของคุณ…',
-   'We give you a short code to send us on Messenger': 'เราจะให้รหัสสั้นๆ ให้คุณส่งหาเราทาง Messenger',
+   'We give you a short code to send us on Messenger': 'เราจะให้รหัสสั้น ๆ ให้คุณส่งหาเราทาง Messenger',
    // ContactsStep Android Messenger timing match
    'Connect on Messenger': 'เชื่อมต่อทาง Messenger',
    'Tap the blue button. Our chat opens in Messenger.': 'แตะปุ่มสีน้ำเงิน แชทของเราจะเปิดใน Messenger',

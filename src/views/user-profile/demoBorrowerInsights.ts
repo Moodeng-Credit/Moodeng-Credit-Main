@@ -44,8 +44,8 @@ export const DEMO_LENDER_PROFILES: Record<string, User> = {
    },
    'demo-lender-c': {
       id: 'demo-lender-c',
-      username: 'chonlagarn.i-4b49a8',
-      email: 'chonlagarn@example.com',
+      username: 'suthida.i-c4d2e8',
+      email: 'suthida@example.com',
       isWorldId: WorldId.ACTIVE,
       mal: 0,
       nal: 0,
@@ -114,9 +114,9 @@ const makeDemoBorrowerProfile = (id: string, username: string): User => ({
 
 export const DEMO_BORROWER_PROFILES: Record<string, User> = {
    'demo-borrower-a': makeDemoBorrowerProfile('demo-borrower-a', 'graceling21'),
-   'demo-borrower-b': makeDemoBorrowerProfile('demo-borrower-b', 'mimitoting28'),
-   'demo-borrower-c': makeDemoBorrowerProfile('demo-borrower-c', 'jollysakura19'),
-   'demo-borrower-d': makeDemoBorrowerProfile('demo-borrower-d', 'cabantuganprincess20')
+   'demo-borrower-b': makeDemoBorrowerProfile('demo-borrower-b', 'mangotoast28'),
+   'demo-borrower-c': makeDemoBorrowerProfile('demo-borrower-c', 'halohalo19'),
+   'demo-borrower-d': makeDemoBorrowerProfile('demo-borrower-d', 'ubekeyk20')
 };
 
 const makeDemoLentLoan = (

@@ -110,16 +110,16 @@ Deno.test('a statement read saves the pay on each payday and where its own figur
    const d = doc(
       [
          tx('2026-11-02', 'Transfer from K. Santos', 5000),
-         tx('2026-11-06', 'Payroll transfer', 1170),
-         tx('2026-11-14', 'Transfer from own bank', 16800),
+         tx('2026-11-06', 'Payroll transfer', 1260),
+         tx('2026-11-14', 'Transfer from own bank', 17200),
          tx('2026-11-19', 'Transfer from J. Cruz', 3000),
-         tx('2026-11-30', 'Transfer from own bank', 8500),
-         tx('2026-12-01', 'Payroll transfer', 1170)
+         tx('2026-11-30', 'Transfer from own bank', 9300),
+         tx('2026-12-01', 'Payroll transfer', 1260)
       ],
       { doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-12-01' }
    );
-   const r = toIntakeRead('gcash', 't/intake-gcash-1.pdf', read({ doc_type: 'bank_statement', net_pay: null, monthly_in: 35640, period_start: '2026-11-01', period_end: '2026-12-01' }), d);
-   assertEquals(r.payday_php, { d1530: 25300, end: 8500 });
+   const r = toIntakeRead('gcash', 't/intake-gcash-1.pdf', read({ doc_type: 'bank_statement', net_pay: null, monthly_in: 37020, period_start: '2026-11-01', period_end: '2026-12-01' }), d);
+   assertEquals(r.payday_php, { d1530: 26500, end: 9300 });
    // The tiny "payroll" line is no longer pay (#2073): the figure is the money in.
    assertEquals(r.pay_source, 'money_in');
    // A payslip has neither.

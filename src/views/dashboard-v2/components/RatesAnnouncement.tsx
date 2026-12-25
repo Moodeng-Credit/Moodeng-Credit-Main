@@ -40,11 +40,11 @@ const COPY = {
    fil: {
       title: 'Bumababa ang interest!',
       headline: 'Mas mura ang loan mo',
-      sub: 'Lahat magbayad sa oras → mas mura pa',
+      sub: 'Kapag lahat nagbayad on time → mas mura pa',
       others: 'Iba',
       now: 'Ngayon',
       you: 'Ikaw ngayon',
-      allRepay: 'Lahat magbayad',
+      allRepay: 'Lahat nagbayad',
       button: 'Sige'
    }
 } satisfies Record<DashboardV2Language, unknown>;

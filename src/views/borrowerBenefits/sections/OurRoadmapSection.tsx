@@ -13,7 +13,8 @@ const roadmapSteps = [
          'Turn repayment behavior, wallet history, and borrower context into a clearer profile borrowers can understand and share.'
    },
    {
-      phase: 'Later',
+      // Not "Later": that is the button that means "not now", and it is translated that way.
+      phase: 'After that',
       title: 'Build toward a credit passport',
       description:
          'Create borrower-controlled summaries that could help explain reliability outside Moodeng, without exposing unnecessary data.'

@@ -17,8 +17,10 @@ import { useStagedProgress } from '@/hooks/useStagedProgress';
 import { txExplorerUrl } from '@/config/loanFundingConfig';
 import { getLoanNotePageData } from '@/lib/loanNotes/api';
 import type { LoanNotePageData } from '@/lib/loanNotes/types';
+import { VISITOR_BORROWER_NAME } from '@/lib/visitor';
 import type { RootState } from '@/store/store';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
+import { useFundingSentences } from '@/views/lender/loanNote/fundingPopup';
 import { type BuyResult, buyStepToPaymentStage, useBuyLoanNote } from '@/views/lender/loanNote/useBuyLoanNote';
 
 const usd = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`;
@@ -53,6 +55,7 @@ export default function LenderFundLoanModal({ loanId, onClose }: Props) {
    });
 
    const borrowerName = data?.borrowerDisplayName ?? 'this borrower';
+   const sentences = useFundingSentences(borrowerName);
 
    const handleSupport = async () => {
       if (!data) return;
@@ -137,12 +140,14 @@ export default function LenderFundLoanModal({ loanId, onClose }: Props) {
                   <div className="mt-md-3 flex items-center gap-md-2">
                      <UserAvatar src={data.borrowerAvatarUrl ?? undefined} alt={borrowerName} size={48} />
                      <div>
-                        <div className="text-md-b1 font-semibold text-md-heading">{borrowerName}</div>
-                        {data.borrowerUsername ? <div className="text-md-b3 text-md-neutral-700">@{data.borrowerUsername}</div> : null}
+                        <div className="text-md-b1 font-semibold text-md-heading" data-i18n-skip={borrowerName !== VISITOR_BORROWER_NAME || undefined}>
+                           {borrowerName}
+                        </div>
+                        {data.borrowerUsername ? <div className="text-md-b3 text-md-neutral-700" data-i18n-skip>@{data.borrowerUsername}</div> : null}
                      </div>
                   </div>
 
-                  {data.loanPurpose ? <p className="mt-md-2 text-md-b2 text-[#6d6d6d]">{data.loanPurpose}</p> : null}
+                  {data.loanPurpose ? <p className="mt-md-2 text-md-b2 text-[#6d6d6d]" data-i18n-skip>{data.loanPurpose}</p> : null}
 
                   <div className="mt-md-3 bg-white border border-[#f0f0f0] rounded-[12px] p-3 grid grid-cols-3 gap-2 text-center">
                      <div>
@@ -159,8 +164,8 @@ export default function LenderFundLoanModal({ loanId, onClose }: Props) {
                      </div>
                   </div>
 
-                  <p className="mt-md-3 rounded-[16px] bg-md-primary-100/60 px-3 py-2.5 text-md-b3 font-medium text-md-neutral-1500">
-                     If {borrowerName} repays, the repayment is automatically sent to your wallet — you don’t need to claim anything.
+                  <p className="mt-md-3 rounded-[16px] bg-md-primary-100/60 px-3 py-2.5 text-md-b3 font-medium text-md-neutral-1500" data-i18n-skip>
+                     {sentences.ifRepays}
                   </p>
 
                   <button

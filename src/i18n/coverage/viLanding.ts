@@ -7,7 +7,7 @@ export const vietnameseCoverageLanding: Record<string, string> = {
    // src/views/borrowerBenefits/sections/HeroSection.tsx
    // Rendered as "<b>Moodeng</b> connects ..."; the text node keeps its own leading space.
    'connects borrowers directly with people willing to lend. There is no escrow desk and no middle-man setting the rules: you request, a moo-lender funds, and your repayment record grows from there.':
-      'kết nối trực tiếp người vay với những người sẵn sàng cho vay. Không có bàn ký quỹ, không có bên trung gian đặt luật: bạn gửi yêu cầu, moo-lender cấp vốn, và hồ sơ trả nợ của bạn lớn dần từ đó.',
+      'kết nối trực tiếp người vay với những người sẵn sàng cho vay. Không qua bên ký quỹ, không có bên trung gian đặt luật: bạn gửi yêu cầu, moo-lender cấp vốn, và hồ sơ trả nợ của bạn lớn dần từ đó.',
 
    // src/views/borrowerBenefits/sections/FastGlobalAccessSection.tsx
    'Why borrowing feels different': 'Vì sao vay ở đây lại khác biệt',
@@ -27,7 +27,7 @@ export const vietnameseCoverageLanding: Record<string, string> = {
    'You review the story, timeline, and return before choosing to help.':
       'Bạn xem câu chuyện, thời hạn và lợi nhuận trước khi quyết định giúp đỡ.',
    'Flexible Investment Strategy': 'Chiến lược đầu tư linh hoạt',
-   'Get Tokens called:': 'Nhận token có tên:',
+   'Get tokens called:': 'Nhận token có tên:',
    'Get up to 25 IOU tokens for lending to first-time borrowers, plus 1 IOU token for every $1 lent!':
       'Nhận tối đa 25 token IOU khi cho người vay lần đầu vay, cộng thêm 1 token IOU cho mỗi $1 bạn cho vay!',
    'Lend to 2nd-time borrowers, get 20 IOU tokens, etc.': 'Cho người vay lần thứ 2 vay, nhận 20 token IOU, v.v.',
@@ -54,7 +54,7 @@ export const vietnameseCoverageLanding: Record<string, string> = {
       'Người Philippines và người Đông Nam Á thường làm việc xa quê ở Hàn Quốc, Đài Loan, Nhật Bản, Singapore và nhiều nơi khác.',
    'Small urgent gaps': 'Những khoản thiếu hụt nhỏ, cấp bách',
    'A loan may be for a bill, transport, family support, or a short emergency before payday.':
-      'Khoản vay có thể dùng để trả hóa đơn, đi lại, gửi về cho gia đình hoặc lo việc gấp trước ngày lĩnh lương.',
+      'Khoản vay có thể dùng để trả hóa đơn, đi lại, gửi về cho gia đình hoặc lo việc gấp trước ngày lương.',
    'Credit does not follow': 'Tín dụng không theo họ',
    'Repayment discipline abroad rarely becomes a portable credit record they can use later.':
       'Việc trả nợ đều đặn ở nước ngoài hiếm khi trở thành hồ sơ tín dụng mà họ mang theo và dùng lại được sau này.',
@@ -78,11 +78,11 @@ export const vietnameseCoverageLanding: Record<string, string> = {
    'Verification helps moo-lenders evaluate people they have never met.': 'Xác minh giúp moo-lender đánh giá những người họ chưa từng gặp.',
    'Better than quick-loan apps': 'Tốt hơn ứng dụng vay nhanh',
    'Transparent loans can help borrowers avoid predatory emergency options.':
-      'Khoản vay minh bạch giúp người vay tránh những lựa chọn cho vay nặng lãi lúc khẩn cấp.',
+      'Khoản vay minh bạch có thể giúp người vay tránh những lựa chọn khẩn cấp mang tính bóc lột.',
    'small emergency loans': 'khoản vay khẩn cấp nhỏ',
-   'Portable credit builders': 'Người xây dựng tín dụng mang theo được',
+   'Portable credit builders': 'Xây dựng tín dụng mang theo được',
    Small: 'Nhỏ',
-   steps: 'mà chắc',
+   steps: 'bước',
    'Not huge money': 'Không phải số tiền lớn',
    'The first loans are intentionally small, useful, and easier to repay responsibly.':
       'Những khoản vay đầu tiên được cố ý giữ ở mức nhỏ, thiết thực và dễ trả nợ có trách nhiệm hơn.',
@@ -152,11 +152,11 @@ export const vietnameseCoverageLanding: Record<string, string> = {
    'Identity checks help us start with users who can prove they are unique, real borrowers.':
       'Bước xác minh danh tính giúp chúng tôi bắt đầu với những người dùng chứng minh được mình là người vay thật và không trùng lặp.',
    'Identity verification helps confirm one real person behind each borrower account.':
-      'Xác minh danh tính giúp đảm bảo mỗi tài khoản người vay thuộc về đúng một người thật.',
+      'Xác minh danh tính giúp xác nhận có một người thật đứng sau mỗi tài khoản người vay.',
    'Verification is a trust signal, not a loan guarantee.': 'Xác minh là tín hiệu tin cậy, không phải bảo đảm khoản vay.',
    'Verified first': 'Xác minh trước',
    'Borrowers complete a quick ID + selfie check, or verify with World ID, before they can request loans. That gives moo-lenders a real-person signal, and the ID is checked by our verification partner, never stored by Moodeng.':
-      'Người vay hoàn tất bước kiểm tra giấy tờ tùy thân + ảnh selfie nhanh, hoặc xác minh bằng World ID, trước khi có thể yêu cầu vay. Nhờ đó moo-lender biết đây là người thật, còn giấy tờ được đối tác xác minh của chúng tôi kiểm tra và Moodeng không bao giờ lưu trữ.',
+      'Người vay hoàn tất bước kiểm tra giấy tờ tùy thân + ảnh selfie nhanh, hoặc xác minh bằng World ID, trước khi có thể yêu cầu vay. Nhờ đó moo-lender có tín hiệu cho thấy người vay là người thật, còn giấy tờ được đối tác xác minh của chúng tôi kiểm tra và Moodeng không bao giờ lưu trữ.',
    'Borrowers who already use World App can verify with World ID instead of the ID + selfie check.':
       'Người vay đã dùng World App có thể xác minh bằng World ID thay cho bước kiểm tra giấy tờ tùy thân + ảnh selfie.',
    'We are starting with Filipinos and Southeast Asians working overseas. Small loans can cover urgent gaps and help borrowers build credit independently.':

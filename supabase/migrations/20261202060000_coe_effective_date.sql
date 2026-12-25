@@ -1,7 +1,7 @@
 -- COE / salary notice evidence, fix 1 (on top of 20261202040000_coe_income_evidence.sql; live 2026-12-02).
 --
--- WHAT WE LEARNED from the first real reads (backfill of 7 strong COEs, 2026-12-02): the official city
--- salary notice that started this work (a "Notice of Salary Adjustment", P19,716 a month, all 3 reads
+-- WHAT WE LEARNED from the first real reads (strong COEs, 2026-12-02): an official
+-- salary notice (a "Notice of Salary Adjustment", all 3 reads
 -- agreed) prints NO issue date, only the date the new salary takes EFFECT. The rule "an issue date must be
 -- printed" therefore refused exactly the document it was built for.
 --

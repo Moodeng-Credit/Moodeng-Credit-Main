@@ -478,7 +478,7 @@ export const sendBorrowerLoanNotification = async (
    // WhatsApp, for borrowers who opted in by sending their code to our business number (usually because
    // notifications can't work on their phone, e.g. Facebook's in-app browser). "Due tomorrow", "due
    // today" and "overdue" all go to WhatsApp, even when a push landed: a push Google accepted is often
-   // never seen (2026-12-02, a borrower due the next morning got push only and no WhatsApp). Off until
+   // never seen (a borrower due the next morning got push only and no WhatsApp). Off until
    // the kill switch is on (templates approved). Additive, like push and Messenger: never fails the
    // other channels.
    const whatsappTemplate =

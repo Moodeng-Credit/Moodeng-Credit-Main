@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 
 import Loading from '@/components/Loading';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
 import { ID_PATHS } from '@/lib/idTrack';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { takeTelegramCallback } from '@/lib/telegramCallbackStash';
@@ -13,9 +15,48 @@ import type { AppDispatch } from '@/store/store';
 import { completeTelegramSignIn } from '@/views/indonesia/completeTelegramSignIn';
 import { clearIdTrackIntent, hasIdTrackIntent } from '@/views/indonesia/idFlow';
 
+// "Switch account?" in the reader's language. English keeps the Indonesian beside it: people arrive here from the
+// Indonesian bot. Each line is [before the account name, after it].
+const SWITCH_COPY: Record<LocaleCode, { title: string; lines: Array<[string, string]>; go: string; cancel: string }> = {
+   en: {
+      title: 'Ganti akun? · Switch account?',
+      lines: [
+         ['Kamu sedang masuk dengan akun lain. Lanjut akan keluar dan masuk sebagai ', '.'],
+         ['You’re signed in to another account here. Continuing signs you in as ', ' instead.']
+      ],
+      go: 'Lanjut · Continue',
+      cancel: 'Batal · Cancel'
+   },
+   fil: {
+      title: 'Lumipat ng account?',
+      lines: [['Naka-sign in ka sa ibang account dito. Kapag nagpatuloy ka, masa-sign in ka bilang ', '.']],
+      go: 'Magpatuloy',
+      cancel: 'Cancel'
+   },
+   id: {
+      title: 'Ganti akun?',
+      lines: [['Kamu sedang masuk dengan akun lain. Kalau lanjut, kamu akan keluar dan masuk sebagai ', '.']],
+      go: 'Lanjut',
+      cancel: 'Batal'
+   },
+   th: {
+      title: 'เปลี่ยนบัญชีไหม?',
+      lines: [['ที่นี่คุณเข้าสู่ระบบด้วยบัญชีอื่นอยู่ หากดำเนินการต่อ คุณจะเข้าสู่ระบบด้วยบัญชี ', ' แทน']],
+      go: 'ดำเนินการต่อ',
+      cancel: 'ยกเลิก'
+   },
+   vi: {
+      title: 'Chuyển tài khoản?',
+      lines: [['Bạn đang đăng nhập bằng một tài khoản khác ở đây. Nếu tiếp tục, bạn sẽ chuyển sang tài khoản ', '.']],
+      go: 'Tiếp tục',
+      cancel: 'Hủy'
+   }
+};
+
 export default function TelegramCallbackPage(): JSX.Element {
    const navigate = useNavigate();
    const dispatch = useDispatch<AppDispatch>();
+   const locale = useOptionalLocalization()?.locale ?? 'en';
    const queryClient = useQueryClient();
    const [error, setError] = useState<string | null>(null);
    // Read once on arrival: every failure below clears the intent (so a stale /id tap can't turn a
@@ -112,14 +153,19 @@ export default function TelegramCallbackPage(): JSX.Element {
    }, [navigate, dispatch, queryClient, finish]);
 
    if (pendingSwitch) {
+      const copy = SWITCH_COPY[locale] ?? SWITCH_COPY.en;
       const who = pendingSwitch.username ? `@${pendingSwitch.username}` : 'Telegram';
       return (
-         <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-            <p className="text-lg font-semibold">Ganti akun? · Switch account?</p>
+         <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center" data-i18n-skip="">
+            <p className="text-lg font-semibold">{copy.title}</p>
             <p className="text-sm text-gray-600">
-               Kamu sedang masuk dengan akun lain. Lanjut akan keluar dan masuk sebagai {who}.
-               <br />
-               You’re signed in to another account here. Continuing signs you in as {who} instead.
+               {copy.lines.map(([before, after]) => (
+                  <span className="block" key={before}>
+                     {before}
+                     {who}
+                     {after}
+                  </span>
+               ))}
             </p>
             <div className="flex gap-3">
                <button
@@ -131,14 +177,14 @@ export default function TelegramCallbackPage(): JSX.Element {
                      void finish(p.session, p.idIntent, p.next);
                   }}
                >
-                  Lanjut · Continue
+                  {copy.go}
                </button>
                <button
                   type="button"
                   className="rounded-xl border px-4 py-2 text-sm font-semibold"
                   onClick={() => navigate('/dashboard', { replace: true })}
                >
-                  Batal · Cancel
+                  {copy.cancel}
                </button>
             </div>
          </div>

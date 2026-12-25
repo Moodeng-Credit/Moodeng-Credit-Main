@@ -27,6 +27,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    bills: 'What we have to pay this week: vault pass-ons, affiliate payouts, lender covers; pay bills, due to BitRepo',
    users: 'Every account: find a person, see their loans, stage, papers, wallet, ban or restrict, approve; directory, people, borrowers, lenders',
    whatsapp: 'WhatsApp messages from borrowers, and replies; inbox, chat, unread, support, Discord',
+   'team-notes': 'Every open note the team wrote on an account: agreements, promises, what to ask or check; reminders, to do',
    tools: 'Every tool that is not in the menu, in one list; other tools, more, settings, rarely used',
    agencies:
       'Companies that confirm their staff and take repayments from pay: private links, pay day lists, transfers, late pay, moved pay days',

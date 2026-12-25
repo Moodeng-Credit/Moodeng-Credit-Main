@@ -88,8 +88,8 @@ export const holdColumns = (state: Bot.BotState, zone: string, now = Date.now())
       : { held_start: null, held_until: null };
 
 // ---- A person is talking in this chat: the bot steps aside ----
-// 2026-11-15: George was booking Jayne-Anne by hand while the bot ran its own chat in the same thread,
-// so it re-offered times over him and saved her replies to him as screening answers. Now, when George or
+// November: George was booking a borrower by hand while the bot ran its own chat in the same thread,
+// so it re-offered times over him and saved their replies to him as screening answers. Now, when George or
 // Emma typed in the chat (Page inbox echo, or a Discord Reply) after the bot's chat began, the bot ends its
 // chat and the message goes to the team instead. A chat the bot would start by itself (QUESTIONS, "cancel my
 // call") waits TEAM_QUIET_MS after a team message; BOOK typed by the borrower always starts one.

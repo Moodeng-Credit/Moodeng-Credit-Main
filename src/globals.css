@@ -1102,6 +1102,12 @@ html.dark .team-page .team-blue-panel {
    transform-origin: left bottom;
    animation: connectBubbleIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.08s backwards;
 }
+/* Indonesian has long words ("mengundangmu?", "penghasilanmu?") that ran into the bubble's right edge at 360 px. */
+html[lang='id'] .connect-bubble-in > h3 {
+   margin-right: -6px;
+   font-size: 18px;
+   overflow-wrap: break-word;
+}
 
 /* Income question pictures (switch intake_pictures): the card's Moodeng pose rises in with each card. */
 @keyframes intakePoseIn {

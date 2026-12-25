@@ -2,7 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { giftawayReference, giftawaySource, parseGiftawaySource, sha1Hex, toPhilippineMobile, twoWordName } from './giftaway.ts';
 
-const CLAIM_ID = '0274e575-7921-4a25-b4f3-722fba3c2da6';
+const CLAIM_ID = 'a3b2f72a-4f26-4e1d-8b1d-6e64113830b9';
 
 Deno.test('giftaway secure hash is lowercase SHA-1 hex', async () => {
    assertEquals(await sha1Hex('abc'), 'a9993e364706816aba3e25717850c26c9cd0d89d');

@@ -8,10 +8,10 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * - the personal invite code every borrower has: $2 USDC per friend who repays on time (Shark Fighter Card,
  *   +$20 every 10 friends; was $5 before 2026-11-22), once the borrower has
  *   repaid a loan themself (`unlocked`); the $5 can be taken as a food/Grab voucher instead.
- * - Belle-style referral codes the team makes: the code's payout_amount, marked Paid in Admin → Referral codes.
+ * - Referral codes the team makes: the code's payout_amount, marked Paid in Admin → Referral codes.
  *
  * Friends who never typed the code can be added by hand (submitReferralClaim → Telegram → the team approves).
- * On a Belle-style code that's tracking only; on the personal code it pays if they joined in the last 30 days.
+ * On a team-made code that's tracking only; on the personal code it pays if they joined in the last 30 days.
  */
 export interface AffiliateCode {
    code: string;
@@ -30,7 +30,7 @@ export interface AffiliateReferral {
    first_name: string;
    code: string;
    joined_at: string;
-   /** Tracked only, never paid (a hand-added friend on a Belle code, or one who joined long before the claim). */
+   /** Tracked only, never paid (a hand-added friend on a team-made code, or one who joined long before the claim). */
    claimed?: boolean;
    personal?: boolean;
    /** A hand-added friend the team approved. */

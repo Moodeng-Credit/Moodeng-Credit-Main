@@ -76,7 +76,7 @@ export default function HowToInvite({
          </p>
          <p className="mt-5 text-[15px] font-bold text-[#2a1e5c] dark:text-white">Message to send</p>
          <p className="mt-2 whitespace-pre-line rounded-[18px] rounded-bl-[4px] bg-[#efe8ff] px-3.5 py-3 text-[13px] leading-[18px] text-[#2a1e5c] dark:bg-dv2-tab dark:text-[#e6def2]">
-            {inviteMessage(code, link)}
+            {inviteMessage(code, link, locale)}
          </p>
          <button
             type="button"

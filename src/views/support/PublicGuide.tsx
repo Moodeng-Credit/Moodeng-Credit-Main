@@ -4,6 +4,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
+import ArticleView from '@/content/ArticleView';
+import { findGuideArticle, translatedLegacyGuide } from '@/content/registry';
 import { useLocalization } from '@/i18n';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getGuideForLocale, getGuidesForLocale, type GuideArticle, guideBodyPublic, GUIDES } from '@/views/support/data/guides';
@@ -107,6 +109,13 @@ export default function PublicGuide(): JSX.Element {
    // The Credit Levels guide has its own rich, illustrated public page.
    if (slug === 'how-credit-levels-work') {
       return <HowCreditLevelsWork variant="public" />;
+   }
+
+   // A guide or money lesson from src/content/guides replaces the older plain-text guide of the same slug. One
+   // exception: a reader in another language keeps the older guide when it is translated (the new ones are English).
+   const article = findGuideArticle(slug);
+   if (article && !translatedLegacyGuide(slug, locale)) {
+      return <ArticleView article={article} />;
    }
 
    const guide = getGuideForLocale(slug, locale);

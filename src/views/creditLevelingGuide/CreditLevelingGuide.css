@@ -307,6 +307,7 @@
    padding: 7px 10px;
    color: #524a68;
    font-size: 0.78rem;
+   white-space: nowrap;
 }
 
 .credit-leveling-ladder .is-current b {
@@ -442,6 +443,9 @@
 
 .credit-leveling-bottom a {
    margin-top: 26px;
+   padding-block: 14px;
+   line-height: 1.25;
+   text-align: center;
 }
 
 @media (max-width: 980px) {
@@ -464,6 +468,7 @@
 
    .credit-leveling-formula strong {
       min-height: 56px;
+      padding-block: 10px;
       font-size: clamp(1.8rem, 8vw, 3rem);
    }
 
@@ -557,4 +562,50 @@
    text-align: center;
    font-weight: 700;
    color: #6b5a8a;
+}
+
+/* The big words are longer in the other languages ("Sedikit lebih besar") and ran over the text beside them on phones. */
+@media (max-width: 640px) {
+   html:not([lang^='en']) .credit-leveling-ladder article {
+      grid-template-columns: minmax(88px, min-content) minmax(0, 1fr);
+      column-gap: 14px;
+      padding: 16px;
+      overflow-wrap: break-word;
+   }
+
+   /* Thai has no spaces: its narrowest column is one syllable a line. */
+   html[lang^='th'] .credit-leveling-ladder article {
+      grid-template-columns: clamp(96px, 27vw, 156px) minmax(0, 1fr);
+   }
+
+   html:not([lang^='en']) .credit-leveling-ladder__limit {
+      font-size: clamp(1.4rem, 7vw, 2.6rem);
+      line-height: 1;
+   }
+
+   html:not([lang^='en']) .credit-leveling-ladder__top {
+      flex-wrap: wrap;
+      gap: 6px 10px;
+   }
+}
+
+/* Four cards in a row: "dagdag" was cut off at the card's edge. */
+@media (min-width: 981px) {
+   html:not([lang^='en']) .credit-leveling-ladder__limit {
+      font-size: clamp(2.2rem, 3.8vw, 3.1rem);
+   }
+}
+
+/* Thai has marks above and below the letters, Vietnamese stacks its accents: tight headings ran into each other. */
+html[lang^='th'] .credit-leveling-guide section :is(h1, h2, h3, .credit-leveling-ladder__limit, .credit-leveling-formula strong) {
+   line-height: 1.3;
+}
+
+html[lang^='vi'] .credit-leveling-guide section :is(h1, h2, h3, .credit-leveling-ladder__limit, .credit-leveling-formula strong) {
+   line-height: 1.18;
+}
+
+/* Even lines keep "ถัดไป" and "แค่ไหน" whole in these three. Not for every heading: elsewhere it split other words. */
+html[lang^='th'] :is(.credit-leveling-hero h1, .hclw-quiz-section h2, .credit-leveling-bottom h2) {
+   text-wrap: balance;
 }

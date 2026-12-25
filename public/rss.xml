@@ -4,85 +4,328 @@
     <title>Moodeng Blog</title>
     <link>https://moodeng.app/blogs</link>
     <atom:link href="https://moodeng.app/rss.xml" rel="self" type="application/rss+xml" />
-    <description>Notes on fair small-loan credit, borrower-owned trust, and building a credit record from zero.</description>
+    <description>Posts, guides and money lessons from Moodeng Credit: fair small-loan credit, borrower-owned trust, and building a credit record from zero.</description>
     <language>en</language>
-    <lastBuildDate>Wed, 01 Jul 2026 09:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 25 Dec 2026 09:00:00 GMT</lastBuildDate>
     <item>
-      <title>How to borrow money online in the Philippines without a bank account</title>
-      <link>https://moodeng.app/blogs/borrow-money-online-philippines-without-bank-account</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/borrow-money-online-philippines-without-bank-account</guid>
-      <pubDate>Wed, 01 Jul 2026 09:00:00 GMT</pubDate>
-      <description>A plain guide to borrowing money online in the Philippines without a bank account: what you need instead of a bank, how funding and repayment work, how to cash out to pesos, and how to avoid predatory loan apps.</description>
+      <title>13th month pay if you resigned, started mid-year or work freelance</title>
+      <link>https://moodeng.app/blogs/13th-month-pay-resigned-prorated-freelancer</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/13th-month-pay-resigned-prorated-freelancer</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Compute 13th month pay if you resigned, started mid-year or had unpaid leave. Plus the rule for VAs and freelancers, and what to do if it was not paid.</description>
+      <category>Work and pay</category>
     </item>
     <item>
-      <title>What is a peer-to-peer loan, and is it safe?</title>
-      <link>https://moodeng.app/blogs/what-is-a-peer-to-peer-loan-and-is-it-safe</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/what-is-a-peer-to-peer-loan-and-is-it-safe</guid>
-      <pubDate>Wed, 01 Jul 2026 09:00:00 GMT</pubDate>
-      <description>A clear explanation of peer-to-peer (P2P) loans: how they work, how they differ from banks and loan apps, where the real risks sit for borrowers and lenders, and what to check before you borrow or lend.</description>
+      <title>Employee cash advance (vale) policy in the Philippines: rules, sample text and form</title>
+      <link>https://moodeng.app/blogs/employee-cash-advance-policy-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/employee-cash-advance-policy-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What the Labor Code lets you deduct for a vale, a nine-point policy you can copy, a filled-in form, a repayment table and what to do when someone resigns.</description>
+      <category>For companies</category>
     </item>
     <item>
-      <title>How to build credit when you have no credit history</title>
-      <link>https://moodeng.app/blogs/how-to-build-credit-with-no-credit-history</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/how-to-build-credit-with-no-credit-history</guid>
-      <pubDate>Wed, 01 Jul 2026 09:00:00 GMT</pubDate>
-      <description>A practical guide to building credit from zero: why the cold-start problem exists, how to start with small on-time loans, how to make your repayment record portable, and what to avoid.</description>
+      <title>Your Filipino VA asked for a salary advance. How should you answer?</title>
+      <link>https://moodeng.app/blogs/filipino-va-asks-for-salary-advance</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/filipino-va-asks-for-salary-advance</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>A guide for clients abroad: what the request usually means, how to check it is real, what is fair to send, and messages for yes, no and another way.</description>
+      <category>For companies</category>
     </item>
     <item>
-      <title>Loan sharks didn’t begin with apps</title>
-      <link>https://moodeng.app/blogs/app-store-costume-of-predatory-credit</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/app-store-costume-of-predatory-credit</guid>
-      <pubDate>Sun, 31 May 2026 09:00:00 GMT</pubDate>
-      <description>A history of loan sharking, salary buying, payday lending, and app-based debt collection shows how predatory credit keeps finding the same pressure points.</description>
+      <title>Getting paid in USDC as a Filipino freelancer or VA: what to agree on before you say yes</title>
+      <link>https://moodeng.app/blogs/get-paid-in-usdc-freelancer-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/get-paid-in-usdc-freelancer-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Your client offered to pay in USDC. See when to say yes, a payment clause to copy, how to compare it with PayPal or Wise, what to record, and scam signs.</description>
+      <category>Dollars and pesos</category>
     </item>
     <item>
-      <title>Contact-list collateral and the shame tax</title>
-      <link>https://moodeng.app/blogs/contact-list-collateral-and-the-shame-tax</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/contact-list-collateral-and-the-shame-tax</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>How contact-list access turns small loans into shame pressure, and why fair digital credit should not use borrower contacts as collateral.</description>
+      <title>How to judge a small loan request from someone you have never met</title>
+      <link>https://moodeng.app/blogs/how-to-judge-a-small-loan-request</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/how-to-judge-a-small-loan-request</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>A calm way to read a small loan request online: what to read first, two sample requests side by side, red flags, a checklist and a tracking sheet to copy.</description>
+      <category>For lenders</category>
     </item>
     <item>
-      <title>Borrower context should feel like a work rhythm, not a confession</title>
-      <link>https://moodeng.app/blogs/borrower-context-without-confession</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/borrower-context-without-confession</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>What lenders need to understand a small loan request, and how borrowers can share payday fit, work rhythm, and purpose without oversharing.</description>
+      <title>A client paid late and payroll is due: a plan for VA and staffing agencies</title>
+      <link>https://moodeng.app/blogs/late-client-payments-va-agency-payroll</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/late-client-payments-va-agency-payroll</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What to do this week when a client pays late and payday is near: a payday countdown, a message for your team, contract terms and a payroll reserve you can size.</description>
+      <category>For companies</category>
     </item>
     <item>
-      <title>$15 loans are infrastructure, not a gimmick</title>
-      <link>https://moodeng.app/blogs/small-loans-are-infrastructure</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/small-loans-are-infrastructure</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>Small USDC loans can matter when the missing infrastructure is identity, settlement, clear terms, and borrower-owned repayment history.</description>
+      <title>Peer-to-peer USDC lending: how it works and what can go wrong</title>
+      <link>https://moodeng.app/blogs/lending-usdc-to-real-people</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/lending-usdc-to-real-people</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Lend USDC to a real person and you can lose all of it. Follow one $15 loan from your wallet and back, see what can break, and ask a platform nine questions.</description>
+      <category>For lenders</category>
     </item>
     <item>
-      <title>What oil pipelines teach us about credit</title>
-      <link>https://moodeng.app/blogs/what-oil-pipelines-teach-us-about-credit</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/what-oil-pipelines-teach-us-about-credit</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>A book review connecting oil pipeline infrastructure to credit access, loan sharks, and why small loans need borrower-owned records.</description>
+      <title>SSS LoanLite: who qualifies, what it really costs and how to apply</title>
+      <link>https://moodeng.app/blogs/sss-loanlite-microloan-guide</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/sss-loanlite-microloan-guide</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>SSS LoanLite needs 12 posted contributions, not 36. See how much you can borrow, the real cost in pesos, how to apply and what happens if you pay late.</description>
+      <category>Borrowing safely</category>
     </item>
     <item>
-      <title>Secret societies and the need for safe trust</title>
-      <link>https://moodeng.app/blogs/secret-societies-and-the-need-for-safe-trust</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/secret-societies-and-the-need-for-safe-trust</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>A book review on secret societies, mutual aid, rotating credit, and what fair P2P lending can learn about safe trust.</description>
+      <title>SSS, PhilHealth and Pag-IBIG for freelancers: how much and how to pay</title>
+      <link>https://moodeng.app/blogs/sss-philhealth-pagibig-for-freelancers</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/sss-philhealth-pagibig-for-freelancers</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What a freelancer pays each month for SSS, PhilHealth and Pag-IBIG at three incomes, with payment steps, deadlines and what a missed month really costs.</description>
+      <category>Work and pay</category>
     </item>
     <item>
-      <title>What credit risk books miss about loan sharks</title>
-      <link>https://moodeng.app/blogs/what-credit-risk-books-miss-about-loan-sharks</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/what-credit-risk-books-miss-about-loan-sharks</guid>
-      <pubDate>Mon, 18 May 2026 09:00:00 GMT</pubDate>
-      <description>A book review on credit portfolio risk and money theory, with a borrower-side lens on loan sharks and concentrated credit options.</description>
+      <title>What happens when a borrower does not repay? Late, default and loss, explained for lenders</title>
+      <link>https://moodeng.app/blogs/what-happens-when-a-borrower-does-not-repay</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/what-happens-when-a-borrower-does-not-repay</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Late, default and loss are three different things. See what a lender can really do, what one unpaid $15 loan costs, and how to read a repayment rate.</description>
+      <category>For lenders</category>
     </item>
     <item>
-      <title>Your first credit record should not belong to a loan shark</title>
-      <link>https://moodeng.app/blogs/first-credit-record-should-not-belong-to-a-loan-shark</link>
-      <guid isPermaLink="true">https://moodeng.app/blogs/first-credit-record-should-not-belong-to-a-loan-shark</guid>
-      <pubDate>Fri, 01 May 2026 09:00:00 GMT</pubDate>
-      <description>Why the first credit record should belong to the borrower, not an unregistered loan app using contact-list pressure and fake-looking credibility signals.</description>
+      <title>Why employees ask for cash advances, and what the pattern tells you</title>
+      <link>https://moodeng.app/blogs/why-employees-ask-for-cash-advances</link>
+      <guid isPermaLink="true">https://moodeng.app/blogs/why-employees-ask-for-cash-advances</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Many cash advance requests are about timing. Learn how to read your own list of requests, spot the vale loop, and pick the fix that fits your team.</description>
+      <category>For companies</category>
+    </item>
+    <item>
+      <title>5-6 lending explained: how it works and what it really costs</title>
+      <link>https://moodeng.app/learn/5-6-lending-explained</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/5-6-lending-explained</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What 5-6 means, why the 20% can really cost you 20% to 40% a month, what the law says, other options to try, and how to finish one for good.</description>
+      <category>Borrowing</category>
+    </item>
+    <item>
+      <title>How to budget your sweldo when you are paid on the 15th and 30th</title>
+      <link>https://moodeng.app/learn/budget-sweldo-15th-30th</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/budget-sweldo-15th-30th</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Give each payday its own bills, even out the two halves, and get one daily number for food and fare. With a full ₱20,000 example you can copy.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Can&apos;t pay your online loan? What to do this week</title>
+      <link>https://moodeng.app/learn/cant-pay-online-loan-what-to-do</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/cant-pay-online-loan-what-to-do</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Short on the due date? See how to work out an offer you can keep, what to message the lender, what late payment costs, and where to get help.</description>
+      <category>Borrowing</category>
+    </item>
+    <item>
+      <title>Client not paying? What a Filipino freelancer or VA can do, step by step</title>
+      <link>https://moodeng.app/learn/client-not-paying-freelancer-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/client-not-paying-freelancer-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Messages to copy for day 1, day 7 and day 14, when to stop work, and what DOLE and small claims court can really do about a client who does not pay.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Credit score in the Philippines, explained</title>
+      <link>https://moodeng.app/learn/credit-score-philippines-explained</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/credit-score-philippines-explained</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>There is no single national credit score. Learn who makes each score, what counts as good on the CIBI scale, what goes into it, and how to see your own.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>Delayed sahod: what to do when your employer pays late</title>
+      <link>https://moodeng.app/learn/delayed-salary-philippines-what-to-do</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/delayed-salary-philippines-what-to-do</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>How late is too late under the Labor Code, two messages to send HR, a payday log to keep, and how to ask DOLE for help online, step by step.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Does GLoan or GGives affect your credit score?</title>
+      <link>https://moodeng.app/learn/does-gloan-ggives-affect-credit-score</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/does-gloan-ggives-affect-credit-score</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Yes, it can. The lender behind GLoan and GGives says it must send credit data to the CIC. See how that differs from GScore, and how to check your file.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>Emergency fund on a small income: how much, where to keep it, and how to start with ₱50</title>
+      <link>https://moodeng.app/learn/emergency-fund-small-income</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/emergency-fund-small-income</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>How much emergency fund you need on a small sweldo: five targets from ₱500 up, how long each one takes, and where the money is safe but easy to reach.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Final pay (back pay) in the Philippines: when you get it and how much to expect</title>
+      <link>https://moodeng.app/learn/final-pay-back-pay-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/final-pay-back-pay-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Final pay is due within 30 days of your last day. See what goes into it, a worked example for a call center agent, clearance rules and a letter to send.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Your first savings account: what to check before you open one</title>
+      <link>https://moodeng.app/learn/first-savings-account-what-to-check</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/first-savings-account-what-to-check</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Check four things before you open a savings account or digital bank in the Philippines: PDIC cover, fees, real interest in pesos, and what ID you need.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>How to fix a bad credit record in the Philippines</title>
+      <link>https://moodeng.app/learn/fix-bad-credit-record-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/fix-bad-credit-record-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What you can fix and what you cannot: how to close an old debt, how long it stays on file under RA 9510, and how to dispute an entry that is wrong.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>How to buy USDC in GCash and send it on the Base network</title>
+      <link>https://moodeng.app/learn/how-to-buy-usdc-gcash</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/how-to-buy-usdc-gcash</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Top up GCrypto with pesos, buy USDC (Base), and send it to the right address. With the exact amount to type, the send fee, and the checks before you tap.</description>
+      <category>Repaying</category>
+    </item>
+    <item>
+      <title>How to check it is really Moodeng Credit</title>
+      <link>https://moodeng.app/learn/how-to-check-it-is-really-moodeng-credit</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/how-to-check-it-is-really-moodeng-credit</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Got a message, call or page that says it is Moodeng Credit? Check the web address, see what we ask for, and learn how to report a fake one to us.</description>
+      <category>Staying safe</category>
+    </item>
+    <item>
+      <title>How to get your CIC credit report, step by step</title>
+      <link>https://moodeng.app/learn/how-to-get-cic-credit-report</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/how-to-get-cic-credit-report</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Four ways to get your CIC credit report in the Philippines as of December 2026, with prices, app steps, what to prepare, and the best time to ask.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>How to read your credit report: every part in plain words</title>
+      <link>https://moodeng.app/learn/how-to-read-your-credit-report</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/how-to-read-your-credit-report</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>What each part of a CIC credit report means, how late days are counted, a made-up loan entry explained line by line, and a ten-minute error check.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>How to budget on irregular income as a Filipino freelancer or VA</title>
+      <link>https://moodeng.app/learn/irregular-income-budget-freelancer</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/irregular-income-budget-freelancer</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Pay yourself a fixed sweldo from one holding account. With a six-month peso example, a lean list for late clients, and a rule for dollar pay.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Asked to pay a processing fee before your loan? Read this first</title>
+      <link>https://moodeng.app/learn/loan-processing-fee-scam</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/loan-processing-fee-scam</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Asked to send a fee before your loan is released? See how the scam chat goes, a message that tests the lender, and what to do if you already paid.</description>
+      <category>Staying safe</category>
+    </item>
+    <item>
+      <title>Makukulong ba sa utang? What the law says about jail and unpaid loans</title>
+      <link>https://moodeng.app/learn/makukulong-ba-sa-utang</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/makukulong-ba-sa-utang</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>No, you cannot be jailed just for unpaid debt in the Philippines. Learn the exceptions, how to check a warrant text, and what to do if you are sued.</description>
+      <category>Staying safe</category>
+    </item>
+    <item>
+      <title>No credit score or “No Match”? What it means and how to start a record</title>
+      <link>https://moodeng.app/learn/no-credit-score-no-match-cibi</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/no-credit-score-no-match-cibi</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>A CIBI “No Match” or zero score usually means an empty record, not a bad one. See why it happens, which bills count, and how to start safely.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>OLA harassment: what to do now and where to report it</title>
+      <link>https://moodeng.app/learn/ola-harassment-what-to-do-where-to-report</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/ola-harassment-what-to-do-where-to-report</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Collectors threatening you or messaging your contacts? Save the right proof, send one short reply, and report to the SEC, NPC, PNP or NBI.</description>
+      <category>Staying safe</category>
+    </item>
+    <item>
+      <title>OTP, SIM and phishing scams: what to do in the first hour</title>
+      <link>https://moodeng.app/learn/otp-sim-phishing-scams</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/otp-sim-phishing-scams</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Na-scam sa GCash or your bank? A first-hour plan for OTP, SIM swap and phishing scams in the Philippines, plus the 2026 rules that help you spot a fake.</description>
+      <category>Staying safe</category>
+    </item>
+    <item>
+      <title>Paluwagan: how it works, the risks, and rules that keep it fair</title>
+      <link>https://moodeng.app/learn/paluwagan-guide</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/paluwagan-guide</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>How a paluwagan works, with a 10-person example in pesos, what each turn really means, and a rule sheet your group can copy before the first payday.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>PayPal payment on hold: how long it lasts and how to release it for service work</title>
+      <link>https://moodeng.app/learn/paypal-payment-on-hold-philippines</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/paypal-payment-on-hold-philippines</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>You did the work, the client paid, and PayPal says on hold. See the date to expect, the steps that can cut the wait to 7 days, and what to tell your client.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Proof of income without a payslip: what freelancers and VAs can show</title>
+      <link>https://moodeng.app/learn/proof-of-income-without-payslip</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/proof-of-income-without-payslip</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>No payslip? See which papers show your income, how many months two banks ask for, and copy a one-page income summary and a client letter.</description>
+      <category>Your credit record</category>
+    </item>
+    <item>
+      <title>Paano tumigil sa scatter at online sugal: why it is not income, and how to stop</title>
+      <link>https://moodeng.app/learn/scatter-online-betting-is-not-income</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/scatter-online-betting-is-not-income</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Why scatter cannot be a sideline, what it does to a sweldo in pesos, how to stop starting today, and where you or your family can get help 24 hours a day.</description>
+      <category>Money basics</category>
+    </item>
+    <item>
+      <title>Sent USDC on the wrong network? What to do next</title>
+      <link>https://moodeng.app/learn/sent-usdc-wrong-network</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/sent-usdc-wrong-network</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Nagkamali ng network? Find out who controls the address your USDC reached, what GCash and PDAX say about getting it back, and how to avoid fake helpers.</description>
+      <category>Dollars and pesos</category>
+    </item>
+    <item>
+      <title>Base, Ethereum or Solana? Which USDC network to pick in GCrypto and PDAX</title>
+      <link>https://moodeng.app/learn/usdc-base-ethereum-solana-which-network</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/usdc-base-ethereum-solana-which-network</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>USDCBASE, USDC or USDCSOL? See what each USDC name means in GCrypto and PDAX, which network it uses, and how to check before you send any money.</description>
+      <category>Dollars and pesos</category>
+    </item>
+    <item>
+      <title>USDC not showing in GCrypto or PDAX? How to check a transfer</title>
+      <link>https://moodeng.app/learn/usdc-not-received-gcrypto</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/usdc-not-received-gcrypto</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>The sender says &quot;sent&quot; but GCrypto or PDAX shows nothing. See how long to wait, how to look up the transfer yourself, and what to tell support.</description>
+      <category>Cashing out</category>
+    </item>
+    <item>
+      <title>USDC to GCash: how to turn USDC into pesos, step by step</title>
+      <link>https://moodeng.app/learn/usdc-to-gcash</link>
+      <guid isPermaLink="true">https://moodeng.app/learn/usdc-to-gcash</guid>
+      <pubDate>Fri, 25 Dec 2026 09:00:00 GMT</pubDate>
+      <description>Receive USDC in GCrypto, sell it for pesos, and move the pesos to your GCash wallet. The right coin name, waiting times, limits, and PDAX as a backup.</description>
+      <category>Cashing out</category>
     </item>
   </channel>
 </rss>

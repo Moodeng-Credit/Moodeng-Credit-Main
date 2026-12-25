@@ -40,8 +40,8 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    // What can you send?
    'What can you send?': 'Ano ang puwede mong i-send?',
    'Send your pay paper and your money history.': 'I-send ang papel ng sahod mo at ang history ng pera mo.',
-   'Says your pay': 'Sinasabi ang sahod mo',
-   'Says what you earn': 'Sinasabi ang kinikita mo',
+   'Says your pay': 'Nakasulat ang sahod mo',
+   'Says what you earn': 'Nakasulat ang kita mo',
    'Shows it land': 'Kita na pumasok ito',
    'From your employer': 'Galing sa employer mo',
    'Screenshot from the My.SSS app': 'Screenshot mula sa My.SSS app',
@@ -51,7 +51,7 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Showing customers paying you': 'Kita ang bayad ng mga customer mo',
    'Showing the money arriving': 'Kita ang pagdating ng pera',
    'Showing money coming in': 'Kita ang pagpasok ng pera',
-   'Earnings screen': 'Screen ng kita mo sa app',
+   'Earnings screen': 'Earnings screen',
    'Shop income screen': 'Screen ng kita ng shop mo',
    'Barangay or DTI': 'Barangay o DTI',
    'PayPal, Wise or Payoneer': 'PayPal, Wise o Payoneer',
@@ -97,7 +97,7 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'Not only your profile': 'Hindi lang profile mo',
    'Max 10 MB': 'Hanggang 10 MB',
    'Too small to read': 'Masyadong maliit',
-   'Add more': 'Magdagdag pa',
+   'Add more': 'Mag-add pa',
    'Add photos': 'Mag-add ng photos',
    'Add a photo or PDF': 'Mag-add ng photo o PDF',
    'Can’t open your photos?': 'Hindi mabuksan ang photos mo?',
@@ -150,15 +150,15 @@ export const filipinoCoverageDocuments: Record<string, string> = {
    'We’ll reply within 24 hours': 'Sasagot kami sa loob ng 24 na oras',
    'on Messenger and here. You don’t need to do anything until then.': 'sa Messenger at dito. Wala ka nang kailangang gawin hanggang doon.',
    'The team can check your document while lenders see it.': 'Puwedeng tingnan ng team ang document mo habang nakikita ito ng lenders.',
-   'This is taking longer than usual.': 'Mas matagal ito kaysa karaniwan.',
+   'This is taking longer than usual.': 'Mas matagal ito kaysa sa karaniwan.',
    'Send my loan request': 'I-send ang loan request ko',
    'Send another document': 'Mag-send ng iba',
-   'Back to my steps': 'Balik sa steps ko',
+   'Back to my steps': 'Bumalik sa steps ko',
    'You’re approved! ✅': 'Approved ka na! ✅',
    'Your proof of income is verified.': 'Na-verify na ang proof of income mo.',
    'Approved by the team': 'In-approve ng team',
    'It helps your loan requests get funded. Repay on time to keep raising your limit.':
-      'Nakakatulong ito para ma-fund ang loan requests mo. Magbayad on time para tuloy ang pagtaas ng limit mo.',
+      'Nakakatulong ito para mapondohan ang loan requests mo. Magbayad on time para tuloy ang pagtaas ng limit mo.',
 
    // Send it again
    'Let’s try a clearer one': 'Subukan natin ang mas malinaw',
@@ -225,12 +225,12 @@ export const filipinoCoverageDocuments: Record<string, string> = {
       'Hindi ka namin mabibigyan ng bagong loan. Alam naming hindi ito ang balitang gusto mo.',
    "You don't owe us anything, and you don't need to send anything more.": 'Wala kang utang sa amin, at wala ka nang kailangang i-send.',
    "Please repay your current loan by its due date. You don't need to send us any more papers.":
-      'Bayaran ang kasalukuyang loan mo bago ang due date. Wala ka nang kailangang i-send na papel.',
+      'Pakibayaran ang loan mo bago ang due date. Wala ka nang kailangang i-send na papel.',
    "You don't need to send anything more.": 'Wala ka nang kailangang i-send.',
    "You don't need to send us any more papers. If you have a loan with us, please repay it by its due date.":
-      'Wala ka nang kailangang i-send na papel. Kung may loan ka sa amin, bayaran ito bago ang due date.',
+      'Wala ka nang kailangang i-send na papel. Kung may loan ka sa amin, pakibayaran ito bago ang due date.',
    "We can't offer you a loan yet": 'Hindi ka pa namin mabibigyan ng loan',
-   'Please repay your current loan by its due date.': 'Bayaran ang kasalukuyang loan mo bago ang due date.',
+   'Please repay your current loan by its due date.': 'Pakibayaran ang loan mo bago ang due date.',
    "You don't need to send anything until then.": 'Wala ka munang kailangang i-send hanggang doon.'
 };
 

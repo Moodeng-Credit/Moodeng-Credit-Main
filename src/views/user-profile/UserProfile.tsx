@@ -709,7 +709,7 @@ const UserProfile = () => {
                         className="h-14 w-14 shrink-0 rounded-full border border-[#e7d8ff] bg-[#f8f4fc] object-cover"
                      />
                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[20px] font-[590] leading-6 tracking-[-0.4px] text-md-primary-2000">
+                        <p className="truncate text-[20px] font-[590] leading-6 tracking-[-0.4px] text-md-primary-2000" data-i18n-skip>
                            {resolvedUser.username || username}
                         </p>
                         {/* Verification is a borrower requirement — lenders never go through it,
@@ -740,7 +740,10 @@ const UserProfile = () => {
                   {resolvedUser.incomeDescription ? (
                      <div className="mt-4 border-t border-[#eee7f5] pt-4">
                         <p className="text-[11px] font-[590] leading-4 text-md-primary-1200">Borrower context</p>
-                        <p className="borrower-identity-context mt-1 text-[13px] font-normal leading-5 text-md-neutral-1400">
+                        <p
+                           className="borrower-identity-context mt-1 text-[13px] font-normal leading-5 text-md-neutral-1400"
+                           data-i18n-skip
+                        >
                            {resolvedUser.incomeDescription}
                         </p>
                      </div>
@@ -1703,8 +1706,7 @@ const RepaymentHistoryBottomSheet = ({
                      ${formatNumber(totalRepaid)}
                   </div>
                   <p className="text-[15px] leading-5 text-[#6b7280]">
-                     {paidLoans.length} fully repaid {paidLoans.length === 1 ? 'loan' : 'loans'}
-                     {partialLoans.length > 0 ? ` and ${partialLoans.length} ${partialRepaymentLabel}` : ''}.
+                     {`${paidLoans.length} fully repaid ${paidLoans.length === 1 ? 'loan' : 'loans'}${partialLoans.length > 0 ? ` and ${partialLoans.length} ${partialRepaymentLabel}` : ''}.`}
                   </p>
                </div>
 
@@ -2247,8 +2249,18 @@ const RecentLoanItem = ({
             <div className="flex min-w-0 items-start gap-3">
                <img src={PLACEHOLDER_AVATAR} alt="" className="mt-0.5 h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-[#f1edf8]" />
                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14px] font-bold leading-tight text-md-primary-2000">{loan.reason || 'Loan request'}</p>
-                  <p className="mt-1 truncate text-[12px] font-medium leading-tight text-[#766985]">{counterpartyName}</p>
+                  <p
+                     className="truncate text-[14px] font-bold leading-tight text-md-primary-2000"
+                     data-i18n-skip={Boolean(loan.reason) || undefined}
+                  >
+                     {loan.reason || 'Loan request'}
+                  </p>
+                  <p
+                     className="mt-1 truncate text-[12px] font-medium leading-tight text-[#766985]"
+                     data-i18n-skip={counterpartyName !== 'Unknown' || undefined}
+                  >
+                     {counterpartyName}
+                  </p>
                   <p className="mt-1 text-[11px] font-medium leading-none text-[#a199ad]">{fundedDate}</p>
                </div>
             </div>
@@ -2294,7 +2306,12 @@ const RecentLoanMobileItem = ({
             <img src={PLACEHOLDER_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-2 ring-[#f1edf8]" />
             <div className="min-w-0 flex-1">
                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <p className="min-w-0 flex-1 text-[14px] font-bold leading-[1.2] text-md-primary-2000">{loan.reason || 'Loan request'}</p>
+                  <p
+                     className="min-w-0 flex-1 text-[14px] font-bold leading-[1.2] text-md-primary-2000"
+                     data-i18n-skip={Boolean(loan.reason) || undefined}
+                  >
+                     {loan.reason || 'Loan request'}
+                  </p>
                   <span
                      className={`inline-flex shrink-0 items-center justify-center rounded-full border px-2.5 py-1 text-[10px] font-bold leading-none ${statusClassName}`}
                   >
@@ -2306,7 +2323,12 @@ const RecentLoanMobileItem = ({
                      {statusLabel}
                   </span>
                </div>
-               <p className="mt-1 text-[12px] font-semibold leading-tight text-[#766985]">{counterpartyName}</p>
+               <p
+                  className="mt-1 text-[12px] font-semibold leading-tight text-[#766985]"
+                  data-i18n-skip={counterpartyName !== 'Unknown' || undefined}
+               >
+                  {counterpartyName}
+               </p>
                <div className="mt-3 flex items-end justify-between gap-3">
                   <p className="text-[11px] font-semibold leading-none text-[#a199ad]">{fundedDate}</p>
                   <div className="text-right">

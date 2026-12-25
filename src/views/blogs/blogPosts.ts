@@ -193,9 +193,9 @@ export const blogPosts: BlogPost[] = [
       category: 'Predatory credit history',
       title: "Loan sharks didn't begin with apps",
       dek: "They began where banks wouldn't lend. Smartphones changed the scale of predatory lending, but not the business model.",
-      seoTitle: 'Loan Sharking History and Predatory Loan Apps | Moodeng',
+      seoTitle: 'From Salary Buying to Predatory Loan Apps | Moodeng Credit',
       metaDescription:
-         'A history of loan sharking, salary buying, payday lending, and app-based debt collection shows how predatory credit keeps finding the same pressure points.',
+         'A history of salary buying, payday lending, and app-based debt collection shows how predatory credit keeps finding the same pressure points.',
       summary: [
          'Loan sharking grew where formal banks would not make small loans, leaving workers and low-income borrowers dependent on private lenders.',
          'Salary buying shows the payday-lending template: quick cash before wages arrive, confusing legal framing, and collection pressure through the borrower job.',
@@ -340,7 +340,7 @@ export const blogPosts: BlogPost[] = [
       category: 'Borrower dignity',
       title: 'Contact-list collateral and the shame tax',
       dek: 'Loan sharks do not need a car title when they can threaten your mother, coworkers, customers, or group chat.',
-      seoTitle: 'Contact-List Collateral and Loan App Harassment | Moodeng',
+      seoTitle: 'Contact-List Collateral and the Shame Tax | Moodeng Credit',
       metaDescription:
          'How contact-list access turns small loans into shame pressure, and why fair digital credit should not use borrower contacts as collateral.',
       summary: [
@@ -348,7 +348,7 @@ export const blogPosts: BlogPost[] = [
          'The real cost of a predatory microloan can include public embarrassment, relationship damage, and fear that spreads beyond the balance owed.',
          'Privacy design is credit design: fair repayment should work through clear records and terms, not harassment of a borrower network.'
       ],
-      keywords: ['contact-list collateral', 'loan app harassment', 'borrower privacy', 'digital credit consumer protection'],
+      keywords: ['contact-list collateral', 'shame tax', 'borrower privacy', 'digital credit consumer protection'],
       faq: [
          {
             question: 'What is contact-list collateral?',
@@ -363,7 +363,7 @@ export const blogPosts: BlogPost[] = [
          {
             question: 'Does Moodeng require contact-list access?',
             answer:
-               'No. Moodeng content and product direction are built around repayment records, World ID uniqueness, and borrower-safe context, not contact-list collection.'
+               'No. We never ask for access to your phone contacts, photos or messages, and we do not contact your family, friends or coworkers about a loan.'
          }
       ],
       sources: [
@@ -372,8 +372,8 @@ export const blogPosts: BlogPost[] = [
          { label: 'CGAP consumer protection in digital credit', href: cgapConsumerProtectionUrl },
          { label: 'Lookout research on excessive loan app permissions', href: lookoutLoanAppsUrl }
       ],
-      sourceLabel: 'Podcast companion',
-      sourceHref: podcastUrl,
+      sourceLabel: 'Being harassed right now? What to do and where to report it',
+      sourceHref: '/learn/ola-harassment-what-to-do-where-to-report',
       publishedAt: 'May 18, 2026',
       readTime: '7 min read',
       audience: 'Everyone',
@@ -401,7 +401,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Privacy design is credit design',
             body: [
                'Privacy is not a side issue for small loans. It is part of the credit product. If a lender relies on humiliation to collect, then the underwriting model is built on social violence.',
-               'Moodeng has better tools available. World ID can help confirm that a request is tied to one real human without exposing that person to a document-heavy identity process. Wallet records can help show funding and repayment. Platform history can show whether the borrower has completed prior loans.',
+               'Moodeng has better tools available. An ID check and a short video call help confirm that a request comes from one real person. Income papers show that money comes in. Platform history can show whether the borrower has completed prior loans.',
                'None of those require contact-list access. None require sending messages to family. None require making a borrower prove their pain to strangers. Good credit design should make those abusive shortcuts unnecessary.'
             ]
          },
@@ -420,12 +420,12 @@ export const blogPosts: BlogPost[] = [
       category: 'Lender judgment',
       title: 'Borrower context should feel like a work rhythm, not a confession',
       dek: 'Lenders need enough humanity to understand a request. Borrowers should not have to turn their private life into content to deserve a small loan.',
-      seoTitle: 'Borrower Context for P2P Microloans Without Doxxing | Moodeng',
+      seoTitle: 'Borrower Context for P2P Loans Without Doxxing | Moodeng Credit',
       metaDescription:
          'What lenders need to understand a small loan request, and how borrowers can share payday fit, work rhythm, and purpose without oversharing.',
       summary: [
          'Useful borrower context is practical: work rhythm, payday timing, request purpose, due-date fit, and prior repayment behavior.',
-         'Borrowers should not need to disclose employer names, exact addresses, family details, documents, or video calls to request a small loan.',
+         'Borrowers should not have to show lenders an employer name, exact address, family details, or documents. Moodeng asks for the papers and a short video call itself, and lenders do not see the papers.',
          'Lender judgment improves when the product summarizes repayment fit without turning private life into collateral.'
       ],
       keywords: ['borrower context', 'p2p microloans', 'loan request profile', 'payday fit'],
@@ -443,7 +443,7 @@ export const blogPosts: BlogPost[] = [
          {
             question: 'How can a lender judge a request without doxxing the borrower?',
             answer:
-               'The platform can show safe context, repayment history, amount versus limit, and whether the due date comes after the borrower stated payday window.'
+               'The platform can show the amount, the due date, the reason the borrower chose to share, whether the ID is verified, and the repayment record.'
          }
       ],
       sources: [
@@ -462,7 +462,7 @@ export const blogPosts: BlogPost[] = [
          {
             heading: 'The useful details are ordinary',
             body: [
-               'A lender does not need a borrower employer name, exact address, private family history, or video call to make a better small-loan decision. The most useful details are often ordinary: work pattern, pay rhythm, due-date fit, repayment history, and why this expense matters now.',
+               'A lender does not need a borrower employer name, exact address, or private family history to make a better small-loan decision. The most useful details are often ordinary: work pattern, pay rhythm, due-date fit, repayment history, and why this expense matters now.',
                'That ordinary context can be more useful than a dramatic story. A borrower who says they are paid every two weeks and chooses a due date two days after payday is giving a lender a practical signal. A borrower who explains that a transport repair lets them keep working is describing the loan function without exposing their whole life.',
                'Moodeng should make that kind of context easy to share. The form should feel like a work rhythm, not a confession.'
             ]
@@ -471,7 +471,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Context should reduce guessing',
             body: [
                'A $20 request means different things depending on timing. If the due date is before the borrower gets paid, the lender should notice. If the due date lands after payday, that is a better fit. If the borrower has already repaid a similar loan, the request carries a different meaning.',
-               'The product can help by comparing the request against the borrower profile. Does the repayment date come after the stated payday? Is the amount inside the current limit? Is this a first loan, a trust-building loan, or a credit-growth loan? Has the borrower completed a similar request before?',
+               'The product can help by comparing the request against the borrower profile. Does the repayment date come after the stated payday? Is the amount inside the current limit? Is this a first loan? Has the borrower completed a similar request before?',
                'That analysis should make the lender smarter without making the borrower feel watched. It should summarize fit, not judge worth.'
             ]
          },
@@ -479,7 +479,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'The product should protect the line',
             body: [
                'Borrowers should not be rewarded for oversharing. A platform that asks for too much personal detail can accidentally create a new kind of pressure: tell a sadder story, reveal more, prove more pain, perform more need.',
-               'The safer pattern is guided context. Ask for job type, not employer name. Ask for pay rhythm, not payslip photos. Ask what the money helps with, not private family details. Ask whether the due date is after income arrives, not for bank screenshots.',
+               'The safer pattern is guided context. In the request that lenders read, show the job type, not the employer name. Show the pay rhythm, not the payslip. Show what the money helps with, not private family details. Moodeng still asks the borrower for an ID, proof of income, and a short video call. Those go to Moodeng, not to lenders.',
                'No exact employer. No phone numbers. No family names. No document screenshots. No video performance for strangers. If the detail could dox the borrower or let a lender pressure them off-platform, it does not belong in the request.'
             ]
          },
@@ -487,7 +487,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Good lender judgment needs boundaries',
             body: [
                'Lenders on a peer-to-peer platform need enough information to act responsibly. They should not be guessing from a cartoon avatar and a loan amount. But more information is not automatically better.',
-               'The right standard is decision-useful and borrower-safe. Work rhythm is useful. A payday window is useful. Prior repayment is useful. A short reason is useful. Private names, addresses, and crisis details create risk without improving the basic credit judgment.',
+               'The right standard is decision-useful and borrower-safe. Work rhythm is useful. A payday window is useful. Prior repayment is useful. A short reason is useful. Private names, addresses, and crisis details create risk without improving the basic credit judgment. Repayment is not guaranteed. Only fund an amount you can afford to lose.',
                'Moodeng can make the human side visible while still protecting the human. That is the design challenge.'
             ]
          }
@@ -498,25 +498,25 @@ export const blogPosts: BlogPost[] = [
       category: 'Market view',
       title: '$15 loans are infrastructure, not a gimmick',
       dek: 'The amount is small because the missing rail is small: identity, settlement, borrower-owned history, and lender confidence at the size banks refuse to touch.',
-      seoTitle: 'Why Small USDC Loans Can Build Credit Infrastructure | Moodeng',
+      seoTitle: 'Why Small USDC Loans Are Credit Infrastructure | Moodeng Credit',
       metaDescription:
          'Small USDC loans can matter when the missing infrastructure is identity, settlement, clear terms, and borrower-owned repayment history.',
       summary: [
          'A $15 or $20 liquidity gap can be serious even when banks cannot profitably serve it through traditional underwriting.',
-         'Stable settlement, human uniqueness, clear terms, and borrower-owned repayment records can change the economics of very small loans.',
+         'Stable settlement, a one-time ID check, clear terms, and borrower-owned repayment records can change the economics of very small loans.',
          'The goal is not to push larger debt, but to make the small loan someone already needs safer and more useful after repayment.'
       ],
-      keywords: ['small USDC loans', 'microloan infrastructure', 'borrower repayment history', 'credit-building loans'],
+      keywords: ['small USDC loans', 'microloan infrastructure', 'borrower repayment history', 'fair small credit'],
       faq: [
          {
             question: 'Why would a $15 loan matter?',
             answer:
-               'A small gap can cover transport, medicine, a repair, or the days before income arrives. The amount is small, but the timing can be important.'
+               'A small gap can cover transport, food, a repair, or the days before income arrives. The amount is small, but the timing can be important.'
          },
          {
             question: 'How can small loans build credit?',
             answer:
-               'They can create a repayment record when the borrower receives funding, repays on time, and carries that evidence into the next request.'
+               'They can create a repayment record when the borrower receives funding, repays on time, and carries that evidence into the next request. On Moodeng that record is our own. It is not a credit score, and Moodeng does not report to a credit bureau.'
          },
          {
             question: 'Does small credit infrastructure mean encouraging more borrowing?',
@@ -540,7 +540,7 @@ export const blogPosts: BlogPost[] = [
          {
             heading: 'Banks do not fail because the need is fake',
             body: [
-               'A $15 or $20 liquidity gap can matter a lot to the person facing it. It can mean getting to work, buying medicine, covering a school cost, replacing a broken tool, or making it through the days before income arrives.',
+               'A $15 or $20 liquidity gap can matter a lot to the person facing it. It can mean getting to work, buying food, covering a school cost, replacing a broken tool, or making it through the days before income arrives.',
                'Traditional lenders do not ignore these loans because the need is fake. They ignore them because the cost structure is wrong. Verifying a borrower, moving money, underwriting risk, servicing the loan, and collecting repayment can cost more than the loan itself.',
                'That leaves a vacuum. The borrower still needs liquidity, but the formal system cannot serve them at that size. Predatory lenders enter because they have a cheaper collection model: pressure, privacy invasion, and repeat dependency.'
             ]
@@ -548,7 +548,7 @@ export const blogPosts: BlogPost[] = [
          {
             heading: 'New rails change the math',
             body: [
-               'Small loans become less absurd when the rails change. Human uniqueness can reduce duplicate-account abuse without requiring a document-heavy process. Stablecoin settlement can make tiny transfers practical. A marketplace can let many lenders evaluate requests instead of forcing one institution to own every cost.',
+               'Small loans become less absurd when the rails change. A one-time ID check in an app can take the place of a branch visit. Stablecoin settlement can make tiny transfers practical. A marketplace can let many lenders evaluate requests instead of forcing one institution to own every cost.',
                'The platform does not need a branch, a paper form, or a collector with a contact list. It needs clear terms, a safe request format, a repayment record, and enough borrower context for lenders to make a reasonable judgment.',
                'That is infrastructure work. It is less glamorous than promising instant cash, but it is what makes fair small credit possible.'
             ]
@@ -557,7 +557,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'The real asset is the record',
             body: [
                'The loan is temporary. The repayment signal can last. If a borrower repays a small loan on time, the most important outcome is not only that the debt is closed. It is that the borrower has evidence for the next request.',
-               'That record should help lenders distinguish between a first-time borrower, a borrower building trust through smaller loans, and a borrower ready for a higher credit limit after fully using and repaying a limit-building loan.',
+               'That record should help lenders distinguish between a first-time borrower and a borrower who has already repaid on time.',
                'A good system turns small successes into visible progress. A bad system makes every emergency feel like the first emergency forever.'
             ]
          },
@@ -565,7 +565,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Infrastructure is also restraint',
             body: [
                'Building credit infrastructure for small loans does not mean pushing people to borrow more. It means making the loan they already need safer, clearer, and less dependent on coercion.',
-               'That requires restraint in the product. Do not hide the terms. Do not blur credit limit with Pandesal points. Do not let borrowers request beyond available capacity. Do not use referral boosts where a borrower has already proven themselves through real repayment history.',
+               'That requires restraint in the product. Do not hide the terms. Do not let borrowers request beyond available capacity.',
                'The point is to replace predatory improvisation with rules people can see.'
             ]
          }
@@ -576,9 +576,9 @@ export const blogPosts: BlogPost[] = [
       category: 'Book review',
       title: 'What oil pipelines teach us about credit',
       dek: 'A book about oil routes has a useful lesson for small loans: when the main pipes are controlled by powerful players, ordinary people end up paying more for worse access.',
-      seoTitle: 'Credit Infrastructure Lessons From Oil Pipelines | Moodeng',
+      seoTitle: 'Credit Infrastructure Lessons From Oil Pipelines | Moodeng Credit',
       metaDescription:
-         'A book review connecting oil pipeline infrastructure to credit access, loan sharks, and why small loans need borrower-owned records.',
+         'A book review connecting oil pipeline infrastructure to credit access, predatory lenders, and why small loans need borrower-owned records.',
       summary: [
          'Pipelines decide access to critical resources; credit rails decide who can reach normal borrowing and who is pushed into shadow options.',
          'When formal credit routes are closed, predatory lenders become the available pipe for urgent liquidity.',
@@ -643,7 +643,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Moodeng is trying to build a different pipe',
             body: [
                'The point is not that a $15 loan is the same as global oil politics. The point is that infrastructure decides outcomes before the individual ever makes a choice. Routes matter. Gatekeepers matter. Ownership of the record matters.',
-               'Moodeng needs to make the fair route easier than the predatory route. That means human uniqueness without doxxing, terms shown before funding, stable settlement, borrower context without confession, and repayment history that can travel forward.',
+               'Moodeng needs to make the fair route easier than the predatory route. That means an ID check without doxxing, terms shown before funding, stable settlement, borrower context without confession, and a repayment record the borrower can share.',
                'A good credit pipe should not extract dignity as the toll.'
             ]
          },
@@ -661,7 +661,7 @@ export const blogPosts: BlogPost[] = [
       category: 'Book review',
       title: 'Secret societies and the need for safe trust',
       dek: 'A history of brotherhoods, mutual aid, and rotating credit shows why people build their own institutions when official ones do not protect them.',
-      seoTitle: 'Informal Trust, Mutual Aid, and Safe Microcredit | Moodeng',
+      seoTitle: 'Informal Trust, Mutual Aid and Safe Microcredit | Moodeng Credit',
       metaDescription:
          'A book review on secret societies, mutual aid, rotating credit, and what fair P2P lending can learn about safe trust.',
       summary: [
@@ -745,9 +745,9 @@ export const blogPosts: BlogPost[] = [
       category: 'Book review',
       title: 'What credit risk books miss about loan sharks',
       dek: 'Reading portfolio risk beside money and credit theory shows a blind spot: formal finance manages lender concentration, while excluded borrowers face concentration of options.',
-      seoTitle: 'Credit Risk, Borrower Concentration, and Loan Sharks | Moodeng',
+      seoTitle: 'Credit Risk Books and Borrower Concentration | Moodeng Credit',
       metaDescription:
-         'A book review on credit portfolio risk and money theory, with a borrower-side lens on loan sharks and concentrated credit options.',
+         'A book review on credit portfolio risk and money theory, with a borrower-side lens on predatory lenders and concentrated credit options.',
       summary: [
          'Formal credit risk books focus on lender exposure, but excluded borrowers also face concentration risk when only one bad lender will say yes.',
          'Loan sharks replace transparent underwriting with social pressure, contact access, shame, and repeat dependency.',
@@ -820,7 +820,7 @@ export const blogPosts: BlogPost[] = [
          {
             heading: 'Moodeng has to manage both portfolios',
             body: [
-               'A fair microloan marketplace should care about lender risk without copying the coldest parts of bank logic. Lenders need limits, diversification, repayment evidence, and enough context to judge a request. They should not be asked to fund blindly.',
+               'A fair microloan marketplace should care about lender risk without copying the coldest parts of bank logic. Lenders need limits, diversification, repayment evidence, and enough context to judge a request. They should not be asked to fund blindly. Repayment is not guaranteed. Only fund an amount you can afford to lose.',
                'Borrowers need the opposite of loan-shark concentration: more fair funding options, clear terms, no contact-list collateral, and a repayment record that improves their next choice.',
                'Moodeng has to manage both portfolios at once. The lender portfolio should avoid hidden risk. The borrower portfolio should avoid hidden dependency. That is the difference between a marketplace that merely moves loans and one that builds fair credit.'
             ]
@@ -832,12 +832,12 @@ export const blogPosts: BlogPost[] = [
       category: 'Borrower guide',
       title: 'How to borrow money online in the Philippines without a bank account',
       dek: 'Millions of Filipinos have a phone but no bank account. Here is how online borrowing actually works when you do not have a traditional bank, what you need instead, and how to stay safe doing it.',
-      seoTitle: 'Borrow Money Online in the Philippines Without a Bank Account | Moodeng',
+      seoTitle: 'Borrow Money Online Philippines, No Bank Account | Moodeng Credit',
       metaDescription:
-         'A plain guide to borrowing money online in the Philippines without a bank account: what you need instead of a bank, how funding and repayment work, how to cash out to pesos, and how to avoid predatory loan apps.',
+         'What you need instead of a bank account to borrow online in the Philippines: an ID, proof of income, a way to get pesos in GCash, and safety checks.',
       summary: [
-         'You do not need a bank account to borrow online. You need a way to prove you are a real person and a wallet that can receive and send money.',
-         'Moodeng uses small USDC loans on a phone wallet, so borrowers without a bank can still receive funds, repay, and build a record.',
+         'You do not need a bank account to borrow online. You need a valid ID, proof that money comes in, and a way to receive and repay the loan.',
+         'A funded Moodeng loan arrives as USDC, a digital dollar, in a wallet on your phone. You can turn it into pesos in GCash, so that step needs no bank.',
          'The real safety question is not "do they need my bank?" but "do they demand my contact list, and are the terms clear before I agree?"'
       ],
       keywords: [
@@ -851,28 +851,38 @@ export const blogPosts: BlogPost[] = [
          {
             question: 'Can I get an online loan in the Philippines without a bank account?',
             answer:
-               'Yes. A bank account is only one way to receive money. With Moodeng you receive a small loan in USDC to a wallet on your phone, so you can borrow, repay, and build a record without a traditional bank account.'
+               'Yes. A bank account is only one way to receive money. A funded Moodeng loan arrives as USDC in a wallet on your phone, and you can turn it into pesos in GCash. You still need an ID and proof of income, and not everyone is approved.'
          },
          {
             question: 'What do I need instead of a bank account?',
             answer:
-               'You need a smartphone, an internet connection, a way to verify that you are a unique real person, and a wallet that can hold USDC. Moodeng helps you set the wallet up inside the app.'
+               'For Moodeng: a phone with a camera, a valid ID, and a job or steady income. Have two papers ready: one that says what you earn, and 30 days of the GCash, Maya or bank account your pay goes into.'
          },
          {
             question: 'How do I turn the loan into pesos I can spend?',
             answer:
-               'USDC can be cashed out to pesos through crypto exchanges and off-ramp services that pay out to GCash or a bank transfer. You keep the loan as USDC while you use it and convert only the part you need.'
+               'Use GCrypto inside a fully verified GCash first. PDAX is the second choice, and it can pay out to GCash, Maya or a bank. Send USDC on the Base network only.'
          },
          {
             question: 'Is borrowing online without a bank safe?',
             answer:
-               'It can be, if the terms are clear before you agree and the lender does not demand access to your contacts. Avoid any app that asks for your contact list or phone permissions as a condition of a loan.'
+               'It can be, if the terms are clear before you agree and the lender does not demand access to your contacts. Avoid any app that asks for access to your contacts, photos or messages as a condition of a loan.'
          }
       ],
       sources: [
          { label: 'World Bank Global Findex database', href: globalFindexUrl },
-         { label: 'CGAP research on consumer protection in digital credit', href: cgapConsumerProtectionUrl }
+         { label: 'CGAP research on consumer protection in digital credit', href: cgapConsumerProtectionUrl },
+         { label: 'Moodeng guide: proof of income without a payslip', href: '/learn/proof-of-income-without-payslip' },
+         { label: 'Moodeng guide: how to turn USDC into pesos in GCash', href: '/learn/usdc-to-gcash' },
+         { label: 'Moodeng guide: how to buy USDC in GCash when it is time to repay', href: '/learn/how-to-buy-usdc-gcash' },
+         {
+            label: 'Moodeng guide: loan app harassment, what to do and where to report it',
+            href: '/learn/ola-harassment-what-to-do-where-to-report'
+         },
+         { label: 'Moodeng guide: how to build credit with no credit history', href: '/blogs/how-to-build-credit-with-no-credit-history' }
       ],
+      sourceLabel: 'Before you borrow: seven lines to find in any loan',
+      sourceHref: '/learn/what-to-check-before-you-take-a-loan',
       publishedAt: 'July 2026',
       readTime: '7 min read',
       audience: 'Borrowers',
@@ -884,39 +894,39 @@ export const blogPosts: BlogPost[] = [
             heading: 'Why the bank account is the wrong requirement',
             body: [
                'A large share of adults in the Philippines still do not have a bank account. They are not unemployed or dishonest. Many are drivers, sellers, freelancers, farmers, and household workers who are paid in cash and never had a reason a bank would recognize.',
-               'Traditional lending treats the bank account as the front door. No account, no payslip from a registered employer, no credit file: the answer is no before your situation is ever read. The account becomes a gate, not a measure of whether you can repay.',
-               'Borrowing money online without a bank account is not a loophole. It is simply lending that measures the thing that actually matters, which is whether you are a real person who agrees to clear terms and pays back what you borrowed.'
+               'Traditional lending treats the bank account as the front door. No account, no credit file: the answer is no before your situation is ever read. The account becomes a gate, not a measure of whether you can repay.',
+               'Borrowing money online without a bank account is not a loophole. It is simply lending that measures the thing that actually matters, which is whether you have money coming in, agree to clear terms, and pay back what you borrowed.'
             ]
          },
          {
             heading: 'What you actually need instead',
             body: [
-               'Three things replace the bank account. First, a smartphone with an internet connection, which most Filipinos already carry. Second, a way to prove you are a single, real human being rather than a duplicate or a bot. Third, a wallet that can receive and send digital money.',
-               'Moodeng handles all three inside the app. You verify that you are a unique real person, and the app helps you create a wallet on your phone. There is no branch visit, no minimum balance, and no maintaining fee for a bank you did not want in the first place.',
-               'The money you receive is USDC, a digital dollar that holds a steady value of about one US dollar. It does not swing in price like other crypto. It is used because it can move across borders instantly, which is what lets a lender abroad fund a small loan to a borrower in the Philippines in minutes.'
+               'Three things replace the bank account. First, a valid ID and a phone with a camera. Second, proof that money comes in, such as a payslip or the earnings screen of the app you work on. Third, an account that can receive and send pesos, such as GCash.',
+               'Moodeng asks for your ID, your income papers, 30 days of the GCash, Maya or bank account your pay goes into, and a 15-minute video call with a real person. There is no branch visit, and Moodeng sets up a wallet for you from your login. Not everyone is approved. If you are paid only in cash, ask at support@moodeng.app before you gather your papers.',
+               'The money you receive is USDC, a digital dollar made to equal one US dollar. It is used because it can move across borders, which is what lets a lender abroad fund a small loan to a borrower in the Philippines. It is not a bank deposit, and no government insures it.'
             ]
          },
          {
             heading: 'How borrowing works step by step',
             body: [
-               'You open the app and verify that you are a real person. You set up your wallet. You make a small request: one amount, one payback date, and a short reason in your own words. You see the whole deal before you ask, with no hidden fees added later.',
-               'A lender reads your request and funds it. The USDC arrives in your wallet, usually quickly. When the payback date comes, you send the agreed amount back from the same wallet. That is the whole loop.',
-               'Because every request is small and clearly stated, you are never signing up for a debt that balloons. You start small, you repay, and the record of that repayment becomes yours to reuse on the next request.'
+               'You sign up, watch three short videos, tell Moodeng about your work, and have the video call. Moodeng also asks for proof of income. Then you make a small request: the amount, a payback date 7 to 40 days away, and a short reason in your own words. You see what you pay back before you send anything.',
+               'A person reads your request and chooses whether to fund it. It is not instant. Many funded requests get help within a few hours, but timing varies and funding is never guaranteed. If nobody funds it before it expires, you owe nothing.',
+               'An example: borrow $15, pay back $16.50. The amount never grows by itself. More time costs extra, and only if you choose it. You see the fee first. Paying late is serious. It stays on your record and can cost you your next loan, so message Moodeng before the date if you see a problem coming.'
             ]
          },
          {
             heading: 'Getting your money into pesos',
             body: [
-               'Holding a loan as USDC is useful because it is stable and easy to send, but you will often want pesos to spend locally. You can cash out through crypto exchanges and off-ramp services that support the Philippines, which pay out to GCash or to a bank transfer for those who have one.',
-               'A practical habit is to keep the loan as USDC and convert only the portion you need at the moment you need it. That keeps things simple and avoids converting back and forth.',
-               'When it is time to repay, you send USDC back from your wallet on the agreed date. If you cashed out to pesos, you top the wallet back up before the date so the repayment goes through cleanly.'
+               'You will usually want pesos to spend. In the Philippines the first choice is GCrypto, the crypto part inside GCash. It needs a fully verified GCash account. You copy your USDC (Base) address there, send the USDC from Moodeng, sell it for pesos, and withdraw to GCash. The second choice is PDAX, which can pay out to GCash, Maya or a bank.',
+               'Send USDC on the Base network only, and check the address first. Money sent on another network or to a wrong address may be lost. Moodeng charges $0 to cash out, but the outside app can charge its own fee, so check its screen.',
+               'When it is time to repay, you buy USDC in GCrypto or PDAX and send it to your own Moodeng address, never to a person. Sending is not paying. Go back to the Repay screen, tap Pay if the button is there, and stop only when the loan shows as paid. Start a few days early, because the outside apps can take time.'
             ]
          },
          {
             heading: 'How to tell a fair loan from a predatory one',
             body: [
                'The dangerous apps are not the ones that skip the bank account. They are the ones that demand your contact list. If an app asks for access to your contacts, your photos, or your SMS as a condition of lending, treat that as a warning, not a formality. Those permissions are collection leverage, not underwriting.',
-               'Check three things before you agree to any online loan. Are the amount, the fees, and the payback date shown clearly before you commit? Does the app avoid asking for your contacts? And does repaying leave you with something portable, a record you own, rather than only a cleared balance in someone else private ledger?',
+               'Check three things before you agree to any online loan. Are the amount, the fees, and the payback date shown clearly before you commit? Does the app avoid asking for your contacts? And does repaying leave you with a record you can show, rather than only a cleared balance? Moodeng keeps its own credit record, and you can share it with a link. It is not a credit score, and Moodeng does not report to a credit bureau.',
                'A fair loan is boring in the best way. One amount, one date, terms you can read, and money you actually receive. That is the standard worth holding out for, with or without a bank account.'
             ]
          }
@@ -927,9 +937,9 @@ export const blogPosts: BlogPost[] = [
       category: 'Borrower guide',
       title: 'What is a peer-to-peer loan, and is it safe?',
       dek: 'Peer-to-peer lending connects a person who needs a small loan with a person willing to fund it, without a bank in the middle. Here is how it works, where the real risks are, and what makes one safe.',
-      seoTitle: 'What Is a Peer-to-Peer Loan and Is It Safe? | Moodeng',
+      seoTitle: 'What Is a Peer-to-Peer Loan and Is It Safe? | Moodeng Credit',
       metaDescription:
-         'A clear explanation of peer-to-peer (P2P) loans: how they work, how they differ from banks and loan apps, where the real risks sit for borrowers and lenders, and what to check before you borrow or lend.',
+         'How peer-to-peer (P2P) loans work, how they differ from banks and loan apps, where the real risks sit, and what to check before you borrow or lend.',
       summary: [
          'A peer-to-peer loan is funded by a person, not a bank. A platform handles the terms, the record, and the safety rules in between.',
          'P2P is not automatically safe or unsafe. Safety comes from clear terms, verified people, and a platform that does not use pressure tactics.',
@@ -961,12 +971,14 @@ export const blogPosts: BlogPost[] = [
          {
             question: 'What should I check before borrowing or lending peer-to-peer?',
             answer:
-               'Confirm the amount, fees, and payback date are shown up front, that participants are verified, that the platform does not demand phone permissions, and that repayment produces a portable record.'
+               'Confirm the amount, fees, and payback date are shown up front, that participants are verified, that the platform does not demand access to your contacts, and that repayment leaves a record the borrower can share.'
          }
       ],
       sources: [
          { label: 'CGAP research on digital credit', href: cgapDigitalCreditUrl },
-         { label: 'CGAP research on consumer protection in digital credit', href: cgapConsumerProtectionUrl }
+         { label: 'CGAP research on consumer protection in digital credit', href: cgapConsumerProtectionUrl },
+         { label: 'Moodeng guide: seven lines to find before you take a loan', href: '/learn/what-to-check-before-you-take-a-loan' },
+         { label: 'Moodeng post: lending USDC to real people, and what can go wrong', href: '/blogs/lending-usdc-to-real-people' }
       ],
       publishedAt: 'July 2026',
       readTime: '6 min read',
@@ -979,14 +991,14 @@ export const blogPosts: BlogPost[] = [
             heading: 'What peer-to-peer actually means',
             body: [
                'Peer-to-peer lending, often shortened to P2P, means a loan funded by a person rather than a bank. One person needs a small amount. Another person is willing to lend it. A platform sits in the middle to set the terms, verify the people, move the money, and keep the record.',
-               'The word peer is the important part. There is no institution deciding you are invisible because you lack a payslip. There is a human on the other side reading a real request and choosing to fund it.',
-               'This is sometimes called person-to-person lending, and for small amounts it is one of the few honest options available to people the formal system ignores.'
+               'The word peer is the important part. There is a human on the other side reading a real request and choosing to fund it. A careful platform still asks for proof of income first.',
+               'This is sometimes called person-to-person lending. For small amounts, it can be an option for people a bank turns away. It is still a loan to repay.'
             ]
          },
          {
             heading: 'How it differs from a bank and from a loan app',
             body: [
-               'A bank lends its own money and protects itself with heavy requirements: credit history, formal income, collateral. If you do not fit the template, you are declined, and nothing you did wrong caused it.',
+               'A bank lends its own money and protects itself with heavy requirements: credit history, formal income, collateral. If you do not fit the template, you can be declined even when you did nothing wrong.',
                'A predatory loan app looks like the opposite, fast and friendly, but it often hides the true cost and quietly collects your contacts, your location, and your messages so it has people to threaten if you are late. The speed is bait for the data grab.',
                'A fair peer-to-peer platform sits between those two. It keeps the human willingness of a person lending to a person, but adds the structure that makes it safe: verified identities, clear terms shown before you agree, and a repayment record that belongs to the borrower.'
             ]
@@ -995,116 +1007,24 @@ export const blogPosts: BlogPost[] = [
             heading: 'Where the risk really sits',
             body: [
                'For a borrower, the real risk in P2P is almost never the fact that a person is funding the loan. It is unclear terms and invasive data collection. A loan that hides its fees or reaches into your phone is dangerous no matter who funds it.',
-               'For a lender, the real risk is funding blindly. Lending to a stranger with no context and no verification is how people lose money. A good platform gives the lender enough context to judge a request and enough tools to spread risk across several small loans instead of putting it all on one large loan.',
+               'For a lender, the real risk is funding blindly. Lending to a stranger with no context and no verification is how people lose money. A good platform gives the lender enough context to judge a request and enough tools to spread risk across several small loans instead of putting it all on one large loan. Repayment is still not guaranteed. Only fund an amount you can afford to lose.',
                'Safety, in other words, is not a property of the word peer-to-peer. It is a property of the platform sitting in the middle and the rules it enforces.'
             ]
          },
          {
             heading: 'How a fair platform reduces the risk',
             body: [
-               'Moodeng is built around a few plain rules. Every participant verifies that they are a single, real human being, which blocks duplicates and bots. Every loan states one amount and one payback date, shown in full before anyone commits. No app permission is used as collection pressure, so your contacts are never leverage.',
-               'On the borrower side, repaying on time builds portable Pandesal points and a Credit Level that you carry forward. Good behavior compounds into better options, which is the opposite of a loan-shark relationship that keeps you dependent.',
-               'On the lender side, context and limits let a lender judge a request and diversify across many small loans, so no single late payment is a disaster. Structure is what turns a risky idea into a fair marketplace.'
+               'Moodeng is built around a few plain rules. Borrowers verify their ID, and lenders may be asked to verify theirs. Every loan states one amount and one payback date, shown in full before anyone commits. No app permission is used as collection pressure, so your contacts are never leverage.',
+               'On the borrower side, every loan you pay back builds your credit record on Moodeng, and you can share it with a link. It is not a credit score, and Moodeng does not report to a credit bureau. Your limit can grow little by little when you repay on time, which is the opposite of a lender who keeps you dependent.',
+               'On the lender side, context and limits let a lender judge a request and diversify across many small loans, so one late payment does not hold up all of their money. Structure lowers the risk. It does not remove it.'
             ]
          },
          {
             heading: 'Questions to ask before you borrow or lend',
             body: [
                'Before you borrow: Are the amount, fees, and date clear before I agree? Does the app avoid asking for my contacts? Will repaying leave me with a record I own? If any answer is no, keep looking.',
-               'Before you lend: Can I see enough context to judge this request? Can I spread my money across several small loans? Does the platform verify that borrowers are real people? If yes, the risk is one you can actually manage.',
+               'Before you lend: Can I see enough context to judge this request? Can I spread my money across several small loans? Does the platform verify that borrowers are real people? If yes, the risk is easier to judge, but it is never zero.',
                'Peer-to-peer lending is only as safe as the terms and the platform. Ask the boring questions first, and the answer becomes clear quickly.'
-            ]
-         }
-      ]
-   },
-   {
-      slug: 'how-to-build-credit-with-no-credit-history',
-      category: 'Borrower guide',
-      title: 'How to build credit when you have no credit history',
-      dek: 'The hardest part of credit is the beginning: you cannot get approved without a history, and you cannot build a history without being approved. Here is how to break out of that loop safely.',
-      seoTitle: 'How to Build Credit With No Credit History | Moodeng',
-      metaDescription:
-         'A practical guide to building credit from zero: why the cold-start problem exists, how to start with small on-time loans, how to make your repayment record portable, and what to avoid.',
-      summary: [
-         'The cold-start problem is real: no history means no approval, and no approval means no history. You break it by starting small.',
-         'A few small loans repaid on time are worth more than one large loan you struggle with. Consistency beats size.',
-         'Credit only helps if the record is portable. Repaying into a private app ledger you cannot carry away builds nothing you own.'
-      ],
-      keywords: [
-         'how to build credit with no credit history',
-         'build credit from nothing',
-         'no credit history philippines',
-         'first time borrower credit',
-         'build credit without a bank'
-      ],
-      faq: [
-         {
-            question: 'How do I build credit if I have no credit history at all?',
-            answer:
-               'Start with a small loan you are confident you can repay on time, then repeat. A short series of small, on-time repayments creates the first evidence that you are a reliable borrower.'
-         },
-         {
-            question: 'Do I need a bank or a credit card to start building credit?',
-            answer:
-               'No. You can build a repayment record through small peer-to-peer loans without a bank account or a credit card, as long as the platform turns your repayments into a record you own.'
-         },
-         {
-            question: 'How long does it take to build credit from zero?',
-            answer:
-               'There is no fixed number, but a realistic first step is a few small loans repaid on time over roughly 90 days. Consistency matters far more than the size of any single loan.'
-         },
-         {
-            question: 'What is the biggest mistake when building credit from nothing?',
-            answer:
-               'Borrowing more than you can repay on time to look impressive. One large missed payment sets you back further than several small on-time ones move you forward.'
-         }
-      ],
-      sources: [{ label: 'World Bank Global Findex database', href: globalFindexUrl }],
-      publishedAt: 'July 2026',
-      readTime: '6 min read',
-      audience: 'Borrowers',
-      image: '/hippos/credit-building-scene.png',
-      imageAlt: 'Moodeng hippo building a tower of blocks',
-      accent: 'green',
-      sections: [
-         {
-            heading: 'The cold-start problem',
-            body: [
-               'Credit has a cruel opening move. To get approved, you need a history of being approved. To build that history, you need to be approved. Millions of first-time borrowers are stuck in that loop, not because they are risky, but because no one ever gave them a first line to write.',
-               'This is why so many people take their first loan from whoever says yes fastest, which is too often a predatory app. The first record ends up owned by the worst possible lender, and it does nothing to help the next request.',
-               'Breaking the loop does not require a trick. It requires a starting point small enough that a lender can say yes to a stranger, and a platform that turns that first yes into something you keep.'
-            ]
-         },
-         {
-            heading: 'Start small and repay on time',
-            body: [
-               'The single most powerful thing you can do is borrow a small amount and pay it back exactly on the agreed date. Not early to impress anyone, not late with an excuse. On time. That one signal, repeated, is what credibility is made of.',
-               'Small is the point, not a limitation. A first loan of a modest amount that you are completely confident you can repay is worth more to your record than a large loan that keeps you awake at night. You are not trying to solve every money problem with the first loan. You are trying to write a clean first line.',
-               'Then you do it again. A short series of small, on-time repayments tells any future lender the only thing they truly want to know: this person does what they said they would do.'
-            ]
-         },
-         {
-            heading: 'Make your good behavior portable',
-            body: [
-               'Here is the part most people miss. Repaying a loan only builds credit if the record is portable. If you repay perfectly into a private app ledger that you cannot carry anywhere else, you have cleared a balance but built nothing you own.',
-               'On Moodeng, on-time repayment earns Pandesal points and a Credit Level that belong to you and travel with you. Each good loan raises the ceiling on the next one. The record is evidence you control, not a collection tool controlled by the lender.',
-               'That is the difference between paying off a debt and building credit. One ends when the balance hits zero. The other leaves you better positioned than you were before you borrowed.'
-            ]
-         },
-         {
-            heading: 'What not to do',
-            body: [
-               'Do not borrow more than you can comfortably repay on time in order to look serious. Lenders are not impressed by size. They are reassured by reliability. One large missed payment damages your record more than several small on-time payments help it.',
-               'Do not use apps that demand your contacts or phone permissions. A record built under threat is not credit, it is leverage held over you, and it does not make you more creditworthy anywhere else.',
-               'Do not chase many loans at once early on. Handling one small loan cleanly, then the next, is far stronger evidence than juggling several and stumbling on one.'
-            ]
-         },
-         {
-            heading: 'A simple plan to start',
-            body: [
-               'Verify that you are a real person and set up your wallet. Make one small request with an amount you are certain you can repay, a clear reason, and a date you will not miss. Repay it on time.',
-               'Do that two or three more times over the next few months, keeping each loan small and each repayment punctual. Watch your Pandesal points and Credit Level rise as the record accumulates.',
-               'Within roughly 90 days of consistent small, on-time loans, you will have something you never had before: real, portable evidence that you are a reliable borrower, written in your name and owned by you.'
             ]
          }
       ]
@@ -1132,8 +1052,7 @@ const BLOG_ISO_DATES: Record<string, string> = {
    'secret-societies-and-the-need-for-safe-trust': '2026-05-18',
    'what-credit-risk-books-miss-about-loan-sharks': '2026-05-18',
    'borrow-money-online-philippines-without-bank-account': '2026-07-01',
-   'what-is-a-peer-to-peer-loan-and-is-it-safe': '2026-07-01',
-   'how-to-build-credit-with-no-credit-history': '2026-07-01'
+   'what-is-a-peer-to-peer-loan-and-is-it-safe': '2026-07-01'
 };
 
 /** ISO 8601 publish date for a post slug, for structured data and the sitemap. */

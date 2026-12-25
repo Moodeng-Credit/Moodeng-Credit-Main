@@ -181,8 +181,8 @@ Deno.test('payslips: newest first, old ones left alone, a pay packet only while 
 
 Deno.test('a payslip whose own numbers do not fit together is not used', () => {
    for (const over of [
-      { gross_pay: 61995.97, total_deductions: 21643.61, net_pay: 45482.8 },
-      { gross_pay: 7016.9, total_deductions: null, net_pay: 7966.91 }
+      { gross_pay: 60480.25, total_deductions: 20360.4, net_pay: 45250.7 },
+      { gross_pay: 7120.4, total_deductions: null, net_pay: 8050.25 }
    ])
       assertEquals(paperCount(pick([slip(over)])), 0);
    // Centavos rounded away are fine.
@@ -200,13 +200,13 @@ Deno.test('a new borrower: the pre-screening read is used, history, payslip and 
          },
          bill: { readable: true }
       },
-      payslip_month: { slips: [{ gross_pay: 8444.38, net_pay: 7376.44, employer: 'Sample Foods Inc', period_end: '2026-12-06' }] }
+      payslip_month: { slips: [{ gross_pay: 8610.3, net_pay: 7520.4, employer: 'Sample Foods Inc', period_end: '2026-12-06' }] }
    };
    const qs = pick([], pre);
    assertEquals(qs.length, 3);
    assertEquals(paperCount(qs), 3);
    const cut = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].flatMap((s) => pick([], pre, s)).find((q) => q.kind === 'slip_deductions');
-   assertEquals(cut?.text.en, 'One of your payslips says ₱8,444 before deductions and ₱7,376 take-home. What was taken off, and why?');
+   assertEquals(cut?.text.en, 'One of your payslips says ₱8,610 before deductions and ₱7,520 take-home. What was taken off, and why?');
 });
 
 // ── the payslip line by line ────────────────────────────────────────────────────────────────────────────

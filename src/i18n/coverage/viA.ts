@@ -27,7 +27,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Your Moodeng wallet is empty.': 'Ví Moodeng của bạn đang trống.',
    '$8.00 in, $9.00 to go': 'Đã có $8.00, còn thiếu $9.00',
    'Add the rest to pay your late loan.': 'Nạp phần còn thiếu để trả khoản vay quá hạn.',
-   '$8.00 of $17.00': '$8.00 trên $17.00',
+   '$8.00 of $17.00': '$8.00/$17.00',
    'Add $9.00 more': 'Nạp thêm $9.00',
    'Your $20.00 is here': '$20.00 của bạn đã về',
    'Pay your late loan to borrow again.': 'Trả khoản vay quá hạn để được vay lại.',
@@ -68,10 +68,10 @@ export const vietnameseCoverageA: Record<string, string> = {
       'Mở email mới nhất từ Moodeng và thử lại, hoặc đăng nhập để yêu cầu liên kết mới.',
    'Request a new reset code': 'Yêu cầu mã đặt lại mới',
    // src/app/auth/telegram/callback/page.tsx
-   'Telegram login failed': 'Đăng nhập bằng Telegram thất bại',
-   'Telegram login failed.': 'Đăng nhập bằng Telegram thất bại.',
+   'Telegram login failed': 'Đăng nhập Telegram không thành công',
+   'Telegram login failed.': 'Đăng nhập Telegram không thành công.',
    'Missing Telegram auth data. Please try again.': 'Thiếu dữ liệu xác thực Telegram. Vui lòng thử lại.',
-   'Unexpected error during Telegram login.': 'Đã xảy ra lỗi không mong muốn khi đăng nhập bằng Telegram.',
+   'Unexpected error during Telegram login.': 'Đã xảy ra lỗi ngoài dự kiến khi đăng nhập Telegram.',
    // src/app/auth/verify-code/page.tsx
    'Welcome to Moodeng': 'Chào mừng bạn đến với Moodeng',
    'Confirm your email': 'Xác nhận email của bạn',
@@ -281,9 +281,9 @@ export const vietnameseCoverageA: Record<string, string> = {
    "Tap the button to start the face scan — you'll be brought back here automatically when it's done. Then you'll verify with World ID.":
       'Nhấn nút để bắt đầu quét khuôn mặt — bạn sẽ được tự động đưa trở lại đây khi xong. Sau đó, bạn sẽ xác minh bằng World ID.',
    "Tap the button to open the face scan in a new tab. Keep this page open — it will update automatically when done. Then you'll submit your national ID.":
-      'Nhấn nút để mở bước quét khuôn mặt trong thẻ mới. Hãy giữ trang này mở — trang sẽ tự động cập nhật khi xong. Sau đó, bạn sẽ gửi thẻ căn cước.',
+      'Nhấn nút để mở bước quét khuôn mặt trong tab mới. Hãy giữ trang này mở — trang sẽ tự động cập nhật khi xong. Sau đó, bạn sẽ gửi thẻ căn cước.',
    "Tap the button to open the face scan in a new tab. Keep this page open — it will update automatically when done. Then you'll verify with World ID.":
-      'Nhấn nút để mở bước quét khuôn mặt trong thẻ mới. Hãy giữ trang này mở — trang sẽ tự động cập nhật khi xong. Sau đó, bạn sẽ xác minh bằng World ID.',
+      'Nhấn nút để mở bước quét khuôn mặt trong tab mới. Hãy giữ trang này mở — trang sẽ tự động cập nhật khi xong. Sau đó, bạn sẽ xác minh bằng World ID.',
    'Step 1 of 2': 'Bước 1/2',
    'Ready for face scan': 'Sẵn sàng quét khuôn mặt',
    'Open face scan': 'Mở quét khuôn mặt',
@@ -293,7 +293,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    "A quick ID + selfie check — about 3 minutes. You'll be brought back here automatically when it's done. Your ID is checked by our secure verification partner and is never stored by Moodeng.":
       'Kiểm tra nhanh giấy tờ tùy thân + ảnh selfie — khoảng 3 phút. Bạn sẽ được tự động đưa trở lại đây khi xong. Giấy tờ của bạn được kiểm tra bởi đối tác xác minh bảo mật của chúng tôi và không bao giờ được Moodeng lưu trữ.',
    'A quick ID + selfie check — about 3 minutes. It opens in a new tab; keep this page open and it will update automatically. Your ID is checked by our secure verification partner and is never stored by Moodeng.':
-      'Kiểm tra nhanh giấy tờ tùy thân + ảnh selfie — khoảng 3 phút. Bước này mở trong thẻ mới; hãy giữ trang này mở và trang sẽ tự động cập nhật. Giấy tờ của bạn được kiểm tra bởi đối tác xác minh bảo mật của chúng tôi và không bao giờ được Moodeng lưu trữ.',
+      'Kiểm tra nhanh giấy tờ tùy thân + ảnh selfie — khoảng 3 phút. Bước này mở trong tab mới; hãy giữ trang này mở và trang sẽ tự động cập nhật. Giấy tờ của bạn được kiểm tra bởi đối tác xác minh bảo mật của chúng tôi và không bao giờ được Moodeng lưu trữ.',
    'Have your physical national ID with you': 'Chuẩn bị sẵn thẻ căn cước bản gốc',
    'Find good, even lighting for the selfie': 'Tìm nơi có ánh sáng tốt, đều để chụp selfie',
    'Allow camera access when asked': 'Cho phép truy cập camera khi được hỏi',
@@ -301,13 +301,13 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Almost there — hang tight while we finish the check.': 'Sắp xong rồi — vui lòng chờ trong khi chúng tôi hoàn tất kiểm tra.',
    'Still checking — face scans usually take a minute or two.': 'Vẫn đang kiểm tra — quét khuôn mặt thường mất một hai phút.',
    'Face scan in progress. Complete it in the tab that just opened — this page will update automatically when done.':
-      'Đang quét khuôn mặt. Hãy hoàn tất trong thẻ vừa mở — trang này sẽ tự động cập nhật khi xong.',
+      'Đang quét khuôn mặt. Hãy hoàn tất trong tab vừa mở — trang này sẽ tự động cập nhật khi xong.',
    'Waiting for face scan…': 'Đang chờ quét khuôn mặt…',
    'More options': 'Tùy chọn khác',
    'Almost there — we’re finishing the review.': 'Sắp xong rồi — chúng tôi đang hoàn tất việc xét duyệt.',
    'Still confirming — verification usually takes a minute or two.': 'Vẫn đang xác nhận — việc xác minh thường mất một hai phút.',
    'Finish the steps in the verification tab — this page updates automatically when you’re done.':
-      'Hoàn tất các bước trong thẻ xác minh — trang này sẽ tự động cập nhật khi bạn xong.',
+      'Hoàn tất các bước trong tab xác minh — trang này sẽ tự động cập nhật khi bạn xong.',
    'Confirming your verification…': 'Đang xác nhận kết quả xác minh…',
    'Almost there': 'Sắp xong rồi',
    'Your face scan is still finishing up. This usually takes a moment. Left before finishing the scan? Start over below for a fresh one.':
@@ -318,7 +318,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'It looks like the face scan was closed before it was completed. No problem — start a new scan below. It only takes about 30 seconds.':
       'Có vẻ bước quét khuôn mặt đã bị đóng trước khi hoàn tất. Không sao — hãy bắt đầu lượt quét mới bên dưới. Chỉ mất khoảng 30 giây.',
    'Start new face scan': 'Quét lại khuôn mặt',
-   'Reviewing your verification…': 'Đang xét duyệt xác minh của bạn…',
+   'Reviewing your verification…': 'Đang xét duyệt hồ sơ xác minh của bạn…',
    "Your details are being reviewed. Most checks finish in a few minutes — we'll update this screen automatically when done. Left before finishing all the steps? Start over below.":
       'Thông tin của bạn đang được xét duyệt. Phần lớn các lượt kiểm tra hoàn tất trong vài phút — chúng tôi sẽ tự động cập nhật màn hình này khi xong. Bạn đã rời đi trước khi hoàn tất mọi bước? Hãy bắt đầu lại bên dưới.',
    'Check status': 'Kiểm tra trạng thái',
@@ -404,7 +404,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/components/Loading.tsx
    'Loading Moodeng': 'Đang tải Moodeng',
    // src/components/PowerLenderBadge.tsx
-   'Power Moo-lender': 'Moo-lender tích cực',
+   'Power Moo-lender': 'Moo-lender hàng đầu',
    // src/components/RepayInAppBrowserGate.tsx
    'Open Moodeng in your browser to repay': 'Mở Moodeng trong trình duyệt để trả nợ',
    'Finish repaying in your browser': 'Hoàn tất trả nợ trong trình duyệt',
@@ -437,7 +437,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    Errors: 'Lỗi',
    // src/components/UserAvatar.tsx
    Profile: 'Hồ sơ',
-   'Edit profile photo': 'Sửa ảnh hồ sơ',
+   'Edit profile photo': 'Sửa ảnh đại diện',
    // src/components/UserNetwork.tsx
    VERIFY: 'XÁC MINH',
    'SIGN IN': 'ĐĂNG NHẬP',
@@ -485,8 +485,8 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/components/auth/LastUsedBadge.tsx
    'Last used': 'Dùng lần trước',
    // src/components/auth/SignUpFormErrorAlert.tsx
-   'Password must be longer than 8 characters. Choose a stronger password to continue.':
-      'Mật khẩu phải dài hơn 8 ký tự. Hãy chọn mật khẩu mạnh hơn để tiếp tục.',
+   'Password must be at least 8 characters. Choose a stronger password to continue.':
+      'Mật khẩu phải có ít nhất 8 ký tự. Hãy chọn mật khẩu mạnh hơn để tiếp tục.',
    'Passwords do not match. Please re-enter your password.': 'Mật khẩu không khớp. Vui lòng nhập lại mật khẩu.',
    'This email address has been permanently locked. Please try a different email or contact support if you believe this is a mistake.':
       'Địa chỉ email này đã bị khóa vĩnh viễn. Vui lòng thử email khác hoặc liên hệ bộ phận hỗ trợ nếu bạn cho rằng đây là nhầm lẫn.',
@@ -541,7 +541,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Setting up your wallet? Your Instant Wallet is created from your Moodeng login — no app to download. I can walk you through it.':
       'Đang thiết lập ví? Instant Wallet của bạn được tạo từ tài khoản đăng nhập Moodeng — không cần tải ứng dụng nào. Mình có thể hướng dẫn bạn từng bước.',
    'What is the Instant Wallet?': 'Instant Wallet là gì?',
-   'Can I use a Base Account instead?': 'Tôi có thể dùng Base Account thay thế không?',
+   'Can I use a Base Account instead?': 'Tôi có thể dùng Base Account không?',
    'My wallet won’t connect': 'Ví của tôi không kết nối được',
    'Stuck on verifying? I can walk you through it.': 'Bị kẹt ở bước xác minh? Mình có thể hướng dẫn bạn từng bước.',
    'How do I verify my ID?': 'Làm sao để xác minh giấy tờ tùy thân?',
@@ -558,7 +558,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'What are Pandesal points?': 'Điểm Pandesal là gì?',
    'How do I increase my credit limit?': 'Làm sao để tăng hạn mức tín dụng?',
    'How do I get verified?': 'Làm sao để được xác minh?',
-   'How do I cash out?': 'Làm sao để rút ra tiền mặt?',
+   'How do I cash out?': 'Làm sao để rút tiền?',
    'How do I get started?': 'Làm sao để bắt đầu?',
    'What do I need to borrow?': 'Tôi cần gì để vay?',
    'Is Moodeng legit?': 'Moodeng có đáng tin không?',
@@ -577,7 +577,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/components/ui/Modal.tsx
    'Close modal': 'Đóng cửa sổ',
    // src/components/ui/YouTubeVideoLightbox.tsx
-   'Credit Levelling Guide': 'Hướng dẫn nâng hạng tín dụng',
+   'Credit Leveling Guide': 'Hướng dẫn nâng hạng tín dụng',
    // src/components/verification/CountryFlags.tsx
    Vietnam: 'Việt Nam',
    Taiwan: 'Đài Loan',
@@ -807,7 +807,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Create An Account': 'Tạo tài khoản',
    'Set Up Your Instant Wallet': 'Thiết lập Instant Wallet của bạn',
    'Your Instant Wallet is created from your Moodeng login — no app and no seed phrase. Prefer a Base Account? You can connect one instead. Moodeng keeps the flow inside the app.':
-      'Instant Wallet của bạn được tạo từ tài khoản đăng nhập Moodeng — không cần ứng dụng, không cần cụm từ khôi phục. Muốn dùng Base Account hơn? Bạn có thể kết nối Base Account thay thế. Moodeng giữ toàn bộ quy trình trong ứng dụng.',
+      'Instant Wallet của bạn được tạo từ tài khoản đăng nhập Moodeng — không cần ứng dụng, không cần cụm từ khôi phục. Muốn dùng Base Account hơn? Bạn cũng có thể kết nối Base Account. Moodeng giữ toàn bộ quy trình trong ứng dụng.',
    'Set Up Your Wallet': 'Thiết lập ví của bạn',
    'Gasless transactions are supported on Base.': 'Giao dịch không mất phí gas được hỗ trợ trên Base.',
    'Prove you are a real person. This is a one-time step before larger borrowing limits.':
@@ -835,7 +835,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Borrower Insights': 'Thông tin người vay',
    'Usual loan size': 'Mức vay thường gặp',
    'Typical payment time': 'Thời gian trả nợ thường gặp',
-   'See How Growth Works': 'Xem hạn mức tăng như thế nào',
+   'See How Growth Works': 'Xem cách bạn phát triển',
    'Mecha says': 'Mecha nói',
    'How to use Moodeng Credit': 'Cách sử dụng Moodeng Credit',
    'A simple walkthrough of the borrower flow. Start here if you want to know what to click, what moo-lenders see, and how repayment grows your limit.':
@@ -865,7 +865,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Submit a loan request': 'Gửi yêu cầu vay',
    'Pick your amount, choose when you will repay, and explain why you need support before posting to moo-lenders.':
       'Chọn số tiền, chọn thời điểm bạn sẽ trả nợ, và giải thích lý do bạn cần hỗ trợ trước khi đăng cho moo-lender xem.',
-   'Get matched on the request board': 'Được ghép nối trên Bảng yêu cầu',
+   'Get matched on the request board': 'Được ghép với moo-lender trên Bảng yêu cầu',
    'Your request appears on the board where moo-lenders can review the terms and decide whether to fund it.':
       'Yêu cầu của bạn sẽ xuất hiện trên bảng, nơi moo-lender có thể xem xét điều khoản và quyết định có cấp vốn hay không.',
    'Repay clearly': 'Trả nợ rõ ràng',
@@ -881,7 +881,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Why do borrowers set up a wallet (Instant Wallet or Base Account)?':
       'Vì sao người vay thiết lập ví (Instant Wallet hoặc Base Account)?',
    'To receive USDC loans and build onchain reputation': 'Để nhận khoản vay USDC và xây dựng uy tín on-chain',
-   'Your credit limit is $15. What is a $10 request?': 'Hạn mức tín dụng của bạn là $15. Yêu cầu $10 là gì?',
+   'Your credit limit is $15. What is a $10 request?': 'Hạn mức tín dụng của bạn là $15. Yêu cầu $10 thuộc loại nào?',
    'Your credit limit is $15. What is a $20 request?': 'Hạn mức tín dụng của bạn là $15. Yêu cầu $20 là gì?',
    'Credit-building': 'Credit-Building',
    'What helps a borrower build a stronger record?': 'Điều gì giúp người vay xây dựng lịch sử tín dụng vững chắc hơn?',
@@ -904,7 +904,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Choose reward type': 'Chọn loại phần thưởng',
    // src/views/academy/MoneyGuide.tsx
    'Getting verified, funding your wallet, cashing out, and repaying — in one friendly place.':
-      'Xác minh danh tính, nạp tiền vào ví, rút tiền mặt và trả nợ — tất cả trong một nơi thân thiện.',
+      'Xác minh danh tính, nạp tiền vào ví, rút tiền và trả nợ — tất cả trong một nơi thân thiện.',
    'Read more': 'Xem thêm',
    'How to verify, add USDC to your wallet, withdraw to your bank, and repay your loan on Moodeng.':
       'Cách xác minh danh tính, nạp USDC vào ví, rút tiền về ngân hàng và trả nợ khoản vay trên Moodeng.',
@@ -917,15 +917,15 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Buy USDC on an exchange or with a card, then send it to your wallet — always on Base. Or bridge it from another chain.':
       'Mua USDC trên một sàn giao dịch hoặc bằng thẻ, rồi gửi vào ví của bạn — luôn trên mạng Base. Hoặc bắc cầu (bridge) từ một chuỗi khác.',
    'Withdraw to your bank': 'Rút tiền về ngân hàng',
-   'Cash out to bank or e-wallet': 'Rút tiền mặt về ngân hàng hoặc ví điện tử',
+   'Cash out to bank or e-wallet': 'Rút tiền về ngân hàng hoặc ví điện tử',
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash. The full guide has a video walkthrough.':
       'Gửi USDC đến một sàn giao dịch hoặc dịch vụ tại địa phương, bán nó, rồi rút tiền địa phương về ngân hàng hoặc GCash của bạn. Hướng dẫn đầy đủ có video minh họa.',
-   'Repay your loan': 'Trả nợ khoản vay',
+   'Repay your loan': 'Trả khoản vay',
    'On-time repayment builds trust': 'Trả nợ đúng hạn xây dựng uy tín',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time raises your Pandesal points and credit limit.':
       'Gửi USDC đến địa chỉ trả nợ hiển thị trên màn hình Trả nợ — từ một ví, sàn giao dịch, hoặc dịch vụ tại địa phương. Trả nợ đúng hạn giúp tăng điểm Pandesal và hạn mức tín dụng của bạn.',
-   'From a wallet': 'Từ một ví',
-   'From an exchange': 'Từ một sàn giao dịch',
+   'From a wallet': 'Từ ví',
+   'From an exchange': 'Từ sàn giao dịch',
    'Base network': 'Mạng Base',
    // src/views/academy/VerifyGuide.tsx
    Money: 'Tiền',
@@ -942,10 +942,10 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Ready to verify?': 'Sẵn sàng xác minh chưa?',
    Read: 'Đọc',
    'Verification makes sure every request comes from a real, unique person. That is what keeps fake and duplicate accounts away from moo-lenders.':
-      'Việc xác minh đảm bảo mọi yêu cầu đều đến từ một người thật, duy nhất. Đó là điều giữ cho tài khoản giả và trùng lặp tránh xa moo-lender.',
+      'Việc xác minh đảm bảo mọi yêu cầu đều đến từ một người thật, duy nhất. Nhờ vậy, moo-lender không gặp phải tài khoản giả hay tài khoản trùng lặp.',
    Access: 'Quyền truy cập',
    'Finishing verification is what unlocks loan requests, and it is the point where you start earning Pandesal points.':
-      'Hoàn tất xác minh là điều mở khóa các yêu cầu vay, và đó cũng là lúc bạn bắt đầu tích điểm Pandesal.',
+      'Xác minh xong là bạn có thể gửi yêu cầu vay, và cũng từ lúc đó bạn bắt đầu tích điểm Pandesal.',
    Trust: 'Niềm tin',
    'Moo-lenders are funding real people, not anonymous accounts. That confidence is what gets requests on the board funded.':
       'Moo-lender đang cấp vốn cho người thật, không phải tài khoản ẩn danh. Sự tin tưởng đó là điều giúp các yêu cầu trên bảng được cấp vốn.',
@@ -957,7 +957,7 @@ export const vietnameseCoverageA: Record<string, string> = {
       'Không phải trình duyệt bên trong Facebook hay Messenger — những trình duyệt đó có thể làm treo quá trình kiểm tra.',
    'How long does verification take?': 'Xác minh mất bao lâu?',
    'The check itself takes about 3 minutes. Most results come back within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, and at most 1 business day.':
-      'Bản thân việc kiểm tra mất khoảng 3 phút. Hầu hết kết quả trả về trong vài phút. Nếu trường hợp của bạn cần con người xem xét, chúng tôi sẽ thông báo cho bạn ngay khi có kết quả — thường trong vài giờ, và tối đa 1 ngày làm việc.',
+      'Bước kiểm tra chỉ mất khoảng 3 phút. Hầu hết kết quả có trong vài phút. Nếu hồ sơ của bạn cần nhân viên xem xét, chúng tôi sẽ thông báo cho bạn ngay khi xong — thường trong vài giờ, và tối đa 1 ngày làm việc.',
    'Does Moodeng store a copy of my ID?': 'Moodeng có lưu bản sao giấy tờ tùy thân của tôi không?',
    'No. Your ID is checked by our secure verification partner and is never stored by Moodeng.':
       'Không. Giấy tờ tùy thân của bạn được kiểm tra bởi đối tác xác minh bảo mật của chúng tôi và không bao giờ được Moodeng lưu trữ.',
@@ -965,7 +965,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'No. Verification is a one-time step. Once it is complete you can keep requesting loans without repeating it.':
       'Không. Xác minh là bước chỉ thực hiện một lần. Sau khi hoàn tất, bạn có thể tiếp tục yêu cầu vay mà không cần lặp lại.',
    'Which countries are supported?': 'Những quốc gia nào được hỗ trợ?',
-   'I already use World App — can I use that instead?': 'Tôi đã dùng World App — tôi có thể dùng nó thay thế không?',
+   'I already use World App — can I use that instead?': 'Tôi đang dùng World App — tôi dùng luôn được không?',
    Breadcrumb: 'Đường dẫn điều hướng',
    'Why verification matters': 'Vì sao xác minh quan trọng',
    'Already use World App?': 'Đã dùng World App?',
@@ -983,9 +983,9 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash.':
       'Gửi USDC đến một sàn giao dịch hoặc dịch vụ tại địa phương, bán nó, rồi rút tiền địa phương về ngân hàng hoặc GCash của bạn.',
    'You can cash out by sending your USDC to a supported exchange or service, selling it there, and transferring the local currency to your bank account or e-wallet.':
-      'Bạn có thể rút tiền mặt bằng cách gửi USDC đến một sàn giao dịch hoặc dịch vụ được hỗ trợ, bán nó ở đó, rồi chuyển tiền địa phương về tài khoản ngân hàng hoặc ví điện tử của bạn.',
+      'Bạn có thể rút tiền bằng cách gửi USDC đến một sàn giao dịch hoặc dịch vụ được hỗ trợ, bán nó ở đó, rồi chuyển tiền địa phương về tài khoản ngân hàng hoặc ví điện tử của bạn.',
    'Watch: sending USDC from your Base account to Binance': 'Xem: gửi USDC từ Base Account của bạn đến Binance',
-   'Common ways to cash out': 'Các cách rút tiền mặt phổ biến',
+   'Common ways to cash out': 'Các cách rút tiền phổ biến',
    'Send USDC to your Binance account (choose the Base network), sell it through P2P, and receive local currency straight to your bank or e-wallet.':
       'Gửi USDC đến tài khoản Binance của bạn (chọn mạng Base), bán qua P2P, và nhận tiền địa phương thẳng về ngân hàng hoặc ví điện tử của bạn.',
    'Another wallet or exchange': 'Ví hoặc sàn giao dịch khác',
@@ -995,7 +995,7 @@ export const vietnameseCoverageA: Record<string, string> = {
       'Gửi USDC đến địa chỉ trả nợ hiển thị trên màn hình Trả nợ — từ một ví, sàn giao dịch, hoặc dịch vụ tại địa phương.',
    'To repay, send the required USDC amount to the repayment address shown in Moodeng — the Repay screen shows the exact amount and lets you copy the address.':
       'Để trả nợ, hãy gửi đúng số USDC yêu cầu đến địa chỉ trả nợ hiển thị trong Moodeng — màn hình Trả nợ hiển thị số tiền chính xác và cho phép bạn sao chép địa chỉ.',
-   'Where to buy USDC first': 'Nên mua USDC ở đâu trước',
+   'Where to buy USDC first': 'Trước tiên, mua USDC ở đâu',
    'Buy USDC with local currency from other users, then withdraw on the Base network.':
       'Mua USDC bằng tiền địa phương từ người dùng khác, rồi rút trên mạng Base.',
    // src/views/account/AccountSettings.tsx
@@ -1028,7 +1028,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'An Instant Wallet is made from your Moodeng login — no app, no seed phrase — and the key is yours to export anytime.':
       'Instant Wallet được tạo từ tài khoản đăng nhập Moodeng của bạn — không cần ứng dụng, không cần cụm từ khôi phục — và khóa ví luôn thuộc về bạn, có thể xuất ra bất cứ lúc nào.',
    'Includes a ten-second face check, so Instant Wallets stay one per person.':
-      'Bao gồm một lượt kiểm tra khuôn mặt 10 giây, để mỗi người chỉ có một Instant Wallet.',
+      'Bao gồm bước quét khuôn mặt mười giây, để mỗi người chỉ có một Instant Wallet.',
    'Change wallet': 'Đổi ví',
    'Wallet locked while you have an active loan': 'Ví bị khóa khi bạn có khoản vay đang hoạt động',
    'Disconnect wallet?': 'Ngắt kết nối ví?',
@@ -1051,7 +1051,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Your submitted identity check is processing.': 'Việc kiểm tra danh tính bạn đã gửi đang được xử lý.',
    'Verification unfinished': 'Chưa hoàn tất xác minh',
    'Continue where you left off.': 'Tiếp tục từ nơi bạn đã dừng lại.',
-   'Verification declined': 'Xác minh bị từ chối',
+   'Verification declined': 'Xác minh chưa được duyệt',
    'Review the result and try again.': 'Xem lại kết quả và thử lại.',
    'Verification blocked': 'Xác minh bị chặn',
    'Open verification to review the issue.': 'Mở phần xác minh để xem lại vấn đề.',
@@ -1063,7 +1063,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Failed to send verification code': 'Gửi mã xác minh không thành công',
    'Failed to resend verification code': 'Gửi lại mã xác minh không thành công',
    'Failed to connect Telegram alerts': 'Kết nối thông báo Telegram không thành công',
-   'Failed to create Telegram connection link': 'Tạo liên kết kết nối Telegram không thành công',
+   'Failed to create Telegram connection link': 'Không tạo được liên kết Telegram',
    'Failed to refresh Telegram alerts': 'Làm mới thông báo Telegram không thành công',
    'Failed to change wallet': 'Đổi ví không thành công',
    'Failed to update wallet.': 'Cập nhật ví không thành công.',
@@ -1106,7 +1106,7 @@ export const vietnameseCoverageA: Record<string, string> = {
       'Base kế thừa tính bảo mật của Ethereum trong khi vẫn giữ chi phí thấp. Số dư USDC và lịch sử khoản vay của bạn được ghi lại on-chain, nơi chúng không thể bị âm thầm thay đổi.',
    'Close overlay': 'Đóng lớp phủ',
    // src/views/account/EditBioInfoModal.tsx
-   'Change Bio Info': 'Đổi thông tin tiểu sử',
+   'Change Bio Info': 'Đổi thông tin cá nhân',
    'Update the details moo-lenders see about your work, income, and what you typically need help with.':
       'Cập nhật thông tin mà moo-lender thấy về công việc, thu nhập và những gì bạn thường cần hỗ trợ.',
    'What do you do for work?': 'Bạn làm công việc gì?',
@@ -1114,8 +1114,8 @@ export const vietnameseCoverageA: Record<string, string> = {
    'How would you describe your work?': 'Bạn mô tả công việc của mình như thế nào?',
    'Helps moo-lenders see that repayment timing makes sense.': 'Giúp moo-lender thấy rằng thời điểm trả nợ hợp lý.',
    'When do you usually get paid?': 'Bạn thường được trả lương khi nào?',
-   'What is your approximate monthly income?': 'Thu nhập hàng tháng ước tính của bạn là bao nhiêu?',
-   'What do your recurring expenses cost per month?': 'Chi phí định kỳ hàng tháng của bạn là bao nhiêu?',
+   'What is your approximate monthly income?': 'Thu nhập hằng tháng ước tính của bạn là bao nhiêu?',
+   'What do your recurring expenses cost per month?': 'Chi phí định kỳ hằng tháng của bạn là bao nhiêu?',
    'Helps moo-lenders understand your financial commitments.': 'Giúp moo-lender hiểu các nghĩa vụ tài chính của bạn.',
    'Pick all that apply.': 'Chọn tất cả các mục phù hợp.',
    'What do you usually need short-term help with?': 'Bạn thường cần hỗ trợ ngắn hạn cho việc gì?',
@@ -1155,7 +1155,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Loans and repayments will appear here.': 'Khoản vay và khoản trả nợ sẽ hiển thị ở đây.',
    'Check for on-chain transfers': 'Kiểm tra giao dịch chuyển tiền on-chain',
    'On-chain transfers could not load. Confirmed loan events are shown.':
-      'Không thể tải giao dịch chuyển tiền on-chain. Các sự kiện khoản vay đã xác nhận được hiển thị.',
+      'Không thể tải giao dịch chuyển tiền on-chain. Đang hiển thị các sự kiện khoản vay đã xác nhận.',
    'View all loan activity': 'Xem tất cả hoạt động khoản vay',
    'Wallet history unavailable': 'Không tải được lịch sử ví',
    'We could not load wallets previously used with this account.': 'Chúng tôi chưa thể tải các ví đã từng dùng với tài khoản này.',
@@ -1167,7 +1167,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/views/borrowerBenefits/BorrowerBenefits.tsx
    'Borrower Benefits | Moodeng Credit': 'Lợi ích cho người vay | Moodeng Credit',
    'Why borrowers choose Moodeng Credit: fast global access to small USDC loans, our mission and roadmap, and building verifiable credit as you repay.':
-      'Vì sao người vay chọn Moodeng Credit: truy cập nhanh trên toàn cầu vào các khoản vay USDC nhỏ, sứ mệnh và lộ trình của chúng tôi, cùng việc xây dựng tín dụng có thể kiểm chứng khi bạn trả nợ.',
+      'Vì sao người vay chọn Moodeng Credit: tiếp cận nhanh các khoản vay USDC nhỏ ở mọi nơi trên thế giới, sứ mệnh và lộ trình của chúng tôi, cùng việc xây dựng tín dụng có thể kiểm chứng khi bạn trả nợ.',
    // src/views/borrowerBenefits/sections/FastGlobalAccessSection.tsx
    'Why borrowing feels different': 'Vì sao vay ở đây lại khác biệt',
    'Direct moo-lender-to-borrower': 'Trực tiếp từ moo-lender đến người vay',
@@ -1182,7 +1182,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/views/borrowerBenefits/sections/HeroSection.tsx
    'Microloans with USDC to build your credit': 'Vay nhỏ bằng USDC để xây dựng tín dụng của bạn',
    // src/views/borrowerBenefits/sections/OurMissionSection.tsx
-   'Our Mission': 'Sứ mệnh của chúng tôi',
+   'Our Mission': 'Sứ mệnh',
    "Dr. Muhammad Yunus won a Nobel Prize for creating opportunities through small loans. We're bringing his vision to life with cutting-edge technology.":
       'Tiến sĩ Muhammad Yunus đã đoạt Giải Nobel nhờ tạo ra cơ hội thông qua các khoản vay nhỏ. Chúng tôi đang hiện thực hóa tầm nhìn của ông bằng công nghệ tiên tiến.',
    'By using': 'Khi dùng',
@@ -1190,10 +1190,10 @@ export const vietnameseCoverageA: Record<string, string> = {
    // src/views/dashboard/components/ConnectStep.tsx
    'Set up cash-out to your local currency': 'Thiết lập rút tiền về đơn vị tiền tệ địa phương của bạn',
    'Meet the team, ask anything': 'Gặp gỡ đội ngũ, hỏi bất cứ điều gì',
-   'Apply right after the call': 'Đăng ký ngay sau cuộc gọi',
+   'Apply right after the call': 'Đăng ký vay ngay sau cuộc gọi',
    'What do you need a loan for?': 'Bạn cần khoản vay để làm gì?',
    'We’ll message you the time': 'Chúng tôi sẽ nhắn tin cho bạn giờ hẹn',
-   'Join the meeting': 'Tham gia cuộc họp',
+   'Join the meeting': 'Tham gia cuộc gọi',
    'Have ready': 'Chuẩn bị sẵn',
    'Your original ID or passport': 'Giấy tờ tùy thân bản gốc hoặc hộ chiếu của bạn',
    'Camera on, good light, phone nearby': 'Bật camera, đủ ánh sáng, để điện thoại gần bên',
@@ -1208,7 +1208,7 @@ export const vietnameseCoverageA: Record<string, string> = {
    'Add to Home Screen': 'Thêm vào Màn hình chính',
    'Turn on reminders and continue': 'Bật nhắc nhở và tiếp tục',
    'Your phone will ask next. Tap Allow.': 'Điện thoại sẽ hỏi tiếp. Nhấn Cho phép.',
-   'One more tap: the button below, then Allow.': 'Chỉ một chạm nữa: nút bên dưới, rồi Cho phép.',
+   'One more tap: the button below, then Allow.': 'Chỉ một lần nhấn nữa: nút bên dưới, rồi Cho phép.',
    'Turn on reminders to continue.': 'Bật nhắc nhở để tiếp tục.',
    'Only Moodeng sees this — never moo-lenders.': 'Chỉ Moodeng thấy thông tin này — moo-lender thì không.',
    'How can we reach you?': 'Chúng tôi có thể liên hệ với bạn qua đâu?',

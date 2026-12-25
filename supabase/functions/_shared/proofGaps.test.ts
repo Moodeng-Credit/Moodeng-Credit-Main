@@ -89,17 +89,17 @@ Deno.test('a 15-day payslip with no dates kept → the other cut-off, no invente
    assertEquals(proofGaps({ today: TODAY, name: 'Ana', docs: [{ kind: 'payslip', holder: 'Ana', period_start: null, period_end: null, period_days: 30 }] }), []);
 });
 
-// ── Real cases from 2026-12-02 (names changed, numbers kept) ─────────────────────────────────────
+// ── Made-up cases in the shapes seen on 2026-12-02 (every name, date and number is invented) ─────────────────────────────────────
 
 
 const card = (o: Record<string, unknown>) => ({ readable: true, status: 'read', ...o });
 
-Deno.test('real: a payslip every two weeks (Oct 24–Nov 6) → the next one, Nov 7–20, not "Oct 1–15"', () => {
-   const g = proofGaps({ today: TODAY, name: 'Juan Dela', docs: [{ kind: 'payslip', holder: 'Juan Dela', period_start: '2026-10-24', period_end: '2026-11-06' }] });
-   assertEquals(g[0].en, 'Your payslip is for Oct 24–Nov 6. Please also send your payslip for the other cut-off, Nov 7–20.');
+Deno.test('seen: a payslip every two weeks (Oct 20–Nov 2) → the next one, Nov 3–16, not "Oct 1–15"', () => {
+   const g = proofGaps({ today: TODAY, name: 'Juan Dela', docs: [{ kind: 'payslip', holder: 'Juan Dela', period_start: '2026-10-20', period_end: '2026-11-02' }] });
+   assertEquals(g[0].en, 'Your payslip is for Oct 20–Nov 2. Please also send your payslip for the other cut-off, Nov 3–16.');
 });
 
-Deno.test('real: GCash cash-ins from MariBank are most of the money in → ask for the MariBank account', () => {
+Deno.test('seen: GCash cash-ins from MariBank are most of the money in → ask for the MariBank account', () => {
    const g = gapsForPreScreening(
       {
          name: 'Ana Maria Cruz',
@@ -109,11 +109,11 @@ Deno.test('real: GCash cash-ins from MariBank are most of the money in → ask f
                history: {
                   from: '2026-11-03',
                   to: '2026-12-01',
-                  money_in: 5201,
+                  money_in: 6480,
                   largest_in: [
-                     { php: 2000, date: '2026-11-28', text: 'Cashin from MariBank 3:46 PM Cashin from MariBank +2,000.00' },
-                     { php: 1000, date: '2026-11-28', text: 'Cashin from MariBank 1:40 PM Cashin from MariBank +1,000.00' },
-                     { php: 400, date: '2026-11-28', text: 'Cashin from MariBank 1:10 PM Cashin from MariBank +400.00' }
+                     { php: 2500, date: '2026-11-24', text: 'Cashin from MariBank 2:15 PM Cashin from MariBank +2,500.00' },
+                     { php: 1200, date: '2026-11-24', text: 'Cashin from MariBank 11:05 AM Cashin from MariBank +1,200.00' },
+                     { php: 600, date: '2026-11-24', text: 'Cashin from MariBank 10:30 AM Cashin from MariBank +600.00' }
                   ]
                }
             }) as never
@@ -122,10 +122,10 @@ Deno.test('real: GCash cash-ins from MariBank are most of the money in → ask f
       { today: TODAY }
    );
    assertEquals(codes(g), ['bank_source']);
-   assertEquals(g[0].en.startsWith('₱3,400 came into your account from a MariBank account.'), true);
+   assertEquals(g[0].en.startsWith('₱4,300 came into your account from a MariBank account.'), true);
 });
 
-Deno.test('real: GCash from Nov 8 with ₱11,000 from BPI → the missing days AND the BPI account', () => {
+Deno.test('seen: GCash from Nov 9 with ₱10,500 from BPI → the missing days AND the BPI account', () => {
    const g = gapsForPreScreening(
       {
          name: 'Rico Santos',
@@ -133,13 +133,13 @@ Deno.test('real: GCash from Nov 8 with ₱11,000 from BPI → the missing days A
             gcash: card({
                doc_type: 'gcash_history',
                history: {
-                  from: '2026-11-08',
+                  from: '2026-11-09',
                   to: '2026-12-01',
-                  money_in: 15675,
+                  money_in: 14930,
                   largest_in: [
-                     { php: 9000, text: 'Cashin from BPI / VYBE by BPI 12:09 AM Cashin from BPI / VYB' },
-                     { php: 2000, text: 'Cashin from BPI / VYBE by BPI 1:20 PM Cashin from BPI / VYBE' },
-                     { php: 2000, text: 'Send Money 11:20 PM Send Money +2,000.00' }
+                     { php: 8000, text: 'Cashin from BPI / VYBE by BPI 9:30 AM Cashin from BPI / VYB' },
+                     { php: 2500, text: 'Cashin from BPI / VYBE by BPI 4:45 PM Cashin from BPI / VYBE' },
+                     { php: 1800, text: 'Send Money 6:10 PM Send Money +1,800.00' }
                   ]
                }
             }) as never
@@ -148,10 +148,10 @@ Deno.test('real: GCash from Nov 8 with ₱11,000 from BPI → the missing days A
       { today: TODAY }
    );
    assertEquals(codes(g), ['history_dates', 'bank_source']);
-   assertEquals(g[1].en.startsWith('₱11,000 came into your account from a BPI account.'), true);
+   assertEquals(g[1].en.startsWith('₱10,500 came into your account from a BPI account.'), true);
 });
 
-Deno.test('real: transfers from an account in their own full name → ask for that account (a shared surname alone is family, not asked)', () => {
+Deno.test('seen: transfers from an account in their own full name → ask for that account (a shared surname alone is family, not asked)', () => {
    const own = gapsForPreScreening(
       {
          name: 'Rosa Lyn Mercado',
@@ -161,10 +161,10 @@ Deno.test('real: transfers from an account in their own full name → ask for th
                history: {
                   from: '2026-11-01',
                   to: '2026-12-01',
-                  money_in: 45579,
+                  money_in: 46380,
                   largest_in: [
-                     { php: 16811, text: 'Transfer from Rosa Lyn Dizon Mercado 14 NOV Mercado' },
-                     { php: 8520, text: 'Rosa Lyn Dizon Mercado Transfer 30 NOV Rosa Lyn' },
+                     { php: 17240, text: 'Transfer from Rosa Lyn Dizon Mercado 14 NOV Mercado' },
+                     { php: 9310, text: 'Rosa Lyn Dizon Mercado Transfer 30 NOV Rosa Lyn' },
                      { php: 5000, text: 'Carla Mae Santos Transfer 02 NOV Carla Mae' }
                   ]
                }
@@ -174,7 +174,7 @@ Deno.test('real: transfers from an account in their own full name → ask for th
       { today: TODAY }
    );
    assertEquals(codes(own), ['own_transfer']);
-   assertEquals(own[0].en.startsWith('₱25,331 came in from another account in your own name.'), true);
+   assertEquals(own[0].en.startsWith('₱26,550 came in from another account in your own name.'), true);
    const family = proofGaps({
       today: TODAY,
       name: 'Rosa Lyn Mercado',
@@ -183,15 +183,15 @@ Deno.test('real: transfers from an account in their own full name → ask for th
    assertEquals(family, []);
 });
 
-Deno.test('real: a bank statement for Nov 20–27 only → asks for Nov 2–19', () => {
+Deno.test('seen: a bank statement for Nov 19–26 only → asks for Nov 2–18', () => {
    const g = gapsForPreScreening(
-      { name: 'Liza Bautista', intake_reads: { gcash: card({ doc_type: 'bank_statement', history: { from: '2026-11-20', to: '2026-11-27', money_in: 27500, largest_in: [] } }) as never } },
+      { name: 'Liza Bautista', intake_reads: { gcash: card({ doc_type: 'bank_statement', history: { from: '2026-11-19', to: '2026-11-26', money_in: 24380, largest_in: [] } }) as never } },
       { today: TODAY }
    );
-   assertEquals(g[0].en, 'Your screenshots show Nov 20 to Nov 27. Please scroll down further and also send Nov 2 to Nov 19, every screen.');
+   assertEquals(g[0].en, 'Your screenshots show Nov 19 to Nov 26. Please scroll down further and also send Nov 2 to Nov 18, every screen.');
 });
 
-Deno.test('real: a 15-day payslip card without dates borrows the grader\'s dates (Nov 1–15 → Nov 16–30)', () => {
+Deno.test('seen: a 15-day payslip card without dates borrows the grader\'s dates (Nov 1–15 → Nov 16–30)', () => {
    const g = gapsForPreScreening(
       {
          name: 'Mark Ramos',
@@ -204,8 +204,8 @@ Deno.test('real: a 15-day payslip card without dates borrows the grader\'s dates
    assertEquals(gapsForPreScreening({ name: 'X', intake_reads: { proof: card({ doc_type: 'payslip', period_days: 15 }) as never } }, { today: TODAY, market: 'ID' }), []);
 });
 
-Deno.test('real: an old one-cut-off payslip (Sep 26–Oct 10) → only "send the latest month", not the old other cut-off', () => {
-   const g = proofGaps({ today: TODAY, name: 'Carl Abad', docs: [{ kind: 'payslip', holder: 'Carl Abad', period_start: '2026-09-26', period_end: '2026-10-10' }] });
+Deno.test('seen: an old one-cut-off payslip (Sep 21–Oct 5) → only "send the latest month", not the old other cut-off', () => {
+   const g = proofGaps({ today: TODAY, name: 'Carl Abad', docs: [{ kind: 'payslip', holder: 'Carl Abad', period_start: '2026-09-21', period_end: '2026-10-05' }] });
    assertEquals(codes(g), ['too_old']);
    const undated = proofGaps({ today: TODAY, name: 'Carl', docs: [{ kind: 'payslip', holder: 'Carl', period_start: '2026-09-01', period_end: '2026-09-15', period_days: 15 }] });
    assertEquals(codes(undated), ['too_old']);

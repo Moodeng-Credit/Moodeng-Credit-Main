@@ -34,7 +34,7 @@ export const LENDER_WALLET_OPTIONS: WalletOption[] = [
    },
    {
       key: 'metaMask',
-      name: 'Metamask',
+      name: 'MetaMask',
       iconSrc: '/icons/metamask_wallet.png',
       iconBg: 'bg-transparent',
       iconPadding: 'p-0',

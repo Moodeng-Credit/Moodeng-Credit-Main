@@ -3,8 +3,8 @@
 // The onboarding Facebook step asks borrowers to turn on push reminders. When a phone can't (the
 // browser blocks notifications, Chrome fails to subscribe, or they're inside Facebook's own browser,
 // which has no push at all), the app now lets them continue — and the bot tells them on Messenger
-// how to fix it in Chrome/Safari, while the team gets a heads-up. A borrower on 2026-10-15 tapped
-// "Turn on reminders" 22 times and gave up; nobody knew until she messaged the Page.
+// how to fix it in Chrome/Safari, while the team gets a heads-up. A borrower in October tapped
+// "Turn on reminders" again and again and gave up; nobody knew until they messaged the Page.
 //
 // Kept free of Deno/Supabase imports so the app's test runner can cover it too.
 
@@ -23,8 +23,8 @@ const browserFor = (os: RemindersStuckOs) => (os === 'ios' ? 'Safari' : 'Chrome'
 /** The borrower's Messenger note: what happened and how to fix it in Chrome/Safari. Taglish, like the Page's replies. */
 // How this borrower can sign in outside Facebook's browser. A guest account (email-first sign-up in
 // Facebook's browser, no code yet) has NO way in from Chrome/Safari: its email isn't confirmed, so
-// "sign in with your email" there makes a brand-new empty account or nothing at all. A borrower on
-// 2026-11-05 got exactly that advice, left Facebook for WhatsApp, and wrote "I can't start".
+// "sign in with your email" there makes a brand-new empty account or nothing at all. A borrower
+// got exactly that advice, left Facebook for WhatsApp, and could not start.
 export type RemindersSignIn = 'email' | 'phone' | 'none';
 
 const STAY_IN_FACEBOOK_LINK = 'https://moodeng.app/continue?via=bot';

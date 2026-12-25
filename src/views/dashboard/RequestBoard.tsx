@@ -145,6 +145,15 @@ const ID_APPLY_CARD_TEXT = {
    apply: { id: 'Ajukan pinjaman', en: 'Apply For A Loan' }
 } as const;
 
+// The reason check answers in the borrower's language, so the line after it has to be in the same one.
+const REASON_TRY_AGAIN: Record<ReasonCheckLocale, string> = {
+   en: 'Update your reason, then tap “Make Your Request” again.',
+   fil: 'I-update ang dahilan mo, tapos i-tap ulit ang “Gumawa ng request”.',
+   id: 'Perbarui alasanmu, lalu ketuk “Kirim permintaanmu” lagi.',
+   th: 'แก้ไขเหตุผลของคุณ แล้วแตะ “ส่งคำขอของคุณ” อีกครั้ง',
+   vi: 'Cập nhật lý do của bạn, rồi nhấn “Gửi yêu cầu” lần nữa.'
+};
+
 // Stable empty-array identity so memos/selectors that fall back to "no loans" don't
 // produce a fresh [] every render (which would churn downstream useMemos in a loop
 // and crash the page — e.g. a blank screen when navigating Back into the board).
@@ -2040,7 +2049,7 @@ function RequestBoard$() {
             showToast(
                TOAST_TYPES.WARNING,
                reasonCategory === 'not_english' ? 'Please write it in English' : 'Improve your reason',
-               `${warningText} Update your reason, then tap “Make Your Request” again.`,
+               `${warningText} ${REASON_TRY_AGAIN[reasonHint ? (locale as ReasonCheckLocale) : 'en']}`,
                'OK',
                'acknowledge'
             );

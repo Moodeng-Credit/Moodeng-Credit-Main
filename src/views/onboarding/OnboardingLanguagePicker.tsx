@@ -11,7 +11,7 @@ const PICKER_COPY: Record<LocaleCode, { title: string; body: string; suggested: 
    fil: {
       title: 'Piliin ang wika mo',
       body: 'Puwede mo itong palitan anumang oras sa Account settings.',
-      suggested: 'Mungkahi'
+      suggested: 'Suggested'
    },
    id: {
       title: 'Pilih bahasa kamu',

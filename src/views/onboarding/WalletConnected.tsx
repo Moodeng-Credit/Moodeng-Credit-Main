@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount, useDisconnect } from 'wagmi';
 
 import { PRE_KYC_CONNECT_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { clearPendingSharedRequestId, getPendingSharedRequestId } from '@/lib/pendingSharedRequest';
@@ -30,6 +31,7 @@ export default function WalletConnected() {
    const gloans = useSelector((state: RootState) => state.loans.loans.gloans);
    const { address, connector, isConnected, status } = useAccount();
    const { disconnect } = useDisconnect();
+   const locale = useOptionalLocalization()?.locale ?? 'en';
    const [loansLoading, setLoansLoading] = useState(true);
    const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
    const baseWalletLock = getBaseWalletLockStatus(user);
@@ -162,7 +164,12 @@ export default function WalletConnected() {
          return (
             <FailureView
                title="Confirm Saved Base Account"
-               body={`This account uses ${formatWalletAddressShort(baseWalletLock.address)}. Connect that one, or change it in Account Settings.`}
+               body={
+                  <>
+                     This account uses <span data-i18n-skip>{`${formatWalletAddressShort(baseWalletLock.address)}.`}</span> Connect that one, or
+                     change it in Account Settings.
+                  </>
+               }
                onRetry={() => {
                   disconnect();
                   navigate('/onboarding/wallet');
@@ -178,9 +185,17 @@ export default function WalletConnected() {
             <FailureView
                title={baseWalletLock.hasStoredWallet ? 'Confirm Your Base Account' : 'Wallet Not Added'}
                body={
-                  baseWalletLock.hasStoredWallet
-                     ? `Connect ${formatWalletAddressShort(baseWalletLock.address)} with Base Account so Moodeng can confirm the saved wallet before borrowing or repayment.`
-                     : "We couldn't detect a wallet. Set up your Instant Wallet (or connect a Base Account if you prefer) to continue."
+                  !baseWalletLock.hasStoredWallet ? (
+                     "We couldn't detect a wallet. Set up your Instant Wallet (or connect a Base Account if you prefer) to continue."
+                  ) : locale === 'en' ? (
+                     `Connect ${formatWalletAddressShort(baseWalletLock.address)} with Base Account so Moodeng can confirm the saved wallet before borrowing or repayment.`
+                  ) : (
+                     // The other languages: in pieces around the address, so the page can translate each.
+                     <>
+                        Use Base Account to connect <span data-i18n-skip>{`${formatWalletAddressShort(baseWalletLock.address)}.`}</span> Moodeng
+                        needs to confirm the saved wallet before you borrow or repay.
+                     </>
+                  )
                }
                onRetry={() => navigate('/onboarding/wallet')}
             />
@@ -242,7 +257,7 @@ export default function WalletConnected() {
    );
 }
 
-function FailureView({ title, body, onRetry }: { title: string; body: string; onRetry: () => void }) {
+function FailureView({ title, body, onRetry }: { title: string; body: ReactNode; onRetry: () => void }) {
    return (
       <div className="min-h-screen bg-gradient-to-b from-[#fbfafd] to-white dark:from-[#08040f] dark:via-[#12091f] dark:to-[#08040f] flex flex-col max-w-[440px] mx-auto w-full">
          <OnboardingHeader title="Connection Failed" />

@@ -2,7 +2,7 @@
 // keyed by the exact English text. Loaded on demand by LocalizationDomBridge (see ./index.ts).
 export const filipinoCoverageC: Record<string, string> = {
    // src/views/onboarding/ConnectWallet.tsx
-   'Create your Instant Wallet': 'Gumawa ng Instant Wallet mo',
+   'Create your Instant Wallet': 'Gumawa ng Instant Wallet',
    'Your loan lands here — created from your Moodeng login, no app needed. Earn Pandesal points too.':
       'Dito papasok ang loan mo — ginawa mula sa Moodeng login mo, walang app na kailangan. Makakakuha ka rin ng Pandesal points.',
    'Setting up your wallet — this takes a few seconds. Keep this screen open.':
@@ -12,10 +12,10 @@ export const filipinoCoverageC: Record<string, string> = {
    'Created from your Moodeng login in seconds. Fully yours — export the key anytime.':
       'Ginagawa mula sa Moodeng login mo sa loob ng ilang segundo. Sa iyo talaga ito — puwede mong i-export ang key anumang oras.',
    'All wallets support gasless transactions on Base network': 'Sinusuportahan ng lahat ng wallet ang gasless transactions sa Base network',
-   'Create Your Instant Wallet': 'Gumawa ng Instant Wallet mo',
+   'Create Your Instant Wallet': 'Gumawa ng Instant Wallet',
    'Moodeng wallet': 'Wallet ng Moodeng',
    'Connecting your wallet lets Moodeng read your on-chain activity to award Pandesal points and send USDC loans directly to you. We never ask for your private keys or seed phrase.':
-      'Kapag ikinonekta mo ang wallet mo, mababasa ng Moodeng ang on-chain na aktibidad mo para mabigyan ka ng Pandesal points at direktang maipadala sa iyo ang mga USDC loan. Hindi namin kailanman hihingin ang private key o seed phrase mo.',
+      'Kapag ikinonekta mo ang wallet mo, mababasa ng Moodeng ang on-chain activity mo para mabigyan ka ng Pandesal points at direktang maipadala sa iyo ang mga USDC loan. Hindi namin kailanman hihingin ang private key o seed phrase mo.',
    "Your Instant Wallet holds your USDC loans and earns you Pandesal points. It's created instantly from your Moodeng login — no app and no seed phrase — and it's fully yours: you can export its key anytime. Prefer a Base Account? You can connect one instead. We never ask for your private keys or seed phrase.":
       'Nasa Instant Wallet mo ang mga USDC loan mo, at dito ka kumikita ng Pandesal points. Agad itong ginagawa mula sa Moodeng login mo — walang app at walang seed phrase — at sa iyo talaga ito: puwede mong i-export ang key nito anumang oras. Mas gusto mo ng Base Account? Puwede mo rin itong ikonekta. Hindi namin kailanman hihingin ang private key o seed phrase mo.',
    'Connecting…': 'Kumokonekta…',
@@ -27,7 +27,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Select a wallet above': 'Pumili ng wallet sa itaas',
    'Includes a ten-second face check, so Instant Wallets stay one per person.':
       'May kasamang sampung segundong face check, para isa lang ang Instant Wallet bawat tao.',
-   'or connect a Base Account or another wallet': 'o ikonekta ang Base Account o ibang wallet',
+   'or connect a Base Account or another wallet': 'o magkonekta ng Base Account o ibang wallet',
    'Other Wallets': 'Ibang wallet',
    'Trust, Rainbow, Argent & more supported wallets': 'Trust, Rainbow, Argent at iba pang supported na wallet',
    'Moodeng hippo': 'Hippo ng Moodeng',
@@ -55,12 +55,12 @@ export const filipinoCoverageC: Record<string, string> = {
    'Seeing a “connection is not private” warning?': 'May lumalabas bang “connection is not private” na warning?',
    "Your phone's clock is probably off. In Settings, set date & time to automatic, then tap Connect again.":
       'Malamang mali ang oras sa phone mo. Sa Settings ng phone, i-set sa automatic ang date & time, tapos i-tap ulit ang Ikonekta.',
-   'Still stuck?': 'Naiipit pa rin?',
+   'Still stuck?': 'May problema pa rin?',
    'Switch between Wi‑Fi and mobile data, make sure your browser is up to date, and reconnect.':
       'Magpalit sa pagitan ng Wi‑Fi at mobile data, siguraduhing updated ang browser mo, at kumonekta ulit.',
 
    // src/views/onboarding/WalletConnected.tsx
-   'Use Your Instant Wallet or a Base Account': 'Gamitin ang Instant Wallet mo o ang Base Account',
+   'Use Your Instant Wallet or a Base Account': 'Gamitin ang Instant Wallet mo o isang Base Account',
    'Your Instant Wallet Is Ready': 'Handa na ang Instant Wallet mo',
    'Wallet Connected': 'Nakakonekta na ang wallet',
    'Loans you receive land right in the app — no other app needed. It also earns you Pandesal points.':
@@ -70,21 +70,21 @@ export const filipinoCoverageC: Record<string, string> = {
    // src/views/onboarding/WalletFaceCheck.tsx
    'Try the scan again': 'Subukan ulit ang scan',
    'Connect a wallet instead': 'Magkonekta na lang ng wallet',
-   'Still checking': 'Sinusuri pa',
+   'Still checking': 'Chine-check pa',
    'This is taking longer than usual. Your scan is safe — check again in a moment.':
-      'Mas matagal ito kaysa karaniwan. Ligtas ang scan mo — tingnan ulit maya-maya.',
+      'Mas matagal ito kaysa sa karaniwan. Ligtas ang scan mo — tingnan ulit maya-maya.',
    'Start a new scan': 'Magsimula ng bagong scan',
    'One quick face check': 'Isang mabilis na face check',
    'Instant Wallets are one per person, so we ask for a ten-second scan before creating yours. You will not need it again.':
       'Isa lang ang Instant Wallet bawat tao, kaya humihingi kami ng sampung segundong scan bago gawin ang sa iyo. Hindi mo na ito kakailanganin ulit.',
-   'Connect a wallet I already own': 'Ikonekta ang wallet na mayroon na ako',
+   'Connect a wallet I already own': 'Ikonekta ang wallet na meron na ako',
    'Could not start the face check. Please try again.': 'Hindi masimulan ang face check. Subukan ulit.',
    'Quick face check': 'Mabilis na face check',
    'A quick face scan — one wallet per person. We don’t keep your photo.':
-      'Mabilis na face scan — isang wallet bawat tao. Hindi namin itinatago ang litrato mo.',
+      'Mabilis na face scan — isang wallet bawat tao. Hindi namin sine-save ang photo mo.',
    "We couldn't finish creating your wallet. Please try again.": 'Hindi namin natapos gawin ang wallet mo. Subukan ulit.',
    'Creating your wallet': 'Ginagawa ang wallet mo',
-   'Checking your scan': 'Sinusuri ang scan mo',
+   'Checking your scan': 'Chine-check ang scan mo',
    'This takes a few seconds. Keep this screen open.': 'Ilang segundo lang ito. Huwag isara ang screen na ito.',
    'This usually takes a few seconds. Keep this screen open.': 'Karaniwang ilang segundo lang ito. Huwag isara ang screen na ito.',
    'Check again': 'Tingnan ulit',
@@ -112,7 +112,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Borrow Insight': 'Insight sa borrower',
    'posted on': 'na-post noong',
    'Waiting for Funding': 'Naghihintay ng pondo',
-   Asking: 'Hinihingi',
+   Asking: 'Hinihiram',
    Payback: 'Babayaran',
    'Delete Loan Request?': 'I-delete ang loan request?',
    'Are you sure you want to delete this loan request? This action cannot be undone.':
@@ -129,15 +129,15 @@ export const filipinoCoverageC: Record<string, string> = {
    'Having an up-to-date email address attached to your account is a great step towards improving account security.':
       'Malaking tulong sa seguridad ng account mo ang pagkakaroon ng updated na email address na naka-link dito.',
    'You can also opt to receive notifications via Telegram or WhatsApp to stay informed of any account changes.':
-      'Puwede ka ring pumiling makatanggap ng mga notification sa Telegram o WhatsApp para lagi kang updated sa anumang pagbabago sa account mo.',
+      'Puwede ka ring makatanggap ng notifications sa Telegram o WhatsApp para alam mo agad ang anumang pagbabago sa account mo.',
    'Test Email': 'Test email',
    'Send a test email to verify your email configuration': 'Magpadala ng test email para ma-check ang email configuration mo',
    'Send Test Email': 'Magpadala ng test email',
-   'Connect your telegram to get the latest updates': 'Ikonekta ang Telegram mo para makuha ang mga pinakabagong update',
-   'Connect your WhatsApp to get the latest updates': 'Ikonekta ang WhatsApp mo para makuha ang mga pinakabagong update',
+   'Connect your Telegram to get the latest updates': 'I-connect ang Telegram mo para makuha ang mga pinakabagong update',
+   'Connect your WhatsApp to get the latest updates': 'I-connect ang WhatsApp mo para makuha ang mga pinakabagong update',
    'Change Username': 'Palitan ang username',
    'Change Email': 'Palitan ang email',
-   Update: 'I-update',
+   Update: 'Update',
    Connect: 'Ikonekta',
 
    // src/views/profile/components/settings/SecuritySettings.tsx
@@ -151,7 +151,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Load More...': 'Mag-load pa...',
 
    // src/views/profile/components/shared/TelegramModal.tsx
-   'Connect Telegram.': 'Ikonekta ang Telegram.',
+   'Connect Telegram.': 'I-connect ang Telegram.',
 
    // src/views/profile/components/tabs/CreditLevelCard.tsx
    'Progression Paused (Late Repayment)': 'Naka-pause ang progress (late na bayad)',
@@ -187,7 +187,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Choose a loan and enter an amount.': 'Pumili ng loan at ilagay ang halaga.',
    'Not yet paid': 'Hindi pa bayad',
    'Add funds to repay': 'Magdagdag ng pondo para makabayad',
-   'You have': 'Mayroon kang',
+   'You have': 'Hawak mo',
    '— still need': '— kailangan mo ng',
    more: 'pa',
    'You need': 'Kailangan mo pa ng',
@@ -217,7 +217,7 @@ export const filipinoCoverageC: Record<string, string> = {
    '⚠️ Send on the BASE network only': '⚠️ Sa BASE network ka lang magpadala',
    'Choose the Base network. Any other network and your money is lost.':
       'Piliin ang Base network. Kapag ibang network, mawawala ang pera mo.',
-   '⚠️ Pick USDCBASE': '⚠️ Pumili ng USDCBASE',
+   '⚠️ Pick USDCBASE': '⚠️ Piliin ang USDCBASE',
    'See it in': 'Tingnan sa',
    'Any other USDC (USDCPOL, USDCSOL…) and your money is lost.': 'Kapag ibang USDC (USDCPOL, USDCSOL…), mawawala ang pera mo.',
    'asks which network, choose': 'kung aling network, piliin ang',
@@ -239,9 +239,9 @@ export const filipinoCoverageC: Record<string, string> = {
    'Free ✓': 'Libre ✓',
    'Send a little extra to cover': 'Magpadala ng kaunting sobra para masagot ang fee ng',
    "'s fee — Moodeng never charges to repay.": ' — hindi kailanman naniningil ang Moodeng sa pagbabayad.',
-   'Checking your balance…': 'Tine-check ang balance mo…',
+   'Checking your balance…': 'Chine-check ang balance mo…',
    'Funds ready': 'Handa na ang pondo',
-   'USDC received': 'USDC ang natanggap',
+   'USDC received': 'Natanggap ang USDC',
    needed: 'ang kailangan',
    Tap: 'I-tap ang',
    'below to pay now, or keep waiting for the rest to arrive.': 'sa ibaba para magbayad ngayon, o hintayin pa ang natitira.',
@@ -261,12 +261,12 @@ export const filipinoCoverageC: Record<string, string> = {
    'of $': 'sa $',
    remaining: 'na natitira',
    leaves: 'may',
-   'Clears this loan ✓': 'Mababayaran nang buo ang loan na ito ✓',
+   'Clears this loan ✓': 'Buong bayad sa loan na ito ✓',
    'Adjust repay amount': 'I-adjust ang halagang babayaran',
    'How to repay': 'Paano magbayad',
    'Close video': 'Isara ang video',
    'How to repay a Moodeng loan': 'Paano magbayad ng Moodeng loan',
-   'Active loan': 'Aktibong loan',
+   'Active loan': 'Active loan',
    '% paid': '% bayad na',
    'Hide repayment details': 'Itago ang detalye ng bayad',
    'Show repayment details': 'Ipakita ang detalye ng bayad',
@@ -317,7 +317,7 @@ export const filipinoCoverageC: Record<string, string> = {
    Loan: 'Loan',
 
    // src/views/signin/SignInPage.tsx
-   'Authentication failed': 'Hindi nagtagumpay ang authentication',
+   'Authentication failed': 'Hindi natuloy ang authentication',
 
    // src/views/signup/SignUpPage.tsx
    'It takes just a few minutes to get started.': 'Ilang minuto lang para makapagsimula.',
@@ -341,7 +341,7 @@ export const filipinoCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Maglaro ulit',
    'Your credit': 'Ang credit mo',
-   'Example': 'Halimbawa',
+   Example: 'Halimbawa',
    'Example: request a loan': 'Halimbawa: mag-request ng loan',
    'Apply for loan': 'Mag-apply ng loan',
    'Repayment complete': 'Kumpleto na ang bayad',
@@ -363,7 +363,7 @@ export const filipinoCoverageC: Record<string, string> = {
       'Lahat ay nagsisimula sa Level 1. Bawat matagumpay na Credit-Building Loan ay nag-a-unlock ng susunod na borrowing limit.',
    'Repay on time, and the next level unlocks itself.': 'Magbayad on time, at kusang ma-a-unlock ang susunod na level.',
    'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
-      'Hiramin ang buong limit mo, bayaran ito bago ang due date, at malamang tataas ang limit mo, paunti-unti.',
+      'Hiramin ang buong limit mo, bayaran ito nang hindi lalampas sa due date, at malamang tataas ang limit mo, paunti-unti.',
    'Two kinds of loan': 'Dalawang uri ng loan',
    'Trust-Building vs Credit-Building': 'Trust-Building vs Credit-Building',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -380,11 +380,11 @@ export const filipinoCoverageC: Record<string, string> = {
    'Level up faster': 'Mag-level up nang mas mabilis',
    'Do this, not that': 'Gawin ito, huwag iyon',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
-      'Ilang gawi lang ang kailangan para manatiling tuloy-tuloy ang pag-akyat mo at maprotektahan ang Pandesal points na kinikita mo.',
+      'Ilang magandang habit lang ang kailangan para tuloy-tuloy ang pag-akyat mo at protektado ang Pandesal points na kinikita mo.',
    'Credit Levels, answered': 'Mga sagot tungkol sa Credit Level',
    'Quick answers to the questions borrowers ask most about levelling up.':
       'Mabilisang sagot sa mga madalas itanong ng mga borrower tungkol sa pag-level up.',
-   'Keep learning': 'Magpatuloy sa pag-aaral',
+   'Keep learning': 'Matuto pa',
    'Related guides': 'Kaugnay na mga gabay',
    'Credit Levels work hand in hand with your Pandesal points and repayment history.':
       'Magkatuwang ang Credit Level, ang Pandesal points mo, at ang history ng pagbabayad mo.',
@@ -398,29 +398,28 @@ export const filipinoCoverageC: Record<string, string> = {
    'What it is': 'Ano ito',
    'A level is a limit': 'Ang level ay isang limit',
    'Your level sets the most you can borrow at once.':
-      'Itinatakda ng level mo ang pinakamalaking halagang puwede mong hiramin sa isang pagkakataon.',
-   'Your first limit is small on purpose, since you have no history yet.':
-      'Sadyang maliit ang una mong limit, dahil wala ka pang history.',
+      'Ang level mo ang nagtatakda kung hanggang magkano ang puwede mong hiramin nang isang beses.',
+   'Your first limit is small on purpose, since you have no history yet.': 'Sadyang maliit ang una mong limit, dahil wala ka pang history.',
    'How you grow': 'Paano ka umaakyat',
    'Repay your full limit': 'Bayaran ang buong limit mo',
    'A full-limit loan repaid on time raises your cap.': 'Ang full-limit loan na nabayaran on time ang nagpapataas ng limit mo.',
    'That single clean repayment is what moves you up — nothing else does.':
       'Ang isang malinis na bayad na iyon ang nagpapaakyat sa iyo — wala nang iba.',
-   'The pace': 'Ang bilis',
+   'The pace': 'Ang pace',
    'One level at a time': 'Paisa-isang level',
    'No skipping or buying ahead — each level is earned from the one before.':
-      'Walang paglaktaw o pagbabayad para mauna — pinaghihirapan ang bawat level mula sa nauna rito.',
-   'Below your current limit': 'Mas mababa sa kasalukuyang limit mo',
-   'A loan for less than your current limit.': 'Loan na mas mababa sa kasalukuyang limit mo.',
-   'Stays the same': 'Nananatiling pareho',
+      'Bawal lumaktaw o magbayad para mauna — nakukuha ang bawat level mula sa level bago nito.',
+   'Below your current limit': 'Mas mababa sa limit mo ngayon',
+   'A loan for less than your current limit.': 'Loan na mas mababa sa limit mo ngayon.',
+   'Stays the same': 'Pareho pa rin',
    'Goes up': 'Tumataas',
-   'Your full current limit': 'Ang buo mong kasalukuyang limit',
-   'A loan for your full current limit. The level-up loan.': 'Loan para sa buo mong kasalukuyang limit. Ang level-up na loan.',
+   'Your full current limit': 'Ang buong limit mo ngayon',
+   'A loan for your full current limit. The level-up loan.': 'Loan para sa buong limit mo ngayon. Ang level-up na loan.',
    'Unlocks the next level': 'Nag-a-unlock ng susunod na level',
    'Request your full current limit only when you are confident you can repay it.':
-      'Mag-request ng buo mong kasalukuyang limit lang kapag sigurado kang babayaran mo ito.',
+      'Mag-request lang ng buong limit mo kapag sigurado kang kaya mo itong bayaran.',
    'Pay in the 2nd half of your loan, by the due day. Paying in the first half is okay, but it won’t grow your limit.':
-      'Magbayad sa 2nd half ng loan mo, hanggang sa due day. Okay lang magbayad sa unang kalahati, pero hindi nito palalakihin ang limit mo.',
+      'Magbayad sa 2nd half ng loan mo, hanggang sa due date. Okay lang magbayad sa unang kalahati, pero hindi nito palalakihin ang limit mo.',
    'Do not take a full-limit loan you are unsure about — one missed repayment pauses your progress.':
       'Huwag kumuha ng full-limit loan kung hindi ka sigurado — mahihinto ang progress mo kahit sa isang na-miss na bayad.',
    'Do not expect extra or early payments to skip a level. Growth is always one step at a time.':
@@ -431,15 +430,14 @@ export const filipinoCoverageC: Record<string, string> = {
    'What is a Credit Level on Moodeng?': 'Ano ang Credit Level sa Moodeng?',
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'Ang Credit Level ay ang borrowing limit mo. Maliit ang una mong limit, at lumalaki ito habang natatapos mo ang mga Credit-Building Loan.',
-   'How do I move to the next level?': 'Paano ako makakapunta sa susunod na level?',
+   'How do I move to the next level?': 'Paano ako aakyat sa susunod na level?',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
-      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Malamang tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang limit mo.',
+      'Kumuha ng Credit-Building Loan na katumbas ng buong limit mo ngayon at bayaran ito nang buo at on time, sa 2nd half ng loan. Malamang tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang limit mo.',
    'Your limit is on your Dashboard': 'Nasa Dashboard mo ang limit mo',
    'Does borrowing a small amount level me up?': 'Puwede ba akong mag-level up sa paghiram ng maliit na halaga?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Hindi. Trust-Building Loan ang paghiram nang mas mababa sa limit mo. Pinapaganda nito ang reputasyon mo sa mga moo-lender pero hindi nito tinataas ang Credit Level mo. Full-limit na Credit-Building Loan lang ang nagpapaakyat sa iyo.',
-   'Can I skip levels by repaying early or paying extra?':
-      'Puwede ba akong lumaktaw ng level sa pamamagitan ng maagang bayad o extra na bayad?',
+   'Can I skip levels by repaying early or paying extra?': 'Makakalaktaw ba ako ng level kung maaga o sobra ang bayad ko?',
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Hindi. Paisa-isang level ang pag-akyat sa Moodeng. Hindi ka makakalaktaw ng hakbang dahil sa sobra o maagang bayad — nakukuha ang bawat bagong limit sa pagbabayad sa level bago nito.',
    'Why does the limit start small?': 'Bakit maliit ang panimulang limit?',
@@ -450,7 +448,7 @@ export const filipinoCoverageC: Record<string, string> = {
       'Walang takdang timeline. Isang full-limit loan na nabayaran on time ang kailangan sa bawat level, kaya nakadepende ang bilis sa kung gaano ka kabilis humiram at magbayad. Puwedeng makaakyat sa loob lang ng ilang loan cycle ang mga borrower na malinis magbayad.',
    'What happens if I miss a repayment?': 'Ano ang mangyayari kung ma-miss ko ang isang bayad?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
-      'Nababawasan ang Pandesal points mo at puwedeng mahinto ang progress mo kapag huli o na-miss ang bayad. Malaki ang timbang ng na-miss na bayad sa mga moo-lender, kaya mas mahalaga ang pagbabayad on time kaysa sa laki ng hinihiram.',
+      'Nababawasan ang Pandesal points mo at puwedeng mahinto ang progress mo kapag late o na-miss ang bayad. Malaki ang timbang ng na-miss na bayad sa mga moo-lender, kaya mas mahalaga ang pagbabayad on time kaysa sa laki ng hinihiram.',
    'Does my Credit Level ever reset?': 'Nare-reset ba ang Credit Level ko?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'Nakatali ang progress mo sa wallet at history ng pagbabayad mo, kaya sumasama ito sa iyo. Hindi binubura ng mga na-miss na bayad ang level mo, pero binabawasan nito ang Pandesal points mo at puwedeng bumagal ang pag-akyat mo.',
@@ -471,7 +469,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
       'Halimbawa: $25 ang limit mo. Humiram ka ng $10 at nagbayad on time. Ano ang mangyayari?',
    'Right! Small loans build trust — they just don’t raise your limit.':
-      'Tama! Bumubuo ng tiwala ang maliliit na loan — hindi lang nila tinataas ang limit mo.',
+      'Tama! Bumubuo ng tiwala ang maliliit na loan — pero hindi nito tinataas ang limit mo.',
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'Hindi pa tama — bumubuo ng tiwala ang loan na mas mababa sa limit, pero mananatili sa $20 ang limit mo.',
    'Can you skip straight to a much higher limit?': 'Puwede bang lumaktaw diretso sa mas mataas na limit?',
@@ -481,10 +479,10 @@ export const filipinoCoverageC: Record<string, string> = {
    'You got it — a missed repayment pauses progress and dents your Pandesal points.':
       'Tama ka — kapag na-miss ang bayad, mahihinto ang progress at mababawasan ang Pandesal points mo.',
    'Actually it’s a late or missed repayment — that’s what pauses your climb.':
-      'Ang totoo, huli o na-miss na bayad — iyon ang nagpapahinto sa pag-akyat mo.',
+      'Ang totoo, late o na-miss na bayad — iyon ang nagpapahinto sa pag-akyat mo.',
    'Credit Level Legend': 'Eksperto sa Credit Level',
-   'Rising Star': 'Sumisikat na bituin',
-   'Just getting started': 'Bagong nagsisimula pa lang',
+   'Rising Star': 'Rising star',
+   'Just getting started': 'Nagsisimula pa lang',
    'Answer choices': 'Mga pagpipilian sa sagot',
    'See your credit limit on the request board': 'Tingnan ang credit limit mo sa request board',
    'Apply for a loan on the request board': 'Mag-apply ng loan sa request board',
@@ -517,15 +515,15 @@ export const filipinoCoverageC: Record<string, string> = {
    'See the people building borrower trust.': 'Kilalanin ang mga taong bumubuo ng tiwala para sa mga borrower.',
 
    // src/views/transactions/TransactionDetail.tsx
-   Due: 'Hanggang',
-   'Optional Gift': 'Opsyonal na regalo',
+   Due: 'Due',
+   'Optional Gift': 'Optional na regalo',
    'Would you like to return the interest as a gift?': 'Gusto mo bang ibalik ang interest bilang regalo?',
    'Interest to return': 'Interest na ibabalik',
    'Return interest?': 'Ibalik ang interest?',
    "This is a voluntary gift — once sent, it can't be reversed.":
       'Kusang-loob na regalo ito — kapag naipadala na, hindi na ito puwedeng bawiin.',
-   'Hide — this keeps going on its own': 'Itago — tuloy pa rin ito nang mag-isa',
-   'Sent successfully!': 'Matagumpay na naipadala!',
+   'Hide — this keeps going on its own': 'Itago — kusa pa rin itong magpapatuloy',
+   'Sent successfully!': 'Naipadala na!',
    'Loan Details': 'Detalye ng loan',
    'Waiting for moo-lender acceptance': 'Naghihintay ng pag-accept ng moo-lender',
    'This loan is not funded yet. Repayment starts only after a moo-lender accepts.':
@@ -550,13 +548,13 @@ export const filipinoCoverageC: Record<string, string> = {
    'Started at Level 0': 'Nagsimula sa Level 0',
    'Borrower account created and credit journey started.': 'Nagawa ang borrower account at nagsimula ang credit journey.',
    'Identity verification completed.': 'Kumpleto na ang identity verification.',
-   'No loan activity yet': 'Wala pang aktibidad ng loan',
+   'No loan activity yet': 'Wala pang loan activity',
    'Repeat Moo-lender Relationship': 'Umuulit na moo-lender',
    'Borrowed again from an existing moo-lender.': 'Humiram ulit sa dating moo-lender.',
    'Partial Repayment Made': 'May partial na bayad',
    'Credit Limit Unlocked': 'Na-unlock ang credit limit',
    'Defaulted Loan': 'Loan na nag-default',
-   'Loan remains unpaid past the due date.': 'Nananatiling hindi bayad ang loan pagkalipas ng due date.',
+   'Loan remains unpaid past the due date.': 'Hindi pa rin bayad ang loan kahit lampas na sa due date.',
    'More Trust-Building Loans': 'Mas maraming Trust-Building Loan',
    'This borrower has more smaller trust-building loans than full-limit credit-building loans. These help show repayment history, but they do not raise credit level.':
       'Mas marami ang maliliit na trust-building loan ng borrower na ito kaysa sa full-limit na credit-building loan. Nakakatulong ang mga ito na ipakita ang history ng pagbabayad, pero hindi nito tinataas ang Credit Level.',
@@ -576,19 +574,19 @@ export const filipinoCoverageC: Record<string, string> = {
    'Sell for pesos, withdraw to bank or e-wallet': 'Ibenta para sa pesos, mag-withdraw sa bangko o e-wallet',
    'Bank, GCash or Maya · ~30 min': 'Bangko, GCash o Maya · ~30 min',
    'Sell for local currency via P2P marketplace': 'Ibenta para sa local currency gamit ang P2P marketplace',
-   'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya o Bangko · 30 min–oras',
+   'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya o Bangko · 30 min–ilang oras',
    'External option · buy and sell via their own process': 'External na opsyon · bibili at magbebenta ka ayon sa sarili nilang proseso',
    "You follow Moneybees' instructions directly": 'Direkta mong susundin ang mga tagubilin ng Moneybees',
    'How this works': 'Paano ito gumagana',
    'Show me how': 'Ipakita kung paano',
-   'Video guide coming soon': 'Malapit nang dumating ang video guide',
+   'Video guide coming soon': 'Malapit na ang video guide',
    'Send only': 'Magpadala lang ng',
    'Verify Base first': 'I-verify muna ang Base',
    'How would you like to cash out?': 'Paano mo gustong mag-cash out?',
    'Pick where to get your cash.': 'Piliin kung saan mo kukunin ang pera mo.',
    'Learn more about withdrawal options': 'Alamin pa ang mga opsyon sa pag-withdraw',
    "I'll do this later": 'Gagawin ko na lang ito mamaya',
-   'Contact support': 'Makipag-ugnayan sa support',
+   'Contact support': 'Kontakin ang support',
    'Sent!': 'Naipadala na!',
    'Cashing out…': 'Nagka-cash out…',
    'This can take a couple of minutes the first time. Keep this screen open.':
@@ -607,11 +605,11 @@ export const filipinoCoverageC: Record<string, string> = {
    'Portfolio → Withdraw / Cash Out': 'Portfolio → Withdraw / Cash Out',
    'How to transfer to Binance': 'Paano mag-transfer sa Binance',
    'Your Binance transfer address': 'Ang Binance transfer address mo',
-   Open: 'Buksan ang',
+   Open: 'Buksan',
    Choose: 'Piliin ang',
-   'Choose your': 'Piliin ang iyong',
-   'Prefer a': 'Hanapin ang',
-   Never: 'Huwag',
+   'Choose your': 'Piliin ang',
+   'Prefer a': 'Piliin ang may',
+   Never: 'Huwag kailanman',
    'Rate set by Moneybees': 'Rate na itinakda ng Moneybees',
    Bank: 'Bangko',
    Maya: 'Maya',
@@ -654,7 +652,7 @@ export const filipinoCoverageC: Record<string, string> = {
       'Mas mabilis ang InstaPay (ilang minuto lang, ₱50,000 ang limit kada transaksyon). Pumapasok ang PESONet bago matapos ang araw, para sa mas malalaking halaga.',
    'Enter your bank details, then confirm with the OTP': 'Ilagay ang mga detalye ng bank mo, tapos kumpirmahin gamit ang OTP',
    'Coins.ph sends a one-time code to your registered phone number to authorize the transfer.':
-      'Nagpapadala ang Coins.ph ng one-time code sa naka-rehistrong numero ng telepono mo para i-authorize ang transfer.',
+      'Nagpapadala ang Coins.ph ng one-time code sa registered phone number mo para i-authorize ang transfer.',
    'Open Binance → Wallet → Receive': 'Buksan ang Binance → Wallet → Receive',
    'How to find your Binance receiving address': 'Paano hanapin ang Binance receiving address mo',
    'Copy your Binance address': 'Kopyahin ang Binance address mo',
@@ -697,11 +695,11 @@ export const filipinoCoverageC: Record<string, string> = {
    'Money this borrower has already paid back across funded loans.': 'Perang naibalik na ng borrower na ito sa mga napondohang loan.',
    'Fully repaid': 'Bayad na nang buo',
    'Completed repayments show this borrower has returned funds before. Partial repayments can still be useful context, but moo-lenders should compare them with due dates and remaining balances.':
-      'Ipinapakita ng mga kumpletong bayad na nakapagbalik na ng pondo ang borrower na ito noon. Puwede pa ring maging kapaki-pakinabang na konteksto ang mga partial na bayad, pero dapat ikumpara ito ng mga moo-lender sa mga due date at natitirang balanse.',
+      'Ipinapakita ng mga kumpletong bayad na nakapagbalik na ng pera ang borrower na ito dati. May silbi pa rin bilang konteksto ang mga partial na bayad, pero dapat ikumpara ito ng mga moo-lender sa mga due date at natitirang balance.',
    'How Credit Level Works': 'Paano gumagana ang Credit Level',
-   'Credit Level shows the borrower’s current borrowing tier.': 'Ipinapakita ng Credit Level ang kasalukuyang borrowing tier ng borrower.',
+   'Credit Level shows the borrower’s current borrowing tier.': 'Ipinapakita ng Credit Level ang borrowing tier ng borrower ngayon.',
    'Borrowers level up by taking a Credit Building loan at their current limit and repaying it successfully.':
-      'Nagle-level up ang mga borrower kapag kumuha sila ng Credit-Building Loan na katumbas ng kasalukuyang limit nila at nabayaran ito nang maayos.',
+      'Nagle-level up ang mga borrower kapag kumuha sila ng Credit-Building Loan na katumbas ng limit nila ngayon at nabayaran ito nang maayos.',
    'Credit Levels': 'Mga Credit Level',
    'Credit limit': 'Credit limit',
    'How Moo-lender Diversity Works': 'Paano gumagana ang Moo-lender Diversity',
@@ -722,7 +720,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'Loan mix shows whether this borrower is mostly building repayment history with smaller loans, or raising their credit level with full-limit repayments.':
       'Ipinapakita ng loan mix kung mas bumubuo ang borrower na ito ng history ng pagbabayad gamit ang maliliit na loan, o nagpapataas ng Credit Level gamit ang mga full-limit na bayad.',
    'A healthy borrower can have both: smaller loans for repayment history and full-limit loans for higher future limits.':
-      'Puwedeng magkaroon ng pareho ang isang malusog na borrower: maliliit na loan para sa repayment history at full-limit na loan para sa mas mataas na future limit.',
+      'Puwedeng meron pareho ang isang mahusay na borrower: maliliit na loan para sa repayment history at mga full-limit na loan para sa mas mataas na limit sa susunod.',
    'Start with who they are': 'Magsimula sa kung sino sila',
    'Read the borrower context first — whether they are a verified human, how long they have been a member, and how they earn and repay. It frames every number below and tells you whether their reason to borrow fits their situation.':
       'Basahin muna ang konteksto ng borrower — kung verified na tao ba sila, gaano na sila katagal na miyembro, at paano sila kumikita at nagbabayad. Ito ang nagbibigay-kahulugan sa bawat numero sa ibaba at nagsasabi sa iyo kung akma ang dahilan nila sa paghiram sa sitwasyon nila.',
@@ -734,16 +732,16 @@ export const filipinoCoverageC: Record<string, string> = {
       'Tingnan ang kabuuang hiniram, kabuuang loan, mga bayad, mga default, at standing. Ibig sabihin ng Maayos na standing ay walang hindi pa naresolbang default.',
    'Look at moo-lender diversity': 'Tingnan ang moo-lender diversity',
    'This shows whether the borrower has earned trust from multiple moo-lenders, not just one repeated relationship.':
-      'Ipinapakita nito kung nakakuha ang borrower ng tiwala mula sa maraming moo-lender, hindi lang isang paulit-ulit na relasyon.',
+      'Ipinapakita nito kung maraming moo-lender na ang nagtiwala sa borrower, hindi lang iisang moo-lender na paulit-ulit.',
    'Use behavior patterns': 'Gamitin ang mga behavior pattern',
    'These patterns help you judge risk: how often they borrow, how fast they usually repay, typical loan size, loan term, and repeat moo-lenders.':
-      'Tinutulungan ka ng mga pattern na ito na tantyahin ang risk: gaano sila kadalas humiram, gaano sila kabilis karaniwang magbayad, karaniwang laki ng loan, loan term, at mga umuulit na moo-lender.',
+      'Tinutulungan ka ng mga pattern na ito na tantyahin ang risk: gaano sila kadalas humiram, gaano sila kabilis magbayad kadalasan, karaniwang laki ng loan, loan term, at mga umuulit na moo-lender.',
    'Review recent loans': 'Suriin ang mga kamakailang loan',
    'Use the recent loan table to confirm the borrower has a repayment history that matches the request you are thinking about funding.':
-      'Gamitin ang talaan ng mga kamakailang loan para kumpirmahin na may history ng pagbabayad ang borrower na tugma sa request na iniisip mong pondohan.',
+      'Gamitin ang table ng mga kamakailang loan para makumpirma na tugma ang history ng pagbabayad ng borrower sa request na iniisip mong pondohan.',
    'Change reading mode': 'Palitan ang reading mode',
    'Optional: switch to dark mode if it makes this profile easier to read. It changes nothing about the borrower data or your lending decision.':
-      'Opsyonal: lumipat sa dark mode kung mas madali mong mababasa ang profile na ito. Wala itong binabago sa data ng borrower o sa desisyon mo sa pagpapahiram.',
+      'Optional: lumipat sa dark mode kung mas madali mong mababasa ang profile na ito. Wala itong binabago sa data ng borrower o sa desisyon mo sa pagpapahiram.',
    'Moodeng with trophy': 'Moodeng na may trophy',
    'How Credit Level works': 'Paano gumagana ang Credit Level',
    'Total Borrowed': 'Kabuuang hiniram',
@@ -759,12 +757,12 @@ export const filipinoCoverageC: Record<string, string> = {
    'Amount concentration': 'Konsentrasyon ng halaga',
    'Moo-lender newness': 'Gaano kabago ang moo-lender',
    'New or inactive wallets count as riskier than established wallets with real on-chain activity.':
-      'Mas risky ang bago o hindi aktibong wallet kumpara sa matagal nang wallet na may totoong on-chain na aktibidad.',
+      'Mas risky ang bago o hindi aktibong wallet kumpara sa matagal nang wallet na may totoong on-chain activity.',
    'Timing patterns': 'Mga pattern sa timing',
    'Looks for loans arriving in suspicious clusters instead of normal lending intervals.':
       'Naghahanap ng mga loan na dumarating sa kaduda-dudang cluster sa halip na normal na agwat ng pagpapahiram.',
    'Recent suspicious patterns matter more. Older clean history fades over time.':
-      'Mas mahalaga ang mga kaduda-dudang pattern kamakailan lang. Unti-unting nawawalan ng bigat ang mas lumang malinis na history.',
+      'Mas mabigat ang mga kaduda-dudang pattern na kamakailan lang nangyari. Unti-unting nawawalan ng bigat ang mas lumang malinis na history.',
    'Group coordination': 'Koordinasyon ng grupo',
    'Checks whether many moo-lenders appeared around the same time, which can suggest a recruited group.':
       'Sinusuri kung maraming moo-lender ang lumitaw nang halos magkasabay, na puwedeng magpahiwatig ng recruited na grupo.',
@@ -779,13 +777,13 @@ export const filipinoCoverageC: Record<string, string> = {
    'Trust loans': 'Mga Trust-Building Loan',
    'Credit loans': 'Mga Credit-Building Loan',
    'Smaller loans below the current limit. They help show the borrower can repay, but they do not raise credit level.':
-      'Mas maliliit na loan na mas mababa sa kasalukuyang limit. Tumutulong itong ipakita na kaya ng borrower na magbayad, pero hindi nito tinataas ang credit level.',
+      'Mas maliliit na loan na mas mababa sa limit ng borrower ngayon. Tumutulong itong ipakita na kaya niyang magbayad, pero hindi nito tinataas ang credit level.',
    'Credit-level signal': 'Senyales ng Credit Level',
    'A full-limit loan. If it is repaid successfully, it can unlock the borrower’s next credit level.':
       'Isang full-limit na loan. Kung matagumpay itong mababayaran, puwede nitong ma-unlock ang susunod na credit level ng borrower.',
 
    // src/views/support/WhyUsdc.tsx
-   'Why we use USDC': 'Bakit ginagamit namin ang USDC',
+   'Why we use USDC': 'Bakit USDC ang gamit namin',
    'Every loan on Moodeng is sent and repaid in USDC — a regulated digital dollar pegged 1:1 to the US dollar. Here is what that means, and why it makes small loans faster, cheaper, and safer.':
       'Lahat ng loan sa Moodeng ay ipinapadala at binabayaran sa USDC — isang regulated na digital dollar na naka-peg 1:1 sa US dollar. Narito kung ano ang ibig sabihin nito, at kung bakit mas mabilis, mas mura, at mas ligtas ang maliliit na loan dahil dito.',
    'See the definitions': 'Tingnan ang mga kahulugan',
@@ -793,10 +791,10 @@ export const filipinoCoverageC: Record<string, string> = {
    'USDC (USD Coin) is a': 'Ang USDC (USD Coin) ay isang',
    'The reasons': 'Ang mga dahilan',
    'Free transfers, solid technology, real security, and a value that never drifts.':
-      'Libreng transfer, matibay na teknolohiya, tunay na seguridad, at halagang hindi kailanman gumagalaw.',
+      'Libreng transfer, matibay na teknolohiya, tunay na seguridad, at halagang hindi nagbabago.',
    'Where it is used': 'Saan ito ginagamit',
    'USDC works in two worlds. Here is which is which — and where Moodeng fits.':
-      'Gumagana ang USDC sa dalawang mundo. Narito kung alin ang alin — at kung saan naaangkop ang Moodeng.',
+      'Gumagana ang USDC sa dalawang mundo. Heto ang pagkakaiba nila — at kung saan kabilang ang Moodeng.',
    'On Moodeng:': 'Sa Moodeng:',
    Definitions: 'Mga Kahulugan',
    'The words, in plain English': 'Ang mga salita, sa simpleng paliwanag',
@@ -819,30 +817,30 @@ export const filipinoCoverageC: Record<string, string> = {
    Technology: 'Teknolohiya',
    'Programmable, always-on money': 'Programmable na pera, laging bukas',
    'USDC is a digital dollar that settles on a blockchain in seconds, 24/7.':
-      'Ang USDC ay digital dollar na nase-settle sa blockchain sa loob ng segundo, 24/7.',
+      'Ang USDC ay digital dollar na nase-settle sa blockchain sa loob ng ilang segundo, 24/7.',
    'It runs on open networks (Moodeng uses Base) and can move across chains — so value travels as easily as a message.':
       "Tumatakbo ito sa mga open network (Base ang gamit ng Moodeng) at puwedeng gumalaw sa iba't ibang chain — kaya kasing dali ng pagpapadala ng mensahe ang paglipat ng halaga.",
    'Regulated and fully backed': 'Regulated at buo ang reserba',
    'Every USDC is backed 1:1 by cash and short-term US Treasuries.':
       'Bawat USDC ay sinusuportahan nang 1:1 ng cash at short-term US Treasuries.',
    'Circle, its issuer, publishes independent monthly reserve attestations. Balances are also verifiable on-chain by anyone.':
-      'Naglalathala ang Circle, ang issuer nito, ng independent na buwanang reserve attestation. Puwede ring i-verify ng kahit sino ang mga balance on-chain.',
+      'Naglalabas ang Circle, ang issuer nito, ng independent na reserve attestation buwan-buwan. Puwede ring i-verify ng kahit sino ang mga balance on-chain.',
    Usability: 'Usability',
    'A dollar that holds its value': 'Isang dollar na hindi nagbabago ang halaga',
    'One USDC is always worth one dollar, so loan amounts never drift.':
-      'Palaging katumbas ng isang dollar ang isang USDC, kaya hindi kailanman gumagalaw ang halaga ng loan.',
+      'Palaging katumbas ng isang dollar ang isang USDC, kaya hindi nagbabago ang halaga ng loan.',
    'You can hold, send, and receive it from almost anywhere without relying on a traditional bank account.':
       'Puwede mo itong hawakan, ipadala, at tanggapin halos kahit saan nang hindi umaasa sa tradisyunal na bank account.',
    'The everyday economy': 'Ang pang-araw-araw na ekonomiya',
    'Using USDC the way you use cash or a bank transfer — paying people, sending money across borders, or cashing out to your local currency.':
       'Paggamit ng USDC katulad ng paggamit mo ng cash o bank transfer — pagbabayad sa tao, pagpapadala ng pera sa ibang bansa, o pag-cash out sa local currency mo.',
-   'On-chain finance': 'On-chain na pananalapi',
-   'Decentralized finance': 'Decentralized na pananalapi',
+   'On-chain finance': 'On-chain finance',
+   'Decentralized finance': 'Decentralized finance',
    'USDC is a regulated stablecoin — a digital dollar issued by Circle and pegged 1:1 to the US dollar. Each USDC is backed by cash and short-term US Treasuries, with independent monthly reserve attestations.':
       'Ang USDC ay regulated na stablecoin — digital dollar na inilalabas ng Circle at naka-peg 1:1 sa US dollar. Bawat USDC ay sinusuportahan ng cash at short-term US Treasuries, na may independent na buwanang reserve attestations.',
    'Why does Moodeng use USDC instead of regular money?': 'Bakit USDC ang gamit ng Moodeng sa halip na regular na pera?',
    'USDC keeps loan values stable, moves wallet-to-wallet in seconds, and is gasless on Base — so a $20 loan is still exactly $20 when you repay it, with no bank fees eating into it.':
-      'Pinapanatili ng USDC na stable ang halaga ng loan, gumagalaw ito wallet-to-wallet sa loob ng segundo, at gasless sa Base — kaya eksaktong $20 pa rin ang $20 loan kapag binayaran mo ito, walang bank fee na kumakain dito.',
+      'Pinapanatili ng USDC na stable ang halaga ng loan, nakakalipat ito wallet-to-wallet sa loob ng ilang segundo, at gasless sa Base — kaya eksaktong $20 pa rin ang $20 loan kapag binayaran mo ito, walang bank fee na kumakain dito.',
    'Is USDC safe?': 'Ligtas ba ang USDC?',
    'USDC is issued by the most licensed stablecoin company in the world and is backed 1:1 by highly liquid reserves. Those reserves are attested monthly by independent accounting firms, and every balance is verifiable on-chain.':
       'Inilalabas ang USDC ng pinaka-licensed na stablecoin company sa mundo at sinusuportahan ito nang 1:1 ng mga highly liquid na reserve. Buwan-buwang ina-attest ng mga independent na accounting firm ang mga reserve na iyon, at puwedeng i-verify on-chain ang bawat balance.',

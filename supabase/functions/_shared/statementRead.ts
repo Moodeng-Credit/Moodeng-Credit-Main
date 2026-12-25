@@ -55,8 +55,8 @@ import { scanFacts } from './scanFacts.ts';
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
 export const STATEMENT_FILES_PER_CALL = 6;
-// Pages of one PDF the AI reads. Was 12 until 2026-12-13: a real one-month Maya statement ran to 92 pages, and the
-// betting total on the card came from its first four days. Timed on the live function (statementBench, a made-up
+// Pages of one PDF the AI reads. Was 12 until 2026-12-13: a one-month statement can run to around 90 pages, and the
+// betting total on the card then came from its first days only. Timed on the live function (statementBench, a made-up
 // 92-page statement): the whole file read in about 3 s, all 92 pages, so the limit is now a safety net only.
 export const STATEMENT_MAX_PAGES = 100;
 // The longest one model call of a statement read may take (the borrower's app waits 120 s, src/lib/statement/api.ts).
@@ -177,7 +177,7 @@ export const docWordOf = (docType: string | null | undefined, reason: string | n
 export { type DocKind, docKindOf };
 /**
  * A page of the transaction list with no date on it: the bank app prints the date once above each day's rows and
- * that line was scrolled off (Jed, BPI, 2026-12-14: it was called "a photo"). The reader's NODATE lead, or its own
+ * that line was scrolled off (one was called "a photo"). The reader's NODATE lead, or its own
  * words for it. Pure.
  */
 const NO_DATE = /^\s*nodate\s*:|(transaction|history|list|rows?|entries)[^.]*\b(no|without|missing|lacks?) (visible |any |a )?dates?\b|\bundated\b|cannot be dated|can(no|')?t be dated/i;

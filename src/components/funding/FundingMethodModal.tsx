@@ -137,7 +137,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    useEffect(() => checkRisk(), [target.loanId]);
    // Their tier, their loans with us and the other AI read: shown together with the risk check, one line per issue.
    const borrowerRead = useBorrowerRead(target.borrowerUserId ?? null);
-   // Info the team asked for that never came (Alvin, 2026-12-15): funding stops here until it's sent or a reason is written.
+   // Info the team asked for that never came: funding stops here until it's sent or a reason is written.
    const proofAsk = useProofAsk(target.loanId);
    const submitOverride = async () => {
       setCapBusy(true);

@@ -187,7 +187,7 @@ const ID_NEXT_COPY: Record<IdNext, { id: string; en: string }> = {
    income: { id: 'Kirim bukti penghasilan', en: 'Send proof of income' },
    kyc: { id: 'Cek KTP + wajah', en: 'Check your ID + face' },
    walt: { id: 'Tambah dompet Walt', en: 'Add your Walt wallet' },
-   call: { id: 'Pesan video call', en: 'Book your video call' },
+   call: { id: 'Jadwalkan video call', en: 'Book your video call' },
    waiting: { id: 'Lihat status', en: 'See your status' },
    apply: { id: 'Ajukan pinjaman', en: 'Apply for a loan' }
 };

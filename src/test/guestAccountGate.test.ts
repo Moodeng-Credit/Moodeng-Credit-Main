@@ -13,7 +13,8 @@ const h = vi.hoisted(() => ({
    gate: { isGated: false, isLoading: false },
    inApp: false,
    needsPassword: false,
-   pendingEmail: 'juan@example.com' as string | null
+   pendingEmail: 'juan@example.com' as string | null,
+   emailLoading: false
 }));
 vi.mock('posthog-js', () => ({ default: { capture: vi.fn() } }));
 vi.mock('react-redux', () => ({
@@ -26,7 +27,7 @@ vi.mock('@/store/slices/authSlice', () => ({
    confirmEmailChange: vi.fn(),
    convertedGuestNeedsPassword: () => Promise.resolve(h.needsPassword),
    fetchUser: vi.fn(),
-   getGuestPendingEmail: () => Promise.resolve(h.pendingEmail),
+   getGuestPendingEmail: () => (h.emailLoading ? new Promise(() => undefined) : Promise.resolve(h.pendingEmail)),
    GuestEmailTakenError: class GuestEmailTakenError extends Error {
       name = 'GuestEmailTakenError';
    },
@@ -56,6 +57,7 @@ describe('GuestAccountGate', () => {
       h.inApp = false;
       h.needsPassword = false;
       h.pendingEmail = 'juan@example.com';
+      h.emailLoading = false;
       container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
@@ -79,7 +81,15 @@ describe('GuestAccountGate', () => {
       await render();
       expect(container.textContent).toContain("You're approved");
       expect(container.textContent).toContain('Moodeng opens in Chrome, already signed in');
-      expect(container.textContent).toContain('juan@example.com');
+      expect(container.textContent).toContain('find our email sent to juan@example.com.');
+   });
+
+   it('in Facebook, before their email address is loaded: says "sent to you"', async () => {
+      h.user = { id: 'u1', email: GUEST, hasVerifiedContact: true, loanAccessStatus: 'approved' };
+      h.inApp = true;
+      h.emailLoading = true;
+      await render();
+      expect(container.querySelector('li')?.textContent).toBe('Open your email app and find our email sent to you.');
    });
 
    it('pre-KYC gate off: asks once Facebook is connected', async () => {

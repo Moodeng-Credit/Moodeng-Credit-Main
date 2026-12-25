@@ -4,7 +4,7 @@ import posthog from 'posthog-js';
 
 import { useLessonEvents } from '@/hooks/useLessonEvents';
 import { useLocalization } from '@/i18n';
-import { callLessonSrc, markCallLesson } from '@/lib/callLesson';
+import { callLessonLang, callLessonSrc, markCallLesson } from '@/lib/callLesson';
 
 // "3 things to know before your call" (switch call_lesson, src/lib/callLesson.ts), full screen: the static lesson
 // page in an iframe under one quiet bar with "Skip for now". The lesson's own finish (its 'lessons_done' event)
@@ -81,7 +81,7 @@ export default function CallLessonStep({ userId, where, grows = true, onDone, on
          <iframe
             ref={iframeRef}
             className="block min-h-0 w-full flex-1 border-0"
-            src={callLessonSrc({ lang: locale === 'fil' ? 'tl' : 'en', grows })}
+            src={callLessonSrc({ lang: callLessonLang(locale), grows })}
             title="3 things to know before your call"
          />
       </div>

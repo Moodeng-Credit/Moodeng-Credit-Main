@@ -287,15 +287,15 @@ const median = (xs: number[]) => {
 /** The shortest part of a month a document's money is spread over when made monthly (half a month). */
 export const MIN_MONTH_SHARE = 0.5;
 
-// When a regular deposit stands in for income (2026-12-01). A 29-day GCash history (Oct 31 → Nov 28)
-// touches two calendar months, so a ₱1,000 transfer seen twice was "regular" and became a store owner's
-// income: ~$17/month against ₱40.5k/month coming in. Pay has to show up ~a month apart (25+ days: Jan 31 →
+// When a regular deposit stands in for income (2026-12-01). A 29-day GCash history can
+// touch two calendar months, so a small transfer seen twice was "regular" and became a store owner's
+// income, against many times more coming in. Pay has to show up ~a month apart (25+ days: Jan 31 →
 // Feb 28, or a Friday payday moving a few days) AND be a real part of the money in, unless it says salary/payroll.
 const PAY_MIN_SPAN_DAYS = 25;
 const PAY_MIN_SHARE_OF_IN = 0.25;
-// A deposit that says payroll/salary needs a smaller share, but still a real one (2026-12-03): a ₱1,170 transfer
-// read as "payroll" on a statement with ₱45.6k coming in (₱25k+ of it on her paydays) became her whole income and put
-// a ₱25k+ earner on tier 1. Under a tenth of the money in, a payroll line is not the income: money in counts instead.
+// A deposit that says payroll/salary needs a smaller share, but still a real one (2026-12-03): a small transfer
+// read as "payroll" on a statement with far more coming in (most of it on their paydays) became the whole income and put
+// a good earner on tier 1. Under a tenth of the money in, a payroll line is not the income: money in counts instead.
 const PAYROLL_MIN_SHARE_OF_IN = 0.1;
 // Pay lands at most about weekly; dozens of similar store sales in a month are sales, not a salary.
 const PAY_MAX_PER_MONTH = 5;
@@ -305,9 +305,9 @@ const isPayroll = (text: string) => PAYROLL_WORD.test(text) || isJapanesePay(tex
 export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.test(text) && !/\badvance\b/i.test(text);
 
 // ---- Money in that is not income (George 2026-12-12: turnover is not income) ----------------------
-// With no payslip and no pay deposit, ALL money in stood in for income: a wallet that ₱104k passed through in
-// four weeks (most of it sent on to a bank the same day) read as a ₱104k earner, and the opinion called a
-// loan "1% of monthly inflows". Only what can be told from the rows is taken out; the rest stays, and is
+// With no payslip and no pay deposit, ALL money in stood in for income: a wallet that a lot of money passed through in
+// four weeks (most of it sent on to a bank the same day) read as all income, and the opinion called a
+// loan a tiny share of it. Only what can be told from the rows is taken out; the rest stays, and is
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
@@ -328,8 +328,8 @@ const IN_AND_OUT_MIN = 1000;
  * went round with an account of their own (the same bank account or savings pocket both sends money here and
  * receives it from here: only what came BACK is taken out, so a salary moved over from their bank still
  * counts, 2026-12-03); and money that left again for the same amount (give or take a fee) the same or the
- * next day; and money that went back and forth with the same wallet number (2026-12-13: ₱133k of a ₱191k month
- * came from 23 GCash numbers the holder also sent money to — per number, only what was not sent back stays).
+ * next day; and money that went back and forth with the same wallet number (2026-12-13: most of a busy month
+ * came from GCash numbers the holder also sent money to — per number, only what was not sent back stays).
  * No peso of a row is taken out twice. Pure.
  */
 export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
@@ -514,7 +514,7 @@ export const nameFlags = (doc: { doc_type?: string | null; holder_name?: string 
    return [{ code: 'name_unsure', severity: 'orange', detail: `The name on it reads “${doc.holder_name}”, their ID says “${kycName}”.${again} Look at the paper.` }];
 };
 /**
- * A business permit is in the BUSINESS's name ("Royal Excellence Lifestyle Corporation"), which can never match
+ * A business permit is in the BUSINESS's name ("Sample Lifestyle Corporation"), which can never match
  * a person's ID, so "someone else's document" (red, score capped at 30) was wrong by construction (2026-12-12).
  * What it really leaves open is whether the business is theirs: the team's question, not a fake sign.
  */
@@ -705,7 +705,7 @@ export const monthlyIncome = (metrics: Metrics) => {
 /**
  * Regular pay is shown: a payslip's net pay, or the deposit that looks like pay (metrics.pay: about a month
  * apart, a real share of the money in). Until 2026-12-12 ANY amount seen in two calendar months counted
- * (regular_deposits), so ₱1,500 top-ups from the borrower's own bank made a seller's statement read
+ * (regular_deposits), so small top-ups from the borrower's own bank made a seller's statement read
  * "Regular income ✅" and earned the 20 points. Rows saved before `pay` existed keep the old rule. Pure.
  */
 export const hasRegularPay = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics) =>
@@ -720,9 +720,9 @@ export const monthlyIncomeUsd = (doc: Extracted, metrics: Metrics) => {
 };
 
 // ---- Leftover pay + job stability (George 2026-11-30) ---------------------------------------------
-// A public school teacher's payslip: ₱37,242 gross, ₱31,634 deductions (salary loans), ₱5,608 net. The
-// opinion only saw the net pay, read "says ₱33k a month, shows ₱5.6k" as a lie and leaned decline. What
-// she repays us from is the leftover (net pay, plus any side income she told us about); the deductions
+// A public school teacher's payslip can be mostly deductions (salary loans), with a small net pay. The
+// opinion only saw the net pay, read the gap to what they said as a lie and leaned decline. What
+// they repay us from is the leftover (net pay, plus any side income they told us about); the deductions
 // are debts already paid before payday: a reason for a small loan, not for a no. How stable the job is
 // comes from what the document proves (employer, government pay items), never the job they typed.
 
@@ -744,7 +744,7 @@ export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => 
    return { kind: 'other', why: 'no payroll shown' };
 };
 
-// "Says ₱33k, payslip net pay ₱5.6k" fired on half of all sends and had nothing to do with who the team
+// "Says more than the payslip's net pay" fired on half of all sends and had nothing to do with who the team
 // approved (2026-11-30 review): mostly gross vs net, side income, or a short period. An amount gap is
 // measured by income_below_stated (against gross too); the AI's story flag stays orange only when
 // something besides the amount doesn't fit (names, job, employer, photo).
@@ -863,8 +863,8 @@ export const hasHistoryForPayday = (payslip: SalaryDoc, others: SalaryDoc[]) =>
 /** Rule checks: edits, identity, and ability to repay. Pure. */
 // ---- Running balance (2026-12-12) ------------------------------------------------------------------
 // A statement can list rows out of order and still be honest. GCash prints a payment one row BEFORE the
-// bank cash-in that funded it a minute later (−485 → 45.14, then +485 → 530.14): row to row that is two
-// "breaks", and a second pair made three, which turned a clean 108-row statement red ("edited") and capped
+// bank cash-in that funded it a minute later (−300 → 50, then +300 → 350): row to row that is two
+// "breaks", and a second pair made three, which turned a clean statement red ("edited") and capped
 // its score at 30 — though opening + rows = closing to the centavo. So a break is first tried as a
 // reordering: can this row and the next few (same day or the next) be put in an order where every balance
 // follows from the one before, and does the row after them still follow? Only what stays unexplained counts.
@@ -953,11 +953,11 @@ export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === RE
 export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
 
 // ---- "Looks edited" is for what the reader SAW (2026-12-13) ------------------------------------------
-// The reader also wrote its own sums into visual_anomalies: "rows are not in date order and balances do not run
-// continuously (repeated balances of 275.51 and 133.51)" on a real UnionBank history, listed newest first, where
-// an Angkas charge was reversed three times and every balance follows. Each such note became "looks edited": an
-// income score of 1 and a repay chance of 40 for an honest statement. The same day: "partly obscured by an 'Ask
-// ChatGPT' overlay" and "rows are cut off mid-page", which are a bad screenshot, not an edit. Balances are checked
+// The reader also wrote its own sums into visual_anomalies: rows out of date order, balances that
+// repeat, on an honest bank history, listed newest first, where
+// a ride charge was reversed several times and every balance follows. Each such note became "looks edited": a
+// very low income score for an honest statement. Also: an app button over the
+// page, or rows cut off at the edge, which are a bad screenshot, not an edit. Balances are checked
 // by code (balanceBreakRefs, which allows rows out of order, and on a photo a break means OUR read is wrong), so
 // the reader's opinion on them is dropped. A note that also names something seen (fonts, pasted numbers) stays.
 const ANOMALY_SEEN =
@@ -1197,8 +1197,8 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       }
    }
    // No step = no amount asked yet (pre-screening, Messenger photos) or below the lowest step: a first
-   // loan, so a short history is a note for the team, never a resend. 2026-11-23: a 4-week statement
-   // with 115 transactions was bounced twice as "not enough history for the amount you're asking"
+   // loan, so a short history is a note for the team, never a resend. A good 4-week statement
+   // was once bounced as "not enough history for the amount you're asking"
    // when the borrower hadn't asked for anything.
    const monthsNeeded = ctx.step ? ctx.step.months : 2;
    // Two accounts in one send: the one that goes back furthest, and the one that is newest, count (the main account is
@@ -1414,8 +1414,8 @@ export const riskOf = (all: Flag[]): 'green' | 'orange' | 'red' => {
 
 /**
  * Gambling in the document's own rows, as a red flag (George's pre-screening rule of 2026-12-03, now for proof of
- * income too: every line checked, gambling never approves by itself). 2026-12-13: a borrower's GCash history had
- * casino payments and casino money in; the grader saw none of it, the AI said LEND and it was approved.
+ * income too: every line checked, gambling never approves by itself). A GCash history with
+ * casino payments and casino money in once got past the grader and the AI read.
  * Every row's description (else its printed text) goes through the team's merchant list
  * (telegram_bot_settings.gambling_merchants, statementGambling.gamblingName: "Casino" that is the borrower's own
  * surname doesn't count). Only the rows already read: no extra AI call. The detail carries no account or
@@ -1959,7 +1959,7 @@ export type PdfTextItem = { str: string; x: number; y: number; width: number };
  * and each starts at a column proportional to where it sits on the page. Without this, statements
  * that print money in and money out in separate columns (MariBank "Incoming / Outgoing", bank
  * "Debit / Credit") lose which column a number was in, and the AI guessed the sign row by row
- * (2026-11-23: the same MariBank PDF read as ₱46k in, then ₱3.7k in; it prints ₱28,120). Pure.
+ * (the same PDF gave two very different totals, both wrong). Pure.
  */
 export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
    const rows: Array<{ y: number; items: PdfTextItem[] }> = [];
@@ -2063,8 +2063,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    // Overlapping screenshots repeat rows, and two reads word a row differently, so a row with a running
    // balance is the same row when date, amount and balance match; without a balance, the wording decides.
    // Only a row ANOTHER page (or another read) already gave is a copy: an overlap repeats a row on the next
-   // screenshot. Twice on one page is two real rows (2026-12-13: two identical same-day data top-ups on one
-   // statement page were kept once, and the missing row became a red "closing balance doesn't add up").
+   // screenshot. Twice on one page is two real rows (two identical same-day rows on one
+   // statement page were once kept once, and the missing row became a red "closing balance doesn't add up").
    const kept = new Map<string, number>();
    const transactions = read
       .flatMap((p) => {
@@ -2167,8 +2167,8 @@ export const dropInterestTable = (doc: Extracted): Extracted => {
 const paidSlips = (doc: Pick<Extracted, 'slips'>): Slip[] => (doc.slips ?? []).filter((s) => (s.net_pay ?? 0) > 0 || (s.gross_pay ?? 0) > 0);
 
 /**
- * The payslip must be one of the papers sent (2026-12-22: two half-month payslips came back as one, with a take-home pay
- * printed on neither: both papers' deductions taken off one pay). The reader also lists every payslip by itself; when its
+ * The payslip must be one of the papers sent (two half-month payslips once came back as one, with a take-home pay
+ * printed on neither). The reader also lists every payslip by itself; when its
  * "payslip" is none of them, the newest on the list is used instead. That list has no deductions, so none are given
  * rather than the mixed ones. Pure.
  */
@@ -4053,8 +4053,8 @@ export const analyseIncomeDocument = async (
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
-      // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
-      // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
+      // tell them a person will answer — not the robotic "Let's try that again" (someone
+      // may send a screenshot of the page they are stuck on and get "doesn't look like proof of income").
       const messengerPhoto = reason === 'not_financial' && fromMessenger;
       if (teamOnly || (messengerPhoto && unasked)) {
          // Nobody asked for it and it's already in their support ticket (or it is an older paper): nothing to tell them.
@@ -5250,7 +5250,7 @@ const APPLY_URL = 'https://moodeng.app/request-board?applyLoan=1';
  * (enforce_loan_access_approved: 'loan_access_rejected'), from loan_requests_blocked accounts, and the app
  * from blocked / banned ones. Blocked for good is rejected too. 'none' / 'pending' / 'approved' can, while the
  * loan flow is open, so 'approved' isn't required. No row: no (we can't tell, so nothing is promised). Pure.
- * 2026-12-13: a rejected borrower's proof was approved (one automatically) and both approvals told her
+ * Without this, an approval told a rejected borrower
  * "your loan request is not sent yet, tap below to send it"; the database then refused it.
  */
 export type LoanAskUser = {
@@ -5341,8 +5341,8 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    // Indonesia track: in Bahasa on Telegram, always (instead of the English Telegram copy below).
    const idTrack = await isIdTrackUser(supabase, row.user_id);
    // Approved before any request went out (the form stopped them for this document): the approval
-   // doesn't send anything by itself, so say so and link back to their form (2026-11-15: a borrower
-   // read "approved" as "sent" and waited).
+   // doesn't send anything by itself, so say so and link back to their form (a borrower
+   // can read "approved" as "sent" and wait).
    let openRequests: number | null = null;
    if (kind === 'approved' && !row.loan_id && !idTrack) {
       const { count } = await supabase

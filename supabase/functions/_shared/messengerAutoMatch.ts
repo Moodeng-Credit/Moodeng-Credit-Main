@@ -2,7 +2,7 @@
 //
 // Meta doesn't guarantee the m.me ref arrives: it only rides along if a first-time chatter taps
 // "Get Started", and it "might not work for some Messenger for Android customers" (Meta's m.me docs).
-// Aya (2026-09-29) tapped Verify at 14:22:25 and "Aya Albarracin" opened a chat with the Page at 14:22
+// Say Lia taps Verify and seconds later "Lia Santarrosa" opens a chat with the Page
 // — the code was lost, but the timing and the name say who it is.
 //
 // So when SendPulse tells us a Facebook contact subscribed or wrote (sendpulse-events), we compare
@@ -27,7 +27,7 @@ export type OpenAttempt = {
 
 export type AutoMatchDecision = { kind: 'auto'; attempt: OpenAttempt } | { kind: 'suggest'; attempts: OpenAttempt[] } | { kind: 'none' };
 
-// "Aya M. Albarracín" → ['aya', 'albarracin']; letters only, accents folded, 1-letter initials dropped.
+// "Lia M. Santarrósa" → ['lia', 'santarrosa']; letters only, accents folded, 1-letter initials dropped.
 export const nameTokens = (raw: string | null | undefined): string[] =>
    (raw ?? '')
       .normalize('NFKD')
@@ -38,7 +38,7 @@ export const nameTokens = (raw: string | null | undefined): string[] =>
       .filter((t) => t.length >= 2);
 
 // Usernames look like "<email local part>-<6 hex>" and email local parts carry digits
-// ("ayaalbaracin97") — strip both down to the letters a person would recognise as their name.
+// ("liasantarosa97") — strip both down to the letters a person would recognise as their name.
 export const handleLetters = (raw: string | null | undefined): string =>
    (raw ?? '')
       .split('@')[0]
@@ -59,7 +59,7 @@ const levenshtein = (a: string, b: string): number => {
    return prev[b.length];
 };
 
-// Short names must match exactly; longer ones forgive a slip or two ("Albaracin" vs "Albarracin").
+// Short names must match exactly; longer ones forgive a slip or two ("Santarosa" vs "Santarrosa").
 const allowedEdits = (len: number) => (len <= 4 ? 0 : len <= 7 ? 1 : 2);
 const similar = (a: string, b: string) => levenshtein(a, b) <= allowedEdits(Math.min(a.length, b.length));
 
@@ -79,7 +79,7 @@ export const nameMatchStrength = (facebookName: string | null | undefined, names
       if (fb.length >= 2 && hits >= 2) return 'strong';
       if (hits >= 1) weak = true;
 
-      // Run-together handles ("ayaalbaracin97") against the whole Facebook name.
+      // Run-together handles ("liasantarosa97") against the whole Facebook name.
       for (const j of joined) {
          if (fbJoined.length >= 8 && (similar(fbJoined, j) || j.includes(fbJoined) || fbJoined.includes(j))) return 'strong';
          if (fb.some((f) => f.length >= 4 && j.startsWith(f))) weak = true;

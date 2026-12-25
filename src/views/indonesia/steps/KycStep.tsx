@@ -28,15 +28,15 @@ const COPY = {
       inReview: 'Terkirim. Sedang dicek tim.',
       approved: 'KTP terverifikasi',
       declined: 'Cek KTP ditolak',
-      triesLeft: (n: number) => `Sisa ${n}x percobaan.`,
+      triesLeft: (n: number) => `Kamu bisa coba ${n} kali lagi.`,
       tryAgain: 'Coba lagi',
-      noTries: 'Percobaan habis. Hubungi kami.',
+      noTries: 'Kesempatan mencoba sudah habis. Hubungi kami.',
       duplicate: 'KTP ini sudah dipakai akun lain. Hubungi kami.',
       unfinished: 'Belum selesai.',
       contact: 'Hubungi kami',
       locked: 'Selesaikan langkah sebelumnya dulu.',
       next: 'Lanjut',
-      error: 'Gagal memulai. Coba lagi sebentar lagi.'
+      error: 'Gagal memulai. Tunggu sebentar, lalu coba lagi.'
    },
    en: {
       title: 'ID + face check',

@@ -16,6 +16,8 @@ export interface AdminHistoryEvent {
    status: AdminStatus | null;
    userId: string | null;
    username: string | null;
+   /** Their own name, when we know it. */
+   name?: string | null;
    actorId: string | null;
    actorName: string | null;
    detail: string | null;
@@ -42,6 +44,22 @@ const actorOf = (by: unknown): Pick<AdminHistoryEvent, 'actorId' | 'actorName'> 
 const NOISE_TABLE = 'admin_risk_profiles';
 
 const humanize = (action: string) => action.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+
+/** The log's own names in plain words. Anything else is shown as it was saved. */
+const AUDIT_LABEL: Record<string, string> = {
+   account_banned: 'Account banned',
+   account_blocked: 'Account blocked',
+   admin_email_sent: 'Email sent to them',
+   credit_level_shift: 'Credit level changed',
+   credit_limit_raised_manual: 'Limit raised by hand',
+   fund_without_proof: 'Funded without the proof',
+   limit_ceiling_set: 'Highest limit set',
+   limit_corrected: 'Limit corrected',
+   loan_not_counted: 'Loan marked “not counted”',
+   loan_request_posted_for_borrower: 'Loan request posted for them',
+   'insert admin_account_restrictions': 'Account restricted',
+   'insert admin_user_notices': 'Notice shown in their app'
+};
 
 const ACCESS_LABEL: Partial<Record<AdminStatus, string>> = {
    approved: 'Approved',
@@ -137,7 +155,9 @@ export function buildLoanEvents(loans: Row[]): AdminHistoryEvent[] {
       // A part loan is due part by part: while it is open, the part that matters is the next unpaid one.
       const schedule = parseRepaymentSchedule(l.repayment_schedule);
       const finalDue = str(l.due_date);
-      const due = finalDue ? currentDueDate({ dueDate: finalDue, repaidAmount: l.repaid_amount as number, repaymentSchedule: schedule }) : null;
+      const due = finalDue
+         ? currentDueDate({ dueDate: finalDue, repaidAmount: l.repaid_amount as number, repaymentSchedule: schedule })
+         : null;
       const repaidAt = str(l.repaid_at);
       const late =
          !!repaidAt &&
@@ -152,18 +172,30 @@ export function buildLoanEvents(loans: Row[]): AdminHistoryEvent[] {
    });
 }
 
+const auditName = (a: Row) =>
+   /^(insert|update|delete)$/.test(String(a.action ?? '')) ? `${a.action} ${a.target_table}` : String(a.action ?? '');
+/** The log has one action for setting and clearing a "not counted" mark; `after` is empty when the loan counts again. */
+const auditLabel = (a: Row): string | undefined =>
+   a.action === 'loan_not_counted' && !a.after ? 'Loan counted again' : AUDIT_LABEL[auditName(a)];
+
 export function buildAuditEvents(adminLogs: Row[], statusLogs: Row[]): AdminHistoryEvent[] {
-   const fromAdmin = adminLogs.filter((a) => a.target_table !== NOISE_TABLE).map<AdminHistoryEvent>((a) => ({
-      key: `audit:${a.id}`,
-      at: String(a.created_at),
-      label: humanize(String(a.action ?? 'admin action')),
-      status: null,
-      userId: str(a.target_user_id),
-      username: null,
-      actorId: str(a.actor_user_id),
-      actorName: null,
-      detail: str(a.target_table)
-   }));
+   const fromAdmin = adminLogs
+      .filter((a) => a.target_table !== NOISE_TABLE && a.target_table !== 'admin_integrity_runs')
+      .map<AdminHistoryEvent>((a) => ({
+         key: `audit:${a.id}`,
+         at: String(a.created_at),
+         label: auditLabel(a) ?? humanize(String(a.action ?? 'admin action')),
+         status: null,
+         userId: str(a.target_user_id),
+         username: null,
+         actorId: str(a.actor_user_id),
+         actorName: null,
+         // "update" alone says nothing, so it keeps the table; a named action speaks for itself.
+         detail:
+            AUDIT_LABEL[auditName(a)] || !/^(insert|update|delete)$/.test(String(a.action ?? ''))
+               ? null
+               : (str(a.target_table)?.replace(/_/g, ' ') ?? null)
+      }));
    const fromStatus = statusLogs.map<AdminHistoryEvent>((s) => ({
       key: `status:${s.id}`,
       at: String(s.created_at),
@@ -191,13 +223,22 @@ const REJECT_REASON: Record<string, string> = {
  * A rejected person whose rejection left no access-request row (turned down at pre-screening, by the linked
  * account rule, blocked, ghosted): half of all rejected people. Uses the best saved date; none = at ''. Pure.
  */
-export function buildRejectionEvent(user: Row, events: AdminHistoryEvent[], prescreens: Row[], linkedRejectedAt: string | null): AdminHistoryEvent[] {
+export function buildRejectionEvent(
+   user: Row,
+   events: AdminHistoryEvent[],
+   prescreens: Row[],
+   linkedRejectedAt: string | null
+): AdminHistoryEvent[] {
    if (user.loan_access_status !== 'rejected') return [];
    const lastApproved = events.filter((e) => e.label === 'Approved').reduce((max, e) => (e.at > max ? e.at : max), '');
    if (events.some((e) => e.label === 'Declined' && e.at > lastApproved)) return [];
    const notFit = prescreens.filter((p) => p.team_decision === 'not_fit' && str(p.team_decided_at));
    const found = [
-      ...notFit.map((p) => ({ at: String(p.team_decided_at), why: str(p.team_reason) ?? 'not a fit at pre-screening', by: p.team_decided_by })),
+      ...notFit.map((p) => ({
+         at: String(p.team_decided_at),
+         why: str(p.team_reason) ?? 'not a fit at pre-screening',
+         by: p.team_decided_by
+      })),
       { at: linkedRejectedAt, why: 'linked to another account', by: 'the system' },
       { at: str(user.blocked_for_good_at), why: 'blocked for good', by: null },
       { at: str(user.ghosted_at), why: 'ghosted', by: user.ghosted_by }
@@ -232,10 +273,13 @@ export const sortNewestFirst = (events: AdminHistoryEvent[]) => [...events].sort
 async function attachNames(events: AdminHistoryEvent[]): Promise<AdminHistoryEvent[]> {
    const ids = [...new Set(events.flatMap((e) => [e.userId, e.actorId]).filter((id): id is string => Boolean(id)))];
    if (!ids.length) return events;
-   const { data } = await getSupabaseBrowserClient().from('users').select('id,username').in('id', ids);
-   const names = new Map((data ?? []).map((u: { id: string; username: string | null }) => [u.id, u.username]));
+   const { data } = await getSupabaseBrowserClient().from('users').select('id,username,display_name').in('id', ids);
+   const people = (data ?? []) as Array<{ id: string; username: string | null; display_name: string | null }>;
+   const names = new Map(people.map((u) => [u.id, u.username]));
+   const real = new Map(people.map((u) => [u.id, u.display_name?.trim() || null]));
    return events.map((e) => ({
       ...e,
+      name: e.userId ? (real.get(e.userId) ?? null) : null,
       username: e.userId ? (names.get(e.userId) ?? null) : null,
       actorName: e.actorId && names.get(e.actorId) ? `@${names.get(e.actorId)}` : e.actorName
    }));
@@ -317,7 +361,7 @@ export async function getBorrowerHistory(userId: string, linkedRejectedAt: strin
          .eq('borrower_user_id', userId),
       supabase
          .from('admin_audit_logs')
-         .select('id,actor_user_id,action,target_table,target_user_id,created_at')
+         .select('id,actor_user_id,action,target_table,target_user_id,created_at,after:metadata->>after')
          .eq('target_user_id', userId)
          .neq('target_table', NOISE_TABLE)
          .order('created_at', { ascending: false })
@@ -343,9 +387,7 @@ export async function getBorrowerHistory(userId: string, linkedRejectedAt: strin
       ...buildLoanEvents((loans.data ?? []) as Row[]),
       ...buildAuditEvents((adminLogs.data ?? []) as Row[], (statusLogs.data ?? []) as Row[])
    ]);
-   const rejected = user.data
-      ? buildRejectionEvent(user.data as Row, events, (prescreens.data ?? []) as Row[], linkedRejectedAt)
-      : [];
+   const rejected = user.data ? buildRejectionEvent(user.data as Row, events, (prescreens.data ?? []) as Row[], linkedRejectedAt) : [];
    const named = await attachNames([...events, ...rejected]);
    // Oldest first; a step with no saved date goes last, next to what is true now.
    return [...sortNewestFirst(named.filter((e) => e.at)).reverse(), ...named.filter((e) => !e.at)];
@@ -371,7 +413,7 @@ export async function getRecentStateChanges(limit = 20): Promise<AdminHistoryEve
          .limit(limit),
       supabase
          .from('admin_audit_logs')
-         .select('id,actor_user_id,action,target_table,target_user_id,created_at')
+         .select('id,actor_user_id,action,target_table,target_user_id,created_at,after:metadata->>after')
          .neq('target_table', NOISE_TABLE)
          .order('created_at', { ascending: false })
          .limit(limit),

@@ -11,7 +11,7 @@ import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitC
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
 
-import { useLocalization } from '@/i18n';
+import { type LocaleCode, useLocalization } from '@/i18n';
 import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
@@ -95,6 +95,25 @@ export const PLUS_ONE_SPIN_COPY = {
       hFloorTitle: "Dagdag sa limit para sa'yo",
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
       hLine: 'Siguradong may dagdag ka.'
+   },
+   // id, th, vi: NEEDS A NATIVE SPEAKER CHECK (2026-12-25)
+   id: {
+      floorTitle: '+$1 untukmu',
+      line: 'Pasti +$1. Mungkin +$2.',
+      hFloorTitle: 'Tambahan limit untukmu',
+      hLine: 'Limitmu pasti bertambah.'
+   },
+   th: {
+      floorTitle: '+$1 สำหรับคุณ',
+      line: 'ได้ +$1 แน่นอน อาจได้ +$2',
+      hFloorTitle: 'วงเงินเพิ่มสำหรับคุณ',
+      hLine: 'คุณได้วงเงินเพิ่มแน่นอน'
+   },
+   vi: {
+      floorTitle: '+$1 cho bạn',
+      line: 'Chắc chắn +$1. Có thể +$2.',
+      hFloorTitle: 'Tăng hạn mức cho bạn',
+      hLine: 'Bạn chắc chắn được tăng.'
    }
 };
 
@@ -122,7 +141,7 @@ export const plusOneSpinView = ({
    hideAmount?: boolean;
 }): { sliceValues: number[] | null; plusOne: { line: string | null; floorTitle: string | null; noWheel: boolean } } | null => {
    if (!on) return null;
-   const t = PLUS_ONE_SPIN_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const t = PLUS_ONE_SPIN_COPY[locale as LocaleCode] ?? PLUS_ONE_SPIN_COPY.en;
    const floor = slices && slices.length > 0 ? Math.min(...slices) : 1;
    return {
       sliceValues: slices && slices.length >= 4 ? slices : null,
@@ -281,7 +300,7 @@ export default function LimitSpinPrompt({
 
    if (state === 'countdown' && next) {
       const wait = getSpinWaitState(unlocksAt, Date.now());
-      const label = spinUnlockLabel(next.unlocks_at);
+      const label = spinUnlockLabel(next.unlocks_at, locale);
       // cards v2 hook (switch cards_v2): the same wait state, date and game line, drawn as card B3.
       if (cardsV2) {
          return (

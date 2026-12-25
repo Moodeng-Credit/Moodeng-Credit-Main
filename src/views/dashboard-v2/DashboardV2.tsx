@@ -82,7 +82,7 @@ import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import { homeCopy, homeLocale } from '@/views/dashboard-v2/homeCopy';
 import HomeRequestCard from '@/views/dashboard-v2/HomeRequestCard';
-import { getLimitLine, moneyGoesFirst, proofEndsOn } from '@/views/dashboard-v2/homeRules';
+import { dayWords, getLimitLine, moneyGoesFirst, proofEndsOn } from '@/views/dashboard-v2/homeRules';
 import { type LadderRuleView, previewLadder } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
@@ -249,7 +249,8 @@ export default function DashboardV2() {
    const tourStepsParam = Number(searchParams.get('requestBoardTourSteps'));
    const requestBoardTourStepCount =
       Number.isInteger(tourStepsParam) && tourStepsParam > 0 ? tourStepsParam : REQUEST_BOARD_TOUR_STEP_COUNT;
-   const copy = homeCopy(homeLocale(language, locale));
+   const pageLocale = homeLocale(language, locale);
+   const copy = homeCopy(pageLocale);
    const phpRate = useUsdcRate('php');
    // Their old loan is being closed for them, $1 with each new loan. Null for everyone else. Preview: ?oldloan=offered|active|sign.
    const liveOldLoan = useOldLoanPlan(isReal && Boolean(userId));
@@ -308,7 +309,7 @@ export default function DashboardV2() {
          loanId: 'home',
          preview: isReal ? undefined : model.creditLimit
       }) !== null;
-   const limitLine = gateClosed ? null : getLimitLine(limitGrowth, model.dues, copy.limitLine);
+   const limitLine = gateClosed ? null : getLimitLine(limitGrowth, model.dues, copy.limitLine, pageLocale);
    const proofEnds = inPhilippines && model.isVerified ? proofEndsOn(liveCeiling?.proofUntil) : null;
    const claimPreview = previewParams && !isReal ? searchParams.get('claim') : null;
    const isRatesPreview = previewParams && searchParams.get('rates') === '1';
@@ -377,6 +378,7 @@ export default function DashboardV2() {
       <PayBlock
          dues={model.dues}
          copy={copy}
+         locale={pageLocale}
          pesos={pesos}
          limitLine={limitLine}
          testAccount={authUser?.isTest === true}
@@ -475,7 +477,7 @@ export default function DashboardV2() {
                      <ReservedSlot slot="home-4" userId={slotUserId}>
                         {proofEnds ? (
                            <p className="mx-5 text-center text-[14px] leading-[19px] text-[#70617f] dark:text-[#a99cb8]" data-i18n-skip="">
-                              {copy.proofUntil(proofEnds)}{' '}
+                              {copy.proofUntil(dayWords(proofEnds, pageLocale))}{' '}
                               <Link
                                  to="/documents"
                                  className="inline-flex min-h-[44px] items-center font-semibold text-[#4f36ef] underline underline-offset-2 dark:text-[#b3a6ff]"

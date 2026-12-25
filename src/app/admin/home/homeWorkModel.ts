@@ -13,6 +13,8 @@ export interface HomeWorkItem {
    userId?: string | null;
    /** When it started waiting, ISO. */
    waitingSince?: string | null;
+   /** Nobody is held up by it: under the others, however long it waits. */
+   later?: boolean;
    /** The exact place to deal with it. */
    href: string;
 }
@@ -40,7 +42,18 @@ export interface HomeWorkGroup {
 export const FIRST_ITEMS = 3;
 
 // Money and people held up right now first, then today's calls, then papers and bills. Unknown groups go by their tone.
-const ORDER = ['requests', 'calls', 'calls-today', 'late', 'pre-screening', 'income-docs', 'proof-requests', 'bills', 'interest-refunds'];
+const ORDER = [
+   'requests',
+   'calls',
+   'calls-today',
+   'notes',
+   'late',
+   'pre-screening',
+   'income-docs',
+   'proof-requests',
+   'bills',
+   'interest-refunds'
+];
 const TONE_RANK = { now: 0, soon: 1, plain: 2 } as const;
 const toneOf = (group: HomeWorkGroup) => group.tone ?? 'soon';
 const placeOf = (group: HomeWorkGroup) => {
@@ -48,13 +61,13 @@ const placeOf = (group: HomeWorkGroup) => {
    return place < 0 ? ORDER.length : place;
 };
 
-/** Longest waiting first. Items without a time keep their order, after the others. Pure. */
+/** Longest waiting first, with what holds nobody up (`later`) under it. Items without a time keep their order, after the others. Pure. */
 export function oldestFirst(items: readonly HomeWorkItem[]): HomeWorkItem[] {
    const at = (item: HomeWorkItem) => {
       const ms = Date.parse(item.waitingSince ?? '');
       return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
    };
-   return [...items].sort((a, b) => at(a) - at(b));
+   return [...items].sort((a, b) => Number(a.later ?? false) - Number(b.later ?? false) || at(a) - at(b));
 }
 
 /** Every group in one list, most pressing first. A group given twice (same key) counts once: the later one wins. Pure. */
@@ -85,6 +98,69 @@ export function waitingWords(since: string | null | undefined, now: number = Dat
    const days = Math.floor(hours / 24);
    return `waiting ${days} ${days === 1 ? 'day' : 'days'}`;
 }
+
+/** The groups' own titles, for one person. */
+const ONE_TITLE: Record<string, string> = {
+   requests: 'Loan request to decide',
+   calls: 'Call to decide',
+   notes: 'Note for today',
+   'pre-screening': 'Pre-screening to decide',
+   'income-docs': 'Income paper to decide',
+   'proof-requests': 'Proof sent in, to check',
+   'interest-refunds': 'Interest refund to send'
+};
+
+/** One word for a group, after "also here with:". */
+const ALSO: Record<string, string> = {
+   requests: 'a loan request',
+   calls: 'a call',
+   notes: 'a note',
+   late: 'a late loan',
+   'pre-screening': 'a pre-screening',
+   'income-docs': 'an income paper',
+   'proof-requests': 'a proof'
+};
+
+/** Says on each line what else of the same person waits on this list: one look at them can settle it all. Pure. */
+export function withAlso(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
+   const where = new Map<string, Set<string>>();
+   const counted = (group: HomeWorkGroup) => group.key in ALSO && !isQuiet(group) && !group.planned;
+   for (const group of groups.filter(counted))
+      for (const { userId } of group.items) if (userId) where.set(userId, (where.get(userId) ?? new Set<string>()).add(group.key));
+   return groups.map((group) => {
+      if (!counted(group)) return group;
+      const items = group.items.map((item) => {
+         const others = [...(where.get(item.userId ?? '') ?? [])].filter((key) => key !== group.key).map((key) => ALSO[key]);
+         if (!others.length) return item;
+         return { ...item, detail: [item.detail, `also here with: ${others.join(', ')}`].filter(Boolean).join(' · ') };
+      });
+      return { ...group, items };
+   });
+}
+
+export interface PersonWork {
+   key: string;
+   title: string;
+   detail?: string;
+   waiting: string;
+   href: string;
+}
+
+/** What waits for the team about one person, most pressing first: only what Home counts. Pure. */
+export const waitingFor = (groups: readonly HomeWorkGroup[], userId: string, now: number = Date.now()): PersonWork[] =>
+   orderGroups(groups)
+      .filter((group) => !isQuiet(group) && !group.planned)
+      .flatMap((group) => {
+         const item = group.items.find((entry) => entry.userId === userId);
+         if (!item) return [];
+         return {
+            key: group.key,
+            title: ONE_TITLE[group.key] ?? group.title,
+            detail: item.detail,
+            waiting: waitingWords(item.waitingSince, now),
+            href: item.href
+         };
+      });
 
 export type WorkStatus = 'loading' | 'empty' | 'quiet-only' | 'work' | 'unsure';
 

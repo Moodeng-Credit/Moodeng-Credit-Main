@@ -3,9 +3,8 @@ import { FOLLOW_UP_TEMPLATE, normalizeWhatsAppPhone, sendWhatsAppTemplateTo } fr
 
 // The booking link, everywhere we tell someone to book their call (George, 2026-11-23).
 //
-// A borrower approved by the AI at 21:47 BKK on Nov 22 messaged on WhatsApp the next day: "I'm not able
-// to book a call". Nothing blocked them; they never found the booking screen (their screenshot was the
-// Account tab). The ✅ message only said "open moodeng.app", and Messenger is often past its 24h window
+// A borrower approved by the AI wrote on WhatsApp the next day that they could not
+// book a call. Nothing blocked them; they never found the booking screen. The ✅ message only said "open moodeng.app", and Messenger is often past its 24h window
 // by then, while WhatsApp (the line they actually use) got nothing. So:
 //   - the ✅ Good fit message carries the direct link (preScreeningDecision.ts tellGoodFit),
 //   - it and the book-your-call reminders (bookCallNudge.ts) also go out on WhatsApp, through the

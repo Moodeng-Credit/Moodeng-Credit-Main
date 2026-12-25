@@ -1,8 +1,8 @@
 -- Follow-the-money (Part A of the anti-mule package).
 --
--- Motivating incident (MoodengCreditFraudInvestigation.pdf, 2026-08-15): two separate
--- borrower accounts each drew a 15 USDC loan and, within hours, sent it to the SAME
--- Coins.ph deposit address (0x1792…Bb37). Coins.ph issues one deposit address per user,
+-- Motivating incident (August 2026): two separate
+-- borrower accounts each drew a loan and, within hours, sent it to the SAME
+-- Coins.ph deposit address. Coins.ph issues one deposit address per user,
 -- so a single deposit address receiving from two "borrowers" means one beneficiary behind
 -- both — a mule herder. That linking address is NOT in our database; it exists only
 -- on-chain, one hop past the borrower wallet. None of the existing DB-join signals can see
@@ -68,7 +68,7 @@ where w.destination_address is not null and btrim(w.destination_address) <> ''
 group by lower(btrim(w.destination_address))
 on conflict (address) do nothing;
 
--- The Coins.ph deposit address from the 2026-08-15 incident, so a re-run of the tracer
+-- The Coins.ph deposit address from that incident, so a re-run of the tracer
 -- labels it immediately even before it reappears in withdrawals.
 insert into public.known_exchange_addresses (address, label, source)
 values ('0x1792240eb745b7dbc638744e5191004a2361bb37', 'Coins.ph', 'incident_2026_08_15')

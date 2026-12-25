@@ -18,11 +18,11 @@ const PROMPT_COPY: Record<LocaleCode, { title: string; heading: string; body: st
    fil: {
       title: 'Nasa Home Screen ka na!',
       heading: 'I-on ang mga notification',
-      body: 'Makatanggap ng abiso sa sandaling bayaran ka ng isang borrower.',
+      body: 'Malalaman mo agad kapag binayaran ka ng borrower.',
       turnOn: 'I-on'
    },
    id: {
-      title: 'Kamu sudah ada di Home Screen!',
+      title: 'Moodeng sudah ada di Layar Utama!',
       heading: 'Aktifkan notifikasi',
       body: 'Dapatkan notifikasi begitu seorang peminjam membayarmu kembali.',
       turnOn: 'Aktifkan'

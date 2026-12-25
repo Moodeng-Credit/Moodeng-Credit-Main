@@ -10,9 +10,11 @@ import { shortDay } from '@/app/admin/charts/chartModel';
 import { type CollectActivity, sendContact } from '@/app/admin/collect/collectData';
 import { contactWords, facebookLink, promiseOf, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
 import { type BookRow, whenWords } from '@/app/admin/collect/lateBook';
+import RowNotes from '@/app/admin/collect/RowNotes';
 import { Pill, usd } from '@/app/admin/creditLineUi';
 import { partyName } from '@/app/admin/directoryLoanFilter';
 import { MONEY_VIEW, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
+import type { TeamNote } from '@/app/admin/teamNotesApi';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
 
@@ -61,6 +63,7 @@ function History({
 export default function CollectRow({
    row,
    trail,
+   notes,
    activity,
    activityLoading,
    today,
@@ -70,6 +73,8 @@ export default function CollectRow({
 }: {
    row: BookRow;
    trail: PersonLinkTrail;
+   /** The team's open notes on this person. */
+   notes: TeamNote[];
    activity: CollectActivity | null;
    activityLoading: boolean;
    today: string;
@@ -145,6 +150,7 @@ export default function CollectRow({
                </div>
                <History activity={activity} loading={activityLoading} now={now} row={row} today={today} />
             </div>
+            <RowNotes notes={notes} />
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#2a1453] pt-3">
                <button className={`${BTN} bg-[#8336f0] text-white`} onClick={() => onTalk(row)} type="button">
                   Talked to them

@@ -79,7 +79,7 @@ const when = (iso: string | null) =>
 export default function WaitingToBookSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
    const [rows, setRows] = useState<BookingRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
-   const [filter, setFilter] = useState<'waiting' | 'passed' | 'booked'>('waiting');
+   const [filter, setFilter] = useState<'waiting' | 'missed' | 'passed' | 'booked'>('waiting');
 
    const load = useCallback(async () => {
       try {
@@ -96,13 +96,15 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
    useAdminLiveReload(['users', 'loan_access_requests'], () => load());
 
    const waiting = useMemo(() => (rows ?? []).filter((r) => r.stage === 'not_booked' || r.stage === 'no_account'), [rows]);
-   const passed = useMemo(() => (rows ?? []).filter((r) => r.stage === 'call_passed'), [rows]);
+   // A missed call needs a new time, not a yes or no: only the others wait for a decision, like on the Calls list.
+   const missed = useMemo(() => (rows ?? []).filter((r) => r.stage === 'call_passed' && r.callOutcome === 'no_show'), [rows]);
+   const passed = useMemo(() => (rows ?? []).filter((r) => r.stage === 'call_passed' && r.callOutcome !== 'no_show'), [rows]);
    const booked = useMemo(() => (rows ?? []).filter((r) => r.stage === 'booked'), [rows]);
    useEffect(() => {
-      if (rows) onCountChange?.(waiting.length + passed.length);
-   }, [rows, waiting.length, passed.length, onCountChange]);
+      if (rows) onCountChange?.(waiting.length + missed.length + passed.length);
+   }, [rows, waiting.length, missed.length, passed.length, onCountChange]);
 
-   const shown = filter === 'waiting' ? waiting : filter === 'passed' ? passed : booked;
+   const shown = { waiting, missed, passed, booked }[filter];
    const trail = { label: 'Waiting to book', ids: shown.map((r) => r.userId) };
    const chip = (id: typeof filter, label: string) => (
       <button
@@ -118,7 +120,7 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
       <section className="space-y-6">
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">
-               Waiting to book {rows ? <span className="text-[#a89bb8]">{waiting.length + passed.length}</span> : null}
+               Waiting to book {rows ? <span className="text-[#a89bb8]">{waiting.length + missed.length + passed.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                ✅ Good fit on pre-screening and not approved or rejected yet: no call booked, or the call time passed (missed it, or waiting
@@ -129,6 +131,7 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
          {!rows && !error ? <p className="text-lg text-[#a89bb8]">Loading…</p> : null}
          <div className="flex flex-wrap items-center gap-3">
             {chip('waiting', `Not booked ${waiting.length}`)}
+            {chip('missed', `Missed their call ${missed.length}`)}
             {chip('passed', `Call passed, no decision ${passed.length}`)}
             {chip('booked', `Call booked ${booked.length}`)}
          </div>
@@ -195,7 +198,7 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
                </ul>
             ) : (
                <p className="text-base text-[#a89bb8]">
-                  {filter === 'waiting' ? 'Nobody is waiting to book.' : filter === 'passed' ? 'Nobody here.' : 'No calls booked.'}
+                  {filter === 'waiting' ? 'Nobody is waiting to book.' : filter === 'booked' ? 'No calls booked.' : 'Nobody here.'}
                </p>
             )
          ) : null}

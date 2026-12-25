@@ -112,7 +112,7 @@ const STEP_COPY: Record<
       ),
       turnOn: (turnOnLabel) => (
          <>
-            Buka <b>Moodeng</b> dari Home Screen kamu dan ketuk <b>{turnOnLabel}</b>.
+            Buka <b>Moodeng</b> dari Layar Utama dan ketuk <b>{turnOnLabel}</b>.
          </>
       )
    },
@@ -224,7 +224,8 @@ export default function AddToHomeScreenSteps() {
    ];
 
    return (
-      <ol className="w-full space-y-3 text-left">
+      // Already in the reader's language, and Safari's own labels must stay as they are on the iPhone.
+      <ol className="w-full space-y-3 text-left" data-i18n-skip>
          {steps.map((step, index) => (
             <li key={step.key} className="flex items-start gap-3 text-[16px] leading-[22px] text-[#594d65]">
                <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-[#efeaff] text-[14px] font-bold text-[#6b55f7]">

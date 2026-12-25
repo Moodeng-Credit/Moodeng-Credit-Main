@@ -1,5 +1,5 @@
 // Pull Moodeng Messenger codes out of whatever text reached us: a bare ref from the m.me link
-// ("MDNG-3D66AD"), or something a borrower typed to the Page ("mdng 3d66ad", "my code is MDNG–3D66AD.").
+// ("MDNG-7E22BE"), or something a borrower typed to the Page ("mdng 7e22be", "my code is MDNG–7E22BE.").
 //
 // Codes come from start_contact_verification: 'MDNG-' + 6 uppercase hex characters. Only that exact
 // shape ever reaches the database query, so nothing a borrower types can act as a wildcard (the old

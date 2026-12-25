@@ -7,6 +7,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { Panel, usd } from '@/app/admin/creditLineUi';
+import { countsLate, labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { loadRepayment } from '@/app/admin/repaymentData';
 import {
    type AutoPayLoan,
@@ -340,7 +341,7 @@ function PeopleView({ people }: { people: PersonStanding[] }) {
    );
 }
 
-function MoneyView({ due }: { due: RepayLoan[] }) {
+function MoneyView({ due, labels }: { due: RepayLoan[]; labels: LoanLabels }) {
    const all = moneyBack(due);
    const line = all.breakEven ?? 1;
    const bars = [
@@ -352,7 +353,14 @@ function MoneyView({ due }: { due: RepayLoan[] }) {
          m: moneyBack(due.filter((l) => l.group === g))
       }))
    ];
-   const late = due.filter((l) => !l.paid).sort((a, b) => b.late - a.late);
+   const open = due.filter((l) => !l.paid).sort((a, b) => b.late - a.late);
+   // A loan the team marked "not counted" (loanLabels.ts) is in no list of late loans. The share still has it: that
+   // money did not come back.
+   const late = open.filter((l) => countsLate(l, labels));
+   const leftOut = open.flatMap((l) => {
+      const kind = labelOf(l, labels)?.notCounted;
+      return kind ? [`${l.name}, ${NOT_COUNTED_VIEW[kind].words}`] : [];
+   });
    return (
       <>
          <ChartTitle note={`We need ${pct(line)} back just to recover what we lent, before calls, ID checks and salaries.`}>
@@ -397,6 +405,11 @@ function MoneyView({ due }: { due: RepayLoan[] }) {
             ))}
             title="Late now, biggest first"
          />
+         {leftOut.length ? (
+            <p className="rv-ink-2 mt-3 text-xs">
+               {`${leftOut.length} not counted as late, but still in the share above: ${leftOut.join(' · ')}`}
+            </p>
+         ) : null}
       </>
    );
 }
@@ -507,7 +520,15 @@ function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }
    );
 }
 
-export function RepaymentCharts({ picture, startView = null }: { picture: RepaymentPicture; startView?: View | null }) {
+export function RepaymentCharts({
+   picture,
+   labels = NO_LABELS,
+   startView = null
+}: {
+   picture: RepaymentPicture;
+   labels?: LoanLabels;
+   startView?: View | null;
+}) {
    const [view, setView] = useState<View | null>(startView);
    const { due, people, auto } = picture;
    const rate = loansRate(due);
@@ -560,7 +581,7 @@ export function RepaymentCharts({ picture, startView = null }: { picture: Repaym
             <div className="rv-line mt-5 border-t pt-5" data-testid={`repay-view-${view}`}>
                {view === 'loans' ? <LoansView due={due} /> : null}
                {view === 'people' ? <PeopleView people={people} /> : null}
-               {view === 'money' ? <MoneyView due={due} /> : null}
+               {view === 'money' ? <MoneyView due={due} labels={labels} /> : null}
                {view === 'autopay' ? <AutoPayView open={auto.open} withKey={auto.withKey} /> : null}
             </div>
          ) : null}
@@ -570,9 +591,10 @@ export function RepaymentCharts({ picture, startView = null }: { picture: Repaym
 
 export default function RepaymentPanel() {
    // The numbers are worked out here too, so one odd row shows the message below instead of a blank admin page.
-   const { data: picture, state } = useLiveSeries(['loans'], async () => {
-      const { rows, keys } = await loadRepayment();
-      return repaymentPicture(rows, keys, Date.now());
+   // Marking a loan "not counted" only writes to the log.
+   const { data, state } = useLiveSeries(['loans', 'admin_audit_logs'], async () => {
+      const [{ rows, keys }, labels] = await Promise.all([loadRepayment(), loanLabelsOrLast()]);
+      return { picture: repaymentPicture(rows, keys, Date.now()), labels };
    });
    const failed = state === 'failed';
    return (
@@ -580,8 +602,8 @@ export default function RepaymentPanel() {
          aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1, team accounts left out</span>}
          title="Are people paying us back?"
       >
-         {picture ? (
-            <RepaymentCharts picture={picture} />
+         {data ? (
+            <RepaymentCharts labels={data.labels} picture={data.picture} />
          ) : (
             <p className="text-sm text-[#a89bb8]">{failed ? "Couldn't load the loans. Reload the page to try again." : 'Loading…'}</p>
          )}

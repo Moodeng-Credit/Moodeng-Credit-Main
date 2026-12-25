@@ -1,6 +1,6 @@
 -- Messenger repay reminders sent by our own app straight through Meta (utility template
 -- moodeng_repay_reminder), from Supabase every 30 minutes. No Mac, no SendPulse dashboard.
--- Proven 2026-11-25: Daecon (silent since 26 Sep) received it. See _shared/metaMessenger.ts.
+-- Proven in November: a borrower silent for two months received it. See _shared/metaMessenger.ts.
 --
 -- Shares public.messenger_reminder_sends with the Mac relay: a row claimed here is 'sending', so the
 -- relay can't take it too. Failed rows (3 tries) end up in the 11:00 team Telegram paste list.

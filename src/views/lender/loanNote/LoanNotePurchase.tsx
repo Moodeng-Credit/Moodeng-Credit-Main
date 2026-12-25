@@ -17,9 +17,10 @@ import { useStagedProgress } from '@/hooks/useStagedProgress';
 import { txExplorerUrl } from '@/config/loanFundingConfig';
 import { getLoanNotePageData } from '@/lib/loanNotes/api';
 import type { LoanNotePageData } from '@/lib/loanNotes/types';
+import { VISITOR_BORROWER_NAME } from '@/lib/visitor';
 import type { RootState } from '@/store/store';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
-import { setPendingFundLoanId } from '@/views/lender/loanNote/fundingPopup';
+import { setPendingFundLoanId, useFundingSentences } from '@/views/lender/loanNote/fundingPopup';
 import { type BuyResult, buyStepToPaymentStage, useBuyLoanNote } from '@/views/lender/loanNote/useBuyLoanNote';
 
 const usd = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`;
@@ -56,6 +57,7 @@ export default function LoanNotePurchase() {
    });
 
    const borrowerName = data?.borrowerDisplayName ?? 'this borrower';
+   const sentences = useFundingSentences(borrowerName);
 
    const requireLoginThenPopup = () => {
       // Stash the loan so onboarding auto-tags them as a lender and the funding popup
@@ -91,9 +93,9 @@ export default function LoanNotePurchase() {
       if (step === 'buying') return 'Confirming purchase…';
       if (step === 'recording') return 'Finalizing…';
       if (busy) return 'Processing…';
-      if (!isLoggedIn) return `Support ${borrowerName}`;
+      if (!isLoggedIn) return sentences.support;
       return currentSentences().fundLoanTitle(borrowerName);
-   }, [step, busy, isLoggedIn, borrowerName]);
+   }, [step, busy, isLoggedIn, borrowerName, sentences.support]);
 
    if (isLoading) return <Loading />;
    if (isError || !data) {
@@ -130,8 +132,12 @@ export default function LoanNotePurchase() {
                   <ArrowLeft className="h-5 w-5" aria-hidden="true" />
                </button>
                <div>
-                  <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-1.12px] text-md-heading">Support {borrowerName}</h1>
-                  <p className="mt-1 text-md-b2 text-[#6d6d6d]">Fund this loan and receive the repayment if {borrowerName} pays back.</p>
+                  <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-1.12px] text-md-heading" data-i18n-skip>
+                     {sentences.support}
+                  </h1>
+                  <p className="mt-1 text-md-b2 text-[#6d6d6d]" data-i18n-skip>
+                     {sentences.fundThis}
+                  </p>
                </div>
             </header>
 
@@ -149,10 +155,15 @@ export default function LoanNotePurchase() {
                   <div className="flex-1 flex flex-col gap-2 min-w-0">
                      <div className="flex items-center gap-md-2">
                         <UserAvatar src={data.borrowerAvatarUrl ?? undefined} alt={borrowerName} size={40} />
-                        <p className="text-md-h5 font-semibold text-md-heading first-letter:uppercase">{borrowerName}</p>
+                        <p
+                           className="text-md-h5 font-semibold text-md-heading first-letter:uppercase"
+                           data-i18n-skip={borrowerName !== VISITOR_BORROWER_NAME || undefined}
+                        >
+                           {borrowerName}
+                        </p>
                      </div>
                      <div className="flex items-center gap-2 flex-wrap">
-                        {data.borrowerUsername ? <p className="text-md-b3 text-md-neutral-700">@{data.borrowerUsername}</p> : null}
+                        {data.borrowerUsername ? <p className="text-md-b3 text-md-neutral-700" data-i18n-skip>@{data.borrowerUsername}</p> : null}
                         {data.borrowerCreditLevel != null ? (
                            <span className="inline-flex items-center justify-center px-md-1 py-md-0 rounded-[30px] border border-md-primary-900 bg-md-primary-100">
                               <span className="text-md-b4 font-semibold text-md-primary-1200">Credit Level {data.borrowerCreditLevel}</span>
@@ -177,15 +188,15 @@ export default function LoanNotePurchase() {
                   </div>
                </div>
 
-               {data.loanPurpose ? <p className="text-md-b2 text-md-neutral-700">{data.loanPurpose}</p> : null}
+               {data.loanPurpose ? <p className="text-md-b2 text-md-neutral-700" data-i18n-skip>{data.loanPurpose}</p> : null}
 
                <div className="grid grid-cols-2 gap-3">
                   <BoxedStat label="Remaining owed" value={usd(data.remainingOwed)} />
                   <BoxedStat label="IOU points reward" value={`${data.iouPointsReward.toLocaleString()} pts`} />
                </div>
 
-               <p className="rounded-[16px] bg-md-primary-100/60 px-3 py-2.5 text-md-b3 font-medium text-md-neutral-1500">
-                  If {borrowerName} repays, the repayment is automatically sent to your wallet — you don’t need to claim anything.
+               <p className="rounded-[16px] bg-md-primary-100/60 px-3 py-2.5 text-md-b3 font-medium text-md-neutral-1500" data-i18n-skip>
+                  {sentences.ifRepays}
                </p>
 
                {alreadyOwned ? (
@@ -271,6 +282,7 @@ function SuccessScreen({
    onBack: () => void;
    onViewSupported: () => void;
 }) {
+   const { funded } = useFundingSentences(borrowerName);
    return (
       <div className="min-h-screen bg-md-neutral-200">
          <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-5 px-md-6 py-md-4 text-center">
@@ -278,8 +290,8 @@ function SuccessScreen({
             <img src="/icons/check-3d.png" alt="" className="mt-md-3 size-[104px]" />
             <div className="flex flex-col gap-1">
                <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-1.12px] text-md-heading">Thank you for funding</h1>
-               <p className="text-md-b1 font-medium text-[#6d6d6d]">
-                  You funded {borrowerName}’s loan. If they repay, the repayment is sent straight to your wallet — no claim needed.
+               <p className="text-md-b1 font-medium text-[#6d6d6d]" data-i18n-skip>
+                  {funded}
                </p>
             </div>
 

@@ -188,6 +188,12 @@
 .rs-steps.wrap .rs-label {
    text-wrap: balance;
 }
+/* Indonesian, Thai, Vietnamese: longer names take two lines and never run into the next one. */
+html:is([lang='id'], [lang='th'], [lang='vi']) .rs-label {
+   padding: 0 3px;
+   overflow-wrap: anywhere;
+   text-wrap: balance;
+}
 /* "we are working" pulse: only in `checking` */
 @keyframes rs-pulse {
    0%,

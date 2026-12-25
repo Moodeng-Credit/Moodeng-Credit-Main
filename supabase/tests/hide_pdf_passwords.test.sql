@@ -29,7 +29,7 @@ with v(t, expected) as (values
   ('SPIN', false), ('DOCS', false), ('menu', false), ('REWARD', false), ('1', false), ('3', false), ('15000', false),
   ('15,000', false), ('1234', false), ('09171234567', false), ('+639171234567', false), ('0917-123-4567', false),
   ('I forgot my password', false), ('When is my call?', false), ('hindi ko alam', false),
-  ('https://www.ilovepdf.com/unlock_pdf', false), ('About the 15,000. Thru cash.', false), ('👍', false), ('mdng 3d66ad', false),
+  ('https://www.ilovepdf.com/unlock_pdf', false), ('About the 12,000. In cash.', false), ('👍', false), ('mdng 7e22be', false),
   ('I will send the unlocked file later po', false), ('🔒 password sent (hidden)', false), ('', false))
 insert into results
 select 'pdf_password_like: shared examples', count(*) filter (where app_private.pdf_password_like(t) is distinct from expected) = 0,

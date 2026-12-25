@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
@@ -13,7 +13,7 @@ import { dueNow, partText } from '@/app/admin/lateRule';
 import LoanBehaviourExport from '@/app/admin/LoanBehaviourExport';
 import { countAdminLoans, LOAN_READ_LIMIT } from '@/app/admin/loanExplorerCount';
 import { cappedNote, dueWording, LOAN_SORTS, type LoanSort, sortLoans, summarizeLoans } from '@/app/admin/loanExplorerModel';
-import { countsLate, loadLoanLabels, type LoanLabels, NO_LABELS } from '@/app/admin/loanLabels';
+import { countsLate, labelOf, loadLoanLabels, type LoanLabels, NO_LABELS, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -58,40 +58,46 @@ export default function LoanExplorerSection() {
    const [hideTest, setHideTest] = useState(true);
    const [busy, setBusy] = useState<string | null>(null);
    const [removing, setRemoving] = useState<AdminLoanRecord | null>(null);
-   // The team's "not counted" marks, so the overdue number here and People late can be told apart. Unread = not said.
-   const [labels, setLabels] = useState<LoanLabels>(NO_LABELS);
+   // The team's "not counted" marks: such a loan is never in the overdue number, only named next to it. Null = not read yet.
+   const [marks, setMarks] = useState<LoanLabels | null>(null);
+   const labels = marks ?? NO_LABELS;
    // The one row whose details (tracking, lender, dates, test tag) are open.
    const [openId, setOpenId] = useState<string | null>(null);
 
+   // Another filter can be picked while a read is still under way: only the newest one fills the table.
+   const newest = useRef(0);
    const load = useCallback(async (status: LoanExplorerStatus, includeTest: boolean) => {
+      newest.current += 1;
+      const mine = newest.current;
       setLoading(true);
       setError(null);
       try {
-         const [rows, count] = await Promise.all([
+         const [rows, count, read] = await Promise.all([
             listAdminLoans(status, { includeTest, limit: LOAN_READ_LIMIT }),
-            countAdminLoans(status, includeTest).catch(() => null)
+            countAdminLoans(status, includeTest).catch(() => null),
+            // With the loans, never after them: the overdue number would first have the marked loans in it.
+            loadLoanLabels().catch(() => null)
          ]);
+         if (mine !== newest.current) return;
          setLoans(rows);
          setTotal(count);
+         if (read) setMarks(read);
       } catch (err) {
-         setError(err instanceof Error ? err.message : 'Could not load loans.');
+         if (mine === newest.current) setError(err instanceof Error ? err.message : 'Could not load loans.');
       } finally {
-         setLoading(false);
+         if (mine === newest.current) setLoading(false);
       }
    }, []);
 
    useEffect(() => {
       void load(filter, !hideTest);
    }, [filter, hideTest, load]);
-   const readLabels = useCallback(
-      () =>
-         loadLoanLabels()
-            .then(setLabels)
-            .catch(() => undefined),
-      []
+   // A mark set on another screen only writes to the log, so then just the marks are read again.
+   useAdminLiveReload(['admin_audit_logs'], () =>
+      loadLoanLabels()
+         .then(setMarks)
+         .catch(() => undefined)
    );
-   useEffect(() => void readLabels(), [readLabels]);
-   useAdminLiveReload(['admin_audit_logs'], readLabels);
    useAdminLiveReload(['loans', 'loan_refunds'], () => load(filter, !hideTest));
 
    const toggleTest = useCallback(async (loan: AdminLoanRecord) => {
@@ -134,16 +140,22 @@ export default function LoanExplorerSection() {
    const summaryParts = useMemo(() => {
       const summary = summarizeLoans(shown);
       const leftOut = summarizeLoans(shown.filter((loan) => !countsLate(loan, labels))).overdue;
+      const overdue = summary.overdue - leftOut;
       return [
-         summary.overdue
-            ? { text: `${summary.overdue} overdue${leftOut ? ` (${leftOut} not counted)` : ''}`, className: 'text-red-300' }
+         overdue ? { text: `${overdue} overdue`, className: 'text-red-300' } : null,
+         leftOut ? { text: `${leftOut} late, not counted`, className: 'text-[#a89bb8]' } : null,
+         overdue && !marks
+            ? {
+                 text: 'Could not read the “not counted” marks, so those loans are in the overdue number for now.',
+                 className: 'text-amber-300'
+              }
             : null,
          summary.active ? { text: `${summary.active} active`, className: 'text-blue-300' } : null,
          summary.requested ? { text: `${summary.requested} requested`, className: 'text-purple-300' } : null,
          summary.repaid ? { text: `${summary.repaid} paid back`, className: 'text-emerald-300' } : null,
          summary.outNow > 0 ? { text: `${money(summary.outNow)} still out`, className: 'text-white' } : null
       ].filter((part): part is { text: string; className: string } => part !== null);
-   }, [shown, labels]);
+   }, [shown, labels, marks]);
 
    return (
       <div className="space-y-4">
@@ -238,6 +250,7 @@ export default function LoanExplorerSection() {
                         const overdue = status === 'overdue';
                         const dueNote = dueWording(status, dueNow(l), l.due_timezone);
                         const part = status === 'requested' || status === 'repaid' ? null : partText(l);
+                        const mark = labelOf(l, labels)?.notCounted;
                         const open = openId === l.id;
                         return (
                            <Fragment key={l.id}>
@@ -265,6 +278,11 @@ export default function LoanExplorerSection() {
                                  <td className="px-4 py-3 text-sm font-medium text-[#a89bb8]">
                                     {dueNote ? (
                                        <span className={`block font-black ${overdue ? 'text-red-300' : 'text-white'}`}>{dueNote}</span>
+                                    ) : null}
+                                    {mark ? (
+                                       <span className="block font-bold text-white" title={NOT_COUNTED_VIEW[mark].title}>
+                                          {NOT_COUNTED_VIEW[mark].label}, not counted
+                                       </span>
                                     ) : null}
                                     {part ? <span className="block font-bold">{part}</span> : null}
                                     <AdminDeadline dueDate={part ? (dueNow(l) ?? l.due_date) : l.due_date} dueTimezone={l.due_timezone} />

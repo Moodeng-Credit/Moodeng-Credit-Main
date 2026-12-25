@@ -11,6 +11,7 @@ import { dueDayBounds, formatDeadlineForTeam, localHour, loanTimezone } from './
 import { describeOwed, getTeamTimezone, loadBorrowerTimezones } from './loanDueTeamFeed.ts';
 import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotifications.ts';
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
+import { loadNotCountedLoanIds } from './teamLoansDueRows.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
 import { loadGraceTeamLines } from './rewardTiming.ts';
@@ -57,7 +58,7 @@ type FeedPerson = { id: string; username: string | null; telegram_username: stri
 const PEOPLE_COLUMNS = 'id, username, telegram_username, messenger_psid';
 
 // Borrower handle plus who they are on Facebook, so the team knows whom to message:
-// "kiddo.lepalam-c01c66 (FB: Kiddo Lepalam)", or "(no Facebook)" when Messenger isn't connected.
+// "moonlit42-7a1b2c (FB: Moonlit Ramos)", or "(no Facebook)" when Messenger isn't connected.
 // The name is the one SendPulse holds for their Messenger contact; a failed lookup says "FB connected".
 const facebookLabel = async (person: FeedPerson | null | undefined): Promise<string> => {
    if (!person?.messenger_psid) return '(no Facebook)';
@@ -307,7 +308,11 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          .gte('due_date', new Date(now.getTime() - 2 * DAY_MS).toISOString())
          .lte('due_date', new Date(now.getTime() + (DIGEST_DAYS + 1) * DAY_MS).toISOString());
       if (loansError) throw new Error(loansError.message);
-      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
+      // Loans the team marked "not counted" are on none of their due lists.
+      const notCounted = await loadNotCountedLoanIds(svc);
+      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter(
+         (loan) => !loan.is_test && !notCounted.has(loan.id) && loan.borrower_user_id && loan.due_date
+      );
       if (!candidates.length) return 0;
 
       const zones = await loadBorrowerTimezones(svc, candidates.map((loan) => loan.borrower_user_id as string)).catch(

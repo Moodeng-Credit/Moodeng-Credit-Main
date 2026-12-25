@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 
 import type { LimitGrowth } from '@/lib/limitGrowth';
+import { dayMonthWords, otherLanguage } from '@/lib/otherLanguages';
 
 // "+$1 per on-time repayment" (spec design-plus-one §3): how much the limit can still grow this month, as one
 // text row over a segmented bar ($1 per segment). No card, no icon, no button. Every number is the server's
@@ -22,8 +23,29 @@ export const MONTH_BAR_COPY = {
       resets: (date: string) => `magre-reset ${date}`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       again: (date: string) => `lalaki ulit ${date}`
+   },
+   id: {
+      upTo: (budget: number) => `Bulan ini: bisa naik sampai $${budget}`,
+      used: (used: number, budget: number) => `Bulan ini: $${used} dari $${budget} terpakai`,
+      resets: (date: string) => `mulai lagi ${date}`,
+      again: (date: string) => `naik lagi ${date}`
+   },
+   th: {
+      upTo: (budget: number) => `เดือนนี้: เพิ่มได้สูงสุด $${budget}`,
+      used: (used: number, budget: number) => `เดือนนี้: ใช้ไป $${used} จาก $${budget}`,
+      resets: (date: string) => `เริ่มใหม่ ${date}`,
+      again: (date: string) => `เพิ่มได้อีก ${date}`
+   },
+   vi: {
+      upTo: (budget: number) => `Tháng này: tăng tối đa $${budget}`,
+      used: (used: number, budget: number) => `Tháng này: đã dùng $${used}/$${budget}`,
+      resets: (date: string) => `làm mới ${date}`,
+      again: (date: string) => `tăng tiếp ${date}`
    }
 };
+
+const monthBarCopy = (locale?: string) =>
+   locale === 'fil' || locale === 'id' || locale === 'th' || locale === 'vi' ? MONTH_BAR_COPY[locale] : MONTH_BAR_COPY.en;
 
 /** "Dec 21" in a zone (no weekday). Null for a missing or unreadable date. */
 export const growthDate = (iso: string | null | undefined, zone: string | null | undefined = 'Asia/Manila'): string | null => {
@@ -35,6 +57,17 @@ export const growthDate = (iso: string | null | undefined, zone: string | null |
    } catch {
       return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
    }
+};
+
+/** growthDate in the page's language: "21 Des" in Bahasa (Thai and Vietnamese too), "Dec 21" in English and Filipino. */
+export const growthDateIn = (
+   locale: string | null | undefined,
+   iso: string | null | undefined,
+   zone: string | null | undefined = 'Asia/Manila'
+): string | null => {
+   const date = growthDate(iso, zone);
+   const lang = otherLanguage(locale);
+   return date && lang ? dayMonthWords(date.split(' ').reverse().join(' '), lang) : date;
 };
 
 export type MonthBarView = { left: string; right: string | null; segments: number; filled: number };
@@ -52,11 +85,11 @@ export const getMonthBarView = ({
    locale?: string;
 }): MonthBarView | null => {
    if (budget == null || !Number.isFinite(budget) || budget <= 0) return null;
-   const t = MONTH_BAR_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const t = monthBarCopy(locale);
    const segments = Math.max(1, Math.round(budget));
    const spent = used != null && Number.isFinite(used) ? Math.max(0, used) : 0;
    const filled = Math.min(segments, Math.round(spent));
-   const date = growthDate(resetsAt, 'Asia/Manila');
+   const date = growthDateIn(locale, resetsAt, 'Asia/Manila');
    if (spent <= 0) return { left: t.upTo(budget), right: null, segments, filled: 0 };
    if (spent >= budget) return { left: t.used(budget, budget), right: date ? t.again(date) : null, segments, filled: segments };
    return { left: t.used(spent, budget), right: date ? t.resets(date) : null, segments, filled };

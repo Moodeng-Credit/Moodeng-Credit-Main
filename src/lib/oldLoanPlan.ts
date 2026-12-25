@@ -133,8 +133,8 @@ const COPY: Record<LocaleCode, Copy> = {
    fil: {
       title: 'Isara na natin ang old loan mo',
       body: (owed, step) =>
-         `Hindi mo babayaran ngayon ang ${owed}. May dagdag na ${step} sa bayad ng bawat bagong loan, hanggang mabayaran ang ${owed}.`,
-      example: (borrow, back) => `Umutang ng ${borrow}, magbayad ng ${back}`,
+         `Hindi mo muna babayaran ang ${owed}. May dagdag na ${step} sa bayad ng bawat bagong loan, hanggang mabayaran ang ${owed}.`,
+      example: (borrow, back) => `Humiram ng ${borrow}, magbayad ng ${back}`,
       restart: (limit) => `Magsisimula ulit sa ${limit} ang limit mo.`,
       yes: 'OK, isara na',
       busy: 'Isinasara...',
@@ -151,7 +151,7 @@ const COPY: Record<LocaleCode, Copy> = {
    id: {
       title: 'Ayo tutup pinjaman lamamu',
       body: (owed, step) =>
-         `Kamu tidak perlu membayar ${owed} sekarang. Setiap pinjaman baru membayar ${step} lebih, sampai ${owed} lunas.`,
+         `Kamu tidak perlu membayar ${owed} sekarang. Di setiap pinjaman baru, kamu bayar tambahan ${step}, sampai ${owed} lunas.`,
       example: (borrow, back) => `Pinjam ${borrow}, bayar ${back}`,
       restart: (limit) => `Limitmu mulai lagi dari ${limit}.`,
       yes: 'OK, tutup',
@@ -168,8 +168,8 @@ const COPY: Record<LocaleCode, Copy> = {
    },
    th: {
       title: 'ปิดเงินกู้เก่าของคุณกันเถอะ',
-      body: (owed, step) => `คุณยังไม่ต้องจ่าย ${owed} ตอนนี้ เงินกู้ใหม่แต่ละครั้งจ่ายคืนเพิ่ม ${step} จนครบ ${owed}`,
-      example: (borrow, back) => `กู้ ${borrow} จ่ายคืน ${back}`,
+      body: (owed, step) => `คุณยังไม่ต้องจ่าย ${owed} ตอนนี้ เงินกู้ใหม่แต่ละครั้งชำระคืนเพิ่ม ${step} จนครบ ${owed}`,
+      example: (borrow, back) => `กู้ ${borrow} ชำระคืน ${back}`,
       restart: (limit) => `วงเงินของคุณเริ่มใหม่ที่ ${limit}`,
       yes: 'ตกลง ปิดเลย',
       busy: 'กำลังปิด...',
@@ -192,7 +192,7 @@ const COPY: Record<LocaleCode, Copy> = {
       busy: 'Đang đóng...',
       failed: 'Chưa được. Hãy thử lại.',
       left: (left) => `Khoản vay cũ: còn ${left}`,
-      each: (step) => `Mỗi khoản vay mới trả ${step}.`,
+      each: (step) => `Mỗi khoản vay mới trả bớt ${step}.`,
       closed: 'Khoản vay cũ của bạn đã đóng',
       why: (extra) => `${extra} trả thêm là cho khoản vay cũ.`,
       split: (loan, extra) => `${loan} cho khoản vay này + ${extra} cho khoản vay cũ`,

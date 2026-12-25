@@ -38,13 +38,13 @@ const COPY = {
    id: {
       title: 'Hanya kamu',
       subtitle: 'Dua janji.',
-      onlyMe: 'Akun ini hanya untuk saya. Saya tidak meminjam untuk orang lain (bukan akun joki).',
+      onlyMe: 'Akun ini hanya untukku. Aku tidak akan meminjam untuk orang lain (bukan akun joki).',
       household: 'Jika orang serumah — pasangan, anak, keluarga, teman — mau daftar, mereka bilang ke Moodeng dulu.',
       question: 'Ada orang serumah yang sudah di Moodeng?',
       no: 'Tidak',
       yes: 'Ada',
       who: 'Nama atau Facebook mereka',
-      agree: 'Saya setuju',
+      agree: 'Aku setuju',
       error: 'Gagal menyimpan. Coba lagi.'
    },
    th: {
@@ -62,9 +62,9 @@ const COPY = {
    vi: {
       title: 'Chỉ mình bạn',
       subtitle: 'Hai lời hứa.',
-      onlyMe: 'Tài khoản này chỉ của tôi. Tôi không vay hộ người khác (không tài khoản mượn danh).',
+      onlyMe: 'Tài khoản này chỉ của tôi. Tôi sẽ không vay hộ người khác (không tài khoản mượn danh).',
       household: 'Nếu người sống cùng tôi — vợ/chồng, con, gia đình, bạn bè — muốn đăng ký, họ báo Moodeng trước.',
-      question: 'Có ai sống cùng bạn đã dùng Moodeng chưa?',
+      question: 'Có ai sống cùng bạn đang dùng Moodeng không?',
       no: 'Không',
       yes: 'Có',
       who: 'Tên hoặc Facebook của họ',

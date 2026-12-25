@@ -30,22 +30,23 @@ const COPY = {
       examples: ['📱 Riwayat e-wallet (DANA, OVO, GoPay) 2–3 bulan', '🏦 Mutasi rekening bank', '🧾 Slip gaji terbaru'],
       add: 'Tambah foto atau PDF',
       addMore: 'Tambah lagi',
-      note: 'Apa ini? (opsional)',
+      note: 'Dokumen apa ini? (opsional)',
       notePlaceholder: 'contoh: mutasi DANA Sep–Okt',
-      private: 'Rahasia. Hanya tim Moodeng yang melihat.',
+      private: 'Rahasia. Hanya tim Moodeng yang bisa melihatnya.',
       send: (n: number) => `Kirim ${n} file`,
       addFirst: 'Tambah dokumen dulu',
       badType: 'Pakai foto atau PDF',
       tooBig: 'Maks 10 MB',
       sending: (done: number, all: number) => `Mengirim ${done}/${all}…`,
       checking: 'Terkirim! Sedang dicek…',
-      inReview: 'Terkirim. Tim sedang memeriksa.',
+      inReview: 'Terkirim. Tim sedang memeriksanya.',
       approved: 'Disetujui ✅',
       resendTitle: 'Kirim lagi, ya',
       declinedTitle: 'Belum bisa disetujui',
       why: 'Alasan:',
       sendAgain: 'Kirim lagi',
       sendAnother: 'Kirim dokumen lain',
+      back: 'Kembali',
       next: 'Lanjut',
       questions: {
          questionOf: (n: number, total: number) => (total > 1 ? `Pertanyaan ${n} dari ${total}` : 'Satu pertanyaan'),
@@ -54,12 +55,12 @@ const COPY = {
          answerHintFile: 'Tidak bisa kirim? Tulis alasannya',
          answerSend: 'Kirim jawaban',
          addScreenshot: 'Tambah screenshot',
-         noScreenshot: 'Saya tidak punya ini',
+         noScreenshot: 'Aku tidak punya ini',
          sendFailed: 'Gagal mengirim. Coba lagi.'
       },
       errors: {
          signin: 'Masuk lagi, lalu kirim.',
-         too_many: 'Terlalu banyak kiriman hari ini. Coba besok.',
+         too_many: 'Kamu sudah banyak mengirim hari ini. Coba lagi besok.',
          failed: 'Gagal mengirim. Cek koneksi lalu coba lagi.'
       }
    },
@@ -85,6 +86,7 @@ const COPY = {
       why: 'Why:',
       sendAgain: 'Send again',
       sendAnother: 'Send another document',
+      back: 'Back',
       next: 'Continue',
       questions: {
          questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
@@ -113,11 +115,11 @@ const RESEND_FIX: Record<string, { id: string; en: string }> = {
    scanned_pdf: { id: 'PDF tidak terbaca. Kirim screenshot saja.', en: 'We couldn’t read the PDF. Send screenshots instead.' },
    unsupported_file: { id: 'Jenis foto tidak didukung. Kirim JPG/PNG.', en: 'That photo type isn’t supported. Send a JPG/PNG.' },
    unreadable: {
-      id: 'Kurang jelas. Foto ulang di tempat terang, angka terlihat.',
+      id: 'Kurang jelas. Foto ulang di tempat terang, pastikan angkanya terbaca.',
       en: 'Not clear enough. Retake it in good light, numbers sharp.'
    },
    cut_off: {
-      id: 'Jumlah uangnya terpotong. Kirim halaman lengkap, jumlah dan saldo terlihat.', // ID: native check
+      id: 'Jumlahnya tidak terlihat utuh. Kirim halaman lengkapnya, dengan jumlah dan saldo terlihat.', // ID: native check
       en: 'The amounts are cut off. Send the whole page, amount and balance showing.'
    },
    garbled_print: {
@@ -125,13 +127,13 @@ const RESEND_FIX: Record<string, { id: string; en: string }> = {
       en: 'We can’t use this photo: some printed words on it came out wrong. Message us on Facebook to continue.'
    },
    not_financial: {
-      id: 'Ini bukan riwayat e-wallet, mutasi bank, atau slip gaji.',
+      id: 'Ini bukan riwayat e-wallet, mutasi rekening bank, atau slip gaji.',
       en: 'This isn’t an e-wallet history, bank statement or payslip.'
    },
-   old_document: { id: 'Lebih dari 2 bulan. Kirim yang terbaru.', en: 'Older than 2 months. Send your latest one.' },
-   short_history: { id: 'Kurang dari 2 bulan. Kirim 2–3 bulan terakhir.', en: 'Less than 2 months. Send the last 2–3 months.' },
+   old_document: { id: 'Dokumen ini sudah lebih dari 2 bulan. Kirim yang terbaru.', en: 'Older than 2 months. Send your latest one.' },
+   short_history: { id: 'Riwayatnya kurang dari 2 bulan. Kirim 2–3 bulan terakhir.', en: 'Less than 2 months. Send the last 2–3 months.' },
    no_income: {
-      id: 'Tidak terlihat uang masuk. Kirim yang menunjukkan pemasukan.',
+      id: 'Kami tidak melihat uang masuk. Kirim yang menunjukkannya.',
       en: 'We couldn’t see money coming in. Send one that shows it.'
    }
 };
@@ -300,7 +302,9 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
                      ) : (
                         <span className="flex size-full flex-col items-center justify-center gap-1 px-1 text-center text-[11px] font-semibold">
                            <FileText aria-hidden="true" className="size-6" strokeWidth={2} />
-                           <span className="line-clamp-2 break-all">{p.file.name}</span>
+                           <span className="line-clamp-2 break-all" data-i18n-skip>
+                              {p.file.name}
+                           </span>
                         </span>
                      )}
                      {p.error ? (
@@ -350,7 +354,7 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
          <GoldButton busy={Boolean(sending)} disabled={!good.length} onClick={() => void send()}>
             {sending ? t.sending(sending.done, sending.all) : good.length ? t.send(good.length) : t.addFirst}
          </GoldButton>
-         {status && picking ? <SoftButton onClick={() => setPicking(false)}>←</SoftButton> : null}
+         {status && picking ? <SoftButton aria-label={t.back} onClick={() => setPicking(false)}>←</SoftButton> : null}
       </>
    );
 }

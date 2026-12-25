@@ -26,30 +26,30 @@ const COPY = {
       goalNext: 'Lanjut pilih jadwal',
       goalShort: 'Tulis sedikit lagi.',
       sending: 'Mengirim ke tim…',
-      waitingTitle: 'Sampai jumpa di call!',
-      waitingBody: 'Setelah call, tim akan menyetujui kamu.',
-      localTime: 'waktu kamu',
-      timeByEmail: 'Jadwal ada di email kamu.',
-      confirm: '✅ Saya akan hadir',
-      confirmLater: 'Tombol “Saya akan hadir” muncul 1 jam sebelum call.',
+      waitingTitle: 'Sampai ketemu di video call!',
+      waitingBody: 'Setelah video call, tim akan menyetujui kamu.',
+      localTime: 'waktu di tempatmu',
+      timeByEmail: 'Jadwalnya ada di email kamu.',
+      confirm: '✅ Aku akan hadir',
+      confirmLater: 'Tombol “Aku akan hadir” muncul 1 jam sebelum video call.',
       confirmed: '✅ Kamu sudah konfirmasi',
       calendar: 'Tambah ke kalender',
-      join: 'Gabung call',
-      callOver: 'Terima kasih sudah ikut! Tim sedang menyetujui kamu.',
+      join: 'Gabung video call',
+      callOver: 'Terima kasih sudah ikut! Tim sedang memproses persetujuanmu.',
       retry: 'Kirim ke tim',
-      approvedTitle: 'Kamu disetujui! 🎉',
+      approvedTitle: 'Kamu sudah disetujui! 🎉',
       approvedBody: (amounts: string) => `Ajukan pinjaman ${amounts}.`,
       apply: 'Ajukan pinjaman',
-      kycWait: 'Menunggu cek KTP disetujui',
+      kycWait: 'Menunggu hasil cek KTP kamu',
       rejected: 'Maaf, kamu belum disetujui.',
       contact: 'Hubungi kami',
       locked: 'Selesaikan langkah sebelumnya dulu.',
       or: 'atau',
       errors: {
          reason_required: 'Tulis untuk apa pinjamannya.',
-         call_not_booked: 'Pilih jadwal call dulu.',
+         call_not_booked: 'Pilih jadwal video call dulu.',
          contact_not_verified: 'Hubungkan Messenger atau WhatsApp dulu.',
-         default: 'Gagal mengirim. Coba lagi sebentar lagi.'
+         default: 'Gagal mengirim. Tunggu sebentar, lalu coba lagi.'
       }
    },
    en: {
@@ -247,7 +247,8 @@ export default function CallStep({ data, user, lang, refresh }: IdStepProps) {
       const callOver = !Number.isNaN(startsMs) && now > startsMs + CALL_OVER_AFTER_MS;
       const needsConfirm = Boolean(meeting?.confirmToken) && !meeting?.confirmed && !callOver;
       const confirmOpen = needsConfirm && !Number.isNaN(startsMs) && now >= startsMs - CONFIRM_OPENS_MS;
-      const locale = lang === 'id' ? 'id-ID' : undefined;
+      // The page's language, not the phone's: an Indonesian phone would put "Sabtu" on the English page.
+      const locale = lang === 'id' ? 'id-ID' : 'en-US';
       const day = meeting?.startsAt
          ? new Date(meeting.startsAt).toLocaleDateString(locale, { weekday: 'long', month: 'short', day: 'numeric' })
          : null;

@@ -1,3 +1,4 @@
+import type { LocaleCode } from '@/i18n/translations';
 import { currentDateLocale } from '@/utils/dateFormatters';
 
 export type BorrowerIncomeType = 'full-time' | 'part-time' | 'freelance' | 'none';
@@ -520,6 +521,161 @@ const buildParagraphText = (
    return [bioParts.join(' '), '', ...factLines].join('\n');
 };
 
+// ─── The first line in the other languages ─────────────────────────────────
+// It is built around their name and the work they typed, so the page translator cannot match it. The name, the
+// work and any older free-text answer stay as typed. The trust line and the chips are translated by the page.
+
+type BioWords = {
+   nobody: string;
+   ranges: Record<string, string>;
+   reasons: Record<string, string>;
+   payday: Partial<Record<BorrowerPaydayType, string>>;
+   and: (items: string[]) => string;
+   income: Record<Exclude<BorrowerIncomeType, 'none'>, (who: string, note: string) => string>;
+   main: (work: string) => string;
+   alsoFrom: (work: string) => string;
+   onTheSide: (work: string) => string;
+   spends: (amount: string, costs: string) => string;
+   covers: (costs: string) => string;
+   needs: (who: string, amount: string, costs: string | null) => string;
+};
+
+/** "a, b, dan c" */
+const listWith = (word: string, comma: string) => (items: string[]): string =>
+   items.length < 3 ? items.join(` ${word} `) : `${items.slice(0, -1).join(', ')}${comma} ${word} ${items[items.length - 1]}`;
+/** Thai runs its words together: a space only next to something that is not Thai (a name, "$15"). */
+const thaiJoin = (...parts: string[]): string =>
+   parts.reduce((all, part) => all + (/[\u0E00-\u0E7F]$/.test(all) && /^[\u0E00-\u0E7F]/.test(part) ? '' : ' ') + part);
+const thaiList = (items: string[]): string =>
+   items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ${thaiJoin('และ', items[items.length - 1])}`;
+
+// NEEDS A NATIVE SPEAKER CHECK (2026-12-25)
+const BIO_WORDS: Record<Exclude<LocaleCode, 'en'>, BioWords> = {
+   fil: {
+      nobody: '',
+      ranges: { under_200: 'mas mababa sa $200', '700_plus': 'higit sa $700', under_50: 'mas mababa sa $50', '300_plus': 'higit sa $300' },
+      reasons: {
+         bills_before_payday: 'bills',
+         family_needs: 'pangangailangan ng pamilya',
+         transport: 'pamasahe',
+         medical: 'pagpapagamot',
+         emergency_costs: 'gastos sa emergency',
+         work_supplies: 'gamit sa trabaho'
+      },
+      payday: { weekly: 'weekly ang sahod', 'mid-month': 'gitna ng buwan ang sahod', 'end-of-month': 'katapusan ng buwan ang sahod' },
+      and: listWith('at', ','),
+      income: {
+         'full-time': (who, note) => `May stable na kita ${who ? `si ${who}` : 'ang borrower na ito'}${note}.`,
+         'part-time': (who, note) => `May regular na kita ${who ? `si ${who}` : 'ang borrower na ito'}${note}.`,
+         freelance: (who, note) => `Per project ang kita ${who ? `ni ${who}` : 'ng borrower na ito'}${note}.`
+      },
+      main: (work) => `Main na pinagkakakitaan: ${work}.`,
+      alsoFrom: (work) => `Iba pang kita: ${work}.`,
+      onTheSide: (work) => `Sideline: ${work}.`,
+      spends: (amount, costs) => `Gumagastos ng ${amount} kada buwan sa ${costs}.`,
+      covers: (costs) => `Binabayaran kada buwan: ${costs}.`,
+      needs: (who, amount, costs) =>
+         `Kailangan ${who ? `ni ${who}` : 'ng borrower na ito'} ng ${amount} para sa ${costs ?? 'mga importanteng gastos'} ngayong cycle.`
+   },
+   id: {
+      nobody: 'Peminjam ini',
+      ranges: { under_200: 'di bawah $200', '700_plus': 'di atas $700', under_50: 'di bawah $50', '300_plus': 'di atas $300' },
+      reasons: {
+         bills_before_payday: 'tagihan',
+         family_needs: 'kebutuhan keluarga',
+         transport: 'transportasi',
+         medical: 'biaya berobat',
+         emergency_costs: 'biaya darurat',
+         work_supplies: 'perlengkapan kerja'
+      },
+      payday: { weekly: 'gajian mingguan', 'mid-month': 'gajian tengah bulan', 'end-of-month': 'gajian akhir bulan' },
+      and: listWith('dan', ','),
+      income: {
+         'full-time': (who, note) => `${who} punya penghasilan tetap${note}.`,
+         'part-time': (who, note) => `${who} punya penghasilan rutin${note}.`,
+         freelance: (who, note) => `${who} punya penghasilan per proyek${note}.`
+      },
+      main: (work) => `Sumber penghasilan utama: ${work}.`,
+      alsoFrom: (work) => `Penghasilan lain: ${work}.`,
+      onTheSide: (work) => `Penghasilan sampingan: ${work}.`,
+      spends: (amount, costs) => `Pengeluarannya ${amount} sebulan untuk ${costs}.`,
+      covers: (costs) => `Setiap bulan membayar ${costs}.`,
+      needs: (who, amount, costs) => `${who} butuh ${amount} untuk ${costs ?? 'kebutuhan pokok'} periode ini.`
+   },
+   th: {
+      nobody: 'ผู้ยืมรายนี้',
+      ranges: { under_200: 'ต่ำกว่า $200', '700_plus': 'มากกว่า $700', under_50: 'ต่ำกว่า $50', '300_plus': 'มากกว่า $300' },
+      reasons: {
+         bills_before_payday: 'ค่าบิล',
+         family_needs: 'ค่าใช้จ่ายในครอบครัว',
+         transport: 'ค่าเดินทาง',
+         medical: 'ค่ารักษาพยาบาล',
+         emergency_costs: 'ค่าใช้จ่ายฉุกเฉิน',
+         work_supplies: 'อุปกรณ์สำหรับทำงาน'
+      },
+      payday: { weekly: 'เงินออกรายสัปดาห์', 'mid-month': 'เงินออกกลางเดือน', 'end-of-month': 'เงินออกสิ้นเดือน' },
+      and: thaiList,
+      income: {
+         'full-time': (who, note) => `${thaiJoin(who, 'มีรายได้ที่มั่นคง')}${note}`,
+         'part-time': (who, note) => `${thaiJoin(who, 'มีรายได้สม่ำเสมอ')}${note}`,
+         freelance: (who, note) => `${thaiJoin(who, 'มีรายได้ตามโปรเจกต์')}${note}`
+      },
+      main: (work) => `รายได้หลัก: ${work}`,
+      alsoFrom: (work) => `รายได้อื่น: ${work}`,
+      onTheSide: (work) => `รายได้เสริม: ${work}`,
+      spends: (amount, costs) => thaiJoin('ใช้จ่าย', amount, 'ต่อเดือนไปกับ', costs),
+      covers: (costs) => `จ่ายทุกเดือน: ${costs}`,
+      needs: (who, amount, costs) => thaiJoin(who, 'ต้องการ', amount, 'สำหรับ', costs ?? 'ค่าใช้จ่ายจำเป็น', 'ในรอบนี้')
+   },
+   vi: {
+      nobody: 'Người vay này',
+      ranges: { under_200: 'dưới $200', '700_plus': 'trên $700', under_50: 'dưới $50', '300_plus': 'trên $300' },
+      reasons: {
+         bills_before_payday: 'hóa đơn',
+         family_needs: 'nhu cầu gia đình',
+         transport: 'đi lại',
+         medical: 'y tế',
+         emergency_costs: 'chi phí khẩn cấp',
+         work_supplies: 'dụng cụ làm việc'
+      },
+      payday: { weekly: 'nhận lương hằng tuần', 'mid-month': 'nhận lương giữa tháng', 'end-of-month': 'nhận lương cuối tháng' },
+      and: listWith('và', ''),
+      income: {
+         'full-time': (who, note) => `${who} có thu nhập ổn định${note}.`,
+         'part-time': (who, note) => `${who} có thu nhập đều đặn${note}.`,
+         freelance: (who, note) => `${who} có thu nhập theo dự án${note}.`
+      },
+      main: (work) => `Nguồn thu nhập chính: ${work}.`,
+      alsoFrom: (work) => `Thu nhập khác: ${work}.`,
+      onTheSide: (work) => `Thu nhập phụ: ${work}.`,
+      spends: (amount, costs) => `Chi ${amount} mỗi tháng cho ${costs}.`,
+      covers: (costs) => `Mỗi tháng trả: ${costs}.`,
+      needs: (who, amount, costs) => `${who} cần ${amount} cho ${costs ?? 'chi tiêu thiết yếu'} trong kỳ này.`
+   }
+};
+
+/** The same facts, in the same order, as the English first line in buildParagraphText. */
+const buildBioLine = (input: BorrowerContextInput, locale: Exclude<LocaleCode, 'en'>): string => {
+   const words = BIO_WORDS[locale];
+   const who = normalizeText(input.borrowerName) ?? words.nobody;
+   const costs = cleanList(input.gapReasons.map((reason) => words.reasons[reason] ?? GAP_REASON_LABELS[reason] ?? reason));
+   const costList = costs.length > 0 ? words.and(costs) : null;
+   if (input.incomeType === 'none') return words.needs(who, formatAmount(input.amount), costList);
+
+   const range = (slug: string | undefined, resolved: string | undefined) => (slug && words.ranges[slug]) || resolved;
+   const income = range(input.monthlyIncome, resolveMonthlyIncome(input.monthlyIncome));
+   const expenses = range(input.monthlyExpenses, resolveMonthlyExpenses(input.monthlyExpenses));
+   const note = [income, words.payday[input.paydayType]].filter(Boolean).join(', ');
+   const profession = sanitizeJobTitle(input.profession ?? '');
+   const otherIncome = sanitizeJobTitle(input.otherIncome ?? '');
+
+   const parts = [words.income[input.incomeType](who, note ? ` (${note})` : '')];
+   if (profession) parts.push(words.main(profession));
+   if (otherIncome) parts.push(profession ? words.alsoFrom(otherIncome) : words.onTheSide(otherIncome));
+   if (costList) parts.push(expenses ? words.spends(expenses, costList) : words.covers(costList));
+   return parts.join(' ');
+};
+
 // ─── Neutral result builder ────────────────────────────────────────────────
 // Used when timing can't be evaluated (irregular, no income, missing dates)
 
@@ -540,7 +696,15 @@ const buildNeutralResult = (
 
 // ─── Main export ───────────────────────────────────────────────────────────
 
-export const buildBorrowerContextFit = (input: BorrowerContextInput): BorrowerContextResult => {
+/** `locale` = the page's language: only the first line of paragraphText has its own words (see BIO_WORDS). */
+export const buildBorrowerContextFit = (input: BorrowerContextInput, locale: LocaleCode = 'en'): BorrowerContextResult => {
+   const result = buildEnglishFit(input);
+   if (locale === 'en') return result;
+   const trustLine = result.paragraphText.split('\n').slice(-1)[0];
+   return { ...result, paragraphText: [buildBioLine(input, locale), '', trustLine].join('\n') };
+};
+
+const buildEnglishFit = (input: BorrowerContextInput): BorrowerContextResult => {
    const requestDate      = isValidDate(input.requestDate) ? toUtcDay(input.requestDate) : null;
    const dueDate          = isValidDate(input.dueDate)     ? toUtcDay(input.dueDate)     : null;
    const track            = trackRecordPhrase(input.repaidLoanCount, input.fundedLoanCount);

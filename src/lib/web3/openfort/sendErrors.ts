@@ -2,8 +2,8 @@
 // a real payment problem. Pure + dependency-free so it's unit-testable in isolation.
 //
 // The SDK decides the wallet is READY purely from a record in this page's storage, but the key
-// that signs lives in Openfort's hidden iframe. When the two drift apart (seen on iPhone Safari,
-// 2026-10-10: eight repay taps in a row failed with "Signer is not configured" until the borrower
+// that signs lives in Openfort's hidden iframe. When the two drift apart (seen on iPhone Safari:
+// repay taps in a row failed with "Signer is not configured" until the borrower
 // logged in from another browser) every send fails BEFORE anything is signed or submitted. viem
 // then wraps it as `The contract function "transfer" reverted … Signer is not configured`, which
 // is not an on-chain revert, and the borrower got a generic "Transaction Error — Try again?" that
@@ -35,8 +35,8 @@ export const isLostSignerError = (err: unknown): boolean => {
 };
 
 // The wallet kit asks "which network is this?" before it signs, and never again once it has the answer. So this error
-// always means nothing was sent (checked in @openfort/openfort-js 1.5.3, 2026-12-24; on 2026-12-23 our node service had
-// used up its month and a borrower tapped Send 14 times on a plain "Transaction Error").
+// always means nothing was sent (checked in @openfort/openfort-js 1.5.3, 2026-12-24; in December our node service had
+// used up its month and people kept tapping Send on a plain "Transaction Error").
 const NETWORK_NOT_FOUND = /could not detect network/i;
 
 /** True when the wallet could not reach the network (our node service, or their signal), before anything was sent. */

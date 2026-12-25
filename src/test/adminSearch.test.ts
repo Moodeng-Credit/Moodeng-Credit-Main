@@ -52,7 +52,7 @@ describe('admin global search', () => {
          ...users,
          {
             id: 'u4',
-            username: 'user-5038e6',
+            username: 'user-fdfef8',
             email: 'facebook_x@moodeng.app',
             display_name: 'Ana Reyes',
             facebook_name: 'Ana Reyes Cruz',
@@ -72,7 +72,7 @@ describe('admin global search', () => {
          }
       ];
       const ana = searchAdmin('ana reyes', { pages, users: fbUsers, requests }).filter((r) => r.kind === 'user');
-      expect(ana).toEqual([{ kind: 'user', id: 'u4', title: 'Ana Reyes', detail: 'user-5038e6 · borrower · facebook_x@moodeng.app' }]);
+      expect(ana).toEqual([{ kind: 'user', id: 'u4', title: 'Ana Reyes', detail: 'user-fdfef8 · borrower · facebook_x@moodeng.app' }]);
       expect(searchAdmin('cruz', { pages, users: fbUsers, requests })[0]).toMatchObject({ kind: 'user', id: 'u4' });
       expect(searchAdmin('lito', { pages, users: fbUsers, requests })[0]).toMatchObject({ kind: 'user', id: 'u5', title: 'Lito Gomez' });
    });

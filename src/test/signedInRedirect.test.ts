@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 (globalThis as ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
 
-// /sign-in and /sign-up for someone already signed in. Oct 16 2026: a guest mid-onboarding came back
-// to /sign-in after Facebook reloaded the page, typed her email, and lost her guest account.
+// /sign-in and /sign-up for someone already signed in. A guest mid-onboarding came back
+// to /sign-in after Facebook reloaded the page, typed their email, and lost the guest account.
 type AuthState = {
    user: Record<string, unknown>;
    username: string | null;

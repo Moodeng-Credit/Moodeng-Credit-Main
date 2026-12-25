@@ -36,12 +36,12 @@ export const indonesianCoverageF: Record<string, string> = {
    '. A few things that usually fix it:': '. Beberapa hal yang biasanya bisa mengatasinya:',
 
    // src/components/BasePaymentReconciler.tsx
-   'Loan Funded': 'Pinjaman Didanai',
+   'Loan Funded': 'Pinjaman didanai',
    'Your $': 'Pendanaan $',
    'funding just confirmed. Thank you!': 'kamu baru saja terkonfirmasi. Terima kasih!',
-   'Repayment Confirmed': 'Pembayaran Kembali Terkonfirmasi',
+   'Repayment Confirmed': 'Pembayaran kembali terkonfirmasi',
    'Your repayment just confirmed on-chain.': 'Pembayaran kembali kamu baru saja terkonfirmasi on-chain.',
-   'Interest Returned': 'Bunga Dikembalikan',
+   'Interest Returned': 'Bunga dikembalikan',
    'Your interest payment just confirmed on-chain.': 'Pembayaran bungamu baru saja terkonfirmasi on-chain.',
 
    // src/components/ExpiredLoanRequestNotifier.tsx
@@ -72,106 +72,106 @@ export const indonesianCoverageF: Record<string, string> = {
    'Switch to dark mode': 'Beralih ke mode gelap',
 
    // src/components/ToastSystem/config/toastConfig.ts
-   'Funding Successful!': 'Pendanaan Berhasil!',
-   'Review Funding Details': 'Lihat Detail Pendanaan',
-   'Repayment Successful!': 'Pembayaran Kembali Berhasil!',
-   'Review Repayment Details': 'Lihat Detail Pembayaran',
-   'Verification Successful!': 'Verifikasi Berhasil!',
+   'Funding Successful!': 'Pendanaan berhasil!',
+   'Review Funding Details': 'Lihat detail pendanaan',
+   'Repayment Successful!': 'Pembayaran kembali berhasil!',
+   'Review Repayment Details': 'Lihat detail pembayaran',
+   'Verification Successful!': 'Verifikasi berhasil!',
    'Congratulations for Verifying.': 'Selamat, kamu sudah terverifikasi.',
-   'Continue Loan Request': 'Lanjutkan Permintaan Pinjaman',
-   'Loan Request Created!': 'Permintaan Pinjaman Dibuat!',
+   'Continue Loan Request': 'Lanjutkan permintaan pinjaman',
+   'Loan Request Created!': 'Permintaan pinjaman dibuat!',
    'Your request is now live for moo-lenders to review.': 'Permintaanmu sekarang sudah tayang dan bisa ditinjau moo-lender.',
-   'View Active Loans': 'Lihat Pinjaman Aktif',
+   'View Active Loans': 'Lihat pinjaman aktif',
    "It's awkward 😅": 'Waduh, canggung nih 😅',
    'We were unable to process payment for your funding.': 'Kami tidak bisa memproses pembayaran untuk pendanaanmu.',
-   'Try Again?': 'Coba Lagi?',
-   'Network Error!': 'Kesalahan Jaringan!',
+   'Try Again?': 'Coba lagi?',
+   'Network Error!': 'Kesalahan jaringan!',
    'Please check your Internet Connection': 'Periksa koneksi internetmu',
-   'You Earned IOU Points!': 'Kamu Dapat Poin IOU!',
+   'You Earned IOU Points!': 'Kamu dapat poin IOU!',
    "You've received": 'Kamu menerima',
    'IOU Points!': 'poin IOU!',
-   'Check IOU Points Balance': 'Cek Saldo Poin IOU',
-   'Insufficient Funds': 'Dana Tidak Cukup',
+   'Check IOU Points Balance': 'Cek saldo poin IOU',
+   'Insufficient Funds': 'Dana tidak cukup',
    'Transaction declined due to insufficient funds.': 'Transaksi ditolak karena dana tidak cukup.',
-   'Change Funding Source': 'Ganti Sumber Dana',
-   'Transaction Error': 'Kesalahan Transaksi',
+   'Change Funding Source': 'Ganti sumber dana',
+   'Transaction Error': 'Kesalahan transaksi',
    'An error occurred during the transaction. Please try again.': 'Terjadi kesalahan saat transaksi. Silakan coba lagi.',
    'Try again?': 'Coba lagi?',
-   'Transaction Declined': 'Transaksi Ditolak',
+   'Transaction Declined': 'Transaksi ditolak',
    'You declined the transaction in your wallet. No funds were moved.':
       'Kamu menolak transaksi di dompetmu. Tidak ada dana yang dipindahkan.',
-   'Wrong Network': 'Jaringan Salah',
+   'Wrong Network': 'Jaringan salah',
    'Your wallet is connected to the wrong network. Switch networks and try again.':
       'Dompetmu terhubung ke jaringan yang salah. Ganti jaringan lalu coba lagi.',
-   'Verification Failed!': 'Verifikasi Gagal!',
+   'Verification Failed!': 'Verifikasi gagal!',
    'Account verification failed. Please try again.': 'Verifikasi akun gagal. Silakan coba lagi.',
-   'Server Error!': 'Kesalahan Server!',
+   'Server Error!': 'Kesalahan server!',
    'An error occurred on the server. Please try again later.': 'Terjadi kesalahan di server. Silakan coba lagi nanti.',
    'We were unable to process your loan request.': 'Kami tidak bisa memproses permintaan pinjamanmu.',
-   'Login Failed': 'Gagal Masuk',
+   'Login Failed': 'Gagal masuk',
    'Unable to log in. Please try again.': 'Tidak bisa masuk. Silakan coba lagi.',
-   'Registration Failed': 'Pendaftaran Gagal',
+   'Registration Failed': 'Pendaftaran gagal',
    'Unable to register. Please try again.': 'Tidak bisa mendaftar. Silakan coba lagi.',
-   'Email Already Registered': 'Email Sudah Terdaftar',
+   'Email Already Registered': 'Email sudah terdaftar',
    'An account already exists with this email. Please sign in or reset your password if you forgot it.':
       'Sudah ada akun dengan email ini. Silakan masuk, atau atur ulang kata sandimu jika kamu lupa.',
-   'Weak Password': 'Kata Sandi Lemah',
+   'Weak Password': 'Kata sandi lemah',
    'Password does not meet strength requirements.': 'Kata sandi belum memenuhi syarat keamanan.',
-   'WorldId Verification Required': 'Verifikasi World ID Diperlukan',
+   'WorldId Verification Required': 'Verifikasi World ID diperlukan',
    'Please verify your WorldId ID to create a loan request.': 'Verifikasi World ID kamu dulu untuk membuat permintaan pinjaman.',
-   'World ID Verified!': 'World ID Terverifikasi!',
+   'World ID Verified!': 'World ID terverifikasi!',
    'Your World ID has been successfully verified.': 'World ID kamu berhasil diverifikasi.',
-   'Reset Link Sent': 'Tautan Atur Ulang Terkirim',
-   'A password reset link has been sent to your email.': 'Tautan untuk mengatur ulang kata sandi sudah dikirim ke emailmu.',
-   'Network Selection Required': 'Pilih Jaringan Dulu',
+   'Reset Link Sent': 'Link reset terkirim',
+   'A password reset link has been sent to your email.': 'Link untuk mengatur ulang kata sandi sudah dikirim ke emailmu.',
+   'Network Selection Required': 'Pilih jaringan dulu',
    'Please select a network and coin type.': 'Silakan pilih jaringan dan jenis koin.',
-   'Invalid Amount': 'Jumlah Tidak Valid',
+   'Invalid Amount': 'Jumlah tidak valid',
    'Please enter a valid loan amount greater than 0.': 'Masukkan jumlah pinjaman yang valid dan lebih dari 0.',
-   'Amount Exceeds Limit': 'Jumlah Melebihi Limit',
+   'Amount Exceeds Limit': 'Jumlah melebihi limit',
    'The loan amount exceeds your available credit limit.': 'Jumlah pinjaman melebihi limit kredit yang tersedia.',
-   'View Credit Limit': 'Lihat Limit Kredit',
-   'Repayment Too Low': 'Pembayaran Kembali Terlalu Rendah',
+   'View Credit Limit': 'Lihat limit kredit',
+   'Repayment Too Low': 'Pembayaran terlalu rendah',
    'Repayment must be at least $1 more than the amount you borrow.':
       'Pembayaran kembali harus setidaknya $1 lebih besar dari jumlah yang kamu pinjam.',
-   'Loan Limit Reached': 'Batas Pinjaman Tercapai',
+   'Loan Limit Reached': 'Limit pinjaman tercapai',
    'You have reached your maximum number of active loans.': 'Kamu sudah mencapai jumlah maksimum pinjaman aktif.',
-   'View Profile': 'Lihat Profil',
-   'Profile Updated!': 'Profil Diperbarui!',
+   'View Profile': 'Lihat profil',
+   'Profile Updated!': 'Profil diperbarui!',
    'Your profile has been updated successfully.': 'Profilmu berhasil diperbarui.',
-   'Update Successful!': 'Pembaruan Berhasil!',
+   'Update Successful!': 'Pembaruan berhasil!',
    'User information updated successfully.': 'Informasi pengguna berhasil diperbarui.',
-   'Update Failed': 'Pembaruan Gagal',
+   'Update Failed': 'Pembaruan gagal',
    'Failed to update user information.': 'Gagal memperbarui informasi pengguna.',
-   'Loan Updated!': 'Pinjaman Diperbarui!',
+   'Loan Updated!': 'Pinjaman diperbarui!',
    'Loan has been updated successfully.': 'Pinjaman berhasil diperbarui.',
-   'View Loans': 'Lihat Pinjaman',
+   'View Loans': 'Lihat pinjaman',
    'Failed to update loan.': 'Gagal memperbarui pinjaman.',
-   'Loan Edited!': 'Pinjaman Diedit!',
+   'Loan Edited!': 'Pinjaman diedit!',
    'Loan has been edited successfully.': 'Pinjaman berhasil diedit.',
-   'Edit Failed': 'Edit Gagal',
+   'Edit Failed': 'Gagal mengedit',
    'Failed to edit loan.': 'Gagal mengedit pinjaman.',
-   'Loan Deleted!': 'Pinjaman Dihapus!',
+   'Loan Deleted!': 'Pinjaman dihapus!',
    'Loan has been deleted successfully.': 'Pinjaman berhasil dihapus.',
-   'Delete Failed': 'Hapus Gagal',
+   'Delete Failed': 'Gagal menghapus',
    'Failed to delete loan.': 'Gagal menghapus pinjaman.',
-   'Session Expired': 'Sesi Berakhir',
+   'Session Expired': 'Sesi berakhir',
    'Your session has expired. Please log in again.': 'Sesimu sudah berakhir. Silakan masuk lagi.',
-   Unauthorised: 'Tidak Diizinkan',
+   Unauthorised: 'Tidak diizinkan',
    'You are not authorized. Please log in.': 'Kamu tidak punya akses. Silakan masuk.',
-   'Duplicate Account Not Allowed': 'Akun Ganda Tidak Diizinkan',
+   'Duplicate Account Not Allowed': 'Akun ganda tidak diizinkan',
    'We do not allow duplicate accounts. This World ID is already connected to an existing Moodeng account.':
       'Kami tidak mengizinkan akun ganda. World ID ini sudah terhubung ke akun Moodeng lain.',
    'Please connect your wallet to continue.': 'Hubungkan dompetmu untuk melanjutkan.',
-   'Wallet Not Responding': 'Dompet Tidak Merespons',
+   'Wallet Not Responding': 'Dompet tidak merespons',
    "We couldn't reach your wallet on this device. Approve on the device where it's connected, or reconnect here.":
-      'Kami tidak bisa menjangkau dompetmu di perangkat ini. Setujui di perangkat tempat dompet terhubung, atau hubungkan ulang di sini.',
-   'Verification Not Completed': 'Verifikasi Belum Selesai',
+      'Kami tidak bisa terhubung ke dompetmu di perangkat ini. Setujui di perangkat tempat dompet terhubung, atau hubungkan ulang di sini.',
+   'Verification Not Completed': 'Verifikasi belum selesai',
    'You did not complete World ID verification. You can try again anytime.':
       'Kamu belum menyelesaikan verifikasi World ID. Kamu bisa mencoba lagi kapan saja.',
-   'Cannot Lend to Yourself': 'Tidak Bisa Meminjamkan ke Diri Sendiri',
+   'Cannot Lend to Yourself': 'Tidak bisa meminjamkan ke diri sendiri',
    'You cannot lend to your own loan request. Please lend to other users.':
       'Kamu tidak bisa mendanai permintaan pinjamanmu sendiri. Silakan danai pengguna lain.',
-   'View Other Loans': 'Lihat Pinjaman Lain',
+   'View Other Loans': 'Lihat pinjaman lain',
 
    // src/components/support/LiveChatHost.tsx
    'Message from Moodeng Support': 'Pesan dari Moodeng Support',
@@ -204,12 +204,12 @@ export const indonesianCoverageF: Record<string, string> = {
    'World ID verification was accepted, but the account status did not update.':
       'Verifikasi World ID diterima, tetapi status akun belum diperbarui.',
    'Failed to prepare World ID verification.': 'Gagal menyiapkan verifikasi World ID.',
-   'I had a problem with verification': 'Saya mengalami masalah dengan verifikasi',
+   'I had a problem with verification': 'Aku mengalami masalah dengan verifikasi',
    'Verification failed.': 'Verifikasi gagal.',
    'Opening World ID': 'Membuka World ID',
 
    // src/components/mecha/mechaCopy.ts
-   'Moodeng Support Officer': 'Petugas Dukungan Moodeng',
+   'Moodeng Support Officer': 'Petugas dukungan Moodeng',
    'Ask me anything about Moodeng…': 'Tanya apa saja tentang Moodeng…',
    Send: 'Kirim',
    "Hi, I'm Mecha 🤖 — ask me anything about Moodeng: verifying, wallets, borrowing, or cashing out.":
@@ -268,7 +268,7 @@ export const indonesianCoverageF: Record<string, string> = {
    // src/constants/errorMessages.ts
    'We encountered an unexpected error. Please try again or contact support if the problem persists.':
       'Terjadi kesalahan tak terduga. Silakan coba lagi atau hubungi dukungan jika masalahnya berlanjut.',
-   'Go to Dashboard': 'Ke Dasbor',
+   'Go to Dashboard': 'Ke dasbor',
 
    // src/constants/loanOptions.ts
    '0% to 5%': '0% hingga 5%',
@@ -278,7 +278,7 @@ export const indonesianCoverageF: Record<string, string> = {
    'Next 30 Days': '30 hari ke depan',
    'Next 60 Days': '60 hari ke depan',
    'After 90 Days+': 'Setelah 90+ hari',
-   'Beginner Borrower': 'Peminjam Pemula',
+   'Beginner Borrower': 'Peminjam pemula',
 
    // src/hooks/useDefaultedBorrowerSupport.ts
    'Unable to check overdue loans.': 'Tidak bisa memeriksa pinjaman yang terlambat.',
@@ -287,7 +287,7 @@ export const indonesianCoverageF: Record<string, string> = {
    'Failed to fetch loans': 'Gagal memuat pinjaman',
 
    // src/hooks/useWallet.ts
-   'I had a problem with a wallet transaction': 'Saya mengalami masalah dengan transaksi dompet',
+   'I had a problem with a wallet transaction': 'Aku ada masalah dengan transaksi dompet',
 
    // src/hooks/useWalletSync.ts
    'Successfully connected to': 'Berhasil terhubung ke',
@@ -300,13 +300,13 @@ export const indonesianCoverageF: Record<string, string> = {
       '. Beralih kembali ke dompet itu, atau perbarui dompet tersimpan dari Pengaturan akun.',
    'We could not save the new wallet. Your previous wallet is still saved. Please try again.':
       'Kami tidak bisa menyimpan dompet baru. Dompet sebelumnya masih tersimpan. Silakan coba lagi.',
-   'Wallet Already Attached': 'Dompet Sudah Terhubung',
+   'Wallet Already Attached': 'Dompet sudah terhubung',
    'This wallet is already connected to another account. Please use a different wallet or disconnect it from the other account first.':
       'Dompet ini sudah terhubung ke akun lain. Gunakan dompet lain, atau putuskan dulu koneksinya dari akun tersebut.',
    'Sign in again': 'Masuk lagi',
    'Your login session expired before Moodeng could lock this wallet. Please sign in again, then connect your wallet.':
       'Sesi login kamu berakhir sebelum Moodeng bisa mengunci dompet ini. Silakan masuk lagi, lalu hubungkan dompetmu.',
-   'Failed to Connect Wallet': 'Gagal Menghubungkan Dompet',
+   'Failed to Connect Wallet': 'Gagal menghubungkan dompet',
    'Could not save wallet connection. This might occur if the wallet is already in use. Error:':
       'Tidak bisa menyimpan koneksi dompet. Ini bisa terjadi jika dompet sudah dipakai. Kesalahan:',
 
@@ -314,7 +314,7 @@ export const indonesianCoverageF: Record<string, string> = {
    'Payment failed': 'Pembayaran gagal',
    'Payment status unavailable': 'Status pembayaran tidak tersedia',
    'Payment failed on-chain': 'Pembayaran gagal on-chain',
-   'Payment was not confirmed in time': 'Pembayaran tidak terkonfirmasi tepat waktu',
+   'Payment was not confirmed in time': 'Waktu habis, pembayaran belum terkonfirmasi',
 
    // src/lib/borrowerContextFit.ts (profile paragraph and timing chips on the request board)
    'under $200': 'di bawah $200',
@@ -398,7 +398,7 @@ export const indonesianCoverageF: Record<string, string> = {
    'Write it as a sentence — what the money is for and when you get paid.':
       'Tulis dalam bentuk kalimat — untuk apa uangnya dan kapan kamu gajian.',
    "This doesn't look like real words yet — tell moo-lenders what the loan is for.":
-      'Ini belum terlihat seperti kata-kata yang jelas — beri tahu moo-lender untuk apa pinjamannya.',
+      'Ini belum terlihat seperti kata-kata sungguhan — beri tahu moo-lender untuk apa pinjamannya.',
    'Try saying it once, clearly — repeating words does not help moo-lenders.':
       'Coba sampaikan sekali saja dengan jelas — mengulang kata tidak membantu moo-lender.',
 
@@ -413,44 +413,44 @@ export const indonesianCoverageF: Record<string, string> = {
    'Instant Wallet isn’t available right now. Please try again in a little while.':
       'Instant Wallet sedang tidak tersedia. Silakan coba lagi sebentar lagi.',
    "We couldn't reach the wallet service. Check your internet and try again.":
-      'Kami tidak bisa menjangkau layanan dompet. Periksa internetmu lalu coba lagi.',
+      'Kami tidak bisa terhubung ke layanan dompet. Periksa internetmu lalu coba lagi.',
    'Please sign in again, then try creating your wallet.': 'Silakan masuk lagi, lalu coba buat dompetmu.',
 
    // src/lib/web3/openfort/shieldSession.ts
    'You need to be signed in to create your Instant Wallet.': 'Kamu perlu masuk dulu untuk membuat Instant Wallet.',
    'A quick face check is needed before we can create your Instant Wallet.':
-      'Perlu pemeriksaan wajah singkat sebelum kami bisa membuat Instant Wallet kamu.',
+      'Perlu cek wajah singkat sebelum kami bisa membuat Instant Wallet kamu.',
    'Could not start wallet recovery session (': 'Tidak bisa memulai sesi pemulihan dompet (',
 
    // src/lib/web3/openfort/walletFaceGate.ts
    'This face already has a wallet': 'Wajah ini sudah punya dompet',
    'Each person can have one Moodeng Instant Wallet. If you already have a Moodeng account, sign in to that one — or connect a Base Account instead.':
       'Setiap orang hanya bisa punya satu Moodeng Instant Wallet. Jika kamu sudah punya akun Moodeng, masuk ke akun itu — atau hubungkan Base Account saja.',
-   "That doesn't match your verified ID": 'Ini tidak cocok dengan ID terverifikasimu',
+   "That doesn't match your verified ID": 'Ini tidak cocok dengan ID kamu yang sudah terverifikasi',
    'This account was verified with a different face. For your security we can only create the wallet for the verified account holder. Please scan again as the account holder, or contact support.':
       'Akun ini diverifikasi dengan wajah yang berbeda. Demi keamananmu, kami hanya bisa membuat dompet untuk pemilik akun yang terverifikasi. Silakan pindai ulang sebagai pemilik akun, atau hubungi dukungan.',
    "We couldn't complete the scan": 'Kami tidak bisa menyelesaikan pemindaian',
    'Find good, even lighting, remove hats or sunglasses, and hold your phone at eye level. Then try again.':
-      'Cari pencahayaan yang terang dan merata, lepas topi atau kacamata hitam, dan pegang ponsel sejajar mata. Lalu coba lagi.',
-   'This usually takes a few seconds.': 'Biasanya ini hanya butuh beberapa detik.',
-   'A quick face check': 'Pemeriksaan wajah singkat',
+      'Cari pencahayaan yang terang dan merata, lepas topi atau kacamata hitam, dan pegang HP sejajar mata. Lalu coba lagi.',
+   'This usually takes a few seconds.': 'Biasanya ini butuh beberapa detik.',
+   'A quick face check': 'Cek wajah singkat',
    "It takes about ten seconds and keeps wallets to one per person. We don't store your photo.":
-      'Hanya sekitar sepuluh detik dan memastikan satu dompet per orang. Kami tidak menyimpan fotomu.',
+      'Butuh sekitar sepuluh detik dan memastikan satu dompet per orang. Kami tidak menyimpan fotomu.',
    'Already have a wallet.': 'Sudah punya dompet.',
 
    // src/lib/withTimeout.ts
-   'Wallet did not respond in time': 'Dompet tidak merespons tepat waktu',
+   'Wallet did not respond in time': 'Dompet terlalu lama merespons',
 
    // src/lib/withdraw/cashoutFaceGate.ts
    "This doesn't match the account holder": 'Ini tidak cocok dengan pemilik akun',
-   'For your protection we could not confirm this is the person who verified this account. This cash-out has been held and our team has been notified. Please contact support.':
+   'We could not confirm this is the person who verified this account. For your protection, this cash-out has been held and our team has been notified. Please contact support.':
       'Demi perlindunganmu, kami tidak bisa memastikan bahwa ini orang yang memverifikasi akun ini. Pencairan dana ini ditahan dan tim kami sudah diberi tahu. Silakan hubungi dukungan.',
    'We need to verify you manually': 'Kami perlu memverifikasimu secara manual',
    "We couldn't find a reference photo on file to check against. Please contact support to complete this cash-out.":
       'Kami tidak menemukan foto rujukan untuk dicocokkan. Silakan hubungi dukungan untuk menyelesaikan pencairan dana ini.',
    'Quick check before you cash out': 'Pemeriksaan singkat sebelum mencairkan dana',
    "Since this is your first cash-out, we need a quick face check to confirm it's really you. It takes about ten seconds.":
-      'Karena ini pencairan dana pertamamu, kami perlu pemeriksaan wajah singkat untuk memastikan ini benar-benar kamu. Hanya sekitar sepuluh detik.',
+      'Karena ini pencairan dana pertamamu, kami perlu cek wajah singkat untuk memastikan ini benar-benar kamu. Butuh sekitar sepuluh detik.',
 
    // src/lib/worldIdVerificationLabel.ts
    'Verified Moo-lender': 'Moo-lender terverifikasi',
@@ -495,10 +495,10 @@ export const indonesianCoverageF: Record<string, string> = {
 
    // src/views/academy/AcademyGuide.tsx
    'Nice! Although you will need to verify and submit the real loan application in the app, it is great to see you try the flow. Mecha likes the practice: $15 for 2 days, with $17 paid back.':
-      'Mantap! Meskipun nanti kamu tetap perlu verifikasi dan mengirim pengajuan pinjaman yang sebenarnya di aplikasi, senang melihatmu mencoba alurnya. Mecha suka latihanmu: $15 untuk 2 days, dengan $17 dibayar kembali.',
+      'Mantap! Meskipun nanti kamu tetap perlu verifikasi dan mengirim pengajuan pinjaman yang sebenarnya di aplikasi, senang melihatmu mencoba alurnya. Mecha suka latihanmu: $15 selama 2 hari, dibayar kembali $17.',
 
    // src/views/academy/VerifyGuide.tsx
-   'National ID verification is currently supported for': 'Verifikasi KTP saat ini didukung untuk',
+   'National ID verification is currently supported for': 'Verifikasi dengan kartu identitas nasional saat ini didukung untuk',
 
    // src/views/academy/moneyGuideTopics.tsx
    'Always repay before the due date — on-time repayment builds your Pandesal points, and after a full-limit loan repaid on time, your limit will probably go up. And always choose Base as the network.':
@@ -586,7 +586,7 @@ export const indonesianCoverageF: Record<string, string> = {
    'Photo updated': 'Foto diperbarui',
    'Your profile photo has been changed.': 'Foto profilmu sudah diubah.',
    'Failed to update profile photo': 'Gagal memperbarui foto profil',
-   'Telegram connection link was not created': 'Tautan koneksi Telegram gagal dibuat',
+   'Telegram connection link was not created': 'Link koneksi Telegram gagal dibuat',
    'Add an email for recovery': 'Tambahkan email untuk pemulihan',
    'Light mode': 'Mode terang',
    'Password & sign-in': 'Kata sandi & masuk',
@@ -625,5 +625,5 @@ export const indonesianCoverageF: Record<string, string> = {
    'Hide password': 'Sembunyikan kata sandi',
 
    // src/components/auth/AuthFooter.tsx
-   '© 2026 Moodeng Credit All Rights Reserved': '© 2026 Moodeng Credit. Hak cipta dilindungi undang-undang.'
+   '© 2026 Moodeng Credit All Rights Reserved': '© 2026 Moodeng Credit. Hak cipta dilindungi undang-undang'
 };

@@ -16,11 +16,11 @@ const COPY = {
       subtitle: 'Supaya kami bisa kirim pesan ke kamu di Telegram.',
       start: 'Hubungkan Telegram',
       getting: 'Menyiapkan link…',
-      open: 'Buka Telegram, tekan Start',
-      waiting: 'Menunggu kamu tekan Start…',
+      open: 'Buka Telegram, ketuk Start',
+      waiting: 'Menunggu kamu ketuk Start…',
       done: 'Bot Moodeng bisa kirim pesan ke kamu',
       next: 'Lanjut',
-      error: 'Gagal. Coba lagi sebentar lagi.'
+      error: 'Gagal. Tunggu sebentar, lalu coba lagi.'
    },
    en: {
       title: 'Allow the Moodeng bot',

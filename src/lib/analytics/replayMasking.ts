@@ -31,7 +31,7 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note), also on the helper's Calls tab.
 // Admin → Collect saves what was said on a call in the team's log (admin_audit_logs), so that table goes with them.
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/admin_audit_logs\b|\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right)\b/.test(url);
+   /\/rest\/v1\/admin_audit_logs\b|\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind)\b/.test(url);
 
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;

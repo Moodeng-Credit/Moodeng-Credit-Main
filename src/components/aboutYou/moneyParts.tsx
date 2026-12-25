@@ -1,5 +1,6 @@
 import { chipClass, labelClass } from '@/components/aboutYou/familyParts';
 
+import type { LocaleCode } from '@/i18n/translations';
 import { nameOf, signOf } from '@/lib/payCurrency';
 
 // The peso box, the No / Yes row and the tap chip shared by the "Your pay" card (PayStep) and the "Your money now"
@@ -84,10 +85,19 @@ export function Peso({
 const SWITCH = {
    en: (name: string) => `Paid in ${name} instead?`,
    // FIL: NEEDS A NATIVE SPEAKER CHECK.
-   fil: (name: string) => `${name === 'pesos' ? 'Piso' : name} ba ang sahod mo?`
+   fil: (name: string) => `${name === 'pesos' ? 'Piso' : name} ba ang sahod mo?`,
+   id: (name: string) => `Dibayar dalam ${name}?`,
+   th: (name: string) => `ได้รับเงินเป็น${name}ใช่ไหม?`,
+   vi: (name: string) => `Bạn được trả bằng ${name}?`
+} satisfies Record<LocaleCode, (name: string) => string>;
+/** The money's name in the reader's language: our own words in English and Filipino, the phone's in the others. */
+const nameIn = (currency: string | null, lang: LocaleCode): string => {
+   if (lang === 'en' || lang === 'fil') return nameOf(currency);
+   if (!currency) return lang === 'th' ? 'เปโซ' : 'peso';
+   return 'DisplayNames' in Intl ? (new Intl.DisplayNames([lang], { type: 'currency' }).of(currency) ?? nameOf(currency)) : nameOf(currency);
 };
 /** Under the first money box, only for someone abroad: the other currency. Our guess is from their connection, so it can be wrong. */
-export function CurrencySwitch({ offered, inPesos, lang, onSwitch }: { offered: string; inPesos: boolean; lang: 'en' | 'fil'; onSwitch: () => void }) {
+export function CurrencySwitch({ offered, inPesos, lang, onSwitch }: { offered: string; inPesos: boolean; lang: LocaleCode; onSwitch: () => void }) {
    return (
       <button
          className="-my-2 min-h-[44px] self-start text-left text-[14px] font-bold text-[#6b55f7] underline underline-offset-2 dark:text-[#b9aef9]"
@@ -95,7 +105,7 @@ export function CurrencySwitch({ offered, inPesos, lang, onSwitch }: { offered: 
          onClick={onSwitch}
          type="button"
       >
-         {SWITCH[lang](nameOf(inPesos ? offered : null))}
+         {SWITCH[lang](nameIn(inPesos ? offered : null, lang))}
       </button>
    );
 }

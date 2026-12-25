@@ -8,6 +8,7 @@ import {
 import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
 import type { HomeWorkGroup, HomeWorkItem } from '@/app/admin/home/homeWorkModel';
 import { groupOf, type PipelineFacts, pipelineRow, rowWords } from '@/app/admin/requestPipeline';
+import { isNoteDue, loadOpenTeamNotes, noteToday, type OpenTeamNote } from '@/app/admin/teamNotesApi';
 import { type BillsDue, buildBills } from '@/lib/bills';
 import { fetchAdminCreatorApplications } from '@/lib/creatorApplication';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -17,8 +18,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 //
 // Left out on purpose:
 // - Fraud alerts: about 175 are open, mostly weak signs, with no severity to pick the strong ones by.
-// - Open team notes and reminder answers: the browser may not read those tables (no row-level security policy), and
-//   a blocked read comes back empty, which would look like "none". They need a small database function first.
+// - Team notes without a day: they are on Admin → Team notes. One with a day comes here when that day is there.
+// - Reminder answers: the browser may not read that table (no row-level security policy), and a blocked read comes
+//   back empty, which would look like "none". It needs a small database function first.
 
 type GroupInfo = Pick<HomeWorkGroup, 'key' | 'title' | 'short' | 'seeAllHref' | 'tone' | 'planned'>;
 
@@ -26,6 +28,7 @@ const GROUPS = {
    requests: { key: 'requests', title: 'Loan requests to decide', short: 'Loan requests', seeAllHref: '/admin/requests', tone: 'now' },
    calls: { key: 'calls', title: 'Calls to decide', short: 'Calls to decide', seeAllHref: '/admin/calls', tone: 'now' },
    callsToday: { key: 'calls-today', title: 'Calls later today', seeAllHref: '/admin/calls', tone: 'now', planned: true },
+   notes: { key: 'notes', title: 'Notes for today', short: 'Notes for today', seeAllHref: '/admin/team-notes', tone: 'now' },
    preScreening: {
       key: 'pre-screening',
       title: 'Pre-screenings to decide',
@@ -80,7 +83,8 @@ export function callGroups(rows: CallRows, now: number): HomeWorkGroup[] {
          : 'Asked for access';
       return {
          id: row.userId,
-         title: row.name,
+         // The row's name is "Name · @username · email".
+         title: row.name.split(' · ')[0],
          detail: when,
          userId: row.userId,
          waitingSince: start ?? row.request?.createdAt ?? null,
@@ -111,11 +115,46 @@ export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup
    );
 }
 
-const paperGroup = (info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup =>
-   ready(
-      info,
-      papers.map((paper) => ({ id: paper.id, title: paper.name, userId: paper.userId, waitingSince: paper.waitingSince, href: paper.href }))
+/** One line a person, with how many papers of theirs wait: one sender never fills the whole list. The total stays papers. Pure. */
+export function paperGroup(info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup {
+   const people = new Map<string, PaperToDecide[]>();
+   for (const paper of papers) {
+      const key = paper.userId ?? paper.id;
+      people.set(key, [...(people.get(key) ?? []), paper]);
+   }
+   // The papers come in order (mostHeldUpFirst), so each person's first one is the one to open.
+   const items = [...people.values()].map((theirs): HomeWorkItem => {
+      const [first] = theirs;
+      return {
+         id: first.id,
+         title: first.name,
+         detail: [theirs.length > 1 ? `${theirs.length} papers` : null, first.why].filter(Boolean).join(' · ') || undefined,
+         userId: first.userId,
+         waitingSince: first.waitingSince,
+         later: first.later,
+         href: first.href
+      };
+   });
+   return { ...ready(info, items), total: papers.length };
+}
+
+/** The team's notes whose day came. Pure. */
+export function notesGroup(notes: OpenTeamNote[], now: number): HomeWorkGroup {
+   const today = noteToday(now);
+   return ready(
+      GROUPS.notes,
+      notes
+         .filter((note) => isNoteDue(note, today))
+         .map((note) => ({
+            id: note.id,
+            title: note.name?.trim() || (note.username ? `@${note.username}` : 'No name'),
+            detail: note.lines[0]?.text,
+            userId: note.userId,
+            waitingSince: `${note.remindOn}T00:00:00+07:00`,
+            href: GROUPS.notes.seeAllHref
+         }))
    );
+}
 
 /**
  * What we owe people now: affiliate payouts and lenders whose borrower is late. A bill we cannot pay yet (no wallet)
@@ -162,6 +201,7 @@ export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
       live: true,
       load: async () => callGroups(await getAdminCallApprovals(), Date.now())
    },
+   { groups: [GROUPS.notes], live: false, load: async () => [notesGroup(await loadOpenTeamNotes(), Date.now())] },
    // The paper tables are not on the live channel. A decision in this browser is read at once (homeWorkDone); one by
    // somebody else comes in with the next change of a person, or within 5 minutes.
    { groups: [GROUPS.preScreening], live: true, load: async () => [paperGroup(GROUPS.preScreening, await loadPreScreeningsToDecide())] },

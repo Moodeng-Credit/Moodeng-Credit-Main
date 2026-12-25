@@ -33,7 +33,7 @@ describe('borrowerCostModel', () => {
       const loan = {
          id: 'a',
          trackingId: 'A',
-         borrower: 'alvin',
+         borrower: 'ramil',
          currency: 'PHP' as const,
          principal: 15,
          repayment: 16.5,

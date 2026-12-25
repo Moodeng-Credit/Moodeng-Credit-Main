@@ -706,7 +706,7 @@ function ChangeEmailModal({ isOpen, onClose }: { isOpen: boolean; onClose: () =>
       setIsResending(true);
       try {
          await sendChangeRequest(newEmail);
-         showToast(TOAST_TYPES.SUCCESS, 'Code resent', `We sent a new verification code to ${newEmail}.`);
+         showToast(TOAST_TYPES.SUCCESS, 'Code resent', 'We sent a new verification code to your new email.');
       } catch (resendError) {
          setError(resendError instanceof Error ? resendError.message : 'Failed to resend verification code');
       } finally {
@@ -2126,7 +2126,7 @@ export default function AccountSettings() {
                                     onClick={() => setShowSetPasswordModal(true)}
                                     className="min-h-11 shrink-0 rounded-md-input px-md-1 text-md-b2 font-semibold text-md-primary-900 transition-colors duration-150 hover:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
                                  >
-                                    Set
+                                    Add
                                  </button>
                               </div>
                            </SettingsGroup>
@@ -2344,7 +2344,7 @@ export default function AccountSettings() {
                               <div className="flex items-start gap-md-2 px-md-3 py-md-2">
                                  <img src="/icons/verified-check-3d.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
                                  <div className="min-w-0 flex-1">
-                                    <p className="text-md-b2 font-semibold text-md-heading">{walletLabel} confirmed</p>
+                                    <p className="text-md-b2 font-semibold text-md-heading">{`${walletLabel} confirmed`}</p>
                                     <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">
                                        {baseWalletLock.isConfirmedOpenfort
                                           ? 'Ready to receive loans and record repayments.'

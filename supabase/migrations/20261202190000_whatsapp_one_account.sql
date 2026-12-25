@@ -1,7 +1,7 @@
 -- One WhatsApp number = one Moodeng account (George 2026-12-02: "dont let people signup with the same
--- whatsapp"). A mule account got through on 12-01: a second account was signed up on the same phone,
--- verified the first borrower's WhatsApp number, and its $10 cash-out went to the first borrower's
--- GCrypto. The linked-accounts check only cares about links to *bad* accounts, so a shared number with
+-- whatsapp"). A mule account got through: a second account was signed up on the same phone,
+-- verified the first borrower's WhatsApp number, and its cash-out went to the first borrower's
+-- account. The linked-accounts check only cares about links to *bad* accounts, so a shared number with
 -- an approved borrower in good standing raised nothing.
 --
 -- From now on a WhatsApp number already verified on another (non-test) account can't be verified again.

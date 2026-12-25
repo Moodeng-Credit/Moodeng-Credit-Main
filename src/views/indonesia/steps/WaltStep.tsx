@@ -27,23 +27,23 @@ const COPY = {
       walletButton: 'Buat dompet',
       title: 'Dompet Walt kamu',
       lines: ['Walt adalah dompet di dalam Telegram.', 'Uang pinjamanmu masuk ke sana.'],
-      twoThings: '2 hal cepat:',
-      one: 'Buka Walt dan tekan "Mulai" (Start).',
+      twoThings: '2 langkah cepat:',
+      one: 'Buka Walt dan ketuk "Mulai" (Start).',
       open: 'Buka Walt',
       two: 'Punya username Telegram (contoh: @budi_88).',
       howUsername: 'Belum punya? Telegram → ☰ / Pengaturan → Username → tulis nama → ✓',
-      opened: 'Saya sudah buka Walt dan tekan Mulai',
+      opened: 'Aku sudah buka Walt dan ketuk Mulai',
       check: 'Cek & lanjut',
       done: 'Walt siap',
       sendTo: (u: string) => `Pinjaman dikirim ke @${u}`,
       next: 'Lanjut',
       again: 'Cek lagi',
       errors: {
-         no_username: 'Kamu belum punya username Telegram. Buat dulu (Telegram → ☰ / Pengaturan → Username), lalu tekan "Cek lagi".',
+         no_username: 'Kamu belum punya username Telegram. Buat dulu (Telegram → ☰ / Pengaturan → Username), lalu ketuk "Cek lagi".',
          no_telegram: 'Hubungkan Telegram dulu (langkah 1).',
          username_taken: 'Username ini sudah dipakai akun lain. Hubungi kami.',
          not_id_track: 'Akun ini bukan untuk Indonesia.',
-         error: 'Tidak bisa cek sekarang. Coba lagi sebentar.'
+         error: 'Belum bisa dicek sekarang. Tunggu sebentar, lalu coba lagi.'
       } as Record<string, string>
    },
    en: {

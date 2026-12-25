@@ -31,17 +31,17 @@ export const REACH_DEAL: Record<'en' | 'fil' | 'id' | 'th' | 'vi', readonly [str
    fil: [
       'Magme-message kami 2 araw bago ang sahod mo',
       'Sasagot ka sa loob ng 1 araw',
-      'Hindi makakabayad sa oras? Sabihan mo kami bago ang due date',
+      'Hindi makakabayad on time? Sabihan mo kami bago ang due date',
       '3 araw na walang sagot: tatawagan ka namin'
    ],
    id: [
       'Kami kirim pesan 2 hari sebelum gajian',
       'Kamu balas dalam 1 hari',
       'Tidak bisa bayar tepat waktu? Kabari kami sebelum tanggalnya',
-      '3 hari tanpa kabar: kami telepon kamu'
+      '3 hari tanpa kabar: kami akan telepon kamu'
    ],
    th: [
-      'เราจะส่งข้อความหา 2 วันก่อนเงินเดือนออก',
+      'เราจะส่งข้อความหาคุณ 2 วันก่อนเงินเดือนออก',
       'คุณตอบกลับภายใน 1 วัน',
       'จ่ายไม่ทัน? บอกเราก่อนถึงวันครบกำหนด',
       'เงียบ 3 วัน: เราจะโทรหาคุณ'

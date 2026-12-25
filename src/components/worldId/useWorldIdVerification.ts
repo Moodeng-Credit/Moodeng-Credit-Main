@@ -9,6 +9,8 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
 import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { handleApiError, isApiError } from '@/lib/apiHandler';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { openSupportChat } from '@/lib/support/liveChat';
@@ -49,6 +51,15 @@ export type VerificationProcessingStep = 'confirming' | 'syncing';
 export type VerificationLaunchState = 'idle' | 'preparing' | 'ready' | 'opening' | 'fallback';
 
 export const LONG_PROCESSING_SECONDS = 10;
+
+// Shown in the new tab we open before World ID loads. The page translator doesn't reach that tab.
+const OPENING_WORLD_ID: Record<LocaleCode, string> = {
+   en: 'Opening World ID',
+   fil: 'Binubuksan ang World ID',
+   id: 'Membuka World ID',
+   th: 'กำลังเปิด World ID',
+   vi: 'Đang mở World ID'
+};
 
 const wait = (ms: number) =>
    new Promise<void>((resolve) => {
@@ -118,6 +129,7 @@ export function useWorldIdVerification({
    const dispatch = useDispatch<AppDispatch>();
    const navigate = useNavigate();
    const { showToastByConfig, showToast } = useToast();
+   const openingWorldId = OPENING_WORLD_ID[useOptionalLocalization()?.locale ?? 'en'];
    // The server requires the face check (liveness, or a Didit ID check) before World ID counts.
    const showFaceCheckFirst = useCallback(() => {
       showToast(TOAST_TYPES.INFO, 'Face check first', 'Do the quick face check on the Verify page, then connect World ID.');
@@ -730,10 +742,10 @@ export function useWorldIdVerification({
          placeholderWindow = window.open('', '_blank');
          if (placeholderWindow) {
             placeholderWindow.opener = null;
-            placeholderWindow.document.title = 'Opening World ID';
+            placeholderWindow.document.title = openingWorldId;
             placeholderWindow.document.body.style.fontFamily = 'system-ui, sans-serif';
             placeholderWindow.document.body.style.padding = '24px';
-            placeholderWindow.document.body.textContent = 'Opening World ID...';
+            placeholderWindow.document.body.textContent = `${openingWorldId}...`;
             temporaryLaunchWindowRef.current = placeholderWindow;
          }
       } catch (error) {
@@ -768,6 +780,7 @@ export function useWorldIdVerification({
       launchInCurrentTab,
       launchPreparedWorldIdRequest,
       logTag,
+      openingWorldId,
       prepareWorldIdRequest,
       presentPrepareError,
       showLaunchFallback,

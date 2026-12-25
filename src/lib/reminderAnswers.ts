@@ -11,6 +11,7 @@
 // is not shown.
 import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { currentDateLocale } from '@/utils/dateFormatters';
 
 export const ANSWER_DAYS = [2, 5, 7] as const;
 export type AnswerDays = (typeof ANSWER_DAYS)[number];
@@ -252,14 +253,32 @@ export const paidDayLabel = (iso: string, lang: 'en' | 'fil'): string =>
       month: 'short'
    });
 
-/** 'Sat 26 Dec' (en) / the same in Filipino. Pure. */
+/** 'en' covers every language but Filipino here: a date can't be a key of the page translation, so it follows the page. */
+const pageDateLocale = (): string => {
+   const locale = currentDateLocale();
+   return locale === 'en-US' ? 'en-GB' : locale;
+};
+
+/** 'Sat 26 Dec' (en) / the same in Filipino, or in the page's language. */
 export const moveDayLabel = (iso: string, lang: 'en' | 'fil', parts: 'full' | 'weekday' | 'day' = 'full'): string =>
-   new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-GB', {
+   new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang === 'fil' ? 'fil-PH' : pageDateLocale(), {
       timeZone: 'UTC',
       ...(parts !== 'day' ? { weekday: 'short' } : {}),
       ...(parts !== 'weekday' ? { day: 'numeric' } : {}),
       ...(parts === 'full' ? { month: 'short' } : {})
    });
+
+// "Move to" + the day, in the languages the page translation words: it can't match a text with a weekday and a date in it.
+const MOVE_TO: Partial<Record<LocaleCode, (day: string) => string>> = {
+   id: (day) => `Pindahkan ke ${day}`,
+   th: (day) => `เลื่อนไป ${day}`,
+   vi: (day) => `Dời sang ${day}`
+};
+/** The move button: 'Move to Sat 26 Dec', whole in the app's language. */
+export const moveToLabel = (iso: string, locale: LocaleCode): string => {
+   const lang = answerLang(locale);
+   return (MOVE_TO[locale] ?? ANSWER_COPY[lang].moveTo)(moveDayLabel(iso, lang));
+};
 
 /** '$60' / '$60.50'. Pure. */
 export const moveUsd = (v: number): string => `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
@@ -389,7 +408,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
-      title: 'Hindi makakabayad sa oras?',
+      title: 'Hindi makakabayad on time?',
       moreDays: 'Kailangan ko ng ilang araw pa',
       callMe: 'Tawagan ako',
       howMany: 'Ilang araw pa?',
@@ -402,15 +421,15 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       yesCall: 'Oo, tawagan ako',
       sentCall: 'Tatawagan ka namin ngayong araw.',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
-      sentMessage: 'Imemensahe ka namin ngayong araw.',
+      sentMessage: 'Magme-message kami sa iyo ngayong araw.',
       askedDays: (n) =>
          n ? `Humingi ka ng ${n} araw pa. Sasagot kami ngayong araw.` : 'Humingi ka ng dagdag na araw. Sasagot kami ngayong araw.',
-      askedCall: 'Humingi ka ng tawag. Tatawagan ka namin ngayong araw.',
+      askedCall: 'Nag-request ka ng tawag. Tatawagan ka namin ngayong araw.',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
-      askedMessage: 'Humingi ka ng tawag. Imemensahe ka namin ngayong araw.',
+      askedMessage: 'Nag-request ka ng tawag. Magme-message kami sa iyo ngayong araw.',
       noNumber: 'Wala pa kaming numero mo. Mag-message sa amin sa Messenger.',
       limit: 'Natanggap namin ang mga mensahe mo ngayon. Sasagot kami agad.',
-      error: 'Hindi naipadala. Subukan ulit.',
+      error: 'Hindi na-send. Subukan ulit.',
       close: 'Isara',
       // FIL: NEEDS A NATIVE SPEAKER CHECK (move_due_date words, 2026-12-20)
       moveMine: 'Ilipat ang due date ko',

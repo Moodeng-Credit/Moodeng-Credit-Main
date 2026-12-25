@@ -4,13 +4,28 @@ import { ArrowRight, CalendarDays, Clock3 } from 'lucide-react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
-import { blogPosts, findBlogPost, getBlogPostIsoDate } from '@/views/blogs/blogPosts';
+
+import ArticleView from '@/content/ArticleView';
+import { findPostArticle } from '@/content/registry';
+import { relatedBlogCards } from '@/views/blogs/blogCards';
+import { findBlogPost, getBlogPostIsoDate } from '@/views/blogs/blogPosts';
 import '@/views/blogs/MoodengBlogs.css';
 
 const SITE_ORIGIN = 'https://moodeng.app';
 
+/**
+ * `/blogs/:slug`. A post from src/content/posts gets the article page; anything else is an older post (blogPosts.ts)
+ * with its own page below. Two components on purpose: each sets its own SEO tags, and a parent that also set them
+ * would overwrite the article's title and canonical with its own.
+ */
 export default function MoodengBlogDetail(): JSX.Element {
    const { slug } = useParams();
+   const article = findPostArticle(slug);
+
+   return article ? <ArticleView article={article} /> : <LegacyBlogDetail slug={slug} />;
+}
+
+function LegacyBlogDetail({ slug }: { slug: string | undefined }): JSX.Element {
    const post = findBlogPost(slug);
 
    useLayoutEffect(() => {
@@ -88,7 +103,8 @@ export default function MoodengBlogDetail(): JSX.Element {
       return <Navigate to="/blogs" replace />;
    }
 
-   const relatedPosts = blogPosts.filter((candidate) => candidate.slug !== post.slug).slice(0, 3);
+   // The same category or audience first, new posts included (not simply the first three).
+   const relatedPosts = relatedBlogCards(post);
 
    return (
       <main className="moodeng-blog-detail">

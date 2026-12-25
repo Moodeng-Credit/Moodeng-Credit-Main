@@ -1,6 +1,6 @@
 -- A rejected borrower can't post a loan request, and a request never un-rejects anyone.
 --
--- 2026-12-02: a borrower rejected at 01:44 posted a new request at 12:15 and was 'approved' in the same
+-- A rejected borrower posted a new request the same day and was 'approved' in the same
 -- instant. loan_flow is 'open', where enforce_loan_access_approved let everyone through and
 -- approve_borrower_on_open_flow_loan approved whoever posted a request that wasn't on hold.
 --

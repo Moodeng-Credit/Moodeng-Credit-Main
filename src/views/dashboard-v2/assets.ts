@@ -44,9 +44,8 @@ export const DASHBOARD_V2_ASSETS = {
    shareReddit: `${BASE}/share-reddit.png`, // raddit
    shareInstagram: `${BASE}/share-instagram.svg`,
    shareTiktok: `${BASE}/share-tiktok.svg`,
-   // Banners are exported whole (440px frame incl. 20px side margins, copy baked in).
+   // Exported whole (440px frame incl. 20px side margins, copy baked in). banner_2 (Connect Wallet) is drawn in code.
    verifyBanner: `${BASE}/banner-verify.webp`, // banner_1
-   connectWalletBanner: `${BASE}/banner-connect-wallet.png`, // banner_2
    // Moo-Menu hippos (generated art, cut out to transparent PNG). Basket and envelope still to come.
    mooMenuChef: `${BASE}/moo-menu-chef.webp`,
    mooFriedChicken: `${BASE}/moo-fried-chicken.png`,

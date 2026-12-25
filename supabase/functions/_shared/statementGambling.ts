@@ -66,7 +66,7 @@ const squash = (s: string) =>
 
 /**
  * The betting name a line matches, or null. Like matchGambling, but a generic word ("casino", "slot") that is
- * part of the borrower's own name doesn't count: "LARA MAE CASINO" is a surname (Casiño), not a casino. Pure.
+ * part of the borrower's own name doesn't count: "TALA ROSE CASINO" is a surname (Casiño), not a casino. Pure.
  */
 export const gamblingName = (line: string, merchants: readonly string[], ownNames: readonly string[] = []): string | null => {
    const name = matchGambling(line, merchants);

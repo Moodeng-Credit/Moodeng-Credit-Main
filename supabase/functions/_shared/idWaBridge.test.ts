@@ -50,7 +50,7 @@ Deno.test('the typed message: language and phone type', () => {
 });
 
 Deno.test('a verification code or other text is not a bridge message', () => {
-   assertEquals(parseBridgeKeyword('Verify my Moodeng account: MDNG-3D66AD'), null);
+   assertEquals(parseBridgeKeyword('Verify my Moodeng account: MDNG-7E22BE'), null);
    assertEquals(parseBridgeKeyword('MDNG-DAFTARAN'), null);
    assertEquals(parseBridgeKeyword('halo'), null);
    assertEquals(parseBridgeKeyword(''), null);

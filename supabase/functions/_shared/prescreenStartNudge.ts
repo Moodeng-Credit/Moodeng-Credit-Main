@@ -1,8 +1,8 @@
 // Finish-your-pre-screening reminder (George 2026-11-23). Everyone new is on the pre-screening path
 // (prescreen_all, #1611): Facebook first, then /screen. Some connect Facebook and never come back. On
-// Android, Messenger's "Back to Moodeng" link opens a browser they aren't signed in on, and one
-// borrower gave up there 20 seconds after connecting. 6 of 39 Messenger-connected people in the week
-// to 2026-11-23 never sent a pre-screening, and nothing reminded them.
+// Android, Messenger's "Back to Moodeng" link opens a browser they aren't signed in on, and people
+// gave up there right after connecting. Some Messenger-connected people
+// never sent a pre-screening, and nothing reminded them.
 //
 // loan-access action=start_nudge (pg_cron, hourly) sends at most two reminders per person:
 //   1st  ≥ 1h after they connected Facebook (or WhatsApp)

@@ -45,6 +45,8 @@ const COPY = {
       remitHint: 'In the province or abroad.',
       no: 'No',
       yes: 'Yes',
+      /** The chips under "Do you …?" (Filipino answers those with Hindi / Oo, not Wala / Meron). */
+      doYou: { no: 'No', yes: 'Yes' },
       aMonth: 'How much in a month?',
       howMuch: 'How much?',
       next: 'Continue',
@@ -72,6 +74,7 @@ const COPY = {
       remitHint: 'Sa probinsya o sa abroad.',
       no: 'Wala',
       yes: 'Meron',
+      doYou: { no: 'Hindi', yes: 'Oo' },
       aMonth: 'Magkano sa isang buwan?',
       howMuch: 'Magkano?',
       next: 'Tuloy',
@@ -222,7 +225,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                         testId="pay-gross"
                         value={gross}
                      />
-                     {offered ? <CurrencySwitch inPesos={pesos} lang={lang} offered={offered} onSwitch={switchCurrency} /> : null}
+                     {offered ? <CurrencySwitch inPesos={pesos} lang={locale} offered={offered} onSwitch={switchCurrency} /> : null}
                      <Peso
                         currency={currency}
                         hint={copy.netHint}
@@ -316,7 +319,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                      <YesAmount
                         ask={copy.aMonth}
                         currency={currency}
-                        words={copy}
+                        words={copy.doYou}
                         label={copy.paluwagan}
                         onChange={setPaluwagan}
                         testId="pay-paluwagan"
@@ -325,7 +328,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                      <YesAmount
                         ask={copy.aMonth}
                         currency={currency}
-                        words={copy}
+                        words={copy.doYou}
                         hint={copy.remitHint}
                         label={copy.remit}
                         onChange={setRemit}

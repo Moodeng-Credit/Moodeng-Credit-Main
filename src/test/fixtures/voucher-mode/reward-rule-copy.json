@@ -16,27 +16,27 @@
     "countsFrom": "🍗 Bilang ang food reward simula Dec 1."
   },
   "id": {
-    "earlyNote": "Paying earlier is fine, but earns no reward",
-    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
-    "earlyPaidTitle": "Paid early, thank you! 🎉",
-    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
-    "earlyPaidButton": "Message us",
-    "countsFrom": "🍗 Food reward counts from Dec 1."
+    "earlyNote": "Boleh bayar lebih awal, tapi tidak dapat hadiah",
+    "halfwayRule": "Dihitung kalau kamu bayar di paruh kedua masa pinjamanmu",
+    "earlyPaidTitle": "Dibayar lebih awal, terima kasih! 🎉",
+    "earlyPaidBody": "Pembayaran lebih awal tidak dapat hadiah makanan. Tetap mau? Kirim pesan ke kami.",
+    "earlyPaidButton": "Kirim pesan ke kami",
+    "countsFrom": "🍗 Hadiah makanan dihitung mulai 1 Des."
   },
   "th": {
-    "earlyNote": "Paying earlier is fine, but earns no reward",
-    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
-    "earlyPaidTitle": "Paid early, thank you! 🎉",
-    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
-    "earlyPaidButton": "Message us",
-    "countsFrom": "🍗 Food reward counts from Dec 1."
+    "earlyNote": "ชำระเร็วกว่านั้นได้ แต่จะไม่ได้รางวัล",
+    "halfwayRule": "นับเมื่อคุณชำระในช่วงครึ่งหลังของเงินกู้",
+    "earlyPaidTitle": "ชำระก่อนกำหนดแล้ว ขอบคุณ! 🎉",
+    "earlyPaidBody": "การชำระก่อนกำหนดไม่ได้รับรางวัลอาหาร ยังอยากได้อยู่ไหม? ส่งข้อความหาเรา",
+    "earlyPaidButton": "ส่งข้อความหาเรา",
+    "countsFrom": "🍗 รางวัลอาหารเริ่มนับตั้งแต่ 1 ธ.ค."
   },
   "vi": {
-    "earlyNote": "Paying earlier is fine, but earns no reward",
-    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
-    "earlyPaidTitle": "Paid early, thank you! 🎉",
-    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
-    "earlyPaidButton": "Message us",
-    "countsFrom": "🍗 Food reward counts from Dec 1."
+    "earlyNote": "Trả sớm hơn cũng được, nhưng không có thưởng",
+    "halfwayRule": "Được tính khi bạn trả trong nửa sau của khoản vay",
+    "earlyPaidTitle": "Đã trả sớm, cảm ơn bạn! 🎉",
+    "earlyPaidBody": "Trả sớm không được thưởng đồ ăn. Vẫn muốn nhận? Nhắn tin cho chúng tôi.",
+    "earlyPaidButton": "Nhắn cho chúng tôi",
+    "countsFrom": "🍗 Thưởng đồ ăn được tính từ 1 tháng Mười Hai."
   }
 }

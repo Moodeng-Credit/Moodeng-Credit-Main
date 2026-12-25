@@ -10,7 +10,7 @@ export const thaiCoverageLanding: Record<string, string> = {
    // src/views/borrowerBenefits/sections/HeroSection.tsx
    // Rendered as "<b>Moodeng</b> connects ..."; the text node keeps its own leading space.
    'connects borrowers directly with people willing to lend. There is no escrow desk and no middle-man setting the rules: you request, a moo-lender funds, and your repayment record grows from there.':
-      'เชื่อมผู้ยืมเข้ากับผู้ที่พร้อมให้กู้โดยตรง ไม่มีโต๊ะ escrow และไม่มีคนกลางคอยตั้งกฎ คุณส่งคำขอ Moo-lender ปล่อยกู้ แล้วประวัติการชำระคืนของคุณก็จะเติบโตต่อจากตรงนั้น',
+      'เชื่อมผู้ยืมเข้ากับผู้ที่พร้อมให้กู้โดยตรง ไม่มี escrow และไม่มีคนกลางคอยตั้งกฎ คุณส่งคำขอ Moo-lender ปล่อยกู้ แล้วประวัติการชำระคืนของคุณก็จะเติบโตต่อจากตรงนั้น',
 
    // src/views/borrowerBenefits/sections/FastGlobalAccessSection.tsx
    'Funded in your wallet': 'รับเงินเข้ากระเป๋าเงินของคุณ',
@@ -27,13 +27,13 @@ export const thaiCoverageLanding: Record<string, string> = {
    'Borrowers set the repayment offer before posting.': 'ผู้ยืมกำหนดข้อเสนอการชำระคืนเองก่อนโพสต์คำขอ',
    'You review the story, timeline, and return before choosing to help.': 'คุณดูเรื่องราว ระยะเวลา และผลตอบแทนได้ก่อนตัดสินใจช่วย',
    'Flexible Investment Strategy': 'กลยุทธ์การลงทุนที่ยืดหยุ่น',
-   'Get Tokens called:': 'รับโทเคนที่ชื่อว่า',
+   'Get tokens called:': 'รับโทเคนที่ชื่อว่า:',
    'Get up to 25 IOU tokens for lending to first-time borrowers, plus 1 IOU token for every $1 lent!':
       'รับสูงสุด 25 โทเคน IOU เมื่อปล่อยกู้ให้ผู้ยืมครั้งแรก และรับเพิ่ม 1 โทเคน IOU ทุก $1 ที่ปล่อยกู้!',
-   'Lend to 2nd-time borrowers, get 20 IOU tokens, etc.': 'ปล่อยกู้ให้ผู้ยืมที่ยืมเป็นครั้งที่ 2 รับ 20 โทเคน IOU และอื่น ๆ',
+   'Lend to 2nd-time borrowers, get 20 IOU tokens, etc.': 'ปล่อยกู้ให้ผู้ที่ยืมครั้งที่ 2 รับ 20 โทเคน IOU และอื่น ๆ',
    'Lend 5 times, be invited to the Moodeng Credit DAO.': 'ปล่อยกู้ครบ 5 ครั้ง รับคำเชิญเข้าร่วม Moodeng Credit DAO',
    'These show as IOU points for now. When the airdrop happens, those points help determine token rewards.':
-      'ตอนนี้จะแสดงเป็นแต้ม IOU ไปก่อน เมื่อมีการแจก airdrop แต้มเหล่านี้จะช่วยกำหนดรางวัลโทเคนที่คุณได้รับ',
+      'ตอนนี้จะแสดงเป็นแต้ม IOU ไปก่อน เมื่อมีการแจก airdrop แต้มเหล่านี้จะช่วยกำหนดรางวัลโทเคน',
    'Read IOU docs': 'อ่านเอกสาร IOU',
    'IOU Tokens': 'โทเคน IOU',
    'Focused Social Impact': 'สร้างผลลัพธ์ต่อสังคมอย่างตรงจุด',
@@ -75,11 +75,11 @@ export const thaiCoverageLanding: Record<string, string> = {
    'Verification helps moo-lenders evaluate people they have never met.': 'การยืนยันตัวตนช่วยให้ Moo-lender ประเมินคนที่ไม่เคยพบหน้ากันได้',
    'Better than quick-loan apps': 'ดีกว่าแอปเงินกู้ด่วน',
    'Transparent loans can help borrowers avoid predatory emergency options.':
-      'เงินกู้ที่โปร่งใสช่วยให้ผู้ยืมไม่ต้องพึ่งทางเลือกฉุกเฉินที่เอาเปรียบ',
+      'เงินกู้ที่โปร่งใสอาจช่วยให้ผู้ยืมไม่ต้องพึ่งทางเลือกฉุกเฉินที่เอาเปรียบ',
    'small emergency loans': 'เงินกู้ฉุกเฉินจำนวนเล็กน้อย',
-   'Portable credit builders': 'ผู้สร้างเครดิตที่พกติดตัวได้',
+   'Portable credit builders': 'คนที่สร้างเครดิตแบบพกติดตัว',
    Small: 'เล็ก ๆ',
-   steps: 'ทีละขั้น',
+   steps: 'ขั้นตอน',
    'Not huge money': 'ไม่ใช่เงินก้อนใหญ่',
    'The first loans are intentionally small, useful, and easier to repay responsibly.':
       'เงินกู้ครั้งแรก ๆ ตั้งใจให้มีขนาดเล็ก ใช้ประโยชน์ได้จริง และชำระคืนอย่างรับผิดชอบได้ง่ายกว่า',
@@ -94,7 +94,8 @@ export const thaiCoverageLanding: Record<string, string> = {
    'Support real needs without pretending every loan is life-changing.':
       'ช่วยตอบความต้องการจริง โดยไม่ต้องทำเหมือนว่าเงินกู้ทุกก้อนจะเปลี่ยนชีวิต',
    'Back repeat borrowers': 'สนับสนุนผู้ยืมที่กลับมาอีก',
-   'Good repayment can become a signal for better future access.': 'การชำระคืนที่ดีเป็นสัญญาณที่ช่วยให้เข้าถึงเงินกู้ได้ดีขึ้นในอนาคต',
+   'Good repayment can become a signal for better future access.':
+      'การชำระคืนที่ดีอาจกลายเป็นสัญญาณที่ช่วยให้เข้าถึงเงินกู้ได้ดีขึ้นในอนาคต',
 
    // src/views/lenderBenefits/sections/HowWeVerifySection.tsx
    'Unique person': 'คนจริง ไม่ซ้ำใคร',
@@ -138,7 +139,7 @@ export const thaiCoverageLanding: Record<string, string> = {
    'We start with overseas worker hubs, including South Korea, Taiwan, Japan, Singapore, and nearby cities.':
       'เราเริ่มจากศูนย์กลางแรงงานในต่างแดน เช่น เกาหลีใต้ ไต้หวัน ญี่ปุ่น สิงคโปร์ และเมืองใกล้เคียง',
    'Worker corridors': 'เส้นทางแรงงาน',
-   'Verified borrowers first': 'ผู้ยืมที่ยืนยันตัวตนแล้วมาก่อน',
+   'Verified borrowers first': 'เริ่มจากผู้ยืมที่ยืนยันตัวตนแล้ว',
    'Every borrower completes a one-time identity check before requesting a loan.': 'ผู้ยืมทุกคนต้องยืนยันตัวตนหนึ่งครั้งก่อนขอเงินกู้',
    'Identity checks help us start with users who can prove they are unique, real borrowers.':
       'การยืนยันตัวตนช่วยให้เราเริ่มต้นกับผู้ใช้ที่พิสูจน์ได้ว่าเป็นผู้ยืมตัวจริงและไม่ซ้ำกัน',
@@ -147,12 +148,12 @@ export const thaiCoverageLanding: Record<string, string> = {
    'Verification is a trust signal, not a loan guarantee.': 'การยืนยันตัวตนคือสัญญาณความน่าเชื่อถือ ไม่ใช่การรับประกันเงินกู้',
    'Verified first': 'ยืนยันตัวตนก่อน',
    'Borrowers complete a quick ID + selfie check, or verify with World ID, before they can request loans. That gives moo-lenders a real-person signal, and the ID is checked by our verification partner, never stored by Moodeng.':
-      'ผู้ยืมต้องผ่านการตรวจบัตรประชาชนและเซลฟี่อย่างรวดเร็ว หรือยืนยันด้วย World ID ก่อนจึงจะขอเงินกู้ได้ Moo-lender จึงมั่นใจได้ว่าเป็นคนจริง โดยบัตรจะได้รับการตรวจสอบจากพาร์ทเนอร์ด้านการยืนยันตัวตนของเรา และ Moodeng จะไม่จัดเก็บไว้',
+      'ผู้ยืมต้องผ่านการตรวจบัตรประชาชนและเซลฟี่อย่างรวดเร็ว หรือยืนยันด้วย World ID ก่อนจึงจะขอเงินกู้ได้ สิ่งนี้เป็นสัญญาณให้ Moo-lender เห็นว่าผู้ยืมเป็นคนจริง โดยพาร์ทเนอร์ด้านการยืนยันตัวตนของเราเป็นผู้ตรวจบัตร และ Moodeng ไม่จัดเก็บไว้',
    'Borrowers who already use World App can verify with World ID instead of the ID + selfie check.':
       'ผู้ยืมที่ใช้ World App อยู่แล้วสามารถยืนยันด้วย World ID แทนการตรวจบัตรประชาชนและเซลฟี่ได้',
    'We are starting with Filipinos and Southeast Asians working overseas. Small loans can cover urgent gaps and help borrowers build credit independently.':
       'เราเริ่มต้นกับชาวฟิลิปปินส์และชาวเอเชียตะวันออกเฉียงใต้ที่ทำงานในต่างประเทศ เงินกู้ขนาดเล็กช่วยอุดช่องว่างเมื่อจำเป็นเร่งด่วน และช่วยให้ผู้ยืมสร้างเครดิตได้ด้วยตัวเอง',
    'We are starting with workers and migrants in hubs such as South Korea, Taiwan, Japan, Singapore, and other nearby cities.':
       'เราเริ่มต้นกับแรงงานและผู้ย้ายถิ่นในศูนย์กลางอย่างเกาหลีใต้ ไต้หวัน ญี่ปุ่น สิงคโปร์ และเมืองใกล้เคียงอื่น ๆ',
-   'ID verified': 'ยืนยันบัตรแล้ว'
+   'ID verified': 'ยืนยันตัวตนแล้ว'
 };

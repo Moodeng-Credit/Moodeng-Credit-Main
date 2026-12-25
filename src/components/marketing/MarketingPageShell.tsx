@@ -51,8 +51,8 @@ export default function MarketingPageShell({ children }: MarketingPageShellProps
             <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between px-md-4 md:h-20 md:px-md-5">
                <Link to="/" className="flex min-w-0 items-center gap-md-2" onClick={() => setIsMenuOpen(false)}>
                   <LogoMark className="size-12" />
-                  {/* Signed in on a phone there is only room for one letter of the name: the hippo alone. */}
-                  <span className={`truncate text-md-h5 text-md-heading ${isSignedIn ? 'max-sm:hidden' : ''}`}>Moodeng Credit</span>
+                  {/* On a phone there is only room for a letter or two of the name: the hippo alone (its alt text names the link). */}
+                  <span className="truncate text-md-h5 text-md-heading max-sm:hidden">Moodeng Credit</span>
                </Link>
 
                <nav
@@ -76,13 +76,7 @@ export default function MarketingPageShell({ children }: MarketingPageShellProps
 
                <div className="flex items-center gap-md-1">
                   <LanguageMenu />
-                  {isSignedIn ? (
-                     <UserAvatar
-                        size={44}
-                        alt={username ? `${username} profile` : 'Profile'}
-                        className="border-2 border-white shadow-md-card"
-                     />
-                  ) : null}
+                  {isSignedIn ? <UserAvatar size={44} alt="Profile" className="border-2 border-white shadow-md-card" /> : null}
                   <Link
                      to={appHref}
                      aria-label={appLabel}

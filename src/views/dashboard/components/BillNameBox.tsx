@@ -2,11 +2,13 @@ import { useState } from 'react';
 
 import { chip } from '@/components/aboutYou/moneyParts';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import {
    BILL_NAME_COPY,
    BILL_NAME_MAX,
    billAnswerReady,
    type BillNameAnswer,
+   billUnderQuestion,
    type BillWho,
    billWhoChoices,
    type BillWhose
@@ -32,6 +34,7 @@ export default function BillNameBox({
    onSay: (answer: BillNameAnswer) => Promise<boolean>;
 }) {
    const copy = BILL_NAME_COPY[language] ?? BILL_NAME_COPY.en;
+   const locale = useOptionalLocalization()?.locale;
    // We could not read the name: they type it, and can change it with the answer.
    const typed = !whose.read;
    const [changing, setChanging] = useState(false);
@@ -45,7 +48,14 @@ export default function BillNameBox({
       return (
          <div className="ph-no-capture flex items-center gap-3 pl-9" data-clarity-mask="true" data-testid="bill-name-said">
             <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">
-               {[whose.name, whose.who === 'other' && whose.words ? whose.words : copy.who[whose.who]].filter(Boolean).join(' · ')}
+               {/* The name and who it is are two pieces of text: the page translates the second whatever the name is. */}
+               {whose.name ? (
+                  <>
+                     <span data-i18n-skip="">{whose.name}</span>
+                     {' · '}
+                  </>
+               ) : null}
+               {whose.who === 'other' && whose.words ? whose.words : copy.who[whose.who]}
             </p>
             <button
                className="min-h-[36px] shrink-0 text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
@@ -83,7 +93,7 @@ export default function BillNameBox({
             className="break-words text-[15px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]"
             id={`bill-name-${whose.key}`}
          >
-            {!typed && whose.name ? `${copy.under(whose.name)} ${copy.whoIs}` : copy.whoseName}
+            {!typed && whose.name ? billUnderQuestion(whose.name, language, locale) : copy.whoseName}
          </p>
          <div aria-labelledby={`bill-name-${whose.key}`} className="grid grid-cols-2 gap-2" role="radiogroup">
             {billWhoChoices(electric).map((w, i, all) => (

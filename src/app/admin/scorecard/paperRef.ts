@@ -21,7 +21,7 @@ const pageNo = (v: unknown): number | undefined => (typeof v === 'number' && Num
 
 /** Same amount, as far as a row can tell: rows write whole pesos. Pure. */
 export const sameAmount = (a: number, b: number): boolean => Math.abs(a - b) < 1;
-/** Is this amount written in the text ("Net Salary : 25,633.14")? Pure. */
+/** Is this amount written in the text ("Net Salary : 24,815.27")? Pure. */
 export const hasAmount = (text: string, amount: number): boolean =>
    (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).some((n) => sameAmount(Number(n.replace(/,/g, '')), amount));
 

@@ -1,6 +1,6 @@
--- A payslip shorter than ~12 days (0.4 month) is never multiplied up to a month (2026-12-03: a 9-day
--- "Oct 1–9" payslip with ₱20.5k net was read as ₱68k a month and put a borrower on tier 5; her pay is
--- ₱20.5k). Half-month cutoffs (0.46–0.53) still double. Mirrors docMonthlyPhp / MIN_SCALE_MONTHS in
+-- A payslip shorter than ~12 days (0.4 month) is never multiplied up to a month (2026-12-03: a payslip for
+-- about a week was read as three times the pay and put a borrower on a
+-- tier far too high). Half-month cutoffs (0.46–0.53) still double. Mirrors docMonthlyPhp / MIN_SCALE_MONTHS in
 -- supabase/functions/_shared/incomeLadder.ts. Only the 0.2 → 0.4 bound changes.
 create or replace function app_private.income_doc_monthly_php(p_metrics jsonb, p_currency text, p_doc_type text)
 returns numeric

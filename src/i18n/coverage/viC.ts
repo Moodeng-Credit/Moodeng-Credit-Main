@@ -16,7 +16,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'IOU points reward': 'Thưởng điểm IOU',
    'Purchase amount': 'Số tiền mua',
    'Checking balance…': 'Đang kiểm tra số dư…',
-   'Approving USDC…': 'Đang phê duyệt USDC…',
+   'Approving USDC…': 'Đang chấp thuận USDC…',
    'Confirming purchase…': 'Đang xác nhận giao dịch…',
    'Finalizing…': 'Đang hoàn tất…',
    'Processing…': 'Đang xử lý…',
@@ -71,7 +71,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'We are starting with Filipinos and Southeast Asians overseas in places where World ID verification is available. Small loans can cover urgent gaps and help borrowers build credit independently.':
       'Chúng tôi bắt đầu với người Philippines và người Đông Nam Á ở nước ngoài, tại những nơi có thể xác minh World ID. Các khoản vay nhỏ giúp bù đắp nhu cầu cấp bách và giúp người vay tự xây dựng tín dụng.',
    'Start with verified USDC microloans in real worker corridors.':
-      'Bắt đầu với các khoản vay USDC vi mô đã xác minh, trên những tuyến lao động thực tế.',
+      'Bắt đầu với các khoản vay USDC nhỏ đã xác minh, trên những tuyến lao động thực tế.',
    'Community information': 'Thông tin cộng đồng',
 
    // src/views/lenderBenefits/sections/FeaturesSection.tsx
@@ -103,7 +103,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Filipino workers': 'Lao động Philippines',
    'SEA migrants': 'Người di cư Đông Nam Á',
    'Orb verified': 'Đã xác minh qua Orb',
-   'USDC microloans': 'Khoản vay USDC vi mô',
+   'USDC microloans': 'Khoản vay USDC nhỏ',
 
    // src/views/lenderBenefits/sections/MostNeededSection.tsx
    'First markets': 'Thị trường đầu tiên',
@@ -117,7 +117,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'The problem': 'Vấn đề',
    'Good repayment rarely travels.': 'Lịch sử trả nợ tốt hiếm khi đi theo bạn.',
    'That creates a trust gap for borrowers and a missed opportunity for moo-lenders.':
-      'Điều đó tạo ra khoảng trống niềm tin cho người vay và bỏ lỡ cơ hội của moo-lender.',
+      'Điều đó tạo ra khoảng trống niềm tin cho người vay và khiến moo-lender bỏ lỡ cơ hội.',
    'Credit gets reset': 'Tín dụng bị xóa trắng',
    'A Filipino or SEA worker can repay responsibly abroad and still have no useful credit record.':
       'Một người lao động Philippines hay Đông Nam Á có thể trả nợ đầy đủ ở nước ngoài mà vẫn không có hồ sơ tín dụng nào hữu ích.',
@@ -133,7 +133,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Identity layer': 'Lớp danh tính',
    'World ID is a trust signal, not a loan guarantee.': 'World ID là tín hiệu tin cậy, không phải bảo đảm khoản vay.',
    'Verification makes the borrower harder to fake. The credit signal still comes from transparent terms, small USDC loans, and repayment behavior over time.':
-      'Xác minh khiến người vay khó giả mạo hơn. Tín hiệu tín dụng vẫn đến từ điều khoản minh bạch, các khoản vay USDC nhỏ và thói quen trả nợ theo thời gian.',
+      'Xác minh giúp người vay khó bị giả mạo hơn. Tín hiệu tín dụng vẫn đến từ điều khoản minh bạch, các khoản vay USDC nhỏ và thói quen trả nợ theo thời gian.',
    'World ID helps confirm one real person behind each borrower account.':
       'World ID giúp xác nhận mỗi tài khoản người vay thuộc về một người thật duy nhất.',
    'Moodeng can show verification status without storing passport-style documents.':
@@ -144,7 +144,7 @@ export const vietnameseCoverageC: Record<string, string> = {
 
    // src/views/lenderBenefits/sections/Web3WalletSection.tsx
    'Our solution': 'Giải pháp của chúng tôi',
-   'Credit history that can move with a wallet.': 'Lịch sử tín dụng đi cùng chiếc ví.',
+   'Credit history that can move with a wallet.': 'Lịch sử tín dụng có thể đi cùng chiếc ví.',
    'Moodeng turns small, transparent repayments into a portable credit record borrowers can keep building, even while working abroad.':
       'Moodeng biến những khoản trả nợ nhỏ, minh bạch thành hồ sơ tín dụng mang theo được, để người vay tiếp tục xây dựng ngay cả khi làm việc ở nước ngoài.',
    'Portable wallet history': 'Lịch sử ví mang theo được',
@@ -155,11 +155,11 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Moo-lender có thể xem tín hiệu trả nợ onchain thay vì bắt đầu từ con số 0.',
    'Small loans, real signal': 'Khoản vay nhỏ, tín hiệu thật',
    'Microloans create a practical path for borrowers to build proof over time.':
-      'Khoản vay vi mô tạo ra con đường thiết thực để người vay tích lũy bằng chứng uy tín theo thời gian.',
+      'Khoản vay nhỏ tạo ra con đường thiết thực để người vay tích lũy bằng chứng uy tín theo thời gian.',
    'Moodeng Credit wallet illustration': 'Hình minh họa ví Moodeng Credit',
 
    // src/views/login/components/AuthCard.tsx
-   'Create your account to get started with moodeng.': 'Tạo tài khoản để bắt đầu với Moodeng.',
+   'Create your account to get started with Moodeng.': 'Tạo tài khoản để bắt đầu với Moodeng.',
    'Moodeng Mascot': 'Linh vật Moodeng',
 
    // src/views/login/components/AuthForm.tsx
@@ -180,7 +180,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'OR CONTINUE WITH EMAIL': 'HOẶC TIẾP TỤC BẰNG EMAIL',
    'An account already exists with this email. Please sign in or reset your password.':
       'Email này đã có tài khoản. Vui lòng đăng nhập hoặc đặt lại mật khẩu.',
-   'Registration failed. Please check your information and try again.': 'Đăng ký thất bại. Vui lòng kiểm tra thông tin và thử lại.',
+   'Registration failed. Please check your information and try again.': 'Đăng ký không thành công. Vui lòng kiểm tra thông tin và thử lại.',
 
    // src/views/milestones/Milestones.tsx
    Rewards: 'Phần thưởng',
@@ -230,9 +230,9 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Connecting your wallet lets Moodeng read your on-chain activity to award Pandesal points and send USDC loans directly to you. We never ask for your private keys or seed phrase.':
       'Khi kết nối ví, Moodeng có thể đọc hoạt động on-chain của bạn để cộng điểm Pandesal và gửi khoản vay USDC trực tiếp cho bạn. Chúng tôi không bao giờ yêu cầu khóa riêng tư hay cụm từ khôi phục của bạn.',
    "Your Instant Wallet holds your USDC loans and earns you Pandesal points. It's created instantly from your Moodeng login — no app and no seed phrase — and it's fully yours: you can export its key anytime. Prefer a Base Account? You can connect one instead. We never ask for your private keys or seed phrase.":
-      'Instant Wallet giữ các khoản vay USDC và giúp bạn nhận điểm Pandesal. Ví được tạo ngay từ tài khoản đăng nhập Moodeng — không cần ứng dụng, không cần cụm từ khôi phục — và hoàn toàn thuộc về bạn: bạn có thể xuất khóa bất cứ lúc nào. Muốn dùng Base Account? Bạn có thể kết nối Base Account thay thế. Chúng tôi không bao giờ yêu cầu khóa riêng tư hay cụm từ khôi phục của bạn.',
+      'Instant Wallet giữ các khoản vay USDC và giúp bạn nhận điểm Pandesal. Ví được tạo ngay từ tài khoản đăng nhập Moodeng — không cần ứng dụng, không cần cụm từ khôi phục — và hoàn toàn thuộc về bạn: bạn có thể xuất khóa bất cứ lúc nào. Muốn dùng Base Account? Bạn cũng có thể kết nối Base Account. Chúng tôi không bao giờ yêu cầu khóa riêng tư hay cụm từ khôi phục của bạn.',
    'Wallet unavailable': 'Ví không khả dụng',
-   'Connection failed': 'Kết nối thất bại',
+   'Connection failed': 'Kết nối không thành công',
    'Could not connect wallet. Please try again.': 'Không thể kết nối ví. Vui lòng thử lại.',
    'Prefer a Base Account? Connect it instead': 'Muốn dùng Base Account? Kết nối tại đây',
    'Creating your wallet…': 'Đang tạo ví…',
@@ -250,7 +250,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'What you can do': 'Bạn có thể làm gì',
    'Connect a different wallet address to this moo-lender account.': 'Kết nối một địa chỉ ví khác với tài khoản moo-lender này.',
    'If you created a borrower account by mistake, remove this wallet from it first — or ask us to delete that account or switch its role.':
-      'Nếu bạn lỡ tạo tài khoản người vay, hãy gỡ ví này khỏi tài khoản đó trước — hoặc nhờ chúng tôi xóa tài khoản đó hay đổi vai trò của nó.',
+      'Nếu bạn lỡ tạo tài khoản người vay, hãy gỡ ví này khỏi tài khoản đó trước — hoặc nhờ chúng tôi xóa hay đổi vai trò của tài khoản đó.',
    "Not sure what happened? Message us and we'll help.": 'Không rõ chuyện gì đã xảy ra? Hãy nhắn cho chúng tôi để được hỗ trợ.',
    'Wallet In Use': 'Ví đã được sử dụng',
 
@@ -278,19 +278,19 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Wallet Connected': 'Đã kết nối ví',
    'Loans you receive land right in the app — no other app needed. It also earns you Pandesal points.':
       'Khoản vay bạn nhận được sẽ chuyển thẳng vào ứng dụng — không cần ứng dụng nào khác. Ví còn giúp bạn nhận điểm Pandesal.',
-   'Continue Application': 'Tiếp tục đăng ký',
+   'Continue Application': 'Tiếp tục đăng ký vay',
    Next: 'Tiếp theo',
 
    // src/views/onboarding/WalletFaceCheck.tsx
    'Try the scan again': 'Quét lại',
-   'Connect a wallet instead': 'Kết nối ví khác thay thế',
+   'Connect a wallet instead': 'Hoặc kết nối ví khác',
    'Still checking': 'Vẫn đang kiểm tra',
    'This is taking longer than usual. Your scan is safe — check again in a moment.':
       'Quá trình này lâu hơn bình thường. Ảnh quét của bạn vẫn an toàn — hãy kiểm tra lại sau ít phút.',
    'Start a new scan': 'Quét lại từ đầu',
    'One quick face check': 'Một lần quét khuôn mặt nhanh',
    'Instant Wallets are one per person, so we ask for a ten-second scan before creating yours. You will not need it again.':
-      'Mỗi người chỉ được một Instant Wallet, vì vậy chúng tôi cần bạn quét khuôn mặt 10 giây trước khi tạo ví. Bạn sẽ không phải quét lại lần nữa.',
+      'Mỗi người chỉ được một Instant Wallet, vì vậy chúng tôi cần bạn quét khuôn mặt mười giây trước khi tạo ví. Bạn sẽ không phải quét lại lần nữa.',
    'Connect a wallet I already own': 'Kết nối ví tôi đã có',
    'Could not start the face check. Please try again.': 'Không thể bắt đầu quét khuôn mặt. Vui lòng thử lại.',
    'Quick face check': 'Quét khuôn mặt nhanh',
@@ -368,7 +368,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Send a test email to verify your email configuration': 'Gửi email thử để kiểm tra cấu hình email',
    'Sending...': 'Đang gửi...',
    'Send Test Email': 'Gửi email thử',
-   'Connect your telegram to get the latest updates': 'Kết nối Telegram để nhận thông tin cập nhật mới nhất',
+   'Connect your Telegram to get the latest updates': 'Kết nối Telegram để nhận thông tin cập nhật mới nhất',
    Update: 'Cập nhật',
    Connect: 'Kết nối',
    'Connect your WhatsApp to get the latest updates': 'Kết nối WhatsApp để nhận thông tin cập nhật mới nhất',
@@ -453,7 +453,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Your repayment activity will appear here once a moo-lender funds your first loan.':
       'Hoạt động trả nợ của bạn sẽ hiển thị tại đây khi moo-lender cấp vốn cho khoản vay đầu tiên của bạn.',
    'No repayments yet': 'Chưa có khoản trả nợ nào',
-   'Copy failed': 'Sao chép thất bại',
+   'Copy failed': 'Không sao chép được',
    'Could not copy your wallet address. Copy it manually.': 'Không thể sao chép địa chỉ ví. Vui lòng sao chép thủ công.',
    'Still confirming': 'Vẫn đang xác nhận',
    'Your payment was sent and is taking a moment to confirm. This will update automatically.':
@@ -463,7 +463,7 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Khoản thanh toán của bạn đã thành công nhưng chúng tôi chưa ghi nhận được. Hệ thống sẽ tự động thử lại — hãy liên hệ bộ phận hỗ trợ nếu trạng thái không cập nhật.',
    Connecting: 'Đang kết nối',
    'Loan repaid': 'Đã trả xong khoản vay',
-   'Paid in full': 'Đã trả toàn bộ',
+   'Paid in full': 'Đã trả hết',
    'Pandesal points +': 'Điểm Pandesal +',
    'New borrowing limit': 'Hạn mức vay mới',
    unlocked: 'đã được mở khóa',
@@ -493,7 +493,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    "— and works the same whether you're in the Philippines or traveling.":
       '— và dùng được như nhau dù bạn đang ở Philippines hay đi nước ngoài.',
    'is also available under "Other options".': 'cũng có trong mục “Lựa chọn khác”.',
-   'Fewer options': 'Ít lựa chọn hơn',
+   'Fewer options': 'Ẩn bớt lựa chọn',
    'Other options': 'Lựa chọn khác',
    'You can repay from a wallet, an exchange, a P2P platform, or a local crypto service — whatever is available in your country.':
       'Bạn có thể trả nợ từ ví, sàn giao dịch, nền tảng P2P hoặc dịch vụ tiền mã hóa địa phương — bất kỳ lựa chọn nào có ở quốc gia của bạn.',
@@ -535,7 +535,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    "'s fee — Moodeng never charges to repay.": ' — Moodeng không bao giờ thu phí khi bạn trả nợ.',
    'Checking your balance…': 'Đang kiểm tra số dư…',
    'Funds ready': 'Đã đủ tiền',
-   'USDC received': 'USDC đã nhận',
+   'USDC received': 'Đã nhận USDC',
    needed: 'cần có',
    Tap: 'Nhấn',
    'Pay $': 'Trả $',
@@ -547,16 +547,16 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Sending payment…': 'Đang gửi thanh toán…',
    'Recording your repayment — hang tight.': 'Đang ghi nhận khoản trả nợ — vui lòng đợi một chút.',
    'Sending from your Instant Wallet — no confirmation needed.': 'Đang gửi từ Instant Wallet — không cần xác nhận.',
-   'Approve the transaction in your wallet.': 'Hãy phê duyệt giao dịch trong ví của bạn.',
+   'Approve the transaction in your wallet.': 'Hãy chấp thuận giao dịch trong ví của bạn.',
    'View transaction': 'Xem giao dịch',
    'Paid $': 'Đã trả $',
    'to go.': 'còn lại.',
-   'Paying less than the full $': 'Trả ít hơn toàn bộ $',
+   'Paying less than the full $': 'Trả chưa đủ $',
    'reduces what you owe, but your account stays restricted until this loan is fully repaid.':
       'sẽ giảm số tiền bạn nợ, nhưng tài khoản của bạn vẫn bị hạn chế cho đến khi khoản vay này được trả hết.',
    "You're paying": 'Bạn đang trả',
    'Repay amount': 'Số tiền trả nợ',
-   'of $': 'trong số $',
+   'of $': '/ $',
    remaining: 'chưa trả',
    'Clears this loan ✓': 'Trả hết khoản vay này ✓',
    leaves: 'sẽ còn',
@@ -606,7 +606,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Chơi lại',
    'Your credit': 'Tín dụng của bạn',
-   'Example': 'Ví dụ',
+   Example: 'Ví dụ',
    'Example: request a loan': 'Ví dụ: yêu cầu khoản vay',
    'Apply for loan': 'Đăng ký vay',
    'Repayment complete': 'Đã trả xong nợ',
@@ -654,7 +654,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Pop quiz': 'Trắc nghiệm nhanh',
    'Are you a Credit Level pro?': 'Bạn có phải là cao thủ Hạng tín dụng?',
    'Five quick questions. No pressure — your hippo believes in you.':
-      'Năm câu hỏi nhanh. Đừng lo lắng — chú hà mã của bạn tin tưởng bạn mà.',
+      'Năm câu hỏi nhanh. Đừng lo lắng — cô hà mã của bạn tin tưởng bạn mà.',
    'Ready to grow your limit?': 'Sẵn sàng tăng hạn mức của bạn chưa?',
    'Only request your full limit when you are confident you can repay on time. Smaller loans still build trust.':
       'Chỉ yêu cầu toàn bộ hạn mức khi bạn chắc chắn có thể trả đúng hạn. Khoản vay nhỏ hơn vẫn giúp xây dựng niềm tin.',
@@ -662,7 +662,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'A level is a limit': 'Một hạng chính là một hạn mức',
    'Your level sets the most you can borrow at once.': 'Hạng của bạn quyết định số tiền tối đa bạn có thể vay một lần.',
    'Your first limit is small on purpose, since you have no history yet.':
-      'Hạn mức đầu tiên của bạn cố tình nhỏ, vì bạn chưa có lịch sử vay.',
+      'Hạn mức đầu tiên của bạn nhỏ là có chủ đích, vì bạn chưa có lịch sử vay.',
    'How you grow': 'Cách bạn nâng hạng',
    'Repay your full limit': 'Vay và trả đủ toàn bộ hạn mức',
    'A full-limit loan repaid on time raises your cap.': 'Một khoản vay bằng toàn bộ hạn mức, trả đúng hạn, sẽ nâng mức trần của bạn.',
@@ -695,9 +695,9 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ, và hạn mức này tăng lên khi bạn hoàn thành các Credit-Building Loan.',
    'How do I move to the next level?': 'Làm sao để lên hạng tiếp theo?',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
-      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ trước hoặc đúng ngày đến hạn. Bảng điều khiển luôn hiển thị hạn mức của bạn và những ngày tốt nhất để trả.',
+      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ trước hoặc đúng ngày đến hạn. Trang Tổng quan luôn hiển thị hạn mức của bạn và những ngày tốt nhất để trả.',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
-      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn nhiều khả năng sẽ tăng sau mỗi lần, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
+      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn nhiều khả năng sẽ tăng sau mỗi lần, và trang Tổng quan luôn hiển thị hạn mức của bạn.',
    'Does borrowing a small amount level me up?': 'Vay một khoản nhỏ có giúp tôi lên hạng không?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Không. Vay thấp hơn hạn mức của bạn là một Trust-Building Loan. Nó giúp cải thiện uy tín của bạn với moo-lender nhưng không nâng Hạng tín dụng của bạn. Chỉ một Credit-Building Loan bằng toàn bộ hạn mức mới giúp bạn tiến lên.',
@@ -712,14 +712,14 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Không có mốc thời gian cố định. Mỗi hạng cần một khoản vay bằng toàn bộ hạn mức được trả đúng hạn, nên tốc độ phụ thuộc vào việc bạn vay và trả nhanh thế nào. Người vay trả nợ đầy đủ, đúng hạn có thể lên hạng chỉ sau vài chu kỳ vay.',
    'What happens if I miss a repayment?': 'Điều gì xảy ra nếu tôi trễ hạn trả nợ?',
    'A late or missed repayment reduces your Pandesal points and can pause your progress. Moo-lenders weigh the missed repayment heavily, so keeping payments on time matters more than borrowing size.':
-      'Một lần trả trễ hoặc bỏ lỡ sẽ làm giảm điểm Pandesal của bạn và có thể làm tạm dừng tiến trình nâng hạng. Moo-lender rất coi trọng việc trễ hạn, vì vậy trả đúng hạn quan trọng hơn số tiền vay.',
+      'Trả trễ hoặc không trả sẽ làm giảm điểm Pandesal của bạn và có thể làm tạm dừng tiến trình nâng hạng. Moo-lender rất coi trọng việc trễ hạn, vì vậy trả đúng hạn quan trọng hơn số tiền vay.',
    'Does my Credit Level ever reset?': 'Hạng tín dụng của tôi có bị đặt lại không?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'Tiến trình của bạn gắn liền với ví và lịch sử trả nợ, nên nó luôn theo bạn. Việc trễ hạn không xóa bỏ hạng của bạn, nhưng sẽ làm giảm điểm Pandesal và có thể làm chậm việc nâng hạng sau này.',
    'How big is your first limit?': 'Hạn mức đầu tiên của bạn lớn cỡ nào?',
    'As big as you like': 'Lớn bao nhiêu tùy bạn',
    'Small, on purpose': 'Nhỏ, có chủ đích',
-   'Whatever a friend has': 'Bằng của một người bạn',
+   'Whatever a friend has': 'Bằng hạn mức của bạn bè',
    'It never changes': 'Không bao giờ thay đổi',
    'Yep — your first limit is small. Small, but the climb begins here.':
       'Đúng vậy — hạn mức đầu tiên của bạn nhỏ. Nhỏ thôi, nhưng hành trình nâng hạng bắt đầu từ đây.',
@@ -743,7 +743,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'You got it — a missed repayment pauses progress and dents your Pandesal points.':
       'Đúng rồi — trễ hạn sẽ làm tạm dừng tiến trình và giảm điểm Pandesal của bạn.',
    'Actually it’s a late or missed repayment — that’s what pauses your climb.':
-      'Thực ra là do trả trễ hoặc bỏ lỡ hạn — đó chính là điều làm tạm dừng việc nâng hạng của bạn.',
+      'Thực ra là do trả trễ hoặc không trả — đó chính là điều làm tạm dừng việc nâng hạng của bạn.',
    'Credit Level Legend': 'Huyền thoại Hạng tín dụng',
    'Rising Star': 'Ngôi sao đang lên',
    'Just getting started': 'Vừa mới bắt đầu',
@@ -753,9 +753,9 @@ export const vietnameseCoverageC: Record<string, string> = {
    'See live requests on the request board': 'Xem các yêu cầu đang mở trên Bảng yêu cầu',
    'Credit limit growing step by step': 'Hạn mức tín dụng tăng dần từng bước',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
-      'Một chú hà mã người vay tại quầy Moodeng đang thực hiện quy trình xây dựng tín dụng: yêu cầu, trả nợ đúng hạn, rồi lên hạng',
+      'Một cô hà mã người vay tại quầy Moodeng đang thực hiện quy trình xây dựng tín dụng: yêu cầu, trả nợ đúng hạn, rồi lên hạng',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':
-      'Một chú hà mã người vay và một chú sóc đang xây dựng niềm tin với moo-lender tại quầy cho vay Moodeng',
+      'Một cô hà mã người vay và một chú sóc đang xây dựng niềm tin với moo-lender tại quầy cho vay Moodeng',
 
    // src/views/support/PublicGuide.tsx
    'More guides': 'Thêm hướng dẫn',
@@ -789,13 +789,13 @@ export const vietnameseCoverageC: Record<string, string> = {
    Definitions: 'Định nghĩa',
    'The words, in plain English': 'Giải thích thuật ngữ dễ hiểu',
    'Staking and yield get mixed up a lot — so do payments and DeFi. Here is what each one really means.':
-      'Staking và yield thường bị nhầm lẫn với nhau — thanh toán và DeFi cũng vậy. Đây là ý nghĩa thực sự của từng khái niệm.',
+      'Staking và lợi suất thường bị nhầm lẫn với nhau — thanh toán và DeFi cũng vậy. Đây là ý nghĩa thực sự của từng khái niệm.',
    'Staking secures a blockchain and pays rewards for doing so — you cannot stake USDC that way. Yield is simply the return for lending or supplying USDC in DeFi. Moodeng does neither: it uses USDC to fund and repay community loans.':
-      'Staking giúp bảo mật một blockchain và được trả thưởng vì điều đó — bạn không thể staking USDC theo cách đó. Yield đơn giản là lợi nhuận khi cho vay hoặc cung cấp USDC trong DeFi. Moodeng không làm việc nào trong hai việc này: Moodeng dùng USDC để cấp vốn và trả nợ cho các khoản vay cộng đồng.',
+      'Staking giúp bảo mật một blockchain và được trả thưởng vì điều đó — bạn không thể staking USDC theo cách đó. Lợi suất đơn giản là lợi nhuận khi cho vay hoặc cung cấp USDC trong DeFi. Moodeng không làm việc nào trong hai việc này: Moodeng dùng USDC để cấp vốn và trả nợ cho các khoản vay cộng đồng.',
    'Quick answers to what borrowers ask most about the dollar behind their loans.':
       'Câu trả lời nhanh cho những điều người vay hay thắc mắc về đồng đô la đứng sau khoản vay của họ.',
    'USDC is the money layer under everything you do on Moodeng.': 'USDC là lớp tiền tệ nền tảng cho mọi việc bạn làm trên Moodeng.',
-   'Ready to borrow in stable dollars?': 'Sẵn sàng vay bằng đô la ổn định chưa?',
+   'Ready to borrow in stable dollars?': 'Sẵn sàng vay đô la ổn định?',
    'Your loan arrives as USDC and you repay in USDC — gasless on Base, and always worth what it says.':
       'Khoản vay của bạn đến dưới dạng USDC và bạn trả nợ cũng bằng USDC — không tốn phí gas trên Base, và luôn có giá trị đúng như con số ghi trên đó.',
    'Wallet to wallet': 'Từ ví đến ví',
@@ -833,17 +833,17 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Is USDC safe?': 'USDC có an toàn không?',
    'USDC is issued by the most licensed stablecoin company in the world and is backed 1:1 by highly liquid reserves. Those reserves are attested monthly by independent accounting firms, and every balance is verifiable on-chain.':
       'USDC được phát hành bởi công ty stablecoin có nhiều giấy phép nhất thế giới và được đảm bảo 1:1 bằng các khoản dự trữ có tính thanh khoản cao. Các khoản dự trữ này được các công ty kiểm toán độc lập xác nhận hằng tháng, và mọi số dư đều có thể kiểm tra được on-chain.',
-   'What is the difference between staking and yield?': 'Sự khác biệt giữa staking và yield là gì?',
+   'What is the difference between staking and yield?': 'Sự khác biệt giữa staking và lợi suất là gì?',
    'Staking means locking a token to help secure a proof-of-stake blockchain in exchange for rewards. Yield is the return you earn by lending or supplying USDC in DeFi. USDC is not a staking token, but it can earn yield.':
-      'Staking nghĩa là khóa một token để giúp bảo mật một blockchain proof-of-stake, đổi lại nhận phần thưởng. Yield là lợi nhuận bạn kiếm được khi cho vay hoặc cung cấp USDC trong DeFi. USDC không phải là token staking, nhưng vẫn có thể tạo ra yield.',
+      'Staking nghĩa là khóa một token để giúp bảo mật một blockchain proof-of-stake, đổi lại nhận phần thưởng. Lợi suất là khoản lợi nhuận bạn kiếm được khi cho vay hoặc cung cấp USDC trong DeFi. USDC không phải là token staking, nhưng vẫn có thể tạo ra lợi suất.',
    'What is the difference between real-world use and DeFi use?': 'Sự khác biệt giữa sử dụng trong đời thực và sử dụng trong DeFi là gì?',
    'Real-world use is spending or sending USDC like cash — payments, remittances, cashing out. DeFi use is putting USDC into smart-contract apps to lend, borrow, or swap without a bank. Moodeng loans are real-world use.':
-      'Sử dụng trong đời thực là tiêu hoặc gửi USDC giống như tiền mặt — thanh toán, chuyển tiền, rút tiền mặt. Sử dụng trong DeFi là đưa USDC vào các ứng dụng hợp đồng thông minh để cho vay, vay, hoặc hoán đổi mà không cần ngân hàng. Các khoản vay của Moodeng thuộc dạng sử dụng trong đời thực.',
+      'Sử dụng trong đời thực là tiêu hoặc gửi USDC giống như tiền mặt — thanh toán, chuyển tiền, rút tiền. Sử dụng trong DeFi là đưa USDC vào các ứng dụng hợp đồng thông minh để cho vay, vay, hoặc hoán đổi mà không cần ngân hàng. Các khoản vay của Moodeng thuộc dạng sử dụng trong đời thực.',
    'Do I pay fees to send USDC on Moodeng?': 'Tôi có phải trả phí khi gửi USDC trên Moodeng không?',
    'No. Moodeng uses your Instant Wallet (or a Base Account, if you prefer) on Base, where USDC transfers are gasless. You do not pay network fees to receive a loan or make a repayment.':
       'Không. Moodeng dùng Instant Wallet của bạn (hoặc Base Account, nếu bạn muốn) trên Base, nơi các giao dịch USDC không tốn phí gas. Bạn không phải trả phí mạng để nhận khoản vay hay trả nợ.',
    'No. Moodeng is community lending — USDC is used to fund and repay loans. Staking and yield live in the wider crypto ecosystem, not inside Moodeng.':
-      'Không. Moodeng là nền tảng cho vay cộng đồng — USDC được dùng để cấp vốn và trả nợ cho các khoản vay. Staking và yield thuộc về hệ sinh thái crypto rộng lớn hơn, không nằm trong Moodeng.',
+      'Không. Moodeng là nền tảng cho vay cộng đồng — USDC được dùng để cấp vốn và trả nợ cho các khoản vay. Staking và lợi suất thuộc về hệ sinh thái crypto rộng lớn hơn, không nằm trong Moodeng.',
    'Using USDC on Moodeng Credit': 'Sử dụng USDC trên Moodeng Credit',
 
    // src/views/support/components/NeedMoreHelp.tsx
@@ -855,9 +855,9 @@ export const vietnameseCoverageC: Record<string, string> = {
 
    // src/views/transactions/TransactionDetail.tsx
    'Optional Gift': 'Quà tặng (không bắt buộc)',
-   'Would you like to return the interest as a gift?': 'Bạn có muốn trả lại phần lãi như một món quà không?',
-   'Interest to return': 'Phần lãi cần trả lại',
-   'Return interest?': 'Trả lại phần lãi?',
+   'Would you like to return the interest as a gift?': 'Bạn có muốn hoàn lại tiền lãi như một món quà không?',
+   'Interest to return': 'Tiền lãi sẽ hoàn lại',
+   'Return interest?': 'Hoàn lại tiền lãi?',
    "This is a voluntary gift — once sent, it can't be reversed.": 'Đây là một món quà tự nguyện — một khi đã gửi, không thể hoàn lại.',
    'Hide — this keeps going on its own': 'Ẩn đi — giao dịch vẫn tiếp tục tự động',
    'Sent successfully!': 'Đã gửi thành công!',
@@ -870,7 +870,7 @@ export const vietnameseCoverageC: Record<string, string> = {
 
    // src/views/transactions/TransactionHistory.tsx
    'Your loan activity will appear here once you start borrowing.': 'Hoạt động vay của bạn sẽ hiện ở đây khi bạn bắt đầu vay.',
-   'Interest can be returned': 'Có thể trả lại phần lãi',
+   'Interest can be returned': 'Có thể hoàn lại tiền lãi',
    'All Transactions': 'Tất cả giao dịch',
    Completed: 'Đã hoàn tất',
    'Search transaction history': 'Tìm kiếm lịch sử giao dịch',
@@ -883,7 +883,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Moo-lender Distribution': 'Phân bổ moo-lender',
    'No moo-lender history yet': 'Chưa có lịch sử moo-lender',
    'Once this borrower receives funded loans, the moo-lender distribution will appear here.':
-      'Khi người vay này nhận được các khoản vay đã cấp vốn, phần phân bổ moo-lender sẽ hiện ở đây.',
+      'Khi người vay này có khoản vay được cấp vốn, phần phân bổ moo-lender sẽ hiện ở đây.',
 
    // src/views/user-profile/ProgressHistory.tsx
    'Progress History': 'Lịch sử tiến trình',
@@ -905,27 +905,27 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Người vay này có nhiều Trust-Building Loan nhỏ hơn là Credit-Building Loan bằng toàn bộ hạn mức. Những khoản vay này giúp thể hiện lịch sử trả nợ, nhưng không nâng hạng tín dụng.',
 
    // src/views/user-profile/UserProfile.tsx
-   'Borrower context': 'Bối cảnh người vay',
+   'Borrower context': 'Hoàn cảnh người vay',
    'This account is a moo-lender': 'Tài khoản này là moo-lender',
    'Moo-lenders fund loans rather than borrow, so there is no borrowing history to show here.':
       'Moo-lender cấp vốn cho khoản vay chứ không đi vay, nên không có lịch sử vay để hiển thị ở đây.',
    'Lending Summary': 'Tổng quan cho vay',
    'No Defaults': 'Không có khoản vỡ nợ',
-   'Borrowers Backed': 'Người vay đã hỗ trợ',
+   'Borrowers Backed': 'Người vay được hỗ trợ',
    'No loans funded yet': 'Chưa cấp vốn cho khoản vay nào',
    'This moo-lender has not funded a loan yet, so there is nothing to summarise.':
       'Moo-lender này chưa cấp vốn cho khoản vay nào, nên chưa có gì để tổng hợp.',
-   'Lending Patterns': 'Mô hình cho vay',
+   'Lending Patterns': 'Thói quen cho vay',
    'Loans Funded': 'Khoản vay đã cấp vốn',
    'Who this moo-lender has backed and the status of each loan.': 'Người mà moo-lender này đã hỗ trợ và trạng thái của từng khoản vay.',
    'Loan / borrower': 'Khoản vay / người vay',
-   'Verify to unlock LV.1': 'Xác minh để mở khóa Hạng 1',
+   'Verify to unlock LV.1': 'Xác minh để mở khóa LV.1',
    'Only you can see this': 'Chỉ mình bạn thấy được điều này',
    'Good standing': 'Uy tín tốt',
    'View loan mix': 'Xem cơ cấu khoản vay',
    'Your score appears after at least 2 funded loans from different moo-lenders.':
       'Điểm số của bạn sẽ xuất hiện sau khi có ít nhất 2 khoản vay được cấp vốn từ những moo-lender khác nhau.',
-   'Borrower patterns': 'Mô hình người vay',
+   'Borrower patterns': 'Thói quen của người vay',
    'Recent Loans': 'Khoản vay gần đây',
    'View who has funded this borrower and the status of each loan.':
       'Xem ai đã cấp vốn cho người vay này và trạng thái của từng khoản vay.',
@@ -934,7 +934,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Not enough loan history yet': 'Chưa đủ lịch sử vay',
    'Shows after a few loans.': 'Hiển thị sau vài khoản vay.',
    "Once this borrower completes more loans, you'll see repayment timing, usual loan size, repeat moo-lenders, and borrowing patterns here.":
-      'Khi người vay này hoàn tất thêm nhiều khoản vay, bạn sẽ thấy thời gian trả nợ, quy mô vay thông thường, những moo-lender lặp lại và mô hình vay ở đây.',
+      'Khi người vay này hoàn tất thêm nhiều khoản vay, bạn sẽ thấy thời gian trả nợ, quy mô vay thông thường, những moo-lender đã cho họ vay lại và thói quen vay ở đây.',
    'Default History': 'Lịch sử vỡ nợ',
    'Missed repayments on this borrower’s past loans.': 'Những lần trễ hạn trả nợ trên các khoản vay trước đây của người vay này.',
    'A default happens when a repayment deadline passes without full repayment.': 'Vỡ nợ xảy ra khi hạn trả nợ đã qua mà chưa trả đầy đủ.',
@@ -958,10 +958,10 @@ export const vietnameseCoverageC: Record<string, string> = {
       'Điểm số này thuộc về người vay. Nó đo lường chất lượng của những người đã cho họ vay.',
    'What a high score means': 'Điểm số cao nghĩa là gì',
    'Moo-lenders look independent, established, and natural. They are not all new accounts, not all funding at once, and not overly concentrated in one moo-lender.':
-      'Những moo-lender có vẻ độc lập, đã hoạt động lâu và tự nhiên. Họ không phải toàn bộ là tài khoản mới, không cấp vốn cùng một lúc, và không tập trung quá nhiều vào một moo-lender.',
-   'What it is trying to catch': 'Điều nó đang cố phát hiện',
+      'Các moo-lender trông độc lập, đã hoạt động lâu và tự nhiên. Không phải toàn tài khoản mới, không cấp vốn cùng một lúc, và khoản vay không dồn quá nhiều vào một moo-lender.',
+   'What it is trying to catch': 'Điểm này giúp phát hiện điều gì',
    'A borrower could look trustworthy by using fake moo-lender accounts to fund small loans, then ask for a larger real loan. This score looks for that kind of coordinated moo-lender history.':
-      'Một người vay có thể trông đáng tin bằng cách dùng các tài khoản moo-lender giả để cấp vốn cho khoản vay nhỏ, rồi sau đó xin một khoản vay thật lớn hơn. Điểm số này tìm kiếm kiểu lịch sử moo-lender có phối hợp như vậy.',
+      'Một người vay có thể trông đáng tin bằng cách dùng các tài khoản moo-lender giả để cấp vốn cho khoản vay nhỏ, rồi sau đó xin một khoản vay thật với số tiền lớn hơn. Điểm số này tìm kiếm kiểu lịch sử moo-lender có phối hợp như vậy.',
    'Score bands': 'Các mức điểm',
    "This does not judge the borrower directly. It tells moo-lenders whether the borrower's moo-lender network looks organic or suspicious.":
       'Điểm này không đánh giá trực tiếp người vay. Nó cho moo-lender biết liệu mạng lưới moo-lender của người vay này có tự nhiên hay đáng ngờ.',
@@ -971,10 +971,10 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Loan mix shows whether this borrower is mostly building repayment history with smaller loans, or raising their credit level with full-limit repayments.':
       'Cơ cấu khoản vay cho thấy người vay này chủ yếu xây dựng lịch sử trả nợ bằng các khoản vay nhỏ, hay đang nâng hạng tín dụng bằng cách trả các khoản vay bằng toàn bộ hạn mức.',
    'A healthy borrower can have both: smaller loans for repayment history and full-limit loans for higher future limits.':
-      'Một người vay lành mạnh có thể có cả hai: khoản vay nhỏ để xây dựng lịch sử trả nợ và khoản vay bằng toàn bộ hạn mức để nâng hạn mức trong tương lai.',
+      'Một người vay tốt có thể có cả hai: khoản vay nhỏ để xây dựng lịch sử trả nợ và khoản vay bằng toàn bộ hạn mức để nâng hạn mức trong tương lai.',
    'Start with who they are': 'Bắt đầu bằng việc tìm hiểu họ là ai',
    'Read the borrower context first — whether they are a verified human, how long they have been a member, and how they earn and repay. It frames every number below and tells you whether their reason to borrow fits their situation.':
-      'Hãy xem bối cảnh người vay trước — họ có phải là người đã xác minh không, họ là thành viên bao lâu rồi, và họ kiếm tiền, trả nợ ra sao. Điều này đặt nền tảng cho mọi con số bên dưới và cho bạn biết lý do vay của họ có phù hợp với hoàn cảnh hay không.',
+      'Hãy xem hoàn cảnh người vay trước — họ có phải là người đã xác minh không, họ là thành viên bao lâu rồi, và họ kiếm tiền, trả nợ ra sao. Điều này giúp bạn hiểu đúng mọi con số bên dưới và cho biết lý do vay của họ có phù hợp với tình hình của họ hay không.',
    'Check Credit Level': 'Kiểm tra Hạng tín dụng',
    'Credit Level is the borrower tier. It helps you understand how much trust they have already unlocked through prior behavior.':
       'Hạng tín dụng là bậc của người vay. Nó giúp bạn hiểu họ đã tích lũy được bao nhiêu niềm tin qua hành vi trước đây.',
@@ -984,9 +984,9 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Look at moo-lender diversity': 'Xem mức độ đa dạng moo-lender',
    'This shows whether the borrower has earned trust from multiple moo-lenders, not just one repeated relationship.':
       'Điều này cho thấy người vay đã tạo được niềm tin từ nhiều moo-lender khác nhau, không chỉ từ một mối quan hệ lặp đi lặp lại.',
-   'Use behavior patterns': 'Dùng các mô hình hành vi',
+   'Use behavior patterns': 'Xem thói quen vay và trả nợ',
    'These patterns help you judge risk: how often they borrow, how fast they usually repay, typical loan size, loan term, and repeat moo-lenders.':
-      'Những mô hình này giúp bạn đánh giá rủi ro: họ vay thường xuyên như thế nào, họ thường trả nợ nhanh ra sao, quy mô khoản vay thông thường, kỳ hạn vay, và những moo-lender lặp lại.',
+      'Những thói quen này giúp bạn đánh giá rủi ro: họ vay thường xuyên như thế nào, họ thường trả nợ nhanh ra sao, quy mô khoản vay thông thường, kỳ hạn vay, và những moo-lender đã cho họ vay lại.',
    'Review recent loans': 'Xem lại các khoản vay gần đây',
    'Use the recent loan table to confirm the borrower has a repayment history that matches the request you are thinking about funding.':
       'Dùng bảng khoản vay gần đây để xác nhận người vay có lịch sử trả nợ phù hợp với yêu cầu mà bạn đang cân nhắc cấp vốn.',
@@ -996,13 +996,13 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Moodeng with trophy': 'Moodeng cùng chiếc cúp',
    'Usual amount funded': 'Số tiền cấp vốn thông thường',
    'Typical time to be repaid': 'Thời gian trả nợ thông thường',
-   'Repeat borrowers': 'Người vay lặp lại',
+   'Repeat borrowers': 'Người vay quay lại',
    'Overdue against them': 'Số lần quá hạn với họ',
    'Total Borrowed': 'Tổng số tiền đã vay',
    'Total Loans': 'Tổng số khoản vay',
    'Avg days between loans': 'Số ngày trung bình giữa các khoản vay',
    'Typical loan term': 'Kỳ hạn vay thông thường',
-   'Repeat moo-lenders': 'Moo-lender lặp lại',
+   'Repeat moo-lenders': 'Moo-lender cho vay lại',
    'Close default history': 'Đóng lịch sử vỡ nợ',
    'Close repayment history': 'Đóng lịch sử trả nợ',
    'Close credit level explanation': 'Đóng phần giải thích Hạng tín dụng',
@@ -1011,11 +1011,11 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Moo-lender newness': 'Độ mới của moo-lender',
    'New or inactive wallets count as riskier than established wallets with real on-chain activity.':
       'Ví mới hoặc không hoạt động được xem là rủi ro hơn so với ví đã hoạt động lâu và có hoạt động on-chain thực sự.',
-   'Timing patterns': 'Mô hình thời điểm',
+   'Timing patterns': 'Thời điểm cho vay',
    'Looks for loans arriving in suspicious clusters instead of normal lending intervals.':
       'Tìm kiếm các khoản vay xuất hiện thành từng cụm đáng ngờ thay vì theo khoảng cách cho vay bình thường.',
    'Recent suspicious patterns matter more. Older clean history fades over time.':
-      'Các mô hình đáng ngờ gần đây có ảnh hưởng nhiều hơn. Lịch sử bình thường từ lâu sẽ giảm dần ảnh hưởng theo thời gian.',
+      'Các dấu hiệu đáng ngờ gần đây có ảnh hưởng nhiều hơn. Lịch sử bình thường từ lâu sẽ giảm dần ảnh hưởng theo thời gian.',
    'Group coordination': 'Sự phối hợp theo nhóm',
    'Checks whether many moo-lenders appeared around the same time, which can suggest a recruited group.':
       'Kiểm tra xem có nhiều moo-lender xuất hiện cùng một thời điểm hay không, điều này có thể gợi ý một nhóm được huy động.',
@@ -1036,7 +1036,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    // src/views/withdraw/CashoutFaceCheck.tsx
    'Back to withdraw': 'Quay lại rút tiền',
    "Since this is your first cash-out, we ask for a ten-second scan to confirm it's really you before sending any money out.":
-      'Vì đây là lần rút tiền mặt đầu tiên của bạn, chúng tôi cần bạn quét khuôn mặt trong 10 giây để xác nhận đúng là bạn trước khi gửi bất kỳ khoản tiền nào.',
+      'Vì đây là lần rút tiền đầu tiên của bạn, chúng tôi cần bạn quét khuôn mặt trong mười giây để xác nhận đúng là bạn trước khi gửi bất kỳ khoản tiền nào.',
 
    // src/views/withdraw/Withdraw.tsx
    "You're sending": 'Bạn đang gửi',
@@ -1055,14 +1055,14 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Show me how': 'Chỉ cho tôi cách làm',
    'Video guide coming soon': 'Video hướng dẫn sắp ra mắt',
    'Send only': 'Chỉ gửi',
-   'Verify Base first': 'Xác minh Base trước',
-   'How would you like to cash out?': 'Bạn muốn rút tiền mặt bằng cách nào?',
-   'Pick where to get your cash.': 'Chọn nơi để nhận tiền mặt.',
+   'Verify Base first': 'Kiểm tra Base trước',
+   'How would you like to cash out?': 'Bạn muốn rút tiền bằng cách nào?',
+   'Pick where to get your cash.': 'Chọn nơi để nhận tiền.',
    'Learn more about withdrawal options': 'Tìm hiểu thêm về các cách rút tiền',
    "I'll do this later": 'Tôi sẽ làm việc này sau',
    'Contact support': 'Liên hệ hỗ trợ',
    'Sent!': 'Đã gửi!',
-   'Cashing out…': 'Đang rút tiền mặt…',
+   'Cashing out…': 'Đang rút tiền…',
    'This can take a couple of minutes the first time. Keep this screen open.': 'Lần đầu có thể mất vài phút. Hãy giữ màn hình này mở.',
    'Payout to': 'Chuyển đến',
    "Doesn't look like a valid wallet address.": 'Địa chỉ ví này có vẻ không hợp lệ.',
@@ -1075,7 +1075,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    Withdraw: 'Rút tiền',
    'In PDAX, go to': 'Trong PDAX, vào',
    'Wallet → Withdraw PHP': 'Ví → Rút PHP',
-   'Portfolio → Withdraw / Cash Out': 'Danh mục → Rút tiền / Rút tiền mặt',
+   'Portfolio → Withdraw / Cash Out': 'Portfolio → Withdraw / Cash Out',
    'How to transfer to Binance': 'Cách chuyển sang Binance',
    'Your Binance transfer address': 'Địa chỉ nhận chuyển khoản Binance của bạn',
    Open: 'Mở',
@@ -1087,8 +1087,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    Bank: 'Ngân hàng',
    Maya: 'Maya',
    'Moneybees is a BSP/AMLC-registered cash-out provider. They handle KYC, exchange rate, transaction details, and PHP payout directly with you.':
-      'Moneybees là nhà cung cấp dịch vụ rút tiền mặt được đăng ký với BSP/AMLC. Họ trực tiếp xử lý KYC, tỷ giá, chi tiết giao dịch và chi trả PHP với bạn.',
-   'Your cash-out steps': 'Các bước rút tiền mặt của bạn',
+      'Moneybees là nhà cung cấp dịch vụ rút tiền được đăng ký với BSP/AMLC. Họ trực tiếp xử lý KYC, tỷ giá, chi tiết giao dịch và chi trả PHP với bạn.',
+   'Your cash-out steps': 'Các bước rút tiền của bạn',
    "You're all set": 'Bạn đã sẵn sàng',
    "Finish verifying on the Moneybees page that opened, then tap below. Once Moneybees confirms your identity, they'll reach out by chat.":
       'Hoàn tất xác minh trên trang Moneybees vừa mở ra, sau đó nhấn vào nút bên dưới. Khi Moneybees xác nhận danh tính của bạn, họ sẽ liên hệ qua chat.',
@@ -1114,24 +1114,24 @@ export const vietnameseCoverageC: Record<string, string> = {
    'How to find your Coins.ph receiving address': 'Cách tìm địa chỉ nhận của bạn trên Coins.ph',
    'Copy your Coins.ph address': 'Sao chép địa chỉ Coins.ph của bạn',
    'Enter the amount and tap Sell Now. Your PHP balance updates instantly.':
-      'Nhập số tiền và nhấn Bán ngay. Số dư PHP của bạn sẽ cập nhật ngay lập tức.',
-   'Tap the Withdraw or Cash Out button from your portfolio screen.': 'Nhấn nút Rút tiền hoặc Rút tiền mặt từ màn hình danh mục của bạn.',
+      'Nhập số tiền và nhấn Sell Now. Số dư PHP của bạn sẽ cập nhật ngay lập tức.',
+   'Tap the Withdraw or Cash Out button from your portfolio screen.': 'Nhấn nút Withdraw hoặc Cash Out trên màn hình Portfolio của bạn.',
    'Choose your destination: bank account or e-wallet': 'Chọn nơi nhận: tài khoản ngân hàng hoặc ví điện tử',
    'You can send to your Union Bank, BDO, BPI, or any PH bank — or to GCash or Maya.':
       'Bạn có thể gửi đến Union Bank, BDO, BPI, hay bất kỳ ngân hàng nào ở Philippines — hoặc đến GCash hay Maya.',
    'InstaPay is faster (minutes, ₱50,000 limit per transaction). PESONet clears by end of day for larger amounts.':
-      'InstaPay nhanh hơn (vài phút, giới hạn ₱50.000 mỗi giao dịch). PESONet xử lý xong trong ngày cho các khoản lớn hơn.',
+      'InstaPay nhanh hơn (vài phút, giới hạn ₱50,000 mỗi giao dịch). PESONet xử lý xong trong ngày cho các khoản lớn hơn.',
    'Enter your bank details, then confirm with the OTP': 'Nhập thông tin ngân hàng của bạn, sau đó xác nhận bằng mã OTP',
    'Coins.ph sends a one-time code to your registered phone number to authorize the transfer.':
       'Coins.ph gửi một mã dùng một lần đến số điện thoại đã đăng ký của bạn để xác thực giao dịch.',
-   'Open Binance → Wallet → Receive': 'Mở Binance → Ví → Nhận',
+   'Open Binance → Wallet → Receive': 'Mở Binance → Wallet → Receive',
    'How to find your Binance receiving address': 'Cách tìm địa chỉ nhận của bạn trên Binance',
    'Copy your Binance address': 'Sao chép địa chỉ Binance của bạn',
    'How to copy your Binance address': 'Cách sao chép địa chỉ Binance của bạn',
    'Paste your Binance address': 'Dán địa chỉ Binance của bạn',
    'Pick a trustworthy buyer': 'Chọn người mua đáng tin cậy',
    'Enter the amount and place the order': 'Nhập số tiền và đặt lệnh',
-   'Arrange your cash-out with them': 'Thỏa thuận việc rút tiền mặt với người đó',
+   'Arrange your cash-out with them': 'Thỏa thuận việc rút tiền với họ',
    'Send only after their instructions': 'Chỉ gửi sau khi có hướng dẫn từ họ',
    'Get assisted by chat': 'Được hỗ trợ qua chat',
    'Confirm your payout': 'Xác nhận khoản chi trả của bạn',

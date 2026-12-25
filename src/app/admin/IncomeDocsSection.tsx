@@ -150,7 +150,7 @@ export default function IncomeDocsSection({
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [openRows, setOpenRows] = useState<string | null>(null);
-   // What still needs a decision (papersToDecide.ts), the longest wait first; null until it has loaded.
+   // What still needs a decision (papersToDecide.ts), who is held up by it first; null until it has loaded.
    const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
    // The list opens on those; ?show=all shows every paper.
    const [show, setShow] = useShowParam();
@@ -222,6 +222,7 @@ export default function IncomeDocsSection({
 
    // Yours to decide. One decided just now stays in its place until the next load, so a slip can be put right.
    const queueDocs = rowsInQueue(docs, queue ?? []);
+   const why = new Map((queue ?? []).map((paper) => [paper.id, paper.why]));
    const toDecide = new Set(queueDocs.filter((d) => !d.decision).map((d) => d.id));
    // Sent back to the borrower to fix: waiting on them, so only under Everything.
    const resent = docs.filter((d) => !d.decision && d.user && personUndecided(d.user) && d.verdict === 'resend' && d.risk !== 'red');
@@ -313,7 +314,7 @@ export default function IncomeDocsSection({
                   <li
                      key={doc.id}
                      id={`income-doc-${doc.id}`}
-                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[shownRisk(doc) ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'ring-4 ring-[#f5c542]' : ''}`}
+                     className={`scroll-mt-4 rounded-2xl border p-4 ${RISK_STYLE[shownRisk(doc) ?? ''] ?? 'border-[#3a2d4f] bg-[#1c0a3a]'} ${doc === focused ? 'outline outline-4 outline-[#f5c542]' : ''}`}
                   >
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -349,6 +350,7 @@ export default function IncomeDocsSection({
                                     {waitingText(doc.created_at)}
                                  </span>
                               ) : null}
+                              {why.get(doc.id) ? <span className="ml-2 text-sm font-bold text-[#a89bb8]">{why.get(doc.id)}</span> : null}
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}

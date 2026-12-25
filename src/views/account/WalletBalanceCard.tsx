@@ -92,7 +92,7 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
    id: {
       availableBalance: 'Saldo tersedia',
       subtitle: 'Uang yang kamu terima masuk ke sini.',
-      emptySubtitle: 'Saat pemberi pinjaman mendanaimu, uangnya muncul di sini.',
+      emptySubtitle: 'Saat moo-lender mendanaimu, uangnya muncul di sini.',
       moneyArrivedTitle: 'Uang masuk',
       moneyArrivedBody: 'masuk ke dompetmu',
       cashOut: 'Cairkan dana',
@@ -135,7 +135,7 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       emptySubtitle: 'Khi người cho vay cấp vốn cho bạn, tiền sẽ hiện ở đây.',
       moneyArrivedTitle: 'Tiền đã đến',
       moneyArrivedBody: 'đã vào ví của bạn',
-      cashOut: 'Rút ra tiền mặt',
+      cashOut: 'Rút tiền',
       addMoney: 'Nạp tiền',
       done: 'Xong',
       details: 'Chi tiết ví',
@@ -144,7 +144,7 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Địa chỉ ví',
       copyAddress: 'Sao chép',
       copied: 'Đã sao chép địa chỉ',
-      copyFailed: 'Sao chép thất bại',
+      copyFailed: 'Không sao chép được',
       copyManually: 'Nhấn giữ địa chỉ để sao chép.',
       baseOnly: 'Chỉ mạng Base',
       repay: 'Trả nợ'

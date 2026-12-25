@@ -42,18 +42,18 @@ const COPY = {
       points: ['⚡ Cepat', '💵 $5 atau $10', '📱 Lewat Telegram'],
       needTitle: 'Kamu perlu:',
       required: 'Wajib',
-      walt: 'Dengan Telegram, ubah dolar ke rupiah (dan balik) dengan mudah, kurs bagus (Walt P2P).',
+      walt: 'Lewat Telegram, kamu bisa tukar dolar ke rupiah (dan sebaliknya) dengan mudah, kursnya bagus (Walt P2P).',
       noTelegram: 'Belum punya Telegram?',
       cta: 'Daftar dengan Telegram',
       continue: 'Lanjut',
       closedTitle: 'Belum dibuka',
-      closedBody: 'Pendaftaran Indonesia segera dibuka.',
+      closedBody: 'Pendaftaran untuk Indonesia segera dibuka.',
       signInMember: 'Sudah daftar? Masuk dengan Telegram',
       howTitle: 'Caranya:',
       how: ['Chat kami di WhatsApp', 'Pasang Telegram (kami pandu)', 'Daftar di Telegram'],
       haveTelegram: 'Sudah punya Telegram?',
       noTelegramYet: 'Belum punya Telegram? Chat di WhatsApp',
-      lender: 'Akun pemberi pinjaman tidak bisa ikut.',
+      lender: 'Akun lender tidak bisa ikut.',
       notIndonesia: 'Bukan dari Indonesia?'
    },
    en: {
@@ -240,9 +240,7 @@ export default function IdLanding() {
             className={
                waEntry && (waTapped || waTelegram)
                   ? 'flex flex-col gap-2 pt-2'
-                  : waEntry
-                    ? 'sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 bg-[#fffaf0] px-4 pb-3 pt-2 dark:bg-[#100d17]'
-                    : 'sticky bottom-3 mt-auto flex flex-col gap-2 pt-2'
+                  : 'sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 bg-[#fffaf0] px-4 pb-3 pt-2 dark:bg-[#100d17]'
             }
          >
             <ErrorText>{joinError || joinedMessage}</ErrorText>

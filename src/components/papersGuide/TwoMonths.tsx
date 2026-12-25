@@ -1,3 +1,5 @@
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { dayMonthIn, otherLanguage } from '@/lib/otherLanguages';
 import type { Paper, PapersLanguage } from '@/lib/papersStep';
 import { daysToSend, type HistoryWindow, rangeWords, sameApp, seenOnBar, shortDay, TWO_MONTHS_COPY } from '@/lib/twoMonths';
 
@@ -6,6 +8,9 @@ import { daysToSend, type HistoryWindow, rangeWords, sameApp, seenOnBar, shortDa
 /** The two months as one bar: green = days we have, empty = still to send. */
 export function TwoMonthsBar({ window: w, language, today }: { window: HistoryWindow; language: PapersLanguage; today: string }) {
    const words = TWO_MONTHS_COPY[language];
+   const locale = useOptionalLocalization()?.locale;
+   const other = language === 'fil' ? null : otherLanguage(locale);
+   const day = (d: string) => (other ? dayMonthIn(d, other) : shortDay(d));
    return (
       <div className="flex flex-col gap-1.5" data-testid="two-months-bar">
          <div
@@ -21,7 +26,7 @@ export function TwoMonthsBar({ window: w, language, today }: { window: HistoryWi
             ))}
          </div>
          <div className="flex justify-between text-[13px] font-semibold leading-[16px] text-[#7b6b8c] dark:text-[#b9abcc]">
-            <span>{shortDay(w.from)}</span>
+            <span>{day(w.from)}</span>
             <span className="flex items-center gap-3">
                <span className="flex items-center gap-1">
                   <i aria-hidden="true" className="size-2.5 rounded-full bg-[#2f8a4a] dark:bg-[#4fb56d]" />
@@ -32,7 +37,7 @@ export function TwoMonthsBar({ window: w, language, today }: { window: HistoryWi
                   {words.missing}
                </span>
             </span>
-            <span>{w.to >= today ? (language === 'fil' ? 'Ngayon' : 'Today') : shortDay(w.to)}</span>
+            <span>{w.to >= today ? (language === 'fil' ? 'Ngayon' : 'Today') : day(w.to)}</span>
          </div>
       </div>
    );

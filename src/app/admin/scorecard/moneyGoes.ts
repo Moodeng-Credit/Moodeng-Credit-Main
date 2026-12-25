@@ -116,7 +116,7 @@ const NO_NAME =
 const WALLET = /transfer\s+from\s+(\+?\d[\d\s-]{8,14}\d)\s+to\s+(\+?\d[\d\s-]{8,14}\d)/i;
 
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim();
-/** A name's letters only, lowercased, as tokens ("Piolo S. Costales" → piolo, s, costales). */
+/** A name's letters only, lowercased, as tokens ("Lito S. Dimaano" → lito, s, dimaano). */
 const tokens = (s: string) =>
    s
       .toLowerCase()
@@ -157,7 +157,7 @@ function personOn(text: string): string | null {
 /** The words of a name besides the bank's ("MariBank Carla Demo" → carla, demo); [] when only a bank is named. Pure. */
 export const wordsBesideBank = (name: string): string[] => tokens(name.replace(ALL_BANKS, ' ').replace(BANK_WORDS, ' '));
 
-/** One name for a person however the statement spells them: first and last word ("piolo costales"). */
+/** One name for a person however the statement spells them: first and last word ("lito dimaano"). */
 const personKey = (name: string) => {
    const t = tokens(name);
    return t.length > 1 ? `${t[0]} ${t[t.length - 1]}` : (t[0] ?? '');

@@ -16,13 +16,14 @@ export async function loadForecast(): Promise<ForecastInput> {
    ]);
    if (loans.error) throw loans.error;
    if (code.error) throw code.error;
+   // Without the "not counted" marks those loans would be in the late money.
+   if (marks.error) throw marks.error;
    // A cut-off list would give a wrong number without any sign of it.
    if ((loans.count ?? 0) > loans.data.length) throw new Error(`Only ${loans.data.length} of ${loans.count} loans were read`);
    return {
       rows: loans.data as unknown as ForecastLoanRow[],
       covered: new Map(plans.flatMap((p) => (p.started_at ? [[p.old_loan.id, p.started_at] as const] : []))),
       mahjidCodeId: code.data.id,
-      // Unreadable marks leave no loan out.
       leftOut: new Set((marks.data ?? []).map((mark: { loan_id: string }) => mark.loan_id))
    };
 }

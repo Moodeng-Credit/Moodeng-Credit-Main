@@ -130,7 +130,7 @@ export const remainingIdr = (loan: { repayIdr?: number | null; repaidIdr?: numbe
 
 /** Shown (and submit disabled) when the server has no fresh USD/IDR rate. */
 export const ID_NO_RATE_TEXT = {
-   id: 'Kurs Rupiah belum tersedia. Coba lagi sebentar lagi.',
+   id: 'Kurs rupiah belum tersedia. Coba lagi sebentar lagi.',
    en: 'The rupiah exchange rate isn’t available right now. Try again soon.'
 } as const;
 
@@ -188,8 +188,8 @@ export const idLoanTermMessage = (
          en: 'Finish your sign-up steps and call before you borrow.'
       },
       amount: { id: `Pilih jumlah pinjaman: ${amounts}.`, en: `Choose a loan amount: ${amounts}.` },
-      repayment_low: { id: `Pengembalian minimal ${fmt(min)}.`, en: `Repay at least ${fmt(min)}.` },
-      repayment_high: { id: `Pengembalian maksimal ${fmt(max)}.`, en: `Repay at most ${fmt(max)}.` },
+      repayment_low: { id: `Pembayaran minimal ${fmt(min)}.`, en: `Repay at least ${fmt(min)}.` },
+      repayment_high: { id: `Pembayaran maksimal ${fmt(max)}.`, en: `Repay at most ${fmt(max)}.` },
       date: {
          id: `Pilih kapan kamu bayar (paling lama ${rules.maxTermDays} hari).`,
          en: `Choose when you’ll repay (within ${rules.maxTermDays} days).`

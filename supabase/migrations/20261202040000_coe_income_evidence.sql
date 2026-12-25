@@ -4,8 +4,8 @@
 --
 -- WHY. app_private.limit_ai_evidence only knew two things: a pre-screening payslip read (income score 9+)
 -- and a clean uploaded payslip. The pre-screening "coe" answer was ignored, even when the grader gave it
--- 10/10: a borrower with an official government salary notice in the tier 3 band (P14k-20k) was placed by
--- the sign-up answer in tier 2 (cap $25); the team moved them by hand (a borrower_limit_ceilings row).
+-- 10/10: a borrower with an official government salary notice was placed by
+-- the sign-up answer in a lower tier; the team moved them by hand (a borrower_limit_ceilings row).
 --
 -- WHAT THE GRADER STORES. grade.answers[q='coe'] = {q, score 0-10, note, transcript}: a score for "real,
 -- theirs, recent", a sentence for the team, NO figure (most COEs print no salary at all). So the figure is

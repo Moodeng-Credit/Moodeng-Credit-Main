@@ -72,6 +72,7 @@ import {
 import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { useLadderLive } from '@/lib/ladderGate';
+import { otherLanguage, shortDayIn } from '@/lib/otherLanguages';
 import { capUsableLimit } from '@/lib/pace';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
@@ -108,6 +109,7 @@ import {
    growsNowLine,
    oldRuleRaiseCap,
    ruleForLoan,
+   sentenceDateLocale,
    showRepaySpinNote,
    spinNextLoanLine,
    tierAdviceLine,
@@ -168,8 +170,8 @@ const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: '
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
 // When they tapped "I sent it" (the guide's last card). $0 in the wallet always shows "No USDC yet"; for 30 min
-// after "I sent it" it also says "can take up to 30 minutes" (12-08: a borrower tapped "I sent it" without
-// sending, then got "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
+// after "I sent it" it also says "can take up to 30 minutes" (a borrower tapped "I sent it" without
+// sending, then got "Waiting for your USDC" on every Repay Now and thought the button was broken).
 const repaySentMemoryKey = (loanId: string) => `moodeng-repay-sent:${loanId}`;
 const GUIDE_SOURCES: FundSourceId[] = ['gcrypto', 'pdax', 'coinsph', 'binance', 'moneybees', 'reku', 'tokocrypto', 'indodax', 'pintu'];
 /** This phone remembers them past the first card of some app's steps for this loan. */
@@ -474,13 +476,21 @@ const getDueCountdownCopy = (loan: Loan): string => {
 
 // The calendar due date, read as stored (midnight UTC), so it never slips a day on a device set west
 // of UTC. No clock time: "Due Sep 30" means by the end of Sep 30 where the borrower is.
-const getDueDateShortCopy = (loan: Loan): string =>
-   parseDateSafely(currentDueDate(loan)).toLocaleDateString(undefined, {
+const getDueDateShortCopy = (loan: Loan, locale: string): string => {
+   const due = parseDateSafely(currentDueDate(loan));
+   const lang = otherLanguage(locale);
+   // Indonesian, Thai and Vietnamese: "26 Des 2026", always with this calendar's year (a Thai date would say 2569).
+   if (lang && !Number.isNaN(due.getTime())) {
+      const day = shortDayIn(due.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), lang);
+      return `${day}${lang === 'vi' ? ',' : ''} ${due.getUTCFullYear()}`;
+   }
+   return due.toLocaleDateString(undefined, {
       month: 'short',
       day: 'numeric',
       year: 'numeric',
       timeZone: 'UTC'
    });
+};
 
 const isLoanOverdue = (loan: Loan): boolean => isPastDueDay(currentDueDate(loan), getLoanTimezone(loan));
 // "Payment 1 of 2 · " on a split loan, nothing otherwise.
@@ -1034,7 +1044,7 @@ export default function Repay() {
               : null
          : null;
 
-   const paymentCtaAmount = repaymentAmount ? `$${formatCurrency(parsedRepaymentAmount)}` : 'loan';
+   const paymentCtaAmount = repaymentAmount ? `$${formatCurrency(parsedRepaymentAmount)}` : '';
    // Surface the figure on the button itself so the borrower confirms the amount at the
    // moment of commitment; fall back to a plain label when there's no valid amount yet.
    const hasValidPayAmount = Boolean(repaymentAmount) && !amountError && parsedRepaymentAmount > 0;
@@ -1896,7 +1906,7 @@ export default function Repay() {
       () =>
          selectedLoan && !completion
             ? {
-                 ariaLabel: account.isConnected ? `Pay now ${paymentCtaAmount}` : `Connect and pay ${paymentCtaAmount}`,
+                 ariaLabel: (account.isConnected ? `Pay now ${paymentCtaAmount}` : `Connect and pay ${paymentCtaAmount}`).trim(),
                  disabled: isRepayDisabled,
                  icon: 'dollar-circle.svg',
                  id: 'repay-pay-now',
@@ -2364,10 +2374,10 @@ export default function Repay() {
          {selectedRemainingIdr !== null ? (
             // Rupiah peg: the rupiah left is what they owe; the USDT is today's price for it.
             <div className="mb-4 rounded-md-input border border-[#e9e3f8] bg-[#f7f4ff] px-3 py-3 dark:border-[#2a1f4f] dark:bg-[#1e1535]">
-               <p className="text-xs font-medium text-[#6b6090] dark:text-[#a095c8]">{locale === 'en' ? 'Left to pay' : 'Sisa'}</p>
+               <p className="text-xs font-medium text-[#6b6090] dark:text-[#a095c8]">Left to pay</p>
                <p className="text-3xl font-bold tracking-tight text-[#1a1240] dark:text-white">{formatIdr(selectedRemainingIdr)}</p>
                <p className="mt-0.5 text-xs text-[#6b6090] dark:text-[#a095c8]">
-                  ≈ {formatCurrency(selectedRemaining)} USDT {locale === 'en' ? 'today' : 'hari ini'}
+                  ≈ {formatCurrency(selectedRemaining)} USDT <span>today</span>
                </p>
             </div>
          ) : null}
@@ -3049,7 +3059,8 @@ export default function Repay() {
       // Their rule since the switch, before the days that grow the limit: "Pay from Dec 25 to grow your limit.
       // Pay now: one spin, no sure raise." (or, in the first days, "… Before Dec 15, paying adds nothing.").
       // Only for a loan that would count and can still add something; nothing in the 2nd half or when late.
-      const shortDate = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: loanTz });
+      const shortDate = (at: number) =>
+         new Date(at).toLocaleString(sentenceDateLocale(locale), { month: 'short', day: 'numeric', timeZone: loanTz });
       const tierLine =
          ceilingKnown && clearsLoan && tierOffer?.canGrow && (tierOffer.phase === 'early' || tierOffer.phase === 'too_early')
             ? tierAdviceLine(tierOffer.phase, { growsFrom: shortDate(growsFromMs), earnsFrom: shortDate(earnsFromMs) }, locale)
@@ -3253,7 +3264,7 @@ export default function Repay() {
                         <CalendarDays className="size-[15px]" aria-hidden="true" />
                         {dueLabel}
                      </div>
-                     <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueDateShortCopy(selectedLoan)}</div>
+                     <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueDateShortCopy(selectedLoan, locale)}</div>
                   </div>
                   <div className="min-w-0 border-l border-white/20 pl-4">
                      <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#efe6ff]">
@@ -3635,7 +3646,7 @@ export default function Repay() {
                                        <span className="mt-0.5 block text-[14px] leading-[18px] text-[#6f5f40] dark:text-[#bfb29a]">{sourceLine(id)}</span>
                                        <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">
                                           {id === 'gcrypto' ? <span>No new app</span> : null}
-                                          <span>{guideCardTotal(id)} steps</span>
+                                          <span>{`${guideCardTotal(id)} steps`}</span>
                                           {id === 'pdax' ? (
                                              <span className="inline-flex items-center gap-1 text-[#8a4b00] dark:text-[#ffc46b]">
                                                 <Clock className="size-3.5" aria-hidden="true" />
@@ -3877,7 +3888,7 @@ export default function Repay() {
                                        aria-expanded={showOtherWays}
                                        className="flex w-full items-center justify-center gap-1 border-t border-[#ede9f8] pt-3 text-[13px] font-semibold text-[#6c3fe0] dark:border-[#2a1f4f]"
                                     >
-                                       {locale === 'en' ? 'Other ways' : 'Cara lain'}
+                                       Other ways
                                        <ChevronDown
                                           className={`h-4 w-4 transition-transform ${showOtherWays ? 'rotate-180' : ''}`}
                                           aria-hidden="true"
@@ -4084,7 +4095,7 @@ export default function Repay() {
                            {isLoanOverdue(selectedLoan) ? 'Past due' : `${getDueCountdownCopy(selectedLoan)}`}
                         </span>
                         <span>
-                           {getPaymentPrefix(selectedLoan)}Due {getDueDateShortCopy(selectedLoan)}
+                           {getPaymentPrefix(selectedLoan)}Due {getDueDateShortCopy(selectedLoan, locale)}
                         </span>
                      </div>
                   </section>

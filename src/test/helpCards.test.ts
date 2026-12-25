@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SEND_DIRECT } from '@/app/documents/incomeDocKinds';
 import {
    CHECKLIST,
+   gotItIn,
    HELP_CARDS,
    HELP_COPY,
    HELP_FACTS_OFF,
@@ -326,6 +327,29 @@ describe('where the buttons go', () => {
             expect(Object.keys(SEND_DIRECT)).toContain(url.searchParams.get('send'));
          }
       }
+   });
+});
+
+describe('Bahasa, Thai and Vietnamese', () => {
+   it('titles are whole sentences in the app language, the rest stays English for the page translation', () => {
+      const title = (locale: 'id' | 'th' | 'vi', f: HelpFacts) => {
+         const v = view(f, 'en', { locale });
+         return v.kind === 'cards' ? v.open[0].title : '';
+      };
+      expect(title('id', facts())).toBe('Kirim **riwayat GCash** bulan **November**');
+      expect(title('th', facts({ payLands: 'bank' }))).toBe('ส่ง**รายการเดินบัญชี** ของเดือน**พฤศจิกายน**');
+      expect(title('vi', facts({ month: '2026-12' }))).toBe('Gửi **lịch sử GCash** của **tháng Mười Hai**');
+      const v = view(facts(), 'en', { locale: 'id' });
+      expect(v.kind === 'cards' && v.open[0].button).toBe('Send GCash history');
+   });
+   it('"Got it" on a finished row means received', () => {
+      expect((['en', 'fil', 'id', 'th', 'vi'] as const).map(gotItIn)).toEqual([
+         'Got it',
+         'Natanggap na',
+         'Sudah diterima',
+         'ได้รับแล้ว',
+         'Đã nhận'
+      ]);
    });
 });
 

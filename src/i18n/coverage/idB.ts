@@ -51,7 +51,7 @@ export const indonesianCoverageB: Record<string, string> = {
    '02 / Reputation': '02 / Reputasi',
    '100% reputation': '100% reputasi',
    'Your standing comes from loans you repay in Moodeng, not contact-list pressure, hidden phone data, or who you already know.':
-      'Reputasimu berasal dari pinjaman yang kamu bayar kembali di Moodeng, bukan dari tekanan lewat daftar kontak, data ponsel yang diambil diam-diam, atau siapa yang sudah kamu kenal.',
+      'Reputasimu berasal dari pinjaman yang kamu bayar kembali di Moodeng, bukan dari tekanan lewat daftar kontak, data HP yang diambil diam-diam, atau siapa yang sudah kamu kenal.',
    '03 / Control': '03 / Kendali',
    '100% borrower control': '100% kendali peminjam',
    'Set your amount, repayment date, and reason upfront so moo-lenders see the same terms you agreed to before anyone funds the request.':
@@ -67,7 +67,7 @@ export const indonesianCoverageB: Record<string, string> = {
       'Moodeng dimulai dengan pinjaman mikro yang terjangkau. Bayar kembali dengan tertib, buka limit lebih besar seiring waktu, dan tunjukkan kepada pemberi pinjaman berikutnya riwayat yang dibangun dari perilaku nyata, bukan tumpukan dokumen.',
    'Small loans': 'Pinjaman kecil',
    'Gradual growth': 'Naik bertahap',
-   'No bank file': 'Tanpa data bank',
+   'No bank file': 'Tanpa berkas bank',
    'Get help': 'Minta bantuan',
 
    // src/views/creditLevelingGuide/CreditLevelingGuide.tsx
@@ -99,7 +99,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'You still need to repay the accepted terms clearly and on time.':
       'Kamu tetap harus membayar kembali sesuai ketentuan yang disepakati, dengan jelas dan tepat waktu.',
    'Paying extra does not skip levels. Moodeng moves one level at a time.':
-      'Membayar lebih tidak membuatmu melompati level. Moodeng naik satu level setiap kali.',
+      'Membayar lebih tidak membuatmu melompati level. Di Moodeng, level naik satu per satu.',
    'Use the full current limit': 'Pakai limit penuhmu saat ini',
    'Example: if your current limit is $15, the credit-building request is $15.':
       'Contoh: jika limit kamu saat ini $15, permintaan Credit-Building Loan-nya adalah $15.',
@@ -109,13 +109,13 @@ export const indonesianCoverageB: Record<string, string> = {
    'Unlock the next level': 'Buka level berikutnya',
    'After a clean repayment, your limit will probably go up. Smaller loans still build trust.':
       'Setelah pembayaran kembali yang lancar, limitmu kemungkinan akan naik. Pinjaman yang lebih kecil tetap membangun kepercayaan.',
-   'Credit Leveling Guide | Moodeng Credit': 'Panduan Naik Level Kredit | Moodeng Credit',
+   'Credit Leveling Guide | Moodeng Credit': 'Panduan naik Level Kredit | Moodeng Credit',
    'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
-      'Cara kerja level kredit Moodeng: limit pertamamu kecil dan naik sedikit setiap kali kamu melunasi pinjaman batas penuh tepat waktu, plus pinjaman trust-building vs credit-building.',
+      'Cara kerja Level Kredit Moodeng: limit pertamamu kecil dan naik sedikit setiap kali kamu melunasi pinjaman sebesar limit penuh tepat waktu, plus pinjaman trust-building vs credit-building.',
    'How to unlock your next Credit Level': 'Cara membuka Level Kredit berikutnya',
    'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then your limit will probably go up.':
       'Naik Level Kredit bukan soal menekan serangkaian tombol. Aturannya cuma satu: pakai limit penuhmu saat ini, bayar kembali sesuai ketentuan tepat waktu, lalu limitmu kemungkinan akan naik.',
-   'Back to Academy': 'Kembali ke Akademi',
+   'Back to Academy': 'Kembali ke Academy',
    'Main credit leveling rule': 'Aturan utama naik Level Kredit',
    'The rule': 'Aturannya',
    'Full limit': 'Limit penuh',
@@ -125,16 +125,16 @@ export const indonesianCoverageB: Record<string, string> = {
       'Contoh: jika limit kamu $15, setelah Credit-Building Loan sebesar $15 dibayar tepat waktu, limitmu kemungkinan akan naik. Pinjaman yang lebih kecil membangun kepercayaan, tetapi tidak menaikkan level kamu.',
    'The level-up path is simple': 'Jalan naik level itu sederhana',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
-      'Naik Level Kredit menghargai satu pola khusus: permintaan sebesar limit penuh, lalu pembayaran kembali yang lancar.',
+      'Sistem Level Kredit menghargai satu pola khusus: permintaan sebesar limit penuh, lalu pembayaran kembali yang lancar.',
    'How credit leveling works': 'Cara kerja naik Level Kredit',
    'Credit ladder': 'Tangga kredit',
-   'Your limit grows one level at a time': 'Limit kamu naik satu level setiap kali',
+   'Your limit grows one level at a time': 'Limitmu naik level demi level',
    'Everyone starts small. After each successful credit-building loan, your limit will probably go up.':
       'Semua orang mulai dari kecil. Setelah setiap Credit-Building Loan yang berhasil, limitmu kemungkinan akan naik.',
    'Credit level progression': 'Tahapan Level Kredit',
    Examples: 'Contoh',
    'Example: if your current limit is $15': 'Contoh: jika limit kamu saat ini $15',
-   'The amount you request changes what kind of loan it is.': 'Jumlah yang kamu minta menentukan jenis pinjamannya.',
+   'The amount you request changes what kind of loan it is.': 'Jumlah yang kamu ajukan menentukan jenis pinjamannya.',
    'What counts': 'Yang dihitung',
    'The clean version': 'Versi ringkasnya',
    'Ready to build the next level?': 'Siap naik ke level berikutnya?',
@@ -165,7 +165,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Your first one unlocks when you post a request': 'Pencapaian pertamamu terbuka saat kamu memposting permintaan',
    'Grow Trust with feeding': 'Beri makan, tumbuhkan kepercayaan',
    'Grow Moodeng, eat on us': 'Besarkan Moodeng, kami traktir makan',
-   'Grow Moodeng to': 'Besarkan Moodeng ke',
+   'Grow Moodeng to': 'Besarkan Moodeng sampai',
    'Reward: ₱': 'Hadiah: ₱',
    'food voucher': 'voucher makanan',
 
@@ -183,22 +183,22 @@ export const indonesianCoverageB: Record<string, string> = {
    'Moodeng reached Apex. Feast time!': 'Moodeng mencapai Apex. Saatnya pesta makan!',
    'This voucher was already claimed.': 'Voucher ini sudah diklaim.',
    "This voucher isn't unlocked yet.": 'Voucher ini belum terbuka.',
-   'Please check your name and mobile number.': 'Periksa lagi nama dan nomor ponselmu.',
+   'Please check your name and mobile number.': 'Periksa lagi nama dan nomor HP kamu.',
    'Salamat! We got it.': 'Terima kasih! Sudah kami terima.',
    "We'll send your ₱": 'Kami akan mengirim kode voucher ₱',
-   'makanan voucher code to your mobile within 2 business days.': 'makanan ke ponselmu dalam 2 hari kerja.',
+   'makanan voucher code to your mobile within 2 business days.': 'makanan ke HP-mu dalam 2 hari kerja.',
    'Preview sample — nothing was sent.': 'Contoh pratinjau — tidak ada yang dikirim.',
    'Full name': 'Nama lengkap',
-   'Mobile number (GCash)': 'Nomor ponsel (GCash)',
-   'Mobile number': 'Nomor ponsel',
+   'Mobile number (GCash)': 'Nomor HP (GCash)',
+   'Mobile number': 'Nomor HP',
    'Email (optional)': 'Email (opsional)',
-   'Send My Voucher': 'Kirim voucher saya',
+   'Send My Voucher': 'Kirim voucherku',
    Embed: 'Sematkan',
-   'Close share': 'Tutup berbagi',
+   'Close share': 'Tutup menu berbagi',
    'More share options': 'Opsi berbagi lainnya',
    'Unavailable right now': 'Belum tersedia saat ini',
    Claim: 'Klaim',
-   Rejected: 'Ditolak',
+   Rejected: 'Tidak disetujui',
    Invite: 'Ajak',
    'Friends joined:': 'Teman bergabung:',
    '· Repaid on time:': '· Bayar tepat waktu:',
@@ -227,12 +227,12 @@ export const indonesianCoverageB: Record<string, string> = {
    'Allow notifications for moodeng.app in your browser settings.': 'Izinkan notifikasi untuk moodeng.app di pengaturan browser kamu.',
    'Get reminders on your iPhone': 'Dapatkan pengingat di iPhone kamu',
    'Tap Share, then "Add to Home Screen". Open Moodeng from your Home Screen, log in and turn on reminders.':
-      'Ketuk Bagikan, lalu "Tambahkan ke Layar Utama". Buka Moodeng dari Layar Utama, masuk, lalu aktifkan pengingat.',
+      'Ketuk Bagikan, lalu "Tambah ke Layar Utama". Buka Moodeng dari Layar Utama, masuk, lalu aktifkan pengingat.',
    'Turn on': 'Aktifkan',
 
    // src/views/dashboard-v2/components/DashboardV2Hero.tsx
    'Your Moodeng': 'Moodeng kamu',
-   Unverified: 'Belum terverifikasi',
+   Unverified: 'Belum verifikasi',
    Hi: 'Hai',
    'Live for': 'Aktif selama',
    day: 'hari',
@@ -262,18 +262,18 @@ export const indonesianCoverageB: Record<string, string> = {
    'Most used': 'Paling banyak dipakai',
    'Quick national ID & selfie check. Available in VN, TW, KR, PH, MY, JP, ID, TH':
       'Cek cepat kartu identitas & selfie. Tersedia di VN, TW, KR, PH, MY, JP, ID, TH',
-   'Milestone Streak!': 'Rentetan pencapaian!',
+   'Milestone Streak!': 'Streak pencapaian!',
    'milestone this week': 'pencapaian minggu ini',
    'milestones this week': 'pencapaian minggu ini',
    'Pandesal fed to Moodeng': 'Pandesal diberikan ke Moodeng',
-   'Keep the streak going: your next milestone is waiting.': 'Pertahankan rentetanmu: pencapaian berikutnya sudah menunggu.',
+   'Keep the streak going: your next milestone is waiting.': 'Pertahankan streak-mu: pencapaian berikutnya sudah menunggu.',
    'See My Next Milestone': 'Lihat pencapaian berikutnya',
    'This week': 'Minggu ini',
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
    'Loading voucher': 'Memuat voucher',
    'Active Loans($)': 'Pinjaman aktif($)',
-   'Pending Request($)': 'Pengajuan menunggu($)',
+   'Pending Request($)': 'Permintaan menunggu($)',
    'Defaulted($)': 'Gagal bayar($)',
    'Due today': 'Jatuh tempo hari ini',
    'Pay Now': 'Bayar sekarang',
@@ -294,22 +294,22 @@ export const indonesianCoverageB: Record<string, string> = {
    'Medicine and school fees this week': 'Obat dan biaya sekolah minggu ini',
    'Bills and transport while waiting on a client payment': 'Tagihan dan ongkos transportasi sambil menunggu pembayaran klien',
    'Emergency groceries': 'Belanja kebutuhan darurat',
-   'Motorbike repair for delivery work': 'Servis motor untuk kerja antar-jemput pesanan',
-   'Restock for my sari-sari store': 'Isi ulang stok warung saya',
+   'Motorbike repair for delivery work': 'Servis motor untuk kerja antar pesanan',
+   'Restock for my sari-sari store': 'Isi ulang stok warungku',
    'New request paused': 'Permintaan baru dijeda',
    OK: 'Oke',
-   'Request limit unavailable': 'Batas permintaan tidak dapat dicek',
-   'We could not check your request limit. Please try again.': 'Kami tidak bisa mengecek batas permintaanmu. Silakan coba lagi.',
-   'I want to borrow': 'Saya ingin meminjam',
+   'Request limit unavailable': 'Limit permintaan tidak bisa dicek',
+   'We could not check your request limit. Please try again.': 'Kami tidak bisa mengecek limit permintaanmu. Silakan coba lagi.',
+   'I want to borrow': 'Aku ingin meminjam',
    'See how to request a short-term USDC loan and build trust through on-time repayment.':
       'Lihat cara mengajukan pinjaman USDC jangka pendek dan membangun kepercayaan lewat pembayaran kembali tepat waktu.',
-   'I want to lend': 'Saya ingin memberi pinjaman',
+   'I want to lend': 'Aku ingin memberi pinjaman',
    'See how to fund loan requests, review borrower trust signals, and earn by supporting people you believe in.':
-      'Lihat cara mendanai permintaan pinjaman, menilai tanda kepercayaan peminjam, dan mendapat imbal hasil dengan mendukung orang yang kamu percaya.',
-   'Not sure yet — just show me around': 'Belum yakin — ajak saya berkeliling dulu',
+      'Lihat cara mendanai permintaan pinjaman, menilai sinyal kepercayaan peminjam, dan mendapat imbal hasil dengan mendukung orang yang kamu percaya.',
+   'Not sure yet — just show me around': 'Belum yakin — ajak aku lihat-lihat dulu',
    'Get a quick overview of how Moodeng works before deciding which side to explore.':
       'Lihat gambaran singkat cara kerja Moodeng sebelum memutuskan sisi mana yang ingin kamu jelajahi.',
-   'The request board': 'Papan Permintaan',
+   'The request board': 'Papan permintaan',
    'This is where borrowers post short-term USDC loan requests and moo-lenders browse them. Both sides of Moodeng meet here.':
       'Di sinilah peminjam memposting permintaan pinjaman USDC jangka pendek dan moo-lender melihat-lihatnya. Kedua sisi Moodeng bertemu di sini.',
    'Borrowers apply here': 'Peminjam mengajukan di sini',
@@ -317,12 +317,12 @@ export const indonesianCoverageB: Record<string, string> = {
       'Peminjam menentukan jumlah pinjaman, tanggal pembayaran kembali, dan alasannya. Setelah terverifikasi, permintaannya tayang di papan ini.',
    'Moo-lenders browse & fund': 'Moo-lender memilih & mendanai',
    "Moo-lenders scroll through open requests, check each borrower's repayment history and trust signals, then fund the ones they believe in.":
-      'Moo-lender menelusuri permintaan yang terbuka, mengecek riwayat pembayaran kembali dan tanda kepercayaan setiap peminjam, lalu mendanai yang mereka percaya.',
+      'Moo-lender menelusuri permintaan yang terbuka, mengecek riwayat pembayaran kembali dan sinyal kepercayaan setiap peminjam, lalu mendanai yang mereka percaya.',
    'Ready to get started?': 'Siap memulai?',
    "Create a free account to borrow or lend. Pick your role after signing up and we'll walk you through the rest.":
       'Buat akun gratis untuk meminjam atau memberi pinjaman. Pilih peranmu setelah mendaftar, dan kami akan memandumu untuk langkah selanjutnya.',
    'This is the marketplace. Once a request is live, moo-lenders review the amount, repayment, and borrower before funding.':
-      'Inilah pasarnya. Setelah permintaan tayang, moo-lender menilai jumlah, pembayaran kembali, dan peminjamnya sebelum mendanai.',
+      'Inilah marketplace-nya. Setelah permintaan tayang, moo-lender menilai jumlah, pembayaran kembali, dan peminjamnya sebelum mendanai.',
    'When you are ready to borrow, this card opens the loan request flow. Got a code from a friend? Add it so we know who invited you.':
       'Saat kamu siap meminjam, kartu ini membuka alur permintaan pinjaman. Punya kode dari teman? Masukkan agar kami tahu siapa yang mengundangmu.',
    'Verify first': 'Verifikasi dulu',
@@ -343,7 +343,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Create your account to request your first loan — or sign in if you already have one.':
       'Buat akunmu untuk mengajukan pinjaman pertama — atau masuk jika kamu sudah punya akun.',
    'This list is the marketplace. Once a request is live, moo-lenders can review the amount, repayment, and borrower profile before funding.':
-      'Daftar ini adalah pasarnya. Setelah permintaan tayang, moo-lender bisa menilai jumlah, pembayaran kembali, dan profil peminjam sebelum mendanai.',
+      'Daftar ini adalah marketplace-nya. Setelah permintaan tayang, moo-lender bisa menilai jumlah, pembayaran kembali, dan profil peminjam sebelum mendanai.',
    'When you are ready to borrow, this card opens the loan request form.':
       'Saat kamu siap meminjam, kartu ini membuka formulir permintaan pinjaman.',
    'Before an unverified borrower can request a loan, Moodeng sends them through a quick identity verification screen.':
@@ -360,23 +360,22 @@ export const indonesianCoverageB: Record<string, string> = {
       'Alasan yang singkat dan spesifik membantu moo-lender memahami permintaanmu dan membangun kepercayaan sebelum mereka mendanainya.',
    'Find open requests': 'Temukan permintaan yang terbuka',
    'As a moo-lender, this board shows people asking for short-term USDC support. Start by comparing the amount, repayment, due date, and reason.':
-      'Sebagai moo-lender, papan ini menampilkan orang-orang yang butuh dana USDC jangka pendek. Mulailah dengan membandingkan jumlah, pembayaran kembali, jatuh tempo, dan alasannya.',
+      'Sebagai moo-lender, di papan ini kamu melihat orang-orang yang butuh dana USDC jangka pendek. Mulailah dengan membandingkan jumlah, pembayaran kembali, jatuh tempo, dan alasannya.',
    'Review the request': 'Tinjau permintaannya',
    'Each card shows what the borrower needs, what they plan to repay, and whether their account is in good standing.':
       'Setiap kartu menunjukkan kebutuhan peminjam, jumlah yang akan mereka bayar kembali, dan apakah akun mereka dalam kondisi baik.',
    'Fund with one tap': 'Danai dengan sekali ketuk',
    'Tap Send Your Help. USDC goes straight from your wallet to the borrower once you approve.':
-      'Ketuk Kirim Bantuanmu. USDC langsung dikirim dari dompetmu ke peminjam setelah kamu menyetujuinya.',
+      'Ketuk Kirim bantuanmu. USDC langsung dikirim dari dompetmu ke peminjam setelah kamu menyetujuinya.',
    'Get repaid, watch for the fee': 'Terima pembayaran, perhatikan biayanya',
    'Repayment comes back to your wallet by the due date shown on each request. After your third funded loan, a small platform fee applies to help cover operating costs.':
       'Pembayaran kembali masuk ke dompetmu paling lambat pada jatuh tempo yang tertera di setiap permintaan. Setelah pinjaman ketiga yang kamu danai, berlaku biaya platform kecil untuk membantu menutup biaya operasional.',
    'Check Borrower Insights': 'Cek wawasan peminjam',
    'Before funding, open Borrower Details to review repayment behavior, credit level, and trust signals. The tour continues there next.':
-      'Sebelum mendanai, buka Detail Peminjam untuk meninjau perilaku pembayaran kembali, Level Kredit, dan tanda kepercayaan. Tur berlanjut di sana.',
+      'Sebelum mendanai, buka Detail peminjam untuk meninjau perilaku pembayaran kembali, Level Kredit, dan sinyal kepercayaan. Tur berlanjut di sana.',
    'Thanks — see you on the call!': 'Terima kasih — sampai jumpa di panggilan!',
-   "The team knows you're coming. The join link is in your email.":
-      'Tim sudah tahu kamu akan hadir. Tautan untuk bergabung ada di emailmu.',
-   'That link has expired': 'Tautan itu sudah kedaluwarsa',
+   "The team knows you're coming. The join link is in your email.": 'Tim sudah tahu kamu akan hadir. Link untuk bergabung ada di emailmu.',
+   'That link has expired': 'Link itu sudah kedaluwarsa',
    'That call reminder is for an older booking. Check your latest message from Moodeng.':
       'Pengingat panggilan itu untuk jadwal yang lama. Cek pesan terbaru dari Moodeng.',
    'Repayment date required': 'Tanggal pembayaran kembali wajib diisi',
@@ -394,7 +393,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Try Again': 'Coba lagi',
    "Request wasn't deleted": 'Permintaan tidak terhapus',
    'Only the borrower who made a pending request can delete it.':
-      'Hanya peminjam yang membuat permintaan yang masih menunggu yang bisa menghapusnya.',
+      'Permintaan yang masih menunggu hanya bisa dihapus oleh peminjam yang membuatnya.',
    'Request deleted': 'Permintaan dihapus',
    'Moo-lenders will no longer see this request on the board.': 'Moo-lender tidak akan lagi melihat permintaan ini di papan.',
    'It may already be funded or unavailable. Refreshing the board now.':
@@ -402,7 +401,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Edit display name': 'Ubah nama tampilan',
    'Role not selected': 'Peran belum dipilih',
    'Verification in progress': 'Verifikasi sedang berlangsung',
-   'Verify Yourself >': 'Verifikasi Diri >',
+   'Verify Yourself >': 'Verifikasi diri >',
    'Browse requests publicly.': 'Lihat permintaan secara publik.',
    'Pick borrower or moo-lender to unlock your dashboard, repayment, and history.':
       'Pilih peminjam atau moo-lender untuk membuka dasbor, pembayaran kembali, dan riwayatmu.',
@@ -410,7 +409,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'The team approved you — apply for your loan now.': 'Tim sudah menyetujuimu — ajukan pinjamanmu sekarang.',
    'See you on the call': 'Sampai jumpa di panggilan',
    'We’re reviewing you': 'Kami sedang meninjaumu',
-   'You can apply right after your video call.': 'Kamu bisa mengajukan pinjaman tepat setelah panggilan videomu.',
+   'You can apply right after your video call.': 'Kamu bisa mengajukan pinjaman tepat setelah video call.',
    'Thanks for reaching out — we’ll message you on Messenger soon.':
       'Terima kasih sudah menghubungi kami — kami akan segera mengirimimu pesan di Messenger.',
    'Borrow USDC to build trust and': 'Pinjam USDC untuk membangun kepercayaan dan',
@@ -445,9 +444,9 @@ export const indonesianCoverageB: Record<string, string> = {
    'Moo-lenders will no longer see it. You can make a new request from the board, but repeated deletes pause new requests for a short time.':
       'Moo-lender tidak akan lagi melihatnya. Kamu bisa membuat permintaan baru dari papan, tetapi menghapus berulang kali akan menjeda permintaan baru untuk sementara.',
    'Deleting...': 'Menghapus...',
-   'Keep request': 'Simpan permintaan',
+   'Keep request': 'Jangan hapus',
    'Quick national ID & selfie check — available in select countries.': 'Cek cepat kartu identitas & selfie — tersedia di negara tertentu.',
-   'World App users can verify with World ID instead.': 'Pengguna World App bisa memverifikasi dengan World ID sebagai gantinya.',
+   'World App users can verify with World ID instead.': 'Pengguna World App juga bisa verifikasi pakai World ID.',
    'Quick answers before you sign up.': 'Jawaban cepat sebelum kamu mendaftar.',
    'Show less': 'Tampilkan lebih sedikit',
    'Take tour': 'Ikuti tur',
@@ -480,16 +479,16 @@ export const indonesianCoverageB: Record<string, string> = {
    'A quick 15-min call with Emma sets you up to cash out and repay easily.':
       'Panggilan singkat 15 menit dengan Emma akan menyiapkanmu untuk mencairkan dana dan membayar kembali dengan mudah.',
    'We meet every borrower on a quick 15-min video call before their first loan.':
-      'Kami bertemu setiap peminjam lewat panggilan video singkat 15 menit sebelum pinjaman pertama mereka.',
+      'Kami bertemu setiap peminjam lewat video call singkat 15 menit sebelum pinjaman pertama mereka.',
    'Before your first loan, we like to meet every borrower — we approve within a day.':
       'Sebelum pinjaman pertamamu, kami ingin mengenal setiap peminjam — kami menyetujui dalam satu hari.',
    'Welcome back': 'Selamat datang kembali',
-   'We missed you!': 'Kami kangen kamu!',
+   'We missed you!': 'Kami menunggumu tadi!',
    "Glad you're here!": 'Senang kamu di sini!',
    'Send to the team': 'Kirim ke tim',
    '15 minutes · on Zoom · you pick the time': '15 menit · lewat Zoom · kamu pilih waktunya',
    'Book your call with Emma': 'Jadwalkan panggilanmu dengan Emma',
-   'Book your 15-min call': 'Jadwalkan panggilan 15 menitmu',
+   'Book your 15-min call': 'Jadwalkan panggilan 15 menit',
    'Set up cash-out to your local currency': 'Atur pencairan dana ke mata uang lokalmu',
    'Quick ID check — have it ready': 'Cek ID singkat — siapkan ID-mu',
    '$10 cash': 'Uang tunai $10',
@@ -510,7 +509,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'The team is unlocking your loan request — we’ll message you the moment it’s ready.':
       'Tim sedang membuka akses permintaan pinjamanmu — kami akan mengabarimu begitu siap.',
    'You’re booked! Tap “I’ll be there” so we keep your spot — you can apply right after the call.':
-      'Jadwalmu sudah terpesan! Ketuk “Saya akan hadir” agar slotmu tetap aman — kamu bisa mengajukan pinjaman tepat setelah panggilan.',
+      'Panggilanmu sudah terjadwal! Ketuk “Aku akan hadir” agar slot kamu aman — kamu bisa mengajukan tepat setelah panggilan.',
    'Thank you for confirming! You can apply right after the call.':
       'Terima kasih sudah mengonfirmasi! Kamu bisa mengajukan pinjaman tepat setelah panggilan.',
    'Thanks for reaching out! We usually reply within a day on Messenger.':
@@ -522,22 +521,22 @@ export const indonesianCoverageB: Record<string, string> = {
    'Moodeng team · Zoom': 'Tim Moodeng · Zoom',
    '· your local time': '· waktu setempatmu',
    'We’ll message you the time': 'Kami akan kirim jadwalnya lewat pesan',
-   "✅ I'll be there": '✅ Saya akan hadir',
+   "✅ I'll be there": '✅ Aku akan hadir',
    '✅ You confirmed — see you there!': '✅ Kamu sudah konfirmasi — sampai jumpa di sana!',
    'Join the meeting': 'Gabung ke panggilan',
    'Have ready': 'Siapkan',
    'Your original ID or passport': 'Kartu identitas atau paspor asli',
-   'Camera on, good light, phone nearby': 'Kamera menyala, cahaya cukup, ponsel di dekatmu',
+   'Camera on, good light, phone nearby': 'Kamera menyala, cahaya cukup, HP di dekatmu',
    'Say hi to Emma on Facebook ›': 'Sapa Emma di Facebook ›',
 
    // src/views/dashboard/components/ContactsStep.tsx
    'Tap Allow when your phone asks, so we can remind you before your due date.':
-      'Ketuk Izinkan saat ponselmu meminta, agar kami bisa mengingatkanmu sebelum jatuh tempo.',
+      'Ketuk Izinkan saat HP-mu meminta, agar kami bisa mengingatkanmu sebelum jatuh tempo.',
    "Couldn't turn on reminders — try again in a moment.": 'Gagal menyalakan pengingat — coba lagi sebentar lagi.',
    "Couldn't start verification — try again in a moment.": 'Gagal memulai verifikasi — coba lagi sebentar lagi.',
-   'Only Moodeng sees this — never moo-lenders.': 'Hanya Moodeng yang melihat ini — tidak pernah moo-lender.',
+   'Only Moodeng sees this — never moo-lenders.': 'Hanya Moodeng yang bisa melihat ini — moo-lender tidak.',
    'How can we reach you?': 'Bagaimana kami bisa menghubungimu?',
-   '1 tap': '1 ketuk',
+   '1 tap': '1 ketukan',
    'Opening WhatsApp…': 'Membuka WhatsApp…',
    'Just hit send — nothing to type': 'Tinggal kirim — tidak perlu mengetik',
    "Skipped — we'll reach you another way": 'Dilewati — kami akan menghubungimu dengan cara lain',
@@ -554,14 +553,14 @@ export const indonesianCoverageB: Record<string, string> = {
    'Turning on…': 'Menyalakan…',
    'We remind you before your due date': 'Kami ingatkan sebelum jatuh tempo',
    'Turn on reminders': 'Nyalakan pengingat',
-   'Get due-date reminders on your phone': 'Dapatkan pengingat jatuh tempo di ponselmu',
+   'Get due-date reminders on your phone': 'Dapatkan pengingat jatuh tempo di HP-mu',
    'On iPhone: tap': 'Di iPhone: ketuk',
    Share: 'Bagikan',
    'Add to Home Screen': 'Tambah ke Layar Utama',
    ', open Moodeng from there and turn on notifications. In the Facebook app, open this page in Chrome or Safari instead.':
       ', buka Moodeng dari sana, lalu nyalakan notifikasi. Jika kamu memakai aplikasi Facebook, buka halaman ini di Chrome atau Safari.',
    'Turn on reminders and continue': 'Nyalakan pengingat dan lanjutkan',
-   'Your phone will ask next. Tap Allow.': 'Ponselmu akan bertanya. Ketuk Izinkan.',
+   'Your phone will ask next. Tap Allow.': 'HP-mu akan bertanya. Ketuk Izinkan.',
    'One more tap: the button below, then Allow.': 'Satu ketukan lagi: tombol di bawah, lalu Izinkan.',
    'Turn on reminders to continue.': 'Nyalakan pengingat untuk melanjutkan.',
 
@@ -616,14 +615,14 @@ export const indonesianCoverageB: Record<string, string> = {
    'Share location': 'Bagikan lokasi',
 
    // src/views/dashboard/components/LoanRequestModal.tsx
-   'I have a regular job': 'Saya punya pekerjaan tetap',
+   'I have a regular job': 'Aku punya pekerjaan tetap',
    'Full-time or part-time with a fixed employer': 'Penuh waktu atau paruh waktu di satu pemberi kerja tetap',
-   'I work for myself': 'Saya bekerja sendiri',
+   'I work for myself': 'Aku kerja mandiri',
    'Freelance, gig work, self-employed, or contract': 'Freelance, kerja lepas, wiraswasta, atau kontrak',
-   'My income varies': 'Penghasilan saya tidak tetap',
+   'My income varies': 'Penghasilanku tidak tetap',
    'Irregular, seasonal, or mixed sources': 'Tidak teratur, musiman, atau dari beberapa sumber',
    'Something else': 'Lainnya',
-   'Describe your situation in your own words': 'Jelaskan situasimu dengan kata-katamu sendiri',
+   'Describe your situation in your own words': 'Ceritakan situasimu dengan kata-katamu sendiri',
    'It varies': 'Tidak menentu',
    'Gap before payday': 'Kekurangan sebelum gajian',
    'Bills before payday': 'Tagihan sebelum gajian',
@@ -650,11 +649,11 @@ export const indonesianCoverageB: Record<string, string> = {
    'Name shown to moo-lenders': 'Nama yang dilihat moo-lender',
    'e.g. Maya, Jay, or a friendly nickname': 'mis. Maya, Jay, atau nama panggilan',
    'Use a first name or friendly nickname.': 'Gunakan nama depan atau nama panggilan.',
-   'Describe your situation': 'Jelaskan situasimu',
+   'Describe your situation': 'Ceritakan situasimu',
    'Tell moo-lenders how you earn, in your own words.':
       'Ceritakan ke moo-lender bagaimana kamu mendapat penghasilan, dengan kata-katamu sendiri.',
    'e.g. I run a small online shop and income changes month to month':
-      'mis. Saya punya toko online kecil dan penghasilannya berubah-ubah tiap bulan',
+      'mis. Aku punya toko online kecil dan penghasilannya berubah-ubah tiap bulan',
    'Be specific, for example teacher or market vendor.': 'Sebutkan dengan jelas, misalnya guru atau pedagang pasar.',
    'e.g. teacher': 'mis. guru',
    'Still needed: how you describe your work.': 'Masih perlu diisi: penjelasan tentang pekerjaanmu.',
@@ -669,20 +668,20 @@ export const indonesianCoverageB: Record<string, string> = {
    'when you get paid': 'kapan kamu gajian',
    'your monthly income': 'penghasilan bulananmu',
    'your monthly expenses': 'pengeluaran bulananmu',
-   'what you need help with': 'kebutuhan bantuanmu',
+   'what you need help with': 'hal yang perlu dibantu',
    'when you get paid, your monthly income': 'kapan kamu gajian, penghasilan bulananmu',
    'when you get paid, your monthly expenses': 'kapan kamu gajian, pengeluaran bulananmu',
-   'when you get paid, what you need help with': 'kapan kamu gajian, kebutuhan bantuanmu',
+   'when you get paid, what you need help with': 'kapan kamu gajian, hal yang perlu dibantu',
    'your monthly income, your monthly expenses': 'penghasilan bulananmu, pengeluaran bulananmu',
-   'your monthly income, what you need help with': 'penghasilan bulananmu, kebutuhan bantuanmu',
-   'your monthly expenses, what you need help with': 'pengeluaran bulananmu, kebutuhan bantuanmu',
+   'your monthly income, what you need help with': 'penghasilan bulananmu, hal yang perlu dibantu',
+   'your monthly expenses, what you need help with': 'pengeluaran bulananmu, hal yang perlu dibantu',
    'when you get paid, your monthly income, your monthly expenses': 'kapan kamu gajian, penghasilan bulananmu, pengeluaran bulananmu',
-   'when you get paid, your monthly income, what you need help with': 'kapan kamu gajian, penghasilan bulananmu, kebutuhan bantuanmu',
-   'when you get paid, your monthly expenses, what you need help with': 'kapan kamu gajian, pengeluaran bulananmu, kebutuhan bantuanmu',
+   'when you get paid, your monthly income, what you need help with': 'kapan kamu gajian, penghasilan bulananmu, hal yang perlu dibantu',
+   'when you get paid, your monthly expenses, what you need help with': 'kapan kamu gajian, pengeluaran bulananmu, hal yang perlu dibantu',
    'your monthly income, your monthly expenses, what you need help with':
-      'penghasilan bulananmu, pengeluaran bulananmu, kebutuhan bantuanmu',
+      'penghasilan bulananmu, pengeluaran bulananmu, hal yang perlu dibantu',
    'when you get paid, your monthly income, your monthly expenses, what you need help with':
-      'kapan kamu gajian, penghasilan bulananmu, pengeluaran bulananmu, kebutuhan bantuanmu',
+      'kapan kamu gajian, penghasilan bulananmu, pengeluaran bulananmu, hal yang perlu dibantu',
 
    'Saving profile...': 'Menyimpan profil...',
    'Submitting...': 'Mengirim...',
@@ -712,7 +711,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Referral code': 'Kode referal',
    "We couldn't check that code. Please try again.": 'Kami tidak bisa mengecek kode itu. Silakan coba lagi.',
    'Failed to save profile name.': 'Gagal menyimpan nama profil.',
-   'Failed to save your name.': 'Gagal menyimpan nama Anda.',
+   'Failed to save your name.': 'Gagal menyimpan namamu.',
    'Failed to update profile image.': 'Gagal memperbarui foto profil.',
    'Enter how much you want to borrow.': 'Masukkan jumlah yang ingin kamu pinjam.',
    'Enter the amount you will repay.': 'Masukkan jumlah yang akan kamu bayar kembali.',
@@ -733,9 +732,9 @@ export const indonesianCoverageB: Record<string, string> = {
    'Add your Facebook': 'Tambahkan Facebook kamu',
    'How can we reach you': 'Bagaimana kami bisa menghubungimu',
    "Let's connect": 'Yuk, terhubung',
-   'Schedule a video call': 'Jadwalkan panggilan video',
+   'Schedule a video call': 'Jadwalkan video call',
    'How moo-lenders see you': 'Cara moo-lender melihatmu',
-   'Add practical context without sharing private details.': 'Tambahkan konteks praktis tanpa membagikan detail pribadi.',
+   'Add practical context without sharing private details.': 'Tambahkan info yang berguna tanpa membagikan detail pribadi.',
    'Set your loan terms': 'Atur ketentuan pinjamanmu',
    'Explain setting loan terms': 'Penjelasan tentang ketentuan pinjaman',
    'Close loan form': 'Tutup formulir pinjaman',
@@ -809,9 +808,9 @@ export const indonesianCoverageB: Record<string, string> = {
    'Reputation milestones': 'Pencapaian reputasi',
    'Build trust one step at a time': 'Bangun kepercayaan selangkah demi selangkah',
    'Complete clear actions, such as verifying your identity and repaying on time. Each completed milestone adds Pandesal points to your borrower profile.':
-      'Selesaikan tindakan yang jelas, seperti memverifikasi identitas dan membayar kembali tepat waktu. Setiap pencapaian yang selesai menambah poin Pandesal di profil peminjammu.',
+      'Lakukan langkah yang jelas, seperti memverifikasi identitas dan membayar kembali tepat waktu. Setiap pencapaian yang selesai menambah poin Pandesal di profil peminjammu.',
    'Next milestone': 'Pencapaian berikutnya',
-   'The clearest action you can complete now.': 'Tindakan paling jelas yang bisa kamu selesaikan sekarang.',
+   'The clearest action you can complete now.': 'Langkah paling jelas yang bisa kamu lakukan sekarang.',
    'Locked milestones': 'Pencapaian terkunci',
    'These become available after earlier steps are complete.': 'Ini akan tersedia setelah langkah-langkah sebelumnya selesai.',
 
@@ -855,20 +854,20 @@ export const indonesianCoverageB: Record<string, string> = {
    'Thank You!': 'Terima kasih!',
    'Unknown Reason': 'Alasan tidak diketahui',
    'Moodeng loan request': 'Permintaan pinjaman Moodeng',
-   'Link copied': 'Tautan disalin',
+   'Link copied': 'Link disalin',
    'Send it to a moo-lender so they can fund this request.': 'Kirim ke moo-lender agar mereka bisa mendanai permintaan ini.',
-   'Could not copy link': 'Gagal menyalin tautan',
+   'Could not copy link': 'Gagal menyalin link',
    'Sending your help…': 'Mengirim bantuanmu…',
    'Recording your funding — hang tight.': 'Mencatat pendanaanmu — tunggu sebentar.',
    'Approve in the Coinbase window. It may be behind this one.':
       'Setujui di jendela Coinbase. Jendelanya mungkin ada di belakang jendela ini.',
    'Not seeing a prompt? Make sure your wallet app is open on this device — or reconnect it here.':
-      'Tidak muncul permintaan? Pastikan aplikasi dompetmu terbuka di perangkat ini — atau hubungkan ulang di sini.',
+      'Konfirmasinya tidak muncul? Pastikan aplikasi dompetmu terbuka di perangkat ini — atau hubungkan ulang di sini.',
    'Reconnect wallet': 'Hubungkan ulang dompet',
    'Share this request': 'Bagikan permintaan ini',
    'Delete your loan request': 'Hapus permintaan pinjamanmu',
    'Delete request': 'Hapus permintaan',
-   'Good Standing': 'Reputasi baik',
+   'Good Standing': 'Status baik',
    'Due On': 'Jatuh tempo',
    'Borrowing USDC': 'Dipinjam (USDC)',
    'Get back USDC': 'Diterima kembali (USDC)',
@@ -884,30 +883,30 @@ export const indonesianCoverageB: Record<string, string> = {
 
    // src/views/dashboard/components/VideoCallStep.tsx
    'No referral code — book a call.': 'Tidak punya kode referal — jadwalkan panggilan.',
-   'That time was just taken — pick another, please.': 'Waktu itu baru saja diambil orang lain — pilih waktu lain, ya.',
-   "Couldn't book that time. Try again, or contact support.": 'Gagal memesan waktu itu. Coba lagi, atau hubungi dukungan.',
-   'Moodeng video call': 'Panggilan video Moodeng',
+   'That time was just taken — pick another, please.': 'Jadwal itu baru saja diambil orang lain — pilih jadwal lain, ya.',
+   "Couldn't book that time. Try again, or contact support.": 'Jadwal itu tidak bisa dipilih. Coba lagi, atau hubungi dukungan.',
+   'Moodeng video call': 'Video call Moodeng',
    'Your short video hello with the Moodeng team — see how Moodeng works and ask anything.':
-      'Sapa singkat lewat video dengan tim Moodeng — lihat cara kerja Moodeng dan tanyakan apa saja.',
-   "You're booked with": 'Jadwalmu sudah terpesan dengan',
+      'Ngobrol singkat lewat video dengan tim Moodeng — lihat cara kerja Moodeng dan tanyakan apa saja.',
+   "You're booked with": 'Panggilanmu terjadwal dengan',
    'the Moodeng team': 'tim Moodeng',
    'George or Emma': 'George atau Emma',
-   'Zoom link by email · reminder on Messenger': 'Tautan Zoom lewat email · pengingat di Messenger',
+   'Zoom link by email · reminder on Messenger': 'Link Zoom lewat email · pengingat di Messenger',
    'Google Calendar': 'Google Kalender',
    'Finding open times…': 'Mencari waktu yang tersedia…',
    "You've missed two calls, so booking is paused for a week.":
-      'Kamu sudah melewatkan dua panggilan, jadi pemesanan dijeda selama seminggu.',
+      'Kamu sudah melewatkan dua panggilan, jadi penjadwalan dijeda selama seminggu.',
    'You can pick a new time from': 'Kamu bisa memilih waktu baru mulai',
    "Couldn't load available times.": 'Gagal memuat waktu yang tersedia.',
    "No times are open in the next two weeks. Message us on Messenger and we'll find one.":
       'Tidak ada waktu yang tersedia dalam dua minggu ke depan. Kirim pesan ke kami di Messenger, dan kami akan mencarikannya.',
    'Your time zone ·': 'Zona waktumu ·',
-   'Booking…': 'Memesan…',
-   'Booking paused': 'Pemesanan dijeda',
+   'Booking…': 'Menjadwalkan…',
+   'Booking paused': 'Penjadwalan dijeda',
    'Pick a time above': 'Pilih waktu di atas',
 
    // src/views/borrowerBenefits/BorrowerBenefits.tsx
-   'Borrower Benefits | Moodeng Credit': 'Manfaat untuk Peminjam | Moodeng Credit',
+   'Borrower Benefits | Moodeng Credit': 'Manfaat untuk peminjam | Moodeng Credit',
    'Why borrowers choose Moodeng Credit: fast global access to small USDC loans, our mission and roadmap, and building verifiable credit as you repay.':
       'Kenapa peminjam memilih Moodeng Credit: akses global yang cepat ke pinjaman USDC kecil, misi dan roadmap kami, serta membangun riwayat kredit yang bisa diverifikasi seiring kamu membayar kembali.',
 
@@ -927,7 +926,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Microloans with USDC to build your credit': 'Pinjaman mikro dengan USDC untuk membangun kreditmu',
 
    // src/views/borrowerBenefits/sections/OurMissionSection.tsx
-   'Our Mission': 'Misi Kami',
+   'Our Mission': 'Misi kami',
    "Dr. Muhammad Yunus won a Nobel Prize for creating opportunities through small loans. We're bringing his vision to life with cutting-edge technology.":
       'Dr. Muhammad Yunus meraih Hadiah Nobel karena menciptakan peluang lewat pinjaman kecil. Kami menghidupkan visinya dengan teknologi mutakhir.',
    'By using': 'Dengan memakai',
@@ -1002,12 +1001,12 @@ export const indonesianCoverageB: Record<string, string> = {
    'Back to funding options': 'Kembali ke pilihan pendanaan',
    'Payment confirmed': 'Pembayaran dikonfirmasi',
    'Your USDC is on its way to your wallet on Base. It usually lands within a minute.':
-      'USDC-mu sedang dalam perjalanan ke dompetmu di Base. Biasanya sampai dalam waktu sekitar satu menit.',
+      'USDC-mu sedang dalam perjalanan ke dompetmu di Base. Biasanya masuk dalam satu menit.',
 
    // src/views/help/HelpHub.tsx
    'How can we help?': 'Ada yang bisa kami bantu?',
    'Search below, or browse the topics. A real person is one tap away on every answer.':
-      'Cari di bawah, atau telusuri topiknya. Orang sungguhan hanya satu ketukan jauhnya dari setiap jawaban.',
+      'Cari di bawah, atau telusuri topiknya. Di setiap jawaban, kamu bisa menghubungi orang sungguhan dengan satu ketukan.',
    'Search help — wallet, cash out, verify…': 'Cari bantuan — dompet, cairkan dana, verifikasi…',
    'Message the Moodeng team': 'Kirim pesan ke tim Moodeng',
    'Payouts, verification, wallets, repayments — anything. We answer here and by email, so you will not miss the reply.':
@@ -1021,8 +1020,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Still need help?': 'Masih butuh bantuan?',
    'Reach the Moodeng team directly — pick whichever is easiest.': 'Hubungi tim Moodeng langsung — pilih cara yang paling mudah untukmu.',
    Email: 'Email',
-   'New to Moodeng? Getting started →': 'Baru di Moodeng? Panduan memulai →',
-   'Browse all guides & updates →': 'Lihat semua panduan & update →',
+   'New to Moodeng? Getting started →': 'Baru di Moodeng? Mulai di sini →',
+   'Browse all guides & updates →': 'Lihat semua panduan & update →',
 
    // src/views/help/HelpTopicCard.tsx
    'Still not clear?': 'Masih belum jelas?',
@@ -1044,7 +1043,7 @@ export const indonesianCoverageB: Record<string, string> = {
    'Credit & Pandesal points': 'Kredit & poin Pandesal',
    'Grow your limit and your reputation': 'Naikkan limit dan reputasimu',
    'Writing a loan request': 'Menulis permintaan pinjaman',
-   'Get your request approved and funded': 'Buat permintaanmu disetujui dan didanai',
+   'Get your request approved and funded': 'Supaya permintaanmu disetujui dan didanai',
    'Safety & your account': 'Keamanan & akunmu',
    'Staying safe, and what happens if a loan is unpaid': 'Tetap aman, dan apa yang terjadi jika pinjaman tidak dibayar',
    'What is Moodeng Credit?': 'Apa itu Moodeng Credit?',
@@ -1055,25 +1054,25 @@ export const indonesianCoverageB: Record<string, string> = {
    'Request your first loan': 'Ajukan pinjaman pertamamu',
    'Account → wallet → verify → request': 'Akun → dompet → verifikasi → permintaan',
    'How do I request my first loan?': 'Bagaimana cara mengajukan pinjaman pertamaku?',
-   'Create your account with a username, email, and password.': 'Buat akunmu dengan username, email, dan kata sandi.',
+   'Create your account with a username, email, and password.': 'Buat akunmu dengan nama pengguna, email, dan kata sandi.',
    'Signing up and verifying are two separate steps. You cannot post a request until "Verify Your ID" is done.':
-      'Mendaftar dan verifikasi adalah dua langkah yang terpisah. Kamu tidak bisa memposting permintaan sampai "Verifikasi ID Kamu" selesai.',
+      'Mendaftar dan verifikasi adalah dua langkah yang terpisah. Kamu tidak bisa memposting permintaan sampai "Verifikasi ID kamu" selesai.',
    'Full walkthrough': 'Panduan lengkap',
    'Does Moodeng charge fees?': 'Apakah Moodeng mengenakan biaya?',
    'No platform fees, no gas on Base': 'Tanpa biaya platform, tanpa biaya gas di Base',
    'Does Moodeng charge any fees?': 'Apakah Moodeng mengenakan biaya apa pun?',
    'No. Moodeng is free to use — no platform fees on borrowing or lending, no subscriptions, no setup costs. 100% of what a moo-lender funds reaches you, and 100% of your repayment reaches the moo-lender. Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. The only cost is the interest rate the borrower offers, and that goes entirely to the moo-lender, not to us.':
-      'Tidak. Moodeng gratis digunakan — tanpa biaya platform untuk meminjam atau memberi pinjaman, tanpa biaya langganan, tanpa biaya pengaturan. 100% dana yang didanai moo-lender sampai ke kamu, dan 100% pembayaran kembalimu sampai ke moo-lender. Biaya jaringan (gas) juga nol saat kamu memakai Instant Wallet atau Base Account di Base. Satu-satunya biaya adalah suku bunga yang ditawarkan peminjam, dan itu sepenuhnya menjadi milik moo-lender, bukan kami.',
+      'Tidak. Moodeng gratis digunakan — tanpa biaya platform untuk meminjam atau memberi pinjaman, tanpa biaya langganan, tanpa biaya awal. 100% dana dari moo-lender sampai ke kamu, dan 100% pembayaran kembalimu sampai ke moo-lender. Biaya jaringan (gas) juga nol saat kamu memakai Instant Wallet atau Base Account di Base. Satu-satunya biaya adalah suku bunga yang ditawarkan peminjam, dan itu sepenuhnya menjadi milik moo-lender, bukan kami.',
    'Can I get a small loan?': 'Bisakah aku mendapatkan pinjaman kecil?',
    'Yes — this is built for small loans': 'Bisa — ini memang dibuat untuk pinjaman kecil',
    'Can I get a small loan with Moodeng?': 'Bisakah aku mendapatkan pinjaman kecil dengan Moodeng?',
    'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Your limit grows a little each time you pay on time, so you can start small and grow into larger loans only when you are ready.':
       'Ya — pinjaman kecil memang tujuan Moodeng. Pinjaman pertamamu kecil, tanpa jumlah minimum, tanpa langganan, dan tanpa biaya. Kamu mengajukan yang kamu butuhkan sampai limitmu saat ini (di Filipina setiap pinjaman berjangka 30 hari dengan biaya tetap 10%), dan moo-lender memutuskan apakah akan mendanaimu. Limitmu naik sedikit setiap kali kamu membayar tepat waktu, jadi kamu bisa mulai kecil dan naik ke pinjaman lebih besar saat sudah siap.',
    'The quick 3-minute check': 'Pengecekan cepat 3 menit',
-   'In the app, tap "Verify Yourself".': 'Di dalam aplikasi, ketuk "Verifikasi Diri".',
+   'In the app, tap "Verify Yourself".': 'Di dalam aplikasi, ketuk "Verifikasi diri".',
    'Your ID is checked by our secure verification partner and is never stored by Moodeng. If it gets stuck, retry in Chrome or Safari — not a browser inside Facebook or Messenger — with a clear, well-lit photo.':
       'ID kamu diperiksa oleh mitra verifikasi kami yang aman dan tidak pernah disimpan oleh Moodeng. Jika macet, coba lagi di Chrome atau Safari — bukan browser di dalam Facebook atau Messenger — dengan foto yang jelas dan pencahayaan yang cukup.',
-   'Verification & Security': 'Verifikasi & Keamanan',
+   'Verification & Security': 'Verifikasi & keamanan',
    "I signed up but I'm not verified": 'Aku sudah mendaftar tapi belum terverifikasi',
    'Sign-up and verify are separate': 'Mendaftar dan verifikasi itu terpisah',
    "I signed up but I'm still not verified — what do I do?":
@@ -1084,9 +1083,9 @@ export const indonesianCoverageB: Record<string, string> = {
    'Your default wallet — no app, no seed phrase': 'Dompet bawaanmu — tanpa aplikasi, tanpa seed phrase',
    'What is the Instant Wallet and is it safe?': 'Apa itu Instant Wallet dan apakah aman?',
    "The Instant Wallet is Moodeng's default wallet for borrowers: a real, self-custodial wallet set up for you straight from your Moodeng login — no app to download and no seed phrase to write down. Borrowers receive USDC loans in it. (Moo-lenders: we recommend a Base Account, but you can use an Instant Wallet too.) It earns Pandesal points exactly like any other wallet, it works even when Base Account sign-in is blocked (like the PLDT / Smart block), and it is gasless — Moodeng covers the network fees, so you don't need ETH to repay or cash out. Prefer a Base Account? You can connect one instead.":
-      'Instant Wallet adalah dompet bawaan Moodeng untuk peminjam: dompet self-custodial sungguhan yang disiapkan untukmu langsung dari login Moodeng-mu — tanpa aplikasi yang perlu diunduh dan tanpa seed phrase yang perlu dicatat. Peminjam menerima pinjaman USDC di dalamnya. (Moo-lender: kami menyarankan Base Account, tapi kamu juga bisa memakai Instant Wallet.) Dompet ini menghasilkan poin Pandesal sama seperti dompet lain, tetap berfungsi bahkan saat sign-in Base Account terblokir (seperti blokir PLDT / Smart), dan bebas biaya gas — Moodeng menanggung biaya jaringannya, jadi kamu tidak perlu ETH untuk membayar kembali atau mencairkan dana. Lebih suka Base Account? Kamu bisa menghubungkannya sebagai gantinya.',
+      'Instant Wallet adalah dompet bawaan Moodeng untuk peminjam: dompet self-custodial sungguhan yang disiapkan untukmu langsung dari login Moodeng-mu — tanpa aplikasi yang perlu diunduh dan tanpa seed phrase yang perlu dicatat. Peminjam menerima pinjaman USDC di dalamnya. (Moo-lender: kami menyarankan Base Account, tapi kamu juga bisa memakai Instant Wallet.) Dompet ini menghasilkan poin Pandesal sama seperti dompet lain, tetap berfungsi bahkan saat login Base Account terblokir (seperti blokir PLDT / Smart), dan bebas biaya gas — Moodeng menanggung biaya jaringannya, jadi kamu tidak perlu ETH untuk membayar kembali atau mencairkan dana. Lebih suka Base Account? Kamu bisa menghubungkannya sebagai gantinya.',
    'You fully own it. You can export its private key anytime from Account → Account Settings → Wallet → "Export wallet key" and import it into MetaMask, Trust, or any wallet — then you\'re free to leave Moodeng entirely.':
-      'Dompet ini sepenuhnya milikmu. Kamu bisa mengekspor private key-nya kapan saja dari Akun → Pengaturan Akun → Dompet → "Ekspor kunci dompet" dan mengimpornya ke MetaMask, Trust, atau dompet apa pun — setelah itu kamu bebas meninggalkan Moodeng sepenuhnya.',
+      'Dompet ini sepenuhnya milikmu. Kamu bisa mengekspor private key-nya kapan saja dari Akun → Pengaturan akun → Dompet → "Ekspor kunci dompet" dan mengimpornya ke MetaMask, Trust, atau dompet apa pun — setelah itu kamu bebas meninggalkan Moodeng sepenuhnya.',
    'Coinbase app vs Base Account': 'Aplikasi Coinbase vs Base Account',
    'No Coinbase app needed — Base Account is optional': 'Tidak perlu aplikasi Coinbase — Base Account bersifat opsional',
    'Do I need the Coinbase app or a Base Account?': 'Apakah aku perlu aplikasi Coinbase atau Base Account?',
@@ -1096,26 +1095,26 @@ export const indonesianCoverageB: Record<string, string> = {
       'Karena tanpa seed (seedless), tidak ada recovery phrase 12 kata yang bisa hilang — dan Moodeng tidak akan pernah meminta seed phrase atau recovery phrase-mu. Tidak ada pihak resmi yang akan pernah memintanya.',
    'Using USDC on Moodeng': 'Memakai USDC di Moodeng',
    "Can't create a Base Account": 'Tidak bisa membuat Base Account',
-   "The page won't load fix": 'Cara mengatasi halaman yang tidak mau memuat',
-   "The Base Account page won't load — how do I create one?": 'Halaman Base Account tidak mau memuat — bagaimana cara membuatnya?',
+   "Fix a page that won't load": 'Cara mengatasi halaman yang tidak bisa dimuat',
+   "The Base Account page won't load — how do I create one?": 'Halaman Base Account tidak bisa dimuat — bagaimana cara membuatnya?',
    'Switch from Wi-Fi to mobile data (or the other way around). Some Wi-Fi networks block the sign-in — this fixes it surprisingly often.':
-      'Ganti dari Wi-Fi ke data seluler (atau sebaliknya). Beberapa jaringan Wi-Fi memblokir proses sign-in — cara ini ternyata cukup sering berhasil.',
-   "Base won't load (PLDT / Smart)": 'Base tidak mau memuat (PLDT / Smart)',
+      'Ganti dari Wi-Fi ke data seluler (atau sebaliknya). Beberapa jaringan Wi-Fi memblokir proses login — cara ini ternyata cukup sering berhasil.',
+   "Base won't load (PLDT / Smart)": 'Base tidak bisa dimuat (PLDT / Smart)',
    'Network blocking — three fixes': 'Jaringan yang memblokir — tiga cara mengatasinya',
    "Base won't load on my network and my wallet won't connect — what do I do?":
-      'Base tidak mau memuat di jaringanku dan dompetku tidak mau terhubung — apa yang harus kulakukan?',
+      'Base tidak bisa dimuat di jaringanku dan dompetku tidak mau terhubung — apa yang harus kulakukan?',
    'Some Philippine networks (notably PLDT and Smart) block the sign-in service Base uses. When that happens, account.base.app won\'t load or connecting your wallet dead-ends — sometimes with a "your connection is not private" or security warning — even though the rest of the internet works. This is the network, not your phone or account.':
-      'Beberapa jaringan di Filipina (terutama PLDT dan Smart) memblokir layanan sign-in yang dipakai Base. Saat itu terjadi, account.base.app tidak mau memuat atau proses menghubungkan dompetmu terhenti — kadang disertai peringatan "koneksi Anda tidak pribadi" atau peringatan keamanan lainnya — meski bagian internet lainnya berjalan normal. Ini masalah jaringan, bukan ponsel atau akunmu.',
+      'Beberapa jaringan di Filipina (terutama PLDT dan Smart) memblokir layanan login yang dipakai Base. Saat itu terjadi, account.base.app tidak bisa dimuat atau proses menghubungkan dompetmu terhenti — kadang disertai peringatan "koneksi Anda tidak pribadi" atau peringatan keamanan lainnya — meski bagian internet lainnya berjalan normal. Ini masalah jaringan, bukan HP atau akunmu.',
    'Easiest — use your Instant Wallet instead. Tap "Create Instant Wallet" on the wallet screen. No app, no seed phrase, and network fees are covered for you.':
       'Cara termudah — pakai Instant Wallet saja. Ketuk "Buat Instant Wallet" di layar dompet. Tanpa aplikasi, tanpa seed phrase, dan biaya jaringan sudah ditanggung untukmu.',
    'A VPN only changes how your connection is routed — it never touches your funds. Use only a well-known VPN or the official 1.1.1.1 app, and remember Moodeng will never ask for your seed or recovery phrase.':
-      'VPN hanya mengubah cara koneksimu dialihkan — VPN tidak pernah menyentuh dananya. Pakai hanya VPN yang sudah dikenal luas atau aplikasi resmi 1.1.1.1, dan ingat Moodeng tidak akan pernah meminta seed phrase atau recovery phrase-mu.',
-   'Open in a real browser': 'Buka di browser sungguhan',
-   'Fix sign-in inside Facebook / Messenger': 'Mengatasi sign-in di dalam Facebook / Messenger',
+      'VPN hanya mengubah jalur koneksimu — VPN tidak pernah menyentuh danamu. Pakai hanya VPN yang sudah dikenal luas atau aplikasi resmi 1.1.1.1, dan ingat Moodeng tidak akan pernah meminta seed phrase atau recovery phrase-mu.',
+   'Open in a real browser': 'Buka di browser biasa',
+   'Fix sign-in inside Facebook / Messenger': 'Mengatasi login di dalam Facebook / Messenger',
    "Sign-in / my wallet won't work when I opened Moodeng from Facebook — what do I do?":
-      'Sign-in / dompetku tidak berfungsi saat aku membuka Moodeng dari Facebook — apa yang harus kulakukan?',
+      'Login / dompetku tidak berfungsi saat aku membuka Moodeng dari Facebook — apa yang harus kulakukan?',
    "If you opened Moodeng by tapping a link inside Facebook, Messenger, Instagram, or LINE, you're in that app's built-in mini-browser. Sign-in and wallet pop-ups often fail silently there — nothing happens, or you see a 403 error.":
-      'Jika kamu membuka Moodeng dengan mengetuk tautan di dalam Facebook, Messenger, Instagram, atau LINE, kamu sedang berada di mini-browser bawaan aplikasi tersebut. Sign-in dan pop-up dompet sering gagal secara diam-diam di sana — tidak terjadi apa-apa, atau muncul error 403.',
+      'Jika kamu membuka Moodeng dengan mengetuk link di dalam Facebook, Messenger, Instagram, atau LINE, kamu sedang berada di mini-browser bawaan aplikasi tersebut. Di sana, login dan pop-up dompet sering gagal tanpa pemberitahuan — tidak terjadi apa-apa, atau muncul error 403.',
    'Tap the three dots (⋯) in the corner and choose "Open in Chrome" / "Open in Safari" / "Open in external browser".':
       'Ketuk tiga titik (⋯) di pojok dan pilih "Buka di Chrome" / "Buka di Safari" / "Buka di browser eksternal".',
    "Wallet won't connect": 'Dompet tidak mau terhubung',
@@ -1123,7 +1122,7 @@ export const indonesianCoverageB: Record<string, string> = {
    "My wallet won't connect to Moodeng — what do I do?": 'Dompetku tidak mau terhubung ke Moodeng — apa yang harus kulakukan?',
    'Close every tab where Moodeng is open.': 'Tutup semua tab yang membuka Moodeng.',
    'On PLDT and Smart the sign-in is sometimes blocked by the network itself. If the page won\'t load or shows a security warning, use your Instant Wallet or see "Base won\'t load (PLDT / Smart)".':
-      'Di PLDT dan Smart, sign-in kadang diblokir oleh jaringannya sendiri. Jika halamannya tidak mau memuat atau muncul peringatan keamanan, pakai Instant Wallet kamu atau lihat "Base tidak mau memuat (PLDT / Smart)".',
+      'Di PLDT dan Smart, login kadang diblokir oleh jaringannya sendiri. Jika halamannya tidak bisa dimuat atau muncul peringatan keamanan, pakai Instant Wallet kamu atau lihat "Base tidak bisa dimuat (PLDT / Smart)".',
    '"Try again" keeps popping up': '"Coba lagi" terus muncul',
    'When you have to tap twice': 'Saat kamu harus mengetuk dua kali',
    '"Try again" keeps popping up / I have to tap twice — how do I fix it?':
@@ -1148,12 +1147,12 @@ export const indonesianCoverageB: Record<string, string> = {
    'Some now, some later': 'Sebagian sekarang, sebagian nanti',
    'Can I pay my loan in parts?': 'Bisakah aku membayar pinjamanku secara bertahap?',
    'Yes. The Repay screen has 25% / 50% / 75% / Full buttons or a custom amount, and the loan stays active until it is fully paid. Partial on-time payments still earn Pandesal points — about 7 points for 75% paid, 5 for 50%, 3 for 25% — while a full on-time payment earns the most (10). If part of the payment lands after the due date, that late part earns 0 points, but the amount you owe never grows: no late fees, no rollover. Paying as much as you can before the due date is always better than nothing.':
-      'Bisa. Layar Bayar punya tombol 25% / 50% / 75% / Lunas atau jumlah khusus, dan pinjamannya tetap aktif sampai dibayar lunas. Pembayaran sebagian yang tepat waktu tetap menghasilkan poin Pandesal — sekitar 7 poin untuk 75% terbayar, 5 untuk 50%, 3 untuk 25% — sementara pembayaran lunas tepat waktu menghasilkan yang paling banyak (10). Jika sebagian pembayaran masuk setelah jatuh tempo, bagian yang terlambat itu menghasilkan 0 poin, tetapi jumlah yang kamu utang tidak akan pernah bertambah: tanpa biaya keterlambatan, tanpa rollover. Membayar semampunya sebelum jatuh tempo selalu lebih baik daripada tidak membayar sama sekali.',
+      'Bisa. Layar Bayar punya tombol 25% / 50% / 75% / Penuh, atau isi jumlahnya sendiri, dan pinjamannya tetap aktif sampai dibayar lunas. Pembayaran sebagian yang tepat waktu tetap menghasilkan poin Pandesal — sekitar 7 poin untuk 75% terbayar, 5 untuk 50%, 3 untuk 25% — sementara pembayaran lunas tepat waktu menghasilkan yang paling banyak (10). Jika sebagian pembayaran masuk setelah jatuh tempo, bagian yang terlambat itu menghasilkan 0 poin, tetapi jumlah utangmu tidak akan pernah bertambah: tanpa biaya keterlambatan, tanpa rollover. Membayar semampunya sebelum jatuh tempo selalu lebih baik daripada tidak membayar sama sekali.',
    'More than one loan at a time': 'Lebih dari satu pinjaman sekaligus',
    'Yes, within your available limit': 'Bisa, selama masih dalam limit yang tersedia',
    'Can I have more than one loan at a time?': 'Bisakah aku punya lebih dari satu pinjaman sekaligus?',
    "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
-      'Bisa — kamu bisa punya lebih dari satu pinjaman aktif sekaligus, selama jumlah barunya masih muat dalam limit kredit yang tersedia. Limit yang tersedia adalah limit kamu saat ini dikurangi apa yang sudah kamu utang di pinjaman aktif. Jika pinjaman aktifmu sudah memakai seluruh limitmu, bayar kembali sebagian atau semuanya sebelum mengajukan lagi. Beberapa akun juga mungkin punya batas berapa banyak pinjaman yang bisa aktif sekaligus — jika aplikasi bilang kamu sudah mencapai batas maksimum, bayar kembali salah satunya dulu.',
+      'Bisa — kamu bisa punya lebih dari satu pinjaman aktif sekaligus, selama jumlah barunya masih muat dalam limit kredit yang tersedia. Limit yang tersedia adalah limit kamu saat ini dikurangi utangmu di pinjaman aktif. Jika pinjaman aktifmu sudah memakai seluruh limitmu, bayar kembali sebagian atau semuanya sebelum mengajukan lagi. Beberapa akun juga mungkin punya batas berapa banyak pinjaman yang bisa aktif sekaligus — jika aplikasi bilang kamu sudah mencapai batas maksimum, bayar kembali salah satunya dulu.',
    'Cash out to GCash or a bank': 'Cairkan dana ke GCash atau rekening bank',
    'USDC → pesos, step by step': 'USDC → peso, langkah demi langkah',
    'How do I cash out to GCash or my bank?': 'Bagaimana cara mencairkan dana ke GCash atau rekening bankku?',
@@ -1161,18 +1160,17 @@ export const indonesianCoverageB: Record<string, string> = {
       'Memilih jaringan yang salah bisa membuat dananya hilang — ini detail paling penting. Moodeng mengenakan biaya $0 untuk mencairkan dana; satu-satunya biaya adalah biaya dari exchange itu sendiri.',
    'Withdrawing to a bank account': 'Menarik dana ke rekening bank',
    'How much does cashing out cost?': 'Berapa biaya untuk mencairkan dana?',
-   'Moodeng charges $0; exchanges have a small fee': 'Moodeng mengenakan biaya $0; exchange mengenakan biaya kecil',
+   'Moodeng charges $0; exchanges have a small fee': 'Moodeng mengenakan biaya $0; exchange memungut biaya kecil',
    'How much does it cost to cash out?': 'Berapa biaya untuk mencairkan dana?',
    'Your repayment reputation': 'Reputasi pembayaran kembalimu',
    'What are Pandesal points and how are they calculated?': 'Apa itu poin Pandesal dan bagaimana cara menghitungnya?',
    'Your Pandesal points reflect how reliably you repay loans. They rise with on-time, in-full repayments and drop with late payments or defaults. Moo-lenders use them to gauge risk when deciding whether to fund your requests. Because they are tied to your wallet, they travel with you — they are not locked inside one app.':
       'Poin Pandesal-mu mencerminkan seberapa bisa diandalkan kamu dalam membayar kembali pinjaman. Poin ini naik saat kamu membayar kembali tepat waktu dan lunas, dan turun saat pembayaran terlambat atau gagal bayar. Moo-lender memakainya untuk menilai risiko saat memutuskan apakah akan mendanai permintaanmu. Karena terhubung ke dompetmu, poin ini ikut ke mana pun kamu pergi — tidak terkunci di dalam satu aplikasi saja.',
    'What is a Credit Level?': 'Apa itu Level Kredit?',
-   'Start small and grow as you repay':
-      'Mulai dari kecil, naik saat kamu melunasi',
+   'Start small and grow as you repay': 'Mulai dari kecil, naik saat kamu melunasi',
    'What is a Credit Level and how do I move up?': 'Apa itu Level Kredit dan bagaimana cara naik level?',
    'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your limit.':
-      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Limit pertamamu kecil. Limitnya naik saat kamu menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu. Limitmu naik sedikit setiap kali, dan Dashboard selalu menunjukkan limitmu.',
+      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Limit pertamamu kecil. Limitnya naik saat kamu menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu. Limitmu naik sedikit setiap kali, dan Dasbor selalu menunjukkan limitmu.',
    'Grow my credit limit': 'Naikkan limit kreditku',
    'A little each time you pay on time': 'Naik sedikit setiap kali kamu bayar tepat waktu',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':
@@ -1186,35 +1184,35 @@ export const indonesianCoverageB: Record<string, string> = {
    'On-time full = the most points': 'Lunas tepat waktu = poin paling banyak',
    'How do repayments affect my Pandesal points?': 'Bagaimana pembayaran kembali memengaruhi poin Pandesal-ku?',
    'Every repayment affects your Pandesal points, and small loans repaid cleanly are worth more than large loans repaid sloppily. On-time, full repayment earns the maximum 10 points. Partial repayments earn proportionally — 75% = 7, 50% = 5, 25% = 3. Any payment after the deadline earns 0 for that transaction. A default leaves a permanent mark on your public profile, visible to all future moo-lenders.':
-      'Setiap pembayaran kembali memengaruhi poin Pandesal-mu, dan pinjaman kecil yang dibayar dengan rapi lebih berharga daripada pinjaman besar yang dibayar sembarangan. Pembayaran lunas tepat waktu menghasilkan poin maksimum, 10. Pembayaran sebagian menghasilkan poin secara proporsional — 75% = 7, 50% = 5, 25% = 3. Pembayaran apa pun setelah tenggat menghasilkan 0 poin untuk transaksi itu. Gagal bayar meninggalkan tanda permanen di profil publikmu, yang terlihat oleh semua calon moo-lender di masa depan.',
+      'Setiap pembayaran kembali memengaruhi poin Pandesal-mu, dan pinjaman kecil yang dibayar dengan rapi lebih berharga daripada pinjaman besar yang dibayar sembarangan. Pembayaran lunas tepat waktu menghasilkan poin maksimum, 10. Pembayaran sebagian menghasilkan poin secara proporsional — 75% = 7, 50% = 5, 25% = 3. Pembayaran apa pun setelah jatuh tempo menghasilkan 0 poin untuk transaksi itu. Gagal bayar meninggalkan tanda permanen di profil publikmu, yang terlihat oleh semua calon moo-lender di masa depan.',
    'Where do I put a referral code?': 'Di mana aku memasukkan kode referal?',
    'Tell us who invited you': 'Beri tahu siapa yang mengundangmu',
    'Where do I enter a referral code?': 'Di mana aku memasukkan kode referal?',
-   'From the Request Board, tap to apply for a loan.': 'Dari Papan Permintaan, ketuk untuk mengajukan pinjaman.',
+   'From the Request Board, tap to apply for a loan.': 'Dari papan permintaan, ketuk untuk mengajukan pinjaman.',
    'A referral code just tells us who invited you. It does not change your credit limit.':
       'Kode referal hanya memberi tahu kami siapa yang mengundangmu. Kode ini tidak mengubah limit kreditmu.',
    'It says "write it in English"': 'Ada tulisan "tulis dalam bahasa Inggris"',
    'Why, and how to fix it': 'Kenapa, dan cara memperbaikinya',
-   'My loan reason says to write it in English — what should I do?':
+   'The form says to write my loan reason in English — what should I do?':
       'Alasan pinjamanku diminta ditulis dalam bahasa Inggris — apa yang harus kulakukan?',
    'Moo-lenders on Moodeng are in the US and Europe, so a loan reason has to be in English — a request they can\'t read doesn\'t get funded. Tagalog, Taglish, and Bisaya are the usual cause; the form stops there until it\'s rewritten. A borrowed word inside an English sentence is fine ("buying gamot for my mother") — it\'s whole sentences in another language that stop the form. The same applies to "Describe your situation" in the bio step, though the job title itself can stay local ("sari-sari store owner", "jeepney driver").':
-      'Moo-lender di Moodeng berada di AS dan Eropa, jadi alasan pinjaman harus ditulis dalam bahasa Inggris — permintaan yang tidak bisa mereka baca tidak akan didanai. Tagalog, Taglish, dan Bisaya biasanya jadi penyebabnya; formulir akan berhenti di sana sampai ditulis ulang. Kata pinjaman di dalam kalimat bahasa Inggris tidak masalah ("buying gamot for my mother") — yang menghentikan formulir adalah kalimat penuh dalam bahasa lain. Hal yang sama berlaku untuk "Describe your situation" di langkah bio, meskipun nama pekerjaan itu sendiri boleh tetap lokal ("sari-sari store owner", "jeepney driver").',
-   'My reason is "too vague"': 'Alasanku dibilang "terlalu tidak jelas"',
+      'Moo-lender di Moodeng berada di AS dan Eropa, jadi alasan pinjaman harus ditulis dalam bahasa Inggris — permintaan yang tidak bisa mereka baca tidak akan didanai. Tagalog, Taglish, dan Bisaya biasanya jadi penyebabnya; formulir akan berhenti di sana sampai ditulis ulang. Satu kata bahasa lain di dalam kalimat bahasa Inggris tidak masalah ("buying gamot for my mother") — yang menghentikan formulir adalah kalimat penuh dalam bahasa lain. Hal yang sama berlaku untuk "Ceritakan situasimu" di langkah bio, meskipun nama pekerjaan itu sendiri boleh tetap lokal ("sari-sari store owner", "jeepney driver").',
+   'My reason is "too vague"': 'Alasanku dibilang "terlalu umum"',
    "It's a nudge, not a block": 'Ini cuma pengingat, bukan penghalang',
    "My reason is in English but it still says it's too vague — what do I do?":
-      'Alasanku sudah dalam bahasa Inggris tapi masih dibilang terlalu tidak jelas — apa yang harus kulakukan?',
+      'Alasanku sudah dalam bahasa Inggris tapi masih dibilang terlalu umum — apa yang harus kulakukan?',
    'That\'s a different check — the reason names nothing specific ("for personal use", "for my needs"). It\'s a nudge, not a block: the field tells you what to add, and tapping "Make Your Request" a second time posts it anyway. Better to say what the money is actually for and when you get paid — specific reasons get funded more.':
-      'Itu pengecekan yang berbeda — alasannya tidak menyebutkan hal spesifik ("untuk keperluan pribadi", "untuk kebutuhanku"). Ini cuma pengingat, bukan penghalang: kolomnya memberitahumu apa yang perlu ditambahkan, dan mengetuk "Kirim permintaanmu" untuk kedua kalinya tetap akan memposting permintaanmu. Lebih baik sebutkan untuk apa sebenarnya uang itu dan kapan kamu dapat penghasilan — alasan yang spesifik lebih mudah didanai.',
-   '"Make Your Request" does nothing': '"Kirim permintaanmu" tidak melakukan apa-apa',
+      'Itu pengecekan yang berbeda — alasannya tidak menyebutkan hal spesifik ("for personal use", "for my needs"). Ini cuma pengingat, bukan penghalang: kolomnya memberitahumu apa yang perlu ditambahkan, dan mengetuk "Kirim permintaanmu" untuk kedua kalinya tetap akan memposting permintaanmu. Lebih baik sebutkan untuk apa sebenarnya uang itu dan kapan kamu dapat penghasilan — alasan yang spesifik lebih mudah didanai.',
+   '"Make Your Request" does nothing': '"Kirim permintaanmu" tidak merespons',
    "You're not verified yet": 'Kamu belum terverifikasi',
-   '"Make Your Request" does nothing when I tap it — why?': '"Kirim permintaanmu" tidak melakukan apa-apa saat aku mengetuknya — kenapa?',
+   '"Make Your Request" does nothing when I tap it — why?': '"Kirim permintaanmu" tidak merespons saat aku ketuk — kenapa?',
    "You aren't verified yet. Tapping the greyed button shakes it and highlights a note above it with a Verify Yourself button attached. Verification is the last step before a request can be sent — complete Verify Your ID and the button activates.":
-      'Kamu belum terverifikasi. Mengetuk tombol yang berwarna abu-abu akan membuatnya bergetar dan menyorot catatan di atasnya yang disertai tombol Verifikasi Diri. Verifikasi adalah langkah terakhir sebelum permintaan bisa dikirim — selesaikan Verifikasi ID Kamu dan tombolnya akan aktif.',
+      'Kamu belum terverifikasi. Mengetuk tombol yang berwarna abu-abu akan membuatnya bergetar dan menyorot catatan di atasnya yang disertai tombol Verifikasi diri. Verifikasi adalah langkah terakhir sebelum permintaan bisa dikirim — selesaikan Verifikasi ID kamu dan tombolnya akan aktif.',
    'What happens if a loan is unpaid?': 'Apa yang terjadi jika pinjaman tidak dibayar?',
    'Default: a permanent public mark': 'Gagal bayar: tanda publik yang permanen',
    'What happens if I default on a loan?': 'Apa yang terjadi jika aku gagal bayar pinjaman?',
    "If a loan isn't repaid it can go into default. A default is a permanent public mark on your record, and your account is frozen from new borrowing until things are resolved — a defaulted or overdue borrower is sent to an account-support screen with a Repay Now option at sign-in. The amount owed still never grows (no late fees, no rollover), and Moodeng never contacts family, friends, or coworkers. If your account is frozen and you think it's a mistake, message the team.":
-      'Jika pinjaman tidak dibayar, itu bisa berujung gagal bayar. Gagal bayar adalah tanda permanen di catatanmu, dan akunmu dibekukan dari pinjaman baru sampai masalahnya selesai — peminjam yang gagal bayar atau terlambat akan diarahkan ke layar dukungan akun dengan opsi Bayar Sekarang saat sign-in. Jumlah yang kamu utang tidak akan pernah bertambah (tanpa biaya keterlambatan, tanpa rollover), dan Moodeng tidak pernah menghubungi keluarga, teman, atau rekan kerjamu. Jika akunmu dibekukan dan kamu merasa itu kesalahan, kirim pesan ke tim kami.',
+      'Jika pinjaman tidak dibayar, itu bisa berujung gagal bayar. Gagal bayar adalah tanda publik permanen di catatanmu, dan akunmu dibekukan dan tidak bisa mengajukan pinjaman baru sampai masalahnya selesai — peminjam yang gagal bayar atau terlambat akan diarahkan ke layar dukungan akun dengan opsi Bayar Sekarang saat masuk. Jumlah utangmu tidak akan pernah bertambah (tanpa biaya keterlambatan, tanpa rollover), dan Moodeng tidak pernah menghubungi keluarga, teman, atau rekan kerjamu. Jika akunmu dibekukan dan kamu merasa itu kesalahan, kirim pesan ke tim kami.',
    'Staying safe on Moodeng': 'Tetap aman di Moodeng',
    'The rules that are always true': 'Aturan yang selalu berlaku',
    'How do I stay safe and avoid scams?': 'Bagaimana cara tetap aman dan menghindari penipuan?',
@@ -1224,21 +1222,21 @@ export const indonesianCoverageB: Record<string, string> = {
    'Name, email, password, sign out': 'Nama, email, kata sandi, keluar akun',
    'How do I manage my account and security settings?': 'Bagaimana cara mengelola akun dan pengaturan keamananku?',
    "Your account is tied to your wallet, so wallet security is account security. From the Account screen you can update your display name, manage your email, change your password, and sign out. If you use the Instant Wallet, that's also where you export your wallet key (Account → Account Settings → Wallet).":
-      'Akunmu terhubung ke dompetmu, jadi keamanan dompet adalah keamanan akun. Dari layar Akun kamu bisa memperbarui nama tampilan, mengelola email, mengganti kata sandi, dan keluar akun. Jika kamu memakai Instant Wallet, di sanalah juga tempat kamu mengekspor kunci dompetmu (Akun → Pengaturan Akun → Dompet).',
+      'Akunmu terhubung ke dompetmu, jadi keamanan dompet adalah keamanan akun. Dari layar Akun kamu bisa memperbarui nama tampilan, mengelola email, mengganti kata sandi, dan keluar akun. Jika kamu memakai Instant Wallet, di sanalah juga tempat kamu mengekspor kunci dompetmu (Akun → Pengaturan akun → Dompet).',
    'Managing your account': 'Mengelola akunmu',
 
    // src/views/lender/dashboard/LenderDashboard.tsx
-   'Sort By': 'Urutkan Berdasarkan',
+   'Sort By': 'Urutkan berdasarkan',
    Status: 'Status',
-   'Apply Filter': 'Terapkan Filter',
+   'Apply Filter': 'Terapkan filter',
    'Performance Summary': 'Ringkasan performa',
    'Funding Transactions': 'Transaksi pendanaan',
    'View All Transactions': 'Lihat semua transaksi',
    'No transactions found': 'Tidak ada transaksi ditemukan',
-   'Low to High': 'Rendah ke Tinggi',
-   'High to Low': 'Tinggi ke Rendah',
-   'New to Old': 'Baru ke Lama',
-   'Old to New': 'Lama ke Baru',
+   'Low to High': 'Rendah ke tinggi',
+   'High to Low': 'Tinggi ke rendah',
+   'New to Old': 'Baru ke lama',
+   'Old to New': 'Lama ke baru',
    Default: 'Gagal bayar',
    'Total Earnings': 'Total pendapatan',
    'Total Loans Lent out': 'Total pinjaman yang disalurkan',
@@ -1263,7 +1261,7 @@ export const indonesianCoverageB: Record<string, string> = {
    // src/views/signin/SignInPage.tsx
    'Welcome back to Moodeng': 'Selamat datang kembali di Moodeng',
    'Sign in to access your account.': 'Masuk untuk mengakses akunmu.',
-   'Remember Me': 'Ingat saya',
+   'Remember Me': 'Ingat aku',
    'Sign In to Moodeng': 'Masuk ke Moodeng',
    'Take a tour first': 'Lihat tur dulu',
    'Authentication failed': 'Autentikasi gagal',
@@ -1275,10 +1273,10 @@ export const indonesianCoverageB: Record<string, string> = {
    'Welcome to Moodeng Credit': 'Selamat datang di Moodeng Credit',
    'It takes just a few minutes to get started.': 'Hanya perlu beberapa menit untuk memulai.',
    'Sign Up with Email': 'Daftar dengan email',
-   'Choose a username': 'Pilih username',
+   'Choose a username': 'Pilih nama pengguna',
 
    // src/views/support/FAQ.tsx
-   'Frequently Asked Questions | Moodeng Credit': 'Pertanyaan yang Sering Diajukan | Moodeng Credit',
+   'Frequently Asked Questions | Moodeng Credit': 'Pertanyaan yang sering diajukan | Moodeng Credit',
    'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from illegal OLAs and 5-6.':
       'Jawaban tentang cara kerja Moodeng Credit — meminjam dalam USDC, poin Pandesal, Level Kredit, Instant Wallet (dan Base Account), biaya, dan cara tetap aman dari pinjol ilegal dan rentenir.',
    // src/views/dashboard/RequestBoard.tsx tour (apply, then ID check last)
@@ -1290,25 +1288,27 @@ export const indonesianCoverageB: Record<string, string> = {
    'New borrowers set up, have a short call with the team, then fill in a request. A quick ID check is the last step of sending it.':
       'Peminjam baru menyiapkan akun, melakukan panggilan singkat dengan tim, lalu mengisi permintaan. Cek ID singkat adalah langkah terakhir saat mengirimnya.',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
-   "Confirm 1 hour before your call": "Konfirmasi 1 jam sebelum panggilanmu",
-   "Tap “I'll be there” here or on Messenger — or it's cancelled.": "Ketuk “I'll be there” di sini atau di Messenger — kalau tidak, dibatalkan.",
-   "Your call is in under an hour — tap “I’ll be there” now to keep it.": "Panggilanmu kurang dari satu jam lagi — ketuk “I’ll be there” sekarang agar tidak dibatalkan.",
-   "You’re booked! You can apply right after the call.": "Jadwal kamu sudah dipesan! Kamu bisa mengajukan tepat setelah panggilan.",
-   "Pending approval": "Menunggu persetujuan",
-   "Call in progress": "Panggilan sedang berlangsung",
-   "Not approved": "Tidak disetujui",
-   "Call booked": "Panggilan sudah dipesan",
-   "Video call": "Panggilan video",
-   "Done": "Selesai",
-   "Team approval": "Persetujuan tim",
-   "Team decision": "Keputusan tim",
-   "Apply for your loan": "Ajukan pinjamanmu",
-   "Send your loan request": "Kirim permintaan pinjaman",
-   "Usually within a day": "Biasanya dalam sehari",
-   "Right after the call": "Tepat setelah panggilan",
-   "Opens when you’re approved": "Terbuka setelah kamu disetujui",
-   "Thanks for joining! We’ll message you on Messenger.": "Terima kasih sudah bergabung! Kami akan mengirim pesan lewat Messenger.",
-   "Your call is on now. Join below if you’re not in yet.": "Panggilanmu sedang berlangsung. Gabung di bawah kalau belum masuk.",
-   "Thank you for your time.": "Terima kasih atas waktumu.",
-   "With Emma · Zoom": "Bersama Emma · Zoom"
+   'Confirm 1 hour before your call': 'Konfirmasi 1 jam sebelum panggilanmu',
+   "Tap “I'll be there” here or on Messenger — or it's cancelled.":
+      "Ketuk “Aku akan hadir” di sini atau “I'll be there” di Messenger — kalau tidak, panggilannya dibatalkan.",
+   'Your call is in under an hour — tap “I’ll be there” now to keep it.':
+      'Panggilanmu kurang dari satu jam lagi — ketuk “Aku akan hadir” sekarang agar tidak dibatalkan.',
+   'You’re booked! You can apply right after the call.': 'Panggilanmu sudah terjadwal! Kamu bisa mengajukan tepat setelah panggilan.',
+   'Pending approval': 'Menunggu persetujuan',
+   'Call in progress': 'Panggilan sedang berlangsung',
+   'Not approved': 'Tidak disetujui',
+   'Call booked': 'Panggilan terjadwal',
+   'Video call': 'Video call',
+   Done: 'Selesai',
+   'Team approval': 'Persetujuan tim',
+   'Team decision': 'Keputusan tim',
+   'Apply for your loan': 'Ajukan pinjamanmu',
+   'Send your loan request': 'Kirim permintaan pinjaman',
+   'Usually within a day': 'Biasanya dalam sehari',
+   'Right after the call': 'Tepat setelah panggilan',
+   'Opens when you’re approved': 'Terbuka setelah kamu disetujui',
+   'Thanks for joining! We’ll message you on Messenger.': 'Terima kasih sudah bergabung! Kami akan mengirim pesan lewat Messenger.',
+   'Your call is on now. Join below if you’re not in yet.': 'Panggilanmu sedang berlangsung. Gabung di bawah kalau belum masuk.',
+   'Thank you for your time.': 'Terima kasih atas waktumu.',
+   'With Emma · Zoom': 'Bersama Emma · Zoom'
 };

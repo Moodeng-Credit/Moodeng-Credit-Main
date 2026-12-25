@@ -27,7 +27,7 @@ const CANONICAL_PATH = '/learn/how-credit-levels-work';
 // depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder.
 // A signed-in borrower's own limit is on their Dashboard.
 const levels = [0, 1, 2, 3].map((i) => ({
-   level: i === 0 ? 'First limit' : i === 1 ? 'Next limit' : i === 2 ? 'After that' : 'Later',
+   level: i === 0 ? 'First limit' : i === 1 ? 'Next limit' : i === 2 ? 'After that' : 'Later on',
    limit: i === 0 ? 'Small' : 'A bit more',
    state: i === 0 ? 'Start' : i === 1 ? 'Next' : 'Locked',
    unlock: i === 0 ? 'Verify, then make your first request' : 'Repay your full limit on time'

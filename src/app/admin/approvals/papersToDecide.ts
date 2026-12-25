@@ -1,4 +1,6 @@
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import type { StuckFacts } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The one rule for "this paper still needs a person's decision". Pre-screenings, Income papers and Proof requests
@@ -12,6 +14,10 @@ export interface PaperToDecide {
    name: string;
    /** When it arrived, ISO. */
    waitingSince: string;
+   /** Nobody is held up by it (they can already borrow and ask for nothing): it goes under the others. */
+   later: boolean;
+   /** What waits on it, or why it is still here. */
+   why?: string;
    /** Where to decide it. */
    href: string;
 }
@@ -29,9 +35,14 @@ export interface PaperPerson {
    loan_access_status?: string | null;
    account_status?: string | null;
    blocked_for_good_at?: string | null;
+   is_test?: boolean | null;
 }
 /** The same fields, for a `user:users(...)` select. */
-export const PAPER_PERSON_COLUMNS = 'loan_access_status, account_status, blocked_for_good_at';
+export const PAPER_PERSON_COLUMNS = 'loan_access_status, account_status, blocked_for_good_at, is_test';
+
+/** Our own accounts, and the "TEST CARD" pre-screenings we made: never something to decide. Pure. */
+export const isOurs = (person: PaperPerson | null | undefined, name?: string | null): boolean =>
+   Boolean(person?.is_test) || /^\s*test card\b/i.test(name ?? '');
 
 /**
  * Nobody has said yes or no to this person yet. Goes by `users.loan_access_status` ('approved' = may borrow,
@@ -48,11 +59,16 @@ export function personUndecided(person: PaperPerson | null | undefined): boolean
 
 /** Turned down, banned, blocked or deleted: nothing they sent still needs an answer. Pure. */
 export const personClosed = (person: PaperPerson | null | undefined): boolean =>
-   Boolean(person) && !personUndecided({ ...person, loan_access_status: person?.loan_access_status === 'approved' ? null : person?.loan_access_status });
+   Boolean(person) &&
+   !personUndecided({ ...person, loan_access_status: person?.loan_access_status === 'approved' ? null : person?.loan_access_status });
 
 /** Goes by `pre_screenings.team_decision` and `status` ('open' = started, not sent in yet), then the person. Pure. */
-export const preScreeningNeedsDecision = (row: { status: string; team_decision: string | null; user?: PaperPerson | null }): boolean =>
-   !row.team_decision && row.status !== 'open' && personUndecided(row.user);
+export const preScreeningNeedsDecision = (row: {
+   status: string;
+   team_decision: string | null;
+   name?: string | null;
+   user?: PaperPerson | null;
+}): boolean => !row.team_decision && row.status !== 'open' && !isOurs(row.user, row.name) && personUndecided(row.user);
 
 /**
  * Goes by `income_documents.decision`, then the person. A paper we already asked the borrower to send again waits
@@ -66,7 +82,7 @@ export const incomePaperNeedsDecision = (row: {
    risk: string | null;
    user?: PaperPerson | null;
 }): boolean => {
-   if (!row.user || !incomeDocWaiting(row)) return false;
+   if (!row.user || isOurs(row.user) || !incomeDocWaiting(row)) return false;
    return personUndecided(row.user) || (row.risk === 'red' && !personClosed(row.user));
 };
 
@@ -75,11 +91,11 @@ export const incomePaperNeedsDecision = (row: {
  * these papers also from people who may already borrow, so only a closed person's proof is left out. Pure.
  */
 export const proofNeedsReview = (row: { status: string; user?: PaperPerson | null }): boolean =>
-   row.status === 'submitted' && !personClosed(row.user);
+   row.status === 'submitted' && !isOurs(row.user) && !personClosed(row.user);
 
-/** The longest wait first. Pure. */
-export const oldestFirst = (papers: readonly PaperToDecide[]): PaperToDecide[] =>
-   [...papers].sort((a, b) => (Date.parse(a.waitingSince) || 0) - (Date.parse(b.waitingSince) || 0));
+/** People held up by it first, then the longest wait. Pure. */
+export const mostHeldUpFirst = (papers: readonly PaperToDecide[]): PaperToDecide[] =>
+   [...papers].sort((a, b) => Number(a.later) - Number(b.later) || (Date.parse(a.waitingSince) || 0) - (Date.parse(b.waitingSince) || 0));
 
 /** "came in today" / "waiting 1 day" / "waiting 9 days". Pure. */
 export function waitingText(since: string, now: number = Date.now()): string {
@@ -99,6 +115,7 @@ export interface PreScreeningLight {
    status: string;
    created_at: string;
    team_decision: string | null;
+   score?: number | null;
    user: PaperPerson | null;
 }
 export interface IncomePaperLight {
@@ -117,54 +134,124 @@ export interface ProofLight {
    user: NamedPerson | null;
 }
 
-export const preScreeningsToDecide = (rows: PreScreeningLight[]): PaperToDecide[] =>
-   oldestFirst(
-      rows.filter(preScreeningNeedsDecision).map((r) => ({
-         id: r.id,
-         kind: 'pre-screening',
-         userId: r.user_id,
-         name: r.name?.trim() || 'Unknown',
-         waitingSince: r.created_at,
-         href: `/admin/pre-screening?screen=${r.id}`
-      }))
+/** Where Stuck people says a person stands (docs/STUCK_PEOPLE.md): whose move it is, and since when. */
+export type Standing = Pick<StuckFacts, 'stage' | 'whose' | 'since' | 'detail' | 'team_line'>;
+const DAY_MS = 86_400_000;
+/** We asked them something: it is their turn for this many days, then the yes or no is ours again. */
+export const ANSWER_DAYS = 7;
+const askedDays = (standing: Standing | undefined, now: number): number | null => {
+   const at = Date.parse(standing?.since ?? '');
+   return standing?.stage === 'asked' && standing.whose === 'them' && !Number.isNaN(at) ? (now - at) / DAY_MS : null;
+};
+
+/** What to know before opening it. The warning is the one Stuck people names, never worded again here. */
+function screeningWhy(row: PreScreeningLight, standing: Standing | undefined, now: number): string | undefined {
+   const asked = askedDays(standing, now);
+   const warning = standing?.team_line?.match(/To look at: (.+?)\.?$/)?.[1];
+   // The same meaning as stage_team_line: only a saved day of an answer is "they answered your question".
+   const deciding = standing?.stage === 'decision' ? standing.detail : null;
+   const answered = Boolean(deciding?.answered_at);
+   const silent = !answered && Boolean(deciding?.asked_at) && !deciding?.answered;
+   const parts = [
+      typeof row.score === 'number' ? `AI score ${row.score} of 100` : row.status === 'sent' ? 'Our AI has not scored it yet' : null,
+      asked === null ? null : `we asked them something ${Math.floor(asked)} days ago, no answer`,
+      answered ? 'they answered your question' : silent ? 'asked on Messenger, never answered' : null,
+      warning ? `look at: ${warning}` : null
+   ];
+   return parts.filter(Boolean).join(' · ') || undefined;
+}
+
+/** `standings` = null: that list could not be read, so everyone undecided is shown. Pure. */
+export const preScreeningsToDecide = (
+   rows: PreScreeningLight[],
+   standings: ReadonlyMap<string, Standing> | null = null,
+   now: number = Date.now()
+): PaperToDecide[] =>
+   mostHeldUpFirst(
+      rows.filter(preScreeningNeedsDecision).flatMap((r): PaperToDecide[] => {
+         const standing = standings?.get(r.user_id ?? '');
+         const asked = askedDays(standing, now);
+         if (asked !== null && asked < ANSWER_DAYS) return [];
+         return [
+            {
+               id: r.id,
+               kind: 'pre-screening',
+               userId: r.user_id,
+               name: r.name?.trim() || 'Unknown',
+               waitingSince: (standing?.stage === 'decision' && standing.since) || r.created_at,
+               later: false,
+               why: screeningWhy(r, standing, now),
+               href: `/admin/pre-screening?screen=${r.id}`
+            }
+         ];
+      })
    );
 
+const NO_ANSWER_YET = 'No yes or no yet';
+const PAPER_SAYS: Record<string, string> = {
+   looks_good: 'Looks good to the AI',
+   needs_review: 'The AI wants a person to look'
+};
+
 export const incomePapersToDecide = (rows: IncomePaperLight[]): PaperToDecide[] =>
-   oldestFirst(
+   mostHeldUpFirst(
       rows.filter(incomePaperNeedsDecision).map((r) => ({
          id: r.id,
          kind: 'income-paper',
          userId: r.user?.id ?? null,
          name: personName(r.user),
          waitingSince: r.created_at,
+         later: !personUndecided(r.user),
+         why: personUndecided(r.user) ? (PAPER_SAYS[r.verdict ?? ''] ?? NO_ANSWER_YET) : 'Already approved, but this paper is marked red',
          href: `/admin/income-docs?doc=${r.id}`
       }))
    );
 
-export const proofsToReview = (rows: ProofLight[]): PaperToDecide[] =>
-   oldestFirst(
-      rows.filter(proofNeedsReview).map((r) => ({
-         id: r.id,
-         kind: 'proof',
-         userId: r.user?.id ?? null,
-         name: personName(r.user),
-         waitingSince: r.submitted_at ?? r.created_at,
-         href: '/admin/proof-requests'
-      }))
+/** `asking` = who has a loan request open now; null = that read failed, so nobody is put under the others. Pure. */
+export const proofsToReview = (rows: ProofLight[], asking: ReadonlySet<string> | null = null): PaperToDecide[] =>
+   mostHeldUpFirst(
+      rows.filter(proofNeedsReview).map((r) => {
+         const asks = Boolean(r.user && asking?.has(r.user.id));
+         const undecided = personUndecided(r.user);
+         const later = Boolean(asking) && !asks && !undecided;
+         return {
+            id: r.id,
+            kind: 'proof',
+            userId: r.user?.id ?? null,
+            name: personName(r.user),
+            waitingSince: r.submitted_at ?? r.created_at,
+            later,
+            why: asks ? 'Asking for a loan now' : undecided ? NO_ANSWER_YET : later ? 'Already approved, no request open' : undefined,
+            href: `/admin/proof-requests?request=${r.id}`
+         };
+      })
    );
 
 const NAMED_PERSON = `id, username, display_name, ${PAPER_PERSON_COLUMNS}`;
 
+/** Everyone's standing, by person. Null when it cannot be read: then nobody is left out. */
+async function readStandings(): Promise<ReadonlyMap<string, Standing> | null> {
+   try {
+      const load = await loadStuckPeople();
+      return load.on ? new Map(load.facts.map((facts) => [facts.user_id, facts])) : null;
+   } catch {
+      return null;
+   }
+}
+
 export async function loadPreScreeningsToDecide(): Promise<PaperToDecide[]> {
-   const { data, error } = await getSupabaseBrowserClient()
-      .from('pre_screenings')
-      .select(`id, name, user_id, status, created_at, team_decision, user:users(${PAPER_PERSON_COLUMNS})`)
-      .is('team_decision', null)
-      .neq('status', 'open')
-      .order('created_at', { ascending: true })
-      .limit(1000);
+   const [{ data, error }, standings] = await Promise.all([
+      getSupabaseBrowserClient()
+         .from('pre_screenings')
+         .select(`id, name, user_id, status, score, created_at, team_decision, user:users(${PAPER_PERSON_COLUMNS})`)
+         .is('team_decision', null)
+         .neq('status', 'open')
+         .order('created_at', { ascending: true })
+         .limit(1000),
+      readStandings()
+   ]);
    if (error) throw error;
-   return preScreeningsToDecide((data ?? []) as unknown as PreScreeningLight[]);
+   return preScreeningsToDecide((data ?? []) as unknown as PreScreeningLight[], standings);
 }
 
 export async function loadIncomePapersToDecide(): Promise<PaperToDecide[]> {
@@ -178,15 +265,33 @@ export async function loadIncomePapersToDecide(): Promise<PaperToDecide[]> {
    return incomePapersToDecide((data ?? []) as unknown as IncomePaperLight[]);
 }
 
+/** Who has a loan request open. Only for the order: when it cannot be read, the list is still complete. */
+async function peopleAsking(): Promise<ReadonlySet<string> | null> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id')
+         .eq('loan_status', 'Requested')
+         .limit(1000);
+      if (error) return null;
+      return new Set(((data ?? []) as Array<{ borrower_user_id: string | null }>).flatMap((loan) => loan.borrower_user_id ?? []));
+   } catch {
+      return null;
+   }
+}
+
 export async function loadProofsToReview(): Promise<PaperToDecide[]> {
-   const { data, error } = await getSupabaseBrowserClient()
-      .from('proof_requests')
-      .select(`id, status, created_at, submitted_at, user:users!proof_requests_user_id_fkey(${NAMED_PERSON})`)
-      .eq('status', 'submitted')
-      .order('created_at', { ascending: true })
-      .limit(1000);
+   const [{ data, error }, asking] = await Promise.all([
+      getSupabaseBrowserClient()
+         .from('proof_requests')
+         .select(`id, status, created_at, submitted_at, user:users!proof_requests_user_id_fkey(${NAMED_PERSON})`)
+         .eq('status', 'submitted')
+         .order('created_at', { ascending: true })
+         .limit(1000),
+      peopleAsking()
+   ]);
    if (error) throw error;
-   return proofsToReview((data ?? []) as unknown as ProofLight[]);
+   return proofsToReview((data ?? []) as unknown as ProofLight[], asking);
 }
 
 /** Everything waiting on a person, for Admin → Home. Never throws: a read that failed is named in `failed`. */

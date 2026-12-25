@@ -176,7 +176,8 @@ export default function CreditLineLenderPage() {
    const f = data.facility;
    const m = report.medians;
    return (
-      <div className="min-h-screen bg-[#f7f4fb] px-4 pb-16 pt-6">
+      // A dense report for a lender who reads English: kept whole in English instead of half translated.
+      <div className="min-h-screen bg-[#f7f4fb] px-4 pb-16 pt-6" data-i18n-skip>
          <div className="mx-auto flex max-w-[1100px] flex-col gap-5">
             <header className="flex flex-wrap items-end justify-between gap-3">
                <div>

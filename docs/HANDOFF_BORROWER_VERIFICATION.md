@@ -266,15 +266,15 @@ SendPulse's parser (`__` separates variables, `=` assigns); codes are `[A-Z0-9-]
 
 Meta doesn't guarantee the m.me `ref` reaches the bot. It only rides along if a first-time chatter taps
 **Get Started** (as `postback.referral`); an existing chat gets it as a `messaging_referrals` event; and Meta's
-own docs say referrals "might not work for some Messenger for Android customers" with no guarantee. Aya
-(2026-09-29) opened the chat and tapped Get Started, yet the bot never heard the code. Four borrowers hit this
-in four days (Brian 09-26, joanni 09-28, Merry and Aya 09-29). The layers, in the order a borrower meets them:
+own docs say referrals "might not work for some Messenger for Android customers" with no guarantee. A
+borrower opened the chat and tapped Get Started, yet the bot never heard the code. Several borrowers hit this
+in one week (September). The layers, in the order a borrower meets them:
 
 1. **In the app, right away** (`ContactsStep`). Coming back from Messenger unconfirmed, the borrower sees the
    backups after a 4 s grace: **Open Messenger again** (now that the chat exists, the second tap arrives as a
-   referral and usually works) and the **code to send by hand**. Before, this waited a full minute; Aya left first.
+   referral and usually works) and the **code to send by hand**. Before, this waited a full minute; people left first.
 2. **Typed codes are forgiving** (`_shared/messengerCodes.ts`): any case, any separator or none
-   (`mdng 3d66ad`), O/I/L for 0/1. Matched exactly (`eq`), never `ilike`.
+   (`mdng 7e22be`), O/I/L for 0/1. Matched exactly (`eq`), never `ilike`.
 3. **SendPulse webhooks → `sendpulse-events`** (needs setup, below). Every subscribe/message from a person:
    - carries a code (typed, or the `mdng_code` their link set) → confirmed through `sendpulse-messenger-verify`,
      even if the SendPulse keyword trigger missed it;
@@ -303,11 +303,11 @@ Business Suite → Settings → conversation routing / automations if the bot go
 
 | Situation | What happens now |
 | --- | --- |
-| First-time chatter, code lost on Get Started (Aya) | App backups in 4 s → name/time auto-match if SendPulse saw the chat → email + team card at 10 min |
+| First-time chatter, code lost on Get Started | App backups in 4 s → name/time auto-match if SendPulse saw the chat → email + team card at 10 min |
 | Some Android Messenger versions / Facebook Lite / Messenger Lite drop the ref | Same as above; the typed code works from any device |
 | No Messenger app; link opens facebook.com in a browser | Typed code via facebook.com/messages; email link works later on a phone with Messenger |
 | Moodeng opened inside Facebook's/Messenger's in-app browser | `window.open` may be blocked → "Open Messenger again" is a real tap; backups after 1 min if they never leave |
-| Borrower taps Verify many times (Brian: ~30) | Each tap replaces the open code; old links say "link didn't work, get a fresh one"; one email + one card a day |
+| Borrower taps Verify many times | Each tap replaces the open code; old links say "link didn't work, get a fresh one"; one email + one card a day |
 | Borrower opens an old link after tapping again | That code was deleted → bot's ❌ message; the newest code (screen/email) still works |
 | Link or code used after 30 min | Expired → ❌ message; once the 10-min alert fires, the code lives 24 h (for the email) |
 | Typed code with spaces, lowercase, O for 0, punctuation | Accepted (`extractMessengerCodes`) |

@@ -58,7 +58,9 @@ export default function DeleteLoanRequestModal({
 
             <div className="flex flex-col gap-md-4 px-md-4 py-md-5">
                <div className="rounded-md-lg border border-red-100 bg-red-50 px-md-4 py-md-4">
-                  <p className="text-md-b1 font-semibold text-red-700">{loan.reason || 'Loan request'}</p>
+                  <p className="text-md-b1 font-semibold text-red-700" data-i18n-skip={Boolean(loan.reason) || undefined}>
+                     {loan.reason || 'Loan request'}
+                  </p>
                   <p className="mt-2 text-md-b2 font-medium leading-[1.45] text-md-neutral-900">
                      Borrowing ${formatCurrency(loan.loanAmount)} and repaying ${formatCurrency(borrowerPaidTotal(loan))} by{' '}
                      {dueDateLabel}.

@@ -14,7 +14,7 @@ import GuideStrip from '@/components/papersGuide/GuideStrip';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
-import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { EVIDENCE, PROOF_COPY, UI, wholeSentences } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
@@ -136,6 +136,20 @@ const withGscore = <T extends object>(v: T, g: number | null | undefined): T & {
    else out.gscore = g;
    return out;
 };
+
+/**
+ * A line that ends in the payslip dates the AI read ("Got your payslip: Nov 1–15"). In a language the page translates, the
+ * words and the dates are two pieces of text, so the words can be translated whatever the dates are.
+ */
+const endValue = (text: string, value: string) =>
+   value && wholeSentences() && text.endsWith(value) ? (
+      <>
+         {text.slice(0, -value.length)}
+         {value}
+      </>
+   ) : (
+      text
+   );
 
 const NextButton = ({ ok, lang, onClick }: { ok: boolean; lang: Lang; onClick: () => void }) => (
    <PrimaryButton disabled={!ok} onClick={onClick}>
@@ -354,7 +368,14 @@ export default function IntakeCard({
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
                   role="status"
                >
-                  {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : (uploadState === 'error' ? UI.stillHere : UI.gotIt)[lang]} ✓
+                  {halves?.got.length ? (
+                     <span>
+                        {endValue((halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang], halves.got.join(' + '))} ✓
+                     </span>
+                  ) : (
+                     // One piece of text: "Got it" alone is the app's "I understand" button.
+                     `${(uploadState === 'error' ? UI.stillHere : UI.gotIt)[lang]} ✓`
+                  )}
                </div>
             ) : null}
             {have && !busy && halfLine && need && halves ? (
@@ -387,10 +408,10 @@ export default function IntakeCard({
                      data-testid="proof-gap"
                      role="status"
                   >
-                     {UI.needHalf(need)[lang]}
+                     {endValue(UI.needHalf(need)[lang], need)}
                   </p>
                   <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>
-                     {UI.addOtherPayslip(need)[lang]}
+                     {UI.addOtherPayslip(wholeSentences() ? '' : need)[lang]}
                   </PrimaryButton>
                   <GhostButton onClick={() => onCommit(value, false)}>{UI.noOtherPayslip[lang]}</GhostButton>
                </>
@@ -421,7 +442,7 @@ export default function IntakeCard({
                   </PrimaryButton>
                   {uploadNote ? <p className="-mt-1 text-center text-[13px] text-[#8a7f99] dark:text-[#a89bb8]">{uploadNote}</p> : null}
                   <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onSkipUpload} type="button">
-                     {skipLabel ?? (lang === 'fil' ? 'Hindi makapagdagdag ng file ngayon?' : 'Can’t add a file right now?')}
+                     {skipLabel ?? (lang === 'fil' ? 'Hindi makapag-add ng file ngayon?' : 'Can’t add a file right now?')}
                   </button>
                </>
             ) : null}

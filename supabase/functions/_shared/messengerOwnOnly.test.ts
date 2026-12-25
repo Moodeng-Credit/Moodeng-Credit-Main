@@ -33,7 +33,7 @@ import {
 
 // Messenger with no SendPulse (switch messenger_no_sendpulse). Every id and name here is made up.
 
-const PSID = '36467993596124868';
+const PSID = '36409497456289244';
 const CONTACT = 'aaaaaaaaaaaaaaaaaaaaaaaa'; // the shape of a SendPulse contact id
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const ago = (hours: number) => new Date(NOW - hours * 60 * 60 * 1000).toISOString();

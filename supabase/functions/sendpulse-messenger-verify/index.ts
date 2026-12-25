@@ -59,7 +59,7 @@ const CORS = {
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-// SendPulse may send a bare ref ("MDNG-3D66AD") or a typed message ("mdng 3d66ad hi", "verify MDNG-3D66AD").
+// SendPulse may send a bare ref ("MDNG-7E22BE") or a typed message ("mdng 7e22be hi", "verify MDNG-7E22BE").
 // extractMessengerCodes only ever yields the exact MDNG-XXXXXX shape, and lookups below use eq — never
 // ilike, whose % and _ wildcards let "MDNG-%" confirm whichever code happened to be pending.
 
@@ -155,7 +155,7 @@ const FOLLOW_UP_DELAY_MS = 5_000;
 
 // The SendPulse flow answers "✅ Your Facebook is confirmed! Head back to the Moodeng app" itself,
 // after this function returns. That's all a borrower heard, even when their ID review had already
-// been approved (a borrower, 2026-10-01: approved 14:39, connected Facebook 14:57, never told on
+// been approved (approved first, connected Facebook after, never told on
 // Messenger). So once the first connection lands, follow up with where their verification stands.
 // Sent a few seconds later, so it reads after the flow's own confirmation; they've just messaged
 // the Page, so Meta's 24h window is open. Nothing is sent when there's nothing to add.

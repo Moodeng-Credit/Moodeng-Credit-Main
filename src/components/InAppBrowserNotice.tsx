@@ -193,8 +193,8 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                         2
                      </span>
                      <span className="text-[14px] leading-snug text-[#3b3350] dark:text-[#D8CEE6]">
-                        Choose <span className="font-semibold">Open in Chrome</span> or{' '}
-                        <span className="font-semibold">Open in external browser</span>
+                        Choose <span className="font-semibold" data-i18n-skip="">Open in Chrome</span> or{' '}
+                        <span className="font-semibold" data-i18n-skip="">Open in external browser</span>
                      </span>
                   </li>
                </ol>
@@ -251,7 +251,7 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                   ) : (
                      <>
                         Your wallet doesn&apos;t work inside {appLabel}. Tap{' '}
-                        <span className="font-semibold">•••</span> at the top, choose <span className="font-semibold">Open in Browser</span>
+                        <span className="font-semibold">•••</span> at the top, choose <span className="font-semibold" data-i18n-skip="">Open in Browser</span>
                         , or use a button below.
                      </>
                   )}

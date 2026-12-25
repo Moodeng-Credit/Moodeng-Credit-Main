@@ -352,7 +352,6 @@ export function PlayEntryCard({ className = '' }: { className?: string }) {
          className={`flex items-center gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
          aria-label={ht(lang, 'peTitle')}
          data-testid="play-entry-card"
-         data-i18n-skip=""
       >
          <img
             src="/tansan/h-dance.webp"
@@ -396,7 +395,6 @@ export function GamesAccountRow() {
    return (
       <button
          type="button"
-         data-i18n-skip=""
          data-testid="games-account-row"
          onClick={() => navigate(play.to)}
          className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"

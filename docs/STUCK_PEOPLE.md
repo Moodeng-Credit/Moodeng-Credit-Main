@@ -19,6 +19,10 @@ Telegram post does not show it.
 The rules it uses are not written again: papers come from the loan form's own check (`paper_states`), holds from
 `loans.on_hold_reason`, "did they answer" follows New applicants. Change them there.
 
+Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
+move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
+this list cannot be read, everyone undecided is shown.
+
 ## Steps
 
 | Stage | Means | Whose move |

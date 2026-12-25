@@ -79,7 +79,7 @@ export const FACEBOOK_CONNECT_COPY: Record<
       button: 'I-connect',
       working: 'Binubuksan…',
       doneTitle: 'Naka-connect na ang Facebook',
-      doneBody: 'Sa susunod, i-tap ang Continue with Facebook.',
+      doneBody: 'Sa susunod, i-tap ang Magpatuloy gamit ang Facebook.',
       taken: 'Nakakabit na ang Facebook na ito sa ibang Moodeng account. I-message kami sa Messenger at aayusin namin.',
       failed: 'Hindi na-connect ang Facebook. Subukan ulit.'
    }

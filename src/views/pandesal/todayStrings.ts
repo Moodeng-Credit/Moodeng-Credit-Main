@@ -10,7 +10,7 @@ type Pair = { en: string; fil: string };
 export const TODAY_STRINGS = {
    title: { en: 'Today with Moodeng', fil: 'Ngayon kasama si Moodeng' },
    streak: { en: '{n}-day streak', fil: '{n} araw na sunod-sunod' },
-   streakNext: { en: 'Day {d}: +{a} Pandesal', fil: 'Day {d}: +{a} Pandesal' },
+   streakNext: { en: 'Day {d}: +{a} Pandesal', fil: 'Araw {d}: +{a} Pandesal' },
    spin: { en: 'Spin', fil: 'Spin' },
    spinSub: { en: 'Daily Pandesal spin', fil: 'Pandesal spin ngayong araw' },
    spinTwo: { en: '{n} spins today', fil: '{n} spin ngayong araw' },
@@ -73,15 +73,15 @@ export const TODAY_STRINGS = {
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
    goalNextPlain: {
       en: 'Your next loan: repay in the second half to grow your limit',
-      fil: 'Sa susunod mong loan: magbayad sa ikalawang kalahati para lumaki ang limit mo'
+      fil: 'Sa susunod mong loan: magbayad sa second half para lumaki ang limit mo'
    },
    goalDays: { en: 'in {n} days', fil: 'sa loob ng {n} araw' },
    goalDay: { en: 'tomorrow', fil: 'bukas' },
    goalNext: {
       en: 'Your next loan: repay in the second half for +${a}',
-      fil: 'Sa susunod mong loan: magbayad sa ikalawang kalahati para sa +${a}'
+      fil: 'Sa susunod mong loan: magbayad sa second half para sa +${a}'
    },
-   waited: { en: 'You waited it out! +{n} 🥖', fil: 'Hinintay mo! +{n} 🥖' },
+   waited: { en: 'You waited it out! +{n} 🥖', fil: 'Nakapaghintay ka! +{n} 🥖' },
    // the wheel in Pandesal mode
    wTitle: { en: 'Your daily spin!', fil: 'Ang daily spin mo!' },
    wTitleExtra: { en: 'Extra spin for paying early!', fil: 'Extra spin dahil maaga kang nagbayad!' },
@@ -92,7 +92,7 @@ export const TODAY_STRINGS = {
    wResult: { en: 'Nice spin!', fil: 'Ang galing!' },
    wPandesal: { en: 'Pandesal', fil: 'Pandesal' },
    wPlay: { en: 'Play a game', fil: 'Maglaro' },
-   wBakery: { en: 'Visit the bakery', fil: 'Pumunta sa bakery' },
+   wBakery: { en: 'Visit the bakery', fil: 'Pumunta sa panaderya' },
    wDone: { en: 'Done', fil: 'Tapos' },
    // The "+$1 limit" slice (20261202110000_daily_spin_limit). Never the odds.
    wLimitSlice: { en: 'limit', fil: 'limit' },
@@ -102,7 +102,7 @@ export const TODAY_STRINGS = {
    hwLimitClaim: { en: 'Claim', fil: 'I-claim' },
    wLimitClaimed: { en: 'Your limit is now ${a}', fil: 'Ang limit mo ay ${a} na' },
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
-   wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
+   wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad ng loan on time para ma-unlock ang limit spins' },
    wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-03): fil.
    wLimitUsed: { en: 'Limit spins are used up for now', fil: 'Ubos na ang limit spins sa ngayon' },

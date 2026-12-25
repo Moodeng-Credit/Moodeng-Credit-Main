@@ -2,8 +2,11 @@ import { type ReactNode, useEffect } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
+import { homeLocale } from '@/views/dashboard-v2/homeCopy';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { BAKERY_PATH, useBakeryOn, useStreakRewardUnit } from '@/views/pandesal/entry';
 
@@ -206,7 +209,14 @@ const STREAK_COPY = {
    }
 } as const;
 
-const WEEKDAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+/** Sunday first, like Date.getDay(). */
+const WEEKDAY_LETTERS: Record<LocaleCode, string[]> = {
+   en: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
+   fil: ['L', 'L', 'M', 'M', 'H', 'B', 'S'],
+   id: ['M', 'S', 'S', 'R', 'K', 'J', 'S'],
+   th: ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'],
+   vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
+};
 
 /** Local-date key so "which day" matches the borrower's own calendar. */
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
@@ -227,13 +237,14 @@ export function MilestoneStreakPopup({
    onSeeNext: () => void;
 }) {
    const copy = STREAK_COPY[language];
+   const letters = WEEKDAY_LETTERS[homeLocale(language, useOptionalLocalization()?.locale)];
    const totalPandesal = milestones.reduce((sum, milestone) => sum + milestone.points, 0);
    const hitDays = new Set(milestones.map((milestone) => dayKey(new Date(milestone.completedAt))));
    const today = new Date();
    const week = Array.from({ length: 7 }, (_, index) => {
       const date = new Date(today);
       date.setDate(today.getDate() - (6 - index));
-      return { key: dayKey(date), letter: WEEKDAY_LETTERS[date.getDay()], isToday: index === 6 };
+      return { key: dayKey(date), letter: letters[date.getDay()], isToday: index === 6 };
    });
 
    return (

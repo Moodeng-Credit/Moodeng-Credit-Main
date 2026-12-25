@@ -128,7 +128,7 @@ export function WalletEmailField({
                {helper ?? (
                   <>
                      We&apos;ll ask you to confirm it later.{' '}
-                     {inApp.isInApp ? `You don't need to leave ${inApp.appName ?? 'this app'} now.` : "You don't need to open your inbox now."}
+                     {inApp.isInApp ? "You don't need to leave this app now." : "You don't need to open your inbox now."}
                   </>
                )}
             </p>

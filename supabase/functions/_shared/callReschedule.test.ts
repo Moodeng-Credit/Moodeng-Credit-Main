@@ -2,11 +2,11 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { bangkokDay, buildRescheduleCallback, dayView, daysView, parseRescheduleCallback, pickerSlots, startKey } from './callReschedule.ts';
 
-const USER = '8dd3bb85-e8f8-4f21-aedc-016ba68bc35b';
+const USER = 'bbe1eef6-0727-4365-96c6-216a76cbec19';
 const call = {
    id: USER,
-   username: 'jijitoting',
-   display_name: 'Jiji',
+   username: 'milatoting',
+   display_name: 'Mila',
    email: null,
    video_call_starts_at: '2026-10-17T09:00:00.000Z',
    video_call_timezone: 'Asia/Manila',

@@ -166,7 +166,7 @@ export const TIER1_AI_BAR = 85;
 export const proofNoun = (a: IntakeAnswers) => (a.work === 'job' ? 'payslip' : a.work === 'family' ? 'history' : 'proof');
 const showedLabel = (a: IntakeAnswers, reads: IntakeReads) =>
    fromStatement(a, reads) ? 'Statement showed' : a.work === 'job' ? 'Payslip showed' : a.work === 'family' ? 'History showed' : 'Proof showed';
-/** The shown figure came from the 30-day statement, not a payslip (2026-12-03: "payslip showed ₱1,170" was a bank statement). */
+/** The shown figure came from the 30-day statement, not a payslip (2026-12-03: "payslip showed ₱…" was a bank statement). */
 const fromStatement = (a: IntakeAnswers, reads: IntakeReads) => !usable(readFor(a, reads, 'proof')) && Boolean(statementIncomeRead(a, reads));
 
 /** Income used for "left over": the proof's figure, else the middle of the band they said. */

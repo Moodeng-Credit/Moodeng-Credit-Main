@@ -50,10 +50,10 @@ const CONGRATULATIONS_COPY = {
    },
    fil: {
       headerTitle: 'Handa ka na!',
-      title: 'Binabati ka namin! 🎉',
+      title: 'Congrats! 🎉',
       body: 'Naka-set up na ang Moodeng account mo at handa ka nang magsimula!',
       lenderTitle: 'Moo-lender ka na! 🎉',
-      lenderBody: 'Maligayang pagdating sa komunidad.',
+      lenderBody: 'Welcome sa community.',
       nextTitle: 'Ano ang susunod?',
       rows: {
          guides: {
@@ -65,8 +65,8 @@ const CONGRATULATIONS_COPY = {
             subtitle: 'Mag-message sa amin para sa tulong sa wallet, deposit, o anumang tanong'
          },
          facebook: {
-            title: 'Makipag-ugnayan sa amin sa Facebook',
-            subtitle: 'Sumali sa komunidad at magtanong'
+            title: 'I-message kami sa Facebook',
+            subtitle: 'Sumali sa community namin at magtanong'
          },
          creditLeveling: {
             title: 'Alamin ang Credit Leveling System',
@@ -77,7 +77,7 @@ const CONGRATULATIONS_COPY = {
       exploreNote: 'Puwede mo nang i-explore ang Moodeng Credit at simulan ang journey mo nang may kumpiyansa.',
       communityTitle: 'Boses laban sa hindi patas na pautang',
       communityBody: 'Sumali sa Facebook community namin. Makipag-connect sa ibang Moodeng Credit user.',
-      joinCommunity: 'Sumali sa komunidad namin'
+      joinCommunity: 'Sumali sa community namin'
    },
    id: {
       headerTitle: 'Semua sudah siap!',
@@ -100,11 +100,11 @@ const CONGRATULATIONS_COPY = {
             subtitle: 'Gabung komunitas dan ajukan pertanyaan'
          },
          creditLeveling: {
-            title: 'Pelajari sistem naik Level Kredit',
+            title: 'Pelajari sistem Level Kredit',
             subtitle: 'Naikkan limit, bangun kepercayaan'
          }
       },
-      exploreRequestBoard: 'Jelajahi Papan Permintaan',
+      exploreRequestBoard: 'Jelajahi papan permintaan',
       exploreNote: 'Kamu sekarang bisa menjelajahi Moodeng Credit dan memulai perjalanan dengan percaya diri.',
       communityTitle: 'Suara melawan pinjaman tidak adil',
       communityBody: 'Gabung komunitas Facebook kami. Terhubung dengan pengguna Moodeng Credit lainnya.',

@@ -8,12 +8,15 @@ import { useParams } from 'react-router-dom';
 
 import InterviewFlow from '@/app/screen/intake/InterviewFlow';
 import { AnswerRecorder } from '@/app/screen/page';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { UI_COPY } from '@/lib/intake/interview';
 
 export default function InterviewResumePage() {
    const { token } = useParams<{ token: string }>();
    const [done, setDone] = useState(false);
-   const locale = typeof navigator !== 'undefined' && /^(fil|tl)/i.test(navigator.language) ? 'fil' : 'en';
+   // Filipino when the app is in Filipino (picked earlier, or ?lang=fil), else when the phone is.
+   const appInFilipino = useOptionalLocalization()?.locale === 'fil';
+   const locale = appInFilipino || (typeof navigator !== 'undefined' && /^(fil|tl)/i.test(navigator.language)) ? 'fil' : 'en';
    const ok = typeof token === 'string' && /^[0-9a-f]{32}$/.test(token);
    return (
       <main className="mx-auto flex min-h-screen w-full max-w-[480px] flex-col gap-4 px-4 py-6">

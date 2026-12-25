@@ -6,6 +6,7 @@ import { homeCopy } from '@/views/dashboard-v2/homeCopy';
 import {
    canAddWithThisRepay,
    dayRange,
+   dayWords,
    dueDay,
    getLimitLine,
    moneyGoesFirst,
@@ -85,6 +86,25 @@ describe('the quiet limit line', () => {
          'Pay Dec 24–Jan 2 and your limit will probably be higher.'
       );
       expect(dayRange('Dec 27', 'Dec 27')).toBe('Dec 27');
+   });
+   it('Indonesian, Thai and Vietnamese: the days in their own words; English and Filipino as before', () => {
+      const other = (locale: string, dues = [due()]) => getLimitLine(growth(), dues, { ...limitLine, window: (days) => days }, locale);
+      const nextYear = [due({ deadline: '2027-01-02T16:00:00.000Z' })];
+      expect(['en', 'fil', 'id', 'th', 'vi'].map((l) => other(l))).toEqual([
+         'Dec 24–27',
+         'Dec 24–27',
+         '24–27 Des',
+         '24–27 ธ.ค.',
+         '24–27 thg 12'
+      ]);
+      expect(['id', 'th', 'vi'].map((l) => other(l, nextYear))).toEqual(['24 Des–2 Jan', '24 ธ.ค.–2 ม.ค.', '24 thg 12–2 thg 1']);
+      expect(['en', 'fil', 'id', 'th', 'vi'].map((l) => dayWords('Dec 27', l))).toEqual([
+         'Dec 27',
+         'Dec 27',
+         '27 Des',
+         '27 ธ.ค.',
+         '27 thg 12'
+      ]);
    });
    it('a loan paid in two parts: no days, only "on time"', () => {
       // Two payments: the loan ends later than this payment, so no days are named (never a day after "Pay by").

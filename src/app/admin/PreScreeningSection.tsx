@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import {
+   ANSWER_DAYS,
+   isOurs,
    loadPreScreeningsToDecide,
    PAPER_PERSON_COLUMNS,
    type PaperPerson,
@@ -201,7 +203,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [onlySignedUp, setOnlySignedUp] = useState(false);
-   // What still needs a decision (papersToDecide.ts), the longest wait first; null until it has loaded.
+   // What still needs a decision (papersToDecide.ts), who is held up by it first; null until it has loaded.
    const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
    // The list opens on those; ?show=all shows everyone, decided cards faded.
    const [show, setShow] = useShowParam();
@@ -307,6 +309,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       ...(userId || everything ? rows : rowsInQueue(rows, queue ?? [])).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
    ];
    const trail = userId ? undefined : { label: 'Pre-screenings', ids: shown.map((r) => r.user_id) };
+   const waits = new Map((queue ?? []).map((paper) => [paper.id, paper.waitingSince]));
    const mapPeople = useMemo(() => newPeople(rows), [rows]);
 
    return (
@@ -322,7 +325,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      People who did moodeng.app/screen before signing up. The AI hears each answer and scores what was said — it does not
-                     watch the video, so open the clips yourself. People already approved, rejected or banned are only under Everything.
+                     watch the video, so open the clips yourself. People already approved, rejected or banned are only under Everything, and
+                     so is anyone we asked something in the last {ANSWER_DAYS} days: it is their turn.
                   </p>
                </div>
                <div className="flex flex-wrap gap-2">
@@ -380,16 +384,18 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            </span>
                         ) : row.status === 'open' ? null : preScreeningNeedsDecision(row) ? (
                            <span className="rounded-full bg-amber-500 px-3 py-0.5 text-sm font-black text-[#1a0f2e]">
-                              👀 To check · {waitingText(row.created_at)}
+                              👀 To check · {waitingText(waits.get(row.id) ?? row.created_at)}
                            </span>
                         ) : (
                            <span className="rounded-full bg-[#241044] px-3 py-0.5 text-sm font-bold text-[#a89bb8]">
-                              No decision needed: already{' '}
+                              No decision needed:{' '}
                               {row.user?.loan_access_status === 'approved'
-                                 ? 'approved'
+                                 ? 'already approved'
                                  : row.user?.loan_access_status === 'rejected'
-                                   ? 'rejected'
-                                   : 'closed'}
+                                   ? 'already rejected'
+                                   : isOurs(row.user, row.name)
+                                     ? 'our own test'
+                                     : 'already closed'}
                            </span>
                         )}
                         {verdict ? (

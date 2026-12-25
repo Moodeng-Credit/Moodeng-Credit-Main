@@ -2,7 +2,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 
 import { directMessageBodies, fallbackAllowed } from './messengerDirect.ts';
 
-const PSID = '36467993596124868';
+const PSID = '36409497456289244';
 
 Deno.test('text: a RESPONSE to the PSID, capped, with quick replies', () => {
    const [b, ...rest] = directMessageBodies(PSID, { text: 'x'.repeat(2500), quickReplies: ['1', '2', 'a very long quick reply title'] }) as any[];

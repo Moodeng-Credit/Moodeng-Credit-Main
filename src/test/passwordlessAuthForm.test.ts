@@ -328,7 +328,7 @@ describe('PasswordlessAuthForm', () => {
 
    it('phone network: a Globe number gets a green check, a Smart number gets one line and "Sign up with email"', async () => {
       await render({ mode: 'signup' });
-      await type('0956 996 7993');
+      await type('0956 000 0000');
       expect(container.textContent).toContain("Globe or TM number · we'll text you a code");
       await type('0918 123 4567');
       expect(container.textContent).toContain("Smart number · we can't text Smart yet");
@@ -344,11 +344,11 @@ describe('PasswordlessAuthForm', () => {
       h.unwrap.mockResolvedValue({ channel: 'sms' });
       await render({ mode: 'signup', ua: FB_UA });
       expect(container.textContent).toContain("Globe, TM or DITO number. We'll text you a code.");
-      await type('0956 996 7993');
+      await type('0956 000 0000');
       await submit();
-      expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639569967993', mode: 'signup' });
+      expect(h.requestOtpCode).toHaveBeenCalledWith({ channel: 'sms', phone: '+639560000000', mode: 'signup' });
       expect(h.startGuestSignup).not.toHaveBeenCalled();
-      expect(where()).toBe('/auth/verify-code?phone=%2B639569967993');
+      expect(where()).toBe('/auth/verify-code?phone=%2B639560000000');
    });
 
    it('guest sign-up off (or outside an in-app browser): sign-up still sends a code', async () => {

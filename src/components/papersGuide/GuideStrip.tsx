@@ -19,17 +19,21 @@ export function ShotCaption({ shot, className = '' }: { shot: GuideShot; classNa
 export default function GuideStrip({
    shots,
    label,
+   describedBy,
    onOpen,
    tall = false
 }: {
    shots: GuideShot[];
    label: string;
+   /** The id of the paper's name on screen, when `label` alone doesn't say which paper this is. */
+   describedBy?: string;
    onOpen: () => void;
    /** The whole picture, not a slice of it (screens with the room: the loan form). */
    tall?: boolean;
 }) {
    return (
       <button
+         aria-describedby={describedBy}
          aria-label={label}
          className={`grid w-full gap-2.5 pt-1 text-left ${shots.length > 1 ? 'grid-cols-[1.35fr_1fr]' : 'grid-cols-[1fr_0.6fr]'}`}
          data-testid="guide-strip"

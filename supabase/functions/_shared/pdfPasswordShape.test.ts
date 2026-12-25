@@ -54,9 +54,9 @@ export const PASSWORD_VECTORS: Array<[string, boolean]> = [
    ['When is my call?', false],
    ['hindi ko alam', false],
    ['https://www.ilovepdf.com/unlock_pdf', false],
-   ['About the 15,000. Thru cash.', false],
+   ['About the 12,000. In cash.', false],
    ['👍', false],
-   ['mdng 3d66ad', false],
+   ['mdng 7e22be', false],
    ['I will send the unlocked file later po', false],
    [PASSWORD_HIDDEN, false],
    ['', false]

@@ -3,8 +3,8 @@
 export const indonesianCoverageA: Record<string, string> = {
    // src/app/account-restricted/page.tsx
    'Account support': 'Dukungan akun',
-   'Repay Now': 'Bayar Sekarang',
-   'Message Support': 'Chat Dukungan',
+   'Repay Now': 'Bayar sekarang',
+   'Message Support': 'Chat dukungan',
    'Loading account support': 'Memuat dukungan akun',
    'Sign in to view account support': 'Masuk untuk melihat dukungan akun',
    'We could not confirm your account status.': 'Kami tidak bisa memastikan status akunmu.',
@@ -16,7 +16,7 @@ export const indonesianCoverageA: Record<string, string> = {
       'Fitur meminjam dijeda selama pinjaman ini terlambat. Kamu tetap masuk, dan kamu bisa bayar sekarang atau hubungi dukungan untuk bantuan.',
    'If you think this is a mistake, message Moodeng Credit support on Messenger. We can review your account from there.':
       'Jika menurutmu ini keliru, hubungi dukungan Moodeng Credit lewat Messenger. Kami bisa memeriksa akunmu dari sana.',
-   'Your account is currently banned.': 'Akunmu saat ini diblokir permanen.',
+   'Your account is currently banned.': 'Akunmu saat ini diblokir.',
    'Your account is currently blocked.': 'Akunmu saat ini diblokir.',
    'Signing out...': 'Sedang keluar...',
    'Log out': 'Keluar',
@@ -51,7 +51,7 @@ export const indonesianCoverageA: Record<string, string> = {
       'Masukkan kode 8 digit dari email terbaru Moodeng untuk membuat kata sandi akun ini.',
    'Your email link was accepted. Sign in to continue if Moodeng did not open your account automatically.':
       'Link email kamu diterima. Masuk untuk melanjutkan jika Moodeng tidak membuka akunmu secara otomatis.',
-   'Confirm Email': 'Konfirmasi Email',
+   'Confirm Email': 'Konfirmasi email',
 
    // src/app/auth/confirm/page.tsx
    'Account access': 'Akses akun',
@@ -76,7 +76,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Telegram login failed': 'Login Telegram gagal',
    'Telegram login failed.': 'Login Telegram gagal.',
    'Missing Telegram auth data. Please try again.': 'Data login Telegram tidak ditemukan. Silakan coba lagi.',
-   'Unexpected error during Telegram login.': 'Terjadi error tak terduga saat login Telegram.',
+   'Unexpected error during Telegram login.': 'Terjadi kesalahan tak terduga saat login Telegram.',
 
    // src/app/auth/verify-code/page.tsx
    'Welcome to Moodeng': 'Selamat datang di Moodeng',
@@ -91,7 +91,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Enter the email address you used to sign up.': 'Masukkan alamat email yang kamu pakai untuk mendaftar.',
    'Email verification is not configured in this local app.': 'Verifikasi email belum diatur di aplikasi lokal ini.',
    'That code did not work. Check the latest email from Moodeng and try again.':
-      'Kode itu tidak berhasil. Cek email terbaru dari Moodeng lalu coba lagi.',
+      'Kodenya tidak cocok. Cek email terbaru dari Moodeng lalu coba lagi.',
    'Enter your email first, then resend the code.': 'Masukkan email kamu dulu, lalu kirim ulang kodenya.',
    'Could not resend the code. Try again in a moment.': 'Kode gagal dikirim ulang. Coba lagi sebentar lagi.',
    'New code sent. Use the latest email from Moodeng.': 'Kode baru sudah dikirim. Gunakan email terbaru dari Moodeng.',
@@ -123,17 +123,17 @@ export const indonesianCoverageA: Record<string, string> = {
       'Selain itu, sebagian riwayat pembayaran kembali, metrik kepercayaan, dan catatan transaksi mungkin sudah tercatat di jaringan blockchain publik. Catatan blockchain bisa dilihat publik dan umumnya tidak bisa diubah atau dihapus setelah dipublikasikan.',
    'Data deletion and privacy requests:': 'Permintaan penghapusan data dan privasi:',
    'General support:': 'Dukungan umum:',
-   'Data Deletion Instructions | Moodeng Credit': 'Petunjuk Penghapusan Data | Moodeng Credit',
+   'Data Deletion Instructions | Moodeng Credit': 'Petunjuk penghapusan data | Moodeng Credit',
    'How to request deletion of the personal data tied to your Moodeng Credit account, what gets deleted, and what we may retain for legal reasons.':
       'Cara meminta penghapusan data pribadi yang terkait dengan akun Moodeng Credit kamu, apa yang dihapus, dan apa yang mungkin tetap kami simpan karena alasan hukum.',
    '← Back to Moodeng Credit': '← Kembali ke Moodeng Credit',
-   'Data Deletion Instructions': 'Petunjuk Penghapusan Data',
+   'Data Deletion Instructions': 'Petunjuk penghapusan data',
    'The short version: email': 'Singkatnya: kirim email ke',
    "and we'll delete the personal data tied to your account, subject to legal retention requirements.":
       'dan kami akan menghapus data pribadi yang terkait dengan akunmu, sesuai ketentuan penyimpanan data yang diwajibkan hukum.',
    'Last updated: June 2026': 'Terakhir diperbarui: Juni 2026',
-   'Looking for our Privacy Policy?': 'Mencari Kebijakan Privasi kami?',
-   'View Privacy Policy →': 'Lihat Kebijakan Privasi →',
+   'Looking for our Privacy Policy?': 'Mencari kebijakan privasi kami?',
+   'View Privacy Policy →': 'Lihat kebijakan privasi →',
    '"Data deletion request"': '"Data deletion request" (permintaan penghapusan data)',
 
    // src/app/forgot-password/page.tsx
@@ -155,10 +155,10 @@ export const indonesianCoverageA: Record<string, string> = {
    'Send reset code': 'Kirim kode reset',
 
    // src/app/lender/request-board/page.tsx
-   'Moo-lender Request Board': 'Papan Permintaan Moo-lender',
+   'Moo-lender Request Board': 'Papan permintaan moo-lender',
 
    // src/app/mfa-challenge/page.tsx
-   'That code did not work. Try again.': 'Kode itu tidak berhasil. Coba lagi.',
+   'That code did not work. Try again.': 'Kodenya tidak cocok. Coba lagi.',
    "Verify it's you": 'Verifikasi bahwa ini kamu',
    'Enter the code from your authenticator app to finish signing in.':
       'Masukkan kode dari aplikasi autentikator untuk menyelesaikan proses masuk.',
@@ -201,41 +201,41 @@ export const indonesianCoverageA: Record<string, string> = {
    'Moodeng hippo': 'Kuda nil Moodeng',
 
    // src/app/simple/page.tsx
-   'Simple Page - CSS and Navigation working!': 'Halaman Sederhana - CSS dan navigasi berfungsi!',
+   'Simple Page - CSS and Navigation working!': 'Halaman sederhana - CSS dan navigasi berfungsi!',
 
    // src/app/team/page.tsx
    'Project Co-Lead': 'Co-Lead Proyek',
    'Repeat founder and product builder working to help people build credit through practical systems that are clear, fair, and useful in real life.':
       'Pendiri berpengalaman dan pembangun produk yang membantu orang membangun kredit lewat sistem praktis yang jelas, adil, dan berguna di kehidupan nyata.',
-   'Ex-UNHCR Data Team Lead': 'Mantan Ketua Tim Data UNHCR',
-   'Former Portfolio Manager': 'Mantan Manajer Portofolio',
+   'Ex-UNHCR Data Team Lead': 'Mantan ketua tim data UNHCR',
+   'Former Portfolio Manager': 'Mantan manajer portofolio',
    '1 Exit': '1 Exit',
-   '2 Prior Startups': '2 Startup Sebelumnya',
+   '2 Prior Startups': '2 startup sebelumnya',
    'Leads growth and community storytelling for Moodeng Credit, turning borrower education, social content, and campaign feedback into clearer trust-building moments.':
       'Memimpin pertumbuhan dan storytelling komunitas untuk Moodeng Credit, mengubah edukasi peminjam, konten media sosial, dan masukan kampanye menjadi momen membangun kepercayaan yang lebih jelas.',
    'Growth Marketing': 'Growth Marketing',
-   'Borrower Education': 'Edukasi Peminjam',
-   'Community Campaigns': 'Kampanye Komunitas',
-   'Member of Technical Team': 'Anggota Tim Teknis',
+   'Borrower Education': 'Edukasi peminjam',
+   'Community Campaigns': 'Kampanye komunitas',
+   'Member of Technical Team': 'Anggota tim teknis',
    'Backend engineer building scalable APIs, cloud systems, and product flows for Moodeng Credit.':
       'Backend engineer yang membangun API yang skalabel, sistem cloud, dan alur produk untuk Moodeng Credit.',
    'Backend Engineer': 'Backend Engineer',
-   'App Flows': 'Alur Aplikasi',
-   'Working on Partnerships': 'Mengurus Kemitraan',
+   'App Flows': 'Alur aplikasi',
+   'Working on Partnerships': 'Mengurus kemitraan',
    'Supports Moodeng Credit with partnerships, lender outreach, and growth channels, while also working at':
       'Mendukung Moodeng Credit dalam kemitraan, penjangkauan pemberi pinjaman, dan kanal pertumbuhan, sambil juga bekerja di',
    'helping teams connect with blockchain data infrastructure.': 'yang membantu tim terhubung dengan infrastruktur data blockchain.',
-   'Head of Growth': 'Kepala Pertumbuhan',
+   'Head of Growth': 'Kepala pertumbuhan',
    'Growth Hacking': 'Growth Hacking',
-   'Blockchain Analysis': 'Analisis Blockchain',
-   'Digital Marketing': 'Pemasaran Digital',
-   'Marketing Automation': 'Otomasi Pemasaran',
-   'Working on Building Community': 'Mengurus Pembangunan Komunitas',
+   'Blockchain Analysis': 'Analisis blockchain',
+   'Digital Marketing': 'Pemasaran digital',
+   'Marketing Automation': 'Otomasi pemasaran',
+   'Working on Building Community': 'Mengurus pembangunan komunitas',
    'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.':
       'Membangun cerita dan arahan visual untuk Moodeng Credit, membantu mengubah ide komunitas menjadi narasi pertumbuhan yang mudah dipahami, dibagikan, dan didukung banyak orang.',
    Storytelling: 'Storytelling',
-   'Visual Direction': 'Arahan Visual',
-   'Narrative Setting': 'Penyusunan Narasi',
+   'Visual Direction': 'Arahan visual',
+   'Narrative Setting': 'Penyusunan narasi',
    Advisor: 'Penasihat',
    'US Army Officer, Mercury Labs founder, and sports/Web3 operator advising Moodeng Credit on investor strategy, brand positioning, and disciplined growth.':
       'Perwira Angkatan Darat AS, pendiri Mercury Labs, dan operator di bidang olahraga/Web3 yang menjadi penasihat Moodeng Credit untuk strategi investor, positioning merek, dan pertumbuhan yang disiplin.',
@@ -245,7 +245,7 @@ export const indonesianCoverageA: Record<string, string> = {
    Management: 'Manajemen',
    Marketing: 'Pemasaran',
    'LinkedIn Profile': 'Profil LinkedIn',
-   'Our Team | Moodeng Credit': 'Tim Kami | Moodeng Credit',
+   'Our Team | Moodeng Credit': 'Tim kami | Moodeng Credit',
    'Meet the people building Moodeng Credit — co-founders George and Emma, the founding team, and advisors working on fair, portable credit.':
       'Kenali orang-orang di balik Moodeng Credit — co-founder George dan Emma, tim pendiri, serta para penasihat yang mengupayakan kredit yang adil dan portabel.',
    'Co-Founders': 'Co-Founder',
@@ -256,10 +256,10 @@ export const indonesianCoverageA: Record<string, string> = {
    Advisors: 'Penasihat',
 
    // src/app/verify-world-id/page.tsx
-   'Verify Your Identity': 'Verifikasi Identitas Kamu',
+   'Verify Your Identity': 'Verifikasi identitasmu',
    'To keep Moodeng safe and prevent fake or duplicate accounts, borrowers complete a short one-time identity check.':
       'Agar Moodeng tetap aman dan bebas dari akun palsu atau ganda, peminjam menyelesaikan pengecekan identitas singkat satu kali.',
-   'Verify Your ID': 'Verifikasi ID Kamu',
+   'Verify Your ID': 'Verifikasi ID kamu',
    Recommended: 'Disarankan',
    'Supported countries': 'Negara yang didukung',
    'Not in a supported country?': 'Negaramu tidak didukung?',
@@ -353,7 +353,7 @@ export const indonesianCoverageA: Record<string, string> = {
    "The scan didn't finish successfully — either it was closed early or we couldn't confirm a live person. Tap Try again for a fresh scan. A few things that help:":
       'Pemindaian tidak selesai dengan baik — mungkin ditutup terlalu cepat atau kami tidak bisa memastikan bahwa ini orang sungguhan. Ketuk Coba lagi untuk memindai ulang. Beberapa hal yang membantu:',
    'Good, even lighting — avoid bright backlighting': 'Pencahayaan baik dan merata — hindari cahaya terang dari belakang',
-   'Hold your phone steady and face the camera directly': 'Pegang ponsel dengan stabil dan hadap langsung ke kamera',
+   'Hold your phone steady and face the camera directly': 'Pegang HP dengan stabil dan hadap langsung ke kamera',
    'Remove sunglasses or hats': 'Lepas kacamata hitam atau topi',
    'Make sure your whole face is visible in the frame': 'Pastikan seluruh wajahmu terlihat di dalam bingkai',
    'Something went wrong': 'Terjadi kesalahan',
@@ -374,7 +374,7 @@ export const indonesianCoverageA: Record<string, string> = {
 
    // src/components/Footer.tsx
    'Moodeng Credit logo': 'Logo Moodeng Credit',
-   'Social Link': 'Tautan media sosial',
+   'Social Link': 'Link media sosial',
 
    // src/components/GuidedTourPreview.tsx
    'Want a quick tour?': 'Mau tur singkat?',
@@ -412,7 +412,7 @@ export const indonesianCoverageA: Record<string, string> = {
    Dismiss: 'Tutup',
 
    // src/components/IouPointHistoryModal.tsx
-   'IOU Point History': 'Riwayat Poin IOU',
+   'IOU Point History': 'Riwayat poin IOU',
    'No IOU points yet. Fund loan requests to start earning.':
       'Belum ada poin IOU. Danai permintaan pinjaman untuk mulai mengumpulkan poin.',
    From: 'Dari',
@@ -430,7 +430,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Open Moodeng in your browser to repay': 'Buka Moodeng di browser kamu untuk membayar',
    'Finish repaying in your browser': 'Selesaikan pembayaran di browser kamu',
    "'s in-app browser can't open your wallet, so a repayment gets stuck here. Open this page in Chrome or Safari to pay — it only takes a few seconds.":
-      'punya browser bawaan yang tidak bisa membuka dompetmu, jadi pembayaran kembali tertahan di sini. Buka halaman ini di Chrome atau Safari untuk membayar — hanya butuh beberapa detik.',
+      ': browser di dalamnya tidak bisa membuka dompetmu, jadi pembayaran tertahan di sini. Buka halaman ini di Chrome atau Safari untuk membayar — hanya butuh beberapa detik.',
    'Your repay link': 'Link pembayaranmu',
    'Copied ✓': 'Disalin ✓',
    Copy: 'Salin',
@@ -453,39 +453,39 @@ export const indonesianCoverageA: Record<string, string> = {
    'Operation completed successfully!': 'Operasi berhasil diselesaikan!',
    Info: 'Info',
    'Here is some information.': 'Ini sedikit informasi.',
-   'Error!': 'Error!',
+   'Error!': 'Kesalahan!',
    'Something went wrong.': 'Terjadi kesalahan.',
    Warning: 'Peringatan',
    'Please check this.': 'Silakan periksa ini.',
-   'Example error message': 'Contoh pesan error',
-   'Simple Toast Demo': 'Demo Toast Sederhana',
-   'Basic Types': 'Jenis Dasar',
-   Errors: 'Error',
+   'Example error message': 'Contoh pesan kesalahan',
+   'Simple Toast Demo': 'Demo toast sederhana',
+   'Basic Types': 'Jenis dasar',
+   Errors: 'Kesalahan',
    Controls: 'Kontrol',
-   'Clear All': 'Hapus Semua',
+   'Clear All': 'Hapus semua',
    'Usage:': 'Cara pakai:',
 
    // src/components/UserAvatar.tsx
    'Edit profile photo': 'Ubah foto profil',
 
    // src/components/UserNetwork.tsx
-   'Guest User': 'Pengguna Tamu',
+   'Guest User': 'Pengguna tamu',
    VERIFY: 'VERIFIKASI',
    'SIGN IN': 'MASUK',
    Verified: 'Terverifikasi',
    'SIGN OUT': 'KELUAR',
 
    // src/components/UserPay.tsx
-   'Unknown error': 'Error tidak diketahui',
-   'Loan Repayment': 'Pembayaran Kembali Pinjaman',
-   'Total Due': 'Total Tagihan',
-   'Amount Paid': 'Jumlah Dibayar',
-   'Repayment Information': 'Informasi Pembayaran Kembali',
+   'Unknown error': 'Kesalahan tidak diketahui',
+   'Loan Repayment': 'Pembayaran kembali pinjaman',
+   'Total Due': 'Total tagihan',
+   'Amount Paid': 'Jumlah dibayar',
+   'Repayment Information': 'Informasi pembayaran kembali',
    Stablecoin: 'Stablecoin',
-   'Repayment Amount': 'Jumlah Pembayaran',
+   'Repayment Amount': 'Jumlah pembayaran',
    'Enter custom amount': 'Masukkan jumlah lain',
    'You can repay any amount at any time before the due date. Ensure full repayment by the due date to maintain your credit score.':
-      'Kamu bisa membayar berapa pun kapan saja sebelum jatuh tempo. Pastikan pinjaman lunas sebelum jatuh tempo agar reputasi kreditmu tetap terjaga.',
+      'Kamu bisa membayar berapa pun kapan saja sebelum jatuh tempo. Pastikan pinjaman lunas sebelum jatuh tempo agar skor kreditmu tetap terjaga.',
 
    // src/components/WalletNetworkBlockNotice.tsx
    'Network is blocking wallet sign-in': 'Jaringan memblokir login dompet',
@@ -522,8 +522,8 @@ export const indonesianCoverageA: Record<string, string> = {
    'Last used': 'Terakhir dipakai',
 
    // src/components/auth/SignUpFormErrorAlert.tsx
-   'Password must be longer than 8 characters. Choose a stronger password to continue.':
-      'Kata sandi harus lebih dari 8 karakter. Pilih kata sandi yang lebih kuat untuk melanjutkan.',
+   'Password must be at least 8 characters. Choose a stronger password to continue.':
+      'Kata sandi minimal 8 karakter. Pilih kata sandi yang lebih kuat untuk melanjutkan.',
    'Passwords do not match. Please re-enter your password.': 'Kata sandi tidak cocok. Silakan masukkan ulang kata sandimu.',
    'This email address has been permanently locked. Please try a different email or contact support if you believe this is a mistake.':
       'Alamat email ini sudah dikunci permanen. Silakan coba email lain atau hubungi dukungan jika menurutmu ini keliru.',
@@ -534,7 +534,7 @@ export const indonesianCoverageA: Record<string, string> = {
    "You're already signed up with this email. Enter your password above to log straight in, or pick an option below.":
       'Kamu sudah terdaftar dengan email ini. Masukkan kata sandimu di atas untuk langsung masuk, atau pilih opsi di bawah.',
    'Log In': 'Masuk',
-   'Reset Password': 'Reset Kata Sandi',
+   'Reset Password': 'Reset kata sandi',
 
    // src/components/auth/SocialAuthButtons.tsx
    'Sign Up with Google': 'Daftar dengan Google',
@@ -560,7 +560,7 @@ export const indonesianCoverageA: Record<string, string> = {
    Today: 'Hari ini',
 
    // src/components/filters/FilterSidebar.tsx
-   'Credit Limit': 'Limit Kredit',
+   'Credit Limit': 'Limit kredit',
    'Payback %': 'Pengembalian %',
    Type: 'Jenis',
    'Close filters': 'Tutup filter',
@@ -568,8 +568,8 @@ export const indonesianCoverageA: Record<string, string> = {
    Filters: 'Filter',
    'Payback is the total amount the borrower agrees to return. This filters the extra payback above the loan principal. Example: a $10 loan with a $13 payback is 30%.':
       'Pengembalian adalah total jumlah yang disepakati peminjam untuk dikembalikan. Filter ini menyaring kelebihan pengembalian di atas pokok pinjaman. Contoh: pinjaman $10 dengan pengembalian $13 berarti 30%.',
-   'Repayment Date': 'Tanggal Pembayaran',
-   'Borrow Type': 'Jenis Pinjaman',
+   'Repayment Date': 'Tanggal pembayaran',
+   'Borrow Type': 'Jenis pinjaman',
 
    // src/components/filters/SortButtons.tsx
    Lowest: 'Terendah',
@@ -578,7 +578,7 @@ export const indonesianCoverageA: Record<string, string> = {
    Newest: 'Terbaru',
 
    // src/components/marketing/MarketingPageShell.tsx
-   'Open App': 'Buka Aplikasi',
+   'Open App': 'Buka aplikasi',
    App: 'Aplikasi',
    'Benefits navigation': 'Navigasi manfaat',
    'Toggle benefits menu': 'Buka/tutup menu manfaat',
@@ -611,12 +611,12 @@ export const indonesianCoverageA: Record<string, string> = {
    'How do I cash out?': 'Bagaimana cara mencairkan dana?',
    'How do I get started?': 'Bagaimana cara memulai?',
    'What do I need to borrow?': 'Apa saja yang kubutuhkan untuk meminjam?',
-   'Is Moodeng legit?': 'Apakah Moodeng terpercaya?',
+   'Is Moodeng legit?': 'Apakah Moodeng tepercaya?',
 
    // src/components/support/SupportContactsModal.tsx
    'Support contacts': 'Kontak dukungan',
    'Here are support contacts. Choose a channel and we will help you with your Moodeng account.':
-      'Berikut kontak dukungan kami. Pilih salurannya dan kami akan membantumu dengan akun Moodeng kamu.',
+      'Berikut kontak dukungan kami. Pilih salurannya dan kami akan membantumu soal akun Moodeng kamu.',
    'Here are support contacts for your expired loan request. We can help you connect with a moo-lender or decide whether to post again.':
       'Berikut kontak dukungan untuk permintaan pinjamanmu yang sudah kedaluwarsa. Kami bisa membantumu terhubung dengan moo-lender atau memutuskan apakah perlu memasang permintaan lagi.',
    'Here are support contacts for World ID verification if your status did not update after completing World ID.':
@@ -630,7 +630,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Close modal': 'Tutup',
 
    // src/components/ui/YouTubeVideoLightbox.tsx
-   'Credit Levelling Guide': 'Panduan Naik Level Kredit',
+   'Credit Leveling Guide': 'Panduan naik Level Kredit',
 
    // src/components/verification/CountryFlags.tsx
    Vietnam: 'Vietnam',
@@ -676,12 +676,12 @@ export const indonesianCoverageA: Record<string, string> = {
    '🇧🇷 Brazil': '🇧🇷 Brasil',
    'World ID Passport': 'Paspor World ID',
    'Verify by scanning your passport with your phone in the World App — no Orb visit needed. You need an':
-      'Verifikasi dengan memindai paspor lewat ponselmu di World App — tanpa perlu datang ke Orb. Kamu butuh',
+      'Verifikasi dengan memindai paspor lewat HP kamu di World App — tanpa perlu datang ke Orb. Kamu butuh',
    'NFC-enabled (biometric) passport': 'paspor ber-NFC (biometrik)',
    'from one of these countries, and you must currently be in one of them:':
       'dari salah satu negara berikut, dan saat ini kamu harus berada di salah satu negara tersebut:',
    'Look for the chip symbol on your passport cover. You’ll also need a phone with NFC (most modern phones) and the World App installed.':
-      'Cari simbol chip di sampul paspormu. Kamu juga butuh ponsel dengan NFC (kebanyakan ponsel modern punya) dan World App yang sudah terpasang.',
+      'Cari simbol chip di sampul paspormu. Kamu juga butuh HP dengan NFC (kebanyakan HP modern punya) dan World App yang sudah terpasang.',
    'I’m eligible — Continue': 'Aku memenuhi syarat — Lanjutkan',
    'Get the World App': 'Unduh World App',
    'Need help with this step?': 'Butuh bantuan di langkah ini?',
@@ -697,14 +697,14 @@ export const indonesianCoverageA: Record<string, string> = {
    'check the live map': 'cek peta terkini',
    'for exact locations.': 'untuk lokasi pastinya.',
    'Back to verification options': 'Kembali ke pilihan verifikasi',
-   'Verify Yourself': 'Verifikasi Diri',
+   'Verify Yourself': 'Verifikasi diri',
    'Confirm your identity to unlock your account — a one-time check that takes about 3 minutes.':
       'Konfirmasi identitasmu untuk membuka akunmu — pengecekan satu kali yang butuh sekitar 3 menit.',
 
    // src/components/worldId/WorldIDVerificationStatus.tsx
    "To confirm your identity and show it's really you, we use World ID. This helps keep our community safe, avoids bots, and builds trust for borrowers.":
       'Untuk mengonfirmasi identitasmu dan menunjukkan bahwa ini benar-benar kamu, kami menggunakan World ID. Ini membantu menjaga keamanan komunitas kami, mencegah bot, dan membangun kepercayaan untuk peminjam.',
-   'Human Verified with World ID': 'Terverifikasi sebagai Manusia dengan World ID',
+   'Human Verified with World ID': 'Terverifikasi sebagai manusia dengan World ID',
 
    // src/components/worldId/WorldIdVerificationOverlays.tsx
    'This may take a few seconds.': 'Ini mungkin butuh beberapa detik.',
@@ -718,13 +718,13 @@ export const indonesianCoverageA: Record<string, string> = {
    'Got it': 'Mengerti',
 
    // src/views/academy/AcademyGuide.tsx
-   'Set Up Your Instant Wallet': 'Siapkan Instant Wallet Kamu',
-   'Set Up Your Wallet': 'Siapkan Dompetmu',
+   'Set Up Your Instant Wallet': 'Siapkan Instant Wallet kamu',
+   'Set Up Your Wallet': 'Siapkan dompetmu',
    'Gasless transactions are supported on Base.': 'Transaksi tanpa gas didukung di Base.',
    'Available credit limit': 'Limit kredit yang tersedia',
    '$10 request': 'Permintaan $10',
    'Any request below your $15 credit limit becomes a trust-building loan.':
-      'Permintaan berapa pun di bawah limit kredit $15 kamu menjadi trust-building loan.',
+      'Permintaan berapa pun di bawah limit kredit $15 kamu menjadi Trust-Building Loan.',
    '$10 is below your $15 limit': '$10 di bawah limitmu $15',
    'Does not raise Credit Level': 'Tidak menaikkan Level Kredit',
    '$20 request': 'Permintaan $20',
@@ -741,38 +741,38 @@ export const indonesianCoverageA: Record<string, string> = {
    'Repayment amount': 'Jumlah pembayaran kembali',
    'Usual loan size': 'Besaran pinjaman biasanya',
    'Typical payment time': 'Waktu pembayaran biasanya',
-   'See How Growth Works': 'Lihat Cara Kerja Pertumbuhan',
+   'See How Growth Works': 'Lihat cara berkembang',
    'Mecha says': 'Kata Mecha',
    'Video guide': 'Panduan video',
    'Want to learn more? Open the step-by-step credit guide.': 'Ingin belajar lebih lanjut? Buka panduan kredit langkah demi langkah.',
    'Moodeng Academy Quiz': 'Kuis Moodeng Academy',
-   'Ready for the check?': 'Siap untuk pengecekannya?',
+   'Ready for the check?': 'Siap untuk kuisnya?',
    'Start quiz': 'Mulai kuis',
    'Retake quiz': 'Ulangi kuis',
    'Submit a loan request': 'Ajukan permintaan pinjaman',
-   'Get matched on the request board': 'Dapatkan kecocokan di papan permintaan',
-   'Grow your next limit': 'Tumbuhkan limit berikutnya',
+   'Get matched on the request board': 'Dapatkan moo-lender di papan permintaan',
+   'Grow your next limit': 'Naikkan limit berikutnya',
    'After a full-limit loan repaid on time, your limit will probably go up, helping you build a visible credit record.':
       'Setelah pinjaman limit penuh dibayar tepat waktu, limitmu kemungkinan akan naik, membantu kamu membangun rekam jejak kredit yang terlihat.',
-   'Level up': 'Naik Level',
+   'Level up': 'Naik level',
    Quiz: 'Kuis',
    'Why do borrowers verify with World ID?': 'Kenapa peminjam verifikasi dengan World ID?',
-   'To prove they are unique': 'Untuk membuktikan mereka unik',
+   'To prove they are unique': 'Untuk membuktikan satu orang hanya punya satu akun',
    'Why do borrowers set up a wallet (Instant Wallet or Base Account)?':
       'Kenapa peminjam menyiapkan dompet (Instant Wallet atau Base Account)?',
    'To receive USDC loans and build onchain reputation': 'Untuk menerima pinjaman USDC dan membangun reputasi onchain',
-   'Your credit limit is $15. What is a $10 request?': 'Limit kreditmu $15. Apa itu permintaan $10?',
+   'Your credit limit is $15. What is a $10 request?': 'Limit kreditmu $15. Permintaan $10 termasuk jenis apa?',
    'Your credit limit is $15. What is a $20 request?': 'Limit kreditmu $15. Apa itu permintaan $20?',
    'What helps a borrower build a stronger record?': 'Apa yang membantu peminjam membangun rekam jejak yang lebih kuat?',
    'Repaying clearly and on time': 'Membayar kembali dengan jelas dan tepat waktu',
-   'Nice practice request.': 'Latihan permintaan yang bagus.',
-   'Strong repayment move.': 'Langkah pembayaran kembali yang kuat.',
+   'Nice practice request.': 'Permintaan latihanmu sudah bagus.',
+   'Strong repayment move.': 'Cara bayar yang mantap.',
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'Bagus! Membayar kembali itu sangat penting di Moodeng. Pembayaran tepat waktu membantu rekam jejak kepercayaanmu, membuat moo-lender tetap yakin, dan bisa membuka limit pinjaman yang lebih baik seiring waktu.',
    'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
-      'Kata Mecha: pinjaman limit penuh yang dibayar tepat waktu adalah cara peminjam membangun rekam jejak kredit yang lebih kuat. Jaga pembayaran tetap bersih, dan limit berikutnya kemungkinan akan lebih tinggi.',
+      'Kata Mecha: pinjaman limit penuh yang dibayar tepat waktu adalah cara peminjam membangun rekam jejak kredit yang lebih kuat. Terus bayar dengan tertib, dan limit berikutnya kemungkinan akan lebih tinggi.',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
-      'Panduan langkah demi langkah alur peminjam Moodeng — daftar, verifikasi, siapkan Instant Wallet kamu (atau hubungkan Base Account), ajukan pinjaman, bayar kembali, dan tumbuhkan limit kreditmu.',
+      'Panduan langkah demi langkah alur peminjam Moodeng — daftar, verifikasi, siapkan Instant Wallet kamu (atau hubungkan Base Account), ajukan pinjaman, bayar kembali, dan naikkan limit kreditmu.',
    'Close message': 'Tutup pesan',
    'Academy path': 'Alur Academy',
    'Close tutorial video': 'Tutup video tutorial',
@@ -788,7 +788,7 @@ export const indonesianCoverageA: Record<string, string> = {
       'Cara verifikasi, menambah USDC ke dompetmu, menarik dana ke bank, dan membayar kembali pinjamanmu di Moodeng.',
    'Verify your identity': 'Verifikasi identitasmu',
    'A quick national ID photo and selfie check confirms you’re a real, unique person. Most checks finish within minutes.':
-      'Foto KTP dan pengecekan selfie yang cepat mengonfirmasi bahwa kamu orang sungguhan dan unik. Sebagian besar pengecekan selesai dalam hitungan menit.',
+      'Foto KTP dan pengecekan selfie yang cepat mengonfirmasi bahwa kamu orang sungguhan, bukan akun ganda. Sebagian besar pengecekan selesai dalam hitungan menit.',
    Selfie: 'Selfie',
    'Add funds to your wallet': 'Tambah dana ke dompetmu',
    'USDC on the Base network': 'USDC di jaringan Base',
@@ -810,21 +810,22 @@ export const indonesianCoverageA: Record<string, string> = {
    Money: 'Uang',
    'To keep Moodeng safe and fair, every borrower completes one short identity check. It keeps fake and duplicate accounts out of the community, and it is what lets moo-lenders trust the requests they fund.':
       'Untuk menjaga Moodeng tetap aman dan adil, setiap peminjam menyelesaikan satu pengecekan identitas singkat. Ini mencegah akun palsu dan duplikat masuk ke komunitas, dan inilah yang membuat moo-lender percaya pada permintaan yang mereka danai.',
-   'The recommended route: Verify Your ID.': 'Cara yang direkomendasikan: Verifikasi ID Kamu.',
-   'National ID verification is available for these countries.': 'Verifikasi KTP tersedia untuk negara-negara berikut.',
+   'The recommended route: Verify Your ID.': 'Cara yang direkomendasikan: Verifikasi ID kamu.',
+   'National ID verification is available for these countries.':
+      'Verifikasi dengan kartu identitas nasional tersedia untuk negara-negara berikut.',
    'Pass on the first try': 'Lolos di percobaan pertama',
    'If you are already verified in World App — in person at an Orb, or with a biometric passport — you can choose':
       'Jika kamu sudah terverifikasi di World App — langsung di Orb, atau dengan paspor biometrik — kamu bisa memilih',
    'Your ID is never stored by Moodeng': 'ID kamu tidak pernah disimpan oleh Moodeng',
    'The check is run by our secure verification partner. Moodeng receives the result — whether you passed — not a copy of your document.':
-      'Pengecekan dijalankan oleh mitra verifikasi tepercaya kami. Moodeng hanya menerima hasilnya — lolos atau tidak — bukan salinan dokumenmu.',
+      'Pengecekan dijalankan oleh mitra verifikasi kami yang aman. Moodeng hanya menerima hasilnya — lolos atau tidak — bukan salinan dokumenmu.',
    'Ready to verify?': 'Siap untuk verifikasi?',
    Read: 'Baca',
    'Verification makes sure every request comes from a real, unique person. That is what keeps fake and duplicate accounts away from moo-lenders.':
-      'Verifikasi memastikan setiap permintaan berasal dari orang sungguhan yang unik. Inilah yang menjauhkan akun palsu dan duplikat dari moo-lender.',
+      'Verifikasi memastikan setiap permintaan berasal dari orang sungguhan, satu orang satu akun. Inilah yang menjauhkan akun palsu dan duplikat dari moo-lender.',
    Access: 'Akses',
    'Finishing verification is what unlocks loan requests, and it is the point where you start earning Pandesal points.':
-      'Menyelesaikan verifikasi adalah yang membuka permintaan pinjaman, dan di situlah kamu mulai mendapatkan poin Pandesal.',
+      'Setelah verifikasi selesai, kamu bisa mengajukan pinjaman, dan sejak saat itu kamu mulai mendapatkan poin Pandesal.',
    Trust: 'Kepercayaan',
    'Moo-lenders are funding real people, not anonymous accounts. That confidence is what gets requests on the board funded.':
       'Moo-lender mendanai orang sungguhan, bukan akun anonim. Keyakinan itulah yang membuat permintaan di papan didanai.',
@@ -838,14 +839,14 @@ export const indonesianCoverageA: Record<string, string> = {
    'How long does verification take?': 'Berapa lama verifikasi berlangsung?',
    'The check itself takes about 3 minutes. Most results come back within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, and at most 1 business day.':
       'Pengecekannya sendiri butuh sekitar 3 menit. Sebagian besar hasil keluar dalam hitungan menit. Jika punyamu butuh peninjauan manual, kami akan memberi tahu begitu selesai — biasanya dalam beberapa jam, dan paling lama 1 hari kerja.',
-   'Does Moodeng store a copy of my ID?': 'Apakah Moodeng menyimpan salinan ID saya?',
+   'Does Moodeng store a copy of my ID?': 'Apakah Moodeng menyimpan salinan ID-ku?',
    'No. Your ID is checked by our secure verification partner and is never stored by Moodeng.':
-      'Tidak. ID kamu diperiksa oleh mitra verifikasi tepercaya kami dan tidak pernah disimpan oleh Moodeng.',
-   'Do I have to verify again for every loan?': 'Apakah saya harus verifikasi lagi untuk setiap pinjaman?',
+      'Tidak. ID kamu diperiksa oleh mitra verifikasi kami yang aman dan tidak pernah disimpan oleh Moodeng.',
+   'Do I have to verify again for every loan?': 'Apakah aku harus verifikasi lagi untuk setiap pinjaman?',
    'No. Verification is a one-time step. Once it is complete you can keep requesting loans without repeating it.':
       'Tidak. Verifikasi hanya dilakukan sekali. Setelah selesai, kamu bisa terus mengajukan pinjaman tanpa mengulanginya.',
    'Which countries are supported?': 'Negara mana saja yang didukung?',
-   'I already use World App — can I use that instead?': 'Saya sudah pakai World App — bisakah saya pakai itu saja?',
+   'I already use World App — can I use that instead?': 'Aku sudah pakai World App — bisa pakai itu saja?',
    'How to verify your identity on Moodeng Credit': 'Cara verifikasi identitas kamu di Moodeng Credit',
    Breadcrumb: 'Breadcrumb',
    'Why verification matters': 'Kenapa verifikasi itu penting',
@@ -855,19 +856,19 @@ export const indonesianCoverageA: Record<string, string> = {
    // src/views/account/AccountSettings.tsx
    "We'll send a verification code to your new email address to confirm the change.":
       'Kami akan mengirim kode verifikasi ke alamat email barumu untuk mengonfirmasi perubahan ini.',
-   'Enter Verification Code': 'Masukkan Kode Verifikasi',
+   'Enter Verification Code': 'Masukkan kode verifikasi',
    'We sent a 6-digit code to': 'Kami mengirim kode 6 digit ke',
-   'Verification Code': 'Kode Verifikasi',
-   'Change Display Name': 'Ubah Nama Tampilan',
+   'Verification Code': 'Kode verifikasi',
+   'Change Display Name': 'Ubah nama tampilan',
    'This is the name other users will see on your profile and loan requests.':
       'Ini adalah nama yang akan dilihat pengguna lain di profil dan permintaan pinjamanmu.',
-   'Display Name': 'Nama Tampilan',
+   'Display Name': 'Nama tampilan',
    'Telegram Alerts': 'Notifikasi Telegram',
-   'Connect private loan alerts to your Telegram account.': 'Hubungkan notifikasi pinjaman pribadi ke akun Telegram kamu.',
-   'Open Telegram Bot': 'Buka Bot Telegram',
-   'Check Connection': 'Cek Koneksi',
-   'Change Wallet': 'Ubah Dompet',
-   'Other Wallets': 'Dompet Lainnya',
+   'Connect private loan alerts to your Telegram account.': 'Terima notifikasi pinjaman secara pribadi di akun Telegram kamu.',
+   'Open Telegram Bot': 'Buka bot Telegram',
+   'Check Connection': 'Cek koneksi',
+   'Change Wallet': 'Ubah dompet',
+   'Other Wallets': 'Dompet lainnya',
    'Connecting…': 'Menghubungkan…',
    'Approve the connection in your wallet app.': 'Setujui koneksi di aplikasi dompetmu.',
    'Dark mode': 'Mode gelap',
@@ -880,7 +881,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'An Instant Wallet is made from your Moodeng login — no app, no seed phrase — and the key is yours to export anytime.':
       'Instant Wallet dibuat dari login Moodeng kamu — tanpa aplikasi, tanpa seed phrase — dan kuncinya bisa kamu ekspor kapan saja.',
    'Includes a ten-second face check, so Instant Wallets stay one per person.':
-      'Termasuk pengecekan wajah sepuluh detik, agar Instant Wallet tetap satu per orang.',
+      'Termasuk cek wajah sepuluh detik, agar Instant Wallet tetap satu per orang.',
    'Wallet locked while you have an active loan': 'Dompet terkunci selama kamu memiliki pinjaman aktif',
    'Disconnect wallet?': 'Putuskan koneksi dompet?',
    'Confirm your wallet': 'Konfirmasi dompetmu',
@@ -898,7 +899,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Your identity check is complete.': 'Pengecekan identitasmu sudah selesai.',
    'Verification in review': 'Verifikasi sedang ditinjau',
    'Your identity check is being reviewed.': 'Pengecekan identitasmu sedang ditinjau.',
-   'Verification pending': 'Verifikasi menunggu',
+   'Verification pending': 'Menunggu verifikasi',
    'Your submitted identity check is processing.': 'Pengecekan identitas yang kamu kirim sedang diproses.',
    'Verification unfinished': 'Verifikasi belum selesai',
    'Continue where you left off.': 'Lanjutkan dari tempat kamu berhenti.',
@@ -907,7 +908,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Verification blocked': 'Verifikasi diblokir',
    'Open verification to review the issue.': 'Buka verifikasi untuk meninjau masalahnya.',
    'Identity not verified': 'Identitas belum diverifikasi',
-   'Complete an identity check to build account trust.': 'Selesaikan pengecekan identitas untuk membangun kepercayaan akun.',
+   'Complete an identity check to build account trust.': 'Selesaikan pengecekan identitas agar akunmu lebih dipercaya.',
    'Enter your old password': 'Masukkan kata sandi lamamu',
    'Enter your new password': 'Masukkan kata sandi barumu',
    'Failed to send verification code': 'Gagal mengirim kode verifikasi',
@@ -958,17 +959,17 @@ export const indonesianCoverageA: Record<string, string> = {
    'Close overlay': 'Tutup overlay',
 
    // src/views/account/EditBioInfoModal.tsx
-   'Change Bio Info': 'Ubah Info Bio',
+   'Change Bio Info': 'Ubah info bio',
    'Update the details moo-lenders see about your work, income, and what you typically need help with.':
-      'Perbarui detail yang dilihat moo-lender tentang pekerjaan, penghasilan, dan hal yang biasanya kamu butuh bantuan.',
+      'Perbarui detail yang dilihat moo-lender tentang pekerjaan, penghasilan, dan untuk apa kamu biasanya butuh bantuan.',
    'What do you do for work?': 'Apa pekerjaanmu?',
    'Any other income sources?': 'Ada sumber penghasilan lain?',
-   'How would you describe your work?': 'Bagaimana kamu menggambarkan pekerjaanmu?',
+   'How would you describe your work?': 'Seperti apa pekerjaanmu?',
    'Helps moo-lenders see that repayment timing makes sense.': 'Membantu moo-lender melihat bahwa waktu pembayaran kembali masuk akal.',
    'When do you usually get paid?': 'Kapan biasanya kamu menerima gaji?',
    'What is your approximate monthly income?': 'Berapa perkiraan penghasilan bulananmu?',
    'What do your recurring expenses cost per month?': 'Berapa pengeluaran rutin bulananmu?',
-   'Helps moo-lenders understand your financial commitments.': 'Membantu moo-lender memahami komitmen keuanganmu.',
+   'Helps moo-lenders understand your financial commitments.': 'Membantu moo-lender memahami kewajiban keuanganmu.',
    'Pick all that apply.': 'Pilih semua yang sesuai.',
    'What do you usually need short-term help with?': 'Untuk apa biasanya kamu butuh bantuan jangka pendek?',
 
@@ -1009,7 +1010,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Loans and repayments will appear here.': 'Pinjaman dan pembayaran kembali akan muncul di sini.',
    'Check for on-chain transfers': 'Cek transfer on-chain',
    'On-chain transfers could not load. Confirmed loan events are shown.':
-      'Transfer on-chain tidak bisa dimuat. Peristiwa pinjaman yang terkonfirmasi ditampilkan.',
+      'Transfer on-chain tidak bisa dimuat. Yang ditampilkan hanya aktivitas pinjaman yang sudah dikonfirmasi.',
    'View all loan activity': 'Lihat semua aktivitas pinjaman',
    'Wallet history unavailable': 'Riwayat dompet tidak tersedia',
    'We could not load wallets previously used with this account.': 'Kami tidak bisa memuat dompet yang pernah dipakai dengan akun ini.',
@@ -1020,7 +1021,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'Wallet history': 'Riwayat dompet',
    // src/components/verification/VerifyYourselfModal.tsx (ID check is the last step of a request)
    "A one-time ID check so moo-lenders know you're a real person — it takes about 3 minutes.":
-      'Cek ID satu kali agar moo-lender tahu kamu orang sungguhan — hanya sekitar 3 menit.',
+      'Cek ID satu kali agar moo-lender tahu kamu orang sungguhan — butuh sekitar 3 menit.',
 
    // Passwordless code login (sign-up/sign-in, code screen, password + email later), PR #1164
    'Sign up to Moodeng': 'Daftar di Moodeng',
@@ -1034,11 +1035,11 @@ export const indonesianCoverageA: Record<string, string> = {
    "We'll email you a code.": 'Kami kirim kode lewat email.',
    'Use email instead': 'Pakai email saja',
    'Use phone number instead': 'Pakai nomor HP saja',
-   'Use phone instead': 'Pakai HP saja',
+   'Use phone instead': 'Pakai nomor HP saja',
    'Text me a code': 'Kirim kode lewat SMS',
    'Email me a code': 'Kirim kode lewat email',
    'Use password instead': 'Pakai kata sandi saja',
-   'Signed up with Telegram or LINE?': 'Daftar pakai Telegram atau LINE?',
+   'Signed up with Telegram or LINE?': 'Dulu daftar pakai Telegram atau LINE?',
    'Enter a Philippine mobile number, like 0917 123 4567.': 'Masukkan nomor HP Filipina, contoh 0917 123 4567.',
    // Phone-first sign-up and the email-or-number sign-in box (UniSMS), 2026-10-19
    'Globe, TM or DITO number. No code needed now.': 'Nomor Globe, TM, atau DITO. Belum perlu kode sekarang.',
@@ -1049,7 +1050,7 @@ export const indonesianCoverageA: Record<string, string> = {
    "DITO number · we'll text you a code": 'Nomor DITO · kami kirim kode lewat SMS',
    "Smart, TNT and Sun numbers can't get text codes yet.": 'Nomor Smart, TNT, dan Sun belum bisa menerima kode SMS.',
    'Use your email, or a Globe, TM or DITO number if you have one.': 'Pakai email kamu, atau nomor Globe, TM, atau DITO kalau ada.',
-   'My number is on Globe, TM or DITO': 'Nomor saya Globe, TM, atau DITO',
+   'My number is on Globe, TM or DITO': 'Nomorku Globe, TM, atau DITO',
    'This number already has a Moodeng account. We can text you a code to sign in.':
       'Nomor ini sudah punya akun Moodeng. Kami bisa kirim kode lewat SMS untuk masuk.',
    'Add your email': 'Tambahkan email kamu',
@@ -1060,22 +1061,19 @@ export const indonesianCoverageA: Record<string, string> = {
    'Enter your email or number': 'Masukkan email atau nomor kamu',
    'No password?': 'Tidak punya kata sandi?',
    'Copy the link': 'Salin link-nya',
-   'Picture': 'Gambar',
+   Picture: 'Gambar',
    'Then use the menu at the very top of your screen ↑': 'Lalu pakai menu di bagian paling atas layarmu ↑',
-   "The pictures below only show what to tap. They aren't buttons.": 'Gambar di bawah hanya menunjukkan apa yang perlu diketuk. Itu bukan tombol.',
-   'If Chrome opens without Moodeng, paste it in the address bar.':
-      'Kalau Chrome terbuka tanpa Moodeng, tempel di kolom alamat.',
-   'If Safari opens without Moodeng, paste it in the address bar.':
-      'Kalau Safari terbuka tanpa Moodeng, tempel di kolom alamat.',
-   'So you can paste it if Chrome opens without Moodeng.':
-      'Supaya bisa kamu tempel kalau Chrome terbuka tanpa Moodeng.',
-   'So you can paste it if Safari opens without Moodeng.':
-      'Supaya bisa kamu tempel kalau Safari terbuka tanpa Moodeng.',
+   "The pictures below only show what to tap. They aren't buttons.":
+      'Gambar di bawah hanya menunjukkan apa yang perlu diketuk. Itu bukan tombol.',
+   'If Chrome opens without Moodeng, paste it in the address bar.': 'Kalau Chrome terbuka tanpa Moodeng, tempel di kolom alamat.',
+   'If Safari opens without Moodeng, paste it in the address bar.': 'Kalau Safari terbuka tanpa Moodeng, tempel di kolom alamat.',
+   'So you can paste it if Chrome opens without Moodeng.': 'Supaya bisa kamu tempel kalau Chrome terbuka tanpa Moodeng.',
+   'So you can paste it if Safari opens without Moodeng.': 'Supaya bisa kamu tempel kalau Safari terbuka tanpa Moodeng.',
    "Couldn't copy. Press and hold the link, then tap Copy.": 'Gagal menyalin. Tekan lama link-nya, lalu ketuk Salin.',
    "Smart number · we can't text Smart yet": 'Nomor Smart · kami belum bisa kirim SMS ke Smart',
    'Sign up with email': 'Daftar dengan email',
    'Log in with email': 'Masuk dengan email',
-   'Log in to my account': 'Masuk ke akun saya',
+   'Log in to my account': 'Masuk ke akunku',
    'Enter your email address.': 'Masukkan alamat email kamu.',
    'No Moodeng account uses this number.': 'Belum ada akun Moodeng dengan nomor ini.',
    'No Moodeng account uses this email.': 'Belum ada akun Moodeng dengan email ini.',
@@ -1099,7 +1097,7 @@ export const indonesianCoverageA: Record<string, string> = {
    "That's the company that sends our codes, so it's safe to type the code here. Never share it with anyone.":
       'Mereka yang mengirim kode kami, jadi aman mengetik kodenya di sini. Jangan berikan ke siapa pun.',
    'Type the 8-digit code below, or tap Confirm Email in the latest Moodeng email.':
-      'Ketik kode 8 angka di bawah, atau ketuk Confirm Email di email Moodeng terbaru.',
+      'Ketik kode 8 digit di bawah, atau ketuk Confirm Email di email Moodeng terbaru.',
    'Code from the text': 'Kode dari SMS',
    'Code from the email': 'Kode dari email',
    'Usually under a minute.': 'Biasanya kurang dari satu menit.',
@@ -1109,23 +1107,23 @@ export const indonesianCoverageA: Record<string, string> = {
    'That code is wrong. Check the latest text from Moodeng.': 'Kode salah. Cek SMS terbaru dari Moodeng.',
    'That code is wrong. Check the latest email from Moodeng.': 'Kode salah. Cek email terbaru dari Moodeng.',
    'This code expired. Tap Resend for a new one.': 'Kode sudah kedaluwarsa. Ketuk Kirim ulang untuk kode baru.',
-   'Use phone or password': 'Pakai HP atau kata sandi',
+   'Use phone or password': 'Pakai nomor HP atau kata sandi',
    'Still no code?': 'Masih belum ada kode?',
    'Get the code by email instead': 'Ambil kode lewat email saja',
    'New code sent. Use the latest text from Moodeng.': 'Kode baru terkirim. Pakai SMS terbaru dari Moodeng.',
    'Already tapped Confirm Email in the email? Your account is ready.': 'Sudah ketuk Confirm Email di email? Akun kamu sudah siap.',
    'Log in': 'Masuk',
-   'Finish logging in: enter your code': 'Selesaikan masuk: masukkan kode kamu',
+   'Finish logging in: enter your code': 'Selesaikan login: masukkan kode kamu',
    'Have you used Moodeng before?': 'Pernah pakai Moodeng sebelumnya?',
    'New to Moodeng': 'Baru di Moodeng',
-   "I've used Moodeng before": 'Saya pernah pakai Moodeng',
+   "I've used Moodeng before": 'Aku pernah pakai Moodeng',
    'Log in the way you did before': 'Masuk seperti sebelumnya',
    'Log in with the phone, email or Google you used before. Your loans and points are there.':
-      'Masuk pakai HP, email, atau Google yang dulu kamu pakai. Pinjaman dan poin kamu ada di sana.',
-   'Log in with my phone number': 'Masuk pakai nomor HP saya',
-   'Log in with my email': 'Masuk pakai email saya',
+      'Masuk pakai nomor HP, email, atau Google yang dulu kamu pakai. Pinjaman dan poin kamu ada di sana.',
+   'Log in with my phone number': 'Masuk pakai nomor HP-ku',
+   'Log in with my email': 'Masuk pakai emailku',
    'Log in with Google': 'Masuk pakai Google',
-   "I'm new after all": 'Ternyata saya baru',
+   "I'm new after all": 'Ternyata aku pengguna baru',
    'Add a password (optional)': 'Tambah kata sandi (opsional)',
    'You can always sign in with a code instead.': 'Kamu tetap bisa masuk pakai kode.',
    'Save password': 'Simpan kata sandi',
@@ -1145,7 +1143,7 @@ export const indonesianCoverageA: Record<string, string> = {
    'No phone added': 'Belum ada nomor HP',
    'Add a phone number': 'Tambah nomor HP',
    'Log in with a text code too. Philippine mobile numbers only.': 'Bisa juga masuk pakai kode SMS. Hanya nomor HP Filipina.',
-   'Add phone': 'Tambah HP',
+   'Add phone': 'Tambah nomor HP',
    'This number already has a Moodeng account.': 'Nomor ini sudah punya akun Moodeng.',
    'Sign in with a code': 'Masuk pakai kode',
    'You log in with a code sent to your phone or email.': 'Kamu masuk pakai kode yang dikirim ke HP atau email kamu.'

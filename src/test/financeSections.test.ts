@@ -21,9 +21,9 @@ const facility = {
    notes: null
 };
 const borrower = {
-   username: 'manuel',
-   display_name: 'Manuel',
-   facebook_name: 'Manny T',
+   username: 'ramil',
+   display_name: 'Ramil',
+   facebook_name: 'Ramil T',
    kyc_passed: true,
    kyc_document: 'Passport/PHL',
    liveness: true,
@@ -67,14 +67,14 @@ vi.mock('@/app/admin/adminFinance', () => ({
             id: 'l1',
             tracking_id: 'LOAN-1',
             borrower_user_id: 'u1',
-            funded_at: '2026-09-19T09:19:00Z',
-            due_date: '2026-10-19T09:19:00Z',
+            funded_at: '2026-09-19T10:00:00Z',
+            due_date: '2026-10-19T10:00:00Z',
             loan_amount: 15,
             total_repayment_amount: 17,
             repaid_amount: 0,
             repaid_at: null,
             repayment_status: 'Unpaid',
-            hash: ['0x827fafcb6620cffcef6f71c009af922476e9636cd8c14506bef8193a929eac20'],
+            hash: ['0x338d03e423e229efb8f03396d7753b439803bf4551204da219d460061d075397'],
             reason: 'Power bill',
             rationale: 'Level 1, 1st loan. Didit passed.',
             borrower
@@ -126,8 +126,8 @@ vi.mock('@/app/admin/adminFinance', () => ({
       users: [
          {
             id: 'u1',
-            username: 'manuel',
-            display_name: 'Manuel',
+            username: 'ramil',
+            display_name: 'Ramil',
             facebook_name: null,
             created_at: '2026-09-30T00:00:00Z',
             verified: true,
@@ -137,8 +137,8 @@ vi.mock('@/app/admin/adminFinance', () => ({
          },
          {
             id: 'u2',
-            username: 'princess',
-            display_name: 'Princess Cabantugan',
+            username: 'mayumi',
+            display_name: 'Mayumi Lualhati',
             facebook_name: null,
             created_at: '2026-08-30T00:00:00Z',
             verified: true,
@@ -221,7 +221,7 @@ describe('finance admin pages', () => {
       expect(text).toContain('B-01');
       expect(text).toContain('2026-10-17'); // first report due
       await click([...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes('B-01')));
-      expect(container.querySelector('a[href*="basescan.org/tx/0x827fafcb"]')).not.toBeNull();
+      expect(container.querySelector('a[href*="basescan.org/tx/0x338d03e4"]')).not.toBeNull();
       // Ledger tab.
       await click(tab('Ledger'));
       text = container.textContent ?? '';
@@ -235,8 +235,8 @@ describe('finance admin pages', () => {
       const text = container.textContent ?? '';
       expect(text).toContain('Goal: $500 lent');
       expect(text).toContain('Already lent');
-      expect(text).toContain('Manuel'); // lent this month
-      expect(text).toContain('Princess Cabantugan'); // repaid, can borrow again now
+      expect(text).toContain('Ramil'); // lent this month
+      expect(text).toContain('Mayumi Lualhati'); // repaid, can borrow again now
       expect(text).toContain('Still need from new people');
       expect(text).toContain('This week');
       expect(text).toContain('Spent this month');

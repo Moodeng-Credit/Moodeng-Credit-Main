@@ -50,7 +50,7 @@ export default function LendChecklistModal({
                <div>
                   <h3 className="text-lg font-medium text-md-heading">{title}</h3>
                   <p className="text-md-b3 text-md-neutral-800">
-                     {amountLabel} to {borrowerName} · two quick steps
+                     {amountLabel} to <span data-i18n-skip>{borrowerName}</span> · two quick steps
                   </p>
                </div>
                <button
