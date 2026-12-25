@@ -19,10 +19,18 @@ interface UseMilestonePointAwardsArgs {
    userId?: string | null;
    milestones: DashboardMilestone[];
    enabled: boolean;
+   /**
+    * What the database has already recorded (useRecordedMilestonesState). Those are not sent again: the server
+    * answers "already recorded" and changes nothing. Waits until that is known; when it could not be read
+    * (no ids), everything is sent, as it is when this is left out.
+    */
+   recorded?: { ids: ReadonlySet<string>; settled: boolean };
 }
 
-export function useMilestonePointAwards({ userId, milestones, enabled }: UseMilestonePointAwardsArgs) {
+export function useMilestonePointAwards({ userId, milestones, enabled, recorded }: UseMilestonePointAwardsArgs) {
    const lastSyncKeyRef = useRef<string>('');
+   const recordedIds = recorded?.ids;
+   const isWaiting = recorded !== undefined && !recorded.settled;
    const awardableMilestones = useMemo(
       () => milestones.filter((milestone) => milestone.status === 'unlocked' && milestone.points && milestone.points > 0),
       [milestones]
@@ -32,6 +40,7 @@ export function useMilestonePointAwards({ userId, milestones, enabled }: UseMile
       if (!enabled || !userId || awardableMilestones.length === 0 || !isSupabaseBrowserConfigured()) {
          return;
       }
+      if (isWaiting) return;
 
       const syncKey = `${userId}:${awardableMilestones
          .map((milestone) => milestone.id)
@@ -42,11 +51,14 @@ export function useMilestonePointAwards({ userId, milestones, enabled }: UseMile
       }
       lastSyncKeyRef.current = syncKey;
 
+      const toRecord = awardableMilestones.filter((milestone) => !recordedIds?.has(milestone.id));
+      if (toRecord.length === 0) return;
+
       const syncMilestoneAwards = async () => {
          const supabase = getSupabaseBrowserClient();
 
          await Promise.all(
-            awardableMilestones.map(async (milestone) => {
+            toRecord.map(async (milestone) => {
                const metadata = {
                   milestone_id: milestone.id,
                   title: milestone.title,
@@ -71,5 +83,5 @@ export function useMilestonePointAwards({ userId, milestones, enabled }: UseMile
       };
 
       void syncMilestoneAwards();
-   }, [awardableMilestones, enabled, userId]);
+   }, [awardableMilestones, enabled, isWaiting, recordedIds, userId]);
 }

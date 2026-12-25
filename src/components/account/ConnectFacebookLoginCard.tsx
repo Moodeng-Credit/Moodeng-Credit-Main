@@ -18,6 +18,7 @@ import {
 } from '@/lib/facebookConnect';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { readServerAuthUser } from '@/store/slices/authSlice';
 import type { RootState } from '@/store/store';
 
 const DISMISS_KEY = 'moodeng:fb-connect-dismissed';
@@ -42,8 +43,8 @@ function readDismissed(userId: string): boolean {
  * Dashboard card: "Next time, just tap Facebook" → attaches Facebook to the account the borrower is in
  * now (see lib/facebookConnect). Shown only where Facebook login works (isFacebookPrimaryHere: normal
  * browsers + Facebook/Messenger/Instagram, not TikTok/LINE/Telegram web views) and only while the
- * account has no Facebook yet. After the trip, the result is checked against the server (getUserIdentities
- * calls /user), not the cached session — /auth/confirm keeps the existing session on the way back.
+ * account has no Facebook yet. After the trip, the result is checked against the server (readServerAuthUser
+ * asks /user), not the cached session — /auth/confirm keeps the existing session on the way back.
  *
  * If "Confirm email" is ever turned OFF, the takeover guard (20261016120000) wipes the password and
  * sessions of an account with an unproven email when ANY OAuth identity is linked — this card included.
@@ -62,14 +63,15 @@ export function ConnectFacebookLoginCard({ language }: { language: FacebookConne
       let cancelled = false;
       (async () => {
          const result = takeFacebookConnectResult();
-         const { data, error: identitiesError } = await getSupabaseBrowserClient().auth.getUserIdentities();
+         const { user, error: userError } = await readServerAuthUser(result.pending ? { maxAgeMs: 0 } : undefined);
          if (cancelled) return;
-         if (identitiesError || !data) {
+         if (userError || !user) {
             setState('hidden');
             return;
          }
-         const hasFacebook = data.identities.some((identity) => identity.provider === 'facebook');
-         const isGuest = data.identities.length === 0 || data.identities.every((identity) => identity.provider === 'anonymous');
+         const identities = user.identities ?? [];
+         const hasFacebook = identities.some((identity) => identity.provider === 'facebook');
+         const isGuest = identities.length === 0 || identities.every((identity) => identity.provider === 'anonymous');
          if (result.pending) {
             if (hasFacebook) {
                track('facebook_connected');
