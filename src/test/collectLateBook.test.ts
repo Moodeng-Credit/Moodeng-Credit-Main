@@ -10,6 +10,7 @@ import {
    collectCounts,
    dueDays,
    firstBand,
+   firstOnTimeBand,
    owedSplit,
    readBand,
    rowsInBand,
@@ -228,6 +229,13 @@ describe('the list', () => {
       expect(firstBand(book([loan('x', 0), loan('y', -3)]))).toBe('today');
       expect(firstBand(book([loan('x', 5), loan('y', -3)]))).toBe('late');
       expect(firstBand(book([]))).toBe('today');
+   });
+
+   it('"Not late" on Home never opens on the late people', () => {
+      expect(firstOnTimeBand(book([loan('x', 0), loan('y', -3)]))).toBe('today');
+      expect(firstOnTimeBand(book([loan('x', 5), loan('y', -3)]))).toBe('week');
+      expect(firstOnTimeBand(book([loan('x', 20), loan('y', -3)]))).toBe('later');
+      expect(firstOnTimeBand(book([loan('y', -3)]))).toBe('today');
    });
 
    it('says when in words', () => {

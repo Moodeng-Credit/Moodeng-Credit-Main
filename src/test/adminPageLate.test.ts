@@ -51,6 +51,7 @@ beforeEach(() => {
 afterEach(() => {
    vi.restoreAllMocks();
    vi.useRealTimers();
+   window.history.replaceState(null, '', '/');
 });
 
 describe('the admin page', () => {
@@ -84,6 +85,31 @@ describe('the admin page', () => {
       expect(page.text()).toContain(`Could not load ${words}`);
       // Not known: no number on the chip or in the menu.
       expect(page.text()).not.toMatch(/\d+ People late/);
+      await page.end();
+   });
+
+   it('"Show everyone" after a linked search says it is loading, never a count of only the people it found', async () => {
+      let release: () => void = () => undefined;
+      const slow = new Promise<void>((done) => (release = done));
+      db.rpc.admin_directory_bundle = async (args) => {
+         if (!args?.p_search) await slow;
+         const users = db.tables.users.filter((user) => !args?.p_search || user.display_name === args.p_search);
+         return { users, loans: db.tables.loans };
+      };
+      // The page reads a linked search from the browser's own address.
+      window.history.replaceState(null, '', '/admin/users?q=Zelda%20Mangga');
+      const page = await open('/admin/users?q=Zelda%20Mangga');
+      const everyone = () => page.box.querySelector('[data-count="everyone"]')?.textContent;
+      expect(await page.shows('Matching “Zelda Mangga”')).toBe(true);
+      for (let i = 0; i < 200 && everyone() !== '1'; i += 1) await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
+      expect(everyone()).toBe('1');
+      const button = [...page.box.querySelectorAll('button')].find((one) => one.textContent?.trim() === 'Show everyone');
+      await act(async () => button?.click());
+      expect(everyone()).toBe('…');
+      expect(page.text()).toContain('Loading people');
+      await act(async () => release());
+      for (let i = 0; i < 200 && everyone() === '…'; i += 1) await act(async () => new Promise<void>((done) => setTimeout(done, 5)));
+      expect(everyone()).toBe(String(db.tables.users.length));
       await page.end();
    });
 

@@ -372,6 +372,10 @@ function AdminPanel() {
 
    async function clearLinkedSearch() {
       setSearch('');
+      // Everyone from before, or "loading": the people the search found must never be counted as if they were everyone.
+      const everyone = recall<AdminDirectoryUser[]>('users');
+      setUsers(everyone ?? []);
+      setAdminDataLoaded(Boolean(everyone));
       await refresh('', { showLoading: true });
    }
 
