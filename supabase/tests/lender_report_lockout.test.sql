@@ -1,4 +1,4 @@
--- Tests for 20261225210220_lender_report_lockout.sql and 20261225210240_lender_report_close_old_door.sql. Run with supabase/tests/lender_report_lockout.sh on a throwaway
+-- Tests for 20261225210220_lender_report_lockout.sql. Run with supabase/tests/lender_report_lockout.sh on a throwaway
 -- local Postgres, never on a real one. Made-up people, a made-up password, and addresses reserved for documentation.
 -- Expected last line: "N/N passed".
 
@@ -90,6 +90,13 @@ select pg_temp.wrong('2001:db8:1:2::1', 3) \g /dev/null
 select pg_temp.wrong('2001:db8:1:2:ffff::9', 2) \g /dev/null
 select pg_temp.check('IPv6: one network counts as one', pg_temp.ask('2001:db8:1:2:abcd::5', 'made-up-pass') = 'locked');
 select pg_temp.check('IPv6: the next network is free', pg_temp.ask('2001:db8:1:3::1', 'made-up-pass') = 'open');
+select pg_temp.fresh();
+select pg_temp.wrong('::ffff:192.0.2.30', 2) \g /dev/null
+select pg_temp.wrong('::FFFF:c000:21e', 2) \g /dev/null
+select pg_temp.wrong('192.0.2.30', 1) \g /dev/null
+select pg_temp.check('IPv4 in IPv6 form is the same address, however it is written', pg_temp.ask('192.0.2.30', 'made-up-pass') = 'locked');
+select pg_temp.check('and the next one in that form is free', pg_temp.ask('::ffff:192.0.2.31', 'made-up-pass') = 'open');
+select pg_temp.check('they are saved as plain IPv4', (select array_agg(distinct ip order by ip) = array['192.0.2.30', '192.0.2.31'] from public.credit_facility_access_attempts));
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || case when ok then '' else ' [' || coalesce(detail, '') || ']' end from results order by n;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

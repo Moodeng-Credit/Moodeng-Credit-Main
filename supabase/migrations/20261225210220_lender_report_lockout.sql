@@ -8,8 +8,9 @@
 --     what the old limit was meant to allow;
 --   * an address that opened the report in the last 30 days only has its own count.
 -- Same answers as before ('locked', 'wrong_password', the report).
--- Order: this file, then deploy lender-report, then the new page. The old credit_line_lender_report(text) keeps
--- working for pages already open until 20261225210240_lender_report_close_old_door.sql.
+-- Order: this file, then deploy lender-report, then the new page. Then open /creditline once and RUN THIS FILE AGAIN:
+-- the last part closes the old credit_line_lender_report(text), and until then a visitor can still guess through it
+-- without being counted. It skips itself, with a warning, while nobody has opened the report the new way.
 -- Safe to run again.
 set lock_timeout = '3s';
 
@@ -46,6 +47,10 @@ begin
   -- old limit of 10.
   begin
     v_addr := nullif(btrim(p_ip), '')::inet;
+    -- An IPv4 address in IPv6 form (::ffff:192.0.2.1) is that IPv4 address. As a /64 they would all be one.
+    if v_addr <<= inet '::ffff:0:0/96' then
+      v_addr := split_part(host(v_addr), '::ffff:', 2)::inet;
+    end if;
     v_ip := case when family(v_addr) = 6 then host(network(set_masklen(v_addr, 64))) else host(v_addr) end;
   exception when others then
     v_ip := null;
@@ -133,5 +138,17 @@ end;
 $function$;
 revoke all on function public.credit_line_lender_report_server(text, text) from public, anon, authenticated;
 grant execute on function public.credit_line_lender_report_server(text, text) to service_role;
+
+-- The old door. Closed once the report was opened the new way (only the new function saves an address), or when there is
+-- no lender password at all. Pages loaded before the new version then need a reload.
+do $g$
+begin
+  if exists (select 1 from public.credit_facility_access_attempts where ok and ip is not null)
+     or not exists (select 1 from public.credit_facility_access) then
+    revoke execute on function public.credit_line_lender_report(text) from public, anon, authenticated;
+  else
+    raise warning 'credit_line_lender_report(text) is STILL OPEN to visitors: open /creditline on the new page, then run this file again';
+  end if;
+end $g$;
 
 reset lock_timeout;
