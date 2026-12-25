@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { checkCredential, isTestEnvironment, nullifierForms, proofToVerify } from '../../supabase/functions/_shared/worldIdProof';
+import { checkCredential, isTestEnvironment, nullifierForms, portalNamesAnother, proofToVerify } from '../../supabase/functions/_shared/worldIdProof';
 
 const orb = { identifier: 'proof_of_human', issuer_schema_id: 1, nullifier: `0x${'ab'.repeat(32)}`, proof: ['0x1'] };
 const selfie = { identifier: 'selfie', issuer_schema_id: 11, nullifier: `0x${'cd'.repeat(32)}`, proof: ['0x2'] };
@@ -14,23 +14,27 @@ const result = (responses: unknown[], extra: Record<string, unknown> = {}): Reco
    responses,
    ...extra
 });
+const ACTION = 'verify-borrower';
 const accepted = (proof: Record<string, unknown>) => {
-   const check = checkCredential(proof);
-   return check.ok ? check.credential : null;
+   const check = checkCredential(proof, ACTION);
+   return check.ok ? check.credential : check.reason;
+};
+const forwarded = (proof: Record<string, unknown>) => {
+   const check = checkCredential(proof, ACTION);
+   if (!check.ok) throw new Error(check.reason);
+   return proofToVerify(proof, check.item, 'production');
 };
 
 describe('World ID: what the server believes', () => {
    it('forwards a real one-credential result unchanged', () => {
       const proof = result([orb]);
-      const check = checkCredential(proof);
-      expect(check).toMatchObject({ ok: true, credential: 'orb', nullifier: orb.nullifier });
-      expect(proofToVerify(proof, check.ok ? check.item : undefined, 'production')).toEqual(proof);
+      expect(checkCredential(proof, ACTION)).toMatchObject({ ok: true, credential: 'orb', nullifier: orb.nullifier });
+      expect(forwarded(proof)).toEqual(proof);
    });
 
    it('asks the portal only about the credential it accepts', () => {
       for (const proof of [result([orb, selfie]), result([selfie, orb])]) {
-         const check = checkCredential(proof);
-         expect(proofToVerify(proof, check.ok ? check.item : undefined, 'production').responses).toEqual([orb]);
+         expect(forwarded(proof).responses).toEqual([orb]);
       }
    });
 
@@ -42,22 +46,42 @@ describe('World ID: what the server believes', () => {
 
    it('reads the credential from the field the portal checks', () => {
       expect(accepted(result([{ ...orb, identifier: 'passport', issuer_schema_id: 9303 }]))).toBe('passport');
-      expect(accepted(result([selfie]))).toBeNull();
+      expect(accepted(result([selfie]))).toBe('credential');
       // The name says Orb, the number says selfie.
-      expect(accepted(result([{ ...selfie, identifier: 'proof_of_human' }]))).toBeNull();
-      // World ID 3.0 has no number: one found there was added by the sender.
-      expect(accepted(result([{ ...selfie, issuer_schema_id: 1 }], { protocol_version: '3.0' }))).toBeNull();
-      expect(accepted(result([{ identifier: 'orb', nullifier: '0x1' }], { protocol_version: '3.0' }))).toBe('orb');
-      expect(accepted(result([{ identifier: 'constructor', nullifier: '0x1' }]))).toBeNull();
+      expect(accepted(result([{ ...selfie, identifier: 'proof_of_human' }]))).toBe('credential');
    });
 
-   it.each(['11', '1', '0x1', true, [1]])('a credential number sent as %j is not read, and the name is no way round it', (issuer_schema_id) => {
-      expect(accepted(result([{ ...orb, issuer_schema_id }]))).toBeNull();
+   it.each(['11', '1', '0x1', true, [1], undefined])('a credential number sent as %j is not read, and the name is no way round it', (issuer_schema_id) => {
+      expect(accepted(result([{ ...orb, issuer_schema_id }]))).toBe('credential');
    });
 
-   it('leaves a result without credentials to the portal, as before', () => {
-      expect(accepted(result([]))).toBe('unknown');
-      expect(accepted({ nullifier_hash: '0x1' })).toBe('unknown');
+   it('takes only a World ID 4.0 proof: the same person has another nullifier in 3.0', () => {
+      for (const protocol_version of ['3.0', '3', '4', 4, undefined]) {
+         expect(accepted(result([orb], { protocol_version }))).toBe('proof');
+         expect(accepted(result([{ identifier: 'orb', nullifier: '0x1' }], { protocol_version }))).toBe('proof');
+      }
+      expect(accepted(result([]))).toBe('proof');
+      expect(accepted({ nullifier_hash: '0x1' })).toBe('proof');
+   });
+
+   it('takes only a proof for our action, never a session proof with a nullifier added', () => {
+      for (const action of [undefined, null, '', 'other']) expect(accepted(result([orb], { action }))).toBe('proof');
+      expect(accepted(result([{ ...orb, session_nullifier: ['0x1', '0x2'] }]))).toBe('proof');
+   });
+
+   it.each(['ab', '12', '171', ' 0xab', '0x', '0xzz', `0x${'a'.repeat(65)}`, 'nil_1', '-5', '', undefined, 12])(
+      'refuses the nullifier %j before the portal is asked',
+      (nullifier) => {
+         expect(accepted(result([{ ...orb, nullifier }]))).toBe('proof');
+      }
+   );
+
+   it("believes the portal when it names another number, and only then", () => {
+      const other = `0x${'cd'.repeat(32)}`;
+      expect(portalNamesAnother('0xab', { nullifier: other })).toBe(true);
+      expect(portalNamesAnother('0xab', { results: [{ nullifier: other }] })).toBe(true);
+      const same = [{}, { nullifier: '0x00AB' }, { nullifier: 'nil_1' }, { nullifier: null, results: null }, { results: [null, {}, { nullifier: '0xab' }] }];
+      for (const answer of same) expect(portalNamesAnother('0xab', answer)).toBe(false);
    });
 
    it('refuses a test environment only when it says so', () => {
@@ -69,13 +93,11 @@ describe('World ID: what the server believes', () => {
    it('one number is one person, however it is written', () => {
       const full = `0x${'0'.repeat(60)}00ab`;
       expect(nullifierForms(orb.nullifier)).toEqual({ store: orb.nullifier, same: [orb.nullifier] });
-      expect(nullifierForms(full).store).toBe(full);
-      expect(nullifierForms('0xab').store).toBe('0xab');
-      for (const odd of ['0xAB', '0x00ab', '171', ` ${full}`]) {
-         expect(nullifierForms(odd).store).toBe(full);
-         expect(nullifierForms(odd).same).toEqual([odd, '0xab', full]);
+      // Always saved the same way, so the UNIQUE column settles two requests at the same moment.
+      for (const spelling of ['0xab', '0xAB', '0x00ab', full]) {
+         expect(nullifierForms(spelling).store).toBe(full);
+         expect(nullifierForms(spelling).same).toEqual(expect.arrayContaining([spelling, '0xab', full]));
       }
-      for (const text of ['nil_1', '-5']) expect(nullifierForms(text)).toEqual({ store: text, same: [text] });
    });
 });
 
@@ -88,6 +110,9 @@ describe('verify-worldid', () => {
       expect(code).toContain('isTestEnvironment(expectedEnvironment, verifyRes.environment)');
       expect(code).toContain(".in('nullifier_hash', nullifier.same)");
       expect(code).toContain('nullifier_hash: nullifier.store');
+      expect(code).toContain('checkCredential(proof, action)');
+      expect(code.indexOf('checkCredential(proof, action)')).toBeLessThan(code.indexOf('/api/v4/verify/'));
+      expect(code).toContain('portalNamesAnother(credentialCheck.nullifier, verifyRes)');
    });
 
    it('keeps database errors out of the answer', () => {

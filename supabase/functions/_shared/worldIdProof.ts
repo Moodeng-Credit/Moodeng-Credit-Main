@@ -4,43 +4,47 @@
 // Credentials that count as a verified borrower: Orb (Proof of Human) and a passport added in
 // World App. Anything else World ID can prove (selfie check, mnc, ...) is weaker and rejected.
 type Credential = 'orb' | 'passport'
-const ACCEPTED_SCHEMA_IDS: Record<string, Credential> = { '1': 'orb', '9303': 'passport' }
-const ACCEPTED_IDENTIFIERS: Record<string, Credential> = { proof_of_human: 'orb', orb: 'orb', passport: 'passport' }
+const ACCEPTED_SCHEMA_IDS = new Map<unknown, Credential>([[1, 'orb'], [9303, 'passport']])
 
-const own = (map: Record<string, Credential>, key: string): Credential | undefined =>
-  Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined
+// IDKit always writes a nullifier this way. Without 0x the same digits could be read as another number.
+const NULLIFIER = /^0x[0-9a-f]{1,64}$/i
 
 export type CredentialCheck =
-  | { ok: true; credential: Credential | 'unknown'; nullifier?: string; item?: Record<string, unknown> }
-  | { ok: false; identifiers: string[] }
+  | { ok: true; credential: Credential; nullifier: string; item: Record<string, unknown> }
+  | { ok: false; reason: 'proof' | 'credential'; identifiers: string[] }
 
-export const checkCredential = (proof: Record<string, unknown>): CredentialCheck => {
+/**
+ * Only what our app asks for: a World ID 4.0 proof, for our action, of an Orb or a passport. A 3.0 proof is
+ * refused because the same person has another nullifier there, so it would pass as a second person.
+ * `credential` = a real kind of proof we don't take; `proof` = not a proof our app could have asked for.
+ */
+export const checkCredential = (proof: Record<string, unknown>, action: string): CredentialCheck => {
   const responses = Array.isArray(proof.responses)
     ? (proof.responses.filter((item) => item && typeof item === 'object') as Record<string, unknown>[])
     : []
-  // No per-credential responses to inspect (unexpected for World ID 4): let the Developer Portal decide.
-  if (responses.length === 0) return { ok: true, credential: 'unknown' }
-
-  // World ID 3.0 items have no issuer_schema_id, so one found there was added by the sender.
-  const legacy = proof.protocol_version === '3.0'
-  for (const item of responses) {
-    const schemaId = legacy ? undefined : (item.issuer_schema_id ?? undefined)
-    const credential =
-      schemaId !== undefined
-        ? // World ID sends a number. Anything else is not read as one, and never falls back to the name.
-          typeof schemaId === 'number'
-          ? own(ACCEPTED_SCHEMA_IDS, String(schemaId))
-          : undefined
-        : typeof item.identifier === 'string'
-          ? own(ACCEPTED_IDENTIFIERS, item.identifier)
-          : undefined
-    if (credential) {
-      return { ok: true, credential, item, nullifier: typeof item.nullifier === 'string' ? item.nullifier : undefined }
-    }
+  const identifiers = responses.map((item) => String(item.identifier ?? item.issuer_schema_id ?? 'unknown').slice(0, 40))
+  if (proof.protocol_version !== '4.0' || proof.action !== action || responses.length === 0) {
+    return { ok: false, reason: 'proof', identifiers }
   }
 
-  return { ok: false, identifiers: responses.map((item) => String(item.identifier ?? item.issuer_schema_id ?? 'unknown')) }
+  // The number is what the portal checks (World ID sends a number, not text); the name is only a label.
+  const item = responses.find((one) => ACCEPTED_SCHEMA_IDS.has(one.issuer_schema_id))
+  const credential = item && ACCEPTED_SCHEMA_IDS.get(item.issuer_schema_id)
+  if (!item || !credential) return { ok: false, reason: 'credential', identifiers }
+
+  // A session proof has `session_nullifier`; a `nullifier` next to it was added by the sender.
+  const nullifier = item.nullifier
+  if ('session_nullifier' in item || typeof nullifier !== 'string' || !NULLIFIER.test(nullifier)) {
+    return { ok: false, reason: 'proof', identifiers }
+  }
+  return { ok: true, credential, nullifier, item }
 }
+
+/** True when the portal's answer names another nullifier than ours. Missing or in another format = false. */
+export const portalNamesAnother = (nullifier: string, answer: Record<string, unknown>): boolean =>
+  [answer, ...(Array.isArray(answer.results) ? answer.results : [])]
+    .map((part) => (part as Record<string, unknown> | null)?.nullifier)
+    .some((value) => typeof value === 'string' && NULLIFIER.test(value) && BigInt(value) !== BigInt(nullifier))
 
 const TEST_ENVIRONMENTS = ['staging', 'sandbox']
 
@@ -54,28 +58,21 @@ export const isTestEnvironment = (expected: string, value: unknown): boolean =>
  */
 export const proofToVerify = (
   proof: Record<string, unknown>,
-  item: Record<string, unknown> | undefined,
+  item: Record<string, unknown>,
   expected: string
 ): Record<string, unknown> => ({
   ...proof,
   ...(expected === 'production' ? { environment: 'production' } : {}),
-  ...(item && Array.isArray(proof.responses) && proof.responses.length > 1 ? { responses: [item] } : {}),
+  ...(Array.isArray(proof.responses) && proof.responses.length > 1 ? { responses: [item] } : {}),
 })
 
 /**
  * A nullifier is a number, but it is kept as text: 0xAB, 0xab and 0x00ab are the same person.
- * `store` is what we save (a normal value stays as it came), `same` is every spelling to look for.
+ * `store` is always the one full spelling, so the UNIQUE column settles two requests at the same moment.
+ * `same` is every spelling to look for, because older rows were saved as they came.
  */
 export const nullifierForms = (raw: string): { store: string; same: string[] } => {
-  let value: bigint
-  try {
-    value = BigInt(raw)
-  } catch {
-    return { store: raw, same: [raw] }
-  }
-  if (value < 0n) return { store: raw, same: [raw] }
-  const hex = value.toString(16)
-  const short = `0x${hex}`
-  const full = `0x${hex.padStart(64, '0')}`
-  return { store: raw === short || raw === full ? raw : full, same: [...new Set([raw, short, full])] }
+  const hex = BigInt(raw).toString(16)
+  const store = `0x${hex.padStart(64, '0')}`
+  return { store, same: [...new Set([raw, `0x${hex}`, store])] }
 }

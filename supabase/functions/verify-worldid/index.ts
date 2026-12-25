@@ -5,7 +5,7 @@ import { sha256 } from "https://esm.sh/@noble/hashes@1.8.0/sha2?target=deno"
 import { keccak_256 } from "https://esm.sh/@noble/hashes@1.8.0/sha3?target=deno"
 import { etc, sign } from "https://esm.sh/@noble/secp256k1@2.3.0?target=deno"
 import { needsPreKycGate } from "../_shared/preKycGate.ts"
-import { checkCredential, isTestEnvironment, nullifierForms, proofToVerify } from "../_shared/worldIdProof.ts"
+import { checkCredential, isTestEnvironment, nullifierForms, portalNamesAnother, proofToVerify } from "../_shared/worldIdProof.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -139,31 +139,6 @@ const signRpRequest = (signingKeyHex: string, action?: string, ttl = DEFAULT_RP_
   }
 }
 
-const extractNullifier = (proof: Record<string, unknown>, verifyRes: Record<string, unknown>) => {
-  if (typeof verifyRes.nullifier === 'string') {
-    return verifyRes.nullifier
-  }
-
-  if (typeof proof.nullifier === 'string') {
-    return proof.nullifier
-  }
-
-  if (typeof proof.nullifier_hash === 'string') {
-    return proof.nullifier_hash
-  }
-
-  const responses = proof.responses
-  if (Array.isArray(responses)) {
-    const response = responses.find((item) => item && typeof item === 'object' && 'nullifier' in item) as Record<string, unknown> | undefined
-
-    if (typeof response?.nullifier === 'string') {
-      return response.nullifier
-    }
-  }
-
-  return null
-}
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -255,9 +230,17 @@ serve(async (req) => {
       return errorResponse('World ID proof is for a different environment', 400, 'WORLDID_INVALID_PROOF')
     }
 
-    const credentialCheck = checkCredential(proof)
+    const credentialCheck = checkCredential(proof, action)
     if (!credentialCheck.ok) {
-      console.warn('[verify-worldid] rejected credential', { userId: user.id, identifiers: credentialCheck.identifiers })
+      console.warn('[verify-worldid] rejected credential', {
+        userId: user.id,
+        reason: credentialCheck.reason,
+        identifiers: credentialCheck.identifiers,
+        protocol: String(proof.protocol_version ?? '').slice(0, 8),
+      })
+      if (credentialCheck.reason === 'proof') {
+        return errorResponse('World ID proof is not valid', 400, 'WORLDID_INVALID_PROOF')
+      }
       return errorResponse(
         'This World ID credential is not accepted. Verify at an Orb or add a passport in World App.',
         400,
@@ -297,13 +280,13 @@ serve(async (req) => {
       return errorResponse('World ID verification failed', 400, 'WORLDID_VERIFICATION_FAILED')
     }
 
-    // The accepted credential always carries its own nullifier. If it does not, only the portal's word
-    // counts, never another field the browser added.
-    const nullifierHash = credentialCheck.nullifier ?? extractNullifier(credentialCheck.item ? {} : proof, verifyRes)
-    if (!nullifierHash) {
-      return errorResponse('World ID proof did not include a nullifier', 400, 'WORLDID_INVALID_PROOF', verifyRes)
+    // The nullifier is read from the credential the portal just checked, which the browser sent. If the
+    // portal's answer names another number, the browser's one is not believed.
+    if (portalNamesAnother(credentialCheck.nullifier, verifyRes)) {
+      console.error('[verify-worldid] portal answered with another nullifier', { userId: user.id })
+      return errorResponse('World ID verification failed', 400, 'WORLDID_VERIFICATION_FAILED')
     }
-    const nullifier = nullifierForms(nullifierHash)
+    const nullifier = nullifierForms(credentialCheck.nullifier)
 
     const adminSupabase = createClient(
       getRequiredEnv('SUPABASE_URL'),
