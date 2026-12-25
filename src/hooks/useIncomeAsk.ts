@@ -45,14 +45,15 @@ export function useIncomeAsk(options: {
    const on = enabled && Boolean(userId) && verified && inPhilippines;
 
    // The same question as useLimitCeiling (one request for both), but never on an answer over a minute old.
-   const { data: ceiling, failureCount } = useQuery({
+   const { data: ceiling, failureCount, isError } = useQuery({
       ...limitCeilingAnswerQuery(userId),
       select: incomeAskCeiling,
       enabled: on,
       staleTime: 60_000
    });
-   // A read that fails means "don't ask", also when an older answer is still there.
-   const knownCeiling: IncomeAskCeiling = failureCount === 0 && ceiling ? ceiling : { known: false };
+   // A read that fails means "don't ask" until a new one answers, also when an older answer is still there.
+   const isFailed = isError || failureCount > 0;
+   const knownCeiling: IncomeAskCeiling = !isFailed && ceiling ? ceiling : { known: false };
    // The server switch (my_limit_ceiling `income_ask`) gates every prompt, the freshness one included: off,
    // or not sent at all, and none of the reads below run.
    const switchOn = on && knownCeiling.known && knownCeiling.incomeAsk === true;

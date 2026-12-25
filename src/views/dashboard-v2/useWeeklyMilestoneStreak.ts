@@ -1,9 +1,7 @@
-import { useMemo } from 'react';
-
+import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 
-import { type RecordedMilestoneRow, useRecordedMilestoneRows } from '@/hooks/useRecordedMilestones';
-
+import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { trustPointMilestoneRuleById } from '@/shared/points';
 import type { RootState } from '@/store/store';
 import { getMilestoneTitle } from '@/views/dashboard-v2/dashboardV2Model';
@@ -19,27 +17,35 @@ export interface StreakMilestone {
    completedAt: string;
 }
 
-/** The rows of the last 7 days, oldest first (the order they are read in). Pure. */
-export const streakFromRows = (rows: RecordedMilestoneRow[], now: number): StreakMilestone[] => {
-   const since = now - STREAK_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-   return rows
-      .filter((row) => Date.parse(row.completed_at) >= since)
-      .map((row) => ({
-         id: row.milestone_id,
-         title: getMilestoneTitle(row.milestone_id),
-         points: trustPointMilestoneRuleById[row.milestone_id]?.points ?? 0,
-         completedAt: row.completed_at
-      }));
-};
-
 /**
- * Milestones the signed-in user completed in the last 7 days, oldest first. From the same read of
- * `user_milestone_completions` as the milestone list, so it reflects what was actually awarded.
+ * Milestones the signed-in user completed in the last 7 days, oldest first. Read straight from
+ * `user_milestone_completions` (users can read their own rows), so it reflects what was actually awarded.
  */
 export function useWeeklyMilestoneStreak(enabled: boolean) {
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
-   const { data, dataUpdatedAt } = useRecordedMilestoneRows(userId, enabled);
-   // The 7 days count back from the moment the rows were read.
-   const milestones = useMemo(() => (data ? streakFromRows(data, dataUpdatedAt) : []), [data, dataUpdatedAt]);
-   return { milestones, userId };
+   const isEnabled = enabled && Boolean(userId) && isSupabaseBrowserConfigured();
+
+   const query = useQuery({
+      queryKey: ['milestone-streak', userId],
+      enabled: isEnabled,
+      staleTime: 60_000,
+      queryFn: async (): Promise<StreakMilestone[]> => {
+         const since = new Date(Date.now() - STREAK_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+         const { data, error } = await getSupabaseBrowserClient()
+            .from('user_milestone_completions')
+            .select('milestone_id, completed_at')
+            .eq('user_id', userId)
+            .gte('completed_at', since)
+            .order('completed_at', { ascending: true });
+         if (error) throw error;
+         return (data ?? []).map((row) => ({
+            id: row.milestone_id as string,
+            title: getMilestoneTitle(row.milestone_id as string),
+            points: trustPointMilestoneRuleById[row.milestone_id as string]?.points ?? 0,
+            completedAt: row.completed_at as string
+         }));
+      }
+   });
+
+   return { milestones: query.data ?? [], userId };
 }

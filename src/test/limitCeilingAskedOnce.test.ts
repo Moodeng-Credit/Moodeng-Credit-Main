@@ -11,12 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const db = vi.hoisted(() => ({ asked: [] as string[], ceiling: {} as { data: unknown; error: { message: string } | null } }));
+const db = vi.hoisted(() => ({ asked: [] as string[], ceiling: {} as { data: unknown; error: { message: string } | null }, wait: null as null | Promise<void> }));
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true,
    getSupabaseBrowserClient: () => ({
       rpc: async (name: string) => {
          db.asked.push(name);
+         if (db.wait) await db.wait;
          return name === 'my_limit_ceiling' ? db.ceiling : { data: null, error: { message: 'not here' } };
       }
    })
@@ -58,6 +59,7 @@ const ceilingAsks = () => db.asked.filter((name) => name === 'my_limit_ceiling')
 beforeEach(() => {
    db.asked = [];
    db.ceiling = { data: ask, error: null };
+   db.wait = null;
    localStorage.clear();
    host = document.createElement('div');
    root = createRoot(host);
@@ -100,6 +102,23 @@ describe('the limit rule, asked once', () => {
       await settle();
       expect(limit.ceiling?.ceiling).toBe(50);
       expect(income.reason).toBe('ceiling_unknown');
+   });
+
+   it('after a refresh that failed, nobody is asked on the old answer while the next one is on its way', async () => {
+      await show();
+      db.ceiling = { data: null, error: { message: 'offline' } };
+      await act(async () => void (await client.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY })));
+      await settle();
+      let arrive = () => undefined as void;
+      db.wait = new Promise<void>((resolve) => (arrive = resolve));
+      db.ceiling = { data: ask, error: null };
+      await act(async () => void client.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY }));
+      await settle();
+      expect(ceilingAsks()).toBe(3);
+      expect(income.reason).toBe('ceiling_unknown');
+      arrive();
+      await settle();
+      expect(income.reason).toBe('ask');
    });
 
    it('a first read that fails: the limit is not known, and nobody is asked for income', async () => {
