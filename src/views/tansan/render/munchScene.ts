@@ -683,23 +683,29 @@ export function createMunchScene(sim: MunchSim, rm: boolean, w: Words): Renderer
 
          x.save();
          x.translate(fit.sx, fit.sy);
-         stage.scene(x, W - fit.sx, H - fit.sy, U, paint);
+         stage.scene(x, W - fit.sx, H - fit.sy, U, (c, cw, ch) => {
+            paint(c, cw, ch);
+            // light: the sun through the grove, a warm pool on her, hotter while she is on a roll
+            sun.x = ax(fit.fx + 118);
+            sun.y = ay(gy - 72);
+            hut.x = ax(fit.fx + 65);
+            hut.y = ay(gy - 54);
+            you.x = ax(mouthX);
+            you.y = ay(youTop + 26);
+            const beat = rm ? 1 : 0.8 + 0.2 * Math.sin(R.t * 14);
+            you.power = 0.5 + 0.4 * glow * beat;
+            you.r = 110 + 16 * glow * beat;
+            heat.x = ax(fit.fx + METER + 2);
+            heat.y = ay(gy - 5 - meter * (gy - 5 - (top0 - 15)));
+            heat.power = 0.9 * glow * beat;
+            // lit while it is still small: a phone without a graphics chip fills the screen only once
+            c.save();
+            c.scale(1 / U, 1 / U);
+            c.translate(-fit.sx, -fit.sy);
+            lighting.draw(c, W, H, EVENING, lights, AIR);
+            c.restore();
+         });
          x.restore();
-
-         // light: the sun through the grove, a warm pool on her, hotter while she is on a roll
-         sun.x = ax(fit.fx + 118);
-         sun.y = ay(gy - 72);
-         hut.x = ax(fit.fx + 65);
-         hut.y = ay(gy - 54);
-         you.x = ax(mouthX);
-         you.y = ay(youTop + 26);
-         const beat = rm ? 1 : 0.8 + 0.2 * Math.sin(R.t * 14);
-         you.power = 0.5 + 0.4 * glow * beat;
-         you.r = 110 + 16 * glow * beat;
-         heat.x = ax(fit.fx + METER + 2);
-         heat.y = ay(gy - 5 - meter * (gy - 5 - (top0 - 15)));
-         heat.power = 0.9 * glow * beat;
-         lighting.draw(x, W, H, EVENING, lights, AIR);
 
          // numbers and names, sharp, on top
          x.save();

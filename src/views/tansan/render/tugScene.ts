@@ -1041,19 +1041,25 @@ export function createTugScene(sim: TugSim, rm: boolean): Renderer {
 
          x.save();
          x.translate(fit.sx, fit.sy);
-         stage.scene(x, W - fit.sx, H - fit.sy, U, paint);
+         stage.scene(x, W - fit.sx, H - fit.sy, U, (c, cw, ch) => {
+            paint(c, cw, ch);
+            // evening light: the low sun, the lantern, and the middle line as the flag goes over
+            sun.x = fit.sx + (fit.fx + 64) * U;
+            sun.y = fit.sy + (hz - 9) * U;
+            lamp.x = fit.sx + (fit.fx + 149) * U;
+            lamp.y = fit.sy + (gy + LAMP_Y - 15) * U;
+            lamp.power = rm ? 0.8 : 0.72 + 0.1 * Math.sin(R.t * 7) * Math.sin(R.t * 3.1);
+            mark.x = fit.sx + (fit.fx + MID) * U;
+            mark.y = fit.sy + (gy + 2) * U;
+            mark.power = rm ? 0 : Math.max(0, 1 - (R.t - crossAt) / 0.5) * 0.9;
+            // lit while it is still small: a phone without a graphics chip fills the screen only once
+            c.save();
+            c.scale(1 / U, 1 / U);
+            c.translate(-fit.sx, -fit.sy);
+            lighting.draw(c, W, H, MOODS.gold, lights, AIR);
+            c.restore();
+         });
          x.restore();
-
-         // evening light: the low sun, the lantern, and the middle line as the flag goes over
-         sun.x = fit.sx + (fit.fx + 64) * U;
-         sun.y = fit.sy + (hz - 9) * U;
-         lamp.x = fit.sx + (fit.fx + 149) * U;
-         lamp.y = fit.sy + (gy + LAMP_Y - 15) * U;
-         lamp.power = rm ? 0.8 : 0.72 + 0.1 * Math.sin(R.t * 7) * Math.sin(R.t * 3.1);
-         mark.x = fit.sx + (fit.fx + MID) * U;
-         mark.y = fit.sy + (gy + 2) * U;
-         mark.power = rm ? 0 : Math.max(0, 1 - (R.t - crossAt) / 0.5) * 0.9;
-         lighting.draw(x, W, H, MOODS.gold, lights, AIR);
 
          // numbers, sharp, on top
          x.save();

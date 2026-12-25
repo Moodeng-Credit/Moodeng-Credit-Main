@@ -622,10 +622,19 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
    };
 
    const ax = (v: number) => fit.fx + v / U;
+   let litSmall = true;
    const scene = (x: Ctx, W: number, H: number) => {
       x.save();
       x.translate(fit.sx, fit.sy);
-      stage.scene(x, W - fit.sx, H - fit.sy, U, paint);
+      stage.scene(x, W - fit.sx, H - fit.sy, U, (c, cw, ch) => {
+         paint(c, cw, ch);
+         if (!litSmall) return;
+         c.save();
+         c.scale(1 / U, 1 / U);
+         c.translate(-fit.sx, -fit.sy);
+         lighting.draw(c, W, H, MOODS.noon, lights, sky);
+         c.restore();
+      });
       x.restore();
    };
 
@@ -883,6 +892,14 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
          starX = fit.fx + cx + (MID + 3) * s * 0.85;
          starY = fit.fy + cy - (MID + 3) * c - 5 * tip - 4;
 
+         // noon: shafts of sun from the upper left and a little warmth on her. Laid on while the picture is still small,
+         // so a phone without a graphics chip fills the screen only once; on the screen itself while she tumbles.
+         sunL.x = W * 0.12;
+         sunL.y = H * 0.12;
+         her.x = ox + S.hx;
+         her.y = oy + GROUND_Y - 50;
+         sky.t = R.t + 2.4;
+         litSmall = !tipped;
          if (!tipped) {
             behind = front = true;
             scene(x, W, H);
@@ -907,13 +924,8 @@ export function createBiteScene(sim: BiteSim, rm: boolean): BiteRenderer {
             scene(x, W, H);
          }
 
-         // noon: shafts of sun from the upper left, a little warmth on her, and red for a blink after a chili
-         sunL.x = W * 0.12;
-         sunL.y = H * 0.12;
-         her.x = ox + S.hx;
-         her.y = oy + GROUND_Y - 50;
-         sky.t = R.t + 2.4;
-         lighting.draw(x, W, H, MOODS.noon, lights, sky);
+         if (tipped) lighting.draw(x, W, H, MOODS.noon, lights, sky);
+         // red for a blink after a chili
          if (!rm && ca >= 0 && ca < 0.3) {
             x.globalAlpha = 0.26 * (1 - ca / 0.3);
             x.fillStyle = '#e8432a';

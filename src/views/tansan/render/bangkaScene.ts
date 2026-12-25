@@ -430,11 +430,18 @@ export function createBangkaScene(sim: BangkaSim, rm: boolean, w: Words): Render
 
          x.save();
          x.translate(fit.sx, fit.sy);
-         stage.scene(x, W - fit.sx, H - fit.sy, U, paint);
+         stage.scene(x, W - fit.sx, H - fit.sy, U, (c, cw, ch) => {
+            paint(c, cw, ch);
+            sun.x = ox + 170;
+            sun.y = top - 20;
+            // lit while it is still small: a phone without a graphics chip fills the screen only once
+            c.save();
+            c.scale(1 / U, 1 / U);
+            c.translate(-fit.sx, -fit.sy);
+            lighting.draw(c, W, H, MOODS.morning, lights, AIR);
+            c.restore();
+         });
          x.restore();
-         sun.x = ox + 170;
-         sun.y = top - 20;
-         lighting.draw(x, W, H, MOODS.morning, lights, AIR);
 
          x.save();
          x.translate(ox, 0);

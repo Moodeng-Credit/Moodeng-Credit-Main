@@ -690,8 +690,14 @@ export function createLagoon(): Lagoon {
          bits.step(dt);
          shake.step(dt);
 
-         stage.scene(x, W, H, unit, (c) => scene(c, v, spot, dt));
-         light(x, W, H, unit, v);
+         stage.scene(x, W, H, unit, (c) => {
+            scene(c, v, spot, dt);
+            // lit while it is still small: a phone without a graphics chip fills the screen only once
+            c.save();
+            c.scale(1 / unit, 1 / unit);
+            light(c, W, H, unit, v);
+            c.restore();
+         });
          for (const f of fx) {
             const age = at - f.start;
             if (f.kind !== 'hit' || age > 260) continue;
