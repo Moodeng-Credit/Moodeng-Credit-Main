@@ -268,7 +268,9 @@ export default function EditLoanRequestModal({
                            {parts.map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`).join(' · ')}
                         </>
                      ) : (
-                        <span>{`by ${dayLabel(dueDay)}`}</span>
+                        <>
+                           <span>by</span> {dayLabel(dueDay)}
+                        </>
                      )}
                      .
                      <OldLoanLine total={total} extra={splitOn ? 0 : oldLoanExtra} />

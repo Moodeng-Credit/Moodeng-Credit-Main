@@ -97,7 +97,7 @@ export default function ProfileSettings({
                <div className="col-span-3">
                   <label className="text-[#0a1a5f] font-semibold text-[10px] leading-[12px] select-none block">Telegram</label>
                   <p className="text-[8px] text-[#4a4a4a] font-normal leading-[10px] mt-1">
-                     Connect your telegram to get the latest updates
+                     Connect your Telegram to get the latest updates
                   </p>
                </div>
                <input
@@ -118,7 +118,7 @@ export default function ProfileSettings({
             </div>
             <div className="grid grid-cols-12 gap-3">
                <div className="col-span-3">
-                  <label className="text-[#0a1a5f] font-semibold text-[10px] leading-[12px] select-none block">Whatsapp</label>
+                  <label className="text-[#0a1a5f] font-semibold text-[10px] leading-[12px] select-none block">WhatsApp</label>
                   <p className="text-[8px] text-[#4a4a4a] font-normal leading-[10px] mt-1">
                      Connect your WhatsApp to get the latest updates
                   </p>

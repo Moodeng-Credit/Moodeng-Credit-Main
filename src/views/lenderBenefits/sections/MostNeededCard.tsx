@@ -4,13 +4,22 @@ import { Check } from 'lucide-react';
 
 import ActionButton from '@/components/ui/ActionButton';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+
 import { type CardData } from '@/views/lenderBenefits/config/mostNeededConfig';
 
 interface MostNeededCardProps {
    data: CardData;
 }
 
+// "Small" (big) + "steps" (small) read as one saying, so "steps" ends it differently in each language ("Kecil dulu").
+// The page translation's own "steps" is the plain word.
+const STEPS_AFTER_SMALL: Record<LocaleCode, string> = { en: 'steps', fil: 'na hakbang', id: 'dulu', th: 'ทีละขั้น', vi: 'mà chắc' };
+
 export default function MostNeededCard({ data }: MostNeededCardProps): JSX.Element {
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   const saying = data.subtitle === 'steps';
    const buttonConfig = data.ctaButtonConfig ? data.ctaButtonConfig : [];
    const accentStyle = {
       '--market-accent': data.accentColor,
@@ -44,7 +53,11 @@ export default function MostNeededCard({ data }: MostNeededCardProps): JSX.Eleme
             <div className={`text-xl font-semibold uppercase leading-tight tracking-[0.04em] ${data.titleColor}`}>{data.title}</div>
             <div className="mt-3 flex items-baseline gap-2">
                <div className={`text-5xl font-semibold leading-none max-md:text-4xl ${data.mainNumberColor}`}>{data.mainNumber}</div>
-               {data.subtitle ? <div className="text-xl font-semibold leading-none text-zinc-700">{data.subtitle}</div> : null}
+               {data.subtitle ? (
+                  <div className="text-xl font-semibold leading-none text-zinc-700" data-i18n-skip={saying ? '' : undefined}>
+                     {saying ? STEPS_AFTER_SMALL[locale] : data.subtitle}
+                  </div>
+               ) : null}
             </div>
          </div>
 
@@ -67,7 +80,7 @@ export default function MostNeededCard({ data }: MostNeededCardProps): JSX.Eleme
          {data.opportunitySection ? (
             <div className="mt-7 border-t border-zinc-200 pt-5">
                <div className={`flex items-center gap-4 text-lg font-semibold leading-tight ${data.opportunitySection.titleColor}`}>
-                  <div className="shrink-0">{data.opportunitySection.title}</div>
+                  <div className="max-w-full shrink-0">{data.opportunitySection.title}</div>
                   <div className={`h-0.5 w-full ${data.opportunitySection.titleColor.replace('text-', 'bg-')}`} />
                </div>
 

@@ -145,7 +145,7 @@ export const CARD_STRINGS = {
    helpO3: { en: 'I get the rest in cash', fil: 'Cash ko nakukuha ang iba' },
    helpO4: { en: 'It’s in another account', fil: 'Nasa ibang account' },
    helpF2: { en: 'That happens a lot. Thank you!', fil: 'Madalas mangyari ’yan. Salamat!' },
-   helpF3: { en: 'Okay. Thank you for telling me.', fil: 'Okay. Salamat sa pagsabi.' },
+   helpF3: { en: 'Okay. Thank you for telling me.', fil: 'Okay. Salamat sa pagsasabi.' },
    helpF4: { en: 'Okay! Let’s add that one too.', fil: 'Okay! Idagdag din natin ’yon.' },
    // 6 · follow-ups
    fT1: { en: 'You told me', fil: 'Sabi mo' },
@@ -166,7 +166,7 @@ export const CARD_STRINGS = {
    hNone: { en: 'No pages yet', fil: 'Wala pang page' },
    hN1: { en: '1 page added', fil: '1 page na' },
    hN: { en: '{n} pages added', fil: '{n} page na' },
-   hFrom: { en: '30 days ago', fil: '30 araw na nakaraan' },
+   hFrom: { en: '30 days ago', fil: '30 araw ang nakaraan' },
    hTo: { en: 'Today', fil: 'Ngayon' },
    hAdd: { en: 'Add a page', fil: 'Maglagay ng page' },
    hMore: { en: '+ Add another page', fil: '+ Isa pang page' },
@@ -204,7 +204,7 @@ export const CARD_STRINGS = {
    btA: { en: 'Yes, about that', fil: 'Oo, mga ganyan' },
    btB: { en: 'No, it’s less', fil: 'Hindi, mas maliit' },
    btD: { en: 'That wasn’t me', fil: 'Hindi ako ’yon' },
-   btFb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsabi.' },
+   btFb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsasabi.' },
    // 9 · almost there / later
    kAlmost: { en: 'Almost there', fil: 'Malapit na' },
    alPre: { en: 'You’re almost there!', fil: 'Malapit ka na!' },
@@ -252,7 +252,7 @@ export const CARD_STRINGS = {
    clLine: { en: 'Good news! Your first limit is ready.', fil: 'Good news! Ready na ang first limit mo.' },
    clBtn: { en: 'Claim ${amt}', fil: 'Kunin ang ${amt}' },
    clSign: { en: 'Your limit', fil: 'Limit mo' },
-   clDone: { en: 'It’s yours! Pay on time and it can grow.', fil: 'Sa’yo na! Magbayad on time at lalaki pa ito.' }
+   clDone: { en: 'It’s yours! Pay on time and it can grow.', fil: 'Sa’yo na! Magbayad on time at puwede itong lumaki.' }
 } as const satisfies Record<string, T>;
 export type CardKey = keyof typeof CARD_STRINGS;
 /** {x} filled in. */

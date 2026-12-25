@@ -59,9 +59,9 @@ export function parseInvoiceState(data: unknown): AffiliateInvoiceState {
    };
 }
 
-/** "2026-11-01" → "November". */
-export function invoiceMonthName(month: string): string {
-   return new Date(`${month.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+/** "2026-11-01" → "November" (or the month's name in the reader's language). */
+export function invoiceMonthName(month: string, dateLocale = 'en-US'): string {
+   return new Date(`${month.slice(0, 10)}T00:00:00Z`).toLocaleDateString(dateLocale, { month: 'long', timeZone: 'UTC' });
 }
 
 /** What the invoice card should show. */

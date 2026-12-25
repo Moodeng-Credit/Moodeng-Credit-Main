@@ -29,6 +29,16 @@ const MODAL_HEADER_COPY = {
       goBack: 'Kembali',
       verifyWorldId: 'Verifikasi World ID',
       defaultTitle: 'Verifikasi bahwa kamu manusia'
+   },
+   th: {
+      goBack: 'ย้อนกลับ',
+      verifyWorldId: 'ยืนยัน World ID',
+      defaultTitle: 'ยืนยันว่าคุณเป็นมนุษย์'
+   },
+   vi: {
+      goBack: 'Quay lại',
+      verifyWorldId: 'Xác minh World ID',
+      defaultTitle: 'Xác minh bạn là người thật'
    }
 } satisfies Record<LocaleCode, { goBack: string; verifyWorldId: string; defaultTitle: string }>;
 

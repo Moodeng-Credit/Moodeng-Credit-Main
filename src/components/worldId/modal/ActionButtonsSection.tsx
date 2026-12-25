@@ -13,7 +13,7 @@ interface ActionButtonsSectionProps {
    onCheckStatus: () => void;
 }
 
-const ACTION_BUTTONS_COPY = {
+const ACTION_BUTTONS_COPY: Record<LocaleCode, { labels: Record<string, string> }> = {
    en: {
       labels: {
          'connect-world-id': 'Verify with World ID',
@@ -34,8 +34,22 @@ const ACTION_BUTTONS_COPY = {
          'find-location': 'Cari lokasi verifikasi',
          'check-status': 'Cek status koneksi'
       }
+   },
+   th: {
+      labels: {
+         'connect-world-id': 'ยืนยันด้วย World ID',
+         'find-location': 'ค้นหาจุดยืนยันตัวตน',
+         'check-status': 'ตรวจสอบสถานะการเชื่อมต่อ'
+      }
+   },
+   vi: {
+      labels: {
+         'connect-world-id': 'Xác minh bằng World ID',
+         'find-location': 'Tìm địa điểm xác minh',
+         'check-status': 'Kiểm tra trạng thái kết nối'
+      }
    }
-} satisfies Record<LocaleCode, { labels: Record<string, string> }>;
+};
 
 export const ActionButtonsSection: FC<ActionButtonsSectionProps> = ({ onVerify, onCheckStatus }) => {
    const { locale } = useLocalization();

@@ -66,7 +66,7 @@ export default function MoneyGuide() {
                         <Flag className="block h-full w-full" />
                      </span>
                   ))}
-                  <span className="text-md-b3 font-medium text-md-heading">+{SUPPORTED_DIDIT_COUNTRIES.length - 4} more</span>
+                  <span className="text-md-b3 font-medium text-md-heading">{`+${SUPPORTED_DIDIT_COUNTRIES.length - 4} more`}</span>
                </span>
             </>
          ),

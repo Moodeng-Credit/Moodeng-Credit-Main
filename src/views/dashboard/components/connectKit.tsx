@@ -77,8 +77,14 @@ export function ConnectHero({
 const TRAIL_START_S = 0.15;
 const TRAIL_STEP_S = 0.42;
 // Step names that stay in short English, like the names around them. The page translation is written for sentences:
-// in Taglish "Answer" is "Sagutin ang" ("Answer 5 quick questions"), wrong and too wide for a step.
-const KEEP_ENGLISH: Partial<Record<LocaleCode, string[]>> = { fil: ['Answer', 'Done'] };
+// in Taglish "Answer" is "Sagutin", too wide for a step and out of place next to "Done" and "Videos".
+const KEEP_ENGLISH: Partial<Record<LocaleCode, string[]>> = {
+   fil: ['Answer', 'Done', 'You', 'Watch', 'Job', 'Income', 'Health', 'Videos', 'Check']
+};
+// One-word names wider than one of seven steps ("Penghasilan", "Kesehatan" print over each other): shorter here only.
+const SHORT_NAMES: Partial<Record<LocaleCode, Record<string, string>>> = {
+   id: { Income: 'Gaji', Health: 'Sehat' }
+};
 
 export function StepTrail({ steps, current }: { steps: string[]; current: number }) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
@@ -96,6 +102,7 @@ export function StepTrail({ steps, current }: { steps: string[]; current: number
             const done = index < current;
             const now = index === current;
             const isLast = index === steps.length - 1;
+            const short = many ? SHORT_NAMES[locale]?.[label] : undefined;
             return (
                <li className="relative flex min-w-0 flex-1 flex-col items-center gap-1" key={label}>
                   {isLast ? null : (
@@ -136,9 +143,9 @@ export function StepTrail({ steps, current }: { steps: string[]; current: number
                   <span
                      key={locale} // a new language starts from the English name again
                      className={`w-full text-balance px-px text-center font-semibold leading-[14px] ${many ? 'text-[11px] max-[359px]:text-[10px] max-[359px]:tracking-tight' : 'text-[11px]'} ${now ? 'text-[#6b55f7] dark:text-[#b4a6ff]' : done ? 'text-[#594d65] dark:text-[#d9cfe8]' : 'text-[#70617F] dark:!text-[#6f6280]'}`}
-                     data-i18n-skip={KEEP_ENGLISH[locale]?.includes(label) ? '' : undefined}
+                     data-i18n-skip={short || KEEP_ENGLISH[locale]?.includes(label) ? '' : undefined}
                   >
-                     {label}
+                     {short ?? label}
                   </span>
                </li>
             );

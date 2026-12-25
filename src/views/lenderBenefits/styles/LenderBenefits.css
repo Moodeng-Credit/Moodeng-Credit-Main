@@ -208,49 +208,6 @@
       font-size: 30px !important;
       line-height: 1.08 !important;
    }
-
-   .lender-feature-header {
-      display: none;
-   }
-
-   .lender-feature-row {
-      display: block;
-      width: 100%;
-      margin-top: 12px;
-   }
-
-   .lender-feature-copy {
-      min-height: auto;
-      align-items: flex-start;
-      border-radius: 22px !important;
-      padding: 20px !important;
-      text-align: left;
-      box-shadow: 0 10px 26px rgba(17, 20, 23, 0.1);
-   }
-
-   .lender-feature-copy > div:first-child {
-      font-size: 22px !important;
-      line-height: 1.12 !important;
-   }
-
-   .lender-feature-copy > div:last-child {
-      margin-top: 10px !important;
-      font-size: 16px !important;
-      line-height: 1.32 !important;
-      text-align: left;
-   }
-
-   .lender-feature-mobile-result {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-      width: 100%;
-      margin-top: 16px;
-   }
-
-   .lender-feature-status--desktop {
-      display: none;
-   }
 }
 
 @media (min-width: 769px) {
@@ -465,6 +422,61 @@
 .lender-feature-mobile-pill--no {
    background: #fee2ef;
    color: #111417;
+}
+
+/* The phone layout has to come after the rules above, or they win: each row is one card, the words full width and
+   the Moodeng / TradFi answers under them. */
+@media (max-width: 768px) {
+   .lender-feature-header {
+      display: none;
+   }
+
+   .lender-feature-row {
+      display: block;
+      width: 100%;
+      margin-top: 12px;
+   }
+
+   .lender-feature-copy {
+      min-height: auto;
+      align-items: flex-start;
+      border-radius: 22px !important;
+      padding: 20px !important;
+      text-align: left;
+      box-shadow: 0 10px 26px rgba(17, 20, 23, 0.1);
+   }
+
+   .lender-feature-copy > div:first-child {
+      font-size: 22px !important;
+      line-height: 1.12 !important;
+   }
+
+   .lender-feature-copy > div:nth-child(2) {
+      margin-top: 10px !important;
+      font-size: 16px !important;
+      line-height: 1.32 !important;
+      text-align: left;
+   }
+
+   .lender-feature-mobile-result {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      margin-top: 16px;
+   }
+
+   .lender-feature-status--desktop {
+      display: none;
+   }
+
+   .lender-feature-mobile-pill {
+      line-height: 1.25;
+   }
+
+   .lender-feature-mobile-pill svg {
+      flex-shrink: 0;
+   }
 }
 
 .lender-community-hero span {
@@ -1080,4 +1092,33 @@ html.dark #why-lend .lender-world-verify__badge {
 
 html.dark #why-lend .lender-borrower-intro__image {
    background: rgba(27, 21, 37, 0.9) !important;
+}
+
+/* Thai has marks above and below the letters, Vietnamese stacks its accents: tight headings ran into each other. */
+html[lang^='th'] #why-lend :is(h1, h2, h3, .lender-verify-card .leading-none, .lender-market-card .leading-none),
+html[lang^='th'] #why-lend .lender-features-section > div:first-child,
+html[lang^='th'] #why-lend .lender-feature-copy > div:first-child,
+html[lang^='th'] #why-lend .lender-world-identity > div:nth-child(2) {
+   line-height: 1.3 !important;
+}
+
+html[lang^='vi'] #why-lend .lender-community-hero h1,
+html[lang^='vi'] #why-lend .lender-world-verify h2,
+html[lang^='vi'] #why-lend .lender-verify-card .leading-none,
+html[lang^='vi'] #why-lend .lender-market-card .leading-none {
+   line-height: 1.18 !important;
+}
+
+@media (max-width: 768px) {
+   html[lang^='vi'] #why-lend .lender-problem-section article :is(h2, h3),
+   html[lang^='vi'] #why-lend .lender-web3-card h2,
+   html[lang^='vi'] #why-lend .lender-features-section > div:first-child,
+   html[lang^='vi'] #why-lend .lender-feature-copy > div:first-child {
+      line-height: 1.18 !important;
+   }
+
+   /* A little more here: the orange box behind "IOU" covered the dot under the letter above it. */
+   html[lang^='vi'] #why-lend .lender-incentive-card h2 {
+      line-height: 1.3 !important;
+   }
 }

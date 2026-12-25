@@ -20,7 +20,7 @@ const COPY = {
       invalid: 'Nomor tidak valid. Contoh: 812 3456 7890',
       send: 'Kirim kode lewat WhatsApp',
       getting: 'Menyiapkan kode…',
-      open: 'Buka WhatsApp, tekan kirim',
+      open: 'Buka WhatsApp, ketuk kirim',
       fromNumber: (n: string) => `Kirim dari ${n}.`,
       manual: 'WhatsApp tidak terbuka? Kirim kode ini ke',
       copy: 'Salin',
@@ -31,7 +31,7 @@ const COPY = {
       done: (n: string) => `WhatsApp terhubung${n ? `: ${n}` : ''}`,
       change: 'Ganti nomor',
       next: 'Lanjut',
-      error: 'Gagal. Coba lagi sebentar lagi.'
+      error: 'Gagal. Tunggu sebentar, lalu coba lagi.'
    },
    en: {
       title: 'Connect WhatsApp',

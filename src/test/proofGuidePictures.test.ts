@@ -83,6 +83,14 @@ describe('proof link: what-to-send pictures', () => {
       expect(box.querySelector('#item-wallet [data-testid=guide-pic-history-one-receipt]')).not.toBeNull();
    });
 
+   it('two strips with the same button name each point to their own paper name (screen readers)', async () => {
+      await open();
+      expect(strip('wallet')?.getAttribute('aria-label')).toBe(strip('cf_bank')?.getAttribute('aria-label'));
+      const paper = (id: string) => document.getElementById(strip(id)?.getAttribute('aria-describedby') ?? '')?.textContent;
+      expect(paper('wallet')).toBe('GCash or Maya history');
+      expect(paper('cf_bank')).toBe('Your GCash or bank statement');
+   });
+
    it('the call sheet payslips: a tap opens the example sheet, its button the picker of that ask', async () => {
       await open();
       const clicks: string[] = [];

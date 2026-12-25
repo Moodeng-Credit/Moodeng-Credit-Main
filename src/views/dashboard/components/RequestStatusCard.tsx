@@ -23,7 +23,13 @@ export function RequestSteps({
    wrap?: boolean;
 }) {
    return (
-      <div aria-label={requestStepsRead(now, needsYou, language)} className={`rs-steps${wrap ? ' wrap' : ''}`} role="img">
+      <div
+         aria-label={requestStepsRead(now, needsYou, language)}
+         className={`rs-steps${wrap ? ' wrap' : ''}`}
+         // Filipino keeps its own step names: the page translator would turn "Funded" into a word too long for its step.
+         data-i18n-skip={language === 'fil' ? true : undefined}
+         role="img"
+      >
          {REQUEST_COPY[language].steps.map((name, i) => {
             // On the board, "Funded" is waited for: never drawn as reached.
             const state = i < now ? 'done' : i > now ? 'todo' : i === 3 ? 'wait' : needsYou ? 'now amber' : 'now';
@@ -103,7 +109,7 @@ export default function RequestStatusCard({
                         </span>
                      )}
                   </p>
-                  <p className="rs-what ph-no-capture">
+                  <p className="rs-what ph-no-capture" data-i18n-skip>
                      ${request.amount}
                      {request.reason ? ` · ${request.reason}` : ''}
                   </p>

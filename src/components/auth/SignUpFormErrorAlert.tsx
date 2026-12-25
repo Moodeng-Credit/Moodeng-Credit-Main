@@ -28,7 +28,7 @@ export function SignUpFormErrorAlert({ type, email }: SignUpFormErrorAlertProps)
       return (
          <div className={`w-full ${amberAlert}`} style={{ background: 'rgba(255, 219, 67, 0.12)' }}>
             <p className={bodyText}>
-               Password must be longer than 8 characters. Choose a stronger password to continue.
+               Password must be at least 8 characters. Choose a stronger password to continue.
             </p>
          </div>
       );

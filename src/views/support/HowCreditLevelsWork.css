@@ -1077,3 +1077,47 @@
       width: min(100% - 24px, 1120px);
    }
 }
+
+/* The button may use the room under the hippo, so a longer label is not three lines. */
+@media (max-width: 640px) {
+   .hclw-bottom__copy a {
+      width: max-content;
+      max-width: calc(100% + 96px);
+   }
+}
+
+/* Long words ("Nananatiling", "Kemungkinan") made the two small boxes, and so the whole card, wider than the panel. */
+@media (max-width: 720px) {
+   html:not([lang^='en']) .hclw-loan-card--trust,
+   html:not([lang^='en']) .hclw-loan-card--credit {
+      min-width: 0;
+      padding: 24px 18px;
+   }
+
+   html:not([lang^='en']) .hclw-loan-effects {
+      gap: 8px;
+   }
+
+   html:not([lang^='en']) .hclw-loan-effects > div {
+      padding: 12px;
+   }
+
+   html:not([lang^='en']) .hclw-loan-effects strong {
+      font-size: 0.95rem;
+   }
+}
+
+@media (max-width: 350px) {
+   html:not([lang^='en']) .hclw-loan-effects {
+      grid-template-columns: minmax(0, 1fr);
+   }
+}
+
+/* Same as the headings in CreditLevelingGuide.css, for the big texts that are not headings. */
+html[lang^='th'] .hclw-page :is(.hclw-loan-effects strong, .hclw-quiz__q, .hclw-related-card strong, .hclw-faq summary) {
+   line-height: 1.3;
+}
+
+html[lang^='vi'] .hclw-page :is(.hclw-loan-effects strong, .hclw-quiz__q, .hclw-related-card strong) {
+   line-height: 1.18;
+}

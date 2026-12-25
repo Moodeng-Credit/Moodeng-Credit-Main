@@ -35,7 +35,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Performance Insights': 'Wawasan performa',
    'No transactions yet': 'Belum ada transaksi',
    'Your transactions will appear here once you start lending.': 'Transaksimu akan muncul di sini setelah kamu mulai memberi pinjaman.',
-   'Go to Request Board': 'Buka Papan Permintaan',
+   'Go to Request Board': 'Buka papan permintaan',
    'Total Lent': 'Total dipinjamkan',
    'Hello,': 'Halo,',
    'Member since': 'Anggota sejak',
@@ -59,12 +59,12 @@ export const indonesianCoverageC: Record<string, string> = {
       'melunasi pinjaman, atau pada tanggal jatuh tempo untuk jumlah yang sudah dibayar sejauh ini. Tidak perlu klaim.',
 
    // src/views/lenderBenefits/LenderBenefits.tsx
-   'Why Lend on Moodeng | Moodeng Credit': 'Kenapa Memberi Pinjaman di Moodeng | Moodeng Credit',
+   'Why Lend on Moodeng | Moodeng Credit': 'Kenapa beri pinjaman di Moodeng | Moodeng Credit',
    'Why lend on Moodeng Credit: meet verified borrowers, see how we verify identity, and learn the incentives for funding small USDC loans.':
       'Kenapa memberi pinjaman di Moodeng Credit: kenali peminjam terverifikasi, lihat cara kami memverifikasi identitas, dan pelajari insentif untuk mendanai pinjaman USDC kecil.',
 
    // src/views/lenderBenefits/sections/CommunityHeroSection.tsx
-   'Why lend': 'Kenapa memberi pinjaman',
+   'Why lend': 'Kenapa beri pinjaman',
    'Fund verified workers building credit abroad.': 'Danai pekerja terverifikasi yang membangun kredit di luar negeri.',
    'We are starting with Filipinos and Southeast Asians overseas in places where World ID verification is available. Small loans can cover urgent gaps and help borrowers build credit independently.':
       'Kami memulai dengan warga Filipina dan Asia Tenggara di luar negeri, di tempat yang sudah mendukung verifikasi World ID. Pinjaman kecil bisa menutup kebutuhan mendesak dan membantu peminjam membangun kredit secara mandiri.',
@@ -87,7 +87,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Perlindungan dari pengguna VPN, penipu, dan pihak jahat lainnya.',
    'Borrower Transaction History 100% Transparent': 'Riwayat transaksi peminjam 100% transparan',
    'See all past and current loans that borrowers have.': 'Lihat semua pinjaman peminjam, baik yang lalu maupun yang sedang berjalan.',
-   'Recurring Verification to Prove Borrower is Real': 'Verifikasi berkala untuk membuktikan peminjam itu nyata',
+   'Recurring Verification to Prove Borrower is Real': 'Verifikasi berkala untuk membuktikan peminjam adalah orang sungguhan',
    'Unlike Tradfi apps where accounts are borrowed/shared/sold to family/friends, here there is constant verification of the borrower.':
       'Tidak seperti aplikasi keuangan tradisional, di mana akun bisa dipinjam/dibagikan/dijual ke keluarga atau teman, di sini peminjam terus diverifikasi.',
    'Data Protected': 'Data terlindungi',
@@ -97,12 +97,12 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/lenderBenefits/sections/HowWeVerifySection.tsx
    'Borrowers verify with World ID before they can request loans. That gives moo-lenders a real-person signal without asking borrowers to hand over private documents to Moodeng.':
       'Peminjam memverifikasi diri dengan World ID sebelum bisa mengajukan permintaan pinjaman. Dengan begitu, moo-lender tahu mereka orang sungguhan tanpa peminjam harus menyerahkan dokumen pribadi ke Moodeng.',
-   'Unique person': 'Orang unik',
+   'Unique person': 'Satu orang',
    'One account': 'Satu akun',
    'Less bot risk': 'Risiko bot lebih kecil',
    'Verified with': 'Terverifikasi dengan',
    'Borrowers prove uniqueness through World App and Orb availability in the markets we support first.':
-      'Peminjam membuktikan bahwa mereka unik lewat World App dan Orb yang tersedia di pasar yang pertama kami dukung.',
+      'Peminjam membuktikan bahwa mereka bukan akun ganda lewat World App dan Orb yang tersedia di pasar yang pertama kami dukung.',
    'World ID verification': 'Verifikasi World ID',
    'Verified humans, clearer lending signals.': 'Manusia terverifikasi, sinyal pinjaman lebih jelas.',
 
@@ -115,7 +115,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'You review the story, timeline, and return before choosing to help.':
       'Kamu meninjau cerita, jangka waktu, dan imbal hasilnya sebelum memutuskan untuk membantu.',
    'Flexible Investment Strategy': 'Strategi investasi fleksibel',
-   'Get Tokens called:': 'Dapatkan token bernama:',
+   'Get tokens called:': 'Dapatkan token bernama:',
    'Get up to 25 IOU tokens for lending to first-time borrowers, plus 1 IOU token for every $1 lent!':
       'Dapatkan hingga 25 token IOU saat memberi pinjaman ke peminjam pertama kali, plus 1 token IOU untuk setiap $1 yang dipinjamkan!',
    'Lend to 2nd-time borrowers, get 20 IOU tokens, etc.':
@@ -176,7 +176,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Komunitas peminjam awal kemungkinan besar berada di pusat-pusat pekerja di Asia Timur dan Asia Tenggara.',
    'Singapore and beyond': 'Singapura dan lainnya',
    'Orb availability helps us start with users who can prove they are unique, real borrowers.':
-      'Ketersediaan Orb membantu kami memulai dengan pengguna yang bisa membuktikan bahwa mereka peminjam unik dan nyata.',
+      'Ketersediaan Orb membantu kami memulai dengan pengguna yang bisa membuktikan bahwa mereka peminjam sungguhan, bukan akun ganda.',
    'Why this matters': 'Kenapa ini penting',
    'Lower trust friction': 'Lebih mudah membangun kepercayaan',
    'Verification helps moo-lenders evaluate people they have never met.':
@@ -191,13 +191,13 @@ export const indonesianCoverageC: Record<string, string> = {
    'Not huge money': 'Bukan uang besar',
    'The first loans are intentionally small, useful, and easier to repay responsibly.':
       'Pinjaman pertama sengaja dibuat kecil, bermanfaat, dan lebih mudah dibayar kembali secara bertanggung jawab.',
-   'Emergency plus progress': 'Darurat sekaligus kemajuan',
+   'Emergency plus progress': 'Atasi darurat, sekaligus maju',
    'A borrower can solve a near-term problem while building a repayment record.':
       'Peminjam bisa mengatasi masalah jangka pendek sambil membangun catatan pembayaran kembali.',
    'Independent credit': 'Kredit mandiri',
    'The long-term goal is credit the borrower owns, not a score trapped in one country.':
       'Tujuan jangka panjangnya adalah kredit milik peminjam sendiri, bukan skor yang terjebak di satu negara.',
-   'Moo-lender upside': 'Keuntungan moo-lender',
+   'Moo-lender upside': 'Manfaat bagi moo-lender',
    'Fund useful moments': 'Danai momen yang berarti',
    'Support real needs without pretending every loan is life-changing.':
       'Bantu kebutuhan nyata tanpa berpura-pura setiap pinjaman bisa mengubah hidup.',
@@ -243,7 +243,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'World ID verified': 'Terverifikasi World ID',
    'Real-person signal': 'Sinyal orang sungguhan',
    'Borrowers prove they are a unique human through World ID before they can request funding.':
-      'Peminjam membuktikan bahwa mereka manusia unik lewat World ID sebelum bisa mengajukan pendanaan.',
+      'Peminjam membuktikan bahwa mereka orang sungguhan, bukan akun ganda, lewat World ID sebelum bisa mengajukan pendanaan.',
    'Orb-first markets': 'Pasar yang mengutamakan Orb',
    'SEA worker corridors': 'Koridor pekerja Asia Tenggara',
    'We start where Orb access is practical, including South Korea, Taiwan, Japan, Singapore, and nearby hubs.':
@@ -270,13 +270,13 @@ export const indonesianCoverageC: Record<string, string> = {
    'Moodeng Credit wallet illustration': 'Ilustrasi dompet Moodeng Credit',
 
    // src/views/login/components/AuthCard.tsx
-   'Create your account to get started with moodeng.': 'Buat akun kamu untuk mulai menggunakan Moodeng.',
+   'Create your account to get started with Moodeng.': 'Buat akun kamu untuk mulai menggunakan Moodeng.',
    'Moodeng Mascot': 'Maskot Moodeng',
 
    // src/views/login/components/AuthForm.tsx
    'Email already exists.': 'Email sudah terdaftar.',
    'Invalid credentials.': 'Email atau kata sandi salah.',
-   'Remember me': 'Ingat saya',
+   'Remember me': 'Ingat aku',
    'Forgot password?': 'Lupa kata sandi?',
    'Enter your Email': 'Masukkan email kamu',
    'Confirm your Password': 'Konfirmasi kata sandi kamu',
@@ -306,7 +306,7 @@ export const indonesianCoverageC: Record<string, string> = {
    Upcoming: 'Mendatang',
    'Close rewards help': 'Tutup bantuan hadiah',
    '· You won this': '· Kamu memenangkan ini',
-   'Start setup': 'Mulai pengaturan',
+   'Start setup': 'Mulai penyiapan',
    'Add a wallet': 'Tambahkan dompet',
    'Finish setup with identity verification and your wallet (an Instant Wallet, or a Base Account if you prefer) to unlock borrowing and start building your public trust record.':
       'Selesaikan pengaturan dengan verifikasi identitas dan dompet kamu (Instant Wallet, atau Base Account jika kamu mau) untuk membuka fitur pinjam dan mulai membangun catatan kepercayaan publik kamu.',
@@ -330,7 +330,7 @@ export const indonesianCoverageC: Record<string, string> = {
    "Your Moodeng account is fully set up and you're ready to go!": 'Akun Moodeng kamu sudah siap dan kamu bisa mulai sekarang!',
    "What's Next?": 'Selanjutnya apa?',
    'Grow Limits, Build Trust': 'Naikkan limit, bangun kepercayaan',
-   'Explore the Request Board': 'Jelajahi Papan Permintaan',
+   'Explore the Request Board': 'Jelajahi papan permintaan',
    'You can now explore Moodeng Credit and begin your journey with confidence.':
       'Sekarang kamu bisa menjelajahi Moodeng Credit dan memulai perjalananmu dengan percaya diri.',
    'Voices Against Unfair Loans': 'Suara melawan pinjaman yang tidak adil',
@@ -343,7 +343,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Your loan lands here — created from your Moodeng login, no app needed. Earn Pandesal points too.':
       'Pinjamanmu masuk ke sini — dibuat dari login Moodeng kamu, tanpa perlu aplikasi. Kamu juga dapat poin Pandesal.',
    'Setting up your wallet — this takes a few seconds. Keep this screen open.':
-      'Sedang menyiapkan dompet kamu — hanya butuh beberapa detik. Jangan tutup layar ini.',
+      'Sedang menyiapkan dompet kamu — butuh beberapa detik. Jangan tutup layar ini.',
    'Connect Your Base Wallet': 'Hubungkan dompet Base kamu',
    'Connect Your Wallet': 'Hubungkan dompet kamu',
    'Think of this as your digital checking account.': 'Anggap saja ini rekening digital kamu.',
@@ -382,7 +382,7 @@ export const indonesianCoverageC: Record<string, string> = {
 
    // src/views/onboarding/WalletConnectHelp.tsx
    'Trouble connecting?': 'Kesulitan menghubungkan?',
-   'Use the popup that opens when you tap Connect.': 'Gunakan popup yang muncul saat kamu tap Hubungkan.',
+   'Use the popup that opens when you tap Connect.': 'Gunakan popup yang muncul saat kamu ketuk Hubungkan.',
    'Still stuck?': 'Masih belum bisa?',
    'Switch between Wi‑Fi and mobile data, make sure your browser is up to date, and reconnect.':
       'Coba ganti antara Wi‑Fi dan data seluler, pastikan browser kamu versi terbaru, lalu hubungkan lagi.',
@@ -390,7 +390,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Kamu tidak perlu mengunduh aplikasi Base terpisah dari app store — membuat akun di sana tidak akan terhubung ke sini.',
    'Seeing a “connection is not private” warning?': 'Muncul peringatan “koneksi tidak privat”?',
    "Your phone's clock is probably off. In Settings, set date & time to automatic, then tap Connect again.":
-      'Kemungkinan jam di ponselmu tidak tepat. Di Pengaturan, atur tanggal & waktu ke otomatis, lalu tap Hubungkan lagi.',
+      'Kemungkinan jam di HP-mu tidak tepat. Di Pengaturan, atur tanggal & waktu ke otomatis, lalu ketuk Hubungkan lagi.',
 
    // src/views/onboarding/WalletConnected.tsx
    'Use Your Instant Wallet or a Base Account': 'Gunakan Instant Wallet atau Base Account kamu',
@@ -420,13 +420,13 @@ export const indonesianCoverageC: Record<string, string> = {
    'Still checking': 'Masih memeriksa',
    'This is taking longer than usual. Your scan is safe — check again in a moment.':
       'Prosesnya lebih lama dari biasanya. Hasil pindaianmu aman — cek lagi sebentar lagi.',
-   'Start a new scan': 'Mulai pindai baru',
+   'Start a new scan': 'Mulai pemindaian baru',
    'One quick face check': 'Satu cek wajah singkat',
    'Instant Wallets are one per person, so we ask for a ten-second scan before creating yours. You will not need it again.':
       'Setiap orang hanya bisa punya satu Instant Wallet, jadi kami minta pemindaian sepuluh detik sebelum membuat dompetmu. Kamu tidak perlu melakukannya lagi.',
    'Starting…': 'Memulai…',
    'Start face check': 'Mulai cek wajah',
-   'Connect a wallet I already own': 'Hubungkan dompet yang sudah saya punya',
+   'Connect a wallet I already own': 'Hubungkan dompet yang sudah kupunya',
 
    // src/views/onboarding/Welcome.tsx (the id copy block renders for id; this English title is a fallback)
    Onboarding: 'Mulai',
@@ -469,7 +469,7 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/profile/components/settings/NotificationSettings.tsx (the id copy block renders for id; these English keys are a fallback)
    'Push notifications on this device': 'Notifikasi push di perangkat ini',
    'Get a notification the moment a repayment is due, or when a borrower who already repaid you asks again. Applies to this device only.':
-      'Dapatkan notifikasi saat pembayaran jatuh tempo, atau saat peminjam yang sudah melunasi ke kamu mengajukan lagi. Hanya untuk perangkat ini.',
+      'Dapatkan notifikasi begitu pembayaran jatuh tempo, atau saat peminjam yang pernah melunasi pinjaman darimu mengajukan lagi. Hanya untuk perangkat ini.',
    Notification: 'Notifikasi',
    'Transaction Activity': 'Aktivitas transaksi',
    'Get important notifications about your transactions': 'Dapatkan notifikasi penting tentang transaksimu.',
@@ -487,7 +487,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Development mode only: Send a test email to': 'Khusus mode pengembangan: kirim email uji coba ke',
    'Sending...': 'Mengirim...',
    'Send Test Email': 'Kirim email uji coba',
-   'Connect your telegram to get the latest updates': 'Hubungkan Telegram kamu untuk mendapat kabar terbaru',
+   'Connect your Telegram to get the latest updates': 'Hubungkan Telegram kamu untuk mendapat kabar terbaru',
    Whatsapp: 'WhatsApp',
    'Connect your WhatsApp to get the latest updates': 'Hubungkan WhatsApp kamu untuk mendapat kabar terbaru',
 
@@ -570,7 +570,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Pembayaranmu berhasil, tetapi kami belum bisa mencatatnya. Kami akan terus mencoba otomatis — hubungi dukungan jika tidak juga diperbarui.',
    Connecting: 'Menghubungkan',
    'Loan repaid': 'Pinjaman lunas',
-   'Paid in full': 'Dibayar penuh',
+   'Paid in full': 'Lunas',
    'Pandesal points +': 'Poin Pandesal +',
    'New borrowing limit': 'Limit pinjaman baru',
    unlocked: 'terbuka',
@@ -610,7 +610,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Ini dompet yang sama dengan tujuan pinjamanmu dikirim. Salin alamatnya — kamu akan menempelkannya di',
    'as the destination.': 'sebagai alamat tujuan.',
    'Copied!': 'Tersalin!',
-   'Tap to copy your wallet address': 'Tap untuk menyalin alamat dompet kamu',
+   'Tap to copy your wallet address': 'Ketuk untuk salin alamat dompetmu',
    'Now open Moneybees below →': 'Sekarang buka Moneybees di bawah →',
    'Now paste it into the app below →': 'Sekarang tempel di aplikasi di bawah →',
    '⚠️ Send on the BASE network only': '⚠️ Kirim hanya lewat jaringan BASE',
@@ -682,7 +682,7 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Main lagi',
    'Your credit': 'Kreditmu',
-   'Example': 'Contoh',
+   Example: 'Contoh',
    'Example: request a loan': 'Contoh: ajukan pinjaman',
    'Level 1': 'Level 1',
    'Apply for loan': 'Ajukan pinjaman',
@@ -705,7 +705,7 @@ export const indonesianCoverageC: Record<string, string> = {
       'Semua orang mulai dari Level 1. Setiap Credit-Building Loan yang berhasil membuka limit pinjaman berikutnya.',
    'Repay on time, and the next level unlocks itself.': 'Bayar kembali tepat waktu, dan level berikutnya otomatis terbuka.',
    'Borrow your full limit, repay it by the due date, and your limit will probably go up, little by little.':
-      'Pinjam sebesar limit penuhmu, bayar kembali sebelum jatuh tempo, dan limitmu kemungkinan akan naik, sedikit demi sedikit.',
+      'Pinjam sebesar limit penuhmu, bayar kembali paling lambat saat jatuh tempo, dan limitmu kemungkinan akan naik, sedikit demi sedikit.',
    'Two kinds of loan': 'Dua jenis pinjaman',
    'Trust-Building vs Credit-Building': 'Trust-Building vs Credit-Building',
    'Moodeng has two loan types. Both earn you Pandesal points — but only a full-limit Credit-Building Loan raises your borrowing limit.':
@@ -721,7 +721,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Do this, not that': 'Lakukan ini, bukan itu',
    'A few habits keep your climb steady and protect the Pandesal points you are earning.':
       'Beberapa kebiasaan ini menjaga langkahmu tetap stabil dan melindungi poin Pandesal yang sedang kamu kumpulkan.',
-   'Credit Levels, answered': 'Level Kredit, dijawab',
+   'Credit Levels, answered': 'Tanya jawab Level Kredit',
    'Quick answers to the questions borrowers ask most about levelling up.':
       'Jawaban singkat untuk pertanyaan yang paling sering ditanyakan peminjam soal naik level.',
    'Keep learning': 'Terus belajar',
@@ -731,22 +731,22 @@ export const indonesianCoverageC: Record<string, string> = {
    'Pop quiz': 'Kuis singkat',
    'Are you a Credit Level pro?': 'Apakah kamu jagoan Level Kredit?',
    'Five quick questions. No pressure — your hippo believes in you.':
-      'Lima pertanyaan singkat. Santai saja — hipopotamusmu percaya kamu bisa.',
+      'Lima pertanyaan singkat. Santai saja — kuda nilmu percaya kamu bisa.',
    'Ready to grow your limit?': 'Siap menaikkan limitmu?',
    'Only request your full limit when you are confident you can repay on time. Smaller loans still build trust.':
       'Ajukan limit penuhmu hanya kalau kamu yakin bisa membayar kembali tepat waktu. Pinjaman yang lebih kecil tetap membangun kepercayaan.',
-   'What it is': 'Apa itu',
+   'What it is': 'Artinya',
    'A level is a limit': 'Level adalah limit',
    'Your level sets the most you can borrow at once.': 'Levelmu menentukan jumlah maksimal yang bisa kamu pinjam sekaligus.',
    'Your first limit is small on purpose, since you have no history yet.':
       'Limit pertamamu sengaja dibuat kecil, karena kamu belum punya riwayat.',
    'How you grow': 'Cara naik level',
    'Repay your full limit': 'Bayar kembali limit penuhmu',
-   'A full-limit loan repaid on time raises your cap.': 'Pinjaman senilai limit penuh yang dibayar tepat waktu menaikkan batas atasmu.',
+   'A full-limit loan repaid on time raises your cap.': 'Pinjaman senilai limit penuh yang dibayar tepat waktu menaikkan limitmu.',
    'That single clean repayment is what moves you up — nothing else does.':
       'Satu pembayaran lancar itulah yang menaikkan levelmu — tidak ada cara lain.',
    'The pace': 'Ritmenya',
-   'One level at a time': 'Satu level setiap kali',
+   'One level at a time': 'Level naik satu per satu',
    'No skipping or buying ahead — each level is earned from the one before.':
       'Tidak bisa dilompati atau dibeli lebih awal — setiap level didapat dari level sebelumnya.',
    'Below your current limit': 'Di bawah limitmu saat ini',
@@ -763,7 +763,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Do not take a full-limit loan you are unsure about — one missed repayment pauses your progress.':
       'Jangan ambil pinjaman senilai limit penuh kalau kamu belum yakin — satu kali telat bayar bisa menghentikan progresmu.',
    'Do not expect extra or early payments to skip a level. Growth is always one step at a time.':
-      'Jangan berharap pembayaran ekstra atau lebih awal bisa melompati level. Kenaikannya selalu satu langkah dalam satu waktu.',
+      'Jangan berharap pembayaran ekstra atau lebih awal bisa melompati level. Naiknya selalu selangkah demi selangkah.',
    'Understanding your Pandesal points': 'Memahami poin Pandesal kamu',
    'Trust-Building vs Credit-Building loans': 'Trust-Building Loan vs Credit-Building Loan',
    'How repayments affect your Pandesal points': 'Bagaimana pembayaran kembali memengaruhi poin Pandesal kamu',
@@ -772,9 +772,9 @@ export const indonesianCoverageC: Record<string, string> = {
       'Level Kredit adalah limit pinjamanmu. Limit pertamamu kecil, dan limitnya naik seiring kamu menyelesaikan Credit-Building Loan.',
    'How do I move to the next level?': 'Bagaimana cara naik ke level berikutnya?',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
-      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh paling lambat pada tanggal jatuh tempo. Dashboard selalu menunjukkan limitmu dan hari terbaik untuk membayar.',
+      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh paling lambat pada tanggal jatuh tempo. Dasbor selalu menunjukkan limitmu dan hari terbaik untuk membayar.',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit will probably go up after each one, and your Dashboard always shows your limit.':
-      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu kemungkinan akan naik setelah setiap pinjaman, dan Dashboard selalu menunjukkan limitmu.',
+      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu kemungkinan akan naik setelah setiap pinjaman, dan Dasbor selalu menunjukkan limitmu.',
    'Does borrowing a small amount level me up?': 'Apakah meminjam jumlah kecil bisa menaikkan levelku?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Tidak. Meminjam di bawah limitmu disebut Trust-Building Loan. Ini meningkatkan reputasimu di mata moo-lender, tetapi tidak menaikkan Level Kredit-mu. Hanya Credit-Building Loan senilai limit penuh yang menaikkan levelmu.',
@@ -814,8 +814,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'Belum tepat — pinjaman di bawah limit membangun kepercayaan, tapi limitmu tetap $20.',
    'Can you skip straight to a much higher limit?': 'Bisakah kamu langsung melompat ke limit yang jauh lebih tinggi?',
-   'Correct — Moodeng climbs one level at a time. No shortcuts.':
-      'Benar — Moodeng naik satu level dalam satu waktu. Tidak ada jalan pintas.',
+   'Correct — Moodeng climbs one level at a time. No shortcuts.': 'Benar — di Moodeng, level naik satu per satu. Tidak ada jalan pintas.',
    'Nope — there are no shortcuts. It’s one level at a time.': 'Belum tepat — tidak ada jalan pintas. Levelnya naik satu per satu.',
    'What slows your climb the most?': 'Apa yang paling memperlambat kenaikan levelmu?',
    'You got it — a missed repayment pauses progress and dents your Pandesal points.':
@@ -823,17 +822,17 @@ export const indonesianCoverageC: Record<string, string> = {
    'Actually it’s a late or missed repayment — that’s what pauses your climb.':
       'Sebenarnya jawabannya telat atau tidak membayar — itulah yang menghentikan kenaikan levelmu.',
    'Credit Level Legend': 'Legenda Level Kredit',
-   'Rising Star': 'Bintang yang Menanjak',
+   'Rising Star': 'Calon bintang',
    'Just getting started': 'Baru mulai',
    'Answer choices': 'Pilihan jawaban',
    'See your credit limit on the request board': 'Lihat limit kreditmu di papan permintaan',
    'Apply for a loan on the request board': 'Ajukan pinjaman di papan permintaan',
-   'See live requests on the request board': 'Lihat permintaan langsung di papan permintaan',
+   'See live requests on the request board': 'Lihat permintaan aktif di papan permintaan',
    'Credit limit growing step by step': 'Limit kredit naik selangkah demi selangkah',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
-      'Seekor hipopotamus peminjam di kios Moodeng mengikuti alur credit-building: mengajukan, membayar tepat waktu, lalu naik level',
+      'Seekor kuda nil peminjam di kios Moodeng mengikuti alur credit-building: mengajukan, membayar tepat waktu, lalu naik level',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':
-      'Seekor hipopotamus peminjam dan tupai membangun kepercayaan dengan moo-lender di meja pinjaman Moodeng',
+      'Seekor kuda nil peminjam dan tupai membangun kepercayaan dengan moo-lender di meja pinjaman Moodeng',
 
    // src/views/support/PublicGuide.tsx
    'More guides': 'Panduan lainnya',
@@ -843,12 +842,12 @@ export const indonesianCoverageC: Record<string, string> = {
       'Semua yang perlu kamu tahu untuk meminjam dengan percaya diri — cara Level Kredit naik, arti poin Pandesal, dan cara kerja pinjaman USDC.',
 
    // src/views/support/UpdateDetail.tsx
-   "What's New": 'Apa yang Baru',
+   "What's New": 'Yang baru',
    'Published on': 'Diterbitkan pada',
 
    // src/views/support/Updates.tsx
    Latest: 'Terbaru',
-   'Previous Updates': 'Pembaruan Sebelumnya',
+   'Previous Updates': 'Pembaruan sebelumnya',
 
    // src/views/support/WhyUsdc.tsx
    'Why we use USDC': 'Kenapa kami memakai USDC',
@@ -887,9 +886,9 @@ export const indonesianCoverageC: Record<string, string> = {
       'USDC adalah dolar digital yang selesai diproses di blockchain hanya dalam hitungan detik, 24/7.',
    'It runs on open networks (Moodeng uses Base) and can move across chains — so value travels as easily as a message.':
       'USDC berjalan di jaringan terbuka (Moodeng memakai Base) dan bisa berpindah antar-chain — jadi nilainya bisa berpindah semudah mengirim pesan.',
-   'Regulated and fully backed': 'Teregulasi dan didukung penuh',
+   'Regulated and fully backed': 'Teregulasi dan dijamin penuh',
    'Every USDC is backed 1:1 by cash and short-term US Treasuries.':
-      'Setiap USDC didukung 1:1 oleh kas dan surat utang jangka pendek pemerintah AS.',
+      'Setiap USDC dijamin 1:1 dengan uang tunai dan surat utang jangka pendek pemerintah AS.',
    'Circle, its issuer, publishes independent monthly reserve attestations. Balances are also verifiable on-chain by anyone.':
       'Circle, penerbitnya, mempublikasikan laporan cadangan independen setiap bulan. Saldo juga bisa diverifikasi on-chain oleh siapa saja.',
    Usability: 'Kemudahan pakai',
@@ -904,19 +903,19 @@ export const indonesianCoverageC: Record<string, string> = {
    'On-chain finance': 'Keuangan on-chain',
    'Decentralized finance': 'Keuangan terdesentralisasi',
    'USDC is a regulated stablecoin — a digital dollar issued by Circle and pegged 1:1 to the US dollar. Each USDC is backed by cash and short-term US Treasuries, with independent monthly reserve attestations.':
-      'USDC adalah stablecoin teregulasi — dolar digital yang diterbitkan oleh Circle dan dipatok 1:1 ke dolar AS. Setiap USDC didukung oleh kas dan surat utang jangka pendek pemerintah AS, dengan laporan cadangan independen setiap bulan.',
+      'USDC adalah stablecoin teregulasi — dolar digital yang diterbitkan oleh Circle dan dipatok 1:1 ke dolar AS. Setiap USDC dijamin dengan uang tunai dan surat utang jangka pendek pemerintah AS, dengan laporan cadangan independen setiap bulan.',
    'Why does Moodeng use USDC instead of regular money?': 'Kenapa Moodeng memakai USDC, bukan uang biasa?',
    'USDC keeps loan values stable, moves wallet-to-wallet in seconds, and is gasless on Base — so a $20 loan is still exactly $20 when you repay it, with no bank fees eating into it.':
       'USDC menjaga nilai pinjaman tetap stabil, berpindah dari dompet ke dompet hanya dalam hitungan detik, dan tanpa gas fee di Base — jadi pinjaman $20 tetap $20 saat kamu membayarnya kembali, tanpa biaya bank yang memotongnya.',
    'Is USDC safe?': 'Apakah USDC aman?',
    'USDC is issued by the most licensed stablecoin company in the world and is backed 1:1 by highly liquid reserves. Those reserves are attested monthly by independent accounting firms, and every balance is verifiable on-chain.':
-      'USDC diterbitkan oleh perusahaan stablecoin dengan lisensi terbanyak di dunia dan didukung 1:1 oleh cadangan yang sangat likuid. Cadangan ini diverifikasi setiap bulan oleh firma akuntansi independen, dan setiap saldo bisa diverifikasi on-chain.',
+      'USDC diterbitkan oleh perusahaan stablecoin dengan lisensi terbanyak di dunia dan dijamin 1:1 dengan cadangan yang sangat likuid. Cadangan ini diverifikasi setiap bulan oleh firma akuntansi independen, dan setiap saldo bisa diverifikasi on-chain.',
    'What is the difference between staking and yield?': 'Apa bedanya staking dan yield?',
    'Staking means locking a token to help secure a proof-of-stake blockchain in exchange for rewards. Yield is the return you earn by lending or supplying USDC in DeFi. USDC is not a staking token, but it can earn yield.':
       'Staking berarti mengunci token untuk membantu mengamankan blockchain proof-of-stake, dengan imbalan tertentu. Yield adalah imbal hasil yang kamu dapat dari meminjamkan atau menyediakan USDC di DeFi. USDC bukan token staking, tapi tetap bisa menghasilkan yield.',
-   'What is the difference between real-world use and DeFi use?': 'Apa bedanya penggunaan di dunia nyata dan penggunaan DeFi?',
+   'What is the difference between real-world use and DeFi use?': 'Apa bedanya penggunaan sehari-hari dan penggunaan DeFi?',
    'Real-world use is spending or sending USDC like cash — payments, remittances, cashing out. DeFi use is putting USDC into smart-contract apps to lend, borrow, or swap without a bank. Moodeng loans are real-world use.':
-      'Penggunaan di dunia nyata artinya membelanjakan atau mengirim USDC seperti uang tunai — pembayaran, kiriman uang, atau pencairan. Penggunaan DeFi artinya memasukkan USDC ke aplikasi smart-contract untuk meminjamkan, meminjam, atau menukarnya tanpa bank. Pinjaman di Moodeng termasuk penggunaan dunia nyata.',
+      'Penggunaan sehari-hari artinya membelanjakan atau mengirim USDC seperti uang tunai — pembayaran, kiriman uang, atau pencairan. Penggunaan DeFi artinya memasukkan USDC ke aplikasi smart-contract untuk meminjamkan, meminjam, atau menukarnya tanpa bank. Pinjaman di Moodeng termasuk penggunaan sehari-hari.',
    'Do I pay fees to send USDC on Moodeng?': 'Apakah aku dikenai biaya untuk mengirim USDC di Moodeng?',
    'No. Moodeng uses your Instant Wallet (or a Base Account, if you prefer) on Base, where USDC transfers are gasless. You do not pay network fees to receive a loan or make a repayment.':
       'Tidak. Moodeng memakai Instant Wallet kamu (atau Base Account, kalau kamu lebih suka) di Base, tempat transfer USDC tanpa gas fee. Kamu tidak membayar biaya jaringan untuk menerima pinjaman atau membayar kembali.',
@@ -927,15 +926,15 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/support/components/NeedMoreHelp.tsx
    'Message the team and a real person will reply — here and by email.':
       'Kirim pesan ke tim, dan orang sungguhan akan membalas — di sini dan lewat email.',
-   'Get In Touch': 'Hubungi Kami',
-   'Meet the Moodeng Credit Team': 'Kenalan dengan Tim Moodeng Credit',
+   'Get In Touch': 'Hubungi kami',
+   'Meet the Moodeng Credit Team': 'Kenalan dengan tim Moodeng Credit',
    'See the people building borrower trust.': 'Lihat orang-orang di balik kepercayaan peminjam.',
 
    // src/views/transactions/TransactionDetail.tsx
    Due: 'Jatuh tempo',
-   'Optional Gift': 'Hadiah Opsional',
+   'Optional Gift': 'Hadiah opsional',
    'Would you like to return the interest as a gift?': 'Ingin mengembalikan bunganya sebagai hadiah?',
-   'Interest to return': 'Bunga yang dikembalikan',
+   'Interest to return': 'Bunga yang akan dikembalikan',
    'Return interest?': 'Kembalikan bunga?',
    "This is a voluntary gift — once sent, it can't be reversed.": 'Ini hadiah sukarela — begitu dikirim, tidak bisa dibatalkan.',
    'Hide — this keeps going on its own': 'Sembunyikan — proses ini tetap berjalan sendiri',
@@ -950,36 +949,36 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/transactions/TransactionHistory.tsx
    'Your loan activity will appear here once you start borrowing.': 'Aktivitas pinjamanmu akan muncul di sini setelah kamu mulai meminjam.',
    'Interest can be returned': 'Bunga bisa dikembalikan',
-   'All Transactions': 'Semua Transaksi',
+   'All Transactions': 'Semua transaksi',
    Completed: 'Selesai',
    'Search transaction history': 'Cari riwayat transaksi',
 
    // src/views/user-profile/LenderDiversityHistory.tsx
-   'Moo-lender Diversity': 'Keragaman Moo-lender',
+   'Moo-lender Diversity': 'Keragaman moo-lender',
    'Need at least 2 funded loans': 'Butuh minimal 2 pinjaman yang didanai',
    'A moo-lender diversity score appears once there is enough borrower history to compare.':
       'Skor keragaman moo-lender akan muncul setelah ada cukup riwayat peminjam untuk dibandingkan.',
-   'Moo-lender Distribution': 'Distribusi Moo-lender',
+   'Moo-lender Distribution': 'Distribusi moo-lender',
    'No moo-lender history yet': 'Belum ada riwayat moo-lender',
    'Once this borrower receives funded loans, the moo-lender distribution will appear here.':
       'Setelah peminjam ini menerima pinjaman yang didanai, distribusi moo-lender akan muncul di sini.',
 
    // src/views/user-profile/ProgressHistory.tsx
-   'Progress History': 'Riwayat Progres',
-   'Borrower Timeline': 'Linimasa Peminjam',
+   'Progress History': 'Riwayat progres',
+   'Borrower Timeline': 'Linimasa peminjam',
    'Complete history of milestones and loan activity': 'Riwayat lengkap pencapaian dan aktivitas pinjaman',
    'Started at Level 0': 'Mulai di Level 0',
    'Borrower account created and credit journey started.': 'Akun peminjam dibuat dan perjalanan kreditnya dimulai.',
    'Identity verification completed.': 'Verifikasi identitas selesai.',
    'No loan activity yet': 'Belum ada aktivitas pinjaman',
    'No funded loans have been recorded for this borrower yet.': 'Belum ada pinjaman yang didanai tercatat untuk peminjam ini.',
-   'Repeat Moo-lender Relationship': 'Hubungan Moo-lender Berulang',
+   'Repeat Moo-lender Relationship': 'Hubungan berulang dengan moo-lender',
    'Borrowed again from an existing moo-lender.': 'Meminjam lagi dari moo-lender yang sama.',
-   'Partial Repayment Made': 'Pembayaran Sebagian Dilakukan',
-   'Credit Limit Unlocked': 'Limit Kredit Terbuka',
-   'Defaulted Loan': 'Pinjaman Gagal Bayar',
+   'Partial Repayment Made': 'Pembayaran sebagian dilakukan',
+   'Credit Limit Unlocked': 'Limit kredit terbuka',
+   'Defaulted Loan': 'Pinjaman gagal bayar',
    'Loan remains unpaid past the due date.': 'Pinjaman masih belum dibayar setelah lewat jatuh tempo.',
-   'More Trust-Building Loans': 'Lebih Banyak Trust-Building Loan',
+   'More Trust-Building Loans': 'Lebih banyak Trust-Building Loan',
    'This borrower has more smaller trust-building loans than full-limit credit-building loans. These help show repayment history, but they do not raise credit level.':
       'Peminjam ini punya lebih banyak Trust-Building Loan kecil dibanding Credit-Building Loan senilai limit penuh. Ini membantu menunjukkan riwayat pembayaran, tetapi tidak menaikkan Level Kredit.',
 
@@ -995,7 +994,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Your score appears after at least 2 funded loans from different moo-lenders.':
       'Skormu akan muncul setelah minimal 2 pinjaman didanai oleh moo-lender yang berbeda.',
    'Borrower patterns': 'Pola peminjam',
-   'Recent Loans': 'Pinjaman Terbaru',
+   'Recent Loans': 'Pinjaman terbaru',
    'View who has funded this borrower and the status of each loan.': 'Lihat siapa yang mendanai peminjam ini dan status setiap pinjaman.',
    'Loan / moo-lender': 'Pinjaman / moo-lender',
    'No funded loans yet': 'Belum ada pinjaman yang didanai',
@@ -1003,27 +1002,27 @@ export const indonesianCoverageC: Record<string, string> = {
    'Shows after a few loans.': 'Muncul setelah beberapa pinjaman.',
    "Once this borrower completes more loans, you'll see repayment timing, usual loan size, repeat moo-lenders, and borrowing patterns here.":
       'Setelah peminjam ini menyelesaikan lebih banyak pinjaman, kamu akan melihat waktu pembayaran, ukuran pinjaman yang umum, moo-lender berulang, dan pola peminjaman di sini.',
-   'Default History': 'Riwayat Gagal Bayar',
-   'Missed repayments on this borrower’s past loans.': 'Pembayaran yang terlewat pada pinjaman-pinjaman peminjam ini sebelumnya.',
+   'Default History': 'Riwayat gagal bayar',
+   'Missed repayments on this borrower’s past loans.': 'Pembayaran yang terlewat di pinjaman-pinjaman lama peminjam ini.',
    'A default happens when a repayment deadline passes without full repayment.':
       'Gagal bayar terjadi ketika batas waktu pembayaran lewat tanpa pelunasan penuh.',
    'Loan defaulted': 'Pinjaman gagal bayar',
    Unresolved: 'Belum terselesaikan',
    'Defaults may signal repayment risk. Moo-lenders should review the borrower’s full history, not just credit level.':
       'Gagal bayar bisa menandakan risiko pembayaran. Moo-lender sebaiknya meninjau seluruh riwayat peminjam, bukan hanya Level Kredit-nya.',
-   'Repayment History': 'Riwayat Pembayaran',
+   'Repayment History': 'Riwayat pembayaran',
    'Money this borrower has already paid back across funded loans.':
       'Uang yang sudah dibayar kembali oleh peminjam ini dari pinjaman-pinjaman yang didanai.',
    'Fully repaid': 'Lunas',
    'Completed repayments show this borrower has returned funds before. Partial repayments can still be useful context, but moo-lenders should compare them with due dates and remaining balances.':
-      'Pembayaran yang selesai menunjukkan peminjam ini pernah mengembalikan dana sebelumnya. Pembayaran sebagian tetap bisa jadi konteks yang berguna, tapi moo-lender sebaiknya membandingkannya dengan tanggal jatuh tempo dan sisa saldo.',
-   'How Credit Level Works': 'Cara Kerja Level Kredit',
+      'Pembayaran yang selesai menunjukkan peminjam ini pernah mengembalikan dana sebelumnya. Pembayaran sebagian tetap bisa jadi konteks yang berguna, tapi moo-lender sebaiknya membandingkannya dengan tanggal jatuh tempo dan sisa tagihan.',
+   'How Credit Level Works': 'Cara kerja Level Kredit',
    'Credit Level shows the borrower’s current borrowing tier.': 'Level Kredit menunjukkan tingkat pinjaman peminjam saat ini.',
    'Borrowers level up by taking a Credit Building loan at their current limit and repaying it successfully.':
       'Peminjam naik level dengan mengambil Credit-Building Loan sesuai limit mereka saat ini dan membayarnya kembali dengan berhasil.',
    'Credit Levels': 'Level Kredit',
    'Credit limit': 'Limit kredit',
-   'How Moo-lender Diversity Works': 'Cara Kerja Keragaman Moo-lender',
+   'How Moo-lender Diversity Works': 'Cara kerja keragaman moo-lender',
    'This score belongs to the borrower. It measures the quality of the people who have lent to them.':
       'Skor ini milik peminjam. Skor ini mengukur kualitas orang-orang yang telah meminjamkan uang kepada mereka.',
    'What a high score means': 'Arti skor yang tinggi',
@@ -1036,21 +1035,21 @@ export const indonesianCoverageC: Record<string, string> = {
    "This does not judge the borrower directly. It tells moo-lenders whether the borrower's moo-lender network looks organic or suspicious.":
       'Ini tidak menilai peminjam secara langsung. Ini memberi tahu moo-lender apakah jaringan moo-lender milik peminjam terlihat alami atau mencurigakan.',
    'Read the full docs': 'Baca dokumentasi lengkap',
-   'Moo-lender Diversity Score documentation': 'Dokumentasi Skor Keragaman Moo-lender',
+   'Moo-lender Diversity Score documentation': 'Dokumentasi skor keragaman moo-lender',
    'Why moo-lenders care': 'Kenapa ini penting bagi moo-lender',
    'Loan mix shows whether this borrower is mostly building repayment history with smaller loans, or raising their credit level with full-limit repayments.':
       'Komposisi pinjaman menunjukkan apakah peminjam ini lebih banyak membangun riwayat pembayaran dengan pinjaman kecil, atau menaikkan Level Kredit dengan pembayaran senilai limit penuh.',
    'A healthy borrower can have both: smaller loans for repayment history and full-limit loans for higher future limits.':
-      'Peminjam yang sehat bisa punya keduanya: pinjaman kecil untuk riwayat pembayaran dan pinjaman senilai limit penuh untuk limit yang lebih tinggi di masa depan.',
+      'Peminjam yang baik bisa punya keduanya: pinjaman kecil untuk riwayat pembayaran dan pinjaman senilai limit penuh untuk limit yang lebih tinggi di masa depan.',
    'Start with who they are': 'Mulai dari siapa mereka',
    'Read the borrower context first — whether they are a verified human, how long they have been a member, and how they earn and repay. It frames every number below and tells you whether their reason to borrow fits their situation.':
-      'Baca dulu konteks peminjam — apakah mereka manusia yang terverifikasi, sudah berapa lama jadi anggota, dan bagaimana mereka mendapatkan penghasilan serta membayar kembali. Ini membingkai setiap angka di bawah dan memberi tahu apakah alasan mereka meminjam sesuai dengan situasi mereka.',
+      'Baca dulu konteks peminjam — apakah mereka orang sungguhan yang terverifikasi, sudah berapa lama jadi anggota, dan bagaimana mereka mendapatkan penghasilan serta membayar kembali. Ini memberi konteks untuk setiap angka di bawah dan menunjukkan apakah alasan mereka meminjam sesuai dengan situasi mereka.',
    'Check Credit Level': 'Cek Level Kredit',
    'Credit Level is the borrower tier. It helps you understand how much trust they have already unlocked through prior behavior.':
-      'Level Kredit adalah tingkatan peminjam. Ini membantu kamu memahami seberapa banyak kepercayaan yang sudah mereka buka lewat perilaku sebelumnya.',
+      'Level Kredit adalah tingkatan peminjam. Ini membantu kamu memahami seberapa besar kepercayaan yang sudah mereka dapatkan dari perilaku sebelumnya.',
    'Read the loan summary': 'Baca ringkasan pinjaman',
    'Look at total borrowed, total loans, repayments, defaults, and standing. Good Standing means there are no unresolved defaults.':
-      'Lihat total yang dipinjam, total pinjaman, pembayaran, gagal bayar, dan status. Status Baik berarti tidak ada gagal bayar yang belum terselesaikan.',
+      'Lihat total yang dipinjam, total pinjaman, pembayaran, gagal bayar, dan status. Status baik berarti tidak ada gagal bayar yang belum terselesaikan.',
    'Look at moo-lender diversity': 'Lihat keragaman moo-lender',
    'This shows whether the borrower has earned trust from multiple moo-lenders, not just one repeated relationship.':
       'Ini menunjukkan apakah peminjam sudah mendapatkan kepercayaan dari beberapa moo-lender, bukan hanya satu hubungan yang berulang.',
@@ -1065,10 +1064,10 @@ export const indonesianCoverageC: Record<string, string> = {
       'Opsional: beralih ke mode gelap kalau itu membuat profil ini lebih mudah dibaca. Ini tidak mengubah data peminjam atau keputusan pendanaanmu.',
    'Moodeng with trophy': 'Moodeng dengan trofi',
    'How Credit Level works': 'Cara kerja Level Kredit',
-   'Total Borrowed': 'Total Dipinjam',
-   'Total Loans': 'Total Pinjaman',
-   'How Moo-lender Diversity Score works': 'Cara kerja Skor Keragaman Moo-lender',
-   'Avg days between loans': 'Rata-rata hari antar-pinjaman',
+   'Total Borrowed': 'Total dipinjam',
+   'Total Loans': 'Total pinjaman',
+   'How Moo-lender Diversity Score works': 'Cara kerja skor keragaman moo-lender',
+   'Avg days between loans': 'Rata-rata hari antarpinjaman',
    'Typical loan term': 'Jangka waktu pinjaman yang umum',
    'Repeat moo-lenders': 'Moo-lender berulang',
    'Close default history': 'Tutup riwayat gagal bayar',
@@ -1076,7 +1075,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Close credit level explanation': 'Tutup penjelasan Level Kredit',
    'Close moo-lender diversity explanation': 'Tutup penjelasan keragaman moo-lender',
    'Amount concentration': 'Konsentrasi jumlah',
-   'Moo-lender newness': 'Kebaruan moo-lender',
+   'Moo-lender newness': 'Seberapa baru moo-lender',
    'New or inactive wallets count as riskier than established wallets with real on-chain activity.':
       'Dompet yang baru atau tidak aktif dianggap lebih berisiko dibanding dompet mapan dengan aktivitas on-chain yang nyata.',
    'Timing patterns': 'Pola waktu',
@@ -1091,7 +1090,7 @@ export const indonesianCoverageC: Record<string, string> = {
    Good: 'Baik',
    Fair: 'Cukup',
    Low: 'Rendah',
-   'Very Low': 'Sangat Rendah',
+   'Very Low': 'Sangat rendah',
    'Close loan mix explanation': 'Tutup penjelasan komposisi pinjaman',
    'Trust loans': 'Trust-Building Loan',
    'Credit loans': 'Credit-Building Loan',
@@ -1103,21 +1102,21 @@ export const indonesianCoverageC: Record<string, string> = {
 
    // src/views/withdraw/CashoutFaceCheck.tsx
    'Back to withdraw': 'Kembali ke tarik dana',
-   'Checking your scan': 'Memeriksa hasil pindaimu',
-   'This usually takes a few seconds. Keep this screen open.': 'Biasanya ini hanya perlu beberapa detik. Tetap buka layar ini.',
+   'Checking your scan': 'Memeriksa hasil pindaianmu',
+   'This usually takes a few seconds. Keep this screen open.': 'Biasanya ini butuh beberapa detik. Jangan tutup layar ini.',
    "Since this is your first cash-out, we ask for a ten-second scan to confirm it's really you before sending any money out.":
       'Karena ini pencairan pertamamu, kami minta pemindaian sepuluh detik untuk memastikan ini benar-benar kamu sebelum mengirim uang.',
 
    // src/views/withdraw/Withdraw.tsx
    "You're sending": 'Kamu mengirim',
    "You'll receive": 'Kamu akan menerima',
-   'Sell for pesos, withdraw to bank or GCash': 'Jual untuk peso, tarik ke bank atau GCash',
+   'Sell for pesos, withdraw to bank or GCash': 'Jual jadi peso, tarik ke bank atau GCash',
    'Lowest fees · bank or GCash · ~30 min': 'Biaya paling rendah · bank atau GCash · ~30 menit',
    'Cash out straight to your GCash': 'Cairkan langsung ke GCash kamu',
    'GCash balance · ~5 min': 'Saldo GCash · ~5 menit',
-   'Sell for pesos, withdraw to bank or e-wallet': 'Jual untuk peso, tarik ke bank atau e-wallet',
+   'Sell for pesos, withdraw to bank or e-wallet': 'Jual jadi peso, tarik ke bank atau e-wallet',
    'Bank, GCash or Maya · ~30 min': 'Bank, GCash, atau Maya · ~30 menit',
-   'Sell for local currency via P2P marketplace': 'Jual untuk mata uang lokal lewat platform P2P',
+   'Sell for local currency via P2P marketplace': 'Jual jadi mata uang lokal lewat platform P2P',
    'GCash, Maya or Bank · 30 min–hours': 'GCash, Maya, atau Bank · 30 menit–beberapa jam',
    'External option · buy and sell via their own process': 'Opsi eksternal · kamu membeli dan menjual lewat proses mereka sendiri',
    "You follow Moneybees' instructions directly": 'Kamu mengikuti instruksi Moneybees langsung',
@@ -1146,7 +1145,7 @@ export const indonesianCoverageC: Record<string, string> = {
    Withdraw: 'Tarik dana',
    'In PDAX, go to': 'Di PDAX, buka',
    'Wallet → Withdraw PHP': 'Dompet → Tarik PHP',
-   'Portfolio → Withdraw / Cash Out': 'Portofolio → Tarik / Cairkan Dana',
+   'Portfolio → Withdraw / Cash Out': 'Portfolio → Withdraw / Cash Out',
    'How to transfer to Binance': 'Cara transfer ke Binance',
    'Your Binance transfer address': 'Alamat transfer Binance kamu',
    Open: 'Buka',
@@ -1161,7 +1160,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'Your cash-out steps': 'Langkah-langkah pencairan danamu',
    "You're all set": 'Kamu sudah siap',
    "Finish verifying on the Moneybees page that opened, then tap below. Once Moneybees confirms your identity, they'll reach out by chat.":
-      'Selesaikan verifikasi di halaman Moneybees yang terbuka, lalu tap tombol di bawah. Setelah Moneybees mengonfirmasi identitasmu, mereka akan menghubungimu lewat chat.',
+      'Selesaikan verifikasi di halaman Moneybees yang terbuka, lalu ketuk tombol di bawah. Setelah Moneybees mengonfirmasi identitasmu, mereka akan menghubungimu lewat chat.',
    'Reopen Moneybees verification': 'Buka lagi verifikasi Moneybees',
    'Continue to Moneybees KYC': 'Lanjutkan ke KYC Moneybees',
    Sent: 'Terkirim',
@@ -1178,7 +1177,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'How to find your PDAX receiving address': 'Cara menemukan alamat penerimaan PDAX kamu',
    'Copy your PDAX address': 'Salin alamat PDAX kamu',
    'How to copy your PDAX address': 'Cara menyalin alamat PDAX kamu',
-   'Tap the Trade tab at the bottom, then select Sell.': 'Tap tab Perdagangan di bagian bawah, lalu pilih Jual.',
+   'Tap the Trade tab at the bottom, then select Sell.': 'Ketuk tab Trade di bagian bawah, lalu pilih Sell.',
    'Search for USDC and choose PHP as the currency you want to receive.':
       'Cari USDC dan pilih PHP sebagai mata uang yang ingin kamu terima.',
    'Enter the amount and confirm the sale': 'Masukkan jumlahnya dan konfirmasi penjualannya',
@@ -1186,17 +1185,17 @@ export const indonesianCoverageC: Record<string, string> = {
    'How to find your Coins.ph receiving address': 'Cara menemukan alamat penerimaan Coins.ph kamu',
    'Copy your Coins.ph address': 'Salin alamat Coins.ph kamu',
    'Enter the amount and tap Sell Now. Your PHP balance updates instantly.':
-      'Masukkan jumlahnya dan tap Jual Sekarang. Saldo PHP kamu akan langsung diperbarui.',
-   'Tap the Withdraw or Cash Out button from your portfolio screen.': 'Tap tombol Tarik atau Cairkan Dana dari layar portofoliomu.',
+      'Masukkan jumlahnya dan ketuk Sell Now. Saldo PHP kamu langsung diperbarui.',
+   'Tap the Withdraw or Cash Out button from your portfolio screen.': 'Ketuk tombol Withdraw atau Cash Out di layar Portfolio.',
    'Choose your destination: bank account or e-wallet': 'Pilih tujuanmu: rekening bank atau e-wallet',
    'You can send to your Union Bank, BDO, BPI, or any PH bank — or to GCash or Maya.':
-      'Kamu bisa mengirim ke Union Bank, BDO, BPI, atau bank PH mana pun — atau ke GCash atau Maya.',
+      'Kamu bisa mengirim ke Union Bank, BDO, BPI, atau bank mana pun di Filipina — atau ke GCash atau Maya.',
    'InstaPay is faster (minutes, ₱50,000 limit per transaction). PESONet clears by end of day for larger amounts.':
-      'InstaPay lebih cepat (hitungan menit, limit ₱50.000 per transaksi). PESONet selesai di akhir hari untuk jumlah yang lebih besar.',
+      'InstaPay lebih cepat (hitungan menit, limit ₱50,000 per transaksi). PESONet selesai di akhir hari untuk jumlah yang lebih besar.',
    'Enter your bank details, then confirm with the OTP': 'Masukkan detail bankmu, lalu konfirmasi dengan OTP',
    'Coins.ph sends a one-time code to your registered phone number to authorize the transfer.':
-      'Coins.ph mengirim kode sekali pakai ke nomor teleponmu yang terdaftar untuk mengonfirmasi transfernya.',
-   'Open Binance → Wallet → Receive': 'Buka Binance → Dompet → Terima',
+      'Coins.ph mengirim kode sekali pakai ke nomor HP kamu yang terdaftar untuk mengonfirmasi transfernya.',
+   'Open Binance → Wallet → Receive': 'Buka Binance → Wallet → Receive',
    'How to find your Binance receiving address': 'Cara menemukan alamat penerimaan Binance kamu',
    'Copy your Binance address': 'Salin alamat Binance kamu',
    'How to copy your Binance address': 'Cara menyalin alamat Binance kamu',

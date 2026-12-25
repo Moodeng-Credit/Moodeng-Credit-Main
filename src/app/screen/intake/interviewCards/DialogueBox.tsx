@@ -6,6 +6,7 @@
 // lines. Reduced motion: the whole turn at once, no blink. No sound.
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
+import { wholeSentences } from '@/app/screen/intake/copy';
 import { plainOf, revealed, segmentsOf, startTurn, tapTurn, tickTurn, type Turn, type TurnLine } from '@/lib/intake/typewriter';
 
 export const reducedMotion = () =>
@@ -41,7 +42,21 @@ const DialogueBox = forwardRef<DialogueHandle, { name: string; lines: TurnLine[]
       useImperativeHandle(ref, () => ({ tap: () => setSt((c) => ({ ...c, turn: tapTurn(c.turn, performance.now()) })) }), []);
 
       const line = turn.lines[Math.min(turn.i, turn.lines.length - 1)];
-      const segs = useMemo(() => revealed(segmentsOf(line.text), turn.shown), [line.text, turn.shown]);
+      // Bahasa, Thai, Vietnamese: the page swaps a line for its translation once it is all typed (also in the pause before
+      // the next one), as one piece of text. While she types, the half-written English is left alone.
+      const swap = wholeSentences();
+      const typed = turn.phase !== 'typing';
+      const segs = useMemo(() => {
+         if (!swap || !typed) return revealed(segmentsOf(line.text), turn.shown);
+         // Reduced motion joins the lines of a turn into one: here each stays its own piece of text.
+         const own = lines.filter((l) => l.text).map((l) => plainOf(l.text));
+         const whole = turn.lines.length < own.length ? own : [plainOf(line.text)];
+         return revealed(
+            whole.map((text, i) => ({ text: i < whole.length - 1 ? `${text} ` : text, bold: false })),
+            turn.shown
+         );
+         // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the lines
+      }, [key, line.text, turn.lines.length, turn.shown, swap, typed]);
       return (
          <div className={`dlg${big ? ' big' : ''}`} data-s={turn.phase === 'done' ? 'done' : 'typing'} data-testid="dialogue">
             <span className="who">{name}</span>
@@ -50,8 +65,7 @@ const DialogueBox = forwardRef<DialogueHandle, { name: string; lines: TurnLine[]
                {segs.map((s, i) => {
                   const Tag = s.bold ? 'b' : 'span';
                   return (
-                     // eslint-disable-next-line react/no-array-index-key -- position is the identity of a piece of the line
-                     <Tag aria-hidden="true" key={i}>
+                     <Tag aria-hidden="true" data-i18n-skip={swap && !typed ? '' : undefined} key={swap ? `${turn.i}-${i}-${typed}` : i}>
                         <span>{s.shown}</span>
                         <span className="ghost">{s.rest}</span>
                      </Tag>

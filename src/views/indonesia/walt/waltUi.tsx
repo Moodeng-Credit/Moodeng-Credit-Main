@@ -17,6 +17,7 @@ export function LangToggle({ lang, onToggle }: { lang: WaltLang; onToggle: () =>
    return (
       <button
          type="button"
+         data-i18n-skip
          onClick={onToggle}
          className="rounded-full border border-[var(--border-card,#e5e0f5)] px-[10px] py-[3px] text-[11px] font-bold text-[var(--text-muted,#6b6090)]"
       >

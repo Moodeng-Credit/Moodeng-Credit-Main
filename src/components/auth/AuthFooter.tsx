@@ -10,7 +10,8 @@ export function AuthFooter({ short = false }: { short?: boolean }) {
    return (
       <footer className="mt-auto w-full px-5 py-4 sm:py-6 border-t border-[#9285A0]">
          <div className="flex flex-col items-center gap-4">
-            <p className="text-sm text-[#4D4359]">
+            {/* Two lines in longer languages (Vietnamese): centred, and never cut inside a link. */}
+            <p className="text-center text-sm text-[#4D4359] [&>a]:whitespace-nowrap">
                <Link to="/privacy" className="hover:underline">
                   Privacy
                </Link>

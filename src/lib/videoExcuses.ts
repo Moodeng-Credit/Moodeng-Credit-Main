@@ -16,14 +16,14 @@ export const EXCUSES: Record<ExcuseId, Excuse> = {
       label: { en: 'I’m not at work now', fil: 'Wala ako sa trabaho ngayon' },
       answer: {
          en: 'You don’t need to go there. Show your uniform, ID badge, tools, or the app where your pay arrives.',
-         fil: 'Hindi kailangang pumunta doon. Ipakita ang uniform, ID badge, gamit, o ang app kung saan pumapasok ang sahod mo.'
+         fil: 'Hindi mo kailangang pumunta doon. Ipakita ang uniform, ID badge, mga gamit sa trabaho, o ang app kung saan pumapasok ang sahod mo.'
       }
    },
    not_allowed: {
       label: { en: 'Phones aren’t allowed at my work', fil: 'Bawal ang phone sa trabaho ko' },
       answer: {
          en: 'Then don’t film there. At home, show your company ID or uniform, and say where you work.',
-         fil: 'Huwag mag-video doon. Sa bahay, ipakita ang company ID o uniform mo, at sabihin kung saan ka nagtatrabaho.'
+         fil: 'Huwag ka na lang mag-video doon. Sa bahay, ipakita ang company ID o uniform mo, at sabihin kung saan ka nagtatrabaho.'
       }
    },
    online: {
@@ -55,7 +55,7 @@ export const EXCUSES: Record<ExcuseId, Excuse> = {
       label: { en: 'I’m shy', fil: 'Nahihiya ako' },
       answer: {
          en: 'That’s normal! Just talk like you would to a friend. You don’t need to look nice.',
-         fil: 'Normal lang ’yan! Magsalita lang na parang sa kaibigan. Hindi kailangang nakaayos.'
+         fil: 'Normal lang ’yan! Magsalita ka lang na parang kausap mo ang kaibigan mo. Hindi kailangang nakaayos ka.'
       },
       show: {
          en: 'That’s normal! Your face doesn’t need to be in this one. Just show it and say one sentence.',

@@ -22,7 +22,7 @@ export const filipinoCoverageG: Record<string, string> = {
    "Moo-lenders scroll through open requests, check each borrower's repayment history and trust signals, then fund the ones they believe in.":
       'Tinitingnan ng mga moo-lender ang mga bukas na request, sinusuri ang repayment history at mga senyales ng tiwala ng bawat borrower, saka pinopondohan ang mga pinagkakatiwalaan nila.',
    "Create a free account to borrow or lend. Pick your role after signing up and we'll walk you through the rest.":
-      'Gumawa ng libreng account para humiram o magpahiram. Piliin ang role mo pagkatapos mag-sign up at gagabayan ka namin sa susunod.',
+      'Gumawa ng libreng account para humiram o magpahiram. Piliin ang role mo pagkatapos mag-sign up at gagabayan ka namin sa iba pang hakbang.',
    'Thanks — see you on the call!': 'Salamat — kita tayo sa call!',
    "The team knows you're coming. The join link is in your email.": 'Alam ng team na darating ka. Nasa email mo ang join link.',
    'That link has expired': 'Expired na ang link na iyan',
@@ -36,9 +36,9 @@ export const filipinoCoverageG: Record<string, string> = {
    'This looks low-effort. Requests that appear to have no real effort may be deleted — submit again to post anyway.':
       'Mukhang minadali ito. Puwedeng ma-delete ang mga request na mukhang walang tunay na effort — i-submit ulit para i-post pa rin.',
    'This looks low-effort. Requests that appear to have no real effort may be deleted — submit again to post anyway. Tap “Make Your Request” again to post it anyway.':
-      'Mukhang minadali ito. Puwedeng ma-delete ang mga request na mukhang walang tunay na effort — i-submit ulit para i-post pa rin. I-tap ulit ang “Make Your Request” para i-post pa rin ito.',
+      'Mukhang minadali ito. Puwedeng ma-delete ang mga request na mukhang walang tunay na effort — i-submit ulit para i-post pa rin. I-tap ulit ang “Gumawa ng request” para i-post pa rin ito.',
    'Check your reason': 'Tingnan ang dahilan mo',
-   'Tap “Make Your Request” again to post it anyway.': 'I-tap ulit ang “Make Your Request” para i-post pa rin ito.',
+   'Tap “Make Your Request” again to post it anyway.': 'I-tap ulit ang “Gumawa ng request” para i-post pa rin ito.',
    "We couldn't submit that": 'Hindi namin ma-submit iyan',
    "Something blocked this request. Please refresh and try again — if it keeps happening, tap Help and we'll sort it out.":
       'May humarang sa request na ito. Paki-refresh at subukan ulit — kung paulit-ulit itong nangyayari, i-tap ang Tulong at aayusin namin.',
@@ -55,7 +55,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'We’re reviewing you': 'Nire-review ka namin',
    'You can apply right after your video call.': 'Puwede kang mag-apply pagkatapos agad ng video call mo.',
    'Thanks for reaching out — we’ll message you on Messenger soon.':
-      'Salamat sa pag-message — ime-message ka namin sa Messenger sa lalong madaling panahon.',
+      'Salamat sa pag-message — malapit ka na naming i-message sa Messenger.',
    'unlock higher loan levels.': 'mag-unlock ng mas mataas na loan level.',
    'loans on the platform.': 'ang mga loan sa platform.',
    'Open filters': 'Buksan ang mga filter',
@@ -64,7 +64,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'and repaying $': 'at magbabayad ng $',
    'Show less': 'Ipakita ang mas kaunti',
    'Opening...': 'Binubuksan...',
-   'Submitting...': 'Isinusumite...',
+   'Submitting...': 'Sina-submit...',
 
    // src/views/dashboard/components/ConnectStep.tsx
    Rent: 'Upa',
@@ -74,8 +74,8 @@ export const filipinoCoverageG: Record<string, string> = {
    Family: 'Pamilya',
    'Business stock': 'Paninda',
    Transport: 'Pamasahe',
-   'Please confirm Messenger first, then send.': 'Pakikumpirma muna ang Messenger, saka ipadala.',
-   'Tell us a little about what you need.': 'Sabihin sa amin nang kaunti kung ano ang kailangan mo.',
+   'Please confirm Messenger first, then send.': 'I-confirm muna ang Messenger, tapos i-send.',
+   'Tell us a little about what you need.': 'Magkuwento nang kaunti tungkol sa kailangan mo.',
    'Only borrower accounts can apply for loans.': 'Mga borrower account lang ang puwedeng mag-apply ng loan.',
    'Please book your call first.': 'Paki-book muna ang call mo.',
    "Your account can't apply right now. Message us on Messenger for help.":
@@ -94,7 +94,7 @@ export const filipinoCoverageG: Record<string, string> = {
       'Kinakausap namin ang bawat borrower sa mabilis na 15-min video call bago ang una nilang loan.',
    'Before your first loan, we like to meet every borrower — we approve within a day.':
       'Bago ang una mong loan, gusto naming makilala ang bawat borrower — nag-a-approve kami sa loob ng isang araw.',
-   'We missed you!': 'Na-miss ka namin!',
+   'We missed you!': 'Hindi ka namin naabutan!',
    "Glad you're here!": 'Buti nandito ka!',
    'Send to the team': 'Ipadala sa team',
    'Book your call with Emma': 'I-book ang call mo kay Emma',
@@ -102,9 +102,9 @@ export const filipinoCoverageG: Record<string, string> = {
    'Quick ID check — have it ready': 'Mabilis na ID check — ihanda ang ID mo',
    'for every friend you refer': 'sa bawat kaibigang ma-refer mo',
    '$2 cash': '$2 na cash',
-   'for every friend who repays on time': 'sa bawat kaibigang nagbayad on time',
+   'for every friend who repays on time': 'sa bawat kaibigang magbabayad on time',
    "What's the loan for?": 'Para saan ang loan?',
-   'e.g. Rent is due before payday on the 15th': 'hal. Due ang upa bago ang sweldo sa ika-15',
+   'e.g. Rent is due before payday on the 15th': 'hal. Due na ang upa bago ang sahod sa ika-15',
    '1 more characters': '1 character pa',
    '2 more characters': '2 character pa',
    '3 more characters': '3 character pa',
@@ -116,7 +116,7 @@ export const filipinoCoverageG: Record<string, string> = {
    '9 more characters': '9 na character pa',
    '10 more characters': '10 character pa',
    '✓ Looks good': '✓ Ayos na',
-   applied: 'na-apply',
+   applied: 'na-apply na',
    'Next: book your call': 'Susunod: i-book ang call mo',
    'The team is unlocking your loan request — we’ll message you the moment it’s ready.':
       'Ina-unlock na ng team ang loan request mo — ime-message ka namin sa oras na handa na ito.',
@@ -130,7 +130,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'See you on the call with Emma': 'Kita tayo sa call kasama si Emma',
    'We’re reviewing your request': 'Nire-review namin ang request mo',
    'With Emma Moodeng · Zoom': 'Kasama si Emma Moodeng · Zoom',
-   '· your local time': '· oras mo riyan',
+   '· your local time': '· oras sa lugar mo',
    '✅ You confirmed — see you there!': '✅ Nakumpirma mo na — kita tayo roon!',
    "✅ I'll be there": '✅ Pupunta ako',
 
@@ -171,16 +171,16 @@ export const filipinoCoverageG: Record<string, string> = {
    'in your wallet': 'sa wallet mo',
 
    // src/views/dashboard/components/LenderDiversitySection.tsx
-   '1 Unique Moo-lender': '1 natatanging moo-lender',
-   '2 Unique Moo-lenders': '2 natatanging moo-lender',
-   '3 Unique Moo-lenders': '3 natatanging moo-lender',
-   '4 Unique Moo-lenders': '4 na natatanging moo-lender',
-   '5 Unique Moo-lenders': '5 natatanging moo-lender',
-   '6 Unique Moo-lenders': '6 na natatanging moo-lender',
-   '7 Unique Moo-lenders': '7 natatanging moo-lender',
-   '8 Unique Moo-lenders': '8 natatanging moo-lender',
-   '9 Unique Moo-lenders': '9 na natatanging moo-lender',
-   '10 Unique Moo-lenders': '10 natatanging moo-lender',
+   '1 Unique Moo-lender': '1 unique na moo-lender',
+   '2 Unique Moo-lenders': '2 magkakaibang moo-lender',
+   '3 Unique Moo-lenders': '3 magkakaibang moo-lender',
+   '4 Unique Moo-lenders': '4 na magkakaibang moo-lender',
+   '5 Unique Moo-lenders': '5 magkakaibang moo-lender',
+   '6 Unique Moo-lenders': '6 na magkakaibang moo-lender',
+   '7 Unique Moo-lenders': '7 magkakaibang moo-lender',
+   '8 Unique Moo-lenders': '8 magkakaibang moo-lender',
+   '9 Unique Moo-lenders': '9 na magkakaibang moo-lender',
+   '10 Unique Moo-lenders': '10 magkakaibang moo-lender',
    'Early Score': 'Maagang score',
 
    // src/views/dashboard/components/LoanRequestModal.tsx
@@ -200,23 +200,23 @@ export const filipinoCoverageG: Record<string, string> = {
       'hal. May maliit akong online shop at nagbabago ang kita ko buwan-buwan',
    'Still needed:': 'Kailangan pa:',
    'when you get paid': 'kung kailan ka sumasahod',
-   'your monthly income': 'ang buwanang kita mo',
+   'your monthly income': 'buwanang kita mo',
    'when you get paid, your monthly income': 'kung kailan ka sumasahod at ang buwanang kita mo',
-   'your monthly expenses': 'ang buwanang gastos mo',
+   'your monthly expenses': 'buwanang gastos mo',
    'when you get paid, your monthly expenses': 'kung kailan ka sumasahod at ang buwanang gastos mo',
-   'your monthly income, your monthly expenses': 'ang buwanang kita mo at ang buwanang gastos mo',
+   'your monthly income, your monthly expenses': 'buwanang kita mo, buwanang gastos mo',
    'when you get paid, your monthly income, your monthly expenses':
       'kung kailan ka sumasahod, ang buwanang kita mo at ang buwanang gastos mo',
    'what you need help with': 'kung saan mo kailangan ng tulong',
    'when you get paid, what you need help with': 'kung kailan ka sumasahod at kung saan mo kailangan ng tulong',
-   'your monthly income, what you need help with': 'ang buwanang kita mo at kung saan mo kailangan ng tulong',
+   'your monthly income, what you need help with': 'buwanang kita mo, kung saan mo kailangan ng tulong',
    'when you get paid, your monthly income, what you need help with':
       'kung kailan ka sumasahod, ang buwanang kita mo at kung saan mo kailangan ng tulong',
-   'your monthly expenses, what you need help with': 'ang buwanang gastos mo at kung saan mo kailangan ng tulong',
+   'your monthly expenses, what you need help with': 'buwanang gastos mo, kung saan mo kailangan ng tulong',
    'when you get paid, your monthly expenses, what you need help with':
       'kung kailan ka sumasahod, ang buwanang gastos mo at kung saan mo kailangan ng tulong',
    'your monthly income, your monthly expenses, what you need help with':
-      'ang buwanang kita mo, ang buwanang gastos mo at kung saan mo kailangan ng tulong',
+      'buwanang kita mo, buwanang gastos mo, kung saan mo kailangan ng tulong',
    'when you get paid, your monthly income, your monthly expenses, what you need help with':
       'kung kailan ka sumasahod, ang buwanang kita mo, ang buwanang gastos mo at kung saan mo kailangan ng tulong',
    'Please add a little more — at least 40 characters (1/40).': 'Magdagdag pa nang kaunti — kahit 40 character (1/40).',
@@ -258,19 +258,19 @@ export const filipinoCoverageG: Record<string, string> = {
    'Please add a little more — at least 40 characters (37/40).': 'Magdagdag pa nang kaunti — kahit 40 character (37/40).',
    'Please add a little more — at least 40 characters (38/40).': 'Magdagdag pa nang kaunti — kahit 40 character (38/40).',
    'Please add a little more — at least 40 characters (39/40).': 'Magdagdag pa nang kaunti — kahit 40 character (39/40).',
-   "That's above your current limit of $15.": 'Lampas iyan sa kasalukuyang limit mong $15.',
-   "That's above your current limit of $20.": 'Lampas iyan sa kasalukuyang limit mong $20.',
-   "That's above your current limit of $40.": 'Lampas iyan sa kasalukuyang limit mong $40.',
-   "That's above your current limit of $60.": 'Lampas iyan sa kasalukuyang limit mong $60.',
-   "That's above your current limit of $80.": 'Lampas iyan sa kasalukuyang limit mong $80.',
-   "That's above your current limit of $100.": 'Lampas iyan sa kasalukuyang limit mong $100.',
-   "That's above your current limit of $120.": 'Lampas iyan sa kasalukuyang limit mong $120.',
-   "That's above your current limit of $140.": 'Lampas iyan sa kasalukuyang limit mong $140.',
+   "That's above your current limit of $15.": 'Lampas iyan sa limit mo ngayon na $15.',
+   "That's above your current limit of $20.": 'Lampas iyan sa limit mo ngayon na $20.',
+   "That's above your current limit of $40.": 'Lampas iyan sa limit mo ngayon na $40.',
+   "That's above your current limit of $60.": 'Lampas iyan sa limit mo ngayon na $60.',
+   "That's above your current limit of $80.": 'Lampas iyan sa limit mo ngayon na $80.',
+   "That's above your current limit of $100.": 'Lampas iyan sa limit mo ngayon na $100.',
+   "That's above your current limit of $120.": 'Lampas iyan sa limit mo ngayon na $120.',
+   "That's above your current limit of $140.": 'Lampas iyan sa limit mo ngayon na $140.',
    'Saving profile...': 'Sine-save ang profile...',
    'Loans around this size usually offer': 'Ang mga loan na ganito kalaki ay karaniwang nag-aalok ng',
    'back to get funded quickly. You can still submit.': 'pabalik para mabilis mapondohan. Puwede mo pa ring i-submit.',
    'Your terms': 'Ang terms mo',
-   'Repayment context': 'Konteksto ng pagbabayad',
+   'Repayment context': 'Paano ka magbabayad',
    'Meet the team': 'Kilalanin ang team',
    Step: 'Hakbang',
    'Verification not finished': 'Hindi pa tapos ang verification',
@@ -279,9 +279,9 @@ export const filipinoCoverageG: Record<string, string> = {
    'You left before finishing all the steps. Tap below to continue or start over.':
       'Umalis ka bago matapos ang lahat ng hakbang. I-tap sa ibaba para magpatuloy o magsimula ulit.',
    "We couldn't verify your identity. Tap below to try again or contact us.":
-      'Hindi namin ma-verify ang pagkakakilanlan mo. I-tap sa ibaba para subukan ulit o makipag-ugnayan sa amin.',
+      'Hindi namin ma-verify ang identity mo. I-tap sa ibaba para subukan ulit o kontakin kami.',
    "Your documents are being reviewed. We'll notify you once confirmed.":
-      'Nire-review ang mga dokumento mo. Aabisuhan ka namin kapag nakumpirma na.',
+      'Nire-review ang mga dokumento mo. Sasabihan ka namin kapag nakumpirma na.',
    'Continue to application': 'Magpatuloy sa application',
    'Apply code': 'I-apply ang code',
    'Referral code incorrect. If you have issues, contact support.':
@@ -290,9 +290,10 @@ export const filipinoCoverageG: Record<string, string> = {
    'Failed to update profile image.': 'Hindi na-update ang profile image.',
    'Enter how much you want to borrow.': 'Ilagay kung magkano ang gusto mong hiramin.',
    'Enter the amount you will repay.': 'Ilagay ang halagang babayaran mo.',
-   'Repayment must be at least $1 more than you borrow.': 'Dapat mas mataas nang kahit $1 ang bayad kaysa sa hiniram mo.',
+   'Repayment must be at least $1 more than you borrow.': 'Dapat mas mataas nang kahit $1 ang babayaran mo kaysa sa hihiramin mo.',
    'Choose when you will repay.': 'Piliin kung kailan ka magbabayad.',
-   'Please add a reason so moo-lenders know what the loan is for.': 'Maglagay ng dahilan para malaman ng mga moo-lender kung para saan ang loan.',
+   'Please add a reason so moo-lenders know what the loan is for.':
+      'Maglagay ng dahilan para malaman ng mga moo-lender kung para saan ang loan.',
    'Please write your reason in English so moo-lenders can read it.': 'Isulat ang dahilan mo sa English para mabasa ito ng mga moo-lender.',
    'Write this in English': 'Isulat ito sa English',
    'Moo-lenders reading your profile are in the US and Europe — please describe your situation in English.':
@@ -300,12 +301,12 @@ export const filipinoCoverageG: Record<string, string> = {
    'Add more to your info': 'Dagdagan pa ang info mo',
    'Some of your info looks too short for moo-lenders to understand — tap again to continue anyway.':
       'Mukhang masyadong maikli ang ilan sa info mo para maintindihan ng mga moo-lender — i-tap ulit para magpatuloy pa rin.',
-   "Couldn't save — please try again.": 'Hindi ma-save — pakisubukan ulit.',
+   "Couldn't save — please try again.": 'Hindi ma-save — subukan ulit.',
    'Add your Facebook': 'Idagdag ang Facebook mo',
    'How can we reach you': 'Paano ka namin makokontak',
    "Let's connect": 'Mag-connect tayo',
    'Add practical context without sharing private details.':
-      'Magbigay ng praktikal na konteksto nang hindi nagbabahagi ng pribadong detalye.',
+      'Magbigay ng mga detalyeng makakatulong, pero huwag ilagay ang mga private na bagay.',
    'applied: +$': 'na-apply: +$',
    'starting limit': 'sa starting limit',
    'Checking code...': 'Chine-check ang code...',
@@ -313,7 +314,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'One quick step to request a loan': 'Isang mabilis na hakbang para mag-request ng loan',
    'Complete a one-time verification to start building trust with moo-lenders.':
       'Tapusin ang one-time verification para magsimulang bumuo ng tiwala sa mga moo-lender.',
-   'Current Limit: $': 'Kasalukuyang limit: $',
+   'Current Limit: $': 'Limit mo ngayon: $',
    '— that’s': '— ibig sabihin,',
    'to your moo-lender.': 'ang mapupunta sa moo-lender mo.',
    '4 weeks': '4 na linggo',
@@ -322,7 +323,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'more character': 'pang character',
    'to go': 'ang kailangan',
    'Add a bit more detail so moo-lenders understand the need.':
-      'Magdagdag pa ng kaunting detalye para maintindihan ng mga moo-lender ang pangangailangan.',
+      'Magdagdag pa ng kaunting detalye para maintindihan ng mga moo-lender kung bakit mo ito kailangan.',
    'Your verification is still being checked — you can send this request once it clears.':
       'Chine-check pa ang verification mo — maipapadala mo ang request na ito kapag na-clear na.',
    "You're not verified yet. Verification is the last step before you can send this request.":
@@ -333,7 +334,7 @@ export const filipinoCoverageG: Record<string, string> = {
 
    // src/views/dashboard/components/LocationPrimingModal.tsx
    "We check your location to keep lending safe and catch fraud. It's only used to verify your request — never shared with moo-lenders.":
-      'Chine-check namin ang location mo para mapanatiling ligtas ang pagpapahiram at mahuli ang panloloko. Ginagamit lang ito para i-verify ang request mo — hindi kailanman ibinabahagi sa mga moo-lender.',
+      'Chine-check namin ang location mo para safe ang pagpapahiram at mahuli ang panloloko. Para lang ito sa pag-verify ng request mo — hinding-hindi namin ito ibibigay sa mga moo-lender.',
 
    // src/views/dashboard/components/MilestoneSheets.tsx
    'Pandesal points earned': 'Mga Pandesal point na nakuha',
@@ -388,13 +389,12 @@ export const filipinoCoverageG: Record<string, string> = {
 
    // src/views/dashboard/dashboardHelpers.ts
    'Your account can request borrower credit.': 'Puwede nang mag-request ng loan ang account mo.',
-   'Unlock borrowing and start building your public trust record.':
-      'I-unlock ang paghiram at simulang buuin ang pampublikong record ng tiwala mo.',
+   'Unlock borrowing and start building your public trust record.': 'I-unlock ang paghiram at simulang buuin ang public trust record mo.',
    'Borrowing unlocked': 'Na-unlock ang paghiram',
    'Verified profile': 'Verified na profile',
    'Verify now': 'Mag-verify na',
    'Account ready': 'Handa na ang account',
-   'Ask for a small amount with a clear reason and due date.': 'Humingi ng maliit na halaga na may malinaw na dahilan at due date.',
+   'Ask for a small amount with a clear reason and due date.': 'Mag-request ng maliit na halaga na may malinaw na dahilan at due date.',
    'Visible to moo-lenders': 'Nakikita ng mga moo-lender',
    'Request live': 'Live na ang request',
    'A moo-lender accepts your request and trusts you with your first loan.':
@@ -429,7 +429,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Reliability improved': 'Mas naging maaasahan',
    'Stronger profile': 'Mas matibay na profile',
    'Use your current Credit Level amount and repay it on time.':
-      'Gamitin ang buong halaga ng kasalukuyang Credit Level mo at bayaran ito on time.',
+      'Gamitin ang buong halaga ng Credit Level mo ngayon at bayaran ito on time.',
    'Credit Level progress': 'Progreso sa Credit Level',
    'Level progress': 'Progreso sa level',
    'Higher limit path': 'Daan papunta sa mas mataas na limit',
@@ -444,12 +444,12 @@ export const filipinoCoverageG: Record<string, string> = {
    '$100 repaid': '$100 ang nabayaran',
    'Unlock a higher borrowing limit through verified on-time repayment.':
       'Mag-unlock ng mas mataas na borrowing limit sa pamamagitan ng verified na on-time na pagbabayad.',
-   'Higher borrowing power': 'Mas malaking kakayahang humiram',
+   'Higher borrowing power': 'Mas malaking puwedeng hiramin',
    'Higher limit unlocked': 'Na-unlock ang mas mataas na limit',
    'View guide': 'Tingnan ang gabay',
    'Complete 5 on-time repayments, use 3 moo-lenders, and keep defaults resolved.':
-      'Makumpleto ang 5 on-time na pagbabayad, gumamit ng 3 moo-lender, at siguraduhing resolbado ang anumang default.',
-   'Future top-user perks': 'Mga perk sa hinaharap para sa mga top user',
+      'Kumpletuhin ang 5 on-time na pagbabayad, humiram sa 3 moo-lender, at siguraduhing naayos ang anumang default.',
+   'Future top-user perks': 'Mga susunod na perk ng top users',
    'Priority signal': 'Senyales ng priority',
    'Review ready': 'Handa na para sa review',
    'Top milestone': 'Pinakamataas na milestone',
@@ -458,7 +458,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Silver avatar ring': 'Silver na avatar ring',
    'A clean profile ring around your avatar.': 'Malinis na profile ring sa paligid ng avatar mo.',
    'Gold avatar ring': 'Gold na avatar ring',
-   'A stronger profile ring for repeat borrowers.': 'Mas matingkad na profile ring para sa mga paulit-ulit na borrower.',
+   'A stronger profile ring for repeat borrowers.': 'Mas matingkad na profile ring para sa mga borrower na umuulit humiram.',
    'Trusted profile badge': 'Badge ng pinagkakatiwalaang profile',
    'A visible badge on your borrower profile.': 'Isang badge na makikita sa borrower profile mo.',
    'Top borrower award': 'Award para sa top borrower',
@@ -468,14 +468,14 @@ export const filipinoCoverageG: Record<string, string> = {
    // src/views/fund/FundBridge.tsx
    'No route available for this amount.': 'Walang available na route para sa halagang ito.',
    'Unsupported source chain.': 'Hindi suportado ang source chain.',
-   'Bridge failed. Please try again.': 'Nabigo ang bridge. Pakisubukan ulit.',
+   'Bridge failed. Please try again.': 'Hindi natuloy ang bridge. Subukan ulit.',
    'Transaction cancelled.': 'Kinansela ang transaction.',
    'Preparing…': 'Inihahanda…',
    'Approve USDC in wallet…': 'I-approve ang USDC sa wallet…',
    'Confirm bridge in wallet…': 'Kumpirmahin ang bridge sa wallet…',
    'Bridging to Base…': 'Bina-bridge papunta sa Base…',
    'Sent to Base ✓': 'Naipadala sa Base ✓',
-   'Submitted — funds arrive on Base in': 'Naisumite na — darating ang pondo sa Base sa loob ng',
+   'Submitted — funds arrive on Base in': 'Na-submit na — darating ang pondo sa Base sa loob ng',
 
    // src/views/fund/FundWalletSheet.tsx
    'Connect a wallet first so we know where to send your USDC.':
@@ -498,14 +498,14 @@ export const filipinoCoverageG: Record<string, string> = {
 
    // src/views/fund/FundBridge.tsx (cost row)
    'Network + bridge cost': 'Bayad sa network + bridge',
-   'First-time user': 'Unang beses na user',
+   'First-time user': 'First-time user',
 
    // src/views/lender/dashboard/LenderDashboard.tsx
    higher: 'mas mataas',
    lower: 'mas mababa',
    'vs previous period': 'kumpara sa nakaraang period',
    "You haven't funded any loans yet.": 'Wala ka pang napopondohang loan.',
-   'No transactions match your search or filters.': 'Walang transaction na tugma sa search o mga filter mo.',
+   'No transactions match your search or filters.': 'Walang transaksyon na tugma sa search o mga filter mo.',
 
    // src/views/lender/loanNote/LenderFundLoanModal.tsx
    'this borrower': 'borrower na ito',
@@ -535,7 +535,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'No longer available': 'Hindi na available',
    'This loan was just funded by someone else.': 'Kakapondo lang ng ibang tao sa loan na ito.',
    'Switch your wallet to Base, then try again.': 'Ilipat sa Base ang wallet mo, saka subukan ulit.',
-   'Purchase failed': 'Nabigo ang pagbili',
+   'Purchase failed': 'Hindi natuloy ang pagbili',
    'Something went wrong before the payment. Nothing was charged — please try again.':
       'Nagkaproblema bago ang bayad. Walang na-charge — pakisubukan ulit.',
    Unavailable: 'Hindi available',
@@ -566,9 +566,9 @@ export const filipinoCoverageG: Record<string, string> = {
    'Finish setup with identity verification and your wallet (an Instant Wallet, or a Base Account if you prefer) to unlock borrowing and start building your public trust record.':
       'Tapusin ang setup sa pamamagitan ng identity verification at ng wallet mo (isang Instant Wallet, o Base Account kung iyon ang gusto mo) para ma-unlock ang paghiram at masimulang buuin ang pampublikong record ng tiwala mo.',
    'Set up your Instant Wallet (or connect a Base Account) to unlock borrowing and start building your public trust record.':
-      'I-set up ang Instant Wallet mo (o magkonekta ng Base Account) para ma-unlock ang paghiram at masimulang buuin ang pampublikong record ng tiwala mo.',
+      'I-set up ang Instant Wallet mo (o magkonekta ng Base Account) para ma-unlock ang paghiram at masimulang buuin ang public trust record mo.',
    'Verify your identity to unlock borrowing and start building your public trust record.':
-      'I-verify ang pagkakakilanlan mo para ma-unlock ang paghiram at masimulang buuin ang pampublikong record ng tiwala mo.',
+      'I-verify ang identity mo para ma-unlock ang paghiram at masimulang buuin ang pampublikong record ng tiwala mo.',
    'Your reputation milestones will appear here as you repay loans on time.':
       'Lalabas dito ang mga milestone ng reputasyon mo habang nagbabayad ka ng mga loan on time.',
 
@@ -645,8 +645,8 @@ export const filipinoCoverageG: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Verify, then make your first request': 'Mag-verify, saka gawin ang una mong request',
    'Repay your full limit on time': 'Bayaran on time ang buong limit mo',
-   'Small': 'Maliit',
-   'A bit more': 'Kaunti pa',
+   Small: 'Maliit',
+   'A bit more': 'Konting dagdag',
    'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
       'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ito.',
    'you need a smaller amount, or want to build trust first.': 'mas maliit na halaga ang kailangan mo, o gusto mo munang bumuo ng tiwala.',
@@ -663,7 +663,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'A full-limit Credit-Building Loan': 'Isang full-limit na Credit-Building Loan',
    'Paying a fee': 'Pagbabayad ng fee',
    'Logging in daily': 'Pag-log in araw-araw',
-   'Your limit jumps up': 'Tatalon pataas ang limit mo',
+   'Your limit jumps up': 'Biglang tataas ang limit mo',
    'Limit stays $20, trust grows': 'Mananatiling $20 ang limit, lalago ang tiwala',
    'Your limit drops': 'Bababa ang limit mo',
    'Nothing, ever': 'Wala, kahit kailan',
@@ -679,7 +679,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Solid! You’ve basically got this down.': 'Solid! Halos gamay mo na ito.',
    'No worries — scroll back up and you’ll ace the rematch.': 'Okay lang — mag-scroll pataas at siguradong papasa ka sa susunod.',
    'See my score': 'Tingnan ang score ko',
-   'Updated Jun 2026 · 5 min read': 'Na-update Jun 2026 · 5 min basahin',
+   'Updated Jun 2026 · 5 min read': 'Na-update Jun 2026 · 5 minutong basa',
 
    // src/views/support/WhyUsdc.tsx
    'Real-world use': 'Gamit sa totoong buhay',
@@ -688,7 +688,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Pay a merchant that accepts stablecoins': 'Magbayad sa merchant na tumatanggap ng stablecoin',
    'Cash out to a bank or exchange': 'Mag-cash out sa bank o exchange',
    'On Moodeng, this is how loans work: a moo-lender sends you USDC, and you repay in USDC.':
-      'Sa Moodeng, ganito gumagana ang mga loan: pinapadalhan ka ng moo-lender ng USDC, at magbabayad ka rin sa USDC.',
+      'Ganito gumagana ang mga loan: pinapadalhan ka ng moo-lender ng USDC, at magbabayad ka rin sa USDC.',
    'DeFi use': 'Gamit sa DeFi',
    'DeFi means "decentralized finance" — financial apps that run on smart contracts instead of a bank. You can lend, borrow, or swap USDC directly from your wallet.':
       'Ang ibig sabihin ng DeFi ay "decentralized finance" — mga financial app na tumatakbo sa smart contract sa halip na sa bangko. Puwede kang magpahiram, humiram, o mag-swap ng USDC diretso mula sa wallet mo.',
@@ -719,7 +719,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Your Instant Wallet is set up from your login (or connect a Base Account) — then send your first request.':
       'Nase-set up ang Instant Wallet mo mula sa login mo (o magkonekta ng Base Account) — saka ipadala ang una mong request.',
    'How your borrowing limit grows as you repay.': 'Kung paano lumalaki ang borrowing limit mo habang nagbabayad ka.',
-   'Updated Jul 2026 · 6 min read': 'Na-update Jul 2026 · 6 min basahin',
+   'Updated Jul 2026 · 6 min read': 'Na-update Jul 2026 · 6 minutong basa',
    'One USDC always equals one US dollar': 'Laging katumbas ng isang US dollar ang isang USDC',
    'Backed 1:1 by cash & short-term US Treasuries': 'Suportado nang 1:1 ng cash at short-term US Treasuries',
    ': a cryptocurrency built to stay worth exactly one US dollar. It is issued by Circle, backed fully by cash and short-term US Treasuries, and its reserves are attested by independent accounting firms every month. Because it lives on a blockchain, it can move between wallets in seconds — while staying as steady as the dollar it tracks.':
@@ -731,12 +731,12 @@ export const filipinoCoverageG: Record<string, string> = {
 
    // src/views/transactions/TransactionDetail.tsx
    'Not funded yet': 'Hindi pa napopondohan',
-   'If applicable': 'Kung naaangkop',
+   'If applicable': 'Kung meron',
    'Available after funding': 'Available pagkatapos mapondohan',
    Refunded: 'Na-refund',
    'Waiting for moo-lender': 'Naghihintay ng moo-lender',
-   'Repayment schedule': 'Iskedyul ng pagbabayad',
-   'Repayment due': 'Petsa ng bayad',
+   'Repayment schedule': 'Schedule ng pagbabayad',
+   'Repayment due': 'Due date ng bayad',
    'Partial repayment': 'Partial na bayad',
    'Interest returned': 'Naibalik ang interest',
    'paid back in full': 'ay nagbayad nang buo',
@@ -752,7 +752,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Cannot return interest': 'Hindi maibalik ang interest',
    'Borrower wallet address is unavailable.': 'Hindi available ang wallet address ng borrower.',
    'Moo-lender has not accepted yet': 'Hindi pa tinatanggap ng moo-lender',
-   'Not active': 'Hindi aktibo',
+   'Not active': 'Hindi pa active',
    'Requested on': 'Ni-request noong',
    'This repayment was sent to the wallet you funded this loan from:':
       'Ipinadala ang bayad na ito sa wallet na ginamit mo sa pagpondo ng loan na ito:',
@@ -764,21 +764,21 @@ export const filipinoCoverageG: Record<string, string> = {
 
    // src/views/transactions/TransactionHistory.tsx
    'Awaiting moo-lender': 'Naghihintay ng moo-lender',
-   Returned: 'Naibalik ang',
+   Returned: 'Naibalik',
 
    // src/views/user-profile/LenderDiversityHistory.tsx
    'Unknown moo-lender': 'Hindi kilalang moo-lender',
    'Switch moo-lender diversity to light mode': 'Ilipat sa light mode ang moo-lender diversity',
    'Switch moo-lender diversity to dark mode': 'Ilipat sa dark mode ang moo-lender diversity',
-   Unique: 'natatanging',
-   'Shows how': 'Ipinapakita kung paano nahahati sa mga lender ang funded loan history ni',
+   Unique: 'Unique',
+   'Shows how': 'Ipinapakita kung paano nahahati sa mga moo-lender ang funded loan history ni',
    "'s funded loan history is spread across moo-lenders.": '.',
 
    // src/views/user-profile/ProgressHistory.tsx
    'New borrower': 'Bagong borrower',
    'Credit Building Loan Funded': 'Napondohan ang Credit-Building Loan',
    'Trust Building Loan Funded': 'Napondohan ang Trust-Building Loan',
-   Activity: 'Aktibidad',
+   Activity: 'Activity',
    'Loan Repaid Early': 'Nabayaran nang maaga ang loan',
    'Loan Repaid Late': 'Nabayaran nang late ang loan',
    'Credit Building Loan Repaid': 'Nabayaran ang Credit-Building Loan',
@@ -864,10 +864,10 @@ export const filipinoCoverageG: Record<string, string> = {
    "Transfer didn't go through": 'Hindi natuloy ang transfer',
    'Nothing left your wallet — you can try again.': 'Walang nabawas sa wallet mo — puwede kang sumubok ulit.',
    'Still processing — this is taking a little longer than usual. Your transfer is on its way.':
-      'Pinoproseso pa — medyo mas matagal ito kaysa karaniwan. Papunta na ang transfer mo.',
+      'Pinoproseso pa — medyo mas matagal ito kaysa sa karaniwan. Papunta na ang transfer mo.',
    'USDC is on its way — arriving in a few minutes.': 'USDC ang papunta na — darating sa loob ng ilang minuto.',
    'Preparing your wallet': 'Inihahanda ang wallet mo',
-   'Sending your USDC': 'Ipinapadala ang USDC mo',
+   'Sending your USDC': 'Sine-send ang USDC mo',
    'Confirming on Base': 'Kinukumpirma sa Base',
    'USDC is on its way to': 'USDC ang papunta na sa',
    "Withdrawal didn't go through": 'Hindi natuloy ang withdrawal',
@@ -913,7 +913,7 @@ export const filipinoCoverageG: Record<string, string> = {
       'Kapag dumating na sa PDAX ang USDC mo (karaniwang wala pang 1 minuto), ibenta ito para sa piso at i-withdraw sa bangko, GCash, o Maya mo.',
    'as the pair': 'bilang pair',
    "PDAX shows you the PHP amount you'll receive at the current rate. Tap Sell to confirm.":
-      'Ipapakita ng PDAX ang halagang PHP na matatanggap mo sa kasalukuyang rate. I-tap ang Sell para kumpirmahin.',
+      'Ipapakita ng PDAX ang halagang PHP na matatanggap mo sa rate ngayon. I-tap ang Sell para kumpirmahin.',
    'Go to': 'Pumunta sa',
    'Bank or GCash': 'Bangko o GCash',
    'Send USDC from your Moodeng wallet to your Coins.ph account. Once it arrives, sell it for pesos and cash out to your bank or GCash.':
@@ -954,17 +954,17 @@ export const filipinoCoverageG: Record<string, string> = {
    "to a verified buyer — Binance holds the crypto in escrow until you're paid.":
       'sa isang verified na buyer — hawak ng Binance ang crypto sa escrow hanggang mabayaran ka.',
    'and your payout method': 'at ang payout method mo',
-   'and payout method': 'at payout method',
+   'and payout method': 'at payout method mo',
    'GCash, Maya, or bank transfer (BDO, BPI, etc.).': 'GCash, Maya, o bank transfer (BDO, BPI, atbp.).',
-   'Bank transfer or local payment method.': 'Bank transfer o local na paraan ng pagbabayad.',
+   'Bank transfer or local payment method.': 'Bank transfer o local payment method.',
    '95%+ completion rate': '95%+ na completion rate',
    'and many completed trades.': 'at maraming natapos na trade.',
    'Release USDC only after pesos arrive': 'I-release lang ang USDC kapag dumating na ang piso',
    'Release USDC only after payment arrives': 'I-release lang ang USDC kapag dumating na ang bayad',
    'tap "Release" until the': 'i-tap ang "Release" hangga’t hindi pa',
-   'peso payment is actually in your GCash/bank': 'talagang pumapasok sa GCash/bangko mo ang bayad na piso',
-   'payment is actually in your account': 'talagang pumapasok sa account mo ang bayad',
-   '. Check it yourself first.': '. I-check mo muna ito mismo.',
+   'peso payment is actually in your GCash/bank': 'talaga pumapasok sa GCash/bangko mo ang bayad na piso',
+   'payment is actually in your account': 'talaga pumapasok sa account mo ang bayad',
+   '. Check it yourself first.': '. Ikaw mismo ang mag-check muna.',
    'Visit moneybees.ph': 'Bisitahin ang moneybees.ph',
    'Start from their official website and follow their process.': 'Magsimula sa opisyal nilang website at sundin ang proseso nila.',
    'Moneybees handles ID checks, the rate, and the payout directly with you.':
@@ -994,7 +994,7 @@ export const filipinoCoverageG: Record<string, string> = {
       '. Ngayong bukas na ang chat namin, karaniwang gumagana na ang pangalawang subok.',
    'Or send this code to': 'O ipadala ang code na ito sa',
    "Still stuck? We'll email you, and our team will help you finish.":
-      'Naiipit pa rin? Iee-email ka namin, at tutulungan ka ng team namin na matapos ito.',
+      'Hindi pa rin gumagana? Iee-email ka namin, at tutulungan ka ng team namin na matapos ito.',
    // Pre-KYC gate: src/views/dashboard/components/ConnectStep.tsx (context='kyc'),
    // src/views/onboarding/ConnectBeforeKyc.tsx, src/components/verification/KycDeclinedNotifier.tsx,
    // src/app/verify/page.tsx (declined → Messenger first)
@@ -1004,129 +1004,158 @@ export const filipinoCoverageG: Record<string, string> = {
    'The team is unlocking your ID verification — we’ll message you the moment it’s ready.':
       'Binubuksan na ng team ang ID verification mo — imemessage ka namin agad kapag handa na.',
    'You’re booked! Tap “I’ll be there” so we keep your spot — you can verify your ID right after the call.':
-      'Naka-book ka na! I-tap ang “I’ll be there” para maitabi namin ang slot mo — puwede mong i-verify ang ID mo pagkatapos agad ng call.',
+      'Naka-book ka na! I-tap ang “Pupunta ako” para ma-reserve ang slot mo — puwede mong i-verify ang ID mo pagkatapos agad ng call.',
    'Thank you for confirming! You can verify your ID right after the call.':
       'Salamat sa pagkumpirma! Puwede mong i-verify ang ID mo pagkatapos agad ng call.',
    'Look around meanwhile': 'Mag-ikot-ikot muna',
-   "Your ID check didn't go through": 'Hindi pumasa ang ID check mo',
+   "Your ID check didn't go through": 'Hindi natuloy ang ID check mo',
    "That happens — let's sort it out together. Connect Messenger and the team will message you to help.":
-      'Nangyayari talaga ’yan — ayusin natin nang magkasama. I-connect ang Messenger at imemessage ka ng team para tumulong.',
+      'Nangyayari talaga ’yan — ayusin natin nang magkasama. I-connect ang Messenger at ime-message ka ng team para tumulong.',
    'Connect Messenger': 'I-connect ang Messenger',
    Later: 'Mamaya na',
 
    // Pre-KYC gate + KYC tries (ConnectStep kyc copy, KycDeclinedNotifier, /verify, dashboard banners)
-   "Let's verify you together": "Sabay nating i-verify ka",
-   "Your ID check didn't pass 3 times, so the team will help you directly. Message us on Messenger and we'll sort it out with you.": "Tatlong beses nang hindi pumasa ang ID check mo, kaya direkta ka nang tutulungan ng team. Mag-message sa amin sa Messenger at aayusin natin ito nang magkasama.",
-   "Message us on Messenger": "Mag-message sa amin sa Messenger",
-   "1 of 3 tries left": "1 sa 3 subok na lang",
-   "2 of 3 tries left": "2 sa 3 subok na lang",
-   "Meet the team >": "Kilalanin ang team >",
+   "Let's verify you together": 'Sabay nating tapusin ang verification mo',
+   "Your ID check didn't pass 3 times, so the team will help you directly. Message us on Messenger and we'll sort it out with you.":
+      '3 beses nang hindi pumasa ang ID check mo, kaya direkta ka nang tutulungan ng team. Mag-message sa amin sa Messenger at aayusin natin ito nang magkasama.',
+   'Message us on Messenger': 'Mag-message sa amin sa Messenger',
+   '1 of 3 tries left': '1 sa 3 subok na lang',
+   '2 of 3 tries left': '2 sa 3 subok na lang',
+   'Meet the team >': 'Kilalanin ang team >',
 
    // Onboarding steps + loan form (src/lib/verificationJourney.ts, LoanRequestModal, ConnectStep)
-   "Set up your wallet": "I-set up ang wallet mo",
-   "Your loans arrive here — it takes a few seconds.": "Dito papasok ang mga loan mo — ilang segundo lang.",
-   "See call details": "Tingnan ang detalye ng call",
-   "See your status": "Tingnan ang status mo",
-   "Not approved yet": "Hindi pa approved",
-   "The team approves you after your 15-min call. Then you can apply. We’ll message you on Messenger.": "Ia-approve ka ng team pagkatapos ng 15-min call mo. Saka ka puwedeng mag-apply. Ime-message ka namin sa Messenger.",
-   "Waiting for team approval": "Hinihintay ang approval ng team",
-   "You're not approved yet, so you can't send a request. The team approves you after your call.": "Hindi ka pa approved, kaya hindi ka pa puwedeng mag-send ng request. Ia-approve ka ng team pagkatapos ng call mo.",
-   "Right after your 15-min call, you can apply for your loan.": "Pagkatapos ng 15-min call mo, puwede ka nang mag-apply ng loan.",
-   "So the team can reach you — we only use it to message you about your loan.": "Para maabot ka ng team — ginagamit lang namin ito para i-message ka tungkol sa loan mo.",
-   "Tell us about you": "Sabihin sa amin ang tungkol sa iyo",
-   "A few quick questions about your work and payday.": "Ilang mabilis na tanong tungkol sa trabaho at sweldo mo.",
-   "Book your call": "I-book ang call mo",
-   "Meet the team on a quick video call — then you can apply for your loan.": "Kilalanin ang team sa mabilis na video call — tapos puwede ka nang mag-apply ng loan.",
-   "Apply for a loan": "Mag-apply ng loan",
-   "Ready to apply": "Handa nang mag-apply",
-   "Apply for a loan — you'll verify your ID (about 2 minutes, one time) when you send your request.": "Mag-apply ng loan — ive-verify mo ang ID mo (mga 2 minuto, isang beses lang) kapag ipinadala mo ang request.",
-   "View ID check": "Tingnan ang ID check",
-   "Your ID check": "Ang ID check mo",
-   "See where your ID verification stands.": "Tingnan kung nasaan na ang ID verification mo.",
-   "You're verified": "Verified ka na",
-   "You can request loans.": "Puwede ka nang humiling ng loan.",
-   "Step 1 of 3 to your first loan": "Hakbang 1 sa 3 papunta sa una mong loan",
-   "Step 2 of 3 to your first loan": "Hakbang 2 sa 3 papunta sa una mong loan",
-   "Step 3 of 3 to your first loan": "Hakbang 3 sa 3 papunta sa una mong loan",
-   "Finish setting up · Step 1 of 3": "Tapusin ang setup · Hakbang 1 sa 3",
-   "Finish setting up · Step 2 of 3": "Tapusin ang setup · Hakbang 2 sa 3",
-   "Finish setting up · Step 3 of 3": "Tapusin ang setup · Hakbang 3 sa 3",
-   "Last step: verify your ID": "Huling hakbang: i-verify ang ID mo",
-   "Fill in your request below. When you send it, you'll verify your ID — about 2 minutes, one time only.": "Punan ang request mo sa ibaba. Kapag ipinadala mo, ive-verify mo ang ID mo — mga 2 minuto, isang beses lang.",
-   "When you send this, you'll verify your ID (about 2 minutes). What you typed is kept.": "Kapag ipinadala mo ito, ive-verify mo ang ID mo (mga 2 minuto). Naka-save ang tinype mo.",
-   "Verify ID & send request": "I-verify ang ID at ipadala",
-   "Finish setting up first to send a request — you're on step 1 of 3.": "Tapusin muna ang setup bago magpadala ng request — nasa hakbang 1 sa 3 ka.",
-   "Finish setting up first to send a request — you're on step 2 of 3.": "Tapusin muna ang setup bago magpadala ng request — nasa hakbang 2 sa 3 ka.",
-   "Finish setting up first to send a request — you're on step 3 of 3.": "Tapusin muna ang setup bago magpadala ng request — nasa hakbang 3 sa 3 ka.",
-   "Connect Facebook so we can reach you": "I-connect ang Facebook para maabot ka namin",
-   "We only use it to message you about your loan — we never post, and we can't see your friends or messages.": "Ginagamit lang namin ito para i-message ka tungkol sa loan mo — hindi kami nagpo-post, at hindi namin nakikita ang mga kaibigan o message mo.",
-   "Opens Messenger — tap Get Started there. Confirms you automatically.": "Bubukas ang Messenger — i-tap ang Get Started doon. Awtomatiko kang makukumpirma.",
-   "The team is approving you — we’ll message you the moment you can apply.": "Ina-approve ka na ng team — imemessage ka namin agad kapag puwede ka nang mag-apply.",
-   "Look around first": "Mag-ikot-ikot muna",
-   "A little low for moo-lenders": "Medyo mababa para sa mga moo-lender",
-   "Questions? Message Moodeng Credit on Facebook or email support@moodeng.app — we usually reply within a day.": "May tanong? I-message ang Moodeng Credit sa Facebook o mag-email sa support@moodeng.app — karaniwang sumasagot kami sa loob ng isang araw.",
+   'Set up your wallet': 'I-set up ang wallet mo',
+   'Your loans arrive here — it takes a few seconds.': 'Dito papasok ang mga loan mo — ilang segundo lang.',
+   'See call details': 'Tingnan ang detalye ng call',
+   'See your status': 'Tingnan ang status mo',
+   'Not approved yet': 'Hindi pa approved',
+   'The team approves you after your 15-min call. Then you can apply. We’ll message you on Messenger.':
+      'Ia-approve ka ng team pagkatapos ng 15-min call mo. Saka ka puwedeng mag-apply. Ime-message ka namin sa Messenger.',
+   'Waiting for team approval': 'Hinihintay ang approval ng team',
+   "You're not approved yet, so you can't send a request. The team approves you after your call.":
+      'Hindi ka pa approved, kaya hindi ka pa puwedeng mag-send ng request. Ia-approve ka ng team pagkatapos ng call mo.',
+   'Right after your 15-min call, you can apply for your loan.': 'Pagkatapos ng 15-min call mo, puwede ka nang mag-apply ng loan.',
+   'So the team can reach you — we only use it to message you about your loan.':
+      'Para makausap ka ng team — ginagamit lang namin ito para i-message ka tungkol sa loan mo.',
+   'Tell us about you': 'Magkuwento tungkol sa sarili mo',
+   'A few quick questions about your work and payday.': 'Ilang mabilis na tanong tungkol sa trabaho at sahod mo.',
+   'Book your call': 'I-book ang call mo',
+   'Meet the team on a quick video call — then you can apply for your loan.':
+      'Kilalanin ang team sa mabilis na video call — tapos puwede ka nang mag-apply ng loan.',
+   'Apply for a loan': 'Mag-apply ng loan',
+   'Ready to apply': 'Handa nang mag-apply',
+   "Apply for a loan — you'll verify your ID (about 2 minutes, one time) when you send your request.":
+      'Mag-apply ng loan — ive-verify mo ang ID mo (mga 2 minuto, isang beses lang) kapag ipinadala mo ang request.',
+   'View ID check': 'Tingnan ang ID check',
+   'Your ID check': 'Ang ID check mo',
+   'See where your ID verification stands.': 'Tingnan kung nasaan na ang ID verification mo.',
+   "You're verified": 'Verified ka na',
+   'You can request loans.': 'Puwede ka nang mag-request ng loan.',
+   'Step 1 of 3 to your first loan': 'Hakbang 1 sa 3 papunta sa una mong loan',
+   'Step 2 of 3 to your first loan': 'Hakbang 2 sa 3 papunta sa una mong loan',
+   'Step 3 of 3 to your first loan': 'Hakbang 3 sa 3 papunta sa una mong loan',
+   'Finish setting up · Step 1 of 3': 'Tapusin ang setup · Hakbang 1 sa 3',
+   'Finish setting up · Step 2 of 3': 'Tapusin ang setup · Hakbang 2 sa 3',
+   'Finish setting up · Step 3 of 3': 'Tapusin ang setup · Hakbang 3 sa 3',
+   'Last step: verify your ID': 'Huling hakbang: i-verify ang ID mo',
+   "Fill in your request below. When you send it, you'll verify your ID — about 2 minutes, one time only.":
+      'Punan ang request mo sa ibaba. Kapag ipinadala mo, ive-verify mo ang ID mo — mga 2 minuto, isang beses lang.',
+   "When you send this, you'll verify your ID (about 2 minutes). What you typed is kept.":
+      'Kapag ipinadala mo ito, ive-verify mo ang ID mo (mga 2 minuto). Naka-save ang tinype mo.',
+   'Verify ID & send request': 'I-verify ang ID at ipadala',
+   "Finish setting up first to send a request — you're on step 1 of 3.":
+      'Tapusin muna ang setup bago magpadala ng request — nasa hakbang 1 sa 3 ka.',
+   "Finish setting up first to send a request — you're on step 2 of 3.":
+      'Tapusin muna ang setup bago magpadala ng request — nasa hakbang 2 sa 3 ka.',
+   "Finish setting up first to send a request — you're on step 3 of 3.":
+      'Tapusin muna ang setup bago magpadala ng request — nasa hakbang 3 sa 3 ka.',
+   'Connect Facebook so we can reach you': 'I-connect ang Facebook para maabot ka namin',
+   "We only use it to message you about your loan — we never post, and we can't see your friends or messages.":
+      'Ginagamit lang namin ito para i-message ka tungkol sa loan mo — hindi kami nagpo-post, at hindi namin nakikita ang mga kaibigan o message mo.',
+   'Opens Messenger — tap Get Started there. Confirms you automatically.':
+      'Bubukas ang Messenger — i-tap ang Get Started doon. Awtomatiko kang makukumpirma.',
+   'The team is approving you — we’ll message you the moment you can apply.':
+      'Ina-approve ka na ng team — imemessage ka namin agad kapag puwede ka nang mag-apply.',
+   'Look around first': 'Mag-ikot-ikot muna',
+   'A little low for moo-lenders': 'Medyo mababa para sa mga moo-lender',
+   'Questions? Message Moodeng Credit on Facebook or email support@moodeng.app — we usually reply within a day.':
+      'May tanong? I-message ang Moodeng Credit sa Facebook o mag-email sa support@moodeng.app — karaniwang sumasagot kami sa loob ng isang araw.',
 
    // src/hooks/useWallet.ts (Instant Wallet send failures)
-   "Could not send it right now": "Hindi maipadala ngayon",
-   "Nothing was sent. Your money is still in your wallet. Wait a few minutes, then try again.": "Walang naipadala. Nasa wallet mo pa rin ang pera mo. Maghintay ng ilang minuto, tapos subukan ulit.",
-   "Problem on our side": "Problema sa amin",
-   "Your money is safe in your wallet. Our payment system has a problem right now. Tap Get help to tell us and we will fix it.": "Ligtas ang pera mo sa wallet mo. May problema ngayon ang payment system namin. Pindutin ang Get help para sabihan kami at aayusin namin.",
-   "Your Instant Wallet needs to reconnect": "Kailangang ikonekta ulit ang Instant Wallet mo",
-   "Nothing was sent. Sign out and sign back in, or open Moodeng in another browser like Chrome, then try again.": "Walang naipadala. Mag-sign out at mag-sign in ulit, o buksan ang Moodeng sa ibang browser tulad ng Chrome, saka subukan ulit.",
-   "Your payment didn't go through": "Hindi natuloy ang bayad mo",
-   "My Instant Wallet payment failed": "Pumalya ang bayad mula sa Instant Wallet ko",
+   'Could not send it right now': 'Hindi maipadala ngayon',
+   'Nothing was sent. Your money is still in your wallet. Wait a few minutes, then try again.':
+      'Walang naipadala. Nasa wallet mo pa rin ang pera mo. Maghintay ng ilang minuto, tapos subukan ulit.',
+   'Problem on our side': 'Problema sa amin',
+   'Your money is safe in your wallet. Our payment system has a problem right now. Tap Get help to tell us and we will fix it.':
+      'Ligtas ang pera mo sa wallet mo. May problema ngayon ang payment system namin. I-tap ang “Humingi ng tulong” para sabihan kami at aayusin namin.',
+   'Your Instant Wallet needs to reconnect': 'Kailangang ikonekta ulit ang Instant Wallet mo',
+   'Nothing was sent. Sign out and sign back in, or open Moodeng in another browser like Chrome, then try again.':
+      'Walang naipadala. Mag-sign out at mag-sign in ulit, o buksan ang Moodeng sa ibang browser tulad ng Chrome, saka subukan ulit.',
+   "Your payment didn't go through": 'Hindi natuloy ang bayad mo',
+   'My Instant Wallet payment failed': 'Hindi natuloy ang bayad mula sa Instant Wallet ko',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
-   "Confirm 1 hour before your call": "Kumpirmahin 1 oras bago ang call mo",
-   "Tap “I'll be there” here or on Messenger — or it's cancelled.": "I-tap ang “I'll be there” dito o sa Messenger — kung hindi, kakanselahin ito.",
-   "Your call is in under an hour — tap “I’ll be there” now to keep it.": "Wala nang isang oras bago ang call mo — i-tap ang “I’ll be there” ngayon para manatili ito.",
-   "You’re booked! You can apply right after the call.": "Naka-book ka na! Puwede kang mag-apply pagkatapos ng call.",
-   "Not showing up after 10 minutes?": "Wala pa rin pagkalipas ng 10 minuto?",
-   "Not there yet? Your money is safe.": "Wala pa? Ligtas ang pera mo.",
-   "Check your peso (PHP) balance first. PDAX often changes USDC on Base into pesos for you.": "Tingnan muna ang peso (PHP) balance mo. Kadalasan, ginagawang piso ng PDAX ang USDC on Base para sa iyo.",
-   "Open your USDC receiving address for the Base network.": "Buksan ang USDC receiving address mo para sa Base network.",
-   "It should end in": "Dapat nagtatapos ito sa",
-   "If it matches, message the exchange's support and send them this transaction ID.": "Kung tugma, i-message ang support ng exchange at ipadala sa kanila ang transaction ID na ito.",
-   "If it matches, message the exchange's support — they can find your deposit.": "Kung tugma, i-message ang support ng exchange — kaya nilang hanapin ang deposit mo.",
-   "Copy transaction ID": "Kopyahin ang transaction ID",
-   "Doesn't match, or not sure? Message us — we'll help you get it back.": "Hindi tugma, o hindi sigurado? I-message kami — tutulungan ka naming mabawi ito.",
-   "Not sure? Message us — we'll help.": "Hindi sigurado? I-message kami — tutulong kami.",
-   "Choose \"Base\" as the network. PDAX keeps USDC on Base separate from plain USDC — use the Base one.": "Piliin ang \"Base\" bilang network. Hiwalay sa PDAX ang USDC on Base at ang plain USDC — gamitin ang Base.",
-   "Send USDC from your Moodeng wallet to your PDAX account. PDAX often changes it into pesos for you — then cash out to your bank or e-wallet.": "Magpadala ng USDC mula sa Moodeng wallet mo papunta sa PDAX account mo. Kadalasan, ginagawa itong piso ng PDAX para sa iyo — tapos i-cash out sa bangko o e-wallet mo.",
-   "Once your USDC arrives in PDAX (usually under 1 minute), check your Portfolio. PDAX often changes it into pesos for you — if your PHP balance went up, skip to the last step.": "Kapag dumating na sa PDAX ang USDC mo (karaniwang wala pang 1 minuto), tingnan ang Portfolio mo. Kadalasan, ginagawa itong piso ng PDAX para sa iyo — kung tumaas ang PHP balance mo, dumiretso sa huling hakbang.",
-   "PHP went up? PDAX already changed it into pesos — go to the last step. Still shows USDC? Sell it first.": "Tumaas ang PHP? Ginawa na itong piso ng PDAX — pumunta sa huling hakbang. USDC pa rin ang nakikita? Ibenta muna ito.",
+   'Confirm 1 hour before your call': 'Kumpirmahin 1 oras bago ang call mo',
+   "Tap “I'll be there” here or on Messenger — or it's cancelled.":
+      'I-tap ang “Pupunta ako” dito o sa Messenger — kung hindi, maka-cancel ito.',
+   'Your call is in under an hour — tap “I’ll be there” now to keep it.':
+      'Wala nang isang oras bago ang call mo — i-tap ang “Pupunta ako” ngayon para hindi ito ma-cancel.',
+   'You’re booked! You can apply right after the call.': 'Naka-book ka na! Puwede kang mag-apply pagkatapos ng call.',
+   'Not showing up after 10 minutes?': 'Wala pa rin pagkalipas ng 10 minuto?',
+   'Not there yet? Your money is safe.': 'Wala pa? Ligtas ang pera mo.',
+   'Check your peso (PHP) balance first. PDAX often changes USDC on Base into pesos for you.':
+      'Tingnan muna ang peso (PHP) balance mo. Kadalasan, ginagawang piso ng PDAX ang USDC on Base para sa iyo.',
+   'Open your USDC receiving address for the Base network.': 'Buksan ang USDC receiving address mo para sa Base network.',
+   'It should end in': 'Dapat nagtatapos ito sa',
+   "If it matches, message the exchange's support and send them this transaction ID.":
+      'Kung tugma, i-message ang support ng exchange at ipadala sa kanila ang transaction ID na ito.',
+   "If it matches, message the exchange's support — they can find your deposit.":
+      'Kung tugma, i-message ang support ng exchange — kaya nilang hanapin ang deposit mo.',
+   'Copy transaction ID': 'Kopyahin ang transaction ID',
+   "Doesn't match, or not sure? Message us — we'll help you get it back.":
+      'Hindi tugma, o hindi sigurado? I-message kami — tutulungan ka naming mabawi ito.',
+   "Not sure? Message us — we'll help.": 'Hindi sigurado? I-message kami — tutulong kami.',
+   'Choose "Base" as the network. PDAX keeps USDC on Base separate from plain USDC — use the Base one.':
+      'Piliin ang "Base" bilang network. Hiwalay sa PDAX ang USDC on Base at ang plain USDC — gamitin ang Base.',
+   'Send USDC from your Moodeng wallet to your PDAX account. PDAX often changes it into pesos for you — then cash out to your bank or e-wallet.':
+      'Magpadala ng USDC mula sa Moodeng wallet mo papunta sa PDAX account mo. Kadalasan, ginagawa itong piso ng PDAX para sa iyo — tapos i-cash out sa bangko o e-wallet mo.',
+   'Once your USDC arrives in PDAX (usually under 1 minute), check your Portfolio. PDAX often changes it into pesos for you — if your PHP balance went up, skip to the last step.':
+      'Kapag dumating na sa PDAX ang USDC mo (karaniwang wala pang 1 minuto), tingnan ang Portfolio mo. Kadalasan, ginagawa itong piso ng PDAX para sa iyo — kung tumaas ang PHP balance mo, dumiretso sa huling hakbang.',
+   'PHP went up? PDAX already changed it into pesos — go to the last step. Still shows USDC? Sell it first.':
+      'Tumaas ang PHP? Ginawa na itong piso ng PDAX — pumunta sa huling hakbang. USDC pa rin ang nakikita? Ibenta muna ito.',
    // Credit ladder $15, $25, $35 … (Nov 2026).
-   "full-limit loan unlocks a $25 limit": "na full-limit loan ang magbubukas ng $25 na limit",
-   "left to repay for a $25 limit": "na lang ang babayaran para sa $25 na limit",
-   "…and a bit more for each level after that. Your Dashboard shows your limit.":
-      "…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang limit mo.",
-   "Start small and grow as you repay": "Simula sa maliit, tumataas habang nagbabayad ka",
-   "Top level for now": "Pinakamataas na level sa ngayon",
-   "Top level": "Pinakamataas na level",
-   "Example: borrowing the full $25 limit to unlock the $35 level.": "Halimbawa: hiramin ang buong $25 na limit para ma-unlock ang $35 na level.",
-   "Credit limit reaches $35 = +50 Pandesal points": "Umabot sa $35 ang credit limit = +50 Pandesal points",
-   "Pending approval": "Hinihintay ang approval",
-   "Call in progress": "Nasa call ngayon",
-   "Not approved": "Hindi na-approve",
-   "Call booked": "Naka-book ang call",
-   "Video call": "Video call",
-   "Done": "Tapos na",
-   "Team approval": "Approval ng team",
-   "Team decision": "Desisyon ng team",
-   "Apply for your loan": "Mag-apply ng loan",
-   "Send your loan request": "Ipadala ang loan request",
-   "Usually within a day": "Kadalasan sa loob ng isang araw",
-   "Right after the call": "Pagkatapos ng call",
-   "Opens when you’re approved": "Bubukas kapag approved ka na",
-   "Thanks for joining! We’ll message you on Messenger.": "Salamat sa pag-join! Magme-message kami sa Messenger.",
-   "Your call is on now. Join below if you’re not in yet.": "Nagsimula na ang call mo. Mag-join sa baba kung wala ka pa.",
-   "Thank you for your time.": "Salamat sa oras mo.",
-   "With Emma · Zoom": "Kasama si Emma · Zoom",
+   'full-limit loan unlocks a $25 limit': 'na full-limit loan ang magbubukas ng $25 na limit',
+   'left to repay for a $25 limit': 'na lang ang babayaran para sa $25 na limit',
+   '…and a bit more for each level after that. Your Dashboard shows your limit.':
+      '…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang limit mo.',
+   'Start small and grow as you repay': 'Simula sa maliit, tumataas habang nagbabayad ka',
+   'Top level for now': 'Pinakamataas na level sa ngayon',
+   'Top level': 'Pinakamataas na level',
+   'Example: borrowing the full $25 limit to unlock the $35 level.':
+      'Halimbawa: hiramin ang buong $25 na limit para ma-unlock ang $35 na level.',
+   'Credit limit reaches $35 = +50 Pandesal points': 'Umabot sa $35 ang credit limit = +50 Pandesal points',
+   'Pending approval': 'Hinihintay ang approval',
+   'Call in progress': 'Nasa call ngayon',
+   'Not approved': 'Hindi na-approve',
+   'Call booked': 'Naka-book ang call',
+   'Video call': 'Video call',
+   Done: 'Tapos na',
+   'Team approval': 'Approval ng team',
+   'Team decision': 'Desisyon ng team',
+   'Apply for your loan': 'Mag-apply ng loan',
+   'Send your loan request': 'Ipadala ang loan request',
+   'Usually within a day': 'Kadalasan sa loob ng isang araw',
+   'Right after the call': 'Pagkatapos ng call',
+   'Opens when you’re approved': 'Bubukas kapag approved ka na',
+   'Thanks for joining! We’ll message you on Messenger.': 'Salamat sa pag-join! Magme-message kami sa Messenger.',
+   'Your call is on now. Join below if you’re not in yet.': 'Nagsimula na ang call mo. Mag-join sa baba kung wala ka pa.',
+   'Thank you for your time.': 'Salamat sa oras mo.',
+   'With Emma · Zoom': 'Kasama si Emma · Zoom',
 
    // src/views/withdraw/Withdraw.tsx (cash-out "Sent!" screen)
-   "Lands in a few minutes.": "Darating sa loob ng ilang minuto.",
-   "To": "Papunta sa",
-   "Paste": "I-paste",
-   "You got your pesos! 🎉": "Nakuha mo na ang pesos mo! 🎉",
+   'Lands in a few minutes.': 'Darating sa loob ng ilang minuto.',
+   To: 'Papunta sa',
+   Paste: 'I-paste',
+   'You got your pesos! 🎉': 'Nakuha mo na ang pesos mo! 🎉',
    // src/views/withdraw/Withdraw.tsx (GCrypto / PDAX cash-out: the coin is "USDCBASE")
    'Tap USDC (Base), also shown as USDCBASE. Not plain USDC.': 'I-tap ang USDC (Base), na USDCBASE din ang tawag. Hindi ang USDC lang.',
    'Tap "Receive".': 'I-tap ang "Receive".',
@@ -1135,36 +1164,36 @@ export const filipinoCoverageG: Record<string, string> = {
       'I-search ang "usdc" at i-tap ang USDCBASE. Hindi USDCPOL, USDCAVAX o USDCSOL: ibang network ang mga iyon.',
    'Confirm it says USDCBASE before continuing.': 'Siguraduhing USDCBASE ang nakalagay bago magpatuloy.',
    'Check it says USDCBASE. Tap Copy.': 'Siguraduhing USDCBASE ang nakalagay. I-tap ang Copy.',
-   'Still shows USDCBASE? Sell it': 'USDCBASE pa rin ang nakikita? Ibenta ito',
+   'Still shows USDCBASE? Sell it': 'USDCBASE pa rin ang nakalagay? Ibenta ito',
    'USDCBASE only': 'USDCBASE lang',
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "Wala pa rin pagkatapos ng 10 minuto?",
-   "Buy USDC (Base)": "Bumili ng USDC (Base)",
-   "Trade → Buy → USDC (Base), also shown as USDCBASE.": "Trade → Buy → USDC (Base), na USDCBASE din ang tawag.",
-   "Paste it, tap MAX, Send": "I-paste, i-tap ang MAX, Send",
-   "Check it says USDC (Base).": "Siguraduhing USDC (Base) ang nakalagay.",
-   "I’ll pick USDC (Base) in GCrypto": "USDC (Base) ang pipiliin ko sa GCrypto",
+   'Not here after 10 minutes?': 'Wala pa rin pagkatapos ng 10 minuto?',
+   'Buy USDC (Base)': 'Bumili ng USDC (Base)',
+   'Trade → Buy → USDC (Base), also shown as USDCBASE.': 'Trade → Buy → USDC (Base), na USDCBASE din ang tawag.',
+   'Paste it, tap MAX, Send': 'I-paste, i-tap ang MAX, Send',
+   'Check it says USDC (Base).': 'Siguraduhing USDC (Base) ang nakalagay.',
+   'I’ll pick USDC (Base) in GCrypto': 'USDC (Base) ang pipiliin ko sa GCrypto',
    // src/views/repay/AppGuideSteps.tsx (PDAX repay, 7 cards)
-   "Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.": "Bangko mo o GCash → InstaPay → PDAX. I-type ang pesos, i-confirm.",
-   "Markets → search “usdc” → USDCBASE/PHP": "Markets → i-search ang “usdc” → USDCBASE/PHP",
-   "Markets is at the bottom. Pick the one that says Base.": "Nasa ibaba ang Markets. Piliin ang may nakasulat na Base.",
-   "Buy → type the pesos → Buy USDC": "Buy → i-type ang pesos → Buy USDC",
-   "Portfolio → Send → USDCBASE": "Portfolio → Send → USDCBASE",
-   "Send is bottom right. Search “usdc”, tap USDCBASE.": "Nasa kanang ibaba ang Send. I-search ang “usdc”, i-tap ang USDCBASE.",
-   "Paste your address, tap Max, Send": "I-paste ang address mo, i-tap ang Max, Send",
+   'Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.': 'Bangko mo o GCash → InstaPay → PDAX. I-type ang pesos, i-confirm.',
+   'Markets → search “usdc” → USDCBASE/PHP': 'Markets → i-search ang “usdc” → USDCBASE/PHP',
+   'Markets is at the bottom. Pick the one that says Base.': 'Nasa ibaba ang Markets. Piliin ang may nakasulat na Base.',
+   'Buy → type the pesos → Buy USDC': 'Buy → i-type ang pesos → Buy USDC',
+   'Portfolio → Send → USDCBASE': 'Portfolio → Send → USDCBASE',
+   'Send is bottom right. Search “usdc”, tap USDCBASE.': 'Nasa kanang ibaba ang Send. I-search ang “usdc”, i-tap ang USDCBASE.',
+   'Paste your address, tap Max, Send': 'I-paste ang address mo, i-tap ang Max, Send',
    // src/views/repay/Repay.tsx: the "Buy …" step header, its subtitle and the copy card. One example
    // per amount sentence; the phrase map reuses it for every other amount.
-   "Buy ₱6,790 of USDCBASE": "Bumili ng ₱6,790 na USDCBASE",
-   "Type ₱6,790": "I-type ang ₱6,790",
-   "Buy $102.60 USDC": "Bumili ng $102.60 na USDC",
-   "Buy a bit more than $102.60 USDC": "Bumili ng medyo higit sa $102.60 na USDC",
-   "Add USDC": "Magdagdag ng USDC",
-   "covers fees": "kasama na ang fees",
-   "You have $18.40 already · covers fees": "May $18.40 ka na · kasama na ang fees",
-   "≈ ₱5,900 · covers fees": "≈ ₱5,900 · kasama na ang fees",
-   "≈ ₱5,900 · You have $18.40 already · covers fees": "≈ ₱5,900 · May $18.40 ka na · kasama na ang fees",
-   "I’ll pick USDCBASE in PDAX": "USDCBASE ang pipiliin ko sa PDAX",
-   "⚠️ Pick USDC (Base) / USDCBASE": "⚠️ Pumili ng USDC (Base) / USDCBASE",
+   'Buy ₱6,790 of USDCBASE': 'Bumili ng ₱6,790 na USDCBASE',
+   'Type ₱6,790': 'I-type ang ₱6,790',
+   'Buy $102.60 USDC': 'Bumili ng $102.60 na USDC',
+   'Buy a bit more than $102.60 USDC': 'Bumili ng medyo higit sa $102.60 na USDC',
+   'Add USDC': 'Magdagdag ng USDC',
+   'covers fees': 'kasama na ang fees',
+   'You have $18.40 already · covers fees': 'May $18.40 ka na · kasama na ang fees',
+   '≈ ₱5,900 · covers fees': '≈ ₱5,900 · kasama na ang fees',
+   '≈ ₱5,900 · You have $18.40 already · covers fees': '≈ ₱5,900 · May $18.40 ka na · kasama na ang fees',
+   'I’ll pick USDCBASE in PDAX': 'USDCBASE ang pipiliin ko sa PDAX',
+   '⚠️ Pick USDC (Base) / USDCBASE': '⚠️ Piliin ang USDC (Base) / USDCBASE',
    // ── The credit ladder copy pass (2026-11-30): only what is true for everyone. ──
    // NEEDS A NATIVE SPEAKER CHECK (2026-11-30): every line from here to the end of this block.
    'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Learn what a Credit-Building Loan is.':
@@ -1175,8 +1204,10 @@ export const filipinoCoverageG: Record<string, string> = {
       'Ang Credit Level ang borrowing limit mo. Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti.',
    'Everyone starts small. Repay a Credit-Building Loan on time and your limit will probably go up.':
       'Lahat ay nagsisimula sa maliit. Bayaran on time ang Credit-Building Loan at malamang tataas ang limit mo.',
-   'Repay a full-limit loan on time, and your limit will probably go up.': 'Bayaran on time ang full-limit loan, at malamang tataas ang limit mo.',
-   'Repay a full-limit loan on time and your limit will probably go up.': 'Malamang tataas ang limit mo kapag nabayaran on time ang full-limit loan.',
+   'Repay a full-limit loan on time, and your limit will probably go up.':
+      'Bayaran on time ang full-limit loan, at malamang tataas ang limit mo.',
+   'Repay a full-limit loan on time and your limit will probably go up.':
+      'Malamang tataas ang limit mo kapag nabayaran on time ang full-limit loan.',
    'Your Dashboard shows the best days to pay.': 'Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
    'Your first limit is small. Borrow your full limit, pay on time, and it will probably go up, little by little. Your Dashboard shows it.':
       'Maliit ang una mong limit. Hiramin ang buong limit mo, magbayad on time, at malamang tataas ito, paunti-unti. Nasa Dashboard mo ito.',
@@ -1189,26 +1220,27 @@ export const filipinoCoverageG: Record<string, string> = {
    'A borrower who pays on time can grow their limit, little by little.':
       'Ang borrower na nagbabayad on time ay puwedeng mapalaki ang limit niya, paunti-unti.',
    'Borrowers can level up by taking a Credit Building loan at their current limit and repaying it on time.':
-      'Puwedeng mag-level up ang borrower kapag kumuha siya ng Credit Building loan sa kasalukuyan niyang limit at binayaran ito on time.',
+      'Puwedeng mag-level up ang borrower kapag kumuha siya ng Credit-Building Loan na katumbas ng limit niya ngayon at binayaran ito on time.',
    'A full-limit loan. If it is repaid on time, the borrower’s limit can grow.':
       'Isang full-limit loan. Kapag nabayaran ito on time, puwedeng lumaki ang limit ng borrower.',
    'Example: borrowing the full limit and repaying it on time.': 'Halimbawa: paghiram ng buong limit at pagbabayad nito on time.',
    // ── When to pay, said the same way everywhere (2026-12-17; creditLevelsTiming "neutral"). ──
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-17): every line from here to the end of this block.
    'Always pay by the due day. Your Dashboard shows the best days to pay.':
-      'Laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
+      'Laging magbayad hanggang sa due date. Nasa Dashboard mo ang pinakamagandang araw para magbayad.',
    'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
-      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo hanggang sa due day. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.',
+      'Kumuha ng Credit-Building Loan na katumbas ng buong limit mo ngayon at bayaran ito nang buo hanggang sa due date. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.',
    'When should you pay?': 'Kailan ka dapat magbayad?',
-   'By the due day': 'Hanggang sa due day',
+   'By the due day': 'Hanggang sa due date',
    'Yes — always pay by the due day. Your Dashboard shows your best days.':
-      'Tama — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
+      'Tama — laging magbayad hanggang sa due date. Nasa Dashboard mo ang pinakamagandang araw.',
    'Not quite — always pay by the due day. Your Dashboard shows your best days.':
-      'Hindi pa — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
+      'Hindi pa tama — laging magbayad hanggang sa due date. Nasa Dashboard mo ang pinakamagandang araw.',
    // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
    'Left to borrow: $': 'Puwede pang hiramin: $',
    'You have $50 left to borrow right now.': 'Puwede ka pang humiram ng $50 ngayon.',
-   'What you can still borrow while your other loan or request is open.': 'Ang puwede mo pang hiramin habang may bukas kang loan o request.',
+   'What you can still borrow while your other loan or request is open.':
+      'Ang puwede mo pang hiramin habang may bukas kang loan o request.',
    // Our AI is down and their paper waits: proof page + the loan form's card (Dec 2026). NEEDS A NATIVE CHECK.
    'Thanks, we got it!': 'Salamat, natanggap na namin!',
    'Thanks for your answers!': 'Salamat sa mga sagot mo!',
@@ -1220,7 +1252,7 @@ export const filipinoCoverageG: Record<string, string> = {
    'Please come back later.': 'Bumalik ka na lang mamaya.',
    'Please come back later to finish your loan request.': 'Bumalik ka na lang mamaya para tapusin ang loan request mo.',
    'Send “DOCS” to us on Messenger so we can reach you there.': 'I-send ang “DOCS” sa amin sa Messenger para ma-contact ka namin doon.',
-   'Send “DOCS” on Messenger': 'I-message ang “DOCS”',
+   'Send “DOCS” on Messenger': 'I-send ang “DOCS” sa Messenger',
    'We have your paper': 'Nasa amin na ang papel mo',
    'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
       'Nasa amin na ang papel mo, pero hindi gumagana ang reader namin ngayon. Hindi na kailangang i-send ulit. Bumalik ka na lang mamaya para tapusin ang request mo.'

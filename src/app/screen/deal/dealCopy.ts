@@ -44,7 +44,7 @@ export const DEAL_COPY = {
          fee: `Fee (${FIRST_LOAN.feePercent}%)`,
          payBack: 'Babayaran mo',
          day: `Ikaw ang pipili ng araw: ${FIRST_LOAN.minDays} hanggang ${FIRST_LOAN.maxDays} araw`,
-         next: 'Sunod',
+         next: 'Susunod',
          back: 'Bumalik'
       },
       sign: {

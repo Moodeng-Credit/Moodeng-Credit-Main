@@ -32,6 +32,12 @@ describe('food vouchers: halfway rule', () => {
       expect(getRepayRewardLine(streak({ current: 1, best: 1, nextStep: 3, toGo: 2 }), 28, 'fil', window)).toBe(
          'Magbayad Dec 1 – Dec 16 → 🔥 streak 2'
       );
+      // Bahasa, Thai and Vietnamese: the month in their own words too.
+      expect(['id', 'th', 'vi'].map((locale) => getRepayRewardLine(streak({}), 28, locale, window))).toEqual([
+         'Bayar 1 Des – 16 Des → makanan ₱50',
+         'ชำระ 1 ธ.ค. – 16 ธ.ค. → อาหาร ₱50',
+         'Trả 1 tháng Mười Hai – 16 tháng Mười Hai → đồ ăn ₱50'
+      ]);
       expect(getRewardWindow(card, Date.parse('2026-12-02T00:00:00Z'))).toBeNull();
       expect(getRewardWindow({ ...card, rewardFrom: null })).toBeNull();
    });

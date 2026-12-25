@@ -162,13 +162,13 @@ const CLUBS: readonly Badge[] = [
 /** raise_amount_hidden: a club just reached, without its amount (the club names are dollar limits). */
 // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
 const HIDDEN_CLUB = { en: 'New milestone', fil: 'Bagong milestone' };
-const ON_TIME: Badge = { at: 0, icon: '✅', en: 'On-time payer', fil: 'On-time na nagbayad' };
+const ON_TIME: Badge = { at: 0, icon: '✅', en: 'On-time payer', fil: 'On-time magbayad' };
 
 const topOf = (ceiling: number | null | undefined) => (ceiling && Number.isFinite(ceiling) && ceiling > 0 ? ceiling : FALLBACK_TOP);
 /** Highest first: their top, then the clubs below it. */
 const milestonesFor = (ceiling: number | null | undefined): Badge[] => {
    const top = topOf(ceiling);
-   return [{ at: top, icon: '🏆', en: 'Top of the ladder', fil: 'Tuktok ng hagdan' }, ...CLUBS.filter((club) => club.at < top)];
+   return [{ at: top, icon: '🏆', en: 'Top of the ladder', fil: 'Pinakatuktok' }, ...CLUBS.filter((club) => club.at < top)];
 };
 
 /** The badge this spin earned: a line they just crossed, else "On-time payer". */
@@ -272,11 +272,20 @@ export const shouldPollSpin = ({
    !wheelShown &&
    polls < MAX_SPIN_POLLS;
 
+/** A date is not a text the page translator can look up, so these languages get theirs written in the language itself. */
+const DAY_LOCALE: Record<string, string> = { id: 'id-ID', th: 'th-TH', vi: 'vi-VN' };
+/** How a date inside a sentence is written: Bahasa, Thai and Vietnamese in their own words, everyone else "Dec 25". */
+export const sentenceDateLocale = (locale?: string): string => DAY_LOCALE[locale ?? ''] ?? 'en-US';
 /** "Thu, Dec 4", always on Manila's calendar, for the day the spin really opens. '' when the date can't be read. */
-export const spinUnlockLabel = (at: string | number | Date): string => {
+export const spinUnlockLabel = (at: string | number | Date, locale?: string): string => {
    const opens = spinOpensAt(parseServerTime(at));
    if (!Number.isFinite(opens)) return '';
-   return new Date(opens).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: SPIN_ZONE });
+   return new Date(opens).toLocaleDateString(sentenceDateLocale(locale), {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: SPIN_ZONE
+   });
 };
 
 /**
@@ -541,13 +550,34 @@ export const capSpinOffer = (offer: SpinOffer, limit: number, cap: number | null
 export const tierNextLimit = (limit: number, offer: TierOffer): number | null =>
    offer.known && offer.canGrow && offer.full > 0 ? limit + offer.full : null;
 
+const TIER_ADVICE_COPY = {
+   id: {
+      full: 'Bayar sekarang: ini hari-hari terbaikmu.',
+      early: (from: string) => `Bayar mulai ${from} supaya limitmu naik. Bayar sekarang: satu putaran, limit belum tentu naik.`,
+      tooEarly: (from: string, earns: string) => `Bayar mulai ${from} supaya limitmu naik. Sebelum ${earns}, pembayaran tidak menambah limit.`
+   },
+   th: {
+      full: 'ชำระตอนนี้เลย นี่คือช่วงวันที่ดีที่สุดของคุณ',
+      early: (from: string) => `ชำระตั้งแต่ ${from} เพื่อให้วงเงินเพิ่มขึ้น หากชำระตอนนี้ ได้หมุน 1 ครั้ง แต่วงเงินอาจไม่เพิ่ม`,
+      tooEarly: (from: string, earns: string) => `ชำระตั้งแต่ ${from} เพื่อให้วงเงินเพิ่มขึ้น หากชำระก่อน ${earns} วงเงินจะไม่เพิ่ม`
+   },
+   vi: {
+      full: 'Trả ngay: đây là những ngày tốt nhất của bạn.',
+      early: (from: string) => `Trả từ ${from} để hạn mức tăng. Trả bây giờ: một lượt quay, chưa chắc tăng hạn mức.`,
+      tooEarly: (from: string, earns: string) => `Trả từ ${from} để hạn mức tăng. Trả trước ${earns} thì hạn mức không tăng.`
+   }
+};
+
 /**
  * The one line under the dates. `growsFrom` / `earnsFrom` are short dates ("Dec 25"). Null when late (the
  * screen has its own late line). No amounts: the number is the big one on the card.
  */
 export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; earnsFrom: string }, locale?: string): string | null => {
-   const fil = lang(locale) === 'fil';
    if (phase === 'late') return null;
+   // The dates sit inside the sentence, so the page translator can't match it: these languages have their own words.
+   const own = locale === 'id' || locale === 'th' || locale === 'vi' ? TIER_ADVICE_COPY[locale] : null;
+   if (own) return phase === 'full' ? own.full : phase === 'early' ? own.early(dates.growsFrom) : own.tooEarly(dates.growsFrom, dates.earnsFrom);
+   const fil = lang(locale) === 'fil';
    if (phase === 'full') return fil ? 'Magbayad na: ito ang pinakamagandang araw mo.' : 'Pay now: these are your best days.';
    if (phase === 'early') {
       return fil
@@ -650,11 +680,11 @@ export const LIMIT_CLAIM_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
       waitRest: 'Naghihintay pa para sa iyo ang natitira.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
-      proofSend: 'Ipadala ang patunay ng kita mo para makuha ito.',
+      proofSend: 'I-send ang proof of income mo para makuha ito.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
-      proofButton: 'Ipadala ang patunay ng kita',
+      proofButton: 'I-send ang proof of income',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
-      proofChecking: 'Binabasa namin ang patunay ng kita mo. Naghihintay ang dagdag mo.',
+      proofChecking: 'Binabasa namin ang proof of income mo. Naghihintay ang dagdag mo.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
       proofThree: (done: number) => `Magpadala ng 3 bagay para makuha ito. ${done} sa 3 ang tapos.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)

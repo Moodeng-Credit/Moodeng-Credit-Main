@@ -95,7 +95,7 @@ const GETTING_STARTED_COPY = {
          { title: 'Tingnan ang mga benepisyo', description: 'Alamin kung bakit sulit ito' },
          { title: 'Bakit USDC ang gamit ng Moodeng', description: 'Alamin kung paano gumagana ang USDC' },
          { title: 'Alamin ang Credit Leveling System', description: 'Palakihin ang limit, bumuo ng tiwala' },
-         { title: 'Matuto pa sa Academy', description: 'Paghiram, wallet, Pandesal points, at Credit Level' },
+         { title: 'Alamin pa sa Academy', description: 'Paghiram, wallet, Pandesal points, at Credit Level' },
          { title: 'Basahin ang mga blog ng Moodeng', description: 'Mga kuwento tungkol sa patas na credit, illegal OLA, at tiwala' }
       ]
    },
@@ -104,15 +104,15 @@ const GETTING_STARTED_COPY = {
       heading: 'Pelajari dasar-dasar Moodeng',
       latestVideo: 'Panduan video terbaru',
       latestVideoTitle: 'Panduan video terbaru',
-      lenderBenefitsTitle: 'Manfaat pemberi pinjaman',
-      lenderBenefitsDescription: 'Lihat mengapa memberi pinjaman penting',
+      lenderBenefitsTitle: 'Manfaat moo-lender',
+      lenderBenefitsDescription: 'Lihat kenapa memberi pinjaman itu penting',
       basics: [
          { title: 'Lihat panduan', description: 'Mulai cepat untuk pengguna baru' },
          { title: 'Lihat manfaat', description: 'Lihat kenapa ini sepadan' },
-         { title: 'Mengapa Moodeng memakai USDC', description: 'Pelajari cara kerja USDC' },
+         { title: 'Kenapa Moodeng memakai USDC', description: 'Pelajari cara kerja USDC' },
          { title: 'Pelajari sistem naik Level Kredit', description: 'Naikkan limit, bangun kepercayaan' },
          { title: 'Pelajari lebih lanjut di Academy', description: 'Pinjaman, dompet, poin Pandesal, dan Level Kredit' },
-         { title: 'Baca Blog Moodeng', description: 'Cerita tentang kredit adil, rentenir, dan kepercayaan' }
+         { title: 'Baca Blog Moodeng', description: 'Cerita tentang kredit yang adil, pinjol ilegal, dan kepercayaan' }
       ]
    },
    th: {
@@ -120,7 +120,7 @@ const GETTING_STARTED_COPY = {
       heading: 'เรียนรู้พื้นฐานของ Moodeng',
       latestVideo: 'วิดีโอคู่มือล่าสุด',
       latestVideoTitle: 'วิดีโอคู่มือล่าสุด',
-      lenderBenefitsTitle: 'ประโยชน์สำหรับผู้ให้กู้',
+      lenderBenefitsTitle: 'ประโยชน์สำหรับ Moo-lender',
       lenderBenefitsDescription: 'ดูว่าทำไมการปล่อยกู้จึงสำคัญ',
       basics: [
          { title: 'ดูคู่มือ', description: 'เริ่มต้นอย่างรวดเร็วสำหรับผู้ใช้ใหม่' },
@@ -128,7 +128,7 @@ const GETTING_STARTED_COPY = {
          { title: 'ทำไม Moodeng จึงใช้ USDC', description: 'เรียนรู้ว่า USDC ทำงานอย่างไร' },
          { title: 'เรียนรู้ระบบการเลื่อนระดับเครดิต', description: 'เพิ่มวงเงิน สร้างความน่าเชื่อถือ' },
          { title: 'เรียนรู้เพิ่มเติมที่อะคาเดมี', description: 'การยืม กระเป๋าเงิน แต้ม Pandesal และระดับเครดิต' },
-         { title: 'อ่านบล็อก Moodeng', description: 'เรื่องราวเกี่ยวกับเครดิตที่เป็นธรรม เงินกู้นอกระบบ และความน่าเชื่อถือ' }
+         { title: 'อ่านบล็อก Moodeng', description: 'เรื่องราวเกี่ยวกับเครดิตที่เป็นธรรม แอปเงินกู้เถื่อน และความน่าเชื่อถือ' }
       ]
    },
    vi: {
@@ -136,7 +136,7 @@ const GETTING_STARTED_COPY = {
       heading: 'Tìm hiểu những điều cơ bản về Moodeng',
       latestVideo: 'Video hướng dẫn mới nhất',
       latestVideoTitle: 'Video hướng dẫn mới nhất',
-      lenderBenefitsTitle: 'Lợi ích cho người cho vay',
+      lenderBenefitsTitle: 'Lợi ích cho moo-lender',
       lenderBenefitsDescription: 'Xem vì sao việc cho vay có ý nghĩa',
       basics: [
          { title: 'Xem hướng dẫn', description: 'Bắt đầu nhanh cho người dùng mới' },
@@ -144,7 +144,7 @@ const GETTING_STARTED_COPY = {
          { title: 'Vì sao Moodeng dùng USDC', description: 'Tìm hiểu USDC hoạt động ra sao' },
          { title: 'Tìm hiểu hệ thống nâng hạng tín dụng', description: 'Tăng hạn mức, xây dựng niềm tin' },
          { title: 'Tìm hiểu thêm tại Học viện', description: 'Vay, ví, điểm Pandesal và Hạng tín dụng' },
-         { title: 'Đọc Blog Moodeng', description: 'Câu chuyện về tín dụng công bằng, cho vay nặng lãi và niềm tin' }
+         { title: 'Đọc Blog Moodeng', description: 'Câu chuyện về tín dụng công bằng, app cho vay bất hợp pháp và niềm tin' }
       ]
    }
 } as const;

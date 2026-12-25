@@ -27,6 +27,7 @@ import {
    moveDays,
    moveDueDate,
    type MoveResult,
+   moveToLabel,
    moveUsd,
    openFor,
    PAID_KINDS,
@@ -382,7 +383,7 @@ export default function CantPayCard({
                               ) : paid ? (
                                  t.extendTo(paidDayLabel(paid.newDueOn, lang))
                               ) : pickDay ? (
-                                 t.moveTo(moveDayLabel(pickDay, lang))
+                                 moveToLabel(pickDay, locale)
                               ) : (
                                  t.moveMine
                               )}

@@ -96,8 +96,8 @@ const COPY = {
          button: 'Ipakita ang kita ko'
       },
       team_top: {
-         title: 'Nakatakda ang limit mo sa ngayon',
-         body: 'Itinakda ito ng team para sa iyo. Nagbago ang kita mo? Sabihin sa amin.',
+         title: 'Naka-set na ang limit mo sa ngayon',
+         body: 'Sinet ito ng team namin para bagay sa iyo. Nagbago ang kita mo? Sabihin sa amin.',
          button: 'I-message kami'
       },
       small: {

@@ -267,7 +267,7 @@ function TrustPointRewardsPanel({
    const [isRewardsHelpOpen, setIsRewardsHelpOpen] = useState(false);
    const progress = getTrustPointRewardProgress(pointsTotal, unlockedRewardIds);
    const visibleRewards = progress.rewards.slice(0, 3);
-   const nextRewardLabel = progress.nextReward ? progress.nextReward.title : 'all preview rewards';
+   const nextRewardLabel = progress.nextReward ? progress.nextReward.title : 'All rewards unlocked';
 
    return (
       <section className="rounded-[18px] border border-md-primary-100 bg-white p-4 shadow-[0_10px_28px_rgba(36,13,72,0.06)]">
@@ -417,9 +417,14 @@ export default function Milestones() {
    // Not verified yet: their next step on the way to a first loan, same as everywhere else.
    const journey = useVerificationJourney();
    const setupCtaLabel = !isVerified ? journey.cta : 'Add a wallet';
-   const setupEmptyCopy = !isVerified
-      ? `${journey.body} Then you start building your public trust record.`
-      : 'Set up your Instant Wallet (or connect a Base Account) to unlock borrowing and start building your public trust record.';
+   // Two sentences, two pieces of text: the page translation looks each one up whole.
+   const setupEmptyCopy = !isVerified ? (
+      <>
+         {journey.body} Then you start building your public trust record.
+      </>
+   ) : (
+      'Set up your Instant Wallet (or connect a Base Account) to unlock borrowing and start building your public trust record.'
+   );
    const handleSetupCtaClick = useCallback(() => {
       if (!isVerified) {
          journey.go();

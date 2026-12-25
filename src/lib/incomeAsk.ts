@@ -233,7 +233,7 @@ export const INCOME_ASK_COPY: Record<
       stepTitleFresh: 'Bago mo i-send: ipakita ang pinakabago mong kita',
       stepBody: 'Makakatulong ito para lumaki ang limit mo.',
       stepFacts: ['Payslip, o GCash o Maya history mo', 'Puwede ang photo o screenshot', 'Mga isang minuto lang'],
-      stepButton: 'Ilagay ngayon',
+      stepButton: 'I-add na ngayon',
       stepSkip: 'Mamaya na, i-send ang request ko',
       stepRequiredNote: 'Mase-send agad ang request mo pagkatapos.'
    }

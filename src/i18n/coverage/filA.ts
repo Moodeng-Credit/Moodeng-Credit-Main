@@ -52,7 +52,7 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/app/auth/confirm/page.tsx
    'We could not finish checking your email session. Please sign in again.':
-      'Hindi namin natapos i-check ang email session mo. Mag-sign in ulit.',
+      'Hindi namin natapos ang pag-check sa email session mo. Mag-sign in ulit.',
    'This account can’t sign in': 'Hindi makakapag-sign in ang account na ito',
    'It has been suspended. If you think this is a mistake, email us and we’ll look into it.':
       'Na-suspend ito. Kung sa tingin mo ay mali ito, i-email kami at titingnan namin.',
@@ -69,9 +69,9 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/app/auth/telegram/callback/page.tsx
    'Missing Telegram auth data. Please try again.': 'Kulang ang Telegram auth data. Subukan ulit.',
-   'Telegram login failed.': 'Hindi nagtagumpay ang Telegram login.',
+   'Telegram login failed.': 'Hindi natuloy ang Telegram login.',
    'Unexpected error during Telegram login.': 'May hindi inaasahang error habang nagla-login sa Telegram.',
-   'Telegram login failed': 'Hindi nagtagumpay ang Telegram login',
+   'Telegram login failed': 'Hindi natuloy ang Telegram login',
 
    // src/app/auth/verify-code/page.tsx
    'Could not resend the code. Try again in a moment.': 'Hindi ma-resend ang code. Subukan ulit maya-maya.',
@@ -225,7 +225,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'this app': 'app na ito',
    'Open in Chrome': 'Buksan sa Chrome',
    'Link copied ✓': 'Nakopya ang link ✓',
-   'Copy link': 'Kopyahin ang link',
+   'Copy link': 'I-copy ang link',
    'Open in your browser': 'Buksan sa browser mo',
    'Open Moodeng in your browser': 'Buksan ang Moodeng sa browser mo',
    "Google sign-in and wallet payments don't work inside": 'Hindi gumagana ang Google sign-in at wallet payments sa loob ng',
@@ -260,7 +260,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'at the top of': 'sa itaas ng',
    'and choose': 'at piliin ang',
    ', then paste the link.': ', tapos i-paste ang link.',
-   'Still stuck? Message support': 'Naiipit pa rin? I-message ang support',
+   'Still stuck? Message support': 'May problema pa rin? I-message ang support',
 
    // src/components/SocialContactRequiredNotifier.tsx
    'A message from the Moodeng team': 'Mensahe mula sa Moodeng team',
@@ -299,7 +299,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Enter custom amount': 'Maglagay ng sariling halaga',
    'Processing...': 'Pinoproseso...',
    'You can repay any amount at any time before the due date. Ensure full repayment by the due date to maintain your credit score.':
-      'Puwede kang magbayad ng kahit anong halaga anumang oras bago ang due date. Siguraduhing buo mo nang nabayaran pagdating ng due date para manatiling maayos ang credit standing mo.',
+      'Puwede kang magbayad ng kahit anong halaga anumang oras bago ang due date. Siguraduhing buo mo nang nabayaran pagdating ng due date para manatiling maayos ang credit score mo.',
 
    // src/components/WalletNetworkBlockNotice.tsx
    'Network is blocking wallet sign-in': 'Bina-block ng network ang wallet sign-in',
@@ -311,7 +311,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Get the free 1.1.1.1 app': 'Kunin ang libreng 1.1.1.1 app',
    'Checking…': 'Chine-check…',
    "I've turned it on — Retry": 'Naka-on na — Subukan ulit',
-   'Still stuck? Message the team': 'Naiipit pa rin? I-message ang team',
+   'Still stuck? Message the team': 'May problema pa rin? I-message ang team',
 
    // src/components/auth/AuthErrorAlert.tsx
    "We couldn't sign you in with": 'Hindi ka namin ma-sign in gamit ang',
@@ -337,8 +337,8 @@ export const filipinoCoverageA: Record<string, string> = {
    'Last used': 'Huling ginamit',
 
    // src/components/auth/SignUpFormErrorAlert.tsx
-   'Password must be longer than 8 characters. Choose a stronger password to continue.':
-      'Dapat mas mahaba sa 8 characters ang password. Pumili ng mas matibay na password para magpatuloy.',
+   'Password must be at least 8 characters. Choose a stronger password to continue.':
+      'Dapat hindi bababa sa 8 characters ang password. Pumili ng mas matibay na password para magpatuloy.',
    'Passwords do not match. Please re-enter your password.': 'Hindi magkapareho ang mga password. Ilagay ulit ang password mo.',
    'This email address has been permanently locked. Please try a different email or contact support if you believe this is a mistake.':
       'Permanenteng naka-lock ang email address na ito. Sumubok ng ibang email o kontakin ang support kung sa tingin mo ay mali ito.',
@@ -365,14 +365,14 @@ export const filipinoCoverageA: Record<string, string> = {
    // src/app/verify/page.tsx
    'Continue to World ID': 'Magpatuloy sa World ID',
    'Step 1 of 2 done': 'Tapos na ang Hakbang 1 sa 2',
-   'No World ID? Verify with your ID instead': 'Walang World ID? I-verify na lang gamit ang ID mo',
+   'No World ID? Verify with your ID instead': 'Walang World ID? Mag-verify na lang gamit ang ID mo',
    'Need help from our team?': 'Kailangan ng tulong mula sa team namin?',
    'Message us on Telegram': 'I-message kami sa Telegram',
    'Message us on Facebook': 'I-message kami sa Facebook',
    'Something went wrong. Please try again.': 'May nangyaring mali. Subukan ulit.',
    'Ready for face scan': 'Handa na para sa face scan',
    'Setting up…': 'Sine-set up…',
-   'Starting your verification. Keep this screen open.': 'Sinisimulan ang verification mo. Panatilihing bukas ang screen na ito.',
+   'Starting your verification. Keep this screen open.': 'Sinisimulan ang verification mo. Huwag isara ang screen na ito.',
    'Before you start': 'Bago ka magsimula',
    'Open verification': 'Buksan ang verification',
    'Waiting for face scan…': 'Hinihintay ang face scan…',
@@ -389,7 +389,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Reviewing your verification…': 'Sinusuri ang verification mo…',
    'Check status': 'Tingnan ang status',
    'Go to dashboard': 'Pumunta sa dashboard',
-   'Manual review in progress': 'Isinasagawa ang manual review',
+   'Manual review in progress': 'Ginagawa pa ang manual review',
    'Continue verification': 'Ipagpatuloy ang verification',
    'Verified!': 'Verified!',
    'Your identity has been confirmed. Taking you to the next step.': 'Nakumpirma na ang identity mo. Dinadala ka na sa susunod na hakbang.',
@@ -401,7 +401,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Preparing verification.': 'Inihahanda ang verification.',
 
    // src/components/Header/MobileNav.tsx
-   'Mobile navigation': 'Menu ng mobile',
+   'Mobile navigation': 'Menu sa mobile',
 
    // src/components/InAppBrowserNotice.tsx
    'Open in Browser': 'Buksan sa browser',
@@ -422,7 +422,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Close filters': 'Isara ang mga filter',
    'Swipe right to close filters': 'I-swipe pakanan para isara ang mga filter',
    'Payback is the total amount the borrower agrees to return. This filters the extra payback above the loan principal. Example: a $10 loan with a $13 payback is 30%.':
-      'Ang payback ang kabuuang halagang pumayag ang borrower na ibalik. Ang sinasala ng filter na ito ay ang dagdag na payback lampas sa principal ng loan. Halimbawa: 30% ang $10 na loan na may $13 na payback.',
+      'Ang payback ay ang kabuuang halagang pumayag ang borrower na bayaran. Ang sinasala ng filter na ito ay ang dagdag na payback bukod sa mismong hiniram. Halimbawa: 30% ang $10 na loan na may $13 na payback.',
    'Repayment Date': 'Petsa ng pagbabayad',
    'Borrow Type': 'Uri ng paghiram',
 
@@ -441,7 +441,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Mobile benefits navigation': 'Menu ng mga benepisyo sa mobile',
 
    // src/components/support/SupportContactsModal.tsx
-   'Contact us via': 'Makipag-ugnayan sa amin sa pamamagitan ng',
+   'Contact us via': 'Kontakin kami sa',
    'Live chat': 'Live chat',
    'Fastest — we reply here and by email': 'Pinakamabilis — sasagot kami rito at sa email',
    'Support contacts': 'Mga contact ng support',
@@ -450,14 +450,14 @@ export const filipinoCoverageA: Record<string, string> = {
    'Here are support contacts for your expired loan request. We can help you connect with a moo-lender or decide whether to post again.':
       'Narito ang mga contact ng support para sa expired mong loan request. Matutulungan ka naming kumonekta sa isang moo-lender o magdesisyon kung mag-post ulit.',
    'Here are support contacts for World ID verification if your status did not update after completing World ID.':
-      'Narito ang mga contact ng support para sa World ID verification kung hindi na-update ang status mo pagkatapos tapusin ang World ID.',
+      'Narito ang mga contact ng support para sa World ID verification kung hindi na-update ang status mo pagkatapos mong mag-verify gamit ang World ID.',
    'Close support contacts': 'Isara ang mga contact ng support',
 
    // src/components/ui/Modal.tsx
    'Close modal': 'Isara ang modal',
 
    // src/components/ui/YouTubeVideoLightbox.tsx
-   'Credit Levelling Guide': 'Gabay sa Credit Leveling',
+   'Credit Leveling Guide': 'Gabay sa Credit Leveling',
 
    // src/components/verification/CountryFlags.tsx
    Vietnam: 'Vietnam',
@@ -474,9 +474,9 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/components/verification/VerifyYourselfModal.tsx
    'Verify by scanning your passport with your phone in the World App — no Orb visit needed. You need an':
-      'I-verify sa pamamagitan ng pag-scan ng passport mo gamit ang phone mo sa World App — hindi na kailangang bumisita sa Orb. Kailangan mo ng',
+      'Mag-verify sa pag-scan ng passport mo gamit ang phone mo sa World App — hindi na kailangang pumunta sa Orb. Kailangan mo ng',
    'Get the World App': 'Kunin ang World App',
-   'Need help with this step?': 'Kailangan ng tulong sa step na ito?',
+   'Need help with this step?': 'Kailangan ng tulong sa hakbang na ito?',
    'World ID is verified in person at an Orb — a physical device available only in certain countries — or with a passport scan in the World App. Pick the option that matches you.':
       "Vine-verify ang World ID nang personal sa isang Orb — isang physical device na available lang sa ilang bansa — o sa pag-scan ng passport sa World App. Piliin ang opsyong akma sa'yo.",
    'New to World ID?': 'Bago sa World ID?',
@@ -493,11 +493,11 @@ export const filipinoCoverageA: Record<string, string> = {
    'Human Verified with World ID': 'Na-verify bilang tao gamit ang World ID',
 
    // src/components/worldId/WorldIdVerificationOverlays.tsx
-   'This may take a few seconds.': 'Baka tumagal ng ilang segundo ito.',
-   'Keep waiting': 'Magpatuloy sa paghihintay',
+   'This may take a few seconds.': 'Baka tumagal ito ng ilang segundo.',
+   'Keep waiting': 'Maghintay pa',
    'Verification status': 'Status ng verification',
    'Having trouble?': 'May problema?',
-   'Still stuck? Contact support': 'Naiipit pa rin? Kontakin ang support',
+   'Still stuck? Contact support': 'May problema pa rin? Kontakin ang support',
    'Close verification help': 'Isara ang tulong sa verification',
 
    // src/components/worldId/modal/AlreadyUsedModal.tsx
@@ -614,8 +614,8 @@ export const filipinoCoverageA: Record<string, string> = {
    'Short term': 'Short-term',
    'Repayment amount': 'Halaga ng bayad',
    'Usual loan size': 'Karaniwang laki ng loan',
-   'Typical payment time': 'Karaniwang oras ng bayad',
-   'See How Growth Works': 'Tingnan kung paano lumalaki ang limit',
+   'Typical payment time': 'Karaniwang tagal bago magbayad',
+   'See How Growth Works': 'Tingnan kung paano ka lalago',
    'Mecha says': 'Sabi ni Mecha',
    'Moodeng Academy': 'Moodeng Academy',
    'Video guide': 'Video na gabay',
@@ -632,17 +632,17 @@ export const filipinoCoverageA: Record<string, string> = {
    'Level up': 'Mag-level up',
    Quiz: 'Quiz',
    'Why do borrowers verify with World ID?': 'Bakit nagve-verify ang mga borrower gamit ang World ID?',
-   'To prove they are unique': 'Para patunayang natatangi sila',
+   'To prove they are unique': 'Para mapatunayang unique sila',
    'Why do borrowers set up a wallet (Instant Wallet or Base Account)?':
       'Bakit nagse-set up ng wallet (Instant Wallet o Base Account) ang mga borrower?',
    'To receive USDC loans and build onchain reputation': 'Para makatanggap ng USDC loan at bumuo ng onchain na reputasyon',
-   'Your credit limit is $15. What is a $10 request?': 'Ang credit limit mo ay $15. Ano ang $10 na request?',
+   'Your credit limit is $15. What is a $10 request?': '$15 ang credit limit mo. Anong uri ng loan ang $10 na request?',
    'Your credit limit is $15. What is a $20 request?': 'Ang credit limit mo ay $15. Ano ang $20 na request?',
    'Credit-building': 'Credit-building',
    'What helps a borrower build a stronger record?': 'Ano ang tumutulong sa isang borrower na bumuo ng mas matibay na record?',
    'Repaying clearly and on time': 'Malinaw at on-time na pagbabayad',
    'Nice practice request.': 'Magandang practice request.',
-   'Strong repayment move.': 'Magandang hakbang sa pagbabayad.',
+   'Strong repayment move.': 'Ang galing ng pagbabayad mo.',
    'Nice! Repaying is super important on Moodeng. On-time repayment helps your trust record, keeps moo-lenders confident, and can unlock better borrowing limits over time.':
       'Ang galing! Sobrang importante ang pagbabayad sa Moodeng. Nakakatulong ang on-time na pagbabayad sa trust record mo, pinapanatiling kampante ang mga moo-lender, at puwedeng mag-unlock ng mas mataas na borrowing limit habang tumatagal.',
    'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
@@ -659,22 +659,22 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/views/academy/MoneyGuide.tsx
    'Getting verified, funding your wallet, cashing out, and repaying — in one friendly place.':
-      'Pag-verify, pagpondo sa wallet mo, pag-cash out, at pagbabayad — lahat sa iisang madaling lugar.',
+      'Pag-verify, pagpondo sa wallet mo, pag-cash out, at pagbabayad — nasa iisang lugar, madaling sundan.',
    'Read more': 'Magbasa pa',
    'How to verify, add USDC to your wallet, withdraw to your bank, and repay your loan on Moodeng.':
-      'Paano mag-verify, magdagdag ng USDC sa wallet mo, mag-withdraw sa bank mo, at magbayad ng loan mo sa Moodeng.',
+      'Paano mag-verify, magdagdag ng USDC sa wallet mo, mag-withdraw papunta sa bank mo, at magbayad ng loan mo sa Moodeng.',
    'Verify your identity': 'I-verify ang identity mo',
    'A quick national ID photo and selfie check confirms you’re a real, unique person. Most checks finish within minutes.':
-      'Kinukumpirma ng mabilis na check ng national ID photo at selfie na totoo at natatanging tao ka. Karamihan sa mga check ay natatapos sa loob ng ilang minuto.',
+      'Sa mabilis na national ID photo at selfie check, makukumpirma na totoo at unique na tao ka. Karamihan sa mga check, tapos sa loob ng ilang minuto.',
    Selfie: 'Selfie',
    'Add funds to your wallet': 'Magdagdag ng pondo sa wallet mo',
    'USDC on the Base network': 'USDC sa Base network',
    'Buy USDC on an exchange or with a card, then send it to your wallet — always on Base. Or bridge it from another chain.':
       'Bumili ng USDC sa isang exchange o gamit ang card, tapos ipadala ito sa wallet mo — laging sa Base. O i-bridge ito mula sa ibang chain.',
-   'Withdraw to your bank': 'Mag-withdraw sa bank mo',
+   'Withdraw to your bank': 'Mag-withdraw papunta sa bank mo',
    'Cash out to bank or e-wallet': 'Mag-cash out sa bank o e-wallet',
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash. The full guide has a video walkthrough.':
-      'Ipadala ang USDC sa isang exchange o local na serbisyo, ibenta ito, at i-withdraw ang local currency mo sa bank mo o GCash. May video walkthrough ang buong gabay.',
+      'Ipadala ang USDC sa isang exchange o local na serbisyo, ibenta ito, at i-withdraw ang local currency mo papunta sa bank mo o GCash. May video walkthrough ang buong gabay.',
    'Repay your loan': 'Bayaran ang loan mo',
    'On-time repayment builds trust': 'Ang on-time na pagbabayad ay bumubuo ng tiwala',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time raises your Pandesal points and credit limit.':
@@ -689,18 +689,18 @@ export const filipinoCoverageA: Record<string, string> = {
    Money: 'Pera',
    'To keep Moodeng safe and fair, every borrower completes one short identity check. It keeps fake and duplicate accounts out of the community, and it is what lets moo-lenders trust the requests they fund.':
       'Para manatiling ligtas at patas ang Moodeng, dumadaan ang bawat borrower sa isang maikling identity check. Pinipigilan nito ang mga peke at dobleng account sa komunidad, at ito ang dahilan kung bakit makakapagtiwala ang mga moo-lender sa mga request na pinopondohan nila.',
-   'The recommended route: Verify Your ID.': 'Ang inirerekomendang paraan: Verify Your ID.',
+   'The recommended route: Verify Your ID.': 'Ang inirerekomendang paraan: I-verify ang ID mo.',
    'National ID verification is available for these countries.': 'Available ang national ID verification sa mga bansang ito.',
    'Pass on the first try': 'Pumasa sa unang subok',
    'If you are already verified in World App — in person at an Orb, or with a biometric passport — you can choose':
       'Kung verified ka na sa World App — nang personal sa isang Orb, o gamit ang biometric passport — puwede mong piliin ang',
-   'Your ID is never stored by Moodeng': 'Hindi kailanman iniimbak ng Moodeng ang ID mo',
+   'Your ID is never stored by Moodeng': 'Hindi kailanman sine-save ng Moodeng ang ID mo',
    'The check is run by our secure verification partner. Moodeng receives the result — whether you passed — not a copy of your document.':
       'Ang secure na verification partner namin ang gumagawa ng check. Resulta lang ang natatanggap ng Moodeng — kung pumasa ka o hindi — hindi kopya ng dokumento mo.',
    'Ready to verify?': 'Handa ka na bang mag-verify?',
    Read: 'Basahin',
    'Verification makes sure every request comes from a real, unique person. That is what keeps fake and duplicate accounts away from moo-lenders.':
-      'Sinisiguro ng verification na galing sa totoo at natatanging tao ang bawat request. Ito ang naglalayo sa mga moo-lender mula sa mga peke at dobleng account.',
+      'Sinisigurado ng verification na galing sa totoo at unique na tao ang bawat request. Ito ang naglalayo sa mga moo-lender sa mga peke at dobleng account.',
    Access: 'Access',
    'Finishing verification is what unlocks loan requests, and it is the point where you start earning Pandesal points.':
       'Ang pagtapos ng verification ang nag-a-unlock ng mga loan request, at dito ka rin magsisimulang kumita ng Pandesal points.',
@@ -709,22 +709,22 @@ export const filipinoCoverageA: Record<string, string> = {
       'Totoong tao ang pinopondohan ng mga moo-lender, hindi mga anonymous na account. Dahil sa kumpiyansang iyon, napopondohan ang mga request sa board.',
    'Your physical national ID': 'Ang physical na national ID mo',
    'The real card in hand, not a photocopy or a picture on another screen.':
-      'Ang totoong card sa kamay, hindi photocopy o larawan sa ibang screen.',
+      'Ang mismong card na hawak mo, hindi photocopy o picture sa ibang screen.',
    'Avoid glare and hard shadows across the card or your face.': 'Iwasan ang silaw at matitinding anino sa card o sa mukha mo.',
    'Chrome or Safari': 'Chrome o Safari',
    'Not the browser inside Facebook or Messenger — those can stall the check.':
       'Hindi ang browser sa loob ng Facebook o Messenger — puwedeng ma-stuck doon ang check.',
    'How long does verification take?': 'Gaano katagal ang verification?',
    'The check itself takes about 3 minutes. Most results come back within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, and at most 1 business day.':
-      "Ang check mismo ay tumatagal ng mga 3 minuto. Karamihan sa mga resulta ay bumabalik sa loob ng ilang minuto. Kung kailangan ng human review ang sa'yo, aabisuhan ka namin sa sandaling matapos ito — karaniwang sa loob ng ilang oras, at pinakamatagal ay 1 business day.",
-   'Does Moodeng store a copy of my ID?': 'Nag-iimbak ba ang Moodeng ng kopya ng ID ko?',
+      'Mga 3 minuto ang check mismo. Karamihan sa mga resulta ay lumalabas sa loob ng ilang minuto. Kung kailangan ng human review ang sa iyo, aabisuhan ka namin agad kapag tapos na — kadalasan sa loob ng ilang oras, at hindi lalampas sa 1 business day.',
+   'Does Moodeng store a copy of my ID?': 'Nagse-save ba ang Moodeng ng kopya ng ID ko?',
    'No. Your ID is checked by our secure verification partner and is never stored by Moodeng.':
-      'Hindi. Sine-check ang ID mo ng secure na verification partner namin at hindi ito kailanman iniimbak ng Moodeng.',
+      'Hindi. Chine-check ng secure na verification partner namin ang ID mo at hindi ito kailanman sine-save ng Moodeng.',
    'Do I have to verify again for every loan?': 'Kailangan ko bang mag-verify ulit sa bawat loan?',
    'No. Verification is a one-time step. Once it is complete you can keep requesting loans without repeating it.':
       'Hindi. Isang beses lang ang verification. Kapag tapos na ito, puwede kang magpatuloy na mag-request ng loan nang hindi na ito uulitin.',
    'Which countries are supported?': 'Aling mga bansa ang supported?',
-   'I already use World App — can I use that instead?': 'Gumagamit na ako ng World App — puwede ko ba itong gamitin sa halip?',
+   'I already use World App — can I use that instead?': 'Gumagamit na ako ng World App — puwede bang iyon na lang?',
    'How to verify your identity on Moodeng Credit': 'Paano i-verify ang identity mo sa Moodeng Credit',
    Breadcrumb: 'Breadcrumb',
    'Why verification matters': 'Bakit mahalaga ang verification',
@@ -748,15 +748,15 @@ export const filipinoCoverageA: Record<string, string> = {
    'Buy USDC on an exchange you already use, or send USDC you hold elsewhere to your wallet address — always USDC on Base.':
       'Bumili ng USDC sa exchange na ginagamit mo na, o ipadala ang USDC na hawak mo sa ibang lugar papunta sa wallet address mo — laging USDC sa Base.',
    'Send USDC to an exchange or local service, sell it, and withdraw your local currency to your bank or GCash.':
-      'Ipadala ang USDC sa isang exchange o local na serbisyo, ibenta ito, at i-withdraw ang local currency mo sa bank mo o GCash.',
+      'Ipadala ang USDC sa isang exchange o local na serbisyo, ibenta ito, at i-withdraw ang local currency mo papunta sa bank mo o GCash.',
    'You can cash out by sending your USDC to a supported exchange or service, selling it there, and transferring the local currency to your bank account or e-wallet.':
-      'Puwede kang mag-cash out sa pamamagitan ng pagpapadala ng USDC mo sa isang supported na exchange o serbisyo, pagbebenta nito roon, at paglilipat ng local currency sa bank account o e-wallet mo.',
+      'Para mag-cash out, ipadala ang USDC mo sa isang supported na exchange o serbisyo, ibenta ito roon, at ilipat ang local currency sa bank account o e-wallet mo.',
    'Watch: sending USDC from your Base account to Binance': 'Panoorin: pagpapadala ng USDC mula sa Base account mo papunta sa Binance',
    'Common ways to cash out': 'Mga karaniwang paraan para mag-cash out',
    'Send USDC to your Binance account (choose the Base network), sell it through P2P, and receive local currency straight to your bank or e-wallet.':
-      'Ipadala ang USDC sa Binance account mo (piliin ang Base network), ibenta ito sa pamamagitan ng P2P, at tumanggap ng local currency direkta sa bank o e-wallet mo.',
+      'Ipadala ang USDC sa Binance account mo (piliin ang Base network), ibenta ito gamit ang P2P, at tumanggap ng local currency direkta sa bank o e-wallet mo.',
    'A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.':
-      'Isang BSP-regulated na Philippine exchange. Mag-deposit ng USDC, ibenta para sa PHP, at mag-withdraw papunta sa bank account mo.',
+      'Isang BSP-regulated na Philippine exchange. Mag-deposit ng USDC, ibenta ito kapalit ng PHP, at mag-withdraw papunta sa bank account mo.',
    'Deposit USDC, convert to PHP, and cash out to your bank or GCash.':
       'Mag-deposit ng USDC, i-convert sa PHP, at mag-cash out papunta sa bank o GCash mo.',
    'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.':
@@ -770,7 +770,7 @@ export const filipinoCoverageA: Record<string, string> = {
       'Ipadala ang USDC sa repayment address na nasa Magbayad screen — mula sa wallet, exchange, o local na serbisyo.',
    'To repay, send the required USDC amount to the repayment address shown in Moodeng — the Repay screen shows the exact amount and lets you copy the address.':
       'Para magbayad, ipadala ang kailangang halaga ng USDC sa repayment address na nasa Moodeng — makikita sa Magbayad screen ang eksaktong halaga, at doon mo rin makokopya ang address.',
-   'Where to buy USDC first': 'Saan muna bibili ng USDC',
+   'Where to buy USDC first': 'Saan makakabili muna ng USDC',
    'Buy USDC with local currency from other users, then withdraw on the Base network.':
       'Bumili ng USDC gamit ang local currency mula sa ibang user, tapos mag-withdraw sa Base network.',
    'Buy USDC with PHP, then use Send Crypto → External Wallet → Base network.':
@@ -778,7 +778,7 @@ export const filipinoCoverageA: Record<string, string> = {
 
    // src/views/account/AccountSettings.tsx
    "We'll send a verification code to your new email address to confirm the change.":
-      'Magpapadala kami ng verification code sa bagong email address mo para kumpirmahin ang pagbabago.',
+      'Magpapadala kami ng verification code sa bagong email address mo para i-confirm ang pagpalit.',
    'Enter Verification Code': 'Ilagay ang verification code',
    'We sent a 6-digit code to': 'Nagpadala kami ng 6-digit na code sa',
    'Verification Code': 'Verification code',
@@ -787,48 +787,47 @@ export const filipinoCoverageA: Record<string, string> = {
       'Ito ang pangalang makikita ng ibang user sa profile mo at sa mga loan request mo.',
    'Display Name': 'Display name',
    'Telegram Alerts': 'Mga alert sa Telegram',
-   'Connect private loan alerts to your Telegram account.': 'Ikonekta ang mga pribadong loan alert sa Telegram account mo.',
+   'Connect private loan alerts to your Telegram account.': 'I-connect ang mga pribadong loan alert sa Telegram account mo.',
    'Open Telegram Bot': 'Buksan ang Telegram bot',
-   'Check Connection': 'Suriin ang koneksyon',
+   'Check Connection': 'I-check ang connection',
    'Change Wallet': 'Palitan ang wallet',
-   'Approve the connection in your wallet app.': 'Aprubahan ang koneksyon sa wallet app mo.',
+   'Approve the connection in your wallet app.': 'I-approve ang connection sa wallet app mo.',
    'Dark mode': 'Dark mode',
    Change: 'Palitan',
    'Open wallet': 'Buksan ang wallet',
    'No wallet connected': 'Walang nakakonektang wallet',
-   'Connect a wallet to continue': 'Kumonekta ng wallet para magpatuloy',
+   'Connect a wallet to continue': 'Magkonekta ng wallet para magpatuloy',
    'No wallet app? Create one': 'Walang wallet app? Gumawa ng isa',
    'An Instant Wallet is made from your Moodeng login — no app, no seed phrase — and the key is yours to export anytime.':
       "Ginagawa ang Instant Wallet mula sa Moodeng login mo — walang app, walang seed phrase — at sa'yo ang key, na puwede mong i-export anumang oras.",
-   'Wallet locked while you have an active loan': 'Naka-lock ang wallet habang may aktibo kang loan',
+   'Wallet locked while you have an active loan': 'Naka-lock ang wallet habang may active loan ka',
    'Disconnect wallet?': 'I-disconnect ang wallet?',
-   'Confirm your wallet': 'Kumpirmahin ang wallet mo',
-   'Confirm wallet': 'Kumpirmahin ang wallet',
-   'You have active loans': 'May mga aktibo kang loan',
+   'Confirm your wallet': 'I-confirm ang wallet mo',
+   'Confirm wallet': 'I-confirm ang wallet',
+   'You have active loans': 'May mga active loan ka',
    'Change anyway': 'Palitan pa rin',
    'Disconnect wallet': 'I-disconnect ang wallet',
-   'Add an email in Personal details to receive email alerts.':
-      'Magdagdag ng email sa Personal na detalye para makatanggap ng email alert.',
-   'Account activity': 'Aktibidad ng account',
+   'Add an email in Personal details to receive email alerts.': 'Magdagdag ng email sa Personal details para makatanggap ng email alerts.',
+   'Account activity': 'Activity ng account',
    'Security and account updates': 'Security at mga update sa account',
-   'Loan activity': 'Aktibidad ng loan',
-   'Funding, repayments, and due dates': 'Pagpopondo, pagbabayad, at mga due date',
+   'Loan activity': 'Activity ng loan',
+   'Funding, repayments, and due dates': 'Funding, mga bayad, at mga due date',
    'Moodeng news': 'Mga balita ng Moodeng',
    'Occasional product updates': 'Paminsan-minsang update sa produkto',
    'Identity verified': 'Verified ang identity',
    'Your identity check is complete.': 'Kumpleto na ang identity check mo.',
    'Verification in review': 'Nire-review ang verification',
    'Your identity check is being reviewed.': 'Nire-review ang identity check mo.',
-   'Verification pending': 'Naghihintay ang verification',
-   'Your submitted identity check is processing.': 'Pinoproseso ang isinumite mong identity check.',
+   'Verification pending': 'Pending pa ang verification',
+   'Your submitted identity check is processing.': 'Pinoproseso na ang identity check na ipinadala mo.',
    'Verification unfinished': 'Hindi natapos ang verification',
-   'Continue where you left off.': 'Ipagpatuloy kung saan ka huminto.',
-   'Verification declined': 'Tinanggihan ang verification',
-   'Review the result and try again.': 'Suriin ang resulta at subukan ulit.',
+   'Continue where you left off.': 'Ituloy kung saan ka huminto.',
+   'Verification declined': 'Hindi na-approve ang verification',
+   'Review the result and try again.': 'Tingnan ang resulta at subukan ulit.',
    'Verification blocked': 'Naka-block ang verification',
-   'Open verification to review the issue.': 'Buksan ang verification para suriin ang isyu.',
+   'Open verification to review the issue.': 'Buksan ang verification para makita ang problema.',
    'Identity not verified': 'Hindi pa verified ang identity',
-   'Complete an identity check to build account trust.': 'Kumpletuhin ang identity check para bumuo ng tiwala sa account.',
+   'Complete an identity check to build account trust.': 'Tapusin ang identity check para mas pagkatiwalaan ang account mo.',
    'Enter your old password': 'Ilagay ang lumang password mo',
    'Enter your new password': 'Ilagay ang bagong password mo',
    'Failed to send verification code': 'Hindi naipadala ang verification code',
@@ -838,13 +837,13 @@ export const filipinoCoverageA: Record<string, string> = {
    'Failed to refresh Telegram alerts': 'Hindi na-refresh ang Telegram alerts',
    'Failed to change wallet': 'Hindi napalitan ang wallet',
    'Failed to update wallet.': 'Hindi na-update ang wallet.',
-   'Personal details': 'Personal na detalye',
+   'Personal details': 'Personal details',
    Preferences: 'Mga preference',
    'Profile photo': 'Profile photo',
    'Display name': 'Display name',
    'About you': 'Tungkol sa iyo',
    Bio: 'Bio',
-   Appearance: 'Hitsura',
+   Appearance: 'Itsura',
    'Use dark mode': 'Gamitin ang dark mode',
    'Sign-in': 'Sign-in',
    'Identity verification': 'Identity verification',
@@ -854,8 +853,8 @@ export const filipinoCoverageA: Record<string, string> = {
    Channels: 'Mga channel',
    Connected: 'Nakakonekta',
    'Alert types': 'Mga uri ng alert',
-   'Account activity notifications': 'Mga notification sa aktibidad ng account',
-   'Loan activity notifications': 'Mga notification sa aktibidad ng loan',
+   'Account activity notifications': 'Mga notification sa activity ng account',
+   'Loan activity notifications': 'Mga notification sa activity ng loan',
    'Moodeng news notifications': 'Mga notification ng balita mula sa Moodeng',
 
    // src/views/account/AvatarUploadModal.tsx
@@ -866,17 +865,17 @@ export const filipinoCoverageA: Record<string, string> = {
    'Avatar background': 'Background ng avatar',
    'Failed to save avatar.': 'Hindi na-save ang avatar.',
    'Failed to save avatar background.': 'Hindi na-save ang background ng avatar.',
-   'Current profile photo': 'Kasalukuyang profile photo',
+   'Current profile photo': 'Profile photo mo ngayon',
 
    // src/views/account/BaseNetworkSheet.tsx
    'Moodeng runs on Base': 'Tumatakbo ang Moodeng sa Base',
    'Base is the blockchain network Moodeng is built on. Your wallet, your USDC, every loan you fund and every repayment you make all live here.':
       'Ang Base ang blockchain network kung saan itinayo ang Moodeng. Nandito lahat ang wallet mo, ang USDC mo, bawat loan na pinopondohan mo, at bawat bayad na ginagawa mo.',
    'Learn more about Base': 'Alamin pa ang tungkol sa Base',
-   'Fast and cheap by design': 'Dinisenyong mabilis at mura',
+   'Fast and cheap by design': 'Ginawa para mabilis at mura',
    'Secured by Ethereum': 'Protektado ng Ethereum',
    'Base inherits Ethereum’s security while staying low-cost. Your USDC balance and loan history are recorded on-chain, where they can’t be quietly changed.':
-      'Minana ng Base ang security ng Ethereum habang nananatiling mura. Naka-record on-chain ang USDC balance at loan history mo, kaya hindi ito basta mababago nang palihim.',
+      'Galing sa Ethereum ang security ng Base, pero mura pa rin gamitin. Naka-record on-chain ang USDC balance at loan history mo, kaya hindi ito basta mababago nang palihim.',
    'Close overlay': 'Isara ang overlay',
 
    // src/views/account/EditBioInfoModal.tsx
@@ -885,19 +884,19 @@ export const filipinoCoverageA: Record<string, string> = {
       'I-update ang mga detalyeng nakikita ng mga moo-lender tungkol sa trabaho mo, kita mo, at kung saan ka karaniwang nangangailangan ng tulong.',
    'What do you do for work?': 'Ano ang trabaho mo?',
    'Any other income sources?': 'May iba ka pa bang pinagkukunan ng kita?',
-   'How would you describe your work?': 'Paano mo ilalarawan ang trabaho mo?',
+   'How would you describe your work?': 'Anong klase ang trabaho mo?',
    'Helps moo-lenders see that repayment timing makes sense.':
       'Nakakatulong ito sa mga moo-lender na makita na makatuwiran ang timing ng pagbabayad.',
-   'When do you usually get paid?': 'Kailan ka karaniwang nasusweldo?',
-   'What is your approximate monthly income?': 'Ano ang tinatayang buwanang kita mo?',
+   'When do you usually get paid?': 'Kailan ka karaniwang sumasahod?',
+   'What is your approximate monthly income?': 'Mga magkano ang kita mo kada buwan?',
    'What do your recurring expenses cost per month?': 'Magkano ang regular na gastusin mo kada buwan?',
    'Helps moo-lenders understand your financial commitments.':
       'Nakakatulong ito sa mga moo-lender na maintindihan ang mga financial commitment mo.',
-   'Pick all that apply.': 'Piliin ang lahat ng naaangkop.',
-   'What do you usually need short-term help with?': 'Saan ka karaniwang nangangailangan ng short-term na tulong?',
+   'Pick all that apply.': 'Piliin lahat ng tugma sa iyo.',
+   'What do you usually need short-term help with?': 'Saan mo madalas kailangan ng short-term na tulong?',
    // src/components/verification/VerifyYourselfModal.tsx (ID check is the last step of a request)
    "A one-time ID check so moo-lenders know you're a real person — it takes about 3 minutes.":
-      'Isang beses lang na ID check para malaman ng moo-lenders na totoong tao ka — mga 3 minuto lang.',
+      'Isang beses lang na ID check para malaman ng mga moo-lender na totoong tao ka — mga 3 minuto lang.',
 
    // Passwordless code login (sign-up/sign-in, code screen, password + email later), PR #1164
    'Sign up to Moodeng': 'Mag-sign up sa Moodeng',
@@ -939,17 +938,16 @@ export const filipinoCoverageA: Record<string, string> = {
    'Enter your email or number': 'Ilagay ang email o number mo',
    'No password?': 'Walang password?',
    'Copy the link': 'Kopyahin ang link',
-   'Picture': 'Larawan',
+   Picture: 'Picture',
    'Then use the menu at the very top of your screen ↑': 'Tapos gamitin ang menu sa pinakataas ng screen mo ↑',
-   "The pictures below only show what to tap. They aren't buttons.": 'Larawan lang ang nasa ibaba para makita mo kung ano ang ita-tap. Hindi sila mga button.',
+   "The pictures below only show what to tap. They aren't buttons.":
+      'Mga picture lang ang nasa ibaba para makita mo kung ano ang ita-tap. Hindi sila mga button.',
    'If Chrome opens without Moodeng, paste it in the address bar.':
       'Kung bumukas ang Chrome nang walang Moodeng, i-paste ito sa address bar.',
    'If Safari opens without Moodeng, paste it in the address bar.':
       'Kung bumukas ang Safari nang walang Moodeng, i-paste ito sa address bar.',
-   'So you can paste it if Chrome opens without Moodeng.':
-      'Para ma-paste mo kung bumukas ang Chrome nang walang Moodeng.',
-   'So you can paste it if Safari opens without Moodeng.':
-      'Para ma-paste mo kung bumukas ang Safari nang walang Moodeng.',
+   'So you can paste it if Chrome opens without Moodeng.': 'Para ma-paste mo kung bumukas ang Chrome nang walang Moodeng.',
+   'So you can paste it if Safari opens without Moodeng.': 'Para ma-paste mo kung bumukas ang Safari nang walang Moodeng.',
    "Couldn't copy. Press and hold the link, then tap Copy.": 'Hindi nakopya. Pindutin nang matagal ang link, tapos i-tap ang Copy.',
    "Smart number · we can't text Smart yet": 'Smart number · hindi pa namin ma-text ang Smart',
    'Sign up with email': 'Mag-sign up gamit ang email',
@@ -979,7 +977,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Check your texts': 'Tingnan ang texts mo',
    'Look for a text from Unisoft.': 'Hanapin ang text galing sa Unisoft.',
    "That's the company that sends our codes, so it's safe to type the code here. Never share it with anyone.":
-      'Sila ang nagpapadala ng mga code namin, kaya ligtas i-type ang code dito. Huwag itong ibigay kahit kanino.',
+      'Sila ang nagpapadala ng mga code namin, kaya ligtas na i-type ang code dito. Huwag itong ibigay kahit kanino.',
    'Type the 8-digit code below, or tap Confirm Email in the latest Moodeng email.':
       'I-type ang 8-digit code sa ibaba, o i-tap ang Confirm Email sa pinakabagong email ng Moodeng.',
    'Code from the text': 'Code mula sa text',
@@ -990,7 +988,7 @@ export const filipinoCoverageA: Record<string, string> = {
    'Not here yet? Check Spam and Promotions.': 'Wala pa? Tingnan ang Spam at Promotions.',
    'That code is wrong. Check the latest text from Moodeng.': 'Mali ang code. Tingnan ang pinakabagong text mula sa Moodeng.',
    'That code is wrong. Check the latest email from Moodeng.': 'Mali ang code. Tingnan ang pinakabagong email mula sa Moodeng.',
-   'This code expired. Tap Resend for a new one.': 'Expired na ang code. I-tap ang Resend para sa bago.',
+   'This code expired. Tap Resend for a new one.': 'Expired na ang code. I-resend ang code para makakuha ng bago.',
    'Resend code': 'I-resend ang code',
    'Use phone or password': 'Phone o password na lang',
    'Still no code?': 'Wala pa ring code?',
@@ -1000,9 +998,9 @@ export const filipinoCoverageA: Record<string, string> = {
    'Already tapped Confirm Email in the email? Your account is ready.': 'Na-tap mo na ang Confirm Email sa email? Ready na ang account mo.',
    'Log in': 'Mag-log in',
    'Finish logging in: enter your code': 'Tapusin ang pag-log in: ilagay ang code mo',
-   'Have you used Moodeng before?': 'Nagamit mo na ba ang Moodeng dati?',
+   'Have you used Moodeng before?': 'Nakagamit ka na ba ng Moodeng dati?',
    'New to Moodeng': 'Bago sa Moodeng',
-   "I've used Moodeng before": 'Nagamit ko na ang Moodeng dati',
+   "I've used Moodeng before": 'Nakagamit na ako ng Moodeng dati',
    'Log in the way you did before': 'Mag-log in gaya ng dati',
    'Log in with the phone, email or Google you used before. Your loans and points are there.':
       'Mag-log in gamit ang phone, email o Google na ginamit mo dati. Nandoon ang loans at points mo.',

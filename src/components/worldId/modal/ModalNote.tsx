@@ -11,7 +11,13 @@ const MODAL_NOTE_COPY = {
       content: 'Patunay na totoong tao ka, na inuuna ang privacy mo. Mag-verify nang hindi inilalantad ang identity mo.'
    },
    id: {
-      content: 'Proof of personhood yang mengutamakan privasi. Verifikasi tanpa membuka identitas kamu.'
+      content: 'Bukti bahwa kamu manusia, dengan privasi diutamakan. Verifikasi tanpa membuka identitasmu.'
+   },
+   th: {
+      content: 'การพิสูจน์ความเป็นมนุษย์ที่คำนึงถึงความเป็นส่วนตัวเป็นอันดับแรก ยืนยันตัวตนได้โดยไม่ต้องเปิดเผยตัวตนของคุณ'
+   },
+   vi: {
+      content: 'Bằng chứng là người thật, ưu tiên quyền riêng tư. Xác minh mà không tiết lộ danh tính của bạn.'
    }
 } satisfies Record<LocaleCode, { content: string }>;
 

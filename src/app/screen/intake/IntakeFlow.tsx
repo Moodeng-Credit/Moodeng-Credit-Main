@@ -136,10 +136,10 @@ const NEED_PROOF_STATE: StatementState = {
    proof_required: true
 };
 const PROOF_OTHER = { en: 'Can’t add a file here?', fil: 'Hindi makapag-add ng file dito?' } as const;
-const PROOF_NOTE = { en: 'Your GCash history also counts as proof.', fil: 'Pwede ring proof ang GCash history mo.' } as const;
+const PROOF_NOTE = { en: 'Your GCash history also counts as proof.', fil: 'Puwede ring proof ang GCash history mo.' } as const;
 const PROOF_UNREAD = {
    en: 'I can’t use this as proof. Add a clearer one, or a different paper.',
-   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o ibang papel.'
+   fil: 'Hindi ito puwedeng proof. Maglagay ng mas malinaw, o ibang papel.'
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */

@@ -71,6 +71,8 @@ export function SignPromise({
                         ? 'border-[#6b55f7] bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a2140] dark:text-[#b4a6ff]'
                         : 'border-[#e2dcee] text-[#594d65] dark:border-[#3a2d4f] dark:text-[#d9cfe8]'
                   }`}
+                  // A language is written in its own words.
+                  data-i18n-skip=""
                   key={l}
                   onClick={() => {
                      setLanguage(l);
@@ -82,7 +84,8 @@ export function SignPromise({
                </button>
             ))}
          </div>
-         <p className="whitespace-pre-line text-[16px] leading-[24px] text-[#3b2f4a] dark:text-[#f5f0ff]" lang={language}>
+         {/* Exactly the words that are saved: never swapped by the page translator. */}
+         <p className="whitespace-pre-line text-[16px] leading-[24px] text-[#3b2f4a] dark:text-[#f5f0ff]" data-i18n-skip="" lang={language}>
             {text[language]}
          </p>
          <div className="flex flex-col gap-1.5">

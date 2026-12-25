@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { FIRST_LIST, HOWTO, type HowToRoute, MORE_LIST, type ProviderId } from '@/lib/statement/howto';
 
 type Lang = 'en' | 'fil';
@@ -23,7 +24,7 @@ export const GUIDE_COPY = {
    add: { en: 'Add it now', fil: 'Ilagay na ngayon' },
    stuck: {
       en: 'Still stuck? Reply in our Messenger chat. A person will help.',
-      fil: 'Hirap pa rin? Mag-reply sa Messenger chat natin. May taong tutulong.'
+      fil: 'May problema pa rin? Mag-reply sa Messenger chat natin. May taong tutulong.'
    }
 } as const;
 
@@ -40,7 +41,12 @@ export const guideLang = (param: string | null, nav: string | undefined): Lang =
 export default function HistoryGuidePage() {
    const { token } = useParams<{ token?: string }>();
    const [params] = useSearchParams();
-   const lang = guideLang(params.get('lang'), typeof navigator !== 'undefined' ? navigator.language : undefined);
+   // The app is already in Filipino (picked earlier on this phone): the guide's own Filipino words, whatever the phone says.
+   const appInFilipino = useOptionalLocalization()?.locale === 'fil';
+   const lang = guideLang(
+      params.get('lang') ?? (appInFilipino ? 'fil' : null),
+      typeof navigator !== 'undefined' ? navigator.language : undefined
+   );
    const [app, setApp] = useState<ProviderId>('gcash');
    const [more, setMore] = useState(false);
    const ok = typeof token === 'string' && /^[0-9a-f]{32}$/.test(token);

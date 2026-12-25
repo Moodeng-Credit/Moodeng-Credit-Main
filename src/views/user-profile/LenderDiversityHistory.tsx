@@ -5,7 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
 
-import { UniqueLendersLabel } from '@/i18n/SentenceLabels';
+import { LenderSpreadBody, UniqueLendersLabel } from '@/i18n/SentenceLabels';
 import Loading from '@/components/Loading';
 import ProfileUnavailable from '@/views/user-profile/ProfileUnavailable';
 import { useThemeMode } from '@/components/ThemeModeProvider';
@@ -397,8 +397,8 @@ export default function LenderDiversityHistory() {
             <section className="px-4 pb-6">
                <div className="mb-3">
                   <h2 className="text-[18px] font-semibold text-md-primary-2000">Moo-lender Distribution</h2>
-                  <p className="mt-1 text-[13px] leading-5 text-md-neutral-1400">
-                     Shows how {borrowerName}&apos;s funded loan history is spread across moo-lenders.
+                  <p data-i18n-skip className="mt-1 text-[13px] leading-5 text-md-neutral-1400">
+                     <LenderSpreadBody name={borrowerName} />
                   </p>
                </div>
 
@@ -497,12 +497,12 @@ export default function LenderDiversityHistory() {
                                           <span
                                              className="block truncate text-[14px] font-semibold"
                                              style={{ color: isActive ? lender.color : isDarkMode ? '#eef2ff' : '#1f2937' }}
+                                             data-i18n-skip={lender.name !== 'Unknown moo-lender' || undefined}
                                           >
                                              {lender.name}
                                           </span>
                                           <span className="block text-[12px] text-md-neutral-1200">
-                                             {lender.count} {lender.count === 1 ? 'loan' : 'loans'} · ${formatNumber(lender.totalAmount)}{' '}
-                                             funded
+                                             {`${lender.count} ${lender.count === 1 ? 'loan' : 'loans'} · $${formatNumber(lender.totalAmount)} funded`}
                                           </span>
                                        </span>
                                     </span>

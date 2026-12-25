@@ -10,6 +10,7 @@ import { OriginalsOnly } from '@/components/OriginalsOnly';
 
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
 import { sendPaper } from '@/lib/papersApi';
 import { dayMonthOf } from '@/lib/papersStep';
 import { inPesos, maxTyped, signedMoney } from '@/lib/payCurrency';
@@ -115,6 +116,42 @@ const COPY = {
    }
 };
 type Copy = (typeof COPY)['en'];
+/** The other languages read COPY.en, translated on the page; the page can't translate a sentence built around a name, a date or an amount. */
+const SENTENCES: Partial<Record<LocaleCode, Pick<Copy, 'month' | 'show' | 'showSub'>>> = {
+   id: {
+      month: {
+         twice: (each, month) => `${each} setiap gajian = ${month} sebulan. Benar?`,
+         weekly: (each, month) => `${each} setiap minggu = sekitar ${month} sebulan. Benar?`
+      },
+      show: (account) => `Tunjukkan ${account} kamu`,
+      showSub: (day) => `Dari ${day} sampai hari ini, gajimu harus terlihat.`
+   },
+   th: {
+      month: {
+         twice: (each, month) => `ครั้งละ ${each} = เดือนละ ${month} ใช่ไหม?`,
+         weekly: (each, month) => `สัปดาห์ละ ${each} = ประมาณเดือนละ ${month} ใช่ไหม?`
+      },
+      show: (account) => `แสดง ${account} ของคุณ`,
+      showSub: (day) => `ตั้งแต่ ${day} ถึงวันนี้ ให้เห็นเงินเดือนของคุณ`
+   },
+   vi: {
+      month: {
+         twice: (each, month) => `${each} mỗi lần = ${month} một tháng. Đúng không?`,
+         weekly: (each, month) => `${each} mỗi tuần = khoảng ${month} một tháng. Đúng không?`
+      },
+      show: (account) => `Cho chúng tôi xem ${account} của bạn`,
+      showSub: (day) => `Từ ${day} đến hôm nay, có lương của bạn trong đó.`
+   }
+};
+/** "30 Nov" in the reader's language. */
+const dayIn = (day: string, locale: LocaleCode): string =>
+   SENTENCES[locale]
+      ? new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, {
+           day: 'numeric',
+           month: locale === 'vi' ? 'long' : 'short',
+           timeZone: 'UTC'
+        })
+      : dayMonthOf(day);
 
 const track = (action: string, extra?: Record<string, unknown>) => {
    try {
@@ -158,8 +195,9 @@ export default function PayRouteStep({
    preview?: { state: PayRouteState; from: string | null; lang: 'en' | 'fil' };
 }) {
    const { locale } = useLocalization();
-   const lang = (preview?.lang ?? locale) === 'fil' ? 'fil' : 'en';
-   const copy: Copy = COPY[lang];
+   const reads: LocaleCode = preview?.lang ?? locale;
+   const lang = reads === 'fil' ? 'fil' : 'en';
+   const copy: Copy = { ...COPY[lang], ...SENTENCES[reads] };
    const [step, setStep] = useState(0);
    const [known, setKnown] = useState<PayRouteState | null>(preview?.state ?? null);
    const [place, setPlace] = useState<PayPlace>(NO_PLACE);
@@ -325,7 +363,7 @@ export default function PayRouteStep({
    if (ask) {
       return shell(
          <>
-            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(ask.from))} title={copy.show(ask.account)} />
+            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayIn(ask.from, reads))} title={copy.show(ask.account)} />
             <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
             <OriginalsOnly lang={lang} />
             {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
@@ -473,7 +511,7 @@ export default function PayRouteStep({
                      {offered ? (
                         <CurrencySwitch
                            inPesos={pesos}
-                           lang={lang}
+                           lang={reads}
                            offered={offered}
                            onSwitch={() => {
                               setPesosPicked(!pesos);

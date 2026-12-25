@@ -15,7 +15,7 @@ describe('next-step lines in Filipino', () => {
       const lines = [...body.matchAll(/'((?:[^'\\]|\\.)*)'|"([^"]*)"/g)].map((m) => m[1] ?? m[2]).filter((text) => /^[A-Z0-9]/.test(text));
       expect(lines.length).toBeGreaterThan(25);
       expect(lines.filter((text) => !getTranslation(map, text)).join('\n')).toBe('');
-      expect(getTranslation(map, 'Step 2 of 3:')).toBe('Step 2 ng 3:');
+      expect(getTranslation(map, 'Step 2 of 3:')).toBe('Hakbang 2 sa 3:');
       expect(getTranslation(map, 'Repayments will show here after a moo-lender funds your first loan.')).toBeTruthy();
    });
 });

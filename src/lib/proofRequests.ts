@@ -111,7 +111,8 @@ export const changedItems = (
 
 /** The same thing is asked: a row that now asks for another paper (a bill, then a prescription) is not the same. */
 const sameAsk = (a: ProofItem, b: ProofItem) => a.id === b.id && a.kind === b.kind && a.label === b.label;
-export type LinkChange = { kept: string[]; en: string; fil: string };
+/** `said`: the same words as `en` in pieces, for the languages the page translates (it swaps each piece, never a sentence with paper names in it). */
+export type LinkChange = { kept: string[]; en: string; fil: string; said: Array<{ lead: string; labels: string[] }> };
 /**
  * The link's list changed while the page was open (a paper came in another way, or the request changed): the rows whose
  * files still fit, and what changed in few words. Null = the same list, so a send that failed was something else. Pure.
@@ -127,6 +128,11 @@ export const linkChange = (was: ProofItem[], now: ProofItem[], onFile: string[] 
    return {
       kept: was.filter((i) => now.some((j) => sameAsk(i, j))).map((i) => i.id),
       en: ['This list changed.', ...say('We have', have), ...say('Not needed now', dropped), ...say('Please add', added)].join(' '),
+      said: [
+         { lead: 'We have:', labels: have },
+         { lead: 'Not needed now:', labels: dropped },
+         { lead: 'Please add:', labels: added }
+      ].filter((part) => part.labels.length > 0),
       // FIL: native check
       fil: [
          'Nagbago ang listahan.',

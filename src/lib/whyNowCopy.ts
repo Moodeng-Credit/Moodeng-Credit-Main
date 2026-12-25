@@ -63,7 +63,7 @@ export const WHY_NOW_FIL: Record<string, string> = {
    'A new job or work': 'Bagong trabaho',
    'This week': 'Ngayong linggo',
    'Next week': 'Sa susunod na linggo',
-   'In 2 weeks': 'Sa loob ng 2 linggo',
+   'In 2 weeks': '2 linggo pa',
    'Later than that': 'Mas matagal pa',
    'No fixed payday': 'Walang regular na sahod',
    'No new debt': 'Walang bagong utang',

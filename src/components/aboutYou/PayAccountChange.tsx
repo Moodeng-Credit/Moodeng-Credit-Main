@@ -5,12 +5,19 @@ import posthog from 'posthog-js';
 
 import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
 
+import { type LocaleCode, resolveLocaleCode } from '@/i18n/translations';
 import { accountName, changePayAccount, PAY_WHERE, payRouteAsksFrom } from '@/lib/payRoute';
 
 // FIL: NEEDS A NATIVE SPEAKER CHECK.
 const COPY = {
    en: { open: (account: string) => `Not ${account}? Change it`, save: 'Save', close: 'Back', error: 'Couldn\u2019t save. Try again.' },
    fil: { open: (account: string) => `Hindi ${account}? Baguhin`, save: 'I-save', close: 'Bumalik', error: 'Hindi na-save. Subukan ulit.' }
+};
+/** The other languages read COPY.en, translated on the page; the page can't translate a sentence built around a bank's name. */
+const OPEN: Partial<Record<LocaleCode, (account: string) => string>> = {
+   id: (account) => `Bukan ${account}? Ubah`,
+   th: (account) => `ไม่ใช่ ${account} ใช่ไหม? เปลี่ยน`,
+   vi: (account) => `Không phải ${account}? Đổi lại`
 };
 
 const track = (action: string, extra?: Record<string, unknown>) => {
@@ -46,6 +53,7 @@ export default function PayAccountChange({
    preview?: boolean;
 }) {
    const copy = COPY[lang];
+   const reads = lang === 'fil' ? 'fil' : (resolveLocaleCode(document.documentElement.lang) ?? 'en');
    const [open, setOpen] = useState(false);
    const [picked, setPicked] = useState<PayPlace>(NO_PLACE);
    const [tried, setTried] = useState(false);
@@ -89,7 +97,7 @@ export default function PayAccountChange({
             }}
             type="button"
          >
-            {copy.open(account)}
+            {(OPEN[reads] ?? copy.open)(account)}
          </button>
       );
    return (

@@ -12,6 +12,8 @@ import UserAvatar from '@/components/UserAvatar';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import useWallet, { type PaymentMethod } from '@/hooks/useWallet';
 
+import type { LocaleCode } from '@/i18n';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { getLoanRequestCooldownMessage } from '@/lib/loanRequestRepostStatus';
 import { fetchUserProfiles } from '@/store/slices/authSlice';
@@ -111,6 +113,42 @@ const formatDueDate = (dateStr: string | undefined | null): string =>
       ? new Date(dateStr).toLocaleDateString(currentDateLocale(), { month: 'short', day: '2-digit', year: 'numeric', timeZone: 'UTC' })
       : '—';
 
+// Lines with a name and an amount in the middle: the page translation can't reorder those, so each language has its own.
+// `on` is the date, or '' when there is none.
+type GiftLines = {
+   returned: (sum: string, name: string) => string;
+   lender: (sum: string, name: string, on: string) => string;
+   borrower: (sum: string, name: string, on: string) => string;
+};
+const GIFT_LINES: Record<LocaleCode, GiftLines> = {
+   en: {
+      returned: (sum, name) => `You returned ${sum} to ${name}. That was kind of you.`,
+      lender: (sum, name, on) => `${sum} was sent back to ${name}${on && ` on ${on}`}.`,
+      borrower: (sum, name, on) => `${name} sent back ${sum}${on && ` on ${on}`}.`
+   },
+   fil: {
+      returned: (sum, name) => `Ibinalik mo ang ${sum} kay ${name}. Ang bait mo.`,
+      lender: (sum, name, on) => `Naibalik ang ${sum} kay ${name}${on && ` noong ${on}`}.`,
+      borrower: (sum, name, on) => `Ibinalik ni ${name} ang ${sum}${on && ` noong ${on}`}.`
+   },
+   id: {
+      returned: (sum, name) => `Kamu mengembalikan ${sum} kepada ${name}. Baik sekali kamu.`,
+      lender: (sum, name, on) => `${sum} sudah dikembalikan kepada ${name}${on && ` pada ${on}`}.`,
+      borrower: (sum, name, on) => `${name} mengembalikan ${sum}${on && ` pada ${on}`}.`
+   },
+   th: {
+      returned: (sum, name) => `คุณคืน ${sum} ให้ ${name} แล้ว ใจดีมากเลย`,
+      lender: (sum, name, on) => `คืน ${sum} ให้ ${name} แล้ว${on && `เมื่อ ${on}`}`,
+      borrower: (sum, name, on) => `${name} คืน ${sum} แล้ว${on && `เมื่อ ${on}`}`
+   },
+   vi: {
+      returned: (sum, name) => `Bạn đã gửi lại ${sum} cho ${name}. Bạn thật tốt bụng.`,
+      lender: (sum, name, on) => `Đã gửi lại ${sum} cho ${name}${on && ` vào ${on}`}.`,
+      borrower: (sum, name, on) => `${name} đã gửi lại ${sum}${on && ` vào ${on}`}.`
+   }
+};
+const useGiftLines = () => GIFT_LINES[useOptionalLocalization()?.locale ?? 'en'];
+
 function StatusChip({ status }: { status: TransactionLoanStatus }) {
    const map: Record<TransactionLoanStatus, { label: string; className: string; icon: React.ReactNode }> = {
       REPAID: {
@@ -170,7 +208,7 @@ type StepState = 'done' | 'active' | 'due' | 'pending';
 interface TimelineStep {
    key: 'requested' | 'funded' | 'partial_repayment' | 'repaid' | 'interest_returned';
    label: string;
-   description?: string;
+   description?: React.ReactNode;
    state: StepState;
 }
 
@@ -202,7 +240,7 @@ function buildTimeline(loan: Loan): TimelineStep[] {
       return 'pending';
    };
 
-   const descriptionFor = (key: TimelineStep['key'], state: StepState): string | undefined => {
+   const descriptionFor = (key: TimelineStep['key'], state: StepState): React.ReactNode => {
       if (key === 'requested') return formatDate(loan.createdAt);
       if (key === 'funded') {
          if (state === 'done') return formatDate(loan.fundedAt ?? loan.updatedAt);
@@ -216,7 +254,7 @@ function buildTimeline(loan: Loan): TimelineStep[] {
       if (key === 'repaid') {
          if (state === 'done') return formatDate(loan.repaidAt ?? loan.updatedAt);
          if (loan.loanStatus === 'Requested') return 'Available after funding';
-         return `Due ${formatDueDate(loan.dueDate)}`;
+         return <>Due {formatDueDate(loan.dueDate)}</>;
       }
       if (key === 'interest_returned') {
          return formatDate(loan.interestReturnedAt);
@@ -351,7 +389,9 @@ function ReturnInterestCard({ name, avatarUrl, amount, coin, onOpen }: ReturnInt
             <div className="flex items-center gap-md-3">
                <UserAvatar src={avatarUrl} alt={name} size={40} />
                <div className="flex flex-col gap-0.5 min-w-0">
-                  <p className="text-md-b1 font-semibold text-md-primary-2000 truncate">{name} paid back in full</p>
+                  <p className="text-md-b1 font-semibold text-md-primary-2000 truncate">
+                     <span data-i18n-skip="">{name}</span> paid back in full
+                  </p>
                   <p className="text-md-b3 text-md-neutral-1000">Would you like to return the interest as a gift?</p>
                </div>
             </div>
@@ -389,6 +429,7 @@ interface ReturnInterestSheetProps {
 
 function ReturnInterestSheet({ open, name, amount, coin, pendingHash, explorerBaseUrl, onConfirm, onClose }: ReturnInterestSheetProps) {
    const [step, setStep] = useState<'confirm' | 'sending' | 'success'>('confirm');
+   const lines = useGiftLines();
    const explorerTxUrl = pendingHash && explorerBaseUrl ? `${explorerBaseUrl}/tx/${pendingHash}` : null;
 
    useEffect(() => {
@@ -434,7 +475,9 @@ function ReturnInterestSheet({ open, name, amount, coin, pendingHash, explorerBa
                         </button>
                      </div>
                      <div className="mx-md-4 rounded-[16px] bg-md-green-100 px-md-4 py-5 flex flex-col items-center gap-1">
-                        <span className="text-md-b3 text-md-green-900/70">Returning to {name}</span>
+                        <span className="text-md-b3 text-md-green-900/70">
+                           Returning to <span data-i18n-skip="">{name}</span>
+                        </span>
                         <span className="text-[32px] font-semibold leading-tight tracking-tight text-md-green-900">
                            {amount.toFixed(2)} {coin}
                         </span>
@@ -496,8 +539,8 @@ function ReturnInterestSheet({ open, name, amount, coin, pendingHash, explorerBa
                      </div>
                      <div className="flex flex-col gap-2 items-center text-center">
                         <h3 className="text-md-h4 font-semibold text-md-primary-2000">Sent successfully!</h3>
-                        <p className="text-md-b2 text-md-neutral-1000">
-                           You returned {amount.toFixed(2)} {coin} to {name}. That was kind of you.
+                        <p className="text-md-b2 text-md-neutral-1000" data-i18n-skip="">
+                           {lines.returned(`${amount.toFixed(2)} ${coin}`, name)}
                         </p>
                      </div>
                      <button
@@ -526,10 +569,7 @@ interface InterestBannerProps {
 function InterestBanner({ amount, coin, name, date, variant }: InterestBannerProps) {
    const header = variant === 'lender' ? 'Interest returned' : 'Gift from your moo-lender';
    const title = variant === 'lender' ? 'You returned the interest' : 'Interest returned!';
-   const body =
-      variant === 'lender'
-         ? `${amount.toFixed(2)} ${coin} was sent back to ${name}${date !== '—' ? ` on ${date}` : ''}.`
-         : `${name} sent back ${amount.toFixed(2)} ${coin}${date !== '—' ? ` on ${date}` : ''}.`;
+   const body = useGiftLines()[variant](`${amount.toFixed(2)} ${coin}`, name, date !== '—' ? date : '');
 
    return (
       <div className="overflow-hidden rounded-md-xl shadow-md-card">
@@ -543,7 +583,9 @@ function InterestBanner({ amount, coin, name, date, variant }: InterestBannerPro
             </span>
             <div className="flex flex-col gap-1">
                <p className="text-md-b1 font-semibold text-md-green-900">{title}</p>
-               <p className="text-md-b3 text-md-green-900/80">{body}</p>
+               <p className="text-md-b3 text-md-green-900/80" data-i18n-skip="">
+                  {body}
+               </p>
             </div>
          </div>
       </div>

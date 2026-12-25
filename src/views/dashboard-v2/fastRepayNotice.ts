@@ -189,7 +189,7 @@ export const getFastRepayNotice = ({
       window && streak ? getRepayRewardLine(streak, getDaysUntilDueDay(currentDueDate(loan), zone, now), locale, window, rewardUnit) : null;
 
    if (!levelUp && !rewardLine) return null;
-   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak, rewardUnit) } : null;
+   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak, rewardUnit, locale) } : null;
    return { loanId: loan.id, fundedAt: loan.fundedAt ?? null, countsFrom, zone, levelUp, rewardLine, reward, ...(choice ? { choice } : {}) };
 };
 

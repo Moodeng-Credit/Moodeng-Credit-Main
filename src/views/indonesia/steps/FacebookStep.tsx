@@ -31,7 +31,7 @@ import { AppIcon, DoneRow, ErrorText, GoldButton, GoldLink, SoftLink, StepHead, 
 const COPY = {
    id: {
       title: 'Hubungkan Facebook',
-      subtitle: '3 langkah kecil.',
+      subtitle: '3 langkah singkat.',
       m1: 'Kirim kode di Messenger',
       getCode: 'Ambil kode',
       openMessenger: 'Buka Messenger',
@@ -46,13 +46,14 @@ const COPY = {
       messengerDone: 'Messenger terhubung',
       m2: 'Ikuti halaman kami',
       followButton: 'Buka halaman Moodeng',
-      followed: 'Saya sudah mengikuti',
+      followed: 'Aku sudah mengikuti halamannya',
       m3: 'Link profil Facebook kamu',
-      profileHint: 'Facebook → Profil → ⋯ → Salin link',
+      profilePlaceholder: 'facebook.com/namakamu',
+      profileHint: 'Facebook → Profil → ⋯ → Salin tautan',
       save: 'Simpan',
       profileDone: 'Profil tersimpan, halaman diikuti',
       next: 'Lanjut',
-      error: 'Gagal. Coba lagi sebentar lagi.'
+      error: 'Gagal. Tunggu sebentar, lalu coba lagi.'
    },
    en: {
       title: 'Connect Facebook',
@@ -73,6 +74,7 @@ const COPY = {
       followButton: 'Open the Moodeng page',
       followed: 'I followed the page',
       m3: 'Your Facebook profile link',
+      profilePlaceholder: 'facebook.com/yourname',
       profileHint: 'Facebook → Profile → ⋯ → Copy link',
       save: 'Save',
       profileDone: 'Profile saved, page followed',
@@ -331,7 +333,7 @@ export default function FacebookStep({ data, user, lang, refresh, onDone }: IdSt
                      className={inputClass}
                      inputMode="url"
                      onChange={(e) => setProfileUrl(e.target.value)}
-                     placeholder="facebook.com/namakamu"
+                     placeholder={t.profilePlaceholder}
                      type="url"
                      value={profileUrl}
                   />

@@ -31,7 +31,7 @@ const HEADER_COPY = {
       help: 'Bantuan'
    },
    th: {
-      goBack: 'กลับ',
+      goBack: 'ย้อนกลับ',
       help: 'ช่วยเหลือ'
    },
    vi: {
@@ -89,7 +89,9 @@ export function OnboardingHeader({ title, onBack, hideBack = false, tooltip, sou
                </button>
             ) : null}
             {title ? (
-               <h1 className="line-clamp-2 text-[clamp(22px,6.8vw,28px)] font-semibold leading-[1.1] tracking-[-0.02em] text-md-primary-2000 dark:text-md-neutral-100">
+               // The padding is room for Thai and Vietnamese marks above and below the letters (the two-line limit cuts
+               // at this box); the negative margin takes it back, so the header stays as tall as before.
+               <h1 className="-my-[0.2em] line-clamp-2 py-[0.2em] text-[clamp(22px,6.8vw,28px)] font-semibold leading-[1.1] tracking-[-0.02em] text-md-primary-2000 dark:text-md-neutral-100">
                   {title}
                </h1>
             ) : null}

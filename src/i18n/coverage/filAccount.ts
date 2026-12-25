@@ -43,7 +43,7 @@ export const filipinoCoverageAccount: Record<string, string> = {
    // Confirm the email, then a password (accounts that started without one)
    'Email confirmed ✅': 'Na-confirm na ang email ✅',
    'Last step: set a password so you can sign in from any phone or browser.':
-      'Huling step: gumawa ng password para makapag-sign in ka sa kahit anong phone o browser.',
+      'Huling hakbang: gumawa ng password para makapag-sign in ka sa kahit anong phone o browser.',
    'At least 8 characters': 'Hindi bababa sa 8 characters',
    'Open your email app and find our email sent to': 'Buksan ang email app mo at hanapin ang email namin na ipinadala sa',
    'Your email': 'Email mo',
@@ -67,7 +67,7 @@ export const filipinoCoverageAccount: Record<string, string> = {
    "I don't use these": 'Hindi ko ginagamit ang mga ito',
 
    // Change a request
-   'Edit your request': 'Baguhin ang request mo',
+   'Edit your request': 'I-edit ang request mo',
    'Close edit request': 'Isara',
    'How much (USDC)': 'Magkano (USDC)',
    '30 days to pay': '30 araw para magbayad',
@@ -87,7 +87,7 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'For $20.00 over about 1.5 months, moo-lenders usually look for at least':
       'Para sa $20.00 na mga 1.5 buwan, kadalasang hanap ng moo-lenders ang hindi bababa sa',
    'back — about 10% a month. Requests below that rarely get funded.':
-      'na ibabalik, mga 10% kada buwan. Bihirang ma-fund ang mas mababa roon.',
+      'na ibabalik, mga 10% kada buwan. Bihirang mapondohan ang mas mababa roon.',
    'Use $24.00': 'Gamitin ang $24.00',
    'Keep $24.00 and send': 'Hayaan sa $24.00 at i-send',
    '30 days to pay: the day after your payday. On time = probably a bigger limit next time.':
@@ -132,38 +132,39 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Too short. Please answer the question.': 'Masyadong maikli. Sagutin ang tanong.',
    'Write 2–3 sentences, like you would say it': 'Magsulat ng 2–3 pangungusap, parang sinasabi mo lang',
    'Your photo at work didn’t reach us. Take it again, then tap Next.':
-      'Hindi dumating ang photo mo sa trabaho. Kunan ulit, tapos i-tap ang “Susunod”.',
+      'Hindi dumating ang photo mo sa trabaho. Kunan ulit, tapos i-tap ang Susunod.',
    'Tell us which bills, like electricity or rent, so we understand.':
       'Sabihin kung anong bills, tulad ng kuryente o upa, para maintindihan namin.',
-   'Could not send. Check your connection and tap Next again.': 'Hindi na-send. Tingnan ang internet mo at i-tap ulit ang “Susunod”.',
+   'Could not send. Check your connection and tap Next again.': 'Hindi na-send. Tingnan ang internet mo at i-tap ulit ang Susunod.',
    'Could not send your files. Check your connection and tap Send again.':
       'Hindi na-send ang files mo. Tingnan ang internet mo at i-send ulit.',
    'Could not load the next step. Check your connection and tap Next again.':
-      'Hindi mabuksan ang susunod na step. Tingnan ang internet mo at i-tap ulit ang “Susunod”.',
+      'Hindi mabuksan ang susunod na hakbang. Tingnan ang internet mo at i-tap ulit ang Susunod.',
    'You can still sign up.': 'Puwede ka pa ring mag-sign up.',
    'The team says you can keep going.': 'Sabi ng team, puwede kang magpatuloy.',
    'You’re all set here': 'Okay na ang lahat dito',
    'Go to Moodeng': 'Pumunta sa Moodeng',
-   '🤳 Record a short video of yourself (camera needed)': '🤳 Mag-record ng maikling video mo (kailangan ng camera)',
+   '🤳 Record a short video of yourself (camera needed)': '🤳 Mag-record ng maikling video ng sarili mo (kailangan ng camera)',
    '💼 Show us your job with your camera': '💼 Ipakita ang trabaho mo gamit ang camera',
-   '📄 Send 1 month of proof of income': '📄 Mag-send ng 1 buwan na proof of income',
+   '📄 Send 1 month of proof of income': '📄 Mag-send ng 1 buwang proof of income',
    '💰 A few taps about your money, and proof of your income': '💰 Ilang tap tungkol sa pera mo, at proof ng kita mo',
    '🩺 One health question': '🩺 Isang tanong tungkol sa kalusugan',
-   'Video 1 of 3': 'Video 1 ng 3',
+   'Video 1 of 3': 'Video 1 sa 3',
    'So we know who we’ll meet on the call.': 'Para kilala namin kung sino ang makakausap sa call.',
    'A bit more please — 1 or 2 sentences.': 'Dagdagan pa nang kaunti, 1 o 2 pangungusap.',
    'Is this loan for it?': 'Para ba roon ang loan na ito?',
-   'Add it above, then tap Next.': 'Idagdag sa itaas, tapos i-tap ang “Susunod”.',
+   'Add it above, then tap Next.': 'Idagdag sa itaas, tapos i-tap ang Susunod.',
    'Send my permit': 'I-send ang permit ko',
    'Send my COE': 'I-send ang COE ko',
    'Continue with the one I sent': 'Ituloy gamit ang na-send ko',
    'Say:': 'Sabihin:',
    'Earn $5 per friend': 'Kumita ng $5 bawat kaibigan',
    'Invite friends who borrow and repay.': 'Mag-invite ng kaibigang hihiram at magbabayad.',
-   'Chomp the illegal OLA sharks!': 'Habulin ang mga illegal OLA na pating!',
+   'Chomp the illegal OLA sharks!': 'Kagatin ang illegal OLA!',
    'Illegal OLAs and 5-6 lenders trap people with huge interest. Help Moodeng chase them away.':
       'Binabaon ng illegal OLA at 5-6 ang mga tao sa laki ng interest. Tulungan si Moodeng na palayasin sila.',
-   'Move your finger to swim · tap to chomp · grab snacks for power': 'Igalaw ang daliri · i-tap para kumagat',
+   'Move your finger to swim · tap to chomp · grab snacks for power':
+      'Igalaw ang daliri para lumangoy · i-tap para kumagat · kumuha ng snacks para lumakas',
    'Move your finger to swim · tap to chomp': 'Igalaw ang daliri para lumangoy · i-tap para kumagat',
    'The sharks got you!': 'Nahuli ka ng mga pating!',
    '🎉 New best!': '🎉 Bagong best score!',
@@ -172,14 +173,14 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Affiliate dashboard': 'Dashboard ng affiliate',
    'Your code isn’t ready yet': 'Hindi pa handa ang code mo',
    "Try again in a minute. If it still doesn't show, message us and we'll set it up.":
-      'Subukan ulit mamaya nang kaunti. Kung wala pa rin, i-message kami at aayusin namin.',
+      'Subukan ulit pagkalipas ng isang minuto. Kung wala pa rin, i-message kami at aayusin namin.',
    'Profile not found': 'Hindi makita ang profile',
    'Sign in to see this profile': 'Mag-sign in para makita ang profile',
    'Profiles are for people with a Moodeng account.': 'Para sa mga may Moodeng account ang mga profile.',
    'Confirm your email first': 'I-confirm muna ang email mo',
    'Profiles open once your email is confirmed.': 'Makikita mo ang mga profile kapag na-confirm na ang email mo.',
    'Check the link and try again.': 'I-check ang link at subukan ulit.',
-   'Optional. A photo or PDF of your COE.': 'Hindi kailangan. Photo o PDF ng COE mo.',
+   'Optional. A photo or PDF of your COE.': 'Optional. Photo o PDF ng COE mo.',
    'The page with your name and the end date.': 'Ang page na may pangalan mo at petsa kung hanggang kailan.',
    'Screenshots or PDF. Up to 6 files.': 'Screenshots o PDF. Hanggang 6 na files.',
    'Send 1 file': 'I-send ang 1 file',

@@ -15,6 +15,8 @@ interface Sentences {
    // The word before the borrower's name on a request card ("by Maria"). Its own entry: the page-wide "by"
    // means "no later than" (the delete sheet's due date), which read wrongly here in Bahasa, Thai and Vietnamese.
    requestBy: string;
+   lenderSpread: (name: string) => string;
+   emailConfirmed: (email: string) => string;
 }
 
 export const SENTENCES: Record<LocaleCode, Sentences> = {
@@ -26,47 +28,57 @@ export const SENTENCES: Record<LocaleCode, Sentences> = {
       fundedLoanBody: (name) => `You funded ${name}’s loan. If they repay, the repayment is automatically sent to your wallet.`,
       transferAddress: (exchange) => `Your ${exchange} transfer address`,
       quizRestartConfirm: 'Switching reward type will restart the quiz from question 1. Continue?',
-      requestBy: 'by'
+      requestBy: 'by',
+      lenderSpread: (name) => `Shows how ${name}'s funded loan history is spread across moo-lenders.`,
+      emailConfirmed: (email) => `${email} is now on your account.`
    },
    fil: {
       uniqueLenders: (count) => `${count} magkakaibang lender`,
       moreCharactersToGo: (count) => `${count} character pa ang kailangan`,
       moreCharacters: (count) => `${count} character pa`,
       fundLoanTitle: (name) => `Pondohan ang loan ni ${name}`,
-      fundedLoanBody: (name) => `Pinondohan mo ang loan ni ${name}. Kapag nagbayad sila, awtomatikong ipapadala ang bayad sa wallet mo.`,
+      fundedLoanBody: (name) => `Pinondohan mo ang loan ni ${name}. Kung magbabayad siya, awtomatikong ipapadala ang bayad sa wallet mo.`,
       transferAddress: (exchange) => `Ang ${exchange} transfer address mo`,
       quizRestartConfirm: 'Kapag pinalitan mo ang uri ng reward, magsisimula ulit ang quiz sa unang tanong. Ituloy?',
-      requestBy: 'by'
+      requestBy: 'ni',
+      lenderSpread: (name) => `Ipinapakita kung paano nahahati sa mga moo-lender ang funded loan history ni ${name}.`,
+      emailConfirmed: (email) => `Naka-link na ang ${email} sa account mo.`
    },
    id: {
       uniqueLenders: (count) => `${count} pemberi pinjaman berbeda`,
       moreCharactersToGo: (count) => `${count} karakter lagi`,
       moreCharacters: (count) => `${count} karakter lagi`,
       fundLoanTitle: (name) => `Danai pinjaman ${name}`,
-      fundedLoanBody: (name) => `Kamu telah mendanai pinjaman ${name}. Jika mereka membayar, pembayarannya otomatis dikirim ke dompetmu.`,
+      fundedLoanBody: (name) => `Kamu telah mendanai pinjaman ${name}. Jika dia membayar, pembayarannya otomatis dikirim ke dompetmu.`,
       transferAddress: (exchange) => `Alamat transfer ${exchange} kamu`,
       quizRestartConfirm: 'Mengganti jenis hadiah akan memulai ulang kuis dari pertanyaan pertama. Lanjutkan?',
-      requestBy: 'oleh'
+      requestBy: 'oleh',
+      lenderSpread: (name) => `Menunjukkan bagaimana riwayat pinjaman ${name} yang didanai tersebar di antara para moo-lender.`,
+      emailConfirmed: (email) => `${email} sekarang terhubung ke akunmu.`
    },
    th: {
       uniqueLenders: (count) => `ผู้ให้กู้ที่ไม่ซ้ำกัน ${count} ราย`,
       moreCharactersToGo: (count) => `อีก ${count} ตัวอักษร`,
       moreCharacters: (count) => `อีก ${count} ตัวอักษร`,
       fundLoanTitle: (name) => `ปล่อยกู้ให้ ${name}`,
-      fundedLoanBody: (name) => `คุณได้ปล่อยกู้ให้ ${name} แล้ว เมื่อผู้ยืมชำระคืน เงินจะถูกส่งเข้ากระเป๋าเงินของคุณโดยอัตโนมัติ`,
+      fundedLoanBody: (name) => `คุณได้ปล่อยกู้ให้ ${name} แล้ว หากผู้ยืมชำระคืน เงินจะถูกส่งเข้ากระเป๋าเงินของคุณโดยอัตโนมัติ`,
       transferAddress: (exchange) => `ที่อยู่สำหรับโอนของ ${exchange}`,
       quizRestartConfirm: 'การเปลี่ยนประเภทรางวัลจะเริ่มแบบทดสอบใหม่ตั้งแต่ข้อแรก ต้องการดำเนินการต่อไหม?',
-      requestBy: 'โดย'
+      requestBy: 'โดย',
+      lenderSpread: (name) => `แสดงว่าประวัติเงินกู้ที่ได้รับการปล่อยกู้ของ ${name} กระจายไปยัง Moo-lender แต่ละรายอย่างไร`,
+      emailConfirmed: (email) => `เพิ่ม ${email} ในบัญชีของคุณแล้ว`
    },
    vi: {
       uniqueLenders: (count) => `${count} người cho vay khác nhau`,
       moreCharactersToGo: (count) => `Còn ${count} ký tự nữa`,
       moreCharacters: (count) => `Còn ${count} ký tự nữa`,
       fundLoanTitle: (name) => `Cấp vốn cho khoản vay của ${name}`,
-      fundedLoanBody: (name) => `Bạn đã cấp vốn cho khoản vay của ${name}. Khi họ trả nợ, tiền sẽ tự động được gửi vào ví của bạn.`,
+      fundedLoanBody: (name) => `Bạn đã cấp vốn cho khoản vay của ${name}. Nếu người vay trả nợ, tiền sẽ tự động được gửi vào ví của bạn.`,
       transferAddress: (exchange) => `Địa chỉ chuyển tiền ${exchange} của bạn`,
       quizRestartConfirm: 'Đổi loại phần thưởng sẽ bắt đầu lại bài kiểm tra từ câu 1. Tiếp tục?',
-      requestBy: 'của'
+      requestBy: 'của',
+      lenderSpread: (name) => `Cho thấy lịch sử vay được cấp vốn của ${name} được phân bổ thế nào giữa các moo-lender.`,
+      emailConfirmed: (email) => `${email} đã được thêm vào tài khoản của bạn.`
    }
 };
 

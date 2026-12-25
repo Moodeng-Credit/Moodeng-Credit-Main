@@ -22,7 +22,7 @@ const VERIFICATION_MODAL_HEADER_COPY = {
       viewInformation: 'Tingnan ang impormasyon',
       title: 'Mag-verify gamit ang World ID',
       mainTitle: 'Patunayang totoong tao ka',
-      description: 'Patunayan na totoong tao ka gamit ang World ID'
+      description: 'Patunayang totoong tao ka gamit ang World ID'
    },
    id: {
       goBack: 'Kembali',
@@ -30,6 +30,20 @@ const VERIFICATION_MODAL_HEADER_COPY = {
       title: 'Verifikasi World ID',
       mainTitle: 'Verifikasi bahwa kamu manusia',
       description: 'Buktikan bahwa kamu orang sungguhan dengan World ID'
+   },
+   th: {
+      goBack: 'ย้อนกลับ',
+      viewInformation: 'ดูข้อมูล',
+      title: 'ยืนยัน World ID',
+      mainTitle: 'ยืนยันว่าคุณเป็นมนุษย์',
+      description: 'พิสูจน์ว่าคุณเป็นบุคคลจริงด้วย World ID'
+   },
+   vi: {
+      goBack: 'Quay lại',
+      viewInformation: 'Xem thông tin',
+      title: 'Xác minh World ID',
+      mainTitle: 'Xác minh bạn là người thật',
+      description: 'Chứng minh bạn là người thật bằng World ID'
    }
 } satisfies Record<
    LocaleCode,

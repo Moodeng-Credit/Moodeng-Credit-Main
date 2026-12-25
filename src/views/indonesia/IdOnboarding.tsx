@@ -47,15 +47,16 @@ const STEPS: Record<IdStepKey, (props: IdStepProps) => ReactElement> = {
 const POLLED: ReadonlySet<IdStepKey> = new Set(['telegram', 'whatsapp', 'facebook', 'kyc', 'call']);
 // Steps needing the camera or file uploads: offer "continue in Telegram" if that fails in this browser.
 const CAMERA_OR_UPLOAD: ReadonlySet<IdStepKey> = new Set(['income', 'kyc']);
-// Steps that embed shared (English, app-translated) components: the DOM translator must reach them.
-const TRANSLATED: ReadonlySet<IdStepKey> = new Set(['about', 'call']);
+// Steps that embed shared (English, app-translated) components: the DOM translator must reach them. Proof of
+// income: the help when the photo picker won't open (PickerHelp) and the team's own words when they decline.
+const TRANSLATED: ReadonlySet<IdStepKey> = new Set(['about', 'income', 'call']);
 
 const COPY = {
    id: {
       step: (n: number, all: number) => `Langkah ${n} dari ${all}`,
       lockedTitle: 'Belum bisa',
       lockedBody: (label: string) => `Selesaikan “${label}” dulu.`,
-      goNext: (label: string) => `Ke ${label}`,
+      goNext: (label: string) => `Ke “${label}”`,
       logOut: 'Keluar'
    },
    en: {

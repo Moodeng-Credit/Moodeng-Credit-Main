@@ -290,7 +290,7 @@ export function BorrowerContextLoanStep({
                      Still needed: {missing.map((item) => item.label).join(', ')}.
                   </span>
                ) : (
-                  <span className="text-[#1f7a3d]">All done ✓ Tap {page === 1 ? 'Continue' : submitLabel}.</span>
+                  <span className="text-[#1f7a3d]">{`All done ✓ Tap ${page === 1 ? 'Continue' : submitLabel}.`}</span>
                )}
                <span className="flex shrink-0 items-center gap-1.5 text-[#8a7c9c]">
                   {answeredCount} of {requiredCount}

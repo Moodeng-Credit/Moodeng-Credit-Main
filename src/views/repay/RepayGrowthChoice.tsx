@@ -1,7 +1,7 @@
 import { growthPaced, type LimitGrowth } from '@/lib/limitGrowth';
 import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { TimeRow } from '@/views/dashboard-v2/components/FastRepayNotice';
-import { growthDate } from '@/views/dashboard-v2/components/MonthGrowthBar';
+import { growthDateIn } from '@/views/dashboard-v2/components/MonthGrowthBar';
 import { Card } from '@/views/indonesia/ui';
 
 // "+$1 per on-time repayment" (spec design-plus-one §1): on Repay, before paying the loan in full, what paying
@@ -60,8 +60,61 @@ export const REPAY_GROWTH_COPY = {
       atTopLink: 'Ipakita ang kita mo para tumaas pa ›',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       notFull: '🎁 Puwedeng humiram ulit agad pagkatapos'
+   },
+   id: {
+      title: 'Limitmu naik saat kamu bayar',
+      today: 'Bayar hari ini',
+      from: (d: string) => `Bayar mulai ${d}`,
+      andSpin: (a: number) => `+$${a} dan satu putaran 🎡`,
+      chipNow: (a: number, n: number) => `🎁 Bayar hari ini: limit +$${a} → $${n}`,
+      chipNowPaced: (a: number) => `🎁 Bayar hari ini: limit +$${a}`,
+      chipGrace: (d: string, a: number) => `Bayar paling lambat ${d}: limit +$${a}`,
+      hGrows: 'Limitmu naik',
+      hGrowsSpin: 'Limitmu naik + satu putaran 🎡',
+      hGrowsMore: 'Limitmu naik lebih banyak',
+      hChipNow: '🎁 Bayar hari ini: limitmu naik',
+      hChipGrace: (d: string) => `Bayar paling lambat ${d}: limitmu tetap naik`,
+      atTop: (n: number) => `Kamu sudah di limit tertinggimu, $${n}.`,
+      atTopLink: 'Tunjukkan penghasilanmu untuk naik lagi ›',
+      notFull: '🎁 Bisa langsung pinjam lagi'
+   },
+   th: {
+      title: 'วงเงินของคุณเพิ่มเมื่อคุณชำระ',
+      today: 'ชำระวันนี้',
+      from: (d: string) => `ชำระตั้งแต่ ${d}`,
+      andSpin: (a: number) => `+$${a} และสิทธิ์หมุน 🎡`,
+      chipNow: (a: number, n: number) => `🎁 ชำระวันนี้: วงเงิน +$${a} → $${n}`,
+      chipNowPaced: (a: number) => `🎁 ชำระวันนี้: วงเงิน +$${a}`,
+      chipGrace: (d: string, a: number) => `ชำระภายใน ${d}: วงเงิน +$${a}`,
+      hGrows: 'วงเงินของคุณเพิ่ม',
+      hGrowsSpin: 'วงเงินของคุณเพิ่ม + สิทธิ์หมุน 🎡',
+      hGrowsMore: 'วงเงินของคุณเพิ่มมากกว่า',
+      hChipNow: '🎁 ชำระวันนี้: วงเงินของคุณเพิ่ม',
+      hChipGrace: (d: string) => `ชำระภายใน ${d}: วงเงินของคุณยังเพิ่ม`,
+      atTop: (n: number) => `คุณอยู่ที่วงเงินสูงสุดของคุณแล้ว $${n}`,
+      atTopLink: 'แสดงรายได้ของคุณเพื่อเพิ่มวงเงิน ›',
+      notFull: '🎁 ยืมต่อได้ทันที'
+   },
+   vi: {
+      title: 'Hạn mức của bạn tăng khi bạn trả nợ',
+      today: 'Trả hôm nay',
+      from: (d: string) => `Trả từ ${d}`,
+      andSpin: (a: number) => `+$${a} và một lượt quay 🎡`,
+      chipNow: (a: number, n: number) => `🎁 Trả hôm nay: hạn mức +$${a} → $${n}`,
+      chipNowPaced: (a: number) => `🎁 Trả hôm nay: hạn mức +$${a}`,
+      chipGrace: (d: string, a: number) => `Trả chậm nhất ${d}: hạn mức +$${a}`,
+      hGrows: 'Hạn mức của bạn tăng',
+      hGrowsSpin: 'Hạn mức của bạn tăng + một lượt quay 🎡',
+      hGrowsMore: 'Hạn mức của bạn tăng nhiều hơn',
+      hChipNow: '🎁 Trả hôm nay: hạn mức của bạn tăng',
+      hChipGrace: (d: string) => `Trả chậm nhất ${d}: hạn mức của bạn vẫn tăng`,
+      atTop: (n: number) => `Bạn đang ở hạn mức cao nhất của mình, $${n}.`,
+      atTopLink: 'Cho xem thu nhập để tăng thêm ›',
+      notFull: '🎁 Vay lại ngay sau đó'
    }
 };
+
+const growthCopy = (locale: string | undefined) => REPAY_GROWTH_COPY[locale as keyof typeof REPAY_GROWTH_COPY] ?? REPAY_GROWTH_COPY.en;
 
 export type RepayGrowthView =
    /** 1a / 1b: pay today (neutral row) or wait (green row). */
@@ -101,7 +154,7 @@ export const getRepayGrowthView = ({
    if (!growth || !repayGrowthActive(growth, paysInFull, loanId)) return null;
    const open = growth.openLoan;
    if (!open || !open.phase) return null;
-   const t = REPAY_GROWTH_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const t = growthCopy(locale);
    const paced = growthPaced(growth);
    const zone = open.zone ?? 'Asia/Manila';
    const chipNow = (a: number) =>
@@ -110,7 +163,7 @@ export const getRepayGrowthView = ({
    // Rule 1h: the phase first. Late promises nothing (the server still reports the on-time amounts).
    if (open.phase === 'late') return null;
    if (open.phase === 'grace') {
-      const until = growthDate(open.graceUntil, zone);
+      const until = growthDateIn(locale, open.graceUntil, zone);
       return positive(open.graceAmount) && until
          ? { kind: 'chip', state: 'grace', text: hideAmount ? t.hChipGrace(until) : t.chipGrace(until, open.graceAmount) }
          : null;
@@ -126,7 +179,7 @@ export const getRepayGrowthView = ({
    if (open.noneReason === 'not_full_limit') return { kind: 'chip', state: 'not_full', text: t.notFull };
    if (open.phase === 'early') {
       if (!positive(open.earlyAmount)) return null;
-      const from = growthDate(open.fullFrom, zone);
+      const from = growthDateIn(locale, open.fullFrom, zone);
       if (positive(open.fullAmount) && open.fullAmount > open.earlyAmount && from) {
          return {
             kind: 'choice',

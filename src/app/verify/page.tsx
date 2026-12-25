@@ -26,6 +26,10 @@ import { CONNECT_HIPPOS, ConnectHero } from '@/views/dashboard/components/connec
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { ID_KYC_RETURN_PATH, ID_RETURN_TO, takeIdKycReturn, useIdTrackStatus } from '@/views/indonesia/idFlow';
 
+// The words around the ID check's own reason (which stays as it came).
+const DECLINED_BEFORE_REASON = "We weren't able to verify your identity. Reason:";
+const DECLINED_AFTER_REASON = '. A few things that usually fix it:';
+
 const STATUS_REFRESH_RETRIES = 40;
 const STATUS_REFRESH_DELAY_MS = 3000;
 // Sync against Didit's API every Nth poll attempt (~30s at 3s per attempt).
@@ -1011,9 +1015,15 @@ export default function VerifyFlow() {
             stepLabel={triesLabel}
             title="Verification didn't pass"
             body={
-               user?.diditDeclineReason
-                  ? `We weren't able to verify your identity. Reason: ${user.diditDeclineReason}. A few things that usually fix it:`
-                  : "We weren't able to verify your identity. This can happen if the document image was unclear, expired, or didn't match your face. A few things that usually fix it:"
+               user?.diditDeclineReason ? (
+                  // The reason comes from the ID check in English, so it stands apart from our own (translated) words.
+                  <>
+                     {DECLINED_BEFORE_REASON} <span data-i18n-skip="">{user.diditDeclineReason}</span>
+                     {DECLINED_AFTER_REASON}
+                  </>
+               ) : (
+                  "We weren't able to verify your identity. This can happen if the document image was unclear, expired, or didn't match your face. A few things that usually fix it:"
+               )
             }
             tips={declineFixTips(user?.diditDeclineReason)}
             action={{ label: 'Try again', onClick: () => void startKyc(retryFlow) }}
@@ -1274,7 +1284,7 @@ function StatusScreen({
    stepLabel?: string;
    visual?: 'orbit' | 'orbit-success' | 'static';
    title: string;
-   body: string;
+   body: ReactNode;
    tips?: string[];
    action?: { label: string; onClick: () => void; loading?: boolean; loadingLabel?: string };
    secondaryAction?: { label: string; onClick: () => void };

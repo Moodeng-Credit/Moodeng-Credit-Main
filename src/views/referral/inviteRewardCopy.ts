@@ -80,7 +80,10 @@ export const INVITE_STRINGS = {
       en: 'They paid on time: claim your {n} Pandesal on your card',
       fil: 'Nagbayad sila on time: kunin ang {n} Pandesal sa card mo'
    },
-   hintBorrowed: { en: 'You get {n} Pandesal only if they pay on time', fil: 'May {n} Pandesal ka lang kapag nagbayad sila on time' },
+   hintBorrowed: {
+      en: 'You get {n} Pandesal only if they pay on time',
+      fil: 'Makukuha mo lang ang {n} Pandesal kapag nagbayad sila on time'
+   },
    hintEarly: {
       en: 'Paid more than 2 weeks before it was due — doesn’t count. If they pay their next loan in its last 2 weeks, you get {n} Pandesal.',
       fil: 'Nagbayad nang higit 2 linggo bago ang due — hindi bilang. Kung bayaran nila ang susunod na loan sa huling 2 linggo nito, may {n} Pandesal ka.'

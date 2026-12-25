@@ -16,7 +16,7 @@ export const filipinoCoverageB: Record<string, string> = {
    "Couldn't export key": 'Hindi ma-export ang key',
    'Private key copied. Store it somewhere safe and never share it.':
       'Nakopya na ang private key. Itago ito sa ligtas na lugar at huwag itong ibahagi kahit kanino.',
-   'Select the key and copy it manually.': 'Piliin ang key at kopyahin ito nang mano-mano.',
+   'Select the key and copy it manually.': 'Piliin ang key at kopyahin nang manual.',
    'Revealing…': 'Ipinapakita…',
    'Reveal key': 'Ipakita ang key',
 
@@ -26,12 +26,12 @@ export const filipinoCoverageB: Record<string, string> = {
    'Keep your profile and contact details up to date.': 'Panatilihing updated ang profile at contact details mo.',
    'Base Account · 0x95B6…d431': 'Base Account · 0x95B6…d431',
    'Get notified of activity going on with your account. Notifications will be sent to the email that you have provided.':
-      'Makatanggap ng notification tungkol sa aktibidad sa account mo. Ipapadala ang mga notification sa email na ibinigay mo.',
+      'Makatanggap ng notification tungkol sa activity sa account mo. Ipapadala ang mga notification sa email na ibinigay mo.',
    '2 of 3 preferences enabled': '2 sa 3 preference ang naka-on',
-   'Account activity (on)': 'Aktibidad ng account (naka-on)',
+   'Account activity (on)': 'Activity ng account (naka-on)',
    'Moodeng blogs (off)': 'Moodeng blogs (naka-off)',
    'Get important notifications about you or activity you’ve missed':
-      'Makatanggap ng mahahalagang notification tungkol sa iyo o sa aktibidad na na-miss mo',
+      'Makatanggap ng mahahalagang notification tungkol sa iyo o sa activity na na-miss mo',
    'Used for account recovery and important alerts.': 'Ginagamit para sa account recovery at mahahalagang alert.',
    'Security & verification': 'Seguridad at verification',
    'Helps people recognize you': 'Para makilala ka ng ibang tao',
@@ -41,7 +41,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'Set up authenticator app': 'I-set up ang authenticator app',
    'Scan this QR code with Google Authenticator, Authy, or 1Password, then enter the 6-digit code it shows.':
       'I-scan ang QR code na ito gamit ang Google Authenticator, Authy, o 1Password, tapos ilagay ang 6-digit code na lalabas.',
-   "Can't scan? Enter this code manually:": 'Hindi ma-scan? Ilagay nang mano-mano ang code na ito:',
+   "Can't scan? Enter this code manually:": 'Hindi ma-scan? Ilagay ang code na ito nang manual:',
    'Authenticator app': 'Authenticator app',
    Passkey: 'Passkey',
    'Failed to start setup': 'Hindi masimulan ang setup',
@@ -87,15 +87,15 @@ export const filipinoCoverageB: Record<string, string> = {
    'Balance unavailable': 'Hindi makuha ang balance',
    'Some repayments go to another wallet': 'May mga bayad na napupunta sa ibang wallet',
    'View loan history': 'Tingnan ang loan history',
-   'Activity unavailable': 'Hindi makuha ang aktibidad',
+   'Activity unavailable': 'Hindi ma-load ang activity',
    'Your wallet is still connected. Try again to load recent activity.':
       'Nakakonekta pa rin ang wallet mo. Subukan ulit para ma-load ang mga huling galaw.',
-   'No activity yet': 'Wala pang aktibidad',
+   'No activity yet': 'Wala pang activity',
    'Loans and repayments will appear here.': 'Dito lalabas ang mga loan at bayad.',
    'Check for on-chain transfers': 'I-check ang mga on-chain transfer',
    'On-chain transfers could not load. Confirmed loan events are shown.':
       'Hindi ma-load ang mga on-chain transfer. Ang mga confirmed na loan event lang ang ipinapakita.',
-   'View all loan activity': 'Tingnan ang lahat ng aktibidad ng loan',
+   'View all loan activity': 'Tingnan ang lahat ng activity ng loan',
    'Wallet history unavailable': 'Hindi makuha ang wallet history',
    'We could not load wallets previously used with this account.':
       'Hindi namin ma-load ang mga wallet na dati nang ginamit sa account na ito.',
@@ -115,10 +115,10 @@ export const filipinoCoverageB: Record<string, string> = {
    'No USDC in this wallet on Base.': 'Walang USDC ang wallet na ito sa Base.',
    'Only this wallet’s USDC balance on Base is shown.': 'Ang USDC balance lang ng wallet na ito sa Base ang ipinapakita.',
    'will keep sending repayments to': 'ay patuloy na magpapadala ng bayad sa',
-   'Wallet changed': 'Pinalitan ang wallet',
+   'Wallet changed': 'Napalitan na ang wallet',
    'Wallet disconnected': 'Na-disconnect ang wallet',
-   'Wallet connected': 'Nakonekta ang wallet',
-   'Current wallet recorded': 'Na-record ang kasalukuyang wallet',
+   'Wallet connected': 'Nakakonekta na ang wallet',
+   'Current wallet recorded': 'Na-record ang wallet mo ngayon',
    'Previously used': 'Dating ginamit',
 
    // src/views/account/WalletBalanceCard.tsx
@@ -141,7 +141,7 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/creditLevelingGuide/CreditLevelingGuide.tsx
    'Next level': 'Susunod na level',
-   'Current maximum': 'Kasalukuyang maximum',
+   'Current maximum': 'Maximum ngayon',
    'Credit Leveling Guide | Moodeng Credit': 'Gabay sa Credit Leveling | Moodeng Credit',
    'Main credit leveling rule': 'Pangunahing rule ng credit leveling',
    'How credit leveling works': 'Paano gumagana ang credit leveling',
@@ -207,7 +207,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'Mobile number (GCash)': 'Mobile number (GCash)',
    'Email (optional)': 'Email (optional)',
    'Send My Voucher': 'Ipadala ang voucher ko',
-   Rejected: 'Tinanggihan',
+   Rejected: 'Hindi na-approve',
    'Unavailable right now': 'Hindi available ngayon',
    'Friends joined:': 'Mga kaibigang sumali:',
    '· Repaid on time:': '· Nagbayad on time:',
@@ -256,75 +256,82 @@ export const filipinoCoverageB: Record<string, string> = {
    'Verify to Start Feeding': 'Mag-verify para makapagpakain',
    'Repay on time, eat on us.': 'Magbayad on time, libre namin ang kain.',
    'Feed Moodeng to level up.': 'Pakainin si Moodeng para mag-level up.',
-   'A food voucher for your first on-time repayment!': 'food voucher para sa una mong on-time na bayad!',
+   'A food voucher for your first on-time repayment!': 'Food voucher para sa una mong on-time na bayad!',
 
    // Moo-Menu (src/views/dashboard-v2/DashboardV2Rewards.tsx, components/DashboardV2Sections.tsx)
-   "Any Jollibee in the Philippines": "Kahit anong Jollibee sa Pilipinas",
-   "Delivered in Metro Manila & Cebu": "Delivery sa Metro Manila at Cebu lang",
-   "Back to the Moo-Menu": "Balik sa Moo-Menu",
-   "Your treat is mooo-ving to your email!": "Papunta na ang treat mo sa email mo!",
-   "We'll ask on your dashboard if it arrived.": "Tatanungin ka namin sa dashboard kung dumating na.",
-   "Did your Moo-meal arrive?": "Dumating na ba ang Moo-meal mo?",
-   "I got it ✅": "Nakuha ko na ✅",
-   "Didn't get it": "Hindi dumating",
-   "Enjoy your Moo-meal!": "Kain na! Enjoy your Moo-meal!",
-   "Repay on time to earn your next treat.": "Magbayad on time para sa susunod mong treat.",
-   "Your Moo-meal is cooking!": "Niluluto na ang Moo-meal mo!",
-   "Your Moo-meal is here!": "Nandito na ang Moo-meal mo!",
-   "voucher · we emailed it too": "voucher · na-email din namin",
-   "How to use it": "Paano gamitin",
+   'Any Jollibee in the Philippines': 'Kahit anong Jollibee sa Pilipinas',
+   'Delivered in Metro Manila & Cebu': 'Delivery sa Metro Manila at Cebu lang',
+   'Back to the Moo-Menu': 'Bumalik sa Moo-Menu',
+   'Your treat is mooo-ving to your email!': 'Papunta na ang treat mo sa email mo!',
+   "We'll ask on your dashboard if it arrived.": 'Tatanungin ka namin sa dashboard kung dumating na.',
+   'Did your Moo-meal arrive?': 'Dumating na ba ang Moo-meal mo?',
+   'I got it ✅': 'Nakuha ko na ✅',
+   "Didn't get it": 'Hindi dumating',
+   'Enjoy your Moo-meal!': 'Kain na! Enjoy your Moo-meal!',
+   'Repay on time to earn your next treat.': 'Magbayad on time para sa susunod mong treat.',
+   'Your Moo-meal is cooking!': 'Niluluto na ang Moo-meal mo!',
+   'Your Moo-meal is here!': 'Nandito na ang Moo-meal mo!',
+   'voucher · we emailed it too': 'voucher · na-email din namin',
+   'How to use it': 'Paano gamitin',
    'Tap "Open my voucher" below.': 'I-tap ang "Buksan ang voucher ko" sa ibaba.',
-   'Pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon, then tap "Collect the voucher".': 'Pumili ng Jollibee, Chowking, Greenwich, Mang Inasal o Red Ribbon, tapos i-tap ang "Collect the voucher".',
-   "If it asks, enter your phone or email and the one-time code they send you.": "Kung hihingin, ilagay ang phone o email mo at ang one-time code na ipapadala nila.",
+   'Pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon, then tap "Collect the voucher".':
+      'Pumili ng Jollibee, Chowking, Greenwich, Mang Inasal o Red Ribbon, tapos i-tap ang "Collect the voucher".',
+   'If it asks, enter your phone or email and the one-time code they send you.':
+      'Kung hihingin, ilagay ang phone o email mo at ang one-time code na ipapadala nila.',
    'Your code shows up. Tap "Send me a copy" to keep it.': 'Lalabas ang code mo. I-tap ang "Send me a copy" para may kopya ka.',
-   "Show the code at the counter. Enjoy!": "Ipakita ang code sa counter. Kain na!",
+   'Show the code at the counter. Enjoy!': 'Ipakita ang code sa counter. Kain na!',
    'Tap "Show my GrabMart code" below, then Copy.': 'I-tap ang "Ipakita ang GrabMart code ko" sa ibaba, tapos Copy.',
-   "Open the Grab app and go to Mart.": "Buksan ang Grab app at pumunta sa Mart.",
-   "Use the code at checkout. Your email has the exact steps.": "Gamitin ang code sa checkout. Nasa email mo ang eksaktong steps.",
-   "Did it work?": "Gumana ba?",
-   "You have ₱": "May ₱",
-   "in rewards!": "kang rewards!",
-   "food voucher is waiting for you": "food voucher na naghihintay sa iyo",
-   "food vouchers are waiting for you": "food vouchers na naghihintay sa iyo",
-   "How to claim": "Paano i-claim",
+   'Open the Grab app and go to Mart.': 'Buksan ang Grab app at pumunta sa Mart.',
+   'Use the code at checkout. Your email has the exact steps.': 'Gamitin ang code sa checkout. Nasa email mo ang eksaktong steps.',
+   'Did it work?': 'Gumana ba?',
+   'You have ₱': 'May ₱',
+   'in rewards!': 'kang rewards!',
+   'food voucher is waiting for you': 'food voucher na naghihintay sa iyo',
+   'food vouchers are waiting for you': 'food vouchers na naghihintay sa iyo',
+   'How to claim': 'Paano i-claim',
    'Tap "Claim my reward" below.': 'I-tap ang "I-claim ang reward ko" sa ibaba.',
-   "Pick your treat: Jollibee & more, or GrabMart.": "Pumili ng treat: Jollibee at iba pa, o GrabMart.",
-   "We send the voucher to your email and Messenger. Show the code at the store.": "Ipapadala namin ang voucher sa email at Messenger mo. Ipakita ang code sa store.",
-   "Claim my reward": "I-claim ang reward ko",
-   "Claim them one at a time.": "I-claim isa-isa.",
-   'Tap "Open my voucher" below. It was also sent to your phone or email.': 'I-tap ang "Buksan ang voucher ko" sa ibaba. Ipinadala rin ito sa phone o email mo.',
-   "Show the code to the cashier at any Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya or Panda Express.": "Ipakita ang code sa cashier ng kahit anong Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya o Panda Express.",
-   "Enjoy! Use it all in one order.": "Kain na! Gamitin lahat sa isang order.",
-   "Save the voucher in your Grab app on your phone.": "I-save ang voucher sa Grab app sa phone mo.",
-   "Use it on GrabMart, GrabFood or GrabCar, all in one order.": "Gamitin sa GrabMart, GrabFood o GrabCar, lahat sa isang order.",
-   "Sorry! We're on it.": "Pasensya na! Inaayos na namin.",
-   "Not here after a day? Message us": "Wala pa after isang araw? I-message kami",
-   "Didn't get it? Message us": "Hindi mo natanggap? I-message kami",
-   "Tap the button below. It copies your message.": "I-tap ang button sa ibaba. Kokopyahin nito ang message mo.",
-   "Paste it in our Messenger chat and send.": "I-paste sa Messenger chat namin at i-send.",
-   "We'll reply and send your voucher again.": "Sasagot kami at ipapadala ulit ang voucher mo.",
-   "Copy & message us on Messenger": "Kopyahin at i-message kami sa Messenger",
-   "Copied! Opening Messenger…": "Nakopya na! Binubuksan ang Messenger…",
-   "GrabMart starts at ₱100. Pick Moo-fried chicken for this one.": "Nagsisimula ang GrabMart sa ₱100. Piliin ang Moo-fried chicken para dito.",
-   "Pick your ₱": "Pili ka ng ₱",
+   'Pick your treat: Jollibee & more, or GrabMart.': 'Pumili ng treat: Jollibee at iba pa, o GrabMart.',
+   'We send the voucher to your email and Messenger. Show the code at the store.':
+      'Ipapadala namin ang voucher sa email at Messenger mo. Ipakita ang code sa store.',
+   'Claim my reward': 'I-claim ang reward ko',
+   'Claim them one at a time.': 'I-claim isa-isa.',
+   'Tap "Open my voucher" below. It was also sent to your phone or email.':
+      'I-tap ang "Buksan ang voucher ko" sa ibaba. Ipinadala rin ito sa phone o email mo.',
+   'Show the code to the cashier at any Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya or Panda Express.':
+      'Ipakita ang code sa cashier ng kahit anong Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya o Panda Express.',
+   'Enjoy! Use it all in one order.': 'Kain na! Gamitin lahat sa isang order.',
+   'Save the voucher in your Grab app on your phone.': 'I-save ang voucher sa Grab app sa phone mo.',
+   'Use it on GrabMart, GrabFood or GrabCar, all in one order.': 'Gamitin sa GrabMart, GrabFood o GrabCar, lahat sa isang order.',
+   "Sorry! We're on it.": 'Pasensya na! Inaayos na namin.',
+   'Not here after a day? Message us': 'Wala pa after isang araw? I-message kami',
+   "Didn't get it? Message us": 'Hindi mo natanggap? I-message kami',
+   'Tap the button below. It copies your message.': 'I-tap ang button sa ibaba. Kokopyahin nito ang message mo.',
+   'Paste it in our Messenger chat and send.': 'I-paste sa Messenger chat namin at i-send.',
+   "We'll reply and send your voucher again.": 'Sasagot kami at ipapadala ulit ang voucher mo.',
+   'Copy & message us on Messenger': 'Kopyahin at i-message kami sa Messenger',
+   'Copied! Opening Messenger…': 'Nakopya na! Binubuksan ang Messenger…',
+   'GrabMart starts at ₱100. Pick Moo-fried chicken for this one.':
+      'Nagsisimula ang GrabMart sa ₱100. Piliin ang Moo-fried chicken para dito.',
+   'Pick your ₱': 'Pili ka ng ₱',
 
-   "Open my voucher": "Buksan ang voucher ko",
-   "Show my GrabMart code": "Ipakita ang GrabMart code ko",
-   "voucher. You can also open it here.": "voucher mo. Puwede mo rin itong buksan dito.",
-   "Any branch in the Philippines": "Kahit anong branch sa Pilipinas",
-   "Moo-food: you pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon when you open your voucher.": "Moo-food: pipili ka ng Jollibee, Chowking, Greenwich, Mang Inasal o Red Ribbon pag binuksan mo ang voucher.",
-   "GrabMart starts at ₱100. Pick Moo-food for this one.": "Nagsisimula ang GrabMart sa ₱100. Piliin ang Moo-food para dito.",
-   "Open it, pick your restaurant and show the code at the counter.": "Buksan ito, pumili ng restaurant at ipakita ang code sa counter.",
-   "Are you in Metro Manila or Cebu?": "Nasa Metro Manila o Cebu ka ba?",
-   "GrabMart only delivers there.": "Doon lang nagde-deliver ang GrabMart.",
-   "Yes, I'm there": "Oo, nandoon ako",
-   "No, give me Moo-food": "Hindi, Moo-food na lang",
-   "Anywhere in PH": "Kahit saan sa PH",
-   "Pick your treat": "Pili ka ng treat mo",
-   "Picked ✓": "Napili ✓",
-   "Pick": "Piliin",
-   "Needs ₱": "Kailangan ng ₱",
-   "Manila & Cebu only": "Manila at Cebu lang",
+   'Open my voucher': 'Buksan ang voucher ko',
+   'Show my GrabMart code': 'Ipakita ang GrabMart code ko',
+   'voucher. You can also open it here.': 'voucher mo. Puwede mo rin itong buksan dito.',
+   'Any branch in the Philippines': 'Kahit anong branch sa Pilipinas',
+   'Moo-food: you pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon when you open your voucher.':
+      'Moo-food: pipili ka ng Jollibee, Chowking, Greenwich, Mang Inasal o Red Ribbon pag binuksan mo ang voucher.',
+   'GrabMart starts at ₱100. Pick Moo-food for this one.': 'Nagsisimula ang GrabMart sa ₱100. Piliin ang Moo-food para dito.',
+   'Open it, pick your restaurant and show the code at the counter.': 'Buksan ito, pumili ng restaurant at ipakita ang code sa counter.',
+   'Are you in Metro Manila or Cebu?': 'Nasa Metro Manila o Cebu ka ba?',
+   'GrabMart only delivers there.': 'Doon lang nagde-deliver ang GrabMart.',
+   "Yes, I'm there": 'Oo, nandito ako',
+   'No, give me Moo-food': 'Hindi, Moo-food na lang',
+   'Anywhere in PH': 'Kahit saan sa PH',
+   'Pick your treat': 'Pili ka ng treat mo',
+   'Picked ✓': 'Napili ✓',
+   Pick: 'Piliin',
+   'Needs ₱': 'Kailangan ng ₱',
+   'Manila & Cebu only': 'Manila at Cebu lang',
    // Food voucher claim (src/views/dashboard-v2/DashboardV2Rewards.tsx)
    'food voucher is on its way to your email. Open it and pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon.':
       'na food voucher mo ay papunta na sa email mo. Buksan ito at pumili ng Jollibee, Chowking, Greenwich, Mang Inasal o Red Ribbon.',
@@ -341,7 +348,7 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
    'View All Milestones': 'Tingnan ang lahat ng milestone',
-   'Active Loans($)': 'Mga aktibong loan ($)',
+   'Active Loans($)': 'Mga active loan ($)',
    'Pending Request($)': 'Pending na request ($)',
    'My insights': 'Mga insight ko',
    'Loading voucher': 'Naglo-load ang voucher',
@@ -352,10 +359,10 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/dashboard/Dashboard.tsx
    'Withdraw your USDC': 'I-withdraw ang USDC mo',
-   'Cash out your funded loan to local currency.': 'I-cash out ang napondohan mong loan sa local currency.',
+   'Cash out your funded loan to local currency.': 'I-cash out sa local currency ang loan na natanggap mo.',
    'Pandesal points': 'Pandesal points',
    'Pandesal points track your reputation on Moodeng. Verification, clean repayment, and healthy activity make moo-lenders more confident in you.':
-      'Sinusukat ng Pandesal points ang reputasyon mo sa Moodeng. Sa verification, malinis na pagbabayad, at maayos na aktibidad, mas nagtitiwala sa iyo ang mga moo-lender.',
+      'Sinusukat ng Pandesal points ang reputasyon mo sa Moodeng. Sa verification, malinis na pagbabayad, at maayos na activity, mas nagtitiwala sa iyo ang mga moo-lender.',
    'Milestones are extra ways to earn Pandesal points. Complete them to strengthen your profile and make moo-lenders more confident in your requests.':
       'Ang mga milestone ay dagdag na paraan para makakuha ng Pandesal points. Tapusin ang mga ito para lumakas ang profile mo at mas magtiwala ang mga moo-lender sa mga request mo.',
 
@@ -366,7 +373,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'The team approved you — apply for your loan now.': 'Na-approve ka na ng team — mag-apply na ng loan mo ngayon.',
    'Borrow USDC to build trust and': 'Humiram ng USDC para bumuo ng tiwala at',
    'Apply For A Loan': 'Mag-apply ng loan',
-   'Need USDC on Base?': 'Kailangan ng USDC sa Base?',
+   'Need USDC on Base?': 'Kailangan mo ng USDC sa Base?',
    'Buy or bridge USDC to fund': 'Bumili o mag-bridge ng USDC para pondohan',
    'Buy or bridge USDC to fund loans.': 'Bumili o mag-bridge ng USDC para pondohan ang mga loan.',
    'Fund Wallet': 'Pondohan ang wallet',
@@ -375,15 +382,15 @@ export const filipinoCoverageB: Record<string, string> = {
       'Tingnan kung paano magkakaugnay ang mga request, pagpopondo, pagbabayad, at tiwala.',
    'Start tour': 'Simulan ang tour',
    "Once moo-lenders have issued three loans, a fee will be charged to their accounts. This fee helps maintain the platform's operational costs and ensures continued support for all users.":
-      'Kapag nakapagbigay na ang moo-lender ng tatlong loan, may sisingiling fee sa account nila. Tumutulong ang fee na ito na mapanatili ang operational costs ng platform at masiguro ang patuloy na suporta para sa lahat ng user.',
+      'Kapag nakapagbigay na ang moo-lender ng tatlong loan, may sisingiling fee sa account nila. Nakakatulong ang fee na ito sa operational costs ng platform at sa tuloy-tuloy na suporta para sa lahat ng user.',
    'No requests match your filters.': 'Walang request na tumutugma sa mga filter mo.',
    'Try widening your search or clearing your filters.': 'Subukang palawakin ang search mo o i-clear ang mga filter.',
    'Delete this request?': 'I-delete ang request na ito?',
    'This cannot be undone.': 'Hindi na ito puwedeng i-undo.',
    'Moo-lenders will no longer see it. You can make a new request from the board, but repeated deletes pause new requests for a short time.':
-      'Hindi na ito makikita ng mga moo-lender. Puwede kang gumawa ng bagong request mula sa board, pero kapag paulit-ulit kang nag-delete, may pause muna sa bagong request sa loob ng maikling panahon.',
-   'Keep request': 'Panatilihin ang request',
-   'World App users can verify with World ID instead.': 'Puwedeng mag-verify ang mga user ng World App gamit ang World ID.',
+      'Hindi na ito makikita ng mga moo-lender. Puwede kang gumawa ng bagong request mula sa board, pero kapag paulit-ulit kang nag-delete, sandaling mapo-pause ang mga bagong request mo.',
+   'Keep request': 'Huwag i-delete',
+   'World App users can verify with World ID instead.': 'Puwedeng World ID na lang ang gamitin ng mga World App user para mag-verify.',
    'Quick answers before you sign up.': 'Mabibilis na sagot bago ka mag-sign up.',
    'Take tour': 'Mag-tour',
    'See more': 'Tingnan pa',
@@ -392,7 +399,7 @@ export const filipinoCoverageB: Record<string, string> = {
       'Tingnan kung paano mag-request ng short-term USDC loan at bumuo ng tiwala sa pamamagitan ng on-time na pagbabayad.',
    'I want to lend': 'Gusto kong magpahiram',
    'See how to fund loan requests, review borrower trust signals, and earn by supporting people you believe in.':
-      'Tingnan kung paano pondohan ang mga loan request, suriin ang trust signals ng borrower, at kumita habang sinusuportahan ang mga taong pinagkakatiwalaan mo.',
+      'Tingnan kung paano pondohan ang mga loan request, suriin ang mga senyales ng tiwala ng borrower, at kumita habang sinusuportahan ang mga taong pinagkakatiwalaan mo.',
    'Not sure yet — just show me around': 'Hindi pa sigurado — ilibot mo muna ako',
    'Get a quick overview of how Moodeng works before deciding which side to explore.':
       'Silipin muna kung paano gumagana ang Moodeng bago magdesisyon kung aling side ang susubukan.',
@@ -413,7 +420,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'Set your terms': 'Itakda ang terms mo',
    'After verification, this is where the borrower sets the amount, repayment, date, and reason for the request.':
       'Pagkatapos ng verification, dito itinatakda ng borrower ang halaga, bayad, petsa, at dahilan ng request.',
-   'Get funded, then repay': 'Mapondohan, tapos magbayad',
+   'Get funded, then repay': 'Kunin ang pondo, tapos magbayad',
    'A moo-lender funds your request and USDC lands in your wallet. Repay on time and your Pandesal points — and your next limit — grow. Miss a repayment and it shows on your public profile, so moo-lenders lend on trust.':
       'Pinopondohan ng moo-lender ang request mo at pumapasok ang USDC sa wallet mo. Magbayad on time para tumaas ang Pandesal points mo — at ang susunod mong limit. Kapag na-miss ang bayad, makikita ito sa public profile mo, kaya nagpapahiram ang mga moo-lender batay sa tiwala.',
    'Browse open requests': 'Tingnan ang mga bukas na request',
@@ -431,7 +438,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'Before an unverified borrower can request a loan, Moodeng sends them through a quick identity verification screen.':
       'Bago makapag-request ng loan ang hindi pa verified na borrower, dadalhin sila ng Moodeng sa mabilis na identity verification screen.',
    'Loan terms preview': 'Preview ng loan terms',
-   'Trust-building vs credit-building': 'Trust-building kumpara sa credit-building',
+   'Trust-building vs credit-building': 'Trust-building vs credit-building',
    'Borrowing below your limit can build trust history. Borrowing your full limit and repaying on time is what raises your Credit Level.':
       'Bumubuo ng trust history ang paghiram nang mas mababa sa limit mo. Ang paghiram ng buong limit mo at pagbabayad on time ang nagpapataas ng Credit Level mo.',
    'Set a clear repayment': 'Magtakda ng malinaw na halaga ng bayad',
@@ -448,15 +455,15 @@ export const filipinoCoverageB: Record<string, string> = {
       'Makikita sa bawat card kung ano ang kailangan ng borrower, kung magkano ang babayaran nila, at kung maayos ang account nila.',
    'Fund with one tap': 'Pondohan sa isang tap',
    'Tap Send Your Help. USDC goes straight from your wallet to the borrower once you approve.':
-      'I-tap ang Send Your Help. Direktang pupunta ang USDC mula sa wallet mo papunta sa borrower kapag inaprubahan mo na.',
-   'Get repaid, watch for the fee': 'Mabayaran, at bantayan ang fee',
+      'I-tap ang Ipadala ang tulong mo. Direktang pupunta ang USDC mula sa wallet mo papunta sa borrower kapag in-approve mo na.',
+   'Get repaid, watch for the fee': 'Tanggapin ang bayad, abangan ang fee',
    'Repayment comes back to your wallet by the due date shown on each request. After your third funded loan, a small platform fee applies to help cover operating costs.':
       'Babalik ang repayment sa wallet mo sa due date na nakalagay sa bawat request. Pagkatapos ng ikatlo mong napondohang loan, may maliit na platform fee na para makatulong sa operating costs.',
    'Check Borrower Insights': 'Tingnan ang insights ng borrower',
    'Before funding, open Borrower Details to review repayment behavior, credit level, and trust signals. The tour continues there next.':
       'Bago magpondo, i-tap ang Tingnan ang detalye ng borrower para suriin ang paraan ng pagbabayad, Credit Level, at mga senyales ng tiwala. Doon magpapatuloy ang tour.',
    'Edit display name': 'I-edit ang display name',
-   'Verification in progress': 'Isinasagawa ang verification',
+   'Verification in progress': 'Vine-verify pa',
    'Close delete request confirmation': 'Isara ang delete request confirmation',
 
    // src/views/dashboard/components/ConnectStep.tsx
@@ -464,15 +471,15 @@ export const filipinoCoverageB: Record<string, string> = {
    'Meet the team, ask anything': 'Kilalanin ang team, magtanong ng kahit ano',
    'Apply right after the call': 'Mag-apply kaagad pagkatapos ng call',
    'What do you need a loan for?': 'Para saan mo kailangan ang loan?',
-   'We’ll message you the time': 'Ime-message ka namin ang oras',
-   'Join the meeting': 'Sumali sa meeting',
+   'We’ll message you the time': 'Ime-message namin sa iyo ang oras',
+   'Join the meeting': 'Mag-join sa call',
    'Have ready': 'Ihanda ang mga ito',
    'Your original ID or passport': 'Ang orihinal mong ID o passport',
    'Camera on, good light, phone nearby': 'Naka-on ang camera, maayos na ilaw, malapit ang phone',
-   'Say hi to Emma on Facebook ›': 'Bumati kay Emma sa Facebook ›',
-   'Your goal': 'Ang layunin mo',
+   'Say hi to Emma on Facebook ›': 'Mag-hi kay Emma sa Facebook ›',
+   'Your goal': 'Ang goal mo',
    '15 minutes · on Zoom · you pick the time': '15 minuto · sa Zoom · ikaw ang pipili ng oras',
-   'A quick note so the team knows how to help.': 'Maikling tala para malaman ng team kung paano makakatulong.',
+   'A quick note so the team knows how to help.': 'Maikling note para alam ng team kung paano ka matutulungan.',
    'Quick picks': 'Mabilisang pagpipilian',
 
    // src/views/dashboard/components/ContactsStep.tsx
@@ -482,7 +489,7 @@ export const filipinoCoverageB: Record<string, string> = {
    Share: 'I-share',
    'Add to Home Screen': 'Idagdag sa Home Screen',
    'Turn on reminders and continue': 'I-on ang mga reminder at magpatuloy',
-   'Your phone will ask next. Tap Allow.': 'Itatanong ng phone mo. I-tap ang Allow.',
+   'Your phone will ask next. Tap Allow.': 'Magtatanong ang phone mo. I-tap ang Allow.',
    'One more tap: the button below, then Allow.': 'Isa na lang: ang button sa ibaba, tapos Allow.',
    'Turn on reminders to continue.': 'I-on ang mga reminder para magpatuloy.',
    'Only Moodeng sees this — never moo-lenders.': 'Moodeng lang ang nakakakita nito — hinding-hindi ang mga moo-lender.',
@@ -505,24 +512,24 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/dashboard/components/LenderDiversitySection.tsx
    'Early estimate: needs 8 funded loans before the score is fully weighted.':
-      'Unang estimate: kailangan ng 8 napondohang loan bago ganap na ma-weight ang score.',
+      'Paunang estimate: kailangan ng 8 napondohang loan bago makumpleto ang score.',
    'This score appears after at least 2 funded loans.': 'Lumalabas ang score na ito pagkatapos ng hindi bababa sa 2 napondohang loan.',
    'Pay Loans': 'Magbayad ng loan',
 
    // src/views/dashboard/components/LoanRequestModal.tsx
-   'Public borrower profile': 'Pampublikong profile ng borrower',
+   'Public borrower profile': 'Public profile ng borrower',
    'This is the identity moo-lenders see beside your request.': 'Ito ang profile na nakikita ng mga moo-lender sa tabi ng request mo.',
-   'Profile image': 'Larawan sa profile',
-   'Tap to choose a photo or avatar.': 'I-tap para pumili ng larawan o avatar.',
-   'Name shown to moo-lenders': 'Pangalang ipinapakita sa mga moo-lender',
-   'Use a first name or friendly nickname.': 'Gumamit ng first name o friendly na palayaw.',
-   'Describe your situation': 'Ilarawan ang sitwasyon mo',
+   'Profile image': 'Profile photo',
+   'Tap to choose a photo or avatar.': 'I-tap para pumili ng photo o avatar.',
+   'Name shown to moo-lenders': 'Pangalan na makikita ng mga moo-lender',
+   'Use a first name or friendly nickname.': 'Gumamit ng first name o nickname.',
+   'Describe your situation': 'Ikuwento ang sitwasyon mo',
    'Tell moo-lenders how you earn, in your own words.': 'Sabihin sa mga moo-lender kung paano ka kumikita, sa sarili mong salita.',
-   'Be specific, for example teacher or market vendor.': 'Maging specific, halimbawa teacher o market vendor.',
+   'Be specific, for example teacher or market vendor.': 'Maging specific, halimbawa teacher o tindero sa palengke.',
    'Still needed: how you describe your work.': 'Kailangan pa: kung paano mo ilalarawan ang trabaho mo.',
-   'For example tutoring, delivery, or market trading.': 'Halimbawa tutoring, delivery, o pagtitinda sa market.',
+   'For example tutoring, delivery, or market trading.': 'Halimbawa tutoring, delivery, o pagtitinda sa palengke.',
    'Invited by someone?': 'May nag-invite ba sa iyo?',
-   'Schedule a video call': 'Mag-iskedyul ng video call',
+   'Schedule a video call': 'Mag-schedule ng video call',
    'How moo-lenders see you': 'Kung paano ka nakikita ng mga moo-lender',
    'Set your loan terms': 'Itakda ang mga terms ng loan mo',
    Optional: 'Optional',
@@ -539,32 +546,32 @@ export const filipinoCoverageB: Record<string, string> = {
    'Set Repayment Date': 'Itakda ang petsa ng pagbabayad',
    'Reason for Borrowing': 'Dahilan ng paghiram',
    'Short and specific helps moo-lenders trust it.': 'Mas pinagkakatiwalaan ng mga moo-lender ang maikli at malinaw na sagot.',
-   'Checking your reason…': 'Sinusuri ang dahilan mo…',
-   'Looks good': 'Maayos na',
+   'Checking your reason…': 'Chine-check ang dahilan mo…',
+   'Looks good': 'Mukhang okay',
    'At least 40 characters, in English — short and specific helps moo-lenders trust it.':
       'Hindi bababa sa 40 character, sa English — mas pinagkakatiwalaan ng mga moo-lender ang maikli at malinaw na sagot.',
    'I have a regular job': 'May regular akong trabaho',
    'Full-time or part-time with a fixed employer': 'Full-time o part-time na may fixed na employer',
-   'I work for myself': 'Nagtatrabaho ako para sa sarili ko',
+   'I work for myself': 'Self-employed ako',
    'My income varies': 'Nag-iiba-iba ang kita ko',
    'Something else': 'Iba pa',
-   'Describe your situation in your own words': 'Ilarawan ang sitwasyon mo sa sarili mong salita',
+   'Describe your situation in your own words': 'Ikuwento ang sitwasyon mo sa sarili mong salita',
    'It varies': 'Nag-iiba-iba',
    'Gap before payday': 'Kulang bago sumahod',
    'Bills before payday': 'Mga bayarin bago sumahod',
    'Family needs': 'Pangangailangan ng pamilya',
-   'Transport costs': 'Gastos sa transportasyon',
-   'Medical expenses': 'Gastusing medikal',
+   'Transport costs': 'Gastos sa pamasahe',
+   'Medical expenses': 'Gastos sa pagpapagamot',
    'Emergency costs': 'Gastos sa emergency',
-   'Work supplies': 'Kagamitan sa trabaho',
+   'Work supplies': 'Gamit sa trabaho',
    'Failed to save profile name.': 'Hindi na-save ang profile name.',
    'Failed to save your name.': 'Hindi na-save ang pangalan mo.',
    'Swipe right to close loan form': 'I-swipe pakanan para isara ang loan form',
    'Explain setting loan terms': 'Ipaliwanag ang pagtakda ng loan terms',
    'Close loan form': 'Isara ang loan form',
    'So we can help you more 💜': 'Para mas matulungan ka namin 💜',
-   'Explain current borrow limit': 'Ipaliwanag ang kasalukuyang borrow limit',
-   'Set your desired amount': 'Itakda ang gustong halaga',
+   'Explain current borrow limit': 'Ipaliwanag ang limit mo ngayon',
+   'Set your desired amount': 'Ilagay ang halagang gusto mo',
    'Explain USDC loans': 'Ipaliwanag ang mga USDC loan',
    'Must be more than the borrowed amount': 'Dapat mas mataas sa hiniram na halaga',
    'Selected repayment date': 'Napiling petsa ng pagbabayad',
@@ -581,7 +588,7 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/dashboard/components/LocationPrimingModal.tsx
    'One last step': 'Isang huling hakbang',
-   'Share location': 'I-share ang lokasyon',
+   'Share location': 'I-share ang location',
 
    // src/views/dashboard/components/MilestoneSheets.tsx
    'Why it matters': 'Bakit mahalaga ito',
@@ -589,11 +596,11 @@ export const filipinoCoverageB: Record<string, string> = {
    'Complete earlier milestones first': 'Tapusin muna ang mga naunang milestone',
    'Build trust one step at a time': 'Bumuo ng tiwala nang paunti-unti',
    'Complete clear actions, such as verifying your identity and repaying on time. Each completed milestone adds Pandesal points to your borrower profile.':
-      'Tapusin ang mga malinaw na aksyon, gaya ng pag-verify ng identity mo at pagbabayad on time. Ang bawat natapos na milestone ay nagdaragdag ng Pandesal points sa borrower profile mo.',
+      'Gawin ang mga malinaw na hakbang, gaya ng pag-verify ng identity mo at pagbabayad on time. Bawat milestone na matapos mo ay may dagdag na Pandesal points sa borrower profile mo.',
    'Next milestone': 'Susunod na milestone',
-   'The clearest action you can complete now.': 'Ang pinakamalinaw na aksyon na puwede mong tapusin ngayon.',
+   'The clearest action you can complete now.': 'Ang pinakamalinaw na hakbang na puwede mong tapusin ngayon.',
    'Locked milestones': 'Mga naka-lock na milestone',
-   'These become available after earlier steps are complete.': 'Magiging available ang mga ito pagkatapos matapos ang mga naunang hakbang.',
+   'These become available after earlier steps are complete.': 'Magbubukas ang mga ito kapag tapos na ang mga naunang hakbang.',
    'View Milestone': 'Tingnan ang milestone',
    Unlocked: 'Naka-unlock',
 
@@ -605,7 +612,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'How milestones work': 'Paano gumagana ang mga milestone',
 
    // src/views/dashboard/components/SuccessModal.tsx
-   'Loan request submitted': 'Naisumite na ang loan request',
+   'Loan request submitted': 'Na-submit na ang loan request',
    'Your loan request is now live. Moo-lenders can review it and fund your request.':
       'Live na ang loan request mo. Puwede na itong suriin at pondohan ng mga moo-lender.',
    'Join the Moodeng borrower group on Facebook or Telegram so we can introduce you to great moo-lenders.':
@@ -629,11 +636,12 @@ export const filipinoCoverageB: Record<string, string> = {
    'IDs that work': 'Mga ID na puwede',
    "My ID isn't listed": 'Wala sa listahan ang ID ko',
    'Continue with my ID': 'Ituloy gamit ang ID ko',
-   'A photo of your ID and a quick selfie.': 'Isang litrato ng ID mo at mabilis na selfie.',
+   'A photo of your ID and a quick selfie.': 'Photo ng ID mo at mabilis na selfie.',
    'No ID like these?': 'Walang ganitong ID?',
    // src/views/dashboard/components/LoanRequestModal.tsx (fixed terms)
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-22)
-   '30 days to pay. On time = probably a bigger limit next time.': '30 araw para magbayad. On time = malamang mas mataas na limit sa susunod.',
+   '30 days to pay. On time = probably a bigger limit next time.':
+      '30 araw para magbayad. On time = malamang mas mataas na limit sa susunod.',
    'Join on Facebook': 'Sumali sa Facebook',
 
    // src/views/dashboard/components/TrustScoreSection.tsx
@@ -657,11 +665,11 @@ export const filipinoCoverageB: Record<string, string> = {
    'Select a chain': 'Pumili ng chain',
    'Amount (USDC)': 'Halaga (USDC)',
    'To chain': 'Papunta sa chain',
-   'Fetching best rate…': 'Kinukuha ang pinakamahusay na rate…',
+   'Fetching best rate…': 'Hinahanap ang pinakamagandang rate…',
    'Quote Details': 'Detalye ng quote',
    'You send': 'Ipapadala mo',
    'You receive on Base': 'Matatanggap mo sa Base',
-   'Estimated time': 'Tinatayang oras',
+   'Estimated time': 'Estimated na oras',
    'Pay from': 'Bayad mula sa',
    'Could not fetch a quote. Please try again.': 'Hindi nakuha ang quote. Subukan ulit.',
 
@@ -680,7 +688,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'View Borrower Details': 'Tingnan ang detalye ng borrower',
    Funded: 'Napondohan',
    'Moodeng loan request': 'Loan request sa Moodeng',
-   'Share this request': 'Ibahagi ang request na ito',
+   'Share this request': 'I-share ang request na ito',
    'Delete your loan request': 'I-delete ang loan request mo',
    'Delete request': 'I-delete ang request',
 
@@ -696,13 +704,13 @@ export const filipinoCoverageB: Record<string, string> = {
    'Only send USDC on Base. Other tokens or networks may be lost.':
       'Sa Base network lang magpadala ng USDC. Puwedeng mawala ang ibang token o ang ipinadala sa ibang network.',
    'Buy USDC with card': 'Bumili ng USDC gamit ang card',
-   'Powered by Stripe': 'Pinapagana ng Stripe',
+   'Powered by Stripe': 'Powered by Stripe',
    'Stays in the app': 'Nananatili sa app',
    'Supported in': 'Sinusuportahan sa',
    'Buy USDC with debit card': 'Bumili ng USDC gamit ang debit card',
    'Coinbase account needed': 'Kailangan ng Coinbase account',
    'Coinbase checks if you’re signed in — if not, you’ll sign in first, then pay by card.':
-      'Susuriin ng Coinbase kung naka-sign in ka na — kung hindi, mag-sign in ka muna, tapos magbayad gamit ang card.',
+      'Iche-check ng Coinbase kung naka-sign in ka na — kung hindi, mag-sign in ka muna, tapos magbayad gamit ang card.',
    'Bridge from another chain': 'Mag-bridge mula sa ibang chain',
    'Already have stablecoins? Move them to Base': 'May stablecoins ka na ba? Ilipat ang mga ito sa Base',
    'Bridge from Solana': 'Mag-bridge mula sa Solana',
@@ -743,9 +751,9 @@ export const filipinoCoverageB: Record<string, string> = {
 
    // src/views/milestones/Milestones.tsx
    Rewards: 'Mga reward',
-   'How rewards unlock': 'Paano nag-a-unlock ang mga reward',
+   'How rewards unlock': 'Paano na-a-unlock ang mga reward',
    'Complete milestones to earn Pandesal points. Profile rewards unlock automatically when you reach the required points.':
-      'Tapusin ang mga milestone para makakuha ng Pandesal points. Awtomatikong nag-a-unlock ang mga profile reward kapag naabot mo na ang kinakailangang points.',
+      'Tapusin ang mga milestone para makakuha ng Pandesal points. Awtomatikong na-a-unlock ang mga profile reward kapag naabot mo na ang kailangang points.',
    'Pandesal points unlock profile rewards. They do not guarantee funding.':
       'Nag-a-unlock ng mga profile reward ang Pandesal points, pero hindi ito garantiya na mapopondohan ka.',
    'How rewards work': 'Paano gumagana ang mga reward',
@@ -783,14 +791,14 @@ export const filipinoCoverageB: Record<string, string> = {
    'This support link is invalid or the loan is no longer available.': 'Invalid ang support link na ito o hindi na available ang loan.',
    'Amount funded': 'Halagang napondohan',
    'Will repay': 'Babayaran',
-   'You already own this Loan Note.': 'Mayroon ka nang Loan Note na ito.',
+   'You already own this Loan Note.': 'Sa iyo na ang Loan Note na ito.',
    'You’ll be asked to sign in or sign up, then returned here to complete your support.':
-      'Hihilingin sa iyong mag-sign in o mag-sign up, tapos ibabalik ka rito para tapusin ang pagtulong mo.',
+      'Kailangan mong mag-sign in o mag-sign up, tapos ibabalik ka rito para tapusin ang suporta mo.',
    'Your purchase is confirmed on-chain (you own the Loan Note). We’re still syncing it to your dashboard — it’ll appear shortly. Your funds and IOU points are safe.':
       'Nakumpirma na on-chain ang pagbili mo (nasa iyo na ang Loan Note). Sine-sync pa namin ito sa Dashboard mo — lalabas ito maya-maya. Ligtas ang pera at IOU points mo.',
    'Remaining owed': 'Natitirang utang',
    'IOU points reward': 'Reward na IOU points',
-   'Purchase amount': 'Halaga ng bili',
+   'Purchase amount': 'Halaga ng binili',
 
    // src/views/lender/performance/LenderPerformance.tsx
    'Total Lent': 'Kabuuang ipinahiram',
@@ -803,8 +811,8 @@ export const filipinoCoverageB: Record<string, string> = {
       'Wala ka pang napondohang loan. Direktang ibinabahagi sa iyo ang mga funding link.',
    'Amount paid': 'Halagang nabayaran',
    'Borrower owes': 'Utang ng borrower',
-   'Released to you': 'Nailabas na sa iyo',
-   'Held in contract': 'Nakahawak sa contract',
+   'Released to you': 'Naibigay na sa iyo',
+   'Held in contract': 'Naka-hold sa contract',
    'Repayment destination': 'Saan mapupunta ang bayad',
    // src/views/dashboard/RequestBoard.tsx tour (apply, then ID check last)
    'Meet the team, then apply': 'Kilalanin ang team, tapos mag-apply',
@@ -842,7 +850,7 @@ export const filipinoCoverageB: Record<string, string> = {
    'A week after the due date': 'Isang linggo pagkatapos ng due date',
    'Any time at all': 'Kahit kailan',
    'Yes — pay in the 2nd half of your loan, by the due day. Then your limit will probably go up.':
-      'Tama — magbayad sa 2nd half ng loan mo, hanggang sa due day. Malamang tataas ang limit mo pagkatapos.',
+      'Tama — magbayad sa 2nd half ng loan mo, hanggang sa due date. Malamang tataas ang limit mo pagkatapos.',
    'Not quite — only payments in the 2nd half of your loan, by the due day, grow your limit.':
-      'Hindi pa — ang bayad lang sa 2nd half ng loan mo, hanggang sa due day, ang nagpapataas ng limit mo.'
+      'Hindi pa tama — ang bayad lang sa 2nd half ng loan mo, hanggang sa due date, ang nagpapataas ng limit mo.'
 };

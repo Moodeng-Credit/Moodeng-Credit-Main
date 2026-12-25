@@ -66,7 +66,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                <p className="text-[13px] leading-[16px] text-[#6B7280] mt-2">
                   You Funded <span className="font-extrabold">${formatNumber(loan.loanAmount)}</span> to{' '}
                   <em>
-                     <Link to={`/user/${borrowerUsername}`} className="text-[#2563EB] underline">
+                     <Link data-i18n-skip to={`/user/${borrowerUsername}`} className="text-[#2563EB] underline">
                         {borrowerUsername}
                      </Link>
                   </em>
@@ -130,8 +130,8 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                : loan.repaymentStatus === 'Paid'
                  ? 'Fully Repaid'
                  : loan.repaymentStatus === 'Partial'
-                   ? `Partially Repaid - ${differenceInDays > 0 ? differenceInDays : '0'} ${differenceInDays > 1 ? 'Days' : 'Day'} Left`
-                   : `Due in ${differenceInDays > 0 ? differenceInDays : '0'} ${differenceInDays > 1 ? 'Days' : 'Day'}`}
+                   ? `Partially Repaid - ${differenceInDays > 0 ? differenceInDays : '0'} ${differenceInDays === 1 ? 'Day' : 'Days'} Left`
+                   : `Due in ${differenceInDays > 0 ? differenceInDays : '0'} ${differenceInDays === 1 ? 'Day' : 'Days'}`}
          </div>
          <div className="p-5 pt-4 border-b border-[#E5E7EB] grid grid-cols-3 text-center text-[13px] leading-[16px] font-normal text-[#6B7280]">
             <div>
@@ -148,7 +148,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                   <>
                      <p className="mt-1 text-[16px] font-normal text-[#166534]">{formatIdr(loan.repayIdr)}</p>
                      {loan.repaymentStatus !== 'Paid' && (remainingIdr(loan) ?? 0) < loan.repayIdr ? (
-                        <p className="text-[11px] text-[#6B7280]">Sisa {formatIdr(remainingIdr(loan) ?? 0)}</p>
+                        <p className="text-[11px] text-[#6B7280]">Remaining {formatIdr(remainingIdr(loan) ?? 0)}</p>
                      ) : null}
                      <p className="text-[11px] text-[#6B7280]">≈ ${formatNumber(loan.totalRepaymentAmount)}</p>
                   </>
@@ -174,7 +174,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
             className={`${loan.loanStatus === 'Requested' ? 'bg-red-600' : loan.repaymentStatus !== 'Paid' ? 'bg-blue-600' : 'bg-green-600'} text-white font-extrabold text-[14px] leading-[18px] py-3 rounded-b-xl w-full`}
             type="button"
          >
-            {loan.loanStatus === 'Requested' ? 'Delete' : loan.repaymentStatus !== 'Paid' ? 'Repay' : 'Repaid'} Loan
+            {loan.loanStatus === 'Requested' ? 'Delete Loan' : loan.repaymentStatus !== 'Paid' ? 'Repay Loan' : 'Repaid Loan'}
          </button>
          <Modal isOpen={Boolean(showPay && loan.repaymentStatus !== 'Paid')} onClose={handleClosePayModal} showCloseButton>
             <UserPay loan={loan} />

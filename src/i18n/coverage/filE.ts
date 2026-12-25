@@ -6,7 +6,7 @@ export const filipinoCoverageE: Record<string, string> = {
    'Moodeng community hippo': 'Hippo ng komunidad ng Moodeng',
    // RequestBoard toast, ProgressHistory late-repayment line, transaction table header
    'This looks low-effort. Requests that appear to have no real effort may be deleted. Tap “Make Your Request” again to post it anyway.':
-      'Mukhang minadali ito. Puwedeng ma-delete ang mga request na mukhang walang tunay na effort. I-tap ulit ang “Make Your Request” para i-post pa rin ito.',
+      'Mukhang minadali ito. Puwedeng ma-delete ang mga request na mukhang walang tunay na effort. I-tap ulit ang “Gumawa ng request” para i-post pa rin ito.',
    'All Transactions': 'Lahat ng transaksyon',
    'Loan repaid 1 day after the due date.': 'Nabayaran ang loan nang 1 araw pagkalipas ng due date.',
    'Loan repaid 2 days after the due date.': 'Nabayaran ang loan nang 2 araw pagkalipas ng due date.',
@@ -26,28 +26,28 @@ export const filipinoCoverageE: Record<string, string> = {
       'Naputol ang koneksyon namin sa World ID habang kinukumpirma ang verification mo. Problema ito sa amin, hindi sa iyo — mag-message ka sa amin at aayusin namin.',
    'World ID Not Verified Yet': 'Hindi pa verified ang World ID',
    'Your World App needs an Orb verification or a passport added before it can verify you. You can verify with your ID instead.':
-      'Kailangan munang may Orb verification o passport ang World App mo bago ka nito ma-verify. Puwede kang mag-verify gamit ang ID mo sa halip.',
+      'Kailangan munang may Orb verification o passport ang World App mo bago ka nito ma-verify. Puwede ring ID mo na lang ang gamitin sa pag-verify.',
    'World ID Still Processing': 'Pinoproseso pa ang World ID',
    'World App is still finishing your verification. Try again in a few hours, or verify with your ID instead.':
-      'Tinatapos pa ng World App ang verification mo. Subukan ulit pagkalipas ng ilang oras, o mag-verify gamit ang ID mo sa halip.',
+      'Tinatapos pa ng World App ang verification mo. Subukan ulit pagkalipas ng ilang oras, o ID mo na lang ang gamitin sa pag-verify.',
    "Couldn't Reach World App": 'Hindi ma-reach ang World App',
    'The connection to World App dropped before verification finished. Please try again.':
-      'Naputol ang koneksyon sa World App bago natapos ang verification. Pakisubukan ulit.',
+      'Naputol ang koneksyon sa World App bago natapos ang verification. Subukan ulit.',
    'World ID Unavailable': 'Hindi available ang World ID',
    "World ID verification isn't working right now. Please verify with your ID instead, or try again later.":
-      'Hindi gumagana ang World ID verification ngayon. Mag-verify gamit ang ID mo sa halip, o subukan ulit mamaya.',
+      'Hindi gumagana ang World ID verification ngayon. ID mo na lang muna ang gamitin sa pag-verify, o subukan ulit mamaya.',
    "World ID verification isn't working": 'Hindi gumagana ang World ID verification',
    'Tell moo-lenders what the money will be used for.': 'Sabihin sa mga moo-lender kung saan gagamitin ang pera.',
    'Please write it in English': 'Pakisulat ito sa English',
    'Improve your reason': 'Ayusin ang dahilan mo',
-   'Update your reason, then tap “Make Your Request” again.': 'I-update ang dahilan mo, tapos i-tap ulit ang “Make Your Request”.',
+   'Update your reason, then tap “Make Your Request” again.': 'I-update ang dahilan mo, tapos i-tap ulit ang “Gumawa ng request”.',
    'Tell moo-lenders what the money will be used for. Update your reason, then tap “Make Your Request” again.':
-      'Sabihin sa mga moo-lender kung saan gagamitin ang pera. I-update ang dahilan mo, tapos i-tap ulit ang “Make Your Request”.',
+      'Sabihin sa mga moo-lender kung saan gagamitin ang pera. I-update ang dahilan mo, tapos i-tap ulit ang “Gumawa ng request”.',
    'Please write your reason in English — the moo-lenders reading it only read English. Update your reason, then tap “Make Your Request” again.':
-      'Pakisulat sa English ang dahilan mo — hindi nagta-Tagalog ang mga moo-lender na magbabasa nito. I-update ang dahilan mo, tapos i-tap ulit ang “Make Your Request”.',
+      'Pakisulat ang dahilan mo sa English — English lang ang nababasa ng mga moo-lender. I-update ang dahilan mo, tapos i-tap ulit ang “Gumawa ng request”.',
    'Your info is missing': 'Kulang ang info mo',
    'We need your "About you" details before posting. Close this and tap Request a loan again to fill them in — or tap Help and we\'ll sort it out.':
-      'Kailangan namin ang mga detalye mo sa "About you" bago mag-post. Isara ito at i-tap ulit ang Mag-request ng loan para punan ang mga ito — o i-tap ang Tulong at aayusin namin.',
+      'Kailangan namin ang mga detalye mo sa "Tungkol sa iyo" bago mag-post. Isara ito at i-tap ulit ang Mag-request ng loan para punan ang mga ito — o i-tap ang Tulong at aayusin namin.',
    'the ••• menu (top right)': 'ang ••• menu (sa kanang itaas)',
    "your browser's menu": 'ang menu ng browser mo',
    'Reminders need Safari or Chrome': 'Kailangan ng Safari o Chrome para sa mga reminder',
@@ -61,14 +61,14 @@ export const filipinoCoverageE: Record<string, string> = {
    'Allow notifications for moodeng.app in your browser settings, then reload this page.':
       'Payagan ang mga notification para sa moodeng.app sa browser settings mo, tapos i-reload ang page na ito.',
    'Confirming on Messenger…': 'Kinukumpirma sa Messenger…',
-   'Keep this screen open — it turns green on its own. Tap': 'Huwag isara ang screen na ito — kusa itong magiging berde. I-tap ang',
+   'Keep this screen open — it turns green on its own. Tap': 'Huwag isara ang screen na ito — kusa itong magiging green. I-tap ang',
    'in Messenger if it asks.': 'sa Messenger kung hihingin.',
    'Messenger not opening?': 'Ayaw bumukas ng Messenger?',
    'Send this code to': 'Ipadala ang code na ito sa',
    'on Facebook Messenger, from any app or device. We confirm you automatically.':
       'sa Facebook Messenger, mula sa kahit anong app o device. Awtomatiko ka naming kukumpirmahin.',
    'Open our Facebook page': 'Buksan ang Facebook page namin',
-   'Submitting…': 'Isinusumite…',
+   'Submitting…': 'Sina-submit…',
    'In English:': 'Sa English:',
    'Try this:': 'Subukan ito:',
    'Use this': 'Gamitin ito',

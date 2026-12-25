@@ -120,7 +120,7 @@ export const BASE_STRINGS = {
    basket: { en: 'Basket', fil: 'Basket' },
    basketSub: { en: 'Drop the Base one in the basket', fil: 'Ihulog ang Base sa basket' },
    // NEW in the app port (not in the prototype): native check.
-   skipForNow: { en: 'Skip for now', fil: 'Laktawan muna' },
+   skipForNow: { en: 'Skip for now', fil: 'I-skip muna' },
    // NEW 2026-12-02 (owner): they type the network to finish the quiz. Native check.
    typeNetworkHere: { en: 'Type the network here', fil: 'I-type dito ang network' },
    typeToFinish: { en: 'Type it to finish.', fil: 'I-type para matapos.' },

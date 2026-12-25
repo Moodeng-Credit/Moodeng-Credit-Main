@@ -27,6 +27,10 @@ export function FundedLoanBody({ name }: { name: string }) {
    return <>{useSentences().fundedLoanBody(name)}</>;
 }
 
+export function LenderSpreadBody({ name }: { name: string }) {
+   return <>{useSentences().lenderSpread(name)}</>;
+}
+
 export function RequestByWord() {
    return <>{useSentences().requestBy}</>;
 }

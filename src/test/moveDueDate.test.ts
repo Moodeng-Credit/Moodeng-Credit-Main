@@ -19,6 +19,7 @@ import {
    moveDays,
    type MoveResult,
    movesFrom,
+   moveToLabel,
    moveUsd,
    PREVIEW_MOVE,
    type ReminderAnswerState,
@@ -130,6 +131,13 @@ describe('rules', () => {
       fake.rpcData = { status: 'something new' };
       expect((await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).status).toBe('error');
       fake.rpcData = null;
+   });
+   it('the move button: a whole sentence in each language', () => {
+      expect(moveToLabel('2026-12-26', 'en')).toBe('Move to Sat 26 Dec');
+      expect(moveToLabel('2026-12-26', 'fil')).toMatch(/^Ilipat sa /);
+      expect(moveToLabel('2026-12-26', 'id')).toMatch(/^Pindahkan ke /);
+      expect(moveToLabel('2026-12-26', 'th')).toMatch(/^เลื่อนไป /);
+      expect(moveToLabel('2026-12-26', 'vi')).toMatch(/^Dời sang /);
    });
    it('preview: move and moved sheets on a made-up loan; plain card has no move', () => {
       expect(cantPayPreviewFrom('?cantpay=card', 'l').state.moves).toBeUndefined();

@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import { appWhyChips, chipsOf, MONEY_NOW_COPY, type MoneyNowCopy, recheckLines } from '@/components/aboutYou/moneyNowCopy';
+import {
+   appWhyChips,
+   chipsOf,
+   HOME_LINE,
+   linePieces,
+   MONEY_NOW_COPY,
+   type MoneyNowCopy,
+   recheckLines
+} from '@/components/aboutYou/moneyNowCopy';
 import { answersFrom, changeDraft, draftFrom, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
 import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
 import RentHow from '@/components/aboutYou/RentHow';
@@ -217,8 +225,13 @@ export default function MoneyNowStep({
                            data-line={l.key}
                            key={l.key}
                         >
-                           <span className="block text-[12px] font-bold uppercase tracking-wide text-[#8c7fa3]">{l.label}</span>
-                           <span className="block text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{l.text}</span>
+                           <span
+                              className="block text-[12px] font-bold uppercase tracking-wide text-[#8c7fa3]"
+                              data-i18n-skip={l.key === 'home' ? true : undefined}
+                           >
+                              {l.key === 'home' ? (HOME_LINE[locale] ?? l.label) : l.label}
+                           </span>
+                           <span className="block text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{linePieces(l.text)}</span>
                         </li>
                      ))}
                   </ul>

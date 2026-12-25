@@ -704,7 +704,9 @@ export default function ProgressHistory() {
                <div className="flex items-center gap-4">
                   <img src={PLACEHOLDER_AVATAR} alt="" className="h-16 w-16 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1 py-1">
-                     <h2 className="truncate text-[22px] font-semibold leading-tight text-md-primary-2000">{borrowerName}</h2>
+                     <h2 className="truncate text-[22px] font-semibold leading-tight text-md-primary-2000" data-i18n-skip>
+                        {borrowerName}
+                     </h2>
                      <div className="mt-2 flex flex-wrap gap-2">
                         {isVerified && (
                            <StatusPill tone="green" icon={<Check className="h-3.5 w-3.5" strokeWidth={3} />}>

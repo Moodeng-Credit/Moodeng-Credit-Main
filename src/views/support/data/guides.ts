@@ -230,7 +230,7 @@ Hakbang 4: Ikonekta ang wallet mo
 Bumalik sa Moodeng at i-tap ang "Ikonekta ang wallet" para magawa ang Instant Wallet mo — o para ligtas na ma-link ang Base Account mo kung iyon ang pinili mo — para nakatali ito sa Moodeng account mo.
 
 Hakbang 5: I-verify ang identity mo
-Para mapanatiling ligtas ang komunidad, i-tap ang "Verify Yourself" at kumpletuhin ang mabilis na ID + selfie check ("Verify Your ID") — mga 3 minuto lang ito. Gumagamit ka na ng World App? Puwede mong piliin ang "Verify with World ID" sa halip.
+Para mapanatiling ligtas ang komunidad, i-tap ang "I-verify ang sarili mo" at kumpletuhin ang mabilis na ID + selfie check ("I-verify ang ID mo") — mga 3 minuto lang ito. Gumagamit ka na ng World App? Puwede mong piliin ang "Verify with World ID" sa halip.
 
 Hakbang 6: I-submit ang request mo
 I-tap ang "I-explore ang Request Board" para itakda ang loan terms mo. Kailangan mong ilagay ang:
@@ -254,14 +254,14 @@ Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pa
 
 Magsisimula ka sa Level 1 na may maliit na limit. Tuwing nababayaran mo nang buo at on time ang full-limit na loan, malamang tataas ang limit mo sa bagong level. Laging nasa Dashboard mo ang limit mo.
 
-Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong current limit mo, na binayaran nang buo at on time.`
+Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong limit mo ngayon, na binayaran nang buo at on time.`
    },
    'trust-building-vs-credit-building-loans': {
       title: 'Trust-Building Loan vs Credit-Building Loan',
       lastUpdated: 'Hunyo 9, 2026',
       body: `May dalawang uri ng loan sa Moodeng Credit:
 
-Ang mga Trust-Building Loan ay mas maliliit na loan na mas mababa sa current limit mo. Tinutulungan ka nitong ipakita na maaasahan ka sa pagbabayad, pero hindi nito tinataas ang limit mo.
+Ang mga Trust-Building Loan ay mas maliliit na loan na mas mababa sa limit mo ngayon. Tinutulungan ka nitong ipakita na maaasahan ka sa pagbabayad, pero hindi nito tinataas ang limit mo.
 
 Ang mga Credit-Building Loan ay mga loan na katumbas ng buong limit mo. Kapag nabayaran mo on time ang isa sa mga ito, malamang tataas ang limit mo sa susunod na Credit Level.
 
@@ -382,13 +382,13 @@ Bakit kailangan mag-verify?
 - Seguridad: sinisiguro na galing sa totoo at iisang tao ang bawat request, para maiwasan ang fraud.
 - Access: kapag tapos na ang verification, puwede ka nang mag-request ng loan at magsisimula na ang Pandesal points mo.
 
-Ang inirerekomendang paraan: Verify Your ID
-1. I-tap ang "Verify Yourself" sa app at piliin ang "Verify Your ID".
+Ang inirerekomendang paraan: I-verify ang ID mo
+1. I-tap ang "I-verify ang sarili mo" sa app at piliin ang "I-verify ang ID mo".
 2. Ihanda ang physical na national ID mo at pumuwesto sa lugar na maliwanag at pantay ang ilaw.
 3. Kumpletuhin ang mabilis na ID photo + selfie check — mga 3 minuto lang ito.
 4. Karamihan ng check ay natatapos sa loob ng ilang minuto. Kung kailangan ng review ng tao, aabisuhan ka namin agad kapag tapos na ito (kadalasan sa loob ng ilang oras, pinakamatagal na ang 1 business day).
 
-Sinusuri ang ID mo ng secure na verification partner namin, at hindi ito kailanman iniimbak ng Moodeng.
+Chine-check ang ID mo ng secure na verification partner namin, at hindi ito kailanman sine-save ng Moodeng.
 
 Alternatibo: Verify with World ID
 Kung gumagamit ka na ng World App — na-verify nang personal sa isang Orb o gamit ang biometric passport — puwede mong piliin ang "Verify with World ID" sa halip at kumpirmahin ito sa World App.`
@@ -421,29 +421,29 @@ Langkah 4: Hubungkan dompet
 Kembali ke platform Moodeng dan ketuk "Hubungkan dompet" untuk membuat Instant Wallet kamu, atau untuk menautkan Base Account kamu dengan aman jika kamu memilihnya, agar terhubung ke akun Moodeng kamu.
 
 Langkah 5: Verifikasi identitas
-Demi keamanan komunitas, ketuk "Verifikasi Diri" lalu selesaikan pemeriksaan singkat foto ID + selfie ("Verifikasi ID Kamu"). Prosesnya sekitar 3 menit. Sudah memakai World App? Kamu bisa memilih "Verifikasi dengan World ID" sebagai gantinya.
+Demi keamanan komunitas, ketuk "Verifikasi diri" lalu selesaikan pemeriksaan singkat foto ID + selfie ("Verifikasi ID kamu"). Prosesnya sekitar 3 menit. Sudah memakai World App? Kamu bisa memilih "Verifikasi dengan World ID" sebagai gantinya.
 
 Langkah 6: Kirim permintaan
-Ketuk "Jelajahi Papan Permintaan" untuk menentukan syarat pinjaman kamu. Kamu perlu menentukan:
+Ketuk "Jelajahi papan permintaan" untuk mengatur ketentuan pinjaman kamu. Kamu perlu menentukan:
 - Jumlah pinjaman yang kamu inginkan.
 - Jumlah dan tanggal pembayaran kembali.
-- Alasan meminjam yang jelas, untuk membantu membangun kepercayaan dengan calon pemberi pinjaman.`
+- Alasan meminjam yang jelas, untuk membantu membangun kepercayaan dengan calon moo-lender.`
    },
    'understanding-your-trust-score': {
       title: 'Memahami poin Pandesal kamu',
       lastUpdated: '9 Juni 2026',
       body: `Poin Pandesal kamu menunjukkan seberapa andal kamu membayar kembali pinjaman di Moodeng Credit.
 
-Poin ini naik setiap kali kamu membayar tepat waktu dan turun saat kamu terlambat atau gagal bayar. Pemberi pinjaman memakai poin ini sebagai sinyal cepat untuk memutuskan apakah akan mendanai permintaan kamu.
+Poin ini naik setiap kali kamu membayar tepat waktu dan turun saat kamu terlambat atau gagal bayar. Moo-lender memakai poin ini sebagai sinyal cepat untuk memutuskan apakah akan mendanai permintaan kamu.
 
-Karena poin Pandesal tertaut ke dompet kamu, poin ini ikut ke mana pun kamu pergi. Poin ini tidak terkunci di satu aplikasi saja.`
+Poin Pandesal kamu tetap ada di akun Moodeng kamu. Bayar tepat waktu, dapat Pandesal, makin beruntung: makin banyak Pandesal, makin besar keberuntunganmu di kesempatan beruntung Shark Chomp. Pandesal hanya didapat dengan membayar tepat waktu. Pandesal tidak pernah dibelanjakan dan tidak pernah dibeli.`
    },
    'how-credit-levels-work': {
       title: 'Cara kerja Level Kredit',
       lastUpdated: '9 Juni 2026',
       body: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Kamu mulai di Level 1 dengan limit kecil. Setiap kali kamu melunasi pinjaman sebesar limit penuh tepat waktu, limit kamu kemungkinan besar naik ke level baru. Dashboard kamu selalu menampilkan limit kamu.
+Kamu mulai di Level 1 dengan limit kecil. Setiap kali kamu melunasi pinjaman sebesar limit penuh tepat waktu, limit kamu kemungkinan besar naik ke level baru. Dasbor kamu selalu menampilkan limit kamu.
 
 Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman sebesar limit penuh kamu saat ini, yang dibayar kembali secara penuh dan tepat waktu.`
    },
@@ -456,7 +456,7 @@ Trust-Building Loan adalah pinjaman yang lebih kecil, di bawah limit kamu saat i
 
 Credit-Building Loan adalah pinjaman sebesar limit penuh. Lunasi tepat waktu dan limit kamu kemungkinan besar naik ke Level Kredit berikutnya.
 
-Sebagian besar peminjam memakai keduanya: Trust-Building Loan untuk menjaga aktivitas tetap sehat, dan Credit-Building Loan untuk menaikkan limit dari waktu ke waktu.`
+Sebagian besar peminjam memakai keduanya: Trust-Building Loan untuk menjaga riwayat pembayaran kembali tetap aktif, dan Credit-Building Loan untuk menaikkan limit dari waktu ke waktu.`
    },
    'how-repayments-affect-your-trust-score': {
       title: 'Bagaimana pembayaran kembali memengaruhi poin Pandesal kamu',
@@ -471,7 +471,7 @@ Rincian poin
 
 - Pembayaran terlambat: Pembayaran apa pun yang diterima setelah batas waktu yang disepakati mendapat 0 poin untuk transaksi itu.
 
-- Gagal bayar: Pinjaman yang tidak dibayar meninggalkan tanda permanen di profil kamu, yang terlihat oleh semua pemberi pinjaman berikutnya.`
+- Gagal bayar: Pinjaman yang tidak dibayar meninggalkan tanda permanen di profil kamu, yang terlihat oleh semua moo-lender berikutnya.`
    },
    'what-happens-when-you-repay-a-loan-on-time': {
       title: 'Manfaat membayar kembali tepat waktu',
@@ -481,8 +481,8 @@ Rincian poin
 Saat kamu membayar kembali tepat waktu, manfaat berikut diterapkan ke profil kamu:
 
 - Poin Pandesal bertambah: Poin Pandesal kamu naik, baik untuk Credit-Building Loan maupun Trust-Building Loan, sebagai cerminan keandalan kamu di mata komunitas.
-- Kenaikan limit kredit: Setelah Credit-Building Loan, limit pinjaman kamu kemungkinan besar naik ke Level Kredit berikutnya.
-- Riwayat pinjaman terverifikasi: Riwayat pembayaran kembali kamu yang berhasil terlihat oleh calon pemberi pinjaman, sehingga permintaan kamu berikutnya jauh lebih mudah didanai.
+- Kenaikan limit kredit: Setelah Credit-Building Loan, limit pinjaman kamu kemungkinan besar naik ke Level Kredit berikutnya (Dasbor kamu menampilkan limit kamu).
+- Riwayat pinjaman terverifikasi: Riwayat pembayaran kembali kamu yang berhasil terlihat oleh calon moo-lender, sehingga permintaan kamu berikutnya jauh lebih mudah didanai.
 
 Rincian poin pembayaran kembali
 
@@ -507,7 +507,8 @@ Tarik USDC dari akun exchange kamu langsung ke alamat pembayaran. Pilih USDC, la
 Beli USDC dulu, lalu bayar kembali
 Jika kamu belum punya USDC, beli dulu dan kirim ke dompet kamu, lalu bayar kembali dari sana:
 - Binance P2P: beli USDC dengan mata uang lokal dari pengguna lain, lalu tarik di jaringan Base.
-- Exchange atau aplikasi lain yang mendukung USDC di jaringan Base: beli USDC dengan mata uang lokal, lalu tarik ke dompet kamu di jaringan Base. Pastikan dulu layanan tersebut mendukung jaringan Base sebelum mengirim.
+- GCrypto (GCash): jika fitur kripto aktif di aplikasi GCash kamu, beli USDC dan tarik lewat USDCBASE.
+- PDAX: beli USDC dengan PHP, lalu tarik ke dompet kamu di jaringan Base.
 
 Yang paling penting: selalu pilih Base sebagai jaringan saat mengirim USDC. Jaringan yang salah bisa membuat dana kamu hilang.`
    },
@@ -522,8 +523,9 @@ Beli USDC di exchange yang sudah kamu pakai, lalu tarik ke alamat dompet kamu. S
 Binance P2P
 Beli USDC dengan mata uang lokal langsung dari pengguna lain, lalu tarik di jaringan Base.
 
-Layanan lokal
-Kamu juga bisa memakai exchange atau aplikasi lain yang mendukung USDC di jaringan Base: beli USDC dengan mata uang lokal, lalu tarik ke dompet kamu di jaringan Base. Pastikan dulu layanan tersebut mendukung jaringan Base sebelum mengirim.
+Layanan di Filipina
+- PDAX: beli USDC dengan PHP, lalu tarik ke dompet kamu di jaringan Base.
+- GCrypto (GCash): jika fitur kripto aktif di aplikasi GCash kamu, beli dan tarik lewat USDCBASE.
 
 Kirim dari dompet lain
 Jika kamu menyimpan USDC di tempat lain, kirim ke alamat dompet Moodeng kamu, di jaringan Base.
@@ -542,8 +544,11 @@ Pilihan yang umum:
 Binance P2P
 Kirim USDC ke akun Binance kamu (selalu pilih jaringan Base), lalu jual lewat Binance P2P dan terima mata uang lokal langsung ke rekening bank atau dompet digital kamu.
 
-Exchange atau aplikasi lokal
-Kamu juga bisa memakai exchange atau aplikasi yang mendukung USDC di jaringan Base: setor USDC, jual ke mata uang lokal, lalu tarik ke rekening bank kamu. Pastikan dulu layanan tersebut mendukung jaringan Base sebelum mengirim.
+PDAX
+Exchange Filipina yang diatur oleh BSP (bank sentral Filipina). Setor USDC, jual ke PHP, lalu tarik ke rekening bank kamu.
+
+GCrypto (GCash)
+Jika fitur kripto aktif di aplikasi GCash kamu, kamu bisa menerima kripto yang didukung dan menukarnya di dalam GCash.
 
 Dompet atau exchange lain
 Kamu selalu bisa mengirim USDC ke dompet atau exchange mana pun yang sudah kamu pakai. Pastikan saja layanan itu mendukung USDC di jaringan Base sebelum mengirim.
@@ -562,14 +567,14 @@ Instant Wallet kamu (atau Base Account, jika kamu lebih suka) berjalan di Base, 
    'verification-and-why-its-required': {
       title: 'Verifikasi dan keamanan',
       lastUpdated: '9 Juni 2026',
-      body: `Agar Moodeng tetap aman dan adil, semua peminjam menyelesaikan verifikasi identitas singkat yang cukup dilakukan sekali. Verifikasi ini melindungi komunitas dari akun palsu dan akun ganda, dan inilah yang membuat pemberi pinjaman bisa memercayai permintaan yang mereka danai.
+      body: `Agar Moodeng tetap aman dan adil, semua peminjam menyelesaikan verifikasi identitas singkat yang cukup dilakukan sekali. Verifikasi ini melindungi komunitas dari akun palsu dan akun ganda, dan inilah yang membuat moo-lender bisa memercayai permintaan yang mereka danai.
 
-Mengapa perlu verifikasi?
-- Keamanan: memastikan setiap permintaan berasal dari orang sungguhan yang unik, sehingga mencegah penipuan.
+Kenapa perlu verifikasi?
+- Keamanan: memastikan setiap permintaan berasal dari orang sungguhan, bukan akun ganda, sehingga mencegah penipuan.
 - Akses: setelah verifikasi selesai, kamu bisa mengajukan pinjaman dan mulai mengumpulkan poin Pandesal.
 
-Cara yang disarankan: Verifikasi ID Kamu
-1. Ketuk "Verifikasi Diri" di aplikasi, lalu pilih "Verifikasi ID Kamu".
+Cara yang disarankan: Verifikasi ID kamu
+1. Ketuk "Verifikasi diri" di aplikasi, lalu pilih "Verifikasi ID kamu".
 2. Siapkan KTP atau kartu identitas nasional fisik kamu, dan cari tempat dengan pencahayaan yang terang dan merata.
 3. Selesaikan pemeriksaan singkat foto ID + selfie. Prosesnya sekitar 3 menit.
 4. Sebagian besar pemeriksaan selesai dalam hitungan menit. Jika punyamu perlu ditinjau oleh petugas, kami akan memberi tahu kamu begitu selesai (biasanya dalam beberapa jam, paling lama 1 hari kerja).
@@ -582,7 +587,7 @@ Jika kamu sudah memakai World App (terverifikasi langsung di Orb atau dengan pas
    'managing-your-account-and-security-settings': {
       title: 'Mengelola akun dan pengaturan keamanan',
       lastUpdated: '9 Juni 2026',
-      body: `Akun kamu tertaut ke dompet kamu, jadi keamanan dompet adalah keamanan akun.
+      body: `Akun kamu terhubung ke dompet kamu, jadi keamanan dompet adalah keamanan akun.
 
 Dari layar Akun, kamu bisa memperbarui nama tampilan, mengelola email, mengganti kata sandi, dan keluar.`
    }
@@ -613,23 +618,23 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
 แตะ "สำรวจกระดานคำขอ" เพื่อกำหนดเงื่อนไขเงินกู้ของคุณ โดยต้องระบุ:
 - จำนวนเงินกู้ที่ต้องการ
 - ยอดที่ต้องชำระคืนและวันชำระคืน
-- เหตุผลในการยืมที่ชัดเจน เพื่อช่วยสร้างความน่าเชื่อถือกับผู้ให้กู้ที่อาจสนใจ`
+- เหตุผลในการยืมที่ชัดเจน เพื่อช่วยสร้างความน่าเชื่อถือกับ Moo-lender ที่อาจสนใจ`
    },
    'understanding-your-trust-score': {
       title: 'ทำความเข้าใจแต้ม Pandesal ของคุณ',
       lastUpdated: '9 มิ.ย. 2026',
       body: `แต้ม Pandesal สะท้อนว่าคุณชำระคืนเงินกู้บน Moodeng Credit ได้สม่ำเสมอเพียงใด
 
-แต้มจะเพิ่มขึ้นทุกครั้งที่คุณชำระคืนตรงเวลา และลดลงเมื่อคุณพลาดการชำระหรือผิดนัดชำระ ผู้ให้กู้ใช้แต้มนี้เป็นตัวชี้วัดเบื้องต้นในการตัดสินใจว่าจะปล่อยกู้ตามคำขอของคุณหรือไม่
+แต้มจะเพิ่มขึ้นทุกครั้งที่คุณชำระคืนตรงเวลา และลดลงเมื่อคุณพลาดการชำระหรือผิดนัดชำระ Moo-lender ใช้แต้มนี้เป็นตัวชี้วัดเบื้องต้นในการตัดสินใจว่าจะปล่อยกู้ตามคำขอของคุณหรือไม่
 
-เนื่องจากแต้ม Pandesal ผูกกับกระเป๋าเงินของคุณ แต้มจึงติดตัวคุณไปได้ทุกที่ ไม่ได้ถูกจำกัดไว้ในแอปใดแอปหนึ่ง`
+แต้ม Pandesal ของคุณจะอยู่ในบัญชี Moodeng ของคุณ ชำระตรงเวลา รับ Pandesal แล้วโชคดียิ่งขึ้น: ยิ่งมี Pandesal มาก ก็ยิ่งโชคดีขึ้นในการลุ้นโชคของ Shark Chomp ทั้งนี้ Pandesal ได้จากการชำระคืนตรงเวลาเท่านั้น ใช้จ่ายไม่ได้และซื้อไม่ได้`
    },
    'how-credit-levels-work': {
       title: 'ระดับเครดิตทำงานอย่างไร',
       lastUpdated: '9 มิ.ย. 2026',
       body: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน ทุกครั้งที่ชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นทีละนิดสู่ระดับใหม่ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
+คุณเริ่มต้นที่ระดับ 1 ด้วยวงเงินเล็ก ๆ ทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินครบและตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้นสู่ระดับใหม่ แดชบอร์ดของคุณจะแสดงวงเงินของคุณเสมอ
 
 คุณจะเลื่อนระดับได้ด้วยการทำ Credit-Building Loan ให้สำเร็จเท่านั้น นั่นคือเงินกู้เต็มวงเงินปัจจุบันที่ชำระคืนครบเต็มจำนวนและตรงเวลา`
    },
@@ -657,7 +662,7 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 
 - ชำระคืนล่าช้า: การชำระใด ๆ ที่ได้รับหลังกำหนดที่ตกลงกันไว้ จะได้ 0 แต้มสำหรับธุรกรรมนั้น
 
-- ผิดนัดชำระ: เงินกู้ที่ไม่ได้ชำระจะทิ้งประวัติผิดนัดชำระถาวรไว้บนโปรไฟล์ของคุณ ซึ่งผู้ให้กู้ทุกคนในอนาคตจะมองเห็นได้`
+- ผิดนัดชำระ: เงินกู้ที่ไม่ได้ชำระจะทิ้งประวัติผิดนัดชำระถาวรไว้บนโปรไฟล์ของคุณ ซึ่ง Moo-lender ทุกคนในอนาคตจะมองเห็นได้`
    },
    'what-happens-when-you-repay-a-loan-on-time': {
       title: 'ประโยชน์ของการชำระคืนตรงเวลา',
@@ -667,8 +672,8 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 เมื่อคุณชำระคืนตรงเวลา โปรไฟล์ของคุณจะได้รับประโยชน์ดังนี้:
 
 - แต้ม Pandesal เพิ่มขึ้น: แต้ม Pandesal ของคุณจะเพิ่มขึ้นทั้งจาก Credit-Building Loan และ Trust-Building Loan สะท้อนความน่าเชื่อถือของคุณต่อชุมชน
-- วงเงินเพิ่มขึ้น: หลังจาก Credit-Building Loan วงเงินของคุณน่าจะเพิ่มขึ้นสู่ระดับเครดิตถัดไป
-- ประวัติการกู้ยืมที่ตรวจสอบได้: ประวัติการชำระคืนที่ดีของคุณจะแสดงให้ผู้ให้กู้ที่สนใจเห็น ช่วยให้คำขอครั้งต่อไปได้รับการปล่อยกู้ง่ายขึ้นมาก
+- วงเงินเพิ่มขึ้น: หลังจาก Credit-Building Loan วงเงินของคุณน่าจะเพิ่มขึ้นสู่ระดับเครดิตถัดไป (แดชบอร์ดของคุณจะแสดงวงเงินของคุณ)
+- ประวัติการกู้ยืมที่ตรวจสอบได้: ประวัติการชำระคืนที่ดีของคุณจะแสดงให้ Moo-lender ที่สนใจเห็น ช่วยให้คำขอครั้งต่อไปได้รับการปล่อยกู้ง่ายขึ้นมาก
 
 การคิดแต้มจากการชำระคืน
 
@@ -693,7 +698,8 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 ซื้อ USDC ก่อน แล้วจึงชำระคืน
 หากคุณยังไม่มี USDC ให้ซื้อก่อนแล้วส่งเข้ากระเป๋าเงินของคุณ จากนั้นจึงชำระคืนจากกระเป๋าเงินนั้น:
 - Binance P2P: ซื้อ USDC ด้วยเงินสกุลท้องถิ่นจากผู้ใช้คนอื่น แล้วถอนผ่านเครือข่าย Base
-- แพลตฟอร์มแลกเปลี่ยนคริปโตหรือแอปที่รองรับ USDC บนเครือข่าย Base: ซื้อ USDC ด้วยเงินสกุลท้องถิ่น แล้วถอนไปยังกระเป๋าเงินของคุณบนเครือข่าย Base โดยตรวจสอบก่อนทุกครั้งว่าแพลตฟอร์มนั้นรองรับการถอน USDC บนเครือข่าย Base
+- GCrypto (GCash): หากแอป GCash ของคุณเปิดใช้คริปโตได้ ให้ซื้อ USDC แล้วถอนผ่าน USDCBASE
+- PDAX: ซื้อ USDC ด้วย PHP แล้วถอนไปยังกระเป๋าเงินของคุณบนเครือข่าย Base
 
 ข้อสำคัญ: เลือกเครือข่าย Base ทุกครั้งเมื่อส่ง USDC หากเลือกเครือข่ายผิด เงินอาจสูญหายได้`
    },
@@ -703,10 +709,14 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
       body: `กระเป๋าเงิน Moodeng ของคุณใช้งานกับ USDC บนเครือข่าย Base นอกจากตัวเลือกในแอป (ซื้อด้วยบัตรและบริดจ์จากเชนอื่น) ยังมีวิธีทั่วไปในการนำ USDC เข้ากระเป๋าเงินของคุณดังนี้
 
 ซื้อบนแพลตฟอร์มแลกเปลี่ยนคริปโต
-ซื้อ USDC บนแพลตฟอร์มแลกเปลี่ยนคริปโตหรือแอปที่คุณใช้อยู่แล้ว แล้วถอนไปยังที่อยู่กระเป๋าเงินของคุณ ตรวจสอบก่อนว่าแพลตฟอร์มนั้นรองรับ USDC บนเครือข่าย Base และเลือก USDC กับเครือข่าย Base ทุกครั้งเมื่อถอน
+ซื้อ USDC บนแพลตฟอร์มแลกเปลี่ยนที่คุณใช้อยู่แล้ว จากนั้นถอนไปยังที่อยู่กระเป๋าเงินของคุณ เลือก USDC และเครือข่าย Base ทุกครั้งเมื่อถอน
 
 Binance P2P
 ซื้อ USDC ด้วยเงินสกุลท้องถิ่นจากผู้ใช้คนอื่นโดยตรง แล้วถอนผ่านเครือข่าย Base
+
+บริการในฟิลิปปินส์
+- PDAX: ซื้อ USDC ด้วย PHP แล้วถอนไปยังกระเป๋าเงินของคุณบนเครือข่าย Base
+- GCrypto (GCash): หากแอป GCash ของคุณเปิดใช้คริปโตได้ ให้ซื้อและถอนผ่าน USDCBASE
 
 ส่งจากกระเป๋าเงินอื่น
 หากคุณมี USDC อยู่ที่อื่น ให้ส่งไปยังที่อยู่กระเป๋าเงิน Moodeng ของคุณผ่านเครือข่าย Base
@@ -725,8 +735,11 @@ Binance P2P
 Binance P2P
 ส่ง USDC เข้าบัญชี Binance ของคุณ (เลือกเครือข่าย Base ทุกครั้ง) แล้วขายผ่าน Binance P2P และรับเงินสกุลท้องถิ่นเข้าบัญชีธนาคารหรือ e-wallet ของคุณโดยตรง
 
-แพลตฟอร์มแลกเปลี่ยนคริปโตหรือแอปอื่น
-ใช้แพลตฟอร์มแลกเปลี่ยนคริปโตหรือแอปที่รองรับ USDC บนเครือข่าย Base โดยฝาก USDC ขายเป็นเงินสกุลท้องถิ่น แล้วถอนเข้าบัญชีธนาคารของคุณ ตรวจสอบก่อนส่งทุกครั้งว่าแพลตฟอร์มนั้นรองรับการฝาก USDC บนเครือข่าย Base
+PDAX
+แพลตฟอร์มแลกเปลี่ยนในฟิลิปปินส์ที่อยู่ภายใต้การกำกับดูแลของ BSP (ธนาคารกลางฟิลิปปินส์) ฝาก USDC ขายเป็น PHP แล้วถอนเข้าบัญชีธนาคารของคุณ
+
+GCrypto (GCash)
+หากแอป GCash ของคุณเปิดใช้คริปโตได้ คุณรับคริปโตที่รองรับและแลกเป็นเงินภายใน GCash ได้
 
 กระเป๋าเงินหรือแพลตฟอร์มแลกเปลี่ยนอื่น
 คุณส่ง USDC ไปยังกระเป๋าเงินหรือแพลตฟอร์มแลกเปลี่ยนใดก็ได้ที่คุณใช้อยู่แล้ว เพียงตรวจสอบให้แน่ใจว่ารองรับ USDC บนเครือข่าย Base ก่อนส่ง
@@ -745,7 +758,7 @@ Instant Wallet ของคุณ (หรือ Base Account หากคุณ�
    'verification-and-why-its-required': {
       title: 'การยืนยันตัวตนและความปลอดภัย',
       lastUpdated: '9 มิ.ย. 2026',
-      body: `เพื่อให้ Moodeng ปลอดภัยและเป็นธรรม ผู้ยืมทุกคนต้องยืนยันตัวตนสั้น ๆ เพียงครั้งเดียว ขั้นตอนนี้ช่วยปกป้องชุมชนจากบัญชีปลอมและบัญชีซ้ำ และทำให้ผู้ให้กู้มั่นใจในคำขอที่ตนปล่อยกู้
+      body: `เพื่อให้ Moodeng ปลอดภัยและเป็นธรรม ผู้ยืมทุกคนต้องยืนยันตัวตนสั้น ๆ เพียงครั้งเดียว ขั้นตอนนี้ช่วยปกป้องชุมชนจากบัญชีปลอมและบัญชีซ้ำ และทำให้ Moo-lender มั่นใจในคำขอที่ตนปล่อยกู้
 
 ทำไมต้องยืนยันตัวตน?
 - ความปลอดภัย: ทำให้มั่นใจว่าทุกคำขอมาจากบุคคลจริงที่ไม่ซ้ำกัน และช่วยป้องกันการฉ้อโกง
@@ -784,7 +797,7 @@ Bước 2: Bắt đầu đăng ký vay
 Sau khi đăng nhập, nhấn nút "Đăng ký vay" để bắt đầu.
 
 Bước 3: Thiết lập ví
-Để giao dịch an toàn trên Moodeng, bạn cần có ví. Mặc định, bạn dùng Moodeng Instant Wallet — ví được tạo từ tài khoản đăng nhập Moodeng của bạn, không cần ứng dụng riêng hay cụm từ khôi phục (seed phrase). Nếu muốn, bạn có thể dùng Base Account thay thế: truy cập https://account.base.app và làm theo hướng dẫn đăng ký.
+Để giao dịch an toàn trên Moodeng, bạn cần có ví. Mặc định, bạn dùng Moodeng Instant Wallet — ví được tạo từ tài khoản đăng nhập Moodeng của bạn, không cần ứng dụng riêng hay cụm từ khôi phục (seed phrase). Nếu muốn, bạn cũng có thể dùng Base Account: truy cập https://account.base.app và làm theo hướng dẫn đăng ký.
 
 Bước 4: Kết nối ví
 Quay lại Moodeng và nhấn "Kết nối ví" để tạo Instant Wallet — hoặc liên kết an toàn Base Account nếu bạn đã chọn dùng — để ví được gắn với tài khoản Moodeng của bạn.
@@ -796,23 +809,23 @@ Bước 6: Gửi yêu cầu
 Nhấn "Khám phá Bảng yêu cầu" để đặt các điều khoản cho khoản vay của bạn. Bạn cần xác định:
 - Số tiền muốn vay.
 - Số tiền trả và ngày trả.
-- Lý do vay rõ ràng, giúp bạn tạo dựng niềm tin với những người cho vay tiềm năng.`
+- Lý do vay rõ ràng, giúp bạn tạo dựng niềm tin với các moo-lender tiềm năng.`
    },
    'understanding-your-trust-score': {
       title: 'Hiểu về điểm Pandesal của bạn',
       lastUpdated: '9 tháng 6, 2026',
       body: `Điểm Pandesal phản ánh mức độ đáng tin cậy trong việc trả nợ của bạn trên Moodeng Credit.
 
-Điểm tăng sau mỗi lần bạn trả nợ đúng hạn và giảm khi bạn lỡ hạn trả hoặc vỡ nợ. Người cho vay dùng điểm này như một tín hiệu nhanh để quyết định có cấp vốn cho yêu cầu của bạn hay không.
+Điểm tăng sau mỗi lần bạn trả nợ đúng hạn và giảm khi bạn lỡ hạn trả hoặc vỡ nợ. Moo-lender dùng điểm này như một tín hiệu nhanh để quyết định có cấp vốn cho yêu cầu của bạn hay không.
 
-Vì điểm Pandesal gắn với ví của bạn, điểm sẽ luôn đi cùng bạn — không bị khóa trong một ứng dụng duy nhất.`
+Điểm Pandesal của bạn nằm trong tài khoản Moodeng của bạn. Trả đúng hạn, nhận Pandesal, thêm may mắn: càng nhiều Pandesal, bạn càng may mắn hơn trong lượt thử vận may của Shark Chomp. Pandesal chỉ có được khi bạn trả đúng hạn. Pandesal không bao giờ bị tiêu đi và không thể mua.`
    },
    'how-credit-levels-work': {
       title: 'Hạng tín dụng hoạt động như thế nào',
       lastUpdated: '9 tháng 6, 2026',
       body: `Hạng tín dụng xác định số tiền tối đa bạn có thể vay mỗi lần.
 
-Hạn mức đầu tiên của bạn nhỏ. Mỗi khi bạn trả đủ và đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng thêm một chút lên hạng mới. Dashboard luôn hiển thị hạn mức của bạn.
+Bạn bắt đầu ở Hạng 1 với hạn mức nhỏ. Mỗi khi bạn trả đủ và đúng hạn một khoản vay bằng toàn bộ hạn mức, hạn mức của bạn nhiều khả năng sẽ tăng lên hạng mới. Trang Tổng quan luôn hiển thị hạn mức của bạn.
 
 Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay xây dựng tín dụng): khoản vay bằng toàn bộ hạn mức hiện tại, được trả đủ và đúng hạn.`
    },
@@ -825,7 +838,7 @@ Trust-Building Loan (khoản vay xây dựng niềm tin) là các khoản vay nh
 
 Credit-Building Loan (khoản vay xây dựng tín dụng) là khoản vay bằng toàn bộ hạn mức. Trả đúng hạn một khoản vay như vậy và hạn mức của bạn nhiều khả năng sẽ tăng lên Hạng tín dụng tiếp theo.
 
-Hầu hết người vay dùng cả hai: khoản vay xây dựng niềm tin để duy trì hoạt động đều đặn, và khoản vay xây dựng tín dụng để tăng hạn mức theo thời gian.`
+Hầu hết người vay dùng cả hai: khoản vay xây dựng niềm tin để lịch sử trả nợ luôn được cập nhật, và khoản vay xây dựng tín dụng để tăng hạn mức theo thời gian.`
    },
    'how-repayments-affect-your-trust-score': {
       title: 'Việc trả nợ ảnh hưởng đến điểm Pandesal như thế nào',
@@ -840,7 +853,7 @@ Cách tính điểm
 
 - Trả trễ hạn: Mọi khoản trả nhận được sau thời hạn đã thỏa thuận đều được 0 điểm cho giao dịch đó.
 
-- Vỡ nợ: Khoản vay không được trả sẽ để lại dấu vết vĩnh viễn trên hồ sơ của bạn, hiển thị với mọi người cho vay trong tương lai.`
+- Vỡ nợ: Khoản vay không được trả sẽ để lại dấu vết vĩnh viễn trên hồ sơ của bạn, hiển thị với mọi moo-lender trong tương lai.`
    },
    'what-happens-when-you-repay-a-loan-on-time': {
       title: 'Lợi ích của việc trả nợ đúng hạn',
@@ -850,8 +863,8 @@ Cách tính điểm
 Khi bạn trả đúng hạn, hồ sơ của bạn nhận được các lợi ích sau:
 
 - Thêm điểm Pandesal: Điểm Pandesal của bạn tăng lên với cả Credit-Building Loan lẫn Trust-Building Loan, thể hiện sự đáng tin cậy của bạn với cộng đồng.
-- Tăng hạn mức tín dụng: Sau Credit-Building Loan, hạn mức của bạn nhiều khả năng sẽ tăng lên Hạng tín dụng tiếp theo.
-- Lịch sử vay được xác thực: Lịch sử trả nợ thành công của bạn hiển thị với những người cho vay tiềm năng, giúp các yêu cầu vay sau này được cấp vốn nhanh chóng hơn nhiều.
+- Tăng hạn mức tín dụng: Sau Credit-Building Loan, hạn mức của bạn nhiều khả năng sẽ tăng lên Hạng tín dụng tiếp theo (trang Tổng quan hiển thị hạn mức của bạn).
+- Lịch sử vay được xác thực: Lịch sử trả nợ thành công của bạn hiển thị với các moo-lender tiềm năng, giúp các yêu cầu vay sau này được cấp vốn nhanh chóng hơn nhiều.
 
 Cách tính điểm trả nợ
 
@@ -876,7 +889,8 @@ Rút USDC từ tài khoản sàn giao dịch thẳng đến địa chỉ trả n
 Mua USDC trước, rồi trả nợ
 Nếu bạn chưa có USDC, hãy mua trước và gửi về ví của bạn, sau đó trả nợ từ ví đó:
 - Binance P2P: mua USDC bằng tiền địa phương từ người dùng khác, sau đó rút về qua mạng Base.
-- Sàn giao dịch hoặc ứng dụng khác: mua USDC trên một sàn giao dịch hoặc ứng dụng hỗ trợ USDC trên mạng Base, rồi rút về ví của bạn qua mạng Base. Hãy kiểm tra xem nền tảng đó có hỗ trợ mạng Base không trước khi gửi.
+- GCrypto (GCash): nếu ứng dụng GCash của bạn đã bật tính năng crypto, hãy mua USDC và rút qua USDCBASE.
+- PDAX: mua USDC bằng PHP rồi rút về ví của bạn qua mạng Base.
 
 Điều quan trọng: luôn chọn mạng Base khi gửi USDC. Chọn sai mạng có thể khiến bạn mất tiền.`
    },
@@ -891,8 +905,9 @@ Mua USDC trên sàn giao dịch bạn đang dùng, sau đó rút về địa ch�
 Binance P2P
 Mua USDC bằng tiền địa phương trực tiếp từ người dùng khác, sau đó rút về qua mạng Base.
 
-Sàn giao dịch hoặc ứng dụng khác
-Bạn cũng có thể mua USDC trên một sàn giao dịch hoặc ứng dụng hỗ trợ USDC trên mạng Base, rồi rút về ví của bạn. Hãy kiểm tra xem nền tảng đó có hỗ trợ mạng Base không trước khi gửi.
+Dịch vụ tại Philippines
+- PDAX: mua USDC bằng PHP rồi rút về ví của bạn qua mạng Base.
+- GCrypto (GCash): nếu ứng dụng GCash của bạn đã bật tính năng crypto, hãy mua và rút qua USDCBASE.
 
 Gửi từ ví khác
 Nếu bạn có USDC ở nơi khác, hãy gửi đến địa chỉ ví Moodeng của bạn — qua mạng Base.
@@ -911,8 +926,11 @@ Các lựa chọn phổ biến:
 Binance P2P
 Gửi USDC vào tài khoản Binance của bạn (luôn chọn mạng Base), sau đó bán qua Binance P2P và nhận tiền địa phương thẳng vào tài khoản ngân hàng hoặc ví điện tử.
 
-Sàn giao dịch hoặc ứng dụng hỗ trợ USDC trên mạng Base
-Nạp USDC, bán lấy tiền địa phương rồi rút về tài khoản ngân hàng của bạn. Hãy kiểm tra xem nền tảng đó có hỗ trợ mạng Base không trước khi gửi.
+PDAX
+Sàn giao dịch tại Philippines do BSP (ngân hàng trung ương Philippines) quản lý. Nạp USDC, bán lấy PHP rồi rút về tài khoản ngân hàng của bạn.
+
+GCrypto (GCash)
+Nếu ứng dụng GCash của bạn đã bật tính năng crypto, bạn có thể nhận các loại crypto được hỗ trợ và quy đổi ngay trong GCash.
 
 Ví hoặc sàn giao dịch khác
 Bạn luôn có thể gửi USDC đến bất kỳ ví hoặc sàn giao dịch nào bạn đang dùng — chỉ cần đảm bảo nơi đó hỗ trợ USDC trên mạng Base trước khi gửi.
@@ -931,7 +949,7 @@ Instant Wallet của bạn (hoặc Base Account, nếu bạn muốn) chạy trê
    'verification-and-why-its-required': {
       title: 'Xác minh và bảo mật',
       lastUpdated: '9 tháng 6, 2026',
-      body: `Để giữ Moodeng an toàn và công bằng, mọi người vay đều cần hoàn tất một bước xác minh danh tính ngắn, chỉ một lần. Việc này bảo vệ cộng đồng khỏi tài khoản giả và tài khoản trùng lặp, đồng thời giúp người cho vay tin tưởng các yêu cầu mà họ cấp vốn.
+      body: `Để giữ Moodeng an toàn và công bằng, mọi người vay đều cần hoàn tất một bước xác minh danh tính ngắn, chỉ một lần. Việc này bảo vệ cộng đồng khỏi tài khoản giả và tài khoản trùng lặp, đồng thời giúp moo-lender tin tưởng các yêu cầu mà họ cấp vốn.
 
 Vì sao cần xác minh?
 - Bảo mật: đảm bảo mỗi yêu cầu đến từ một người thật, duy nhất, giúp ngăn chặn gian lận.
@@ -974,31 +992,40 @@ export function getGuidesForLocale(locale: string): GuideArticle[] {
  * stays as it is (the bakery is off for most people); the screen swaps in `bakery` while the bakery is on for the
  * reader (GuideDetail, my_pandesal().on.bakery), and the support bot's knowledge base, which cannot know the reader's
  * switch, gets `kb`, which is true either way (tools/build-support-knowledge.mjs fails if `was` is not found).
- * Filipino is a DRAFT for the native check.
+ * The Filipino, Indonesian, Thai and Vietnamese lines are DRAFTS for the native check.
  */
 export const PANDESAL_SPEND_GUIDE = {
    slug: 'understanding-your-trust-score',
    was: {
       en: 'Pandesal is only earned by paying on time. It is never spent and never bought.',
-      fil: 'Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.'
+      fil: 'Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.',
+      id: 'Pandesal hanya didapat dengan membayar tepat waktu. Pandesal tidak pernah dibelanjakan dan tidak pernah dibeli.',
+      th: 'Pandesal ได้จากการชำระคืนตรงเวลาเท่านั้น ใช้จ่ายไม่ได้และซื้อไม่ได้',
+      vi: 'Pandesal chỉ có được khi bạn trả đúng hạn. Pandesal không bao giờ bị tiêu đi và không thể mua.'
    } as Record<string, string>,
    bakery: {
       en: 'Your Pandesal earned grows when you pay on time. It is never bought and never cash. You can trade Pandesal at the bakery: that uses your Pandesal to spend and never lowers your Pandesal earned.',
-      fil: 'Lumalaki ang Pandesal earned mo kapag nagbayad ka on time. Hindi ito nabibili at hindi ito pera. Puwede mong i-trade ang Pandesal sa bakery: Pandesal to spend ang nagagamit doon at hindi nababawasan ang Pandesal earned mo.'
+      fil: 'Lumalaki ang Pandesal earned mo kapag nagbayad ka on time. Hindi ito nabibili at hindi ito pera. Puwede mong i-trade ang Pandesal sa bakery: Pandesal to spend ang nagagamit doon at hindi nababawasan ang Pandesal earned mo.',
+      id: 'Pandesal yang kamu dapat bertambah saat kamu membayar tepat waktu. Pandesal tidak bisa dibeli dan bukan uang tunai. Kamu bisa menukar Pandesal di toko roti: yang terpakai adalah Pandesal untuk dibelanjakan, dan Pandesal yang kamu dapat tidak pernah berkurang.',
+      th: 'Pandesal ที่คุณได้รับจะเพิ่มขึ้นเมื่อคุณชำระคืนตรงเวลา Pandesal ซื้อไม่ได้และไม่ใช่เงินสด คุณแลก Pandesal ที่ร้านเบเกอรี่ได้: การแลกจะใช้ Pandesal สำหรับใช้จ่าย และไม่ทำให้ Pandesal ที่คุณได้รับลดลง',
+      vi: 'Pandesal bạn nhận được tăng lên khi bạn trả đúng hạn. Pandesal không thể mua và không phải là tiền mặt. Bạn có thể đổi Pandesal ở tiệm bánh: việc đổi dùng Pandesal để tiêu và không bao giờ làm giảm Pandesal bạn nhận được.'
    } as Record<string, string>,
    kb: 'Pandesal is never bought and never cash. Your Pandesal earned (the number lenders see) grows when you pay on time. If the Pandesal bakery is open for someone, they also have Pandesal to spend: they can trade it at the bakery, and trading never lowers their Pandesal earned. If the bakery is not open for them, their Pandesal is not spent at all.'
 };
 
-/** The public (SEO) page's both-ways line: it cannot know the reader either. Filipino is a DRAFT for the native check. */
+/** The public (SEO) page's both-ways line: it cannot know the reader either. The translations are DRAFTS for the native check. */
 export const PANDESAL_SPEND_PUBLIC: Record<string, string> = {
    en: PANDESAL_SPEND_GUIDE.kb,
-   fil: 'Hindi nabibili ang Pandesal at hindi ito pera. Lumalaki ang Pandesal earned mo (ang nakikita ng mga lender) kapag nagbayad ka on time. Kung bukas ang Pandesal bakery para sa isang tao, may Pandesal to spend din siya: puwede niya itong i-trade sa bakery, at hindi nababawasan ng trade ang Pandesal earned niya. Kung hindi bukas ang bakery para sa kanya, hindi nagagastos ang Pandesal niya.'
+   fil: 'Hindi nabibili ang Pandesal at hindi ito pera. Lumalaki ang Pandesal earned mo (ang nakikita ng mga lender) kapag nagbayad ka on time. Kung bukas ang Pandesal bakery para sa isang tao, may Pandesal to spend din siya: puwede niya itong i-trade sa bakery, at hindi nababawasan ng trade ang Pandesal earned niya. Kung hindi bukas ang bakery para sa kanya, hindi nagagastos ang Pandesal niya.',
+   id: 'Pandesal tidak bisa dibeli dan bukan uang tunai. Pandesal yang kamu dapat (angka yang dilihat moo-lender) bertambah saat kamu membayar tepat waktu. Kalau toko roti Pandesal terbuka untuk seseorang, dia juga punya Pandesal untuk dibelanjakan: Pandesal itu bisa ditukar di toko roti, dan penukaran tidak pernah mengurangi Pandesal yang dia dapat. Kalau toko roti tidak terbuka untuknya, Pandesal-nya sama sekali tidak dibelanjakan.',
+   th: 'Pandesal ซื้อไม่ได้และไม่ใช่เงินสด Pandesal ที่คุณได้รับ (ตัวเลขที่ Moo-lender เห็น) จะเพิ่มขึ้นเมื่อคุณชำระคืนตรงเวลา หากร้านเบเกอรี่ Pandesal เปิดให้ใคร คนนั้นจะมี Pandesal สำหรับใช้จ่ายด้วย โดยนำไปแลกที่ร้านเบเกอรี่ได้ และการแลกไม่ทำให้ Pandesal ที่ได้รับลดลง หากร้านเบเกอรี่ไม่ได้เปิดให้ Pandesal ของคนนั้นจะไม่ถูกใช้เลย',
+   vi: 'Pandesal không thể mua và không phải là tiền mặt. Pandesal bạn nhận được (con số moo-lender nhìn thấy) tăng lên khi bạn trả đúng hạn. Nếu tiệm bánh Pandesal mở cho ai đó, người đó cũng có Pandesal để tiêu: họ có thể đổi ở tiệm bánh, và việc đổi không bao giờ làm giảm Pandesal họ nhận được. Nếu tiệm bánh không mở cho họ, Pandesal của họ hoàn toàn không bị tiêu.'
 };
 
 /** The public guide page's body: the "never spent" line becomes the both-ways line (other guides unchanged). Pure. */
 export const guideBodyPublic = (guide: GuideArticle, locale: string): string => {
    if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;
-   const lang = locale === 'fil' ? 'fil' : 'en';
+   const lang = PANDESAL_SPEND_GUIDE.was[locale] ? locale : 'en';
    const was = PANDESAL_SPEND_GUIDE.was[lang];
    return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_PUBLIC[lang]) : guide.body;
 };
@@ -1006,7 +1033,7 @@ export const guideBodyPublic = (guide: GuideArticle, locale: string): string => 
 /** The guide's body for a reader with the bakery on (unchanged for any other guide or language). Pure. */
 export const guideBodyWithBakery = (guide: GuideArticle, locale: string): string => {
    if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;
-   const lang = locale === 'fil' ? 'fil' : 'en';
+   const lang = PANDESAL_SPEND_GUIDE.was[locale] ? locale : 'en';
    const was = PANDESAL_SPEND_GUIDE.was[lang];
    return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_GUIDE.bakery[lang]) : guide.body;
 };

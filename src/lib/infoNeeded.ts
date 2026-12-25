@@ -132,8 +132,16 @@ export function afterRead(before: InfoNeededState, read: InfoNeededRead | undefi
    };
 }
 
+/** "BPI_Dec.pdf": the name of a file, not our words for a paper. Pure. */
+const isFileName = (file: string): boolean => /\.[a-z0-9]{2,5}$/i.test(file);
 /** "Your latest payslip" inside a sentence; a file name ("BPI_Dec.pdf") keeps its letters. Pure. */
-const lowerFirst = (file: string): string => (/\.[a-z0-9]{2,5}$/i.test(file) ? file : file.charAt(0).toLowerCase() + file.slice(1));
+const lowerFirst = (file: string): string => (isFileName(file) ? file : file.charAt(0).toLowerCase() + file.slice(1));
+/** Reads right after "Password for …". "Where your pay arrives" or a question the team typed doesn't: "Password: …". Pure. */
+const isThing = (file: string): boolean => isFileName(file) || /^(your|the|one|two|payslips|proof) /i.test(file);
+/** A title that names the paper: our words and the paper apart, so the page translation can swap each (InfoNeeded). */
+export type PaperTitle = { words: string; paper: string | null };
+const paperTitle = (before: string, label: string, file: string): PaperTitle =>
+   isThing(file) ? { words: before, paper: lowerFirst(file) } : { words: label, paper: file };
 
 export const INFO_NEEDED_COPY = {
    en: {
@@ -142,7 +150,8 @@ export const INFO_NEEDED_COPY = {
       send: 'Send',
       answer: 'Answer',
       // The file is in the title: two locked PDFs are two cards (George, 2026-12-24).
-      locked: (file: string | null) => (file ? `Password for ${lowerFirst(file)}` : 'Your PDF password'),
+      locked: (file: string | null): PaperTitle =>
+         file ? paperTitle('Password for', 'Password:', file) : { words: 'Your PDF password', paper: null },
       lockedHint: 'This PDF is locked.',
       placeholder: 'PDF password',
       open: 'Open my PDF',
@@ -156,7 +165,8 @@ export const INFO_NEEDED_COPY = {
       shots: 'Screenshots of your bank or wallet history',
       shotsHint: 'Your PDF didn’t open. Show your name, the dates and the amounts.',
       sendShots: 'Send screenshots',
-      linkShots: (file: string | null) => (file ? `Screenshots of ${lowerFirst(file)}` : 'Screenshots of your PDF'),
+      linkShots: (file: string | null): PaperTitle =>
+         file ? paperTitle('Screenshots of', 'Screenshots:', file) : { words: 'Screenshots of your PDF', paper: null },
       linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.',
       sendingShots: 'Sending…',
       shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.'
@@ -167,13 +177,14 @@ export const INFO_NEEDED_COPY = {
       waiting: (amount: number | null) => (amount ? `Naghihintay ang $${amount} request mo hanggang ma-send mo ito.` : ''),
       send: 'I-send',
       answer: 'Sagutin',
-      locked: (file: string | null) => (file ? `Password: ${file}` : 'Password ng PDF mo'),
+      locked: (file: string | null): PaperTitle =>
+         file ? { words: 'Password:', paper: file } : { words: 'Password ng PDF mo', paper: null },
       lockedHint: 'Naka-lock ang PDF na ito.',
       placeholder: 'Password ng PDF',
       open: 'Buksan ang PDF ko',
       opening: 'Binubuksan…',
       wrong: (left: number) =>
-         left > 0 ? `Hindi nabuksan. ${left} subok pa ang natitira.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
+         left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       failed: 'Hindi namin ma-check. Subukan ulit.',
       opened: 'Nabuksan na. Binabasa na namin.',
       privacy: 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
@@ -181,7 +192,8 @@ export const INFO_NEEDED_COPY = {
       shots: 'Screenshots ng bank o wallet history mo',
       shotsHint: 'Hindi nabuksan ang PDF mo. Ipakita ang pangalan mo, mga petsa at halaga.',
       sendShots: 'I-send ang screenshots',
-      linkShots: (file: string | null) => (file ? `Screenshots: ${file}` : 'Screenshots ng PDF mo'),
+      linkShots: (file: string | null): PaperTitle =>
+         file ? { words: 'Screenshots:', paper: file } : { words: 'Screenshots ng PDF mo', paper: null },
       linkShotsHint: 'Hindi nabuksan ang PDF mo. Buksan ito sa phone mo at i-screenshot ang bawat page.',
       sendingShots: 'Sine-send…',
       shotsFailed: 'Hindi na-send. Hanggang 10 photos lang, tapos subukan ulit.'

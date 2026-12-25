@@ -32,7 +32,7 @@ export const lendingIncentivesData: LendingIncentiveItem[] = [
    },
    {
       id: 'iou-tokens',
-      title: 'Get Tokens called:',
+      title: 'Get tokens called:',
       titleHighlight: 'IOU',
       description: [
          'Get up to 25 IOU tokens for lending to first-time borrowers, plus 1 IOU token for every $1 lent!',

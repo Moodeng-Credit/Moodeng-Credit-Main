@@ -369,11 +369,11 @@ const EN: GuideWords = {
 
 const FIL: GuideWords = {
    pair: {
-      title: 'Kailangan namin pareho ito', // FIL: native check
+      title: 'Kailangan namin itong dalawa', // FIL: native check
       payslip: 'Payslip', // FIL: native check
-      payslipJob: 'Sinasabi ang sahod mo', // FIL: native check
+      payslipJob: 'Nakasulat ang sahod mo', // FIL: native check
       earnings: 'Earnings screen', // FIL: native check
-      earningsJob: 'Sinasabi ang kita mo', // FIL: native check
+      earningsJob: 'Nakasulat ang kita mo', // FIL: native check
       lands: 'GCash o bank history', // FIL: native check
       landsJob: 'Kita na pumasok ito', // FIL: native check
       footAccount: 'Parehong sahod. Parehong account.', // FIL: native check
@@ -383,11 +383,11 @@ const FIL: GuideWords = {
       historyOk: STATEMENT_STRINGS.eg_list.fil, // FIL: native check (Buong listahan)
       historyNo: STATEMENT_STRINGS.eg_receipt.fil, // FIL: native check (Hindi resibo)
       payslipsOk: 'Pareho: 1–15 at 16–30', // FIL: native check
-      payslipsNo: 'Hindi isa lang', // FIL: native check
+      payslipsNo: 'Huwag isa lang', // FIL: native check
       earningsOk: 'Buong buwan', // FIL: native check
-      earningsNo: 'Hindi isang araw', // FIL: native check
+      earningsNo: 'Huwag isang araw lang', // FIL: native check
       thisMonth: 'Ngayong buwan', // FIL: native check
-      isPayslip: 'Payslip: sinasabi ang sahod mo' // FIL: native check
+      isPayslip: 'Payslip: nakasulat ang sahod mo' // FIL: native check
    },
    sheet: {
       history: {
@@ -402,7 +402,7 @@ const FIL: GuideWords = {
       },
       payslips: {
          title: 'I-send ang buong buwan', // FIL: native check
-         helper: 'Isang beses ang sahod? Isang payslip, okay na.', // FIL: native check
+         helper: 'Isang sahod kada buwan? Isang payslip, okay na.', // FIL: native check
          ok: '1–15 at 16–30, pangalan mo', // FIL: native check
          no: [
             'Kalahati lang', // FIL: native check
@@ -416,7 +416,7 @@ const FIL: GuideWords = {
          ok: 'Buong buwan, pangalan mo', // FIL: native check
          no: [
             'Isang araw lang', // FIL: native check
-            'Orders lang, walang pera' // FIL: native check
+            'Orders, hindi pera' // FIL: native check
          ]
       },
       lands: {
@@ -425,7 +425,7 @@ const FIL: GuideWords = {
          ok: 'Kita rito ang sahod mo', // FIL: native check
          no: [
             'Ibang account', // FIL: native check
-            'Wala ang sahod' // FIL: native check
+            'Hindi makita ang sahod' // FIL: native check
          ]
       }
    },

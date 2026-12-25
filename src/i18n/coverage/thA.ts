@@ -21,16 +21,16 @@ export const thaiCoverageA: Record<string, string> = {
    'Signing out...': 'กำลังออกจากระบบ...',
    'Log out': 'ออกจากระบบ',
    'Your loan is late': 'เงินกู้ของคุณเกินกำหนดแล้ว',
-   'Pay it to borrow again.': 'ชำระเพื่อยืมได้อีกครั้ง',
+   'Pay it to borrow again.': 'ชำระเพื่อให้ยืมได้อีกครั้ง',
    'Late loan': 'เงินกู้ที่เกินกำหนด',
    'No USDC yet': 'ยังไม่มี USDC',
-   'Your Moodeng wallet is empty.': 'กระเป๋า Moodeng ของคุณว่างอยู่',
+   'Your Moodeng wallet is empty.': 'กระเป๋าเงิน Moodeng ของคุณว่างอยู่',
    '$8.00 in, $9.00 to go': 'เข้ามาแล้ว $8.00 ขาดอีก $9.00',
    'Add the rest to pay your late loan.': 'เติมส่วนที่เหลือเพื่อชำระเงินกู้ที่เกินกำหนด',
    '$8.00 of $17.00': '$8.00 จาก $17.00',
    'Add $9.00 more': 'เติมอีก $9.00',
    'Your $20.00 is here': '$20.00 ของคุณเข้ามาแล้ว',
-   'Pay your late loan to borrow again.': 'ชำระเงินกู้ที่เกินกำหนดเพื่อยืมได้อีกครั้ง',
+   'Pay your late loan to borrow again.': 'ชำระเงินกู้ที่เกินกำหนดเพื่อให้ยืมได้อีกครั้ง',
    'Pay $17.00 now': 'ชำระ $17.00 เลย',
 
    // src/app/auth-success/page.tsx
@@ -302,7 +302,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Ready for face scan': 'พร้อมสแกนใบหน้าแล้ว',
    'Open face scan': 'เปิดการสแกนใบหน้า',
    'Setting up…': 'กำลังตั้งค่า…',
-   'Starting your verification. Keep this screen open.': 'กำลังเริ่มการยืนยันตัวตน โปรดเปิดหน้าจอนี้ค้างไว้',
+   'Starting your verification. Keep this screen open.': 'กำลังเริ่มการยืนยันตัวตน เปิดหน้าจอนี้ค้างไว้',
    'Before you start': 'ก่อนเริ่ม',
    "A quick ID + selfie check — about 3 minutes. You'll be brought back here automatically when it's done. Your ID is checked by our secure verification partner and is never stored by Moodeng.":
       'ตรวจบัตรประชาชนและเซลฟี่อย่างรวดเร็ว ใช้เวลาประมาณ 3 นาที เมื่อเสร็จแล้วระบบจะพาคุณกลับมาที่นี่โดยอัตโนมัติ บัตรของคุณจะได้รับการตรวจสอบโดยพาร์ทเนอร์ด้านการยืนยันตัวตนที่ปลอดภัยของเรา และ Moodeng จะไม่จัดเก็บบัตรของคุณ',
@@ -320,10 +320,10 @@ export const thaiCoverageA: Record<string, string> = {
    'Waiting for face scan…': 'กำลังรอการสแกนใบหน้า…',
    'More options': 'ตัวเลือกเพิ่มเติม',
    'Almost there — we’re finishing the review.': 'ใกล้เสร็จแล้ว เรากำลังตรวจสอบให้เสร็จ',
-   'Still confirming — verification usually takes a minute or two.': 'ยังยืนยันอยู่ การยืนยันตัวตนมักใช้เวลาหนึ่งถึงสองนาที',
+   'Still confirming — verification usually takes a minute or two.': 'ยังรอผลการยืนยันอยู่ การยืนยันตัวตนมักใช้เวลาหนึ่งถึงสองนาที',
    'Finish the steps in the verification tab — this page updates automatically when you’re done.':
       'ทำขั้นตอนในแท็บยืนยันตัวตนให้เสร็จ หน้านี้จะอัปเดตเองเมื่อคุณทำเสร็จ',
-   'Confirming your verification…': 'กำลังยืนยันผลการยืนยันตัวตน…',
+   'Confirming your verification…': 'กำลังตรวจสอบผลการยืนยันตัวตน…',
    'Your face scan is still finishing up. This usually takes a moment. Left before finishing the scan? Start over below for a fresh one.':
       'การสแกนใบหน้าของคุณกำลังจะเสร็จ ปกติใช้เวลาไม่นาน หากคุณออกก่อนสแกนเสร็จ ให้กดเริ่มใหม่ด้านล่างเพื่อสแกนอีกครั้ง',
    'Check again': 'ตรวจสอบอีกครั้ง',
@@ -436,7 +436,7 @@ export const thaiCoverageA: Record<string, string> = {
    'at the top of': 'ที่ด้านบนของ',
    'and choose': 'แล้วเลือก',
    ', then paste the link.': ' จากนั้นวางลิงก์',
-   'Still stuck? Message support': 'ยังติดอยู่ใช่ไหม? ส่งข้อความถึงฝ่ายช่วยเหลือ',
+   'Still stuck? Message support': 'ยังติดปัญหาอยู่ใช่ไหม? ส่งข้อความถึงฝ่ายช่วยเหลือ',
 
    // src/components/SocialContactRequiredNotifier.tsx
    'A message from the Moodeng team': 'ข้อความจากทีม Moodeng',
@@ -479,15 +479,15 @@ export const thaiCoverageA: Record<string, string> = {
    'Repayment Amount': 'จำนวนเงินที่ชำระคืน',
    'Enter custom amount': 'กรอกจำนวนเงินที่ต้องการ',
    'You can repay any amount at any time before the due date. Ensure full repayment by the due date to maintain your credit score.':
-      'คุณชำระคืนเท่าไรก็ได้ เมื่อไรก็ได้ก่อนวันครบกำหนด โปรดชำระให้ครบภายในวันครบกำหนดเพื่อรักษาคะแนนเครดิตของคุณ',
+      'คุณชำระคืนเท่าไหร่ก็ได้ เมื่อไรก็ได้ก่อนวันครบกำหนด โปรดชำระให้ครบภายในวันครบกำหนดเพื่อรักษาคะแนนเครดิตของคุณ',
    'Unknown error': 'ข้อผิดพลาดที่ไม่ทราบสาเหตุ',
    // src/components/BorrowerVerificationBadge.tsx
    'Verified Borrower': 'ผู้ยืมที่ยืนยันแล้ว',
    // src/components/WalletNetworkBlockNotice.tsx
-   'Trouble connecting? Your network may be blocking it': 'เชื่อมต่อไม่ได้ใช่ไหม เครือข่ายของคุณอาจกำลังปิดกั้นอยู่',
+   'Trouble connecting? Your network may be blocking it': 'เชื่อมต่อไม่ได้ใช่ไหม? เครือข่ายของคุณอาจกำลังปิดกั้นอยู่',
    'Get the free 1.1.1.1 app': 'ดาวน์โหลดแอป 1.1.1.1 ฟรี',
    'Network is blocking wallet sign-in': 'เครือข่ายกำลังปิดกั้นการเข้าสู่ระบบกระเป๋าเงิน',
-   'Still stuck? Message the team': 'ยังติดปัญหาอยู่ใช่ไหม ส่งข้อความถึงทีมงาน',
+   'Still stuck? Message the team': 'ยังติดปัญหาอยู่ใช่ไหม? ส่งข้อความถึงทีมงาน',
    // src/components/auth/AuthErrorAlert.tsx
    'Reset password': 'รีเซ็ตรหัสผ่าน',
    'No account found with this email address.': 'ไม่พบบัญชีที่ใช้อีเมลนี้',
@@ -501,16 +501,16 @@ export const thaiCoverageA: Record<string, string> = {
    // src/components/auth/LastUsedBadge.tsx
    'Last used': 'ใช้ล่าสุด',
    // src/components/auth/SignUpFormErrorAlert.tsx
-   'Password must be longer than 8 characters. Choose a stronger password to continue.':
-      'รหัสผ่านต้องยาวกว่า 8 ตัวอักษร โปรดเลือกรหัสผ่านที่รัดกุมมากขึ้นเพื่อดำเนินการต่อ',
+   'Password must be at least 8 characters. Choose a stronger password to continue.':
+      'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร โปรดเลือกรหัสผ่านที่รัดกุมมากขึ้นเพื่อดำเนินการต่อ',
    'Passwords do not match. Please re-enter your password.': 'รหัสผ่านไม่ตรงกัน โปรดกรอกรหัสผ่านใหม่อีกครั้ง',
    'This email address has been permanently locked. Please try a different email or contact support if you believe this is a mistake.':
       'ที่อยู่อีเมลนี้ถูกล็อกถาวรแล้ว โปรดลองใช้อีเมลอื่น หรือติดต่อฝ่ายช่วยเหลือหากคุณคิดว่านี่เป็นความผิดพลาด',
-   'Why am I seeing this?': 'ทำไมฉันถึงเห็นข้อความนี้',
+   'Why am I seeing this?': 'ทำไมฉันถึงเห็นข้อความนี้?',
    'Log In': 'เข้าสู่ระบบ',
    'Reset Password': 'รีเซ็ตรหัสผ่าน',
    // src/components/auth/SocialAuthButtons.tsx
-   Soon: 'เร็วๆ นี้',
+   Soon: 'เร็ว ๆ นี้',
    'Google sign-up could not start. Please try again.': 'ไม่สามารถเริ่มการสมัครด้วย Google ได้ โปรดลองอีกครั้ง',
    // src/components/auth/TelegramLoginTile.tsx
    'Sign in with Telegram': 'เข้าสู่ระบบด้วย Telegram',
@@ -526,7 +526,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Swipe right to close filters': 'ปัดไปทางขวาเพื่อปิดตัวกรอง',
    'Payback is the total amount the borrower agrees to return. This filters the extra payback above the loan principal. Example: a $10 loan with a $13 payback is 30%.':
       'ยอดชำระคืนคือจำนวนเงินทั้งหมดที่ผู้ยืมตกลงจะคืน ตัวกรองนี้จะกรองตามส่วนที่ชำระคืนเพิ่มจากเงินต้น ตัวอย่างเช่น เงินกู้ $10 ที่มียอดชำระคืน $13 คือ 30%',
-   'Repayment Date': 'วันที่ชำระคืน',
+   'Repayment Date': 'วันชำระคืน',
    'Borrow Type': 'ประเภทการยืม',
    // src/components/filters/SortButtons.tsx
    Lowest: 'ต่ำสุด',
@@ -541,15 +541,15 @@ export const thaiCoverageA: Record<string, string> = {
    'Mobile benefits navigation': 'เมนูสิทธิประโยชน์สำหรับมือถือ',
    // src/components/mecha/stepContext.ts
    'Setting up your wallet? Your Instant Wallet is created from your Moodeng login — no app to download. I can walk you through it.':
-      'กำลังตั้งค่ากระเป๋าเงินอยู่ใช่ไหม Instant Wallet ของคุณถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องดาวน์โหลดแอปเพิ่ม ฉันช่วยแนะนำคุณได้',
-   'What is the Instant Wallet?': 'Instant Wallet คืออะไร',
-   'Stuck on verifying? I can walk you through it.': 'ติดขัดเรื่องการยืนยันตัวตนใช่ไหม ฉันช่วยแนะนำคุณได้',
-   'How do I repay?': 'ฉันจะชำระคืนได้อย่างไร',
-   'How do I cash out to GCash?': 'ฉันจะถอนเป็นเงินสดผ่าน GCash ได้อย่างไร',
-   'How do I request a loan?': 'ฉันจะขอเงินกู้ได้อย่างไร',
-   'How do I increase my credit limit?': 'ฉันจะเพิ่มวงเงินกู้ได้อย่างไร',
-   'How do I get started?': 'ฉันจะเริ่มต้นได้อย่างไร',
-   'How do I get verified?': 'ฉันจะยืนยันตัวตนได้อย่างไร',
+      'กำลังตั้งค่ากระเป๋าเงินอยู่ใช่ไหม? Instant Wallet ของคุณถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องดาวน์โหลดแอปเพิ่ม ฉันช่วยแนะนำคุณได้',
+   'What is the Instant Wallet?': 'Instant Wallet คืออะไร?',
+   'Stuck on verifying? I can walk you through it.': 'ติดขัดเรื่องการยืนยันตัวตนใช่ไหม? ฉันช่วยแนะนำคุณได้',
+   'How do I repay?': 'ฉันจะชำระคืนได้อย่างไร?',
+   'How do I cash out to GCash?': 'ฉันจะถอนเป็นเงินสดเข้า GCash ได้อย่างไร?',
+   'How do I request a loan?': 'ฉันจะขอเงินกู้ได้อย่างไร?',
+   'How do I increase my credit limit?': 'ฉันจะเพิ่มวงเงินกู้ได้อย่างไร?',
+   'How do I get started?': 'ฉันจะเริ่มต้นได้อย่างไร?',
+   'How do I get verified?': 'ฉันจะยืนยันตัวตนได้อย่างไร?',
    // src/components/support/SupportContactsModal.tsx
    'Contact us via': 'ติดต่อเราผ่าน',
    'Live chat': 'แชทสด',
@@ -565,7 +565,7 @@ export const thaiCoverageA: Record<string, string> = {
    // src/components/ui/Modal.tsx
    'Close modal': 'ปิดหน้าต่าง',
    // src/components/ui/YouTubeVideoLightbox.tsx
-   'Credit Levelling Guide': 'คู่มือการเลื่อนระดับเครดิต',
+   'Credit Leveling Guide': 'คู่มือการเพิ่มระดับเครดิต',
    // src/components/verification/CountryFlags.tsx
    Vietnam: 'เวียดนาม',
    Taiwan: 'ไต้หวัน',
@@ -583,10 +583,10 @@ export const thaiCoverageA: Record<string, string> = {
    'Verify by scanning your passport with your phone in the World App — no Orb visit needed. You need an':
       'ยืนยันตัวตนด้วยการสแกนหนังสือเดินทางผ่านโทรศัพท์ในแอป World App โดยไม่ต้องไปที่ Orb คุณต้องมี',
    'Get the World App': 'ดาวน์โหลด World App',
-   'Need help with this step?': 'ต้องการความช่วยเหลือในขั้นตอนนี้ไหม',
+   'Need help with this step?': 'ต้องการความช่วยเหลือในขั้นตอนนี้ไหม?',
    'World ID is verified in person at an Orb — a physical device available only in certain countries — or with a passport scan in the World App. Pick the option that matches you.':
       'World ID ยืนยันตัวตนได้ด้วยการไปที่ Orb ซึ่งเป็นอุปกรณ์จริงที่มีให้บริการเฉพาะบางประเทศ หรือด้วยการสแกนหนังสือเดินทางในแอป World App เลือกตัวเลือกที่เหมาะกับคุณ',
-   'New to World ID?': 'เพิ่งเริ่มใช้ World ID ใช่ไหม',
+   'New to World ID?': 'เพิ่งเริ่มใช้ World ID ใช่ไหม?',
    '1. Download the World App': '1. ดาวน์โหลด World App',
    '2. Find an Orb near you': '2. ค้นหา Orb ใกล้คุณ',
    'Countries with Orb locations': 'ประเทศที่มีจุดให้บริการ Orb',
@@ -597,13 +597,13 @@ export const thaiCoverageA: Record<string, string> = {
    // src/components/worldId/WorldIDVerificationStatus.tsx
    "To confirm your identity and show it's really you, we use World ID. This helps keep our community safe, avoids bots, and builds trust for borrowers.":
       'เพื่อยืนยันตัวตนของคุณและแสดงว่าเป็นคุณจริง เราใช้ World ID วิธีนี้ช่วยให้ชุมชนของเราปลอดภัย ป้องกันบอท และสร้างความน่าเชื่อถือให้กับผู้ยืม',
-   'Human Verified with World ID': 'ยืนยันตัวตนมนุษย์ด้วย World ID',
+   'Human Verified with World ID': 'ยืนยันความเป็นมนุษย์ด้วย World ID แล้ว',
    // src/components/worldId/WorldIdVerificationOverlays.tsx
    'This may take a few seconds.': 'อาจใช้เวลาสักครู่',
    'Keep waiting': 'รอต่อไป',
    'Verification status': 'สถานะการยืนยันตัวตน',
-   'Having trouble?': 'มีปัญหาใช่ไหม',
-   'Still stuck? Contact support': 'ยังติดปัญหาอยู่ใช่ไหม ติดต่อฝ่ายช่วยเหลือ',
+   'Having trouble?': 'มีปัญหาใช่ไหม?',
+   'Still stuck? Contact support': 'ยังติดปัญหาอยู่ใช่ไหม? ติดต่อฝ่ายช่วยเหลือ',
    'Close verification help': 'ปิดความช่วยเหลือการยืนยันตัวตน',
    // src/components/worldId/modal/AlreadyUsedModal.tsx
    'Got it': 'เข้าใจแล้ว',
@@ -612,7 +612,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Scan QR with World App': 'สแกน QR ด้วย World App',
    'Uses your phone camera': 'ใช้กล้องโทรศัพท์ของคุณ',
    'Verified instantly': 'ยืนยันตัวตนได้ทันที',
-   'How to Verify?': 'ยืนยันตัวตนอย่างไร',
+   'How to Verify?': 'ยืนยันตัวตนอย่างไร?',
    // src/components/worldId/modal/ModalNote.tsx
    'Privacy-First proof of personhood. Verify without revealing your identity.':
       'การพิสูจน์ความเป็นมนุษย์ที่คำนึงถึงความเป็นส่วนตัวเป็นอันดับแรก ยืนยันตัวตนได้โดยไม่ต้องเปิดเผยตัวตนของคุณ',
@@ -625,8 +625,8 @@ export const thaiCoverageA: Record<string, string> = {
    // src/views/about/sections/CreditGrowthSystemSection.tsx
    'CREDIT GROWTH SYSTEM': 'ระบบการเติบโตของเครดิต',
    'Grow Your Credit Limit Through Step Borrowing': 'เพิ่มวงเงินกู้ของคุณผ่านการยืมทีละขั้น',
-   'Your Credit Limit Grows with Every $20 You Borrow and Repay!': 'วงเงินกู้ของคุณเพิ่มขึ้นทุกๆ $20 ที่คุณยืมและชำระคืน!',
-   'The more you borrow and repay, the more you can borrow in the future.': 'ยิ่งคุณยืมและชำระคืนมากเท่าไร คุณก็ยิ่งยืมได้มากขึ้นในอนาคต',
+   'Your Credit Limit Grows with Every $20 You Borrow and Repay!': 'วงเงินกู้ของคุณเพิ่มขึ้นทุก ๆ $20 ที่คุณยืมและชำระคืน!',
+   'The more you borrow and repay, the more you can borrow in the future.': 'ยิ่งคุณยืมและชำระคืนมากเท่าไหร่ คุณก็ยิ่งยืมได้มากขึ้นในอนาคต',
    Connect: 'เชื่อมต่อ',
    'Borrow + Repay Original $20 to unlock $40': 'ยืม + ชำระคืนเงิน $20 เดิมเพื่อปลดล็อก $40',
    Grow: 'เติบโต',
@@ -634,17 +634,17 @@ export const thaiCoverageA: Record<string, string> = {
    Expand: 'ขยาย',
    Unlock: 'ปลดล็อก',
    'Ongoing Growth': 'เติบโตต่อเนื่อง',
-   'Keep going forever and grow!': 'ทำต่อไปเรื่อยๆ แล้วเติบโต!',
+   'Keep going forever and grow!': 'ทำต่อไปเรื่อย ๆ แล้วเติบโต!',
    'Build Your Credit, Step by Step': 'สร้างเครดิตของคุณทีละขั้น',
    "Unlock Your Financial Potential with Moodeng's Unique Borrowing System":
       'ปลดล็อกศักยภาพทางการเงินของคุณด้วยระบบการยืมที่เป็นเอกลักษณ์ของ Moodeng',
-   'If I borrow $35 instead of $40 can I unlock $60?': 'ถ้าฉันยืม $35 แทนที่จะเป็น $40 ฉันจะปลดล็อก $60 ได้ไหม',
+   'If I borrow $35 instead of $40 can I unlock $60?': 'ถ้าฉันยืม $35 แทนที่จะเป็น $40 ฉันจะปลดล็อก $60 ได้ไหม?',
    "Borrowing under $40 won't unlock $60 - it shows you are not ready. But, you can borrow smaller amounts to prove yourself.":
       'การยืมต่ำกว่า $40 จะไม่ปลดล็อก $60 เพราะแสดงว่าคุณยังไม่พร้อม แต่คุณสามารถยืมจำนวนน้อยกว่าเพื่อพิสูจน์ตัวเองได้',
    'Does borrowing or repaying more unlock the next level??': 'การยืมหรือชำระคืนมากขึ้นจะปลดล็อกระดับถัดไปหรือไม่??',
    'The only thing relevant to unlocking the next level is the amount you borrowed. Not the amount you repaid.':
       'สิ่งเดียวที่เกี่ยวข้องกับการปลดล็อกระดับถัดไปคือจำนวนเงินที่คุณยืม ไม่ใช่จำนวนเงินที่คุณชำระคืน',
-   'Can I skip a level by borrowing more than required?': 'ฉันสามารถข้ามระดับได้ไหมด้วยการยืมมากกว่าที่กำหนด',
+   'Can I skip a level by borrowing more than required?': 'ฉันสามารถข้ามระดับได้ไหมด้วยการยืมมากกว่าที่กำหนด?',
    'No, each level must be unlocked step-by-step with consistent borrowing.': 'ไม่ได้ แต่ละระดับต้องปลดล็อกทีละขั้นด้วยการยืมอย่างสม่ำเสมอ',
    'Why Our Cumulative System Benefits You': 'ทำไมระบบสะสมของเราถึงเป็นประโยชน์กับคุณ',
    'Flexibility to take multiple smaller loans': 'ความยืดหยุ่นในการยืมเงินก้อนเล็กหลายครั้ง',
@@ -656,7 +656,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Funds in USDT/USDC': 'รับเงินทุนเป็น USDT/USDC',
    'Credit Score Improves': 'คะแนนเครดิตดีขึ้น',
    // src/views/about/sections/MoodengCreditSection.tsx
-   'Want to learn more about Moodeng Credit?': 'อยากรู้เพิ่มเติมเกี่ยวกับ Moodeng Credit ไหม',
+   'Want to learn more about Moodeng Credit?': 'อยากรู้เพิ่มเติมเกี่ยวกับ Moodeng Credit ไหม?',
    'Contact us today to learn more about joining our community and unlocking the benefits awaiting you.':
       'ติดต่อเราวันนี้เพื่อเรียนรู้เพิ่มเติมเกี่ยวกับการเข้าร่วมชุมชนของเราและปลดล็อกสิทธิประโยชน์ที่รอคุณอยู่',
    'Contact Us via Email': 'ติดต่อเราทางอีเมล',
@@ -666,7 +666,7 @@ export const thaiCoverageA: Record<string, string> = {
       'Moodeng มอบสินเชื่อรายย่อยบนบล็อกเชนที่ยืดหยุ่น ชำระคืนอย่างมีความรับผิดชอบเพื่อสร้างคะแนนเครดิตของคุณ',
    'You must pay the moo-lender directly by hitting the repay button.': 'คุณต้องชำระเงินให้ Moo-lender โดยตรงด้วยการกดปุ่มชำระคืน',
    'UP-TO-YOU': 'ขึ้นอยู่กับคุณ',
-   'Flexible repayments: Any amount up to deadline': 'ชำระคืนได้ยืดหยุ่น จำนวนเท่าไรก็ได้ก่อนถึงกำหนด',
+   'Flexible repayments: Any amount up to deadline': 'ชำระคืนได้ยืดหยุ่น จำนวนเท่าไหร่ก็ได้ก่อนถึงกำหนด',
    'Build credit score with each on-time payment': 'สร้างคะแนนเครดิตด้วยการชำระตรงเวลาทุกครั้ง',
    'Blockchain records all loan transactions': 'บล็อกเชนบันทึกธุรกรรมเงินกู้ทั้งหมด',
    'Sign up for notifications about your loans': 'สมัครรับการแจ้งเตือนเกี่ยวกับเงินกู้ของคุณ',
@@ -677,10 +677,10 @@ export const thaiCoverageA: Record<string, string> = {
    'And make sure to submit a request within your credit limit.': 'และตรวจสอบให้แน่ใจว่าคำขอของคุณอยู่ในวงเงินกู้ของคุณ',
    'Ask For Help': 'ขอความช่วยเหลือ',
    'Offer Help': 'เสนอความช่วยเหลือ',
-   'How much do you need today? i.e. $15': 'วันนี้คุณต้องการเงินเท่าไร เช่น $15',
+   'How much do you need today? i.e. $15': 'วันนี้คุณต้องการเงินเท่าไหร่? เช่น $15',
    'Enter how much you will payback? i.e. $17': 'กรอกจำนวนเงินที่คุณจะชำระคืน เช่น $17',
    'Type your reason? i.e. an emergency, etc.': 'พิมพ์เหตุผลของคุณ เช่น เหตุฉุกเฉิน เป็นต้น',
-   Other: 'อื่นๆ',
+   Other: 'อื่น ๆ',
    'Repayment timeline': 'กำหนดเวลาชำระคืน',
    'Submit Request': 'ส่งคำขอ',
    'Your available credit limit: $15': 'วงเงินกู้ที่ใช้ได้ของคุณ: $15',
@@ -700,7 +700,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Create An Account': 'สร้างบัญชี',
    'Set Up Your Instant Wallet': 'ตั้งค่า Instant Wallet ของคุณ',
    'Your Instant Wallet is created from your Moodeng login — no app and no seed phrase. Prefer a Base Account? You can connect one instead. Moodeng keeps the flow inside the app.':
-      'Instant Wallet ของคุณถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องใช้แอปและไม่ต้องมี seed phrase ต้องการใช้ Base Account แทนไหม คุณสามารถเชื่อมต่อได้ Moodeng ทำทุกขั้นตอนอยู่ในแอปเดียว',
+      'Instant Wallet ของคุณถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องใช้แอปและไม่ต้องมี seed phrase ต้องการใช้ Base Account แทนไหม? คุณสามารถเชื่อมต่อได้ Moodeng ทำทุกขั้นตอนอยู่ในแอปเดียว',
    'Set Up Your Wallet': 'ตั้งค่ากระเป๋าเงินของคุณ',
    'Gasless transactions are supported on Base.': 'รองรับธุรกรรมแบบไม่มีค่า gas บน Base',
    'Prove you are a real person. This is a one-time step before larger borrowing limits.':
@@ -708,18 +708,18 @@ export const thaiCoverageA: Record<string, string> = {
    'Available credit limit': 'วงเงินกู้ที่ใช้ได้',
    '$10 request': 'คำขอ $10',
    'Any request below your $15 credit limit becomes a trust-building loan.':
-      'คำขอใดๆ ที่ต่ำกว่าวงเงินกู้ $15 ของคุณจะกลายเป็น Trust-Building Loan',
+      'คำขอใด ๆ ที่ต่ำกว่าวงเงินกู้ $15 ของคุณจะกลายเป็น Trust-Building Loan',
    '$10 is below your $15 limit': '$10 ต่ำกว่าวงเงิน $15 ของคุณ',
    'Builds repayment history': 'สร้างประวัติการชำระคืน',
    'Does not raise Credit Level': 'ไม่เพิ่มระดับเครดิต',
    '$20 request': 'คำขอ $20',
    'Any request above your $15 credit limit becomes a credit-building loan.':
-      'คำขอใดๆ ที่สูงกว่าวงเงินกู้ $15 ของคุณจะกลายเป็น Credit-Building Loan',
+      'คำขอใด ๆ ที่สูงกว่าวงเงินกู้ $15 ของคุณจะกลายเป็น Credit-Building Loan',
    '$20 is above your $15 limit': '$20 สูงกว่าวงเงิน $15 ของคุณ',
    'Your limit will probably go up': 'วงเงินของคุณน่าจะเพิ่มขึ้น',
    'Best when repayment is clear': 'ดีที่สุดเมื่อชำระคืนชัดเจน',
    'Borrow amount': 'จำนวนเงินที่ยืม',
-   'Payback amount': 'จำนวนเงินที่ต้องชำระคืน',
+   'Payback amount': 'ยอดที่ต้องชำระคืน',
    Reason: 'เหตุผล',
    'Needs money before Friday': 'ต้องการเงินก่อนวันศุกร์',
    'Short term': 'ระยะสั้น',
@@ -737,28 +737,28 @@ export const thaiCoverageA: Record<string, string> = {
    'Watch the quick Moodeng walkthrough.': 'ดูวิดีโอแนะนำ Moodeng แบบย่อ',
    'I am Mecha. I will walk you through Moodeng step by step.': 'ฉันคือ Mecha ฉันจะแนะนำคุณเกี่ยวกับ Moodeng ทีละขั้นตอน',
    'Video guide': 'วิดีโอแนะนำ',
-   'Want to learn more? Open the step-by-step credit guide.': 'อยากรู้เพิ่มเติมไหม เปิดคู่มือเครดิตแบบทีละขั้นตอน',
+   'Want to learn more? Open the step-by-step credit guide.': 'อยากรู้เพิ่มเติมไหม? เปิดคู่มือเครดิตแบบทีละขั้นตอน',
    'Final quiz': 'แบบทดสอบสุดท้าย',
-   'Earn your Academy reward': 'รับรางวัล Academy ของคุณ',
+   'Earn your Academy reward': 'รับรางวัลอะคาเดมีของคุณ',
    'Moodeng Academy Quiz': 'แบบทดสอบ Moodeng Academy',
-   'Ready for the check?': 'พร้อมสำหรับการทดสอบหรือยัง',
+   'Ready for the check?': 'พร้อมสำหรับการทดสอบหรือยัง?',
    'Start quiz': 'เริ่มทำแบบทดสอบ',
    'Retake quiz': 'ทำแบบทดสอบใหม่',
    'Create your account': 'สร้างบัญชีของคุณ',
    'Sign up with email so Moodeng can save your borrower profile, loans, repayments, and credit progress.':
       'สมัครด้วยอีเมลเพื่อให้ Moodeng บันทึกโปรไฟล์ผู้ยืม เงินกู้ การชำระคืน และความคืบหน้าด้านเครดิตของคุณ',
    'Verify once to prove you are unique. After that, moo-lenders can trust that your request is tied to one real borrower.':
-      'ยืนยันตัวตนเพียงครั้งเดียวเพื่อพิสูจน์ว่าคุณไม่ซ้ำใคร หลังจากนั้น Moo-lender จะมั่นใจได้ว่าคำขอของคุณผูกกับผู้ยืมจริงเพียงคนเดียว',
+      'ยืนยันตัวตนเพียงครั้งเดียวเพื่อพิสูจน์ว่าคุณเป็นบุคคลจริงที่ไม่ซ้ำกับใคร หลังจากนั้น Moo-lender จะมั่นใจได้ว่าคำขอของคุณผูกกับผู้ยืมจริงเพียงคนเดียว',
    'Add your wallet': 'เพิ่มกระเป๋าเงินของคุณ',
    'Set up your Instant Wallet from your Moodeng login (or connect a Base Account if you prefer), so moo-lenders can fund loans directly there and Moodeng can track repayment history.':
       'ตั้งค่า Instant Wallet จากการเข้าสู่ระบบ Moodeng ของคุณ (หรือเชื่อมต่อ Base Account หากต้องการ) เพื่อให้ Moo-lender ปล่อยกู้เข้าตรงนั้นได้ และ Moodeng สามารถติดตามประวัติการชำระคืนได้',
    'Your amount sets the loan type': 'จำนวนเงินของคุณเป็นตัวกำหนดประเภทเงินกู้',
    'If your request is below your credit limit, it is trust-building. If it is for your full credit limit, it is credit-building.':
-      'หากคำขอของคุณต่ำกว่าวงเงินกู้ ถือเป็นการสร้างความน่าเชื่อถือ หากเป็นวงเงินกู้เต็มจำนวน ถือเป็นการสร้างเครดิต',
+      'หากคำขอของคุณต่ำกว่าวงเงินกู้ ถือเป็น Trust-Building (การสร้างความน่าเชื่อถือ) หากเต็มวงเงินกู้ ถือเป็น Credit-Building (การสร้างเครดิต)',
    'Submit a loan request': 'ส่งคำขอเงินกู้',
    'Pick your amount, choose when you will repay, and explain why you need support before posting to moo-lenders.':
       'เลือกจำนวนเงิน กำหนดวันที่จะชำระคืน และอธิบายเหตุผลที่คุณต้องการความช่วยเหลือ ก่อนโพสต์ให้ Moo-lender เห็น',
-   'Get matched on the request board': 'จับคู่กับผู้ให้กู้บนกระดานคำขอ',
+   'Get matched on the request board': 'จับคู่กับ Moo-lender บนกระดานคำขอ',
    'Your request appears on the board where moo-lenders can review the terms and decide whether to fund it.':
       'คำขอของคุณจะปรากฏบนกระดานคำขอ ที่ Moo-lender สามารถตรวจสอบเงื่อนไขและตัดสินใจว่าจะปล่อยกู้หรือไม่',
    'Repay clearly': 'ชำระคืนอย่างชัดเจน',
@@ -769,15 +769,15 @@ export const thaiCoverageA: Record<string, string> = {
       'เมื่อชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณน่าจะเพิ่มขึ้น และช่วยให้คุณสร้างประวัติเครดิตที่มองเห็นได้ชัดเจน',
    'Level up': 'เลื่อนระดับ',
    Quiz: 'แบบทดสอบ',
-   'Why do borrowers verify with World ID?': 'ทำไมผู้ยืมต้องยืนยันตัวตนด้วย World ID',
-   'To prove they are unique': 'เพื่อพิสูจน์ว่าไม่ซ้ำใคร',
+   'Why do borrowers verify with World ID?': 'ทำไมผู้ยืมต้องยืนยันตัวตนด้วย World ID?',
+   'To prove they are unique': 'เพื่อพิสูจน์ว่าเป็นบุคคลจริงที่ไม่ซ้ำกับใคร',
    'Why do borrowers set up a wallet (Instant Wallet or Base Account)?':
-      'ทำไมผู้ยืมต้องตั้งค่ากระเป๋าเงิน (Instant Wallet หรือ Base Account)',
+      'ทำไมผู้ยืมต้องตั้งค่ากระเป๋าเงิน (Instant Wallet หรือ Base Account)?',
    'To receive USDC loans and build onchain reputation': 'เพื่อรับเงินกู้เป็น USDC และสร้างความน่าเชื่อถือแบบออนเชน',
-   'Your credit limit is $15. What is a $10 request?': 'วงเงินกู้ของคุณคือ $15 คำขอ $10 คืออะไร',
-   'Your credit limit is $15. What is a $20 request?': 'วงเงินกู้ของคุณคือ $15 คำขอ $20 คืออะไร',
-   'Credit-building': 'การสร้างเครดิต',
-   'What helps a borrower build a stronger record?': 'อะไรช่วยให้ผู้ยืมสร้างประวัติที่แข็งแกร่งขึ้น',
+   'Your credit limit is $15. What is a $10 request?': 'วงเงินกู้ของคุณคือ $15 คำขอ $10 เป็นเงินกู้ประเภทใด?',
+   'Your credit limit is $15. What is a $20 request?': 'วงเงินกู้ของคุณคือ $15 คำขอ $20 เป็นเงินกู้ประเภทใด?',
+   'Credit-building': 'Credit-Building',
+   'What helps a borrower build a stronger record?': 'อะไรช่วยให้ผู้ยืมสร้างประวัติที่แข็งแกร่งขึ้น?',
    'Repaying clearly and on time': 'ชำระคืนอย่างชัดเจนและตรงเวลา',
    'Nice practice request.': 'ฝึกส่งคำขอได้ดี',
    'Strong repayment move.': 'การชำระคืนที่ยอดเยี่ยม',
@@ -785,18 +785,18 @@ export const thaiCoverageA: Record<string, string> = {
       'เยี่ยม! การชำระคืนสำคัญมากบน Moodeng การชำระตรงเวลาช่วยเสริมประวัติความน่าเชื่อถือของคุณ ทำให้ Moo-lender มั่นใจ และสามารถปลดล็อกวงเงินกู้ที่ดีขึ้นเมื่อเวลาผ่านไป',
    'This is how you grow.': 'นี่คือวิธีที่คุณจะเติบโต',
    'Mecha says: full-limit loans repaid on time are how borrowers build a stronger credit record. Keep repayment clean, and your next limit will probably be higher.':
-      'Mecha บอกว่า: เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาคือวิธีที่ผู้ยืมสร้างประวัติเครดิตที่แข็งแกร่งขึ้น รักษาการชำระคืนให้สะอาด แล้ววงเงินถัดไปของคุณน่าจะสูงขึ้น',
+      'Mecha บอกว่า: เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาคือวิธีที่ผู้ยืมสร้างประวัติเครดิตที่แข็งแกร่งขึ้น ชำระคืนให้ดีอย่างสม่ำเสมอ แล้ววงเงินถัดไปของคุณน่าจะสูงขึ้น',
    'A step-by-step walkthrough of the Moodeng borrower flow — sign up, verify, set up your Instant Wallet (or connect a Base Account), request a loan, repay, and grow your credit limit.':
       'คำแนะนำทีละขั้นตอนสำหรับผู้ยืมของ Moodeng ตั้งแต่สมัครสมาชิก ยืนยันตัวตน ตั้งค่า Instant Wallet (หรือเชื่อมต่อ Base Account) ขอเงินกู้ ชำระคืน และเพิ่มวงเงินกู้ของคุณ',
    'Close message': 'ปิดข้อความ',
-   'Academy path': 'เส้นทาง Academy',
+   'Academy path': 'เส้นทางอะคาเดมี',
    'Close tutorial video': 'ปิดวิดีโอสอนการใช้งาน',
    'Moodeng Academy tutorial video': 'วิดีโอสอนการใช้งาน Moodeng Academy',
    'Moodeng Credit steps': 'ขั้นตอนของ Moodeng Credit',
    'Choose reward type': 'เลือกประเภทรางวัล',
    // src/views/academy/MoneyGuide.tsx
    'Getting verified, funding your wallet, cashing out, and repaying — in one friendly place.':
-      'ยืนยันตัวตน เติมเงินเข้ากระเป๋า ถอนเงิน และชำระคืน ทำได้ง่ายๆ ในที่เดียว',
+      'ยืนยันตัวตน เติมเงินเข้ากระเป๋า ถอนเงิน และชำระคืน ทำได้ง่าย ๆ ในที่เดียว',
    'Read more': 'อ่านเพิ่มเติม',
    'How to verify, add USDC to your wallet, withdraw to your bank, and repay your loan on Moodeng.':
       'วิธียืนยันตัวตน เติม USDC เข้ากระเป๋าเงิน ถอนเงินเข้าธนาคาร และชำระคืนเงินกู้บน Moodeng',
@@ -809,11 +809,11 @@ export const thaiCoverageA: Record<string, string> = {
    'Buy USDC on an exchange or with a card, then send it to your wallet — always on Base. Or bridge it from another chain.':
       'ซื้อ USDC จากแพลตฟอร์มแลกเปลี่ยนหรือด้วยบัตร แล้วส่งเข้ากระเป๋าเงินของคุณ โดยใช้เครือข่าย Base เสมอ หรือบริดจ์มาจากเชนอื่น',
    'Withdraw to your bank': 'ถอนเงินเข้าธนาคาร',
-   'Cash out to bank or e-wallet': 'ถอนเป็นเงินสดเข้าธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์',
+   'Cash out to bank or e-wallet': 'ถอนเงินเข้าธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์',
    'Repay your loan': 'ชำระคืนเงินกู้ของคุณ',
    'On-time repayment builds trust': 'การชำระคืนตรงเวลาช่วยสร้างความน่าเชื่อถือ',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service. Repaying on time raises your Pandesal points and credit limit.':
-      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยน หรือบริการในพื้นที่ การชำระคืนตรงเวลาจะช่วยเพิ่มแต้ม Pandesal และวงเงินกู้ของคุณ',
+      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยน หรือบริการในประเทศ การชำระคืนตรงเวลาจะช่วยเพิ่มแต้ม Pandesal และวงเงินกู้ของคุณ',
    'From a wallet': 'จากกระเป๋าเงิน',
    'From an exchange': 'จากแพลตฟอร์มแลกเปลี่ยน',
    // src/views/academy/MoneyGuideTopic.tsx
@@ -821,19 +821,19 @@ export const thaiCoverageA: Record<string, string> = {
    // src/views/academy/VerifyGuide.tsx
    Money: 'เงิน',
    'To keep Moodeng safe and fair, every borrower completes one short identity check. It keeps fake and duplicate accounts out of the community, and it is what lets moo-lenders trust the requests they fund.':
-      'เพื่อให้ Moodeng ปลอดภัยและเป็นธรรม ผู้ยืมทุกคนต้องผ่านการตรวจสอบตัวตนสั้นๆ หนึ่งครั้ง วิธีนี้ช่วยป้องกันบัญชีปลอมและบัญชีซ้ำออกจากชุมชน และทำให้ Moo-lender มั่นใจในคำขอที่พวกเขาสนับสนุน',
-   'The recommended route: Verify Your ID.': 'เส้นทางที่แนะนำ: ยืนยันด้วยบัตรประชาชน',
+      'เพื่อให้ Moodeng ปลอดภัยและเป็นธรรม ผู้ยืมทุกคนต้องผ่านการตรวจสอบตัวตนสั้น ๆ หนึ่งครั้ง วิธีนี้ช่วยกันบัญชีปลอมและบัญชีซ้ำออกจากชุมชน และทำให้ Moo-lender มั่นใจในคำขอที่ตนปล่อยกู้',
+   'The recommended route: Verify Your ID.': 'วิธีที่แนะนำ: ยืนยันด้วยบัตรประชาชน',
    'National ID verification is available for these countries.': 'การยืนยันด้วยบัตรประชาชนพร้อมให้บริการในประเทศเหล่านี้',
    'Pass on the first try': 'ผ่านตั้งแต่ครั้งแรก',
    'If you are already verified in World App — in person at an Orb, or with a biometric passport — you can choose':
       'หากคุณยืนยันตัวตนใน World App แล้ว ไม่ว่าจะที่ Orb หรือด้วยหนังสือเดินทางแบบไบโอเมตริก คุณสามารถเลือก',
    'Your ID is never stored by Moodeng': 'บัตรประชาชนของคุณจะไม่ถูกเก็บไว้โดย Moodeng',
    'The check is run by our secure verification partner. Moodeng receives the result — whether you passed — not a copy of your document.':
-      'การตรวจสอบดำเนินการโดยพันธมิตรด้านการยืนยันตัวตนที่ปลอดภัยของเรา Moodeng ได้รับเพียงผลลัพธ์ว่าคุณผ่านหรือไม่ ไม่ใช่สำเนาเอกสารของคุณ',
-   'Ready to verify?': 'พร้อมยืนยันตัวตนหรือยัง',
+      'การตรวจสอบดำเนินการโดยพาร์ทเนอร์ด้านการยืนยันตัวตนที่ปลอดภัยของเรา Moodeng ได้รับเพียงผลลัพธ์ว่าคุณผ่านหรือไม่ ไม่ใช่สำเนาเอกสารของคุณ',
+   'Ready to verify?': 'พร้อมยืนยันตัวตนหรือยัง?',
    Read: 'อ่าน',
    'Verification makes sure every request comes from a real, unique person. That is what keeps fake and duplicate accounts away from moo-lenders.':
-      'การยืนยันตัวตนช่วยให้มั่นใจว่าทุกคำขอมาจากบุคคลจริงที่ไม่ซ้ำใคร นี่คือสิ่งที่ป้องกันบัญชีปลอมและบัญชีซ้ำจาก Moo-lender',
+      'การยืนยันตัวตนช่วยให้มั่นใจว่าทุกคำขอมาจากบุคคลจริงที่ไม่ซ้ำใคร นี่คือสิ่งที่กันไม่ให้บัญชีปลอมและบัญชีซ้ำไปถึง Moo-lender',
    Access: 'สิทธิ์การเข้าถึง',
    'Finishing verification is what unlocks loan requests, and it is the point where you start earning Pandesal points.':
       'การยืนยันตัวตนให้เสร็จสิ้นคือสิ่งที่ปลดล็อกการขอเงินกู้ และเป็นจุดที่คุณเริ่มได้รับแต้ม Pandesal',
@@ -846,21 +846,21 @@ export const thaiCoverageA: Record<string, string> = {
    'Avoid glare and hard shadows across the card or your face.': 'หลีกเลี่ยงแสงสะท้อนและเงาที่ทับบนบัตรหรือใบหน้าของคุณ',
    'Not the browser inside Facebook or Messenger — those can stall the check.':
       'ไม่ใช่เบราว์เซอร์ในแอป Facebook หรือ Messenger เพราะอาจทำให้การตรวจสอบค้าง',
-   'How long does verification take?': 'การยืนยันตัวตนใช้เวลานานแค่ไหน',
+   'How long does verification take?': 'การยืนยันตัวตนใช้เวลานานแค่ไหน?',
    'The check itself takes about 3 minutes. Most results come back within minutes. If yours needs a human review, we notify you as soon as it is done — usually within a few hours, and at most 1 business day.':
       'การตรวจสอบใช้เวลาประมาณ 3 นาที ผลส่วนใหญ่จะออกภายในไม่กี่นาที หากของคุณต้องมีการตรวจสอบโดยเจ้าหน้าที่ เราจะแจ้งให้ทราบทันทีที่เสร็จสิ้น โดยปกติภายในไม่กี่ชั่วโมง และไม่เกิน 1 วันทำการ',
-   'Does Moodeng store a copy of my ID?': 'Moodeng เก็บสำเนาบัตรประชาชนของฉันไว้หรือไม่',
+   'Does Moodeng store a copy of my ID?': 'Moodeng เก็บสำเนาบัตรประชาชนของฉันไว้หรือไม่?',
    'No. Your ID is checked by our secure verification partner and is never stored by Moodeng.':
-      'ไม่เก็บ บัตรประชาชนของคุณจะถูกตรวจสอบโดยพันธมิตรด้านการยืนยันตัวตนที่ปลอดภัยของเรา และจะไม่ถูกเก็บไว้โดย Moodeng',
-   'Do I have to verify again for every loan?': 'ฉันต้องยืนยันตัวตนใหม่ทุกครั้งที่ขอกู้หรือไม่',
+      'ไม่เก็บ บัตรประชาชนของคุณจะถูกตรวจสอบโดยพาร์ทเนอร์ด้านการยืนยันตัวตนที่ปลอดภัยของเรา และจะไม่ถูกเก็บไว้โดย Moodeng',
+   'Do I have to verify again for every loan?': 'ฉันต้องยืนยันตัวตนใหม่ทุกครั้งที่ขอกู้หรือไม่?',
    'No. Verification is a one-time step. Once it is complete you can keep requesting loans without repeating it.':
       'ไม่ต้อง การยืนยันตัวตนทำเพียงครั้งเดียว เมื่อเสร็จสิ้นแล้วคุณสามารถขอเงินกู้ต่อไปได้โดยไม่ต้องทำซ้ำ',
-   'Which countries are supported?': 'รองรับประเทศใดบ้าง',
-   'I already use World App — can I use that instead?': 'ฉันใช้ World App อยู่แล้ว ใช้แทนได้ไหม',
+   'Which countries are supported?': 'รองรับประเทศใดบ้าง?',
+   'I already use World App — can I use that instead?': 'ฉันใช้ World App อยู่แล้ว ใช้แทนได้ไหม?',
    'How to verify your identity on Moodeng Credit': 'วิธียืนยันตัวตนบน Moodeng Credit',
    Breadcrumb: 'เส้นทางนำทาง',
    'Why verification matters': 'ทำไมการยืนยันตัวตนจึงสำคัญ',
-   'Already use World App?': 'ใช้ World App อยู่แล้วใช่ไหม',
+   'Already use World App?': 'ใช้ World App อยู่แล้วใช่ไหม?',
    'Common questions': 'คำถามที่พบบ่อย',
    'Keep going': 'ไปต่อ',
    // src/views/academy/moneyGuideTopics.tsx
@@ -873,7 +873,7 @@ export const thaiCoverageA: Record<string, string> = {
    'Buy USDC on an exchange you already use, or send USDC you hold elsewhere to your wallet address — always USDC on Base.':
       'ซื้อ USDC จากแพลตฟอร์มแลกเปลี่ยนที่คุณใช้อยู่แล้ว หรือส่ง USDC ที่คุณมีอยู่ที่อื่นมายังที่อยู่กระเป๋าเงินของคุณ โดยใช้ USDC บนเครือข่าย Base เสมอ',
    'You can cash out by sending your USDC to a supported exchange or service, selling it there, and transferring the local currency to your bank account or e-wallet.':
-      'คุณสามารถถอนเป็นเงินสดได้โดยส่ง USDC ไปยังแพลตฟอร์มแลกเปลี่ยนหรือบริการที่รองรับ ขายที่นั่น แล้วโอนสกุลเงินท้องถิ่นเข้าบัญชีธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์ของคุณ',
+      'คุณสามารถถอนเงินได้โดยส่ง USDC ไปยังแพลตฟอร์มแลกเปลี่ยนหรือบริการที่รองรับ ขายที่นั่น แล้วโอนสกุลเงินท้องถิ่นเข้าบัญชีธนาคารหรือกระเป๋าเงินอิเล็กทรอนิกส์ของคุณ',
    'Watch: sending USDC from your Base account to Binance': 'ดู: การส่ง USDC จากบัญชี Base ของคุณไปยัง Binance',
    'Common ways to cash out': 'วิธีถอนเงินทั่วไป',
    'Send USDC to your Binance account (choose the Base network), sell it through P2P, and receive local currency straight to your bank or e-wallet.':
@@ -882,10 +882,10 @@ export const thaiCoverageA: Record<string, string> = {
    'Any wallet or exchange you already use works — just make sure it supports USDC on the Base network before sending.':
       'กระเป๋าเงินหรือแพลตฟอร์มแลกเปลี่ยนใดก็ได้ที่คุณใช้อยู่แล้วสามารถใช้ได้ เพียงตรวจสอบให้แน่ใจว่ารองรับ USDC บนเครือข่าย Base ก่อนส่ง',
    'Send USDC to the repayment address shown on the Repay screen — from a wallet, exchange, or local service.':
-      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยน หรือบริการในพื้นที่',
+      'ส่ง USDC ไปยังที่อยู่สำหรับชำระคืนที่แสดงในหน้าจอชำระคืน จากกระเป๋าเงิน แพลตฟอร์มแลกเปลี่ยน หรือบริการในประเทศ',
    'To repay, send the required USDC amount to the repayment address shown in Moodeng — the Repay screen shows the exact amount and lets you copy the address.':
       'หากต้องการชำระคืน ให้ส่ง USDC ตามจำนวนที่กำหนดไปยังที่อยู่สำหรับชำระคืนที่แสดงใน Moodeng หน้าจอชำระคืนจะแสดงจำนวนที่แน่นอนและให้คุณคัดลอกที่อยู่ได้',
-   'Where to buy USDC first': 'จะซื้อ USDC ได้จากที่ไหนก่อน',
+   'Where to buy USDC first': 'ก่อนอื่น ซื้อ USDC ได้ที่ไหน',
    'Buy USDC with local currency from other users, then withdraw on the Base network.':
       'ซื้อ USDC ด้วยสกุลเงินท้องถิ่นจากผู้ใช้รายอื่น แล้วถอนบนเครือข่าย Base',
    // src/views/account/AccountSettings.tsx
@@ -903,30 +903,30 @@ export const thaiCoverageA: Record<string, string> = {
       'นี่คือชื่อที่ผู้ใช้คนอื่นจะเห็นในโปรไฟล์และคำขอเงินกู้ของคุณ',
    'Display Name': 'ชื่อที่แสดง',
    'Telegram Alerts': 'การแจ้งเตือนทาง Telegram',
-   'Connect private loan alerts to your Telegram account.': 'เชื่อมต่อการแจ้งเตือนเงินกู้ส่วนตัวเข้ากับบัญชี Telegram ของคุณ',
+   'Connect private loan alerts to your Telegram account.': 'รับการแจ้งเตือนเงินกู้แบบส่วนตัวผ่านบัญชี Telegram ของคุณ',
    'Open Telegram Bot': 'เปิดบอท Telegram',
    'Check Connection': 'ตรวจสอบการเชื่อมต่อ',
    'Change Wallet': 'เปลี่ยนกระเป๋าเงิน',
    'Other Wallets': 'กระเป๋าเงินอื่น',
-   'Connecting…': 'กำลังเชื่อมต่อ...',
+   'Connecting…': 'กำลังเชื่อมต่อ…',
    'Approve the connection in your wallet app.': 'อนุมัติการเชื่อมต่อในแอปกระเป๋าเงินของคุณ',
    'Dark mode': 'โหมดมืด',
    Password: 'รหัสผ่าน',
    Change: 'เปลี่ยน',
    'Open wallet': 'เปิดกระเป๋าเงิน',
    'Connect a wallet to continue': 'เชื่อมต่อกระเป๋าเงินเพื่อดำเนินการต่อ',
-   'No wallet app? Create one': 'ไม่มีแอปกระเป๋าเงินใช่ไหม สร้างได้เลย',
+   'No wallet app? Create one': 'ไม่มีแอปกระเป๋าเงินใช่ไหม? สร้างได้เลย',
    'An Instant Wallet is made from your Moodeng login — no app, no seed phrase — and the key is yours to export anytime.':
-      'Instant Wallet ถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องใช้แอป ไม่ต้องมี seed phrase และคุณสามารถส่งออกกุญแจได้ทุกเมื่อ',
+      'Instant Wallet ถูกสร้างจากการเข้าสู่ระบบ Moodeng ของคุณ ไม่ต้องใช้แอป ไม่ต้องมี seed phrase และคุณสามารถส่งออกคีย์ได้ทุกเมื่อ',
    'Includes a ten-second face check, so Instant Wallets stay one per person.':
       'รวมการตรวจสอบใบหน้า 10 วินาที เพื่อให้ Instant Wallet มีได้เพียงหนึ่งกระเป๋าต่อคน',
    'Change wallet': 'เปลี่ยนกระเป๋าเงิน',
    'Wallet locked while you have an active loan': 'กระเป๋าเงินถูกล็อกขณะที่คุณมีเงินกู้ที่กำลังดำเนินอยู่',
-   'Disconnect wallet?': 'ยกเลิกการเชื่อมต่อกระเป๋าเงินหรือไม่',
+   'Disconnect wallet?': 'ยกเลิกการเชื่อมต่อกระเป๋าเงินหรือไม่?',
    'Confirm your wallet': 'ยืนยันกระเป๋าเงินของคุณ',
    'Confirm wallet': 'ยืนยันกระเป๋าเงิน',
    'You have active loans': 'คุณมีเงินกู้ที่กำลังดำเนินอยู่',
-   'Change anyway': 'เปลี่ยนต่อไป',
+   'Change anyway': 'ยืนยันการเปลี่ยน',
    'Disconnect wallet': 'ยกเลิกการเชื่อมต่อกระเป๋าเงิน',
    'Add an email in Personal details to receive email alerts.': 'เพิ่มอีเมลในข้อมูลส่วนตัวเพื่อรับการแจ้งเตือนทางอีเมล',
    'Account activity': 'กิจกรรมบัญชี',
@@ -937,14 +937,14 @@ export const thaiCoverageA: Record<string, string> = {
    'Occasional product updates': 'อัปเดตผลิตภัณฑ์เป็นครั้งคราว',
    'Your identity check is complete.': 'การตรวจสอบตัวตนของคุณเสร็จสมบูรณ์แล้ว',
    'Verification in review': 'กำลังตรวจสอบการยืนยันตัวตน',
-   'Your identity check is being reviewed.': 'การตรวจสอบตัวตนของคุณกำลังอยู่ระหว่างการตรวจสอบ',
+   'Your identity check is being reviewed.': 'เรากำลังตรวจสอบข้อมูลยืนยันตัวตนของคุณ',
    'Verification pending': 'รอดำเนินการยืนยันตัวตน',
    'Your submitted identity check is processing.': 'การตรวจสอบตัวตนที่คุณส่งกำลังดำเนินการ',
    'Verification unfinished': 'ยืนยันตัวตนยังไม่เสร็จสมบูรณ์',
    'Continue where you left off.': 'ทำต่อจากจุดที่คุณค้างไว้',
    'Verification declined': 'การยืนยันตัวตนถูกปฏิเสธ',
    'Review the result and try again.': 'ตรวจสอบผลลัพธ์และลองอีกครั้ง',
-   'Verification blocked': 'การยืนยันตัวตนถูกระงับ',
+   'Verification blocked': 'การยืนยันตัวตนถูกบล็อก',
    'Open verification to review the issue.': 'เปิดหน้ายืนยันตัวตนเพื่อตรวจสอบปัญหา',
    'Identity not verified': 'ยังไม่ได้ยืนยันตัวตน',
    'Complete an identity check to build account trust.': 'ทำการตรวจสอบตัวตนให้เสร็จสิ้นเพื่อสร้างความน่าเชื่อถือให้บัญชี',
@@ -979,5 +979,5 @@ export const thaiCoverageA: Record<string, string> = {
    'Moodeng news notifications': 'การแจ้งเตือนข่าวสาร Moodeng',
    // src/components/verification/VerifyYourselfModal.tsx (ID check is the last step of a request)
    "A one-time ID check so moo-lenders know you're a real person — it takes about 3 minutes.":
-      'ตรวจสอบบัตรประจำตัวครั้งเดียว เพื่อให้ Moo-lender รู้ว่าคุณเป็นคนจริง — ใช้เวลาประมาณ 3 นาที'
+      'ตรวจสอบบัตรประชาชนครั้งเดียว เพื่อให้ Moo-lender รู้ว่าคุณเป็นคนจริง — ใช้เวลาประมาณ 3 นาที'
 };

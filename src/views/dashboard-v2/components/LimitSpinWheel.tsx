@@ -161,6 +161,61 @@ const COPY = {
       later: 'Mamaya',
       done: 'Tuloy lang 💪',
       saveFailed: 'Hindi na-save. Subukan ulit.'
+   },
+   // id, th, vi: NEEDS A NATIVE SPEAKER CHECK (2026-12-25)
+   id: {
+      title: 'Kamu dapat satu putaran!',
+      body: 'Putar untuk menaikkan limitmu.',
+      spin: 'Putar',
+      again: 'Hampir! Putar lagi 🔄',
+      againBody: 'Satu putaran lagi, gratis.',
+      spinAgain: 'Putar lagi',
+      tryAgain: ['COBA', 'LAGI'],
+      bonus: (amount: number) => `🦈 + Bonus hiu $${amount}`,
+      paid: '🎉 Pinjaman lunas!',
+      newLimit: 'Limit baru',
+      top: 'Kamu sampai di puncak! 🏆',
+      play: 'Menangkan +$1 untuk putaran berikutnya 🦈',
+      hPlay: 'Menangkan bonus untuk putaran berikutnya 🦈',
+      later: 'Nanti',
+      done: 'Pertahankan 💪',
+      saveFailed: 'Gagal menyimpan. Coba lagi.'
+   },
+   th: {
+      title: 'คุณได้สิทธิ์หมุน!',
+      body: 'หมุนเพื่อเพิ่มวงเงินของคุณ',
+      spin: 'หมุน',
+      again: 'เกือบแล้ว! หมุนอีกครั้ง 🔄',
+      againBody: 'หมุนอีกครั้ง ฟรี',
+      spinAgain: 'หมุนอีกครั้ง',
+      tryAgain: ['ลอง', 'อีกครั้ง'],
+      bonus: (amount: number) => `🦈 + โบนัสฉลาม $${amount}`,
+      paid: '🎉 ชำระเงินกู้ครบแล้ว!',
+      newLimit: 'วงเงินใหม่',
+      top: 'คุณถึงจุดสูงสุดแล้ว! 🏆',
+      play: 'ชนะรับ +$1 สำหรับการหมุนครั้งหน้า 🦈',
+      hPlay: 'ชนะรับโบนัสสำหรับการหมุนครั้งหน้า 🦈',
+      later: 'ไว้ทีหลัง',
+      done: 'ทำต่อไปนะ 💪',
+      saveFailed: 'บันทึกไม่สำเร็จ ลองอีกครั้ง'
+   },
+   vi: {
+      title: 'Bạn nhận được một lượt quay!',
+      body: 'Quay để tăng hạn mức của bạn.',
+      spin: 'Quay',
+      again: 'Suýt nữa! Quay lần nữa 🔄',
+      againBody: 'Thêm một lượt quay, miễn phí.',
+      spinAgain: 'Quay lần nữa',
+      tryAgain: ['THỬ', 'LẠI'],
+      bonus: (amount: number) => `🦈 + Thưởng cá mập $${amount}`,
+      paid: '🎉 Đã trả xong khoản vay!',
+      newLimit: 'Hạn mức mới',
+      top: 'Bạn đã lên tới đỉnh! 🏆',
+      play: 'Thắng +$1 cho lượt quay tiếp theo 🦈',
+      hPlay: 'Thắng thưởng cho lượt quay tiếp theo 🦈',
+      later: 'Để sau',
+      done: 'Cố gắng tiếp nhé 💪',
+      saveFailed: 'Không lưu được. Thử lại.'
    }
 };
 
@@ -236,7 +291,7 @@ function LimitSpinWheelV1({
    onGiveUp?: () => void;
 }) {
    const { locale } = useLocalization();
-   const t = COPY[locale === 'fil' ? 'fil' : 'en'];
+   const t = COPY[locale] ?? COPY.en;
    const pd = pandesal;
    const lang = pdlLang(locale);
    const hideAmount = useRaiseAmountHidden();

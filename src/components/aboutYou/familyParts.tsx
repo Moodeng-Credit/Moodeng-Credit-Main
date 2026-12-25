@@ -7,8 +7,8 @@ import type { LocaleCode } from '@/i18n/translations';
 export const FAMILY_COPY = {
    en: { kids: 'Kids', others: 'Other people you support', othersHint: 'Partner, parents, siblings. Not counting kids.' },
    fil: { kids: 'Anak', others: 'Iba pang umaasa sa’yo', othersHint: 'Asawa, magulang, kapatid. Hindi kasama ang anak.' },
-   id: { kids: 'Anak', others: 'Orang lain yang kamu tanggung', othersHint: 'Pasangan, orang tua, saudara. Selain anak.' },
-   th: { kids: 'ลูก', others: 'คนอื่นที่คุณดูแล', othersHint: 'คู่ครอง พ่อแม่ พี่น้อง ไม่นับลูก' },
+   id: { kids: 'Anak', others: 'Orang lain yang kamu tanggung', othersHint: 'Pasangan, orang tua, saudara. Tidak termasuk anak.' },
+   th: { kids: 'ลูก', others: 'คนอื่นที่คุณเลี้ยงดู', othersHint: 'คู่ครอง พ่อแม่ พี่น้อง ไม่นับลูก' },
    vi: { kids: 'Con', others: 'Người khác bạn nuôi', othersHint: 'Vợ/chồng, cha mẹ, anh chị em. Không tính con.' }
 } satisfies Record<LocaleCode, Record<string, string>>;
 

@@ -25,7 +25,7 @@ export const thaiCoverageF: Record<string, string> = {
    'funding just confirmed. Thank you!': 'ของคุณได้รับการยืนยันแล้ว ขอบคุณ!',
    'Repayment Confirmed': 'ยืนยันการชำระคืนแล้ว',
    'Your repayment just confirmed on-chain.': 'การชำระคืนของคุณได้รับการยืนยันแบบออนเชนแล้ว',
-   'Interest Returned': 'ชำระดอกเบี้ยคืนแล้ว',
+   'Interest Returned': 'คืนดอกเบี้ยแล้ว',
    'Your interest payment just confirmed on-chain.': 'การชำระดอกเบี้ยของคุณได้รับการยืนยันแบบออนเชนแล้ว',
 
    // src/components/ExpiredLoanRequestNotifier.tsx
@@ -52,11 +52,11 @@ export const thaiCoverageF: Record<string, string> = {
    'Congratulations for Verifying.': 'ยินดีด้วย คุณยืนยันตัวตนเรียบร้อยแล้ว',
    'Continue Loan Request': 'ส่งคำขอเงินกู้ต่อ',
    'Loan Request Created!': 'สร้างคำขอเงินกู้แล้ว!',
-   'Your request is now live for moo-lenders to review.': 'คำขอของคุณเผยแพร่แล้ว Moo-lender สามารถเข้ามาดูได้',
+   'Your request is now live for moo-lenders to review.': 'คำขอของคุณขึ้นกระดานแล้ว Moo-lender เข้ามาดูได้',
    'View Active Loans': 'ดูเงินกู้ที่กำลังดำเนินอยู่',
    "It's awkward 😅": 'อุ๊ย ขออภัย 😅',
    'We were unable to process payment for your funding.': 'เราไม่สามารถดำเนินการชำระเงินสำหรับการปล่อยกู้ของคุณได้',
-   'Try Again?': 'ลองอีกครั้งไหม',
+   'Try Again?': 'ลองอีกครั้งไหม?',
    'Network Error!': 'เครือข่ายขัดข้อง!',
    'Please check your Internet Connection': 'โปรดตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคุณ',
    'You Earned IOU Points!': 'คุณได้รับแต้ม IOU!',
@@ -68,7 +68,7 @@ export const thaiCoverageF: Record<string, string> = {
    'Change Funding Source': 'เปลี่ยนแหล่งเงิน',
    'Transaction Error': 'ธุรกรรมผิดพลาด',
    'An error occurred during the transaction. Please try again.': 'เกิดข้อผิดพลาดระหว่างทำธุรกรรม โปรดลองอีกครั้ง',
-   'Try again?': 'ลองอีกครั้งไหม',
+   'Try again?': 'ลองอีกครั้งไหม?',
    'Transaction Declined': 'ธุรกรรมถูกปฏิเสธ',
    'You declined the transaction in your wallet. No funds were moved.': 'คุณปฏิเสธธุรกรรมในกระเป๋าเงินของคุณ จึงไม่มีการโอนเงินใด ๆ',
    'Wrong Network': 'เครือข่ายไม่ถูกต้อง',
@@ -90,7 +90,7 @@ export const thaiCoverageF: Record<string, string> = {
    'Password does not meet strength requirements.': 'รหัสผ่านไม่ตรงตามข้อกำหนดด้านความปลอดภัย',
    'WorldId Verification Required': 'ต้องยืนยันด้วย World ID',
    'Please verify your WorldId ID to create a loan request.': 'โปรดยืนยันด้วย World ID เพื่อสร้างคำขอเงินกู้',
-   'World ID Verified!': 'ยืนยัน World ID แล้ว!',
+   'World ID Verified!': 'ยืนยันด้วย World ID แล้ว!',
    'Your World ID has been successfully verified.': 'ยืนยัน World ID ของคุณสำเร็จแล้ว',
    'Reset Link Sent': 'ส่งลิงก์รีเซ็ตแล้ว',
    'A password reset link has been sent to your email.': 'เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปที่อีเมลของคุณแล้ว',
@@ -183,11 +183,11 @@ export const thaiCoverageF: Record<string, string> = {
       'สวัสดี ฉันคือ Mecha 🤖 ถามอะไรก็ได้เกี่ยวกับ Moodeng ไม่ว่าจะเป็นการยืนยันตัวตน กระเป๋าเงิน การกู้ยืม หรือการถอนเป็นเงินสด',
    'Try asking': 'ลองถามดู',
    'Talk to the team': 'คุยกับทีมงาน',
-   'Want a real person? I can pass this chat to the Moodeng team.': 'อยากคุยกับเจ้าหน้าที่จริงไหม ฉันส่งต่อแชทนี้ให้ทีม Moodeng ได้',
+   'Want a real person? I can pass this chat to the Moodeng team.': 'อยากคุยกับเจ้าหน้าที่จริงไหม? ฉันส่งต่อแชทนี้ให้ทีม Moodeng ได้',
    'Connect me with the team': 'ติดต่อทีมงาน',
    'Sent! The team has your question and will follow up. You can keep chatting with me too.':
       'ส่งแล้ว! ทีมงานได้รับคำถามของคุณแล้วและจะติดต่อกลับ คุณยังคุยกับฉันต่อได้เช่นกัน',
-   'How can the team reach you? (optional)': 'ทีมงานจะติดต่อคุณได้ทางไหน (ไม่บังคับ)',
+   'How can the team reach you? (optional)': 'ทีมงานจะติดต่อคุณได้ทางไหน? (ไม่บังคับ)',
    'Something went wrong on my end. Please try again, or I can connect you with the team.':
       'เกิดข้อผิดพลาดจากฝั่งฉัน โปรดลองอีกครั้ง หรือให้ฉันส่งต่อคุณให้ทีมงาน',
    'Chat with Mecha': 'แชทกับ Mecha',
@@ -243,7 +243,8 @@ export const thaiCoverageF: Record<string, string> = {
 
    // src/components/worldId/useWorldIdVerification.ts
    'You must be logged in to verify your World ID.': 'คุณต้องเข้าสู่ระบบก่อนจึงจะยืนยัน World ID ได้',
-   'World ID verification was accepted, but the account status did not update.': 'การยืนยัน World ID ผ่านแล้ว แต่สถานะบัญชียังไม่อัปเดต',
+   'World ID verification was accepted, but the account status did not update.':
+      'การยืนยันด้วย World ID ผ่านแล้ว แต่สถานะบัญชียังไม่อัปเดต',
    'Failed to prepare World ID verification.': 'เตรียมการยืนยัน World ID ไม่สำเร็จ',
    'Verification failed.': 'การยืนยันตัวตนไม่สำเร็จ',
 
@@ -296,8 +297,8 @@ export const thaiCoverageF: Record<string, string> = {
    // src/lib/borrowerContextFit.ts
    'no income shared': 'ไม่ได้ระบุรายได้',
    'unclear date': 'วันที่ไม่ชัดเจน',
-   'First time trusting this community': 'ครั้งแรกที่ขอความไว้วางใจจากชุมชนนี้',
-   'Already repaid 1 loan — they follow through': 'ชำระคืนแล้ว 1 รายการ — รักษาคำพูดเสมอ',
+   'First time trusting this community': 'ไว้วางใจชุมชนนี้เป็นครั้งแรก',
+   'Already repaid 1 loan — they follow through': 'ชำระคืนแล้ว 1 ครั้ง — ทำตามที่ตกลงไว้',
    '· Identity verified': '· ยืนยันตัวตนแล้ว',
    '· due today': '· ครบกำหนดวันนี้',
    '· due tomorrow': '· ครบกำหนดพรุ่งนี้',
@@ -343,7 +344,7 @@ export const thaiCoverageF: Record<string, string> = {
 
    // src/lib/reasonQuality.ts
    'Please write your reason in English — the moo-lenders reading it only read English.':
-      'โปรดเขียนเหตุผลเป็นภาษาอังกฤษ — Moo-lender ที่อ่านไม่ได้ใช้ภาษาตากาล็อก',
+      'โปรดเขียนเหตุผลเป็นภาษาอังกฤษ — Moo-lender ที่อ่านเหตุผลของคุณอ่านได้แต่ภาษาอังกฤษ',
    'Write it as a sentence — what the money is for and when you get paid.':
       'เขียนเป็นประโยค — บอกว่าจะใช้เงินทำอะไร และคุณจะได้รับเงินเมื่อไร',
    "This doesn't look like real words yet — tell moo-lenders what the loan is for.":
@@ -357,7 +358,7 @@ export const thaiCoverageF: Record<string, string> = {
 
    // src/lib/verificationUiState.ts
    Declined: 'ถูกปฏิเสธ',
-   Blocked: 'ถูกระงับ',
+   Blocked: 'ถูกบล็อก',
    'View status': 'ดูสถานะ',
    'View details': 'ดูรายละเอียด',
 
@@ -394,9 +395,9 @@ export const thaiCoverageF: Record<string, string> = {
 
    // src/lib/withdraw/cashoutFaceGate.ts
    "This doesn't match the account holder": 'ใบหน้าไม่ตรงกับเจ้าของบัญชี',
-   'For your protection we could not confirm this is the person who verified this account. This cash-out has been held and our team has been notified. Please contact support.':
+   'We could not confirm this is the person who verified this account. For your protection, this cash-out has been held and our team has been notified. Please contact support.':
       'เพื่อความปลอดภัยของคุณ เราไม่สามารถยืนยันได้ว่านี่คือบุคคลที่ยืนยันตัวตนบัญชีนี้ การถอนเป็นเงินสดครั้งนี้ถูกระงับไว้ก่อน และเราได้แจ้งทีมงานแล้ว โปรดติดต่อฝ่ายช่วยเหลือ',
-   'We need to verify you manually': 'เราต้องยืนยันตัวตนของคุณด้วยเจ้าหน้าที่',
+   'We need to verify you manually': 'เราต้องให้เจ้าหน้าที่ยืนยันตัวตนของคุณ',
    "We couldn't find a reference photo on file to check against. Please contact support to complete this cash-out.":
       'เราไม่พบรูปอ้างอิงในระบบสำหรับใช้ตรวจสอบ โปรดติดต่อฝ่ายช่วยเหลือเพื่อถอนเป็นเงินสดครั้งนี้ให้เสร็จ',
    'Quick check before you cash out': 'ตรวจสอบสั้น ๆ ก่อนถอนเป็นเงินสด',
@@ -405,8 +406,8 @@ export const thaiCoverageF: Record<string, string> = {
 
    // src/shared/points.ts
    'Build a 2-loan on-time streak': 'ชำระคืนตรงเวลาติดต่อกัน 2 รายการ',
-   'Repay a full-limit credit-builder': 'ชำระคืนเงินกู้สร้างเครดิตแบบเต็มวงเงิน',
-   'Borrow from 2 different moo-lenders': 'กู้จาก Moo-lender 2 รายที่ต่างกัน',
+   'Repay a full-limit credit-builder': 'ชำระคืน Credit-Building Loan แบบเต็มวงเงิน',
+   'Borrow from 2 different moo-lenders': 'ยืมจาก Moo-lender 2 รายที่ต่างกัน',
    'Reach Credit Level 3': 'ไปถึงระดับเครดิต 3',
    'Become a trusted borrower candidate': 'ก้าวสู่การเป็นผู้ยืมที่น่าเชื่อถือ',
    'Loan funded': 'ปล่อยกู้แล้ว',
@@ -453,7 +454,7 @@ export const thaiCoverageF: Record<string, string> = {
    'Manage sign-in security and identity checks.': 'จัดการความปลอดภัยในการเข้าสู่ระบบและการยืนยันตัวตน',
    'Manage the wallet used for loans and repayments.': 'จัดการกระเป๋าเงินที่ใช้สำหรับเงินกู้และการชำระคืน',
    'Choose which account and loan alerts you receive.': 'เลือกการแจ้งเตือนเกี่ยวกับบัญชีและเงินกู้ที่คุณต้องการรับ',
-   'All fields are required': 'โปรดกรอกข้อมูลให้ครบทุกช่อง',
+   'All fields are required': 'กรอกข้อมูลให้ครบทุกช่อง',
    'New password and confirm password do not match': 'รหัสผ่านใหม่และการยืนยันรหัสผ่านไม่ตรงกัน',
    'Password must be at least 6 characters': 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร',
    'Unable to verify current account': 'ไม่สามารถยืนยันบัญชีปัจจุบันได้',
@@ -470,9 +471,9 @@ export const thaiCoverageF: Record<string, string> = {
    'Sending code...': 'กำลังส่งรหัส...',
    'Send verification code': 'ส่งรหัสยืนยัน',
    '. Enter it below to confirm the change.': ' กรอกรหัสด้านล่างเพื่อยืนยันการเปลี่ยนแปลง',
-   "Didn't get a code? Resend": 'ไม่ได้รับรหัสใช่ไหม ส่งอีกครั้ง',
+   "Didn't get a code? Resend": 'ไม่ได้รับรหัสใช่ไหม? ส่งอีกครั้ง',
    'Confirm email change': 'ยืนยันการเปลี่ยนอีเมล',
-   'Display name is required': 'โปรดกรอกชื่อที่แสดง',
+   'Display name is required': 'กรอกชื่อที่แสดง',
    'Display name updated': 'อัปเดตชื่อที่แสดงแล้ว',
    'Your display name has been changed.': 'เปลี่ยนชื่อที่แสดงของคุณแล้ว',
    'Failed to update display name': 'อัปเดตชื่อที่แสดงไม่สำเร็จ',
@@ -496,7 +497,7 @@ export const thaiCoverageF: Record<string, string> = {
       'เลือกกระเป๋าเงินใหม่ กระเป๋าเงินปัจจุบันของคุณจะยังบันทึกไว้จนกว่าจะยืนยันกระเป๋าเงินใหม่',
    'Create Instant Wallet — no app needed': 'สร้าง Instant Wallet — ไม่ต้องใช้แอป',
    'Connect a Base Account instead': 'เชื่อมต่อ Base Account แทน',
-   'or, no wallet app?': 'หรือไม่มีแอปกระเป๋าเงินใช่ไหม',
+   'or, no wallet app?': 'หรือไม่มีแอปกระเป๋าเงินใช่ไหม?',
    'Create an Instant Wallet instead': 'สร้าง Instant Wallet แทน',
    'No email added': 'ยังไม่ได้เพิ่มอีเมล',
    Add: 'เพิ่ม',
@@ -662,18 +663,18 @@ export const thaiCoverageF: Record<string, string> = {
       'บันทึกการเชื่อมต่อกระเป๋าเงินไม่สำเร็จ อาจเกิดจากกระเป๋าเงินนี้ถูกใช้งานอยู่แล้ว',
 
    // src/lib/borrowerContextFit.ts (lender-facing borrower card)
-   'full-time, mid-month pay': 'งานประจำ · รับเงินกลางเดือน',
-   'full-time, end-of-month pay': 'งานประจำ · รับเงินสิ้นเดือน',
-   'full-time, weekly pay': 'งานประจำ · รับเงินรายสัปดาห์',
-   'full-time, irregular pay': 'งานประจำ · รับเงินไม่แน่นอน',
-   'part-time, mid-month pay': 'งานพาร์ตไทม์ · รับเงินกลางเดือน',
-   'part-time, end-of-month pay': 'งานพาร์ตไทม์ · รับเงินสิ้นเดือน',
-   'part-time, weekly pay': 'งานพาร์ตไทม์ · รับเงินรายสัปดาห์',
-   'part-time, irregular pay': 'งานพาร์ตไทม์ · รับเงินไม่แน่นอน',
-   'freelance, mid-month pay': 'ฟรีแลนซ์ · รับเงินกลางเดือน',
-   'freelance, end-of-month pay': 'ฟรีแลนซ์ · รับเงินสิ้นเดือน',
-   'freelance, weekly pay': 'ฟรีแลนซ์ · รับเงินรายสัปดาห์',
-   'freelance, irregular pay': 'ฟรีแลนซ์ · รับเงินไม่แน่นอน',
+   'full-time, mid-month pay': 'งานเต็มเวลา, เงินออกกลางเดือน',
+   'full-time, end-of-month pay': 'งานเต็มเวลา, เงินออกสิ้นเดือน',
+   'full-time, weekly pay': 'งานเต็มเวลา, เงินออกรายสัปดาห์',
+   'full-time, irregular pay': 'งานเต็มเวลา, เงินออกไม่แน่นอน',
+   'part-time, mid-month pay': 'งานพาร์ทไทม์, เงินออกกลางเดือน',
+   'part-time, end-of-month pay': 'งานพาร์ทไทม์, เงินออกสิ้นเดือน',
+   'part-time, weekly pay': 'งานพาร์ทไทม์, เงินออกรายสัปดาห์',
+   'part-time, irregular pay': 'งานพาร์ทไทม์, เงินออกไม่แน่นอน',
+   'freelance, mid-month pay': 'ฟรีแลนซ์, เงินออกกลางเดือน',
+   'freelance, end-of-month pay': 'ฟรีแลนซ์, เงินออกสิ้นเดือน',
+   'freelance, weekly pay': 'ฟรีแลนซ์, เงินออกรายสัปดาห์',
+   'freelance, irregular pay': 'ฟรีแลนซ์, เงินออกไม่แน่นอน',
    '1-day gap': 'ห่างกัน 1 วัน',
    '0-day gap': 'ห่างกัน 0 วัน',
    '2-day gap': 'ห่างกัน 2 วัน',
@@ -706,9 +707,9 @@ export const thaiCoverageF: Record<string, string> = {
    '29-day gap': 'ห่างกัน 29 วัน',
    '30-day gap': 'ห่างกัน 30 วัน',
    '31-day gap': 'ห่างกัน 31 วัน',
-   'Repaid 2 loans and always came back': 'ชำระคืนแล้ว 2 รายการ และกลับมาใช้บริการเสมอ',
-   'Repaid 3 loans and always came back': 'ชำระคืนแล้ว 3 รายการ และกลับมาใช้บริการเสมอ',
-   'Repaid 4 loans and always came back': 'ชำระคืนแล้ว 4 รายการ และกลับมาใช้บริการเสมอ',
+   'Repaid 2 loans and always came back': 'ชำระคืนแล้ว 2 ครั้งและกลับมาเสมอ',
+   'Repaid 3 loans and always came back': 'ชำระคืนแล้ว 3 ครั้งและกลับมาเสมอ',
+   'Repaid 4 loans and always came back': 'ชำระคืนแล้ว 4 ครั้งและกลับมาเสมอ',
    "loans repaid — one of the community's reliable borrowers": 'รายการที่ชำระคืนแล้ว — หนึ่งในผู้ยืมที่เชื่อถือได้ของชุมชน',
    '· 1-day loan': '· เงินกู้ 1 วัน',
    '· 2-day loan': '· เงินกู้ 2 วัน',

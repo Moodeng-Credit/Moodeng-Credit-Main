@@ -44,7 +44,7 @@ export default function ForgotPasswordPage(): JSX.Element {
       // sign-ins have none — they were told they had no account and couldn't reset.
       const { data: exists, error: existsError } = await supabase.rpc('auth_email_exists', { p_email: targetEmail });
       if (!existsError && exists === false) {
-         setError(`No Moodeng account uses ${targetEmail}. Check the spelling, or use the email you signed up with.`);
+         setError('No Moodeng account uses this email. Check the spelling, or use the email you signed up with.');
          return false;
       }
 
@@ -94,7 +94,7 @@ export default function ForgotPasswordPage(): JSX.Element {
             startCooldown();
             // Enumeration-safe: Supabase sends nothing for an unregistered email, so we
             // can't promise a code was sent without leaking which emails have accounts.
-            setMessage(`An 8-digit code is on its way to ${trimmedEmail}. It usually arrives within a minute — check Spam too.`);
+            setMessage('An 8-digit code is on its way. It usually arrives within a minute — check Spam too.');
          }
       } catch (sendError) {
          setError(sendError instanceof Error ? sendError.message : 'Could not send a reset code. Try again in a moment.');
@@ -216,9 +216,13 @@ export default function ForgotPasswordPage(): JSX.Element {
                         {isCodeStep ? 'Enter your code' : 'Reset your password'}
                      </h1>
                      <p className="mt-3 max-w-[340px] text-base font-medium leading-6 tracking-[-0.02em] text-[#70617F] dark:text-[#A89BB8]">
-                        {isCodeStep
-                           ? `Enter the ${CODE_LENGTH}-digit code we sent to ${email}.`
-                           : 'Enter your email and Moodeng will send an 8-digit code to reset your password.'}
+                        {isCodeStep ? (
+                           <>
+                              {`Enter the ${CODE_LENGTH}-digit code we sent to`} <span data-i18n-skip="">{email}</span>.
+                           </>
+                        ) : (
+                           'Enter your email and Moodeng will send an 8-digit code to reset your password.'
+                        )}
                      </p>
                      {isCodeStep ? (
                         <button

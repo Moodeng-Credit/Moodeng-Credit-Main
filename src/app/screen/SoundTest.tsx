@@ -98,7 +98,10 @@ export function SoundTest({
          <div className="rounded-[14px] bg-[#f4f1fb] px-4 py-3 text-[15px] leading-[21px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]">
             <b className="block text-[16px]">🎙 {L('title')}</b>
             <span className="mt-1 block">{L('ask')}</span>
-            <span className="mt-2 block text-[18px] font-black leading-[24px]">“{SOUND_LINE}”</span>
+            {/* The line they say out loud: always these English words (a speech AI listens for them). */}
+            <span className="mt-2 block text-[18px] font-black leading-[24px]" data-i18n-skip="">
+               “{SOUND_LINE}”
+            </span>
          </div>
          {phase === 'passed' ? (
             <div

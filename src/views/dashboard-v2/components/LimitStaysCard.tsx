@@ -94,7 +94,7 @@ const COPY: Record<DashboardV2Language, { title: (limit: number) => string; body
    fil: {
       title: (limit) => `Mananatili sa $${limit} ang limit mo`,
       body: 'Masyadong maaga nabayaran ang loan na iyon kaya hindi ito nabilang. Sa susunod, hiramin ang buong limit mo at magbayad sa mga petsang nasa home screen mo.',
-      ask: 'Gusto mo bang pag-usapan, o magpakita pa tungkol sa kita mo?',
+      ask: 'Gusto mo bang pag-usapan ito, o may ipapakita ka pa tungkol sa kita mo?',
       button: 'Mag-message sa Messenger',
       docs: 'Magdagdag ng proof of income'
    }

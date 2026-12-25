@@ -1,3 +1,4 @@
+import type { LocaleCode } from '@/i18n/translations';
 import { type Lang, OPTIONS } from '@/lib/intake/cards';
 import { CHECKIN_APP_WHY, type CheckinAnswers, type CheckinOpt, optText } from '@/lib/loanCheckin';
 
@@ -151,6 +152,11 @@ export const MONEY_NOW_COPY = {
    }
 };
 export type MoneyNowCopy = (typeof MONEY_NOW_COPY)['en'];
+
+/** The other languages read the English, translated on the page. "Home" there means the home page, so this row has its own word. */
+export const HOME_LINE: Partial<Record<LocaleCode, string>> = { id: 'Rumah', th: 'บ้าน', vi: 'Nhà' };
+/** One "Still the same?" line in pieces ("Full-time", ", ", "6 days"): each piece its own text, so the page can translate it. Pure. */
+export const linePieces = (text: string): string[] => text.split(/( · |, )/);
 
 export const peso = (n: number) => `₱${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 

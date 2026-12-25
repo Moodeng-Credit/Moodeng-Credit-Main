@@ -93,7 +93,11 @@ export default function IouPointHistoryModal({ userId, isOpen, onClose }: IouPoi
                               <span className="text-md-b2 font-semibold text-md-neutral-1900 dark:text-white capitalize">
                                  {eventLabel}
                               </span>
-                              {fromName ? <span className="text-md-b3 text-md-neutral-1000">From {fromName}</span> : null}
+                              {fromName ? (
+                                 <span className="text-md-b3 text-md-neutral-1000">
+                                    From <span data-i18n-skip="">{fromName}</span>
+                                 </span>
+                              ) : null}
                               <span className="text-md-b3 text-md-neutral-700">
                                  {dateStr} · {timeStr}
                               </span>

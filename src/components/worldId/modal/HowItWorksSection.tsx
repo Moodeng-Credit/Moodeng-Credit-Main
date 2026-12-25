@@ -50,11 +50,45 @@ const HOW_IT_WORKS_COPY = {
          },
          {
             title: 'Pindai QR dengan World App',
-            description: 'Gunakan kamera ponsel kamu'
+            description: 'Gunakan kamera HP kamu'
          },
          {
             title: 'Konfirmasi dan selesai',
             description: 'Terverifikasi secara instan'
+         }
+      ]
+   },
+   th: {
+      sectionTitle: 'ยืนยันตัวตนอย่างไร',
+      steps: [
+         {
+            title: 'แตะ "ยืนยันด้วย World ID"',
+            description: 'เปิดหน้าต่างยืนยันตัวตน'
+         },
+         {
+            title: 'สแกน QR ด้วย World App',
+            description: 'ใช้กล้องโทรศัพท์ของคุณ'
+         },
+         {
+            title: 'ยืนยันและเสร็จสิ้น',
+            description: 'ยืนยันตัวตนได้ทันที'
+         }
+      ]
+   },
+   vi: {
+      sectionTitle: 'Cách xác minh',
+      steps: [
+         {
+            title: 'Nhấn "Xác minh bằng World ID"',
+            description: 'Mở cửa sổ xác minh'
+         },
+         {
+            title: 'Quét mã QR bằng World App',
+            description: 'Dùng camera điện thoại của bạn'
+         },
+         {
+            title: 'Xác nhận và hoàn tất',
+            description: 'Xác minh ngay lập tức'
          }
       ]
    }

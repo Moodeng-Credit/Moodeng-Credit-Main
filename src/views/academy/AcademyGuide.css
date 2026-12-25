@@ -1757,3 +1757,12 @@ html.dark .academy-video-callout__play {
 html.dark .academy-video-callout__play::after {
    border-left-color: #ffffff;
 }
+
+/* Thai has marks above and below the letters, Vietnamese stacks its accents: tight headings ran into each other. */
+html[lang^='th'] .academy-guide :is(h1, h2, h3, .academy-choice-header strong) {
+   line-height: 1.3;
+}
+
+html[lang^='vi'] .academy-guide :is(h1, h2, h3, .academy-choice-header strong) {
+   line-height: 1.18;
+}

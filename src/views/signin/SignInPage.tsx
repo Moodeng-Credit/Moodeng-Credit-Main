@@ -462,16 +462,20 @@ export default function SignInPage() {
                   {!codeLayout && inApp.isInApp && !facebookInApp ? orDivider : null}
                   {!codeLayout && inApp.isInApp && !facebookInApp ? socialAuth : null}
 
-                  {/* One quiet line: sign up, and help on Messenger (the team answers in Discord tickets). */}
-                  <div className="mt-3 flex w-full items-center justify-between text-sm tracking-[-0.02em] text-[#70617F] dark:text-[#A89BB8]">
-                     <span>
+                  {/* One quiet line: sign up, and help on Messenger (the team answers in Discord tickets). In a longer
+                      language it becomes two whole lines, never a word cut in half. */}
+                  <div className="mt-3 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3 text-sm tracking-[-0.02em] text-[#70617F] dark:text-[#A89BB8]">
+                     <span className="whitespace-nowrap">
                         New?{' '}
                         <Link to="/sign-up" className="font-semibold text-[#6010D2] underline-offset-4 hover:underline dark:text-[#C084FC]">
                            Sign up
                         </Link>
                      </span>
-                     <a {...helpLink} className="-my-3 flex min-h-11 items-center gap-1.5 font-medium hover:text-[#6010D2]">
-                        <span className="size-[18px]">
+                     <a
+                        {...helpLink}
+                        className="-my-3 flex min-h-11 items-center gap-1.5 whitespace-nowrap font-medium hover:text-[#6010D2]"
+                     >
+                        <span className="size-[18px] shrink-0">
                            <MessengerGlyph />
                         </span>
                         Need help?

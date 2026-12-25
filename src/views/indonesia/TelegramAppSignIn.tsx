@@ -30,17 +30,18 @@ const POLL_MS = 2000;
 
 const COPY = {
    id: {
-      waitingTitle: 'Di Telegram: tekan Start, lalu pilih angka ini',
-      waitingBody: 'Lalu kembali ke sini. Halaman ini akan lanjut sendiri.',
+      waitingTitle: 'Di Telegram: ketuk Start, lalu pilih angka ini',
+      waitingBody: 'Lalu kembali ke sini. Halaman ini lanjut sendiri.',
       numberLabel: 'Angka kamu',
       reopen: 'Buka Telegram lagi',
       notOpening: 'Telegram tidak terbuka?',
-      manual: (bot: string) => `Buka Telegram, cari @${bot}, tekan Start.`,
+      manual: (bot: string) => `Buka Telegram, cari @${bot}, ketuk Start.`,
       copyLink: 'Salin link',
       copied: 'Tersalin ✓',
-      signingIn: 'Masuk…',
-      expired: 'Waktunya habis. Tekan tombol lagi.',
+      signingIn: 'Sedang masuk…',
+      expired: 'Waktunya habis. Ketuk tombolnya lagi.',
       failed: 'Gagal masuk. Coba lagi.',
+      notReady: 'Tombol Telegram belum siap. Tunggu sebentar, lalu muat ulang halaman ini.',
       linkedEmail: 'Telegram ini sudah terhubung ke akun Moodeng lain yang masuk dengan email.'
    },
    en: {
@@ -55,6 +56,7 @@ const COPY = {
       signingIn: 'Signing in…',
       expired: 'Time ran out. Tap the button again.',
       failed: 'Couldn’t sign in. Try again.',
+      notReady: 'The Telegram button isn’t ready. Wait a moment, then reload this page.',
       linkedEmail: 'This Telegram is linked to another Moodeng account that signs in with email.'
    }
 };
@@ -102,9 +104,11 @@ export default function TelegramAppSignIn({
          setTicket(await startAppLogin(idIntent ? 'id' : undefined));
          setError('');
       } catch (err) {
-         setError(err instanceof Error ? err.message : t.failed);
+         // The server's own words are English (often just "non-2xx status code"): say it in theirs.
+         console.warn('[telegram sign-in] no ticket', err);
+         setError(t.notReady);
       }
-   }, [idIntent, t.failed]);
+   }, [idIntent, t.notReady]);
 
    useEffect(() => {
       if (!ticket && !preview) void fetchTicket();
@@ -133,13 +137,15 @@ export default function TelegramAppSignIn({
          if ('error' in done) {
             finishing.current = false;
             setSigningIn(false);
-            setError(done.error);
+            console.warn('[telegram sign-in] no session', done.error);
+            setError(t.failed);
             return;
          }
          navigate(done.path, { replace: true });
          return;
       }
       // expired / used / invalid / error: start over with a fresh ticket.
+      if (result.status === 'error') console.warn('[telegram sign-in] refused', result.code, result.message);
       clearAppLogin();
       setOpened(false);
       setTicket(null);
@@ -148,9 +154,7 @@ export default function TelegramAppSignIn({
             ? t.expired
             : result.status === 'error' && result.code === 'LINKED_TO_EMAIL_ACCOUNT'
               ? t.linkedEmail
-              : result.status === 'error'
-                ? result.message
-                : t.failed
+              : t.failed
       );
    }, [ticket, idIntent, dispatch, queryClient, navigate, t.expired, t.failed, t.linkedEmail]);
 

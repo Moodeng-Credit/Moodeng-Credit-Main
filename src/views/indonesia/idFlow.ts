@@ -216,7 +216,7 @@ export const idWaBridgeVisible = (value: IdWaBridgeSwitch | undefined, search: U
  */
 export const idWaBridgeMessage = (lang: IdLang, os: 'android' | 'ios' | 'other'): string => {
    const tag = `MDNG-${lang === 'en' ? 'JOIN' : 'DAFTAR'}${os === 'android' ? '-A' : os === 'ios' ? '-I' : ''}`;
-   return lang === 'en' ? `Hi Moodeng! I want to join 👋\n(${tag})` : `Halo Moodeng! Saya mau daftar 👋\n(${tag})`;
+   return lang === 'en' ? `Hi Moodeng! I want to join 👋\n(${tag})` : `Halo Moodeng! Aku mau daftar 👋\n(${tag})`;
 };
 
 export const idWaBridgeLink = (businessNumber: string, lang: IdLang, os: 'android' | 'ios' | 'other'): string =>
