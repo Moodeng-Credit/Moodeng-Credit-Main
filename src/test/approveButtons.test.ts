@@ -42,6 +42,7 @@ describe('may this person be approved for a call now', () => {
    it('only while nobody decided and no call is booked or done', () => {
       expect(callStepOf(OPEN, NO_CALL)).toEqual({ kind: 'ask', screenId: 's1' });
       expect(callStepOf(null, NO_CALL)).toMatchObject({ kind: 'said', text: expect.stringContaining('not finished') });
+      expect(callStepOf(null, { ...NO_CALL, video_call_outcome: 'no_show' })).toMatchObject({ text: expect.stringContaining('missed') });
       expect(callStepOf({ ...OPEN, team_decision: 'not_fit' }, NO_CALL)).toMatchObject({ text: expect.stringContaining('Turned down') });
       expect(callStepOf({ ...OPEN, team_decision: 'good', team_decided_at: '2026-01-05T20:00:00Z' }, NO_CALL)).toEqual({
          kind: 'said',

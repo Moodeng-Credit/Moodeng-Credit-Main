@@ -577,15 +577,18 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            <span
                               className={`rounded-full px-3 py-1 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
                            >
-                              {row.team_decision === 'good' ? '✅ Approved for call (not for a loan)' : '❌ Not a fit'}
+                              {row.team_decision === 'good' ? '✅ Approved for call' : '❌ Not a fit'}
                               {row.team_reason ? ` — ${row.team_reason}` : ''}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
                         ) : row.status === 'open' ? null : (
                            <>
-                              <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
-                                 ✅ Approve for call
-                              </button>
+                              {/* A rejected account cannot book, and an approved one is past the call: the message would be wrong. */}
+                              {row.user?.loan_access_status === 'rejected' || row.user?.loan_access_status === 'approved' ? null : (
+                                 <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
+                                    ✅ Approve for call
+                                 </button>
+                              )}
                               {askingReason === row.id ? (
                                  NOT_FIT_REASONS.map((reason) => (
                                     <button

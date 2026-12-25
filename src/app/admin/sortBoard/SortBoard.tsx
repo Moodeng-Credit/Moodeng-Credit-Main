@@ -719,8 +719,8 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
    return (
       <div className="bento sb" data-dragging={drag ? '' : undefined} data-testid="sort-board" data-wide={wide ? '' : undefined} ref={root}>
          <p className="sb-how">
-            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve for call</b>. The buttons do the same. Nothing is
-            sent until you confirm.
+            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve for call</b>. The buttons do the same.
+            Nothing is sent until you confirm.
          </p>
          <p aria-live="polite" className="sr-only" data-testid="sort-said" role="status">
             {said}
@@ -741,7 +741,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
             <div className="sb-dock-go">
                <p className="sb-dock-line">
                   {moves.length || lists.ask.length
-                     ? `${lists.yes.length} to approve, ${lists.ask.length} to ask, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
+                     ? `${lists.yes.length} to approve for call, ${lists.ask.length} to ask, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
                      : 'Nobody is moved yet.'}
                </p>
                <button
@@ -878,7 +878,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                                  : !moves.length
                                    ? 'Nothing to send'
                                    : `Confirm: ${[
-                                        lists.yes.length ? `approve ${lists.yes.length}` : null,
+                                        lists.yes.length ? `approve ${lists.yes.length} for call` : null,
                                         askN ? `ask ${askN}` : null,
                                         lists.no.length ? `reject ${lists.no.length}` : null
                                      ]

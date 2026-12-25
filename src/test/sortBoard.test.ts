@@ -244,7 +244,7 @@ describe('the board', () => {
       const confirm = () => get('sort-confirm')[0] as HTMLButtonElement;
       expect([confirm().disabled, confirm().textContent]).toEqual([true, 'Writing the question…']);
       await act(async () => answer(drafts('Who pays you each month?')));
-      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1, ask 1']);
+      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1 for call, ask 1']);
       // It only just appeared: a tap meant for something else must not send it.
       await press(confirm());
       expect(onConfirm).not.toHaveBeenCalled();

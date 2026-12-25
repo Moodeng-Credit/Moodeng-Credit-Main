@@ -121,7 +121,11 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
          });
          result = error
             ? { userId: move.userId, ok: false, text: 'That did not save. Try again.' }
-            : { userId: move.userId, ok: true, text: move.side === 'yes' ? 'Approved for call: told to book it' : 'Turned down' };
+            : {
+                 userId: move.userId,
+                 ok: true,
+                 text: move.side === 'yes' ? 'Approved for call. The message to book it is on its way.' : 'Turned down'
+              };
       }
       results.push(result);
       onResult?.(result);

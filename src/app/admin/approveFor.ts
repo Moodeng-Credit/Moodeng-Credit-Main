@@ -39,7 +39,14 @@ export const callStepOf = (screen: CallScreen | null, user: CallUser, now = Date
          ? { kind: 'said', text: `Call time was ${when}. Nobody marked if they came.`, called: true }
          : { kind: 'said', text: `Call booked: ${when}` };
    }
-   if (!screen) return { kind: 'said', text: 'No call yet: they have not finished the sign-up questions.' };
+   if (!screen)
+      return {
+         kind: 'said',
+         text:
+            user.video_call_outcome === 'no_show'
+               ? 'They missed their call and can book again.'
+               : 'No call approval yet: they have not finished the sign-up questions.'
+      };
    if (screen.team_decision === 'not_fit') return { kind: 'said', text: 'Turned down on the sign-up questions.' };
    if (screen.team_decision === 'good') {
       const on = screen.team_decided_at ? ` on ${bkk(screen.team_decided_at)}` : '';

@@ -68,7 +68,12 @@ export function useCallDecisions(reload: () => Promise<void>) {
       if (isApprovalRequest(row) && row.request) {
          const requestId = row.request.id;
          return [
-            { key: 'approve', label: '✅ Approve for loan', tone: 'main', run: () => decide('approve', { requestId, decision: 'approved' }) },
+            {
+               key: 'approve',
+               label: '✅ Approve for loan',
+               tone: 'main',
+               run: () => decide('approve', { requestId, decision: 'approved' })
+            },
             {
                key: 'reject',
                label: 'Reject',
@@ -112,9 +117,11 @@ export function useCallDecisions(reload: () => Promise<void>) {
          ];
       if (row.outcome === 'attended') return [];
       const showedUp = () => decide('approve', { userId: row.userId, decision: 'attended' });
-      if (row.outcome === 'no_show') return [{ key: 'approve', label: 'Actually showed up: approve for loan', tone: 'outline', run: showedUp }];
+      // Already approved for a loan: this only saves that they came.
+      const forLoan = row.loanAccessStatus === 'approved' ? '' : ': approve for loan';
+      if (row.outcome === 'no_show') return [{ key: 'approve', label: `Actually showed up${forLoan}`, tone: 'outline', run: showedUp }];
       return [
-         { key: 'approve', label: '✅ Showed up: approve for loan', tone: 'main', run: showedUp },
+         { key: 'approve', label: `✅ Showed up${forLoan}`, tone: 'main', run: showedUp },
          {
             key: 'no_show',
             label: '❌ No-show',
