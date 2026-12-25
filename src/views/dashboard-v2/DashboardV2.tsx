@@ -10,6 +10,7 @@ import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import InfoNeededCard from '@/components/InfoNeeded';
+import NextStepCard from '@/components/NextStepCard';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 import ReservedSlot from '@/components/ReservedSlot';
@@ -19,6 +20,7 @@ import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
+import { useNextStep } from '@/hooks/useNextStep';
 import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -36,6 +38,8 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
+import { homeStatusCard, nextStepCard } from '@/lib/nextStepModel';
+import { isNextStepSample, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
@@ -81,8 +85,8 @@ import { getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Mo
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import { homeCopy, homeLocale } from '@/views/dashboard-v2/homeCopy';
-import HomeRequestCard from '@/views/dashboard-v2/HomeRequestCard';
-import { dayWords, getLimitLine, moneyGoesFirst, proofEndsOn } from '@/views/dashboard-v2/homeRules';
+import HomeRequestCard, { useHomeRequest } from '@/views/dashboard-v2/HomeRequestCard';
+import { dayWords, getLimitLine, moneyGoesFirst, proofEndsOn, showsConnectWallet } from '@/views/dashboard-v2/homeRules';
 import { type LadderRuleView, previewLadder } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
@@ -254,6 +258,15 @@ export default function DashboardV2() {
    const phpRate = useUsdcRate('php');
    // Their old loan is being closed for them, $1 with each new loan. Null for everyone else. Preview: ?oldloan=offered|active|sign.
    const liveOldLoan = useOldLoanPlan(isReal && Boolean(userId));
+   // "Your next step": where they are and the one next thing, for everyone with nothing to pay (one small read, nothing
+   // written). Home shows ONE status card: "Your request" when a request is in motion, else this one (homeStatusCard).
+   // Preview: ?next=reading (ids: nextStepSamples).
+   const homeRequest = useHomeRequest(isReal && userId ? userId : null);
+   const nextSample = previewParams && !isReal ? searchParams.get('next') : null;
+   const nextRead = useNextStep(
+      isReal && userId && (!model.isVerified || !model.dues.length) ? userId : null,
+      isNextStepSample(nextSample) ? NEXT_STEP_SAMPLES[nextSample] : undefined
+   );
    const oldLoan = previewParams && !isReal && searchParams.has('oldloan') ? oldLoanSample(searchParams.get('oldloan')) : liveOldLoan;
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const pesos = inPhilippines ? (usd: number) => `₱${Math.round(usd * phpRate.value).toLocaleString()}` : null;
@@ -309,6 +322,25 @@ export default function DashboardV2() {
          loanId: 'home',
          preview: isReal ? undefined : model.creditLimit
       }) !== null;
+   // Their ID check is in review, unfinished or declined: "Get verified" opens it, and it comes before any request.
+   const idWithDidit = isReal && verifyJourney.stage === 'id_with_didit';
+   const nextCard = nextStepCard(nextRead.read, {
+      verified: model.isVerified,
+      // Before they are verified the form itself decides; after, only while a request would be taken right now.
+      canRequest: !model.isVerified || canRequest,
+      idWithDidit,
+      ...(isNextStepSample(nextSample) ? { now: NEXT_STEP_SAMPLE_NOW } : {})
+   });
+   const statusCard = homeStatusCard(
+      nextCard,
+      !isReal ? 'none' : homeRequest.shows ? 'shows' : !homeRequest.known ? undefined : homeRequest.putAway ? 'put_away' : 'none'
+   );
+   // Late: paying is the one next thing.
+   const nextOnHome = statusCard === 'next' && !anyLate ? nextCard : null;
+   // "Your request" has the one button too, but only this feature takes "Get verified" away: off = home as it was.
+   const requestHasTheButton = nextRead.read?.on === true && homeRequest.shows && !idWithDidit;
+   // We can't lend to them: nothing on home about a next loan (milestone, wallet for loans, old loan agreement).
+   const isClosed = (isReal && authUser?.loanAccessStatus === 'rejected') || (nextRead.read?.on === true && nextRead.read.stage === 'closed');
    const limitLine = gateClosed ? null : getLimitLine(limitGrowth, model.dues, copy.limitLine, pageLocale);
    const proofEnds = inPhilippines && model.isVerified ? proofEndsOn(liveCeiling?.proofUntil) : null;
    const claimPreview = previewParams && !isReal ? searchParams.get('claim') : null;
@@ -369,9 +401,10 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
-         onVerify={handleVerifyStep}
+         // A status card already has the one button for their next step: no second one under the dial.
+         onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}
       />
    );
    const payBlock = model.dues.length ? (
@@ -388,14 +421,15 @@ export default function DashboardV2() {
          className={anyLate ? 'mb-3.5 mt-1.5' : 'mx-5'}
       />
    ) : null;
-   // Something for them to do (say yes, sign): on top.
-   const oldLoanFirst = oldLoan?.status === 'offered' || (oldLoan?.status === 'active' && oldLoan.contract !== null);
+   // Something for them to do (say yes, sign): on top. Closed: nothing to do, only what is left.
+   const oldLoanFirst = !isClosed && (oldLoan?.status === 'offered' || (oldLoan?.status === 'active' && oldLoan.contract !== null));
    const oldLoanCard = oldLoan ? (
       <OldLoanCard
          plan={oldLoan}
          locale={homeLocale(language, locale)}
          preview={!isReal}
          canBorrow={canRequest}
+         closed={isClosed}
          onStarted={() => {
             if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
          }}
@@ -404,6 +438,12 @@ export default function DashboardV2() {
    ) : null;
    // Cards that ask the server before they show keep the room they took last time on this phone (heights only).
    const slotUserId = isReal ? userId : null;
+   // Where they are and the one next thing, above the limit (empty when "Your request" says it).
+   const nextBlock = (
+      <ReservedSlot slot="home-0" userId={slotUserId}>
+         {nextOnHome ? <NextStepCard card={nextOnHome} className="mb-5" language={language} /> : null}
+      </ReservedSlot>
+   );
    // Money waiting for them. Above the pay block unless paying is near.
    const money = (
       <>
@@ -455,11 +495,13 @@ export default function DashboardV2() {
                      {oldLoanFirst ? (
                         <>
                            {oldLoanCard}
-                           {anyLate ? payBlock : null}
+                           {anyLate ? payBlock : nextBlock}
                         </>
                      ) : anyLate ? (
                         payBlock
-                     ) : null}
+                     ) : (
+                        nextBlock
+                     )}
                      {dial}
                   </Sheet>
                   <div className="dv2-stack flex flex-col gap-4 pt-4">
@@ -497,10 +539,14 @@ export default function DashboardV2() {
                         {isReal && userId ? (
                            <HomeRequestCard
                               key={userId}
+                              home={homeRequest}
                               language={language}
-                              otherwise={<InfoNeededCard language={language} />}
+                              // The card at the top already names these things and has the button to send them, or says
+                              // they can't get them and it is our turn.
+                              otherwise={
+                                 nextOnHome?.items.length || nextOnHome?.step === 'cannot_get' ? null : <InfoNeededCard language={language} />
+                              }
                               questions={<PaperQuestionsCard language={language} />}
-                              userId={userId}
                            />
                         ) : null}
                      </ReservedSlot>
@@ -588,7 +634,7 @@ export default function DashboardV2() {
                            <RewardsWaitingCard claimable={waitingRewards} onClaim={() => setClaimingVoucher(waitingRewards[0])} />
                         ) : null}
                      </ReservedSlot>
-                     {model.showConnectWallet ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
+                     {showsConnectWallet(model, isClosed) ? <ConnectWalletBanner onConnect={() => navigate('/onboarding/wallet')} /> : null}
                      {showRemindersBanner ? (
                         <TurnOnRemindersBanner
                            language={language}
@@ -656,6 +702,7 @@ export default function DashboardV2() {
                         copy={copy}
                         language={language}
                         voucherState={ownVoucher.state}
+                        closed={isClosed}
                         allMilestonesHref={`/dashboard/milestones${previewSearch}`}
                         onGet={setOpenMilestone}
                         onClaim={() => setClaimingVoucher(ownVoucher.voucher)}

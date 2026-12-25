@@ -230,12 +230,18 @@ export function InfoNeededRows({
    info,
    language = 'en',
    onDone,
-   onOpened
+   onOpened,
+   gold = false,
+   onSend
 }: {
    info: InfoNeeded;
    language?: InfoNeededLanguage;
    onDone?: () => void;
    onOpened?: (which: 'doc' | 'link') => void;
+   /** The one main button of the screen (after the interview): gold, like the "next step" card's. */
+   gold?: boolean;
+   /** They tapped Send / Answer. */
+   onSend?: () => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const locale = useOptionalLocalization()?.locale;
@@ -251,7 +257,7 @@ export function InfoNeededRows({
                      {item.hint ? <p className={hintClass}>{paperText(item.hint, language, locale)}</p> : null}
                   </div>
                ))}
-               <a className={buttonClass} href={`/proof/${info.token}`}>
+               <a className={gold ? 'ns-btn' : buttonClass} href={`/proof/${info.token}`} onClick={onSend}>
                   {info.items.every((item) => item.kind === 'question') ? copy.answer : copy.send}
                </a>
             </div>

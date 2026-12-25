@@ -149,7 +149,8 @@ Deno.test('unasked Messenger proof: no thank-you after the gambling reject', () 
 type LoanRow = { loan_status: string; repayment_status: string };
 const PAID: LoanRow = { loan_status: 'Lent', repayment_status: 'Paid' };
 const OPEN: LoanRow = { loan_status: 'Lent', repayment_status: 'Unpaid' };
-const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<string, unknown> = {}) => {
+type OldLoan = { owed: number; parts: Array<{ amount: number; loans: { repayment_status: string; refunded_at: null } }> };
+const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<string, unknown> = {}, old: OldLoan | null | 'unread' = null) => {
    const writes: Array<{ table: string; patch: Record<string, unknown> }> = [];
    const svc = {
       writes,
@@ -171,8 +172,13 @@ const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<strin
                   : { data: null, error: null }
             );
          // loans: first the "funded ever" count (rejectForGambling), then their loans (stopNewLoans). null = unread.
-         q.then = (resolve: (v: unknown) => unknown) =>
-            resolve(!writes.length ? { count: funded, error: null } : loans ? { data: loans, error: null } : { data: null, error: { message: 'offline' } });
+         q.then = (resolve: (v: unknown) => unknown) => {
+            if (table.startsWith('old_loan_plan')) {
+               if (old === 'unread') return resolve({ data: null, error: { message: 'offline' } });
+               return resolve({ data: !old ? [] : table === 'old_loan_plans' ? [{ id: 'plan1', owed: old.owed }] : old.parts, error: null });
+            }
+            return resolve(!writes.length ? { count: funded, error: null } : loans ? { data: loans, error: null } : { data: null, error: { message: 'offline' } });
+         };
          return q;
       }
    };
@@ -192,7 +198,7 @@ Deno.test('approved borrower with a loan: no new loans, the loan itself is not w
 });
 
 // What they are told follows their own loans (closedWords.ts): read off the Telegram copy of the message.
-const toldAfterStop = async (funded: number, loans: LoanRow[] | null): Promise<string> => {
+const toldAfterStop = async (funded: number, loans: LoanRow[] | null, old: OldLoan | null | 'unread' = null): Promise<string> => {
    const realFetch = globalThis.fetch;
    const bodies: string[] = [];
    Deno.env.set('TELEGRAM_BOT_TOKEN', 'made-up');
@@ -201,7 +207,7 @@ const toldAfterStop = async (funded: number, loans: LoanRow[] | null): Promise<s
       return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}', { status: 200 }));
    }) as typeof fetch;
    try {
-      const svc = stopSvc(funded, loans, { chat_id: 555, notif_account_activity: true });
+      const svc = stopSvc(funded, loans, { chat_id: 555, notif_account_activity: true }, old);
       await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' }, 'proof of income', BIG);
    } finally {
       globalThis.fetch = realFetch;
@@ -225,7 +231,15 @@ Deno.test('gambling stop: the words follow their loans, and never say why', asyn
    const unread = await toldAfterStop(1, null);
    assert(unread.includes('Please repay your current loan'));
    assert(!unread.includes("don't owe"));
-   for (const t of [repaid, owing, never, unread]) assert(!/gambl|reject|declin/i.test(t));
+   const extra = (repayment_status: string) => ({ amount: 1, loans: { repayment_status, refunded_at: null } });
+   const oldLoan = await toldAfterStop(1, [PAID], { owed: 2, parts: [extra('Paid'), extra('Unpaid')] });
+   assert(oldLoan.includes('Your old loan is still to be repaid'));
+   assert(!/owe us|due date/.test(oldLoan));
+   const oldLoanDone = await toldAfterStop(1, [PAID], { owed: 2, parts: [extra('Paid'), extra('Paid')] });
+   assert(oldLoanDone.includes("You don't owe us anything"));
+   const oldLoanUnread = await toldAfterStop(1, [PAID], 'unread');
+   assert(oldLoanUnread.includes('If you have a loan with us'));
+   for (const t of [repaid, owing, never, unread, oldLoan, oldLoanUnread]) assert(!/gambl|reject|declin/i.test(t));
 });
 
 Deno.test('a little betting (under ₱1,000 in all, or no amount read): nobody is turned down, a person decides (George 2026-12-22)', async () => {

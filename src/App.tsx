@@ -142,6 +142,7 @@ const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug
 const ReachPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/ReachPreview'));
 const RepaidCreditLinePage = /* @__PURE__ */ lazyPage(() => import('@/views/creditline/RepaidCreditLinePage'));
 const Repay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/Repay'));
+const NextStepPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/NextStepPreview'));
 const RepayRoute = /* @__PURE__ */ lazyPage(() => import('@/views/repay/RepayRoute'));
 const RequestBoard = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard/RequestBoard'));
 const RequestStatusPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/RequestStatusPreview'));
@@ -620,6 +621,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/request-status-preview" element={<RequestStatusPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/next-step-preview" element={<NextStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/reach-preview" element={<ReachPreview />} /> : null}
             {import.meta.env.DEV ? (

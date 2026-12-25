@@ -46,11 +46,12 @@ describe('what we still need from a borrower', () => {
 
    it('after the pre-screening: nothing to do, or our question', () => {
       const card = (preview: InfoNeeded | undefined) => renderToStaticMarkup(createElement(WaitingCard, { className: '', language: 'en', preview }));
-      expect(card(undefined)).toContain('The team is looking at your answers');
+      expect(card(undefined)).toContain('Our team is looking at them');
+      expect(card(undefined)).toContain('Nothing to do now');
       const asked = card({ ...BOTH, amount: null, locked: null, items: [{ label: 'Who pays you each month?', hint: null, kind: 'question' }] });
       expect(asked).toContain('waiting, not rejected');
       expect(asked).toContain('href="/proof/tok"');
-      expect(asked).not.toContain('You don’t need to do anything');
+      expect(asked).not.toContain('Nothing to do now');
    });
 
    it('only what is missing is asked; nothing missing shows nothing', () => {

@@ -62,14 +62,16 @@ describe('IntakeEnd shows what the server says', () => {
       );
       expect(host.textContent).toContain('$15');
    });
-   it('the server is down: "a person will look", no amount', async () => {
+   it('the server is down: our team is looking, nothing to do, no amount and no time promised', async () => {
       invoke.mockRejectedValue(new Error('down'));
       await act(async () =>
          root.render(
             createElement(IntakeEnd, { finish: { notYet: false, notYetReason: null }, locale: 'en', onDone: vi.fn(), token: 'tok' })
          )
       );
-      expect(host.textContent).toContain('A person on our team will look at this');
+      expect(host.textContent).toContain('Our team is looking at them');
+      expect(host.textContent).toContain('Nothing to do now');
+      expect(host.textContent).not.toContain('within a day');
       expect(host.textContent).not.toMatch(/\$\d/);
    });
    it('"Not yet" needs no server call', async () => {

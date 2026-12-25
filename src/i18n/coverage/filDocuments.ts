@@ -231,7 +231,10 @@ export const filipinoCoverageDocuments: Record<string, string> = {
       'Wala ka nang kailangang i-send na papel. Kung may loan ka sa amin, pakibayaran ito bago ang due date.',
    "We can't offer you a loan yet": 'Hindi ka pa namin mabibigyan ng loan',
    'Please repay your current loan by its due date.': 'Pakibayaran ang loan mo bago ang due date.',
-   "You don't need to send anything until then.": 'Wala ka munang kailangang i-send hanggang doon.'
+   "You don't need to send anything until then.": 'Wala ka munang kailangang i-send hanggang doon.',
+   "Your old loan is still to be repaid. You don't need to send us any more papers.":
+      'Babayaran mo pa ang dati mong loan. Wala ka nang kailangang i-send na papel.',
+   'Your old loan is still to be repaid.': 'Babayaran mo pa ang dati mong loan.'
 };
 
 // "You can ask again from January 23."
