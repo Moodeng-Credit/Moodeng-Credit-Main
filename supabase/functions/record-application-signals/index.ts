@@ -140,21 +140,21 @@ serve(async (req) => {
    const lon = typeof body.lon === 'number' ? body.lon : null;
    const accuracy = typeof body.accuracy === 'number' ? body.accuracy : null;
 
-   // One signal row per loan application.
-   const { error: sigErr } = await supabase.from('loan_application_signals').upsert(
-      {
-         loan_id: loanId,
-         borrower_user_id: userId,
-         app_lat: lat,
-         app_lon: lon,
-         app_gps_accuracy: accuracy,
-         app_gps_status: gpsStatus,
-         device_hash: deviceHash
-      },
-      { onConflict: 'loan_id' }
-   );
+   // One signal row per loan application, and the first one stands: sending again can't replace it.
+   const { error: sigErr } = await supabase.from('loan_application_signals').insert({
+      loan_id: loanId,
+      borrower_user_id: userId,
+      app_lat: lat,
+      app_lon: lon,
+      app_gps_accuracy: accuracy,
+      app_gps_status: gpsStatus,
+      device_hash: deviceHash
+   });
    if (sigErr) {
-      return new Response(JSON.stringify({ ok: false, error: sigErr.message }), { status: 200, headers: corsHeaders });
+      // 23505 = this request already has its signals.
+      if (sigErr.code === '23505') return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+      console.error('record-application-signals: not saved', sigErr.code, sigErr.message);
+      return new Response(JSON.stringify({ ok: false }), { status: 200, headers: corsHeaders });
    }
 
    // Also fold the device hash into the per-user/day device log, so device-farm
@@ -220,7 +220,7 @@ serve(async (req) => {
       }
    }
 
-   if (reasons.length > 0) {
+   const alertTeam = async () => {
       const { data: profile } = await supabase
          .from('users')
          .select('username, email')
@@ -257,9 +257,17 @@ serve(async (req) => {
 
       // (b) Discord alert for immediate visibility.
       await postFraudAlert({ username, email, loanAmount, trackingId, reasons });
+   };
+   // After the answer: waiting for it here would show in the timing that something matched.
+   if (reasons.length > 0) {
+      const work = alertTeam().catch((err) => console.error('record-application-signals: alert failed', err));
+      const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (rt?.waitUntil) rt.waitUntil(work);
+      else await work;
    }
 
-   return new Response(JSON.stringify({ ok: true, flagged: reasons.length > 0 }), {
+   // Never say whether something matched: that would tell the caller who else applied near a point they chose.
+   return new Response(JSON.stringify({ ok: true }), {
       status: 200,
       headers: corsHeaders
    });

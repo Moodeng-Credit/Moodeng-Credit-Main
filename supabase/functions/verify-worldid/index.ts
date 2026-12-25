@@ -5,6 +5,7 @@ import { sha256 } from "https://esm.sh/@noble/hashes@1.8.0/sha2?target=deno"
 import { keccak_256 } from "https://esm.sh/@noble/hashes@1.8.0/sha3?target=deno"
 import { etc, sign } from "https://esm.sh/@noble/secp256k1@2.3.0?target=deno"
 import { needsPreKycGate } from "../_shared/preKycGate.ts"
+import { checkCredential, isTestEnvironment, nullifierForms, portalNamesAnother, proofToVerify } from "../_shared/worldIdProof.ts"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -30,46 +31,6 @@ type WorldIdRequestBody = {
   type?: 'rp-signature' | 'verify'
   action?: string
   proof?: Record<string, unknown>
-}
-
-// Credentials that count as a verified borrower: Orb (Proof of Human) and a passport added in
-// World App. Anything else World ID can prove (selfie check, mnc, ...) is weaker and rejected.
-// The credential is read from the verified proof itself, never from what the browser claims.
-const ACCEPTED_SCHEMA_IDS: Record<number, 'orb' | 'passport'> = { 1: 'orb', 9303: 'passport' }
-const ACCEPTED_IDENTIFIERS: Record<string, 'orb' | 'passport'> = {
-  proof_of_human: 'orb',
-  orb: 'orb',
-  passport: 'passport',
-}
-
-type CredentialCheck =
-  | { ok: true; credential: 'orb' | 'passport' | 'unknown'; nullifier?: string }
-  | { ok: false; identifiers: string[] }
-
-const checkCredential = (proof: Record<string, unknown>): CredentialCheck => {
-  const responses = Array.isArray(proof.responses)
-    ? (proof.responses.filter((item) => item && typeof item === 'object') as Record<string, unknown>[])
-    : []
-  // No per-credential responses to inspect (unexpected for World ID 4): keep the old behaviour
-  // and let the Developer Portal's verdict decide, but log it so we notice.
-  if (responses.length === 0) {
-    return { ok: true, credential: 'unknown' }
-  }
-
-  for (const item of responses) {
-    const schemaId = typeof item.issuer_schema_id === 'number' ? item.issuer_schema_id : undefined
-    const identifier = typeof item.identifier === 'string' ? item.identifier : undefined
-    const credential =
-      schemaId !== undefined ? ACCEPTED_SCHEMA_IDS[schemaId] : identifier ? ACCEPTED_IDENTIFIERS[identifier] : undefined
-    if (credential) {
-      return { ok: true, credential, nullifier: typeof item.nullifier === 'string' ? item.nullifier : undefined }
-    }
-  }
-
-  return {
-    ok: false,
-    identifiers: responses.map((item) => String(item.identifier ?? item.issuer_schema_id ?? 'unknown')),
-  }
 }
 
 const errorResponse = (error: string, status: number, errorCode = 'SERVER_ERROR', details?: unknown) => {
@@ -178,31 +139,6 @@ const signRpRequest = (signingKeyHex: string, action?: string, ttl = DEFAULT_RP_
   }
 }
 
-const extractNullifier = (proof: Record<string, unknown>, verifyRes: Record<string, unknown>) => {
-  if (typeof verifyRes.nullifier === 'string') {
-    return verifyRes.nullifier
-  }
-
-  if (typeof proof.nullifier === 'string') {
-    return proof.nullifier
-  }
-
-  if (typeof proof.nullifier_hash === 'string') {
-    return proof.nullifier_hash
-  }
-
-  const responses = proof.responses
-  if (Array.isArray(responses)) {
-    const response = responses.find((item) => item && typeof item === 'object' && 'nullifier' in item) as Record<string, unknown> | undefined
-
-    if (typeof response?.nullifier === 'string') {
-      return response.nullifier
-    }
-  }
-
-  return null
-}
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -285,9 +221,26 @@ serve(async (req) => {
       return errorResponse('World ID proof is for a different action', 400, 'WORLDID_INVALID_PROOF')
     }
 
-    const credentialCheck = checkCredential(proof)
+    const expectedEnvironment = getWorldIdEnvironment()
+    if (isTestEnvironment(expectedEnvironment, proof.environment)) {
+      console.warn('[verify-worldid] test environment proof refused', {
+        userId: user.id,
+        environment: String(proof.environment).slice(0, 20),
+      })
+      return errorResponse('World ID proof is for a different environment', 400, 'WORLDID_INVALID_PROOF')
+    }
+
+    const credentialCheck = checkCredential(proof, action)
     if (!credentialCheck.ok) {
-      console.warn('[verify-worldid] rejected credential', { userId: user.id, identifiers: credentialCheck.identifiers })
+      console.warn('[verify-worldid] rejected credential', {
+        userId: user.id,
+        reason: credentialCheck.reason,
+        identifiers: credentialCheck.identifiers,
+        protocol: String(proof.protocol_version ?? '').slice(0, 8),
+      })
+      if (credentialCheck.reason === 'proof') {
+        return errorResponse('World ID proof is not valid', 400, 'WORLDID_INVALID_PROOF')
+      }
       return errorResponse(
         'This World ID credential is not accepted. Verify at an Orb or add a passport in World App.',
         400,
@@ -301,7 +254,7 @@ serve(async (req) => {
         'Content-Type': 'application/json',
         'User-Agent': 'moodeng-credit-supabase-edge-function',
       },
-      body: JSON.stringify(proof),
+      body: JSON.stringify(proofToVerify(proof, credentialCheck.item, expectedEnvironment)),
     })
     const verifyRes = (await verifyResponse.json().catch(() => null)) as Record<string, unknown> | null
 
@@ -315,10 +268,25 @@ serve(async (req) => {
       return errorResponse('World ID verification failed', 400, 'WORLDID_VERIFICATION_FAILED', verifyRes)
     }
 
-    const nullifierHash = credentialCheck.nullifier ?? extractNullifier(proof, verifyRes)
-    if (!nullifierHash) {
-      return errorResponse('World ID proof did not include a nullifier', 400, 'WORLDID_INVALID_PROOF', verifyRes)
+    // Shape only, never values: nobody has seen a real answer yet, so a missing `results` is logged, not refused.
+    console.log('[verify-worldid] portal answer', {
+      sent: Array.isArray(proof.responses) ? proof.responses.length : 0,
+      results: Array.isArray(verifyRes.results) ? verifyRes.results.length : null,
+      environment: typeof verifyRes.environment === 'string' ? verifyRes.environment : null,
+      protocol: String(proof.protocol_version ?? '').slice(0, 8),
+      keys: Object.keys(verifyRes),
+    })
+    if (isTestEnvironment(expectedEnvironment, verifyRes.environment)) {
+      return errorResponse('World ID verification failed', 400, 'WORLDID_VERIFICATION_FAILED')
     }
+
+    // The nullifier is read from the credential the portal just checked, which the browser sent. If the
+    // portal's answer names another number, the browser's one is not believed.
+    if (portalNamesAnother(credentialCheck.nullifier, verifyRes)) {
+      console.error('[verify-worldid] portal answered with another nullifier', { userId: user.id })
+      return errorResponse('World ID verification failed', 400, 'WORLDID_VERIFICATION_FAILED')
+    }
+    const nullifier = nullifierForms(credentialCheck.nullifier)
 
     const adminSupabase = createClient(
       getRequiredEnv('SUPABASE_URL'),
@@ -331,12 +299,18 @@ serve(async (req) => {
     const { data: existingUser, error: existingUserError } = await adminSupabase
       .from('users')
       .select('id')
-      .eq('nullifier_hash', nullifierHash)
+      .in('nullifier_hash', nullifier.same)
       .neq('id', user.id)
+      .limit(1)
       .maybeSingle()
 
     if (existingUserError) {
-      return errorResponse('Failed to check World ID usage', 500, 'DATABASE_ERROR', existingUserError)
+      console.error('[verify-worldid] nullifier lookup failed', {
+        userId: user.id,
+        code: existingUserError.code,
+        message: existingUserError.message,
+      })
+      return errorResponse('Failed to check World ID usage', 500, 'DATABASE_ERROR')
     }
 
     if (existingUser) {
@@ -365,7 +339,7 @@ serve(async (req) => {
       .from('users')
       .update({
         is_world_id: 'ACTIVE',
-        nullifier_hash: nullifierHash
+        nullifier_hash: nullifier.store
       })
       .eq('id', user.id)
 
@@ -374,11 +348,16 @@ serve(async (req) => {
       if (updateError.code === '23505') {
         return errorResponse('World ID already used', 400, 'WORLDID_ALREADY_USED')
       }
-      return errorResponse('Failed to update user', 500, 'USER_UPDATE_FAILED', updateError)
+      console.error('[verify-worldid] user update failed', {
+        userId: user.id,
+        code: updateError.code,
+        message: updateError.message,
+      })
+      return errorResponse('Failed to update user', 500, 'USER_UPDATE_FAILED')
     }
 
     console.log('[verify-worldid] verified', { userId: user.id, credential: credentialCheck.credential })
-    return successResponse({ nullifier_hash: nullifierHash, credential: credentialCheck.credential })
+    return successResponse({ nullifier_hash: nullifier.store, credential: credentialCheck.credential })
   } catch (error) {
     const status = typeof error === 'object' && error !== null && 'status' in error ? Number(error.status) : 500
     const errorCode = typeof error === 'object' && error !== null && 'errorCode' in error ? String(error.errorCode) : 'SERVER_ERROR'

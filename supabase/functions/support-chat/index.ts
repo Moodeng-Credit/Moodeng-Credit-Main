@@ -7,6 +7,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // of knowledge.md would find nothing on the deployed function). Regenerate both
 // with: node tools/build-support-knowledge.mjs
 import { KNOWLEDGE } from './knowledge.ts';
+import { clipContext } from './context.ts';
 import { firstAnswer } from '../_shared/firstAnswer.ts';
 import { chatFetch } from '../_shared/mainAi.ts';
 
@@ -82,6 +83,20 @@ const isRateLimited = (ip: string): boolean => {
    }
    bucket.count += 1;
    return bucket.count > RATE_MAX_PER_WINDOW;
+};
+
+// A flood brake on team posts, whoever sends them. Counted in this worker's memory, and a worker is replaced
+// after a few minutes, so this slows a flood down; it is not an exact limit. Far above normal use.
+const HANDOFF_WINDOW_MS = 10 * 60 * 1000;
+const HANDOFFS_PER_WINDOW = 10;
+let handoffs = { start: Date.now(), count: 0 };
+// Takes the place before the post goes out, so requests at the same moment can't all pass. null = full.
+const takeHandoff = (): { giveBack: () => void } | null => {
+   if (Date.now() - handoffs.start > HANDOFF_WINDOW_MS) handoffs = { start: Date.now(), count: 0 };
+   const current = handoffs;
+   if (current.count >= HANDOFFS_PER_WINDOW) return null;
+   current.count += 1;
+   return { giveBack: () => void (current.count -= 1) };
 };
 
 const buildSystemPrompt = (context: ChatContext): string => {
@@ -177,6 +192,11 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
       console.error('support-chat: team chat id not configured — cannot escalate');
       return jsonResponse({ ok: false, error: 'not_configured' }, 200);
    }
+   const place = takeHandoff();
+   if (!place) {
+      console.error(JSON.stringify({ evt: 'support_chat_handoff_ceiling' }));
+      return jsonResponse({ ok: false, error: 'rate_limited' }, 200);
+   }
 
    const transcript = messages
       .map((m) => `${m.role === 'user' ? '🙋 User' : '🤖 Mecha'}: ${m.content}`)
@@ -194,6 +214,7 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
          inlineKeyboard: [[{ text: 'Open Moodeng', url: siteUrl() }]]
       });
    } catch (err) {
+      place.giveBack();
       console.error('support-chat: telegram escalation failed', err);
       return jsonResponse({ ok: false, error: 'send_failed' }, 200);
    }
@@ -329,7 +350,12 @@ serve(async (req) => {
       };
 
       const messages = sanitizeMessages(body.messages);
-      const context: ChatContext = body.context && typeof body.context === 'object' ? body.context : {};
+      const rawContext = (body.context && typeof body.context === 'object' ? body.context : {}) as Record<string, unknown>;
+      const context: ChatContext = {
+         page: clipContext(rawContext.page),
+         step: clipContext(rawContext.step),
+         locale: clipContext(rawContext.locale)
+      };
 
       // Answer-quality telemetry from the 👍/👎 buttons. Votes only — message
       // content stays on the device (matches the lengths-only turn telemetry).
