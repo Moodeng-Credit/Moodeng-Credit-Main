@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from 'react';
 
-import { Link } from 'react-router-dom';
-
 import { Panel } from '@/app/admin/creditLineUi';
 import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
 import { homeSummary, type StuckFacts, stuckRows } from '@/app/admin/stuck/stuckModel';
+import PersonLink from '@/app/admin/trail/PersonLink';
 
 // Admin → Home: how many people are stuck and on whom, and the three who wait for us the longest. Nothing at all while
 // the database does not have the list; one plain line when it could not be read. Home must never break over it.
@@ -67,9 +66,13 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                               key={row.userId}
                            >
                               <span className="min-w-0 flex-1">
-                                 <Link className="font-bold text-white no-underline hover:underline" to={`/admin/user/${row.userId}`}>
+                                 <PersonLink
+                                    className="font-bold text-white no-underline hover:underline"
+                                    trail={{ label: 'Home', ids: summary.oldest.map((r) => r.userId) }}
+                                    userId={row.userId}
+                                 >
                                     {row.name}
-                                 </Link>
+                                 </PersonLink>
                                  <span className="block break-words text-xs text-[#a89bb8]">{row.stageWords}</span>
                               </span>
                               <span className={`shrink-0 font-bold tabular-nums ${row.late ? 'text-amber-300' : 'text-white'}`}>

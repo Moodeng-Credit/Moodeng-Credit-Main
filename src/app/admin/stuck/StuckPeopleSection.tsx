@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronDown, RotateCw, Search } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
@@ -13,6 +13,7 @@ import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
 import { loadStuckPeople, STUCK_DAYS } from '@/app/admin/stuck/stuckApi';
 import { rowLinks, type StuckFacts, type StuckRow, stuckRows, stuckView, tabCounts, type TabKey, TABS } from '@/app/admin/stuck/stuckModel';
+import { saveTrail } from '@/app/admin/trail/adminTrail';
 
 // Approvals → Stuck people (/admin/stuck): everyone who started and is not finished, the step they stopped at, what
 // stops them, whose move it is and since when. A tap on a person drops their details down under their row. Reading
@@ -112,6 +113,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       return { ...g, shown: part };
    });
    const drawn = groups.flatMap((g) => g.shown);
+   const drawnIds = drawn.map((r) => r.userId);
    const faces = useCallFaces(preview ? [] : drawn.map((r) => r.userId));
    const filtered = Boolean(search.trim() || week || view.stage);
    // A name searched on the wrong list: say where they are instead of "nobody".
@@ -306,6 +308,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                                  row={r}
                                  face={faces[r.userId]}
                                  open={openId === r.userId}
+                                 listed={drawnIds}
                                  onToggle={() => setOpenId((id) => (id === r.userId ? null : r.userId))}
                               />
                            ))}
@@ -329,10 +332,17 @@ export default function StuckPeopleSection({ preview }: Props) {
    );
 }
 
-type RowProps = { row: StuckRow; face: AdminCallFace | undefined; open: boolean; onToggle: () => void };
+type RowProps = {
+   row: StuckRow;
+   face: AdminCallFace | undefined;
+   open: boolean;
+   /** Everyone on screen, in order: their page then offers Back, Previous and Next. */
+   listed: readonly string[];
+   onToggle: () => void;
+};
 
 /** One person = one line: who and which step, what stops them, how long, how we can reach them, what we told them. */
-function Row({ row, face, open, onToggle }: RowProps) {
+function Row({ row, face, open, listed, onToggle }: RowProps) {
    const panelId = `stuck-panel-${row.userId}`;
    return (
       <li
@@ -377,13 +387,16 @@ function Row({ row, face, open, onToggle }: RowProps) {
             </span>
             <ChevronDown aria-hidden className="bento-sr-fold" strokeWidth={2.6} />
          </button>
-         {open ? <Opened row={row} id={panelId} /> : null}
+         {open ? <Opened row={row} id={panelId} listed={listed} /> : null}
       </li>
    );
 }
 
 /** Under the row (which has the whole sentence): the facts behind it one row each, what they were told, and where to go next. */
-function Opened({ row, id }: { row: StuckRow; id: string }) {
+function Opened({ row, id, listed }: { row: StuckRow; id: string; listed: readonly string[] }) {
+   const here = useLocation();
+   const keepPlace = () =>
+      saveTrail({ label: 'Stuck people', path: `${here.pathname}${here.search}`, ids: listed, scrollY: window.scrollY });
    const facts: Array<{ word: string; evidence: string; note?: string; list?: string[]; tone?: 'warn' }> = [
       ...(row.since ? [{ word: 'Stopped here', evidence: `${bkk(row.since)} Bangkok (${row.waiting})` }] : []),
       ...row.facts,
@@ -421,7 +434,13 @@ function Opened({ row, id }: { row: StuckRow; id: string }) {
          </dl>
          <div className="bento-sr-acts">
             {rowLinks(row).map((link, i) => (
-               <Link className="bento-btn" data-kind={i ? undefined : 'ink'} key={link.to} to={link.to}>
+               <Link
+                  className="bento-btn"
+                  data-kind={i ? undefined : 'ink'}
+                  key={link.to}
+                  onClick={link.to.startsWith('/admin/user/') ? keepPlace : undefined}
+                  to={link.to}
+               >
                   {link.label}
                </Link>
             ))}
