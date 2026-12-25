@@ -73,7 +73,10 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       return <Navigate to="/mfa-challenge" state={{ from: location }} replace />;
    }
 
-   if ((user.accountStatus === 'blocked' || user.accountStatus === 'banned') && location.pathname !== '/account-restricted') {
+   // A blocked borrower may still pay back an open loan: on the way to Repay, App.tsx decides (canRepayWhileBlocked).
+   const isRepayTrip = location.pathname === '/repay' || (location.state as { returnTo?: string } | null)?.returnTo === 'repay';
+   const isRestricted = user.accountStatus === 'banned' || (user.accountStatus === 'blocked' && !isRepayTrip);
+   if (isRestricted && location.pathname !== '/account-restricted') {
       return <Navigate to="/account-restricted" replace />;
    }
 
