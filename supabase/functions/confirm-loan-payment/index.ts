@@ -438,7 +438,8 @@ serve(async (req) => {
    // Two more payments wait for the team: one whose transfer isn't tied to the account that made it
    // (transfer.unproven), and a transaction this loan already lists but whose transfer isn't marked spent
    // (recorded before transfers had their own key).
-   const isUnclear = (transfer.unproven === true && !senderIsProven) || ((loan.hash ?? []) as (string | null)[]).some((h) => h?.toLowerCase() === recordHash);
+   const alreadyListed = ((loan.hash ?? []) as (string | null)[]).some((h) => h?.toLowerCase() === recordHash);
+   const isUnclear = alreadyListed || (transfer.unproven === true && !senderIsProven);
    if (action === 'repay' && !presentedAdminToken && (isUnclear || !senderIsProven)) {
       const [shared, otherUsersWallet] = senderIsProven
          ? [false, false]
@@ -447,16 +448,21 @@ serve(async (req) => {
          // One alert per payment, however often it's resubmitted.
          const { error: firstTime } = await admin.from('orphan_payment_alerts').insert({ tx_hash: `held:${recordHash}` });
          if (!firstTime) {
-            const why = isUnclear
-               ? 'the transfer could not be tied to the account that paid, or this transaction is already on the loan'
-               : otherUsersWallet
-                 ? "it came from ANOTHER Moodeng user's wallet"
-                 : 'it came from a different wallet than the one this loan was paid out to, and several borrowers repay to that lender wallet';
+            const why = alreadyListed
+               ? 'this transaction is already on the loan'
+               : isUnclear
+                 ? 'the transfer could not be tied to the account that paid'
+                 : otherUsersWallet
+                   ? "it came from ANOTHER Moodeng user's wallet"
+                   : 'it came from a different wallet than the one this loan was paid out to, and several borrowers repay to that lender wallet';
             await postDiscord(
                {
                   content:
                      `🛑 ${loan.tracking_id}: repayment HELD, not recorded. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${method}) from ${transfer.from}: ${why}.\n` +
-                     `Someone may be claiming another person's payment. Check on Basescan that this borrower really sent it; if so, record it (admin replay) or mark the loan settled in Admin.${adminLine}`
+                     (alreadyListed
+                        ? 'It is probably counted already: do NOT record it again unless Basescan shows a second transfer from this borrower in it.'
+                        : "Someone may be claiming another person's payment. Check on Basescan that this borrower really sent it; if so, record it (admin replay) or mark the loan settled in Admin.") +
+                     adminLine
                },
                { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
             );

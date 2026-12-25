@@ -170,7 +170,7 @@ describe('every function that records a transfer spends the shared key', () => {
       expect(source).toContain('const spendHashes = [...new Set([normalizedHash, ...transfer.spendHashes])];');
       expect(source).toContain("select('hash').in('hash', spendHashes)");
       expect(source).toContain('p_spend_hashes: spendHashes');
-      expect(source).toContain('const isUnclear = (transfer.unproven === true && !senderIsProven)');
+      expect(source).toContain('const isUnclear = alreadyListed || (transfer.unproven === true && !senderIsProven)');
    });
 
    it('admin-refund-loan and admin-fund-loan use the same source', () => {
