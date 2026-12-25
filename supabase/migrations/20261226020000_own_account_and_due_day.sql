@@ -80,6 +80,26 @@ begin
 end
 $patch$;
 
+-- ---------- The same due-day mistake in three other rules ----------
+--   home_checkin_card: the card was hidden on the due day ("late"), while the app itself is not locked yet.
+--   paper_request_refused: "they have a late loan" from 08:00 Manila on the due day.
+--   emit_time_based_state_events: the change log said "overdue" on the due day.
+do $late$
+declare
+  v_fn text;
+  v_def text;
+begin
+  foreach v_fn in array array['public.home_checkin_card()', 'app_private.paper_request_refused(uuid,numeric)', 'private.emit_time_based_state_events()'] loop
+    v_def := pg_get_functiondef(v_fn::regprocedure);
+    if position('l.due_date < now()' in v_def) > 0 then
+      execute replace(v_def, 'l.due_date < now()', 'app_private.loan_past_due_at(l) <= now()');
+    elsif position('app_private.loan_past_due_at(l) <= now()' in v_def) = 0 then
+      raise exception '% is not the version this change was written for', v_fn;
+    end if;
+  end loop;
+end
+$late$;
+
 -- A risk check never uses a score from before the borrower's last loan change (a repayment, a moved due date, a new loan).
 create or replace function public.risk_check_input_for(p_user uuid)
 returns jsonb

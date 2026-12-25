@@ -22,6 +22,15 @@ create function app_private.dup_proven_via(p_me uuid, p_other uuid) returns text
   select coalesce(array_agg(via), '{}') from app_private.proof where (a, b) in ((p_me, p_other), (p_other, p_me)) $$;
 create function app_private.loan_past_due_at(p_loan public.loans) returns timestamptz language sql stable as $$
   select ((p_loan.due_date at time zone 'UTC')::date + 1)::timestamp at time zone p_loan.due_timezone $$;
+-- The late line of three other rules, as on live.
+create schema private;
+create function public.home_checkin_card() returns jsonb language plpgsql security definer set search_path to '' as $$ begin
+  return jsonb_build_object('show', not exists (select 1 from public.loans l where l.borrower_user_id = current_setting('test.me')::uuid and l.due_date < now())); end; $$;
+create function app_private.paper_request_refused(p_user uuid, p_amount numeric) returns boolean language plpgsql stable security definer set search_path to '' as $$ begin
+  return exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.due_date < now()); end; $$;
+create function private.emit_time_based_state_events() returns integer language plpgsql security definer set search_path to '' as $$ begin
+  return (select count(*) from public.loans l where l.loan_status = 'Lent' and l.borrower_user_id = current_setting('test.me')::uuid and l.due_date < now()); end; $$;
+revoke all on function public.home_checkin_card() from public, anon;
 create function app_private.risk_check_input(p uuid) returns jsonb language sql as $$ select '{}'::jsonb $$;
 create function public.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
 insert into public.users (id, email) select public.u(n), 'person' || n || '@example.com' from generate_series(1, 30) n;
@@ -64,6 +73,13 @@ begin
   insert into public.loans (borrower_user_id, due_date) values (public.u(4), (v_day - 1)::timestamp at time zone 'UTC');
   perform pg_temp.check('due yesterday, not paid', pg_temp.r(4), '["overdue_now=1"]');
   perform pg_temp.check('...and Critical', (select to_jsonb(current_risk_band) from public.users where id = public.u(4)), '"Critical"');
+
+  -- The three other rules, on the due day (person 1) and the day after (person 4).
+  perform set_config('test.me', public.u(1)::text, true);
+  perform pg_temp.check('due today: home card, papers, change log', jsonb_build_array(public.home_checkin_card() -> 'show', app_private.paper_request_refused(public.u(1), 1), private.emit_time_based_state_events()), '[true, false, 0]');
+  perform set_config('test.me', public.u(4)::text, true);
+  perform pg_temp.check('due yesterday: home card, papers, change log', jsonb_build_array(public.home_checkin_card() -> 'show', app_private.paper_request_refused(public.u(4), 1), private.emit_time_based_state_events()), '[false, true, 1]');
+  perform pg_temp.check('the card is still closed to people who are not signed in', to_jsonb(has_function_privilege('anon', 'public.home_checkin_card()', 'execute')), 'false');
 
   -- When they paid counts, not when the row was last touched.
   insert into public.loans (borrower_user_id, repayment_status, due_date, repaid_at) values (public.u(5), 'Paid', timestamptz '2026-11-10 00:00+00', timestamptz '2026-11-10 23:59+08');
