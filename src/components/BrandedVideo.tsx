@@ -66,7 +66,7 @@ export default function BrandedVideo({ videoId, tall = true, onEnded, onBroken }
    return (
       <div className="overflow-hidden rounded-[18px] border-2 border-[#7661f9] bg-[#1b1230] shadow-[0_4px_0_#4a35c9]">
          <div className="flex items-center gap-2 bg-[#6b55f7] px-3 py-2">
-            <img alt="" className="size-6 rounded-full bg-white object-contain" src="/moodenglogo.png" />
+            <img alt="" className="size-6 rounded-full bg-white object-contain" src="/moodenglogo.webp" />
             <span className="text-[14px] font-extrabold tracking-[0.01em] text-white">Moodeng Credit</span>
          </div>
          <div className={`${tall ? 'aspect-[9/16] max-h-[60vh]' : 'aspect-video'} w-full`}>

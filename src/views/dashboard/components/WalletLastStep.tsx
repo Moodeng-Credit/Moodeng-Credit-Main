@@ -43,13 +43,13 @@ export default function WalletLastStep({ onDone, onClose }: { onDone: (address: 
       <div className="fixed inset-0 z-[1200] flex items-end justify-center bg-black/50 sm:items-center" role="dialog" aria-modal="true">
          <div className="connect-ui flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 dark:bg-dv2-card sm:rounded-[24px]">
             <ConnectHero
-               image="/hippos/hippo-wallet.png"
+               image="/hippos/hippo-wallet.webp"
                subtitle="Your loan arrives here. It takes a few seconds."
                title="Last step: your wallet"
                trail={<StepTrail current={3} steps={['Loan', 'ID check', 'Wallet', 'Live']} />}
             />
             <div className="flex justify-center">
-               <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.png" phase={busy ? phase : null} />
+               <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.webp" phase={busy ? phase : null} />
             </div>
             {openfort.error && !busy ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{openfort.error}</p> : null}
             {needsFaceCheck && !busy ? (

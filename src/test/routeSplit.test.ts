@@ -93,6 +93,19 @@ describe('page stylesheets', () => {
       );
    });
 
+   it('the landing pages show before Google has sent the fonts, and still get them', () => {
+      for (const path of globSync('public/landing/*.css')) expect(read(path), path).not.toMatch(/@import\s+(url\()?['"]?https?:/);
+      for (const name of ['index', 'old-mobile', 'how-it-works', 'how-to-repay', 'how-to-cash-out', 'credit-levels', 'for-lenders', 'about', 'companies', 'book']) {
+         const html = read(`public/landing/${name}.html`).replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+         const fonts = html.match(/<link[^>]*fonts\.googleapis\.com\/css2[^>]*>/g) ?? [];
+         expect(fonts.length, name).toBe(1);
+         expect(fonts[0], name).toContain(`media="print" onload="this.media='all'"`);
+      }
+      // The sections that stay still while you scroll have a measured height: measured again once the fonts are there.
+      for (const path of ['public/landing/flow-section.js', 'public/landing/how-it-works.html'])
+         expect(read(path), path).toContain("document.fonts.addEventListener('loadingdone'");
+   });
+
    it('no stylesheet waits for another server before the page can show', () => {
       expect(read('src/globals.css')).not.toMatch(/@import\s+(url\()?['"]?https?:/);
       expect(read('src/styles/fonts.css').match(/font-family: 'SF Pro Display'/g)?.length).toBe(

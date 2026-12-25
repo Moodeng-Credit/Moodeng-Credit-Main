@@ -32,7 +32,7 @@ const track = (event: string, properties: Record<string, unknown>) => {
    }
 };
 
-const HIPPO = { android: '/hippos/hippo-chrome.png', ios: '/hippos/hippo-safari.png' };
+const HIPPO = { android: '/hippos/hippo-chrome.webp', ios: '/hippos/hippo-safari.webp' };
 
 export default function OpenInBrowserPrompt() {
    const location = useLocation();
