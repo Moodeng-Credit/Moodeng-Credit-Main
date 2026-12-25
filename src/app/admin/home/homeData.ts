@@ -112,19 +112,28 @@ export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup
    );
 }
 
-const paperGroup = (info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup =>
-   ready(
-      info,
-      papers.map((paper) => ({
-         id: paper.id,
-         title: paper.name,
-         detail: paper.why,
-         userId: paper.userId,
-         waitingSince: paper.waitingSince,
-         later: paper.later,
-         href: paper.href
-      }))
-   );
+/** One line a person, with how many papers of theirs wait: one sender never fills the whole list. The total stays papers. Pure. */
+export function paperGroup(info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup {
+   const people = new Map<string, PaperToDecide[]>();
+   for (const paper of papers) {
+      const key = paper.userId ?? paper.id;
+      people.set(key, [...(people.get(key) ?? []), paper]);
+   }
+   // The papers come in order (mostHeldUpFirst), so each person's first one is the one to open.
+   const items = [...people.values()].map((theirs): HomeWorkItem => {
+      const [first] = theirs;
+      return {
+         id: first.id,
+         title: first.name,
+         detail: [theirs.length > 1 ? `${theirs.length} papers` : null, first.why].filter(Boolean).join(' · ') || undefined,
+         userId: first.userId,
+         waitingSince: first.waitingSince,
+         later: first.later,
+         href: first.href
+      };
+   });
+   return { ...ready(info, items), total: papers.length };
+}
 
 /**
  * What we owe people now: affiliate payouts and lenders whose borrower is late. A bill we cannot pay yet (no wallet)
