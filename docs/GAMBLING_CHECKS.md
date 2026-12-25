@@ -117,6 +117,7 @@ again.
   are really in a message of theirs (checked in code) and a second AI question agrees.
 - **Ask:** only what is open, at most 3 of our own fixed questions in one message, at most 3 times, 8 AM to 10 PM Manila time,
   inside Messenger's 24 hours, never in the first hour after a person of the team typed there. Never why we ask.
+  A question of ours they answered half of is not sent again: we ask only the missing part, or a person reads the rest.
 - **Settled:** the open "Ask them" link gets their words and counts as answered, the 🎰 line says what they said, and the team
   gets one post. When we stop asking (3 times, 2 days without a word, or the chat closed), one post says what is not said.
 - **A person decides, always.** Nothing here approves or turns anyone down. The automatic follow-up goes first for 24 hours.

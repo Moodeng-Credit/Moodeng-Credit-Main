@@ -15,6 +15,7 @@ import {
    matterOf,
    nextMove,
    openGoals,
+   type Same,
    settleGoals,
    teamPost
 } from './bettingGoal.ts';
@@ -33,7 +34,7 @@ const LINES: Line[] = [
    },
    { n: 3, who: 'us', where: 'Messenger', at: at(3), text: 'Thank you!' }
 ];
-const NONE = new Map<string, string[]>();
+const NONE: Same = new Map();
 const AGENT = [{ q: 'freetime_money', transcript: 'yes, I am an agent of an online casino' }] as never;
 const READ = {
    agent: { yes: true, line: 2, quote: 'top up of members is my job there' },
@@ -164,7 +165,7 @@ Deno.test('a link is cut into its questions; a paper stays a paper', () => {
 
 Deno.test('a question of the link that repeats ours is not asked twice and is settled with it', () => {
    const parts = linkParts('1. Do you bet there too? 2. Who is Ben?');
-   const covered = new Map([['t1', ['own']]]);
+   const covered = new Map([['t1', { points: ['own'], whole: true }]]);
    const open = settleGoals('asked', parts, [], [], covered);
    assertEquals(
       goalAsks('asked', open, parts, covered, 'PH').map((a) => a.en.slice(0, 11)),
@@ -176,6 +177,32 @@ Deno.test('a question of the link that repeats ours is not asked twice and is se
       openGoals(done).map((g) => g.key),
       ['t2']
    );
+});
+
+Deno.test('a question they answered half of is never sent again: only what is missing, and then a person reads it', () => {
+   const parts = linkParts('1. How much do you earn there, and which account does it go to? 2. Do you bet there too, and who is Ben?');
+   const half = new Map([
+      ['t1', { points: ['earns', 'money'], whole: false }],
+      ['t2', { points: ['own'], whole: false }]
+   ]);
+   const base = [goal('job'), goal('site'), goal('earns', { value: '900' })];
+   const one = settleGoals('agent', parts, base, [], half);
+   const asks = goalAsks('agent', one, parts, half, 'PH').map((a) => a.en);
+   assertEquals(
+      asks.some((a) => /how much do you earn/i.test(a)),
+      false
+   );
+   // Nothing of the second one was said yet: it goes out because it holds more than our point, and ours not next to it.
+   assertEquals([asks.length, asks.at(-1)], [2, parts[1].text]);
+   const two = settleGoals('agent', parts, [...base, goal('money', { value: 'their own' }), goal('own', { value: 'no' })], [], half);
+   assertEquals(goalAsks('agent', two, parts, half, 'PH'), []);
+   assertEquals(
+      openGoals(two).map((g) => g.key),
+      ['t1', 't2']
+   );
+   const now = Date.UTC(2026, 11, 20, 4);
+   const o = { goals: two, rounds: 1, now, lastWrote: now, teamTypedAt: null, daytime: () => true, waitingSince: null, putOffAt: null };
+   assertEquals(nextMove({ ...o, nothingToAsk: true }), { do: 'person', why: 'partly' });
 });
 
 Deno.test('when to ask, wait, stop', () => {

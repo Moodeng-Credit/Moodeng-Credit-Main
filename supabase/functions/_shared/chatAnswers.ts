@@ -175,19 +175,20 @@ export const noteLine = (p: Pair): NoteLine => ({
    )
 });
 
+type AskHow = { ms?: number; temperature?: number; maxTokens?: number };
 /** One question to our main AI, answered in JSON. Throws when it can't be asked. */
-export const askJson = async (feature: string, system: string, user: string): Promise<unknown> => {
+export const askJson = async (feature: string, system: string, user: string, how: AskHow = {}): Promise<unknown> => {
    const res = await chatFetch({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(how.ms ?? 45_000),
       body: JSON.stringify({
          messages: [
             { role: 'system', content: withToday(system) },
             { role: 'user', content: user }
          ],
-         temperature: 0,
-         max_tokens: 4000,
+         temperature: how.temperature ?? 0,
+         max_tokens: how.maxTokens ?? 4000,
          response_format: { type: 'json_object' }
       })
    });
@@ -195,6 +196,25 @@ export const askJson = async (feature: string, system: string, user: string): Pr
    const json = await res.json();
    logAiUsage(feature, 'gemini', chatTokens(json));
    return JSON.parse(json?.choices?.[0]?.message?.content || 'null');
+};
+
+/**
+ * The same question, a second time when the first hangs or comes back empty. A read that takes 10 seconds sometimes hangs
+ * past 45, several times in a row (seen 2026-12-26), so we stop waiting sooner and the second ask is a little freer.
+ * Throws when neither gives an answer: "nothing said" is never guessed.
+ */
+export const askTwice = async (feature: string, system: string, user: string, ask: typeof askJson = askJson): Promise<unknown> => {
+   const once = async (how: AskHow) => {
+      const got = await ask(feature, system, user, { maxTokens: 2_000, ...how });
+      if (!got || typeof got !== 'object') throw new Error('AI gave no answer');
+      return got;
+   };
+   try {
+      return await once({ ms: 20_000 });
+   } catch (err) {
+      console.warn(`${feature}: asked again:`, err instanceof Error ? err.message : String(err));
+      return await once({ ms: 30_000, temperature: 0.5 });
+   }
 };
 
 /** The answers in this chat that are new, checked twice. Throws when the AI can't be asked. */
