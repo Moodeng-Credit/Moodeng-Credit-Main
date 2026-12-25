@@ -44,6 +44,8 @@ export type IncomePostInput = {
    waiting: boolean;
    /** Turned down for gambling by the automatic rule. */
    gamblingClosed?: boolean;
+   /** Closed because the paper says itself it is not real (samplePaperReject.ts). */
+   sampleClosed?: boolean;
    /** A rejected or blocked borrower: they are not messaged. */
    blocked?: boolean;
    /** Why they were asked to send it again, in the words they got. */
@@ -129,6 +131,8 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    const asked = (patch.questions ?? []).map((q) => q.en);
    const title = input.gamblingClosed
       ? '🚫 Turned down for gambling'
+      : input.sampleClosed
+        ? '🚫 Turned down: the paper itself says it is not real'
       : patch.decision === 'approved'
         ? '✅ Proof approved automatically'
         : resend
@@ -161,7 +165,7 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    return {
       title: `${title}: ${input.who}`,
       url: input.url,
-      tone: input.gamblingClosed || all.some((f) => f.severity === 'red') ? 'bad' : patch.decision === 'approved' ? 'good' : input.waiting ? 'check' : 'plain',
+      tone: input.gamblingClosed || input.sampleClosed || all.some((f) => f.severity === 'red') ? 'bad' : patch.decision === 'approved' ? 'good' : input.waiting ? 'check' : 'plain',
       facts,
       checks: [...new Set(checks)].slice(0, MAX_CHECKS),
       aiNotes: all.filter((f) => AI_FLAGS.has(f.code)).slice(0, 2).map(plainDetail),

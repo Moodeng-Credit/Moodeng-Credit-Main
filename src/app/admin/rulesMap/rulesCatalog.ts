@@ -632,6 +632,15 @@ export const RULES: Rule[] = [
       on: isOn('garbled_words')
    },
    {
+      id: 'f_sample',
+      group: 'fit',
+      name: 'The paper says it is not real',
+      when: 'Printed on it: an unofficial mockup, made for layout purposes, an AI-generated payslip, or “sample payslip” together with “not an official payroll document” or “do not use as proof of income”. On a photo, two reads must both see it. “Not an official receipt” or “no signature required” is normal and does not count.',
+      effect: 'no',
+      then: 'Rejected automatically, with the printed words in a team note on their file. Someone approved, or with a funded loan, gets no new loans; the open loan stays. They are told it is closed, not why. Only one soft sign, like “sample payslip” alone: a person looks.',
+      on: (s) => s.sample_papers === 'reject'
+   },
+   {
       id: 'f_sum',
       group: 'fit',
       name: 'Payslip that does not add up',

@@ -48,6 +48,7 @@ import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, papersLook, papersStopAutoGood, papersToAsk, proofAskOnLink } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
+import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -131,6 +132,7 @@ type Row = {
       medical?: MedicalRead | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
       garbled_print?: string;
+      sample_paper?: { fake: boolean; line: string; words: string[] };
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -334,8 +336,10 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    // The same for a paper they sent after applying (latePapers.ts), and for what the backup reader saw (gamblingBackup.ts).
    // Nor garbled print: a question about it would say how to fix a fake.
    const garbled = (grade as { garbled_print?: string } | null | undefined)?.garbled_print;
+   // Nor what a sample paper prints about itself.
+   const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup && f !== garbled))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample))];
 };
 
 async function geminiJson(
@@ -721,6 +725,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (betting.late) out.push(betting.late);
    // Garbled print on a paper (garbledWords.ts): the team looks.
    if (grade?.garbled_print) out.push(grade.garbled_print);
+   // A paper that may be a sample, or one whose account the rule could not close: the team looks.
+   if (grade?.sample_paper) out.push(grade.sample_paper.line);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -746,6 +752,25 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if ((grade?.income?.read as { ai_made?: unknown } | null | undefined)?.ai_made === true) out.push('proof of income looks made by an AI tool');
    return out;
 };
+
+/**
+ * A paper that says itself it is a sample or not official (samplePaper.ts, George 2026-12-26: "reject auto"). True when it
+ * closed the pre-screening. Let back in by the team, or only one soft sign: the red line on the card, and a person decides.
+ */
+async function sampleNotFit(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }): Promise<boolean> {
+   try {
+      const s = row.grade?.sample_paper;
+      if (!s?.fake) return false;
+      const mode = await loadSampleMode(svc);
+      if (mode === 'off' || (row.user_id && (await letBackIn(svc, row.user_id)))) return false;
+      const closed = await autoRejectPreScreening(svc, row, card, `the paper itself says it is not real: “${(s.words[0] ?? '').slice(0, 60)}”`, mode === 'reject' ? 'on' : 'dry');
+      if (closed && row.user_id) await noteSample(svc, row.user_id, { level: 'fake', words: s.words }, 'sign-up paper', 'Turned down automatically at sign-up. They were not told why.');
+      return closed;
+   } catch (err) {
+      console.error('sample paper: pre-screening not closed', row.id, err instanceof Error ? err.message : err);
+      return false;
+   }
+}
 
 /**
  * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
@@ -1108,6 +1133,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             return;
          }
       }
+      // A paper that says itself it is not real → turned down, whatever the score, also when it came later (George 2026-12-26).
+      if (await sampleNotFit(svc, row, card)) return;
       // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
       if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file names the AI tool) → ❌ (George 2026-11-29). An AI stamp alone waits for a person.

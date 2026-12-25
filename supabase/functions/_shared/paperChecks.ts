@@ -12,7 +12,7 @@ import { isLoanLine } from './deductionType.ts';
 import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
 
 export const PAPER_CHECKS_SWITCH = 'paper_checks';
-export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused';
+export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused' | 'sample';
 /** The second read of the name. `second` = the name it saw; unsure = it did not settle it. */
 export type NameRead = { first: string; second: string | null; says: 'theirs' | 'other' | 'unsure' };
 export type LoanLine = { label: string; amount: number; taken: boolean };
@@ -24,6 +24,8 @@ export type PaperChecks = {
    ends?: string;
    /** Only with 'edited': what the file itself says. */
    made_with?: string;
+   /** Only with 'sample': what is printed on it (samplePaper.ts). */
+   sample?: string[];
    /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
    loans?: { taken: number; not_taken: number; lines: LoanLine[] };
 };
@@ -137,6 +139,12 @@ export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    };
 };
 
+/** The checks of a paper that says itself it is a sample: also when nothing else on it could be read. Pure. */
+export const withSample = (c: PaperChecks | null, words: string[]): PaperChecks => {
+   const base: PaperChecks = c ?? { v: 1, hold: [], name: { on: null, id: null, level: null } };
+   return { ...base, hold: [...base.hold.filter((h) => h !== 'sample'), 'sample'], sample: words.slice(0, 5) };
+};
+
 const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s);
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 /** "2025-11-30" → "Nov 30, 2025". */
@@ -162,6 +170,8 @@ export const holdWords = (c: PaperChecks): string[] =>
             return `the file was changed or made with a tool: ${c.made_with}`;
          case 'reused':
             return 'another account sent the same file';
+         case 'sample':
+            return `it says itself it is a sample or not official: “${cut((c.sample ?? [])[0] ?? '')}”`;
       }
    });
 /** "Loans on this payslip: ₱18,088 taken from the pay, ₱12,681 more due but not taken." Pure. */

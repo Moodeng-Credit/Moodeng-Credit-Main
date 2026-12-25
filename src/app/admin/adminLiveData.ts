@@ -216,7 +216,8 @@ const REJECT_REASON: Record<string, string> = {
    gambling: 'gambling',
    too_many_reschedules: 'moved the call too many times',
    income_costs: 'income and costs',
-   no_papers: 'sent no papers in 7 days'
+   no_papers: 'sent no papers in 7 days',
+   sample_paper: 'sent a made-up paper'
 };
 
 /**

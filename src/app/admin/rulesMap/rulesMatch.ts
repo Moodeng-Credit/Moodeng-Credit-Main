@@ -309,6 +309,8 @@ const DOC_RULE: Record<string, string> = {
    garbled_print: 'f_garbled',
    garbled_print_look: 'f_garbled',
    garbled_print_before: 'f_garbled',
+   sample_paper: 'f_sample',
+   sample_paper_look: 'f_sample',
    balance_math: 'f_edit',
    running_balance: 'f_edit',
    payslip_math: 'f_edit',
@@ -350,7 +352,8 @@ const CHECK_RULE: Record<string, [string, string]> = {
    business_name: ['f_name', 'Only a business name on it'],
    old: ['f_short', 'Too old'],
    edited: ['f_edit', 'Signs of editing'],
-   reused: ['f_edit', 'Used before']
+   reused: ['f_edit', 'Used before'],
+   sample: ['f_sample', 'Says itself it is not real']
 };
 const PAPER_CODE: Record<string, string> = {
    short_history: 'f_short',

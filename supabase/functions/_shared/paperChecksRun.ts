@@ -4,12 +4,16 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fileMarkers } from './fileForensics.ts';
-import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, reusedIn, riskOf, scoreOf } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForWords, reusedIn, riskOf, scoreOf } from './incomeDocs.ts';
+import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
-import { paperChecks, type PaperChecks } from './paperChecks.ts';
+import { paperChecks, type PaperChecks, withSample } from './paperChecks.ts';
+import { type SampleFound, sampleIn } from './samplePaper.ts';
+import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import type { GamblingFile } from './statementGambling.ts';
+import { sendTelegramMessage } from './telegram.ts';
 import { WHOSE_PAPER_ID } from './whosePaper.ts';
 
 type Db = Pick<SupabaseClient, 'rpc'> & Partial<Pick<SupabaseClient, 'from' | 'storage'>>;
@@ -55,10 +59,40 @@ type SavedScan = { userId: string | null; origin: string; slot?: string | null; 
 /** A copy of a proof of income: that row has its own checks. The dashboard's bill is a copy with nothing else behind it. */
 const hasOwnChecks = (origin: string, slot: string | null | undefined) => origin === 'income_doc' && slot !== 'dashboard_bill';
 
+const WHERE: Record<string, string> = { statement: 'money history', intake_card: 'sign-up paper', proof_request: 'proof link', income_doc: 'bill' };
+/** Does it say itself that it is not real (samplePaper.ts)? Null = no, or the switch is off. */
+const sampleOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes'>): Promise<SampleFound | null> => {
+   if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
+   const files = asFiles(s.paths, s.bytes);
+   return await sampleIn(photosForWords(files), await pdfWords(files), () => geminiKeyOf(svc));
+};
+/** The team hears it at once, and the account is closed by the rule. */
+const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound): Promise<void> => {
+   // No account yet: the label stays on the paper, and the grade looks at it again.
+   if (!s.userId) return;
+   const done = await rejectForSample(svc, s.userId, found, WHERE[s.origin] ?? 'paper');
+   if (!done) return;
+   const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
+   const { data: user } = await svc.from('users').select('username, display_name').eq('id', s.userId).maybeSingle();
+   const to = (chat as { value?: string | null } | null)?.value;
+   const u = user as { username?: string | null; display_name?: string | null } | null;
+   if (to) await sendTelegramMessage(to, `${u?.display_name ?? u?.username ?? s.userId}\n${done.line}`.slice(0, 3900)).catch(() => undefined);
+   if (closedForSample(done)) console.log('sample paper: closed', s.userId);
+};
+
 /** Right after a copy is saved, in the background. Never throws. */
 export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: string[] | null): Promise<void> {
    try {
-      if (hasOwnChecks(s.origin, s.slot) || typeof svc.from !== 'function' || s.doc.readable === false) return;
+      if (hasOwnChecks(s.origin, s.slot) || typeof svc.from !== 'function') return;
+      // The grade looks for this itself, before it decides (preScreening.ts). An unreadable paper is looked at too: "a sample,
+      // not a payslip" is exactly what the reader calls unreadable.
+      const sample = s.origin === 'prescreen_grade' ? null : await sampleOnPaper(svc, s);
+      if (s.doc.readable === false) {
+         if (!sample) return;
+         const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: withSample(null, sample.words), p_holder: null, p_read: null });
+         if (error) console.warn('paper checks: not saved', error.message);
+         return await actOnSample(svc as SupabaseClient, s, sample);
+      }
       const db = svc as Pick<SupabaseClient, 'from'>;
       const idName = s.userId ? await idNameOf(db, s.userId) : null;
       const key = Deno.env.get('DEEPSEEK_API_KEY');
@@ -74,14 +108,31 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
       });
       const { error } = await svc.rpc('document_scan_checked', {
          p_id: id,
-         p_checks: checks,
+         p_checks: sample ? withSample(checks, sample.words) : checks,
          p_holder: read?.says === 'theirs' ? doc.holder_name : null,
          p_read: read
       });
       if (error) console.warn('paper checks: not saved', error.message);
+      if (sample) await actOnSample(svc as SupabaseClient, s, sample);
    } catch (err) {
       console.warn('paper checks: not done', err instanceof Error ? err.message : String(err));
    }
+}
+
+/**
+ * Saved copies looked at for "this is a sample" again. Nobody is messaged, nothing is saved, nobody is turned down
+ * (kyc-cross-check {"sample_papers": {"ids": […]}}): to try the rule on papers we already have.
+ */
+export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promise<Array<{ id: string; files: number; found: SampleFound | null }>> {
+   const { data, error } = await svc.from('document_scans').select('id, paths').in('id', ids.slice(0, 20));
+   if (error) throw new Error(error.message);
+   return await Promise.all(
+      ((data ?? []) as Array<{ id: string; paths: string[] | null }>).map(async (r) => {
+         const { paths, bytes } = await load(svc, r.paths ?? []);
+         const files = asFiles(paths, bytes);
+         return { id: r.id, files: files.length, found: await sampleIn(photosForWords(files), await pdfWords(files), () => geminiKeyOf(svc)) };
+      })
+   );
 }
 
 // ── papers read before the checks, or before their ID was checked ─────────────────────────────────────────────

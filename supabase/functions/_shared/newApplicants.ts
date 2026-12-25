@@ -67,7 +67,8 @@ const REASONS: Record<string, string> = {
    too_many_reschedules: 'moved their call too often',
    linked_account: 'linked to an account we turned down',
    income_costs: 'health costs too high for their income',
-   no_papers: 'sent no papers'
+   no_papers: 'sent no papers',
+   sample_paper: 'sent a made-up paper'
 };
 
 const isHistory = (type: string | null | undefined) => /_(history|statement)$/.test(type ?? '');
