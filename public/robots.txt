@@ -15,11 +15,10 @@ Disallow: /verify
 Disallow: /role-selection
 Disallow: /profile
 Disallow: /milestones
-Disallow: /login
-Disallow: /sign-up
-Disallow: /signup
 Disallow: /forgot-password
 Disallow: /reset-password
 Disallow: /user/
+
+# /sign-in and /sign-up are the real pages (there is no /login or /signup page) and stay open to crawlers.
 
 Sitemap: https://moodeng.app/sitemap.xml
