@@ -3,6 +3,7 @@ import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/cale
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
+import { labelOf, loadLoanLabels, type LoanLabels, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
@@ -1937,7 +1938,10 @@ export interface BorrowerContactRow {
    lineId: string | null;
    fundedLoanCount: number;
    repaidLateCount: number;
+   /** Late now, without the loans the team marked "not counted" (loanLabels.ts). */
    overdueNowCount: number;
+   /** Late now on a loan the team marked: the marks, said on their card. Never in the late list. */
+   lateNotCounted?: NotCountedKind[];
    createdAt: string | null;
    accountStatus: string | null;
    // How due-date reminders reach them (admin_reminder_reach); undefined until loaded.
@@ -1967,24 +1971,35 @@ const clean = (value: unknown): string | null => {
    return text ? text : null;
 };
 
-export function buildBorrowerContactRows(users: AnyRow[], loans: AnyRow[], kyc: AnyRow[], now = Date.now()): BorrowerContactRow[] {
+export function buildBorrowerContactRows(
+   users: AnyRow[],
+   loans: AnyRow[],
+   kyc: AnyRow[],
+   now = Date.now(),
+   labels: LoanLabels = NO_LABELS
+): BorrowerContactRow[] {
    const kycName = new Map<string, string>();
    for (const row of kyc) {
       const name = clean(row.full_name) ?? clean([row.first_name, row.last_name].filter(Boolean).join(' '));
       if (row.user_id && name && !kycName.has(row.user_id)) kycName.set(row.user_id, name);
    }
-   const stats = new Map<string, { funded: number; late: number; overdue: number }>();
+   const noLoans = () => ({ funded: 0, late: 0, overdue: 0, notCounted: new Set<NotCountedKind>() });
+   const stats = new Map<string, ReturnType<typeof noLoans>>();
    for (const loan of loans) {
       if (!loan.borrower_user_id || !loan.funded_at || loan.is_test) continue;
-      const s = stats.get(loan.borrower_user_id) ?? { funded: 0, late: 0, overdue: 0 };
+      const s = stats.get(loan.borrower_user_id) ?? noLoans();
       s.funded += 1;
       const closed = Boolean(loan.repaid_at || loan.refunded_at || loan.offplatform_settled_at);
       if (loan.repaid_at && isLateAt(loan.due_date, loan.due_timezone, Date.parse(loan.repaid_at))) s.late += 1;
-      if (!closed && isLoanLate(loan, now)) s.overdue += 1;
+      if (!closed && isLoanLate(loan, now)) {
+         const mark = labelOf({ id: loan.id }, labels)?.notCounted;
+         if (mark) s.notCounted.add(mark);
+         else s.overdue += 1;
+      }
       stats.set(loan.borrower_user_id, s);
    }
    return users.map((u) => {
-      const s = stats.get(u.id) ?? { funded: 0, late: 0, overdue: 0 };
+      const s = stats.get(u.id) ?? noLoans();
       return {
          id: u.id,
          username: u.username,
@@ -2002,6 +2017,7 @@ export function buildBorrowerContactRows(users: AnyRow[], loans: AnyRow[], kyc: 
          fundedLoanCount: s.funded,
          repaidLateCount: s.late,
          overdueNowCount: s.overdue,
+         lateNotCounted: [...s.notCounted],
          createdAt: u.created_at ?? null,
          accountStatus: u.account_status ?? null
       };
@@ -2022,7 +2038,7 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    );
    const borrowers = users.filter((u) => !u.is_test);
    const ids = borrowers.map((u) => u.id);
-   const [loans, kyc, contacts, reach, readStates] = await Promise.all([
+   const [loans, kyc, contacts, reach, readStates, labels] = await Promise.all([
       queryByIdChunks(ids, (chunk) =>
          requireOk<AnyRow[]>(
             supabase
@@ -2049,7 +2065,9 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
       ),
       optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), []),
       // Empty until the read-state migration is applied; the list works without it.
-      optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), [])
+      optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), []),
+      // Without the marks every late loan counts: the list itself must still open.
+      loadLoanLabels().catch(() => NO_LABELS)
    ]);
    const readByUser = messengerReadByUser(readStates);
    const reachByUser = new Map<string, AdminReminderReach>();
@@ -2068,7 +2086,7 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    }
    const datesByUser = new Map<string, string[]>();
    for (const c of contacts) datesByUser.set(c.user_id, [...(datesByUser.get(c.user_id) ?? []), c.occurred_at]);
-   return buildBorrowerContactRows(borrowers, loans, kyc).map((r) => ({
+   return buildBorrowerContactRows(borrowers, loans, kyc, Date.now(), labels).map((r) => ({
       ...r,
       messengerContactDates: datesByUser.get(r.id) ?? [],
       reminders: reachByUser.get(r.id),

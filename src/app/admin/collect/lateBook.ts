@@ -180,6 +180,13 @@ const byUrgency = (a: BookRow, b: BookRow): number => {
    );
 };
 
+/** People who are late only on loans marked "not counted". A page with a late list of its own leaves them out of it. */
+export function lateOnlyMarked(book: LateBook): ReadonlySet<string> {
+   const late = book.rows.filter((row) => (row.daysLate ?? 0) > 0);
+   const counted = new Set(late.filter((row) => row.notCounted == null).map((row) => row.userId));
+   return new Set(late.map((row) => row.userId).filter((id) => !counted.has(id)));
+}
+
 /** One band's loans, most urgent first. */
 export const rowsInBand = (book: LateBook, key: BandKey): BookRow[] => book.rows.filter((row) => inBand(row, key)).sort(byUrgency);
 

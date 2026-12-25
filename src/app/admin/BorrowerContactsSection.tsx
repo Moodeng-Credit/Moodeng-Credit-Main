@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { byNewestRead, isReadNoReply, messengerReadLine } from '@/app/admin/messengerReadModel';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
@@ -321,6 +322,11 @@ export default function BorrowerContactsSection() {
                      </div>
                      <div className="flex flex-wrap gap-2">
                         {r.overdueNowCount ? <Chip tone="bad">Overdue now ({r.overdueNowCount})</Chip> : null}
+                        {r.lateNotCounted?.map((mark) => (
+                           <span key={mark} title={NOT_COUNTED_VIEW[mark].title}>
+                              <Chip>{NOT_COUNTED_VIEW[mark].label}, not counted</Chip>
+                           </span>
+                        ))}
                         {r.repaidLateCount ? <Chip tone="warn">Repaid late ×{r.repaidLateCount}</Chip> : null}
                         <Chip>{r.fundedLoanCount} funded loan{r.fundedLoanCount === 1 ? '' : 's'}</Chip>
                         {CONTACT_STEP_EXEMPT_USER_IDS.has(r.id) ? <Chip tone="good">Facebook not required</Chip> : null}
