@@ -496,5 +496,6 @@ export const thSignup: Record<string, string> = {
    'No password needed.': 'ไม่ต้องใช้รหัสผ่าน',
    "Works right here in Facebook: we'll email you an 8-digit code.": 'ใช้ได้เลยใน Facebook: เราจะส่งรหัส 8 หลักไปที่อีเมลของคุณ',
    "Works right here in Messenger: we'll email you an 8-digit code.": 'ใช้ได้เลยใน Messenger: เราจะส่งรหัส 8 หลักไปที่อีเมลของคุณ',
-   'Pick a password, then enter the 8-digit code we email you.': 'ตั้งรหัสผ่าน แล้วกรอกรหัส 8 หลักที่เราส่งทางอีเมล'
+   'Pick a password, then enter the 8-digit code we email you.': 'ตั้งรหัสผ่าน แล้วกรอกรหัส 8 หลักที่เราส่งทางอีเมล',
+   'Or open in Chrome': 'หรือเปิดใน Chrome'
 };

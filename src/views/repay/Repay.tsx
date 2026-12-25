@@ -138,6 +138,7 @@ import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
 import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
+import { OpenAppHelp, useOpenSourceApp } from '@/views/repay/openSourceApp';
 import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
 import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, GcryptoGuideLink, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
@@ -857,6 +858,17 @@ export default function Repay() {
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
    // Inside Messenger / Facebook the app link breaks our page (Android) or may do nothing (iPhone), so say it instead.
    const openAppNote = activeSource.deepLink && appLinksUnreliable(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
+   const sourceApp = useOpenSourceApp(
+      activeSource,
+      (app) => trackRepay('repay_open_app_not_opened', { app }),
+      (app, ms) => trackRepay('repay_open_app_opened_late', { app, ms })
+   );
+   const openAppYourself = OPEN_APP_YOURSELF[activeSource.id];
+   // GCrypto only exists inside the GCash app: its website can't help them.
+   const openAppHelp =
+      sourceApp.failed && openAppYourself ? (
+         <OpenAppHelp note={openAppYourself} website={activeSource.id === 'gcrypto' ? null : activeSource.href} />
+      ) : null;
 
    // Fee tag next to each source's name: the rounded fee for sources we have figures for, otherwise
    // the generic "Small fee".
@@ -2303,25 +2315,17 @@ export default function Repay() {
                {openAppNote}
             </p>
          ) : (
-            <button
-               type="button"
-               onClick={() => {
-                  if (!activeSource.deepLink) {
-                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                     return;
-                  }
-                  // Try app scheme; if app not installed the location change is a no-op,
-                  // so fall back to the web URL after 1.5 s.
-                  window.location.href = activeSource.deepLink;
-                  setTimeout(() => {
-                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                  }, 1500);
-               }}
-               className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
-            >
-               {activeSource.action}
-               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            </button>
+            <>
+               <button
+                  type="button"
+                  onClick={sourceApp.open}
+                  className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
+               >
+                  {activeSource.action}
+                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
+               </button>
+               {openAppHelp ? <div className="mt-3">{openAppHelp}</div> : null}
+            </>
          )}
 
          {/* Fee attribution — only for paid sources */}
@@ -3075,15 +3079,6 @@ export default function Repay() {
          window.scrollTo({ top: 0, behavior: 'smooth' });
       };
       const appName = activeSource.label;
-      const openSourceApp = () => {
-         if (!activeSource.deepLink) {
-            window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-            return;
-         }
-         // Try the app; if it isn't installed nothing happens, so open the website after 1.5 s.
-         window.location.href = activeSource.deepLink;
-         setTimeout(() => window.open(activeSource.href, '_blank', 'noopener,noreferrer'), 1500);
-      };
       // PDAX: they type the pesos. Its price runs ~2% over the market rate and sending out costs a
       // little USDC, so round up with a buffer.
       const pdaxPesosValue =
@@ -3241,13 +3236,14 @@ export default function Repay() {
             >
                <div className="flex items-center justify-between gap-2">
                   <span className="text-[14px] font-semibold text-[#efe6ff]">You pay</span>
+                  {/* Plain words, no pill: with an outline around them people tapped them like a button (Dec 2026). */}
                   {clearsLoan ? (
-                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 py-[3px] pl-1 pr-3 text-[13px] font-extrabold">
+                     <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold">
                         <img src="/repay-story/seal.webp" alt="" aria-hidden="true" className="size-[26px]" />
                         Clears your loan
                      </span>
                   ) : (
-                     <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[13px] font-extrabold">
+                     <span className="text-[13px] font-extrabold">
                         {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
                      </span>
                   )}
@@ -3586,7 +3582,10 @@ export default function Repay() {
 
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
-                  <DoneRow>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</DoneRow>
+                  <p className="flex items-start gap-2 px-1 text-[15px] font-semibold leading-[20px] text-[#1f7a3d] dark:text-[#8fe3a8]">
+                     <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={3} />
+                     <span>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</span>
+                  </p>
                ) : null}
 
                {/* ── Enough USDC already: pay in one tap ───────────────────── */}
@@ -3700,12 +3699,14 @@ export default function Repay() {
                         path={FUND_SOURCE_PATHS[activeSource.id]}
                         buyTip={buyTip}
                         money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                        openApp={openSourceApp}
+                        openApp={sourceApp.open}
                         openAppNote={openAppNote}
+                        openAppHelp={openAppHelp}
                         addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
                         finalStep={arrivalCheck}
                         memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
                         onStep={(index, key) => {
+                           sourceApp.clear();
                            trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
                            onGuideStep(key);
                         }}

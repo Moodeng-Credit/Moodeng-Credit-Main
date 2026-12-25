@@ -247,5 +247,8 @@ export const thRepay: Record<string, string> = {
    'Pick the Base network in': 'เลือกเครือข่าย Base ใน',
    'paste address': 'วางที่อยู่',
    'Paste wallet address': 'วางที่อยู่กระเป๋าเงิน',
-   confirm: 'ยืนยัน'
+   confirm: 'ยืนยัน',
+   // The app did not open (OpenAppHelp)
+   "Didn't open?": 'ไม่เปิดใช่ไหม?',
+   'Or use the website': 'หรือใช้เว็บไซต์'
 };

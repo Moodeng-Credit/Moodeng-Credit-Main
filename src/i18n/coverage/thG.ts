@@ -728,7 +728,8 @@ export const thaiCoverageG: Record<string, string> = {
    'My Instant Wallet payment failed': 'การชำระเงินจาก Instant Wallet ของฉันไม่สำเร็จ',
    // VideoCallStep / ConnectStep: confirm the call 1 hour before
    'Confirm 1 hour before your call': 'ยืนยัน 1 ชั่วโมงก่อนคอล',
-   "Tap “I'll be there” here or on Messenger — or it's cancelled.": 'แตะ “ฉันจะเข้าร่วม” ที่นี่หรือใน Messenger — ไม่งั้นคอลจะถูกยกเลิก',
+   "We'll message you 1 hour before. Tap “I'll be there” then, or the call is cancelled.":
+      'เราจะส่งข้อความหาคุณ 1 ชั่วโมงก่อนคอล ถึงตอนนั้นแตะ “ฉันจะเข้าร่วม” ไม่งั้นคอลจะถูกยกเลิก',
    'Your call is in under an hour — tap “I’ll be there” now to keep it.':
       'อีกไม่ถึงชั่วโมงจะถึงเวลาคอล — แตะ “ฉันจะเข้าร่วม” ตอนนี้เพื่อรักษานัดไว้',
    'You’re booked! You can apply right after the call.': 'จองแล้ว! คุณขอเงินกู้ได้ทันทีหลังคอล',

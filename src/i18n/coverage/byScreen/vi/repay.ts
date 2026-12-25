@@ -249,5 +249,8 @@ export const viRepay: Record<string, string> = {
    'Pick the Base network in': 'Chọn mạng Base trong',
    'paste address': 'dán địa chỉ',
    'Paste wallet address': 'Dán địa chỉ ví',
-   confirm: 'xác nhận'
+   confirm: 'xác nhận',
+   // The app did not open (OpenAppHelp)
+   "Didn't open?": 'Không mở được?',
+   'Or use the website': 'Hoặc dùng trang web'
 };

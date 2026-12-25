@@ -254,5 +254,8 @@ export const idRepay: Record<string, string> = {
    'Pick the Base network in': 'Pilih jaringan Base di',
    'paste address': 'tempel alamat',
    'Paste wallet address': 'Tempel alamat dompet',
-   confirm: 'konfirmasi'
+   confirm: 'konfirmasi',
+   // The app did not open (OpenAppHelp)
+   "Didn't open?": 'Tidak terbuka?',
+   'Or use the website': 'Atau pakai situs webnya'
 };
