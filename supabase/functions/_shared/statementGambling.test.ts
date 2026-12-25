@@ -1,5 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import {
+   daySigns,
+   oncePerRow,
    aiLineHits,
    benchScore,
    checkPhotosForGambling,
@@ -325,4 +327,12 @@ Deno.test('the example answer shows a betting line with its amount, and an amoun
    assertEquals(Object.keys(bet), ['text', 'betting', 'name', 'amount', 'dir', 'when']);
    assertEquals([1200, '1,200.00', '₱50', '-10.00', 'PHP 9,420.5'].map(toPesos), [1200, 1200, 50, 10, 9420.5]);
    assertEquals([null, '', 'n/a', '12/06', '1.200.00', NaN].map(toPesos), [null, null, null, null, null, null]);
+});
+
+Deno.test('dates without a year or in numbers: different days are different bets, the same day on two screenshots is one', () => {
+   const count = (...when: string[]) => oncePerRow(when.map((w, page) => ({ name: 'B', line: 'Payment to B', from: 'ai_read' as const, amount: 500, page, when: w })), (h) => ({ ...daySigns(h.when), clock: null })).length;
+   assertEquals(count('12/03/2026', '12/10/2026', '12/17/2026'), 3);
+   assertEquals(count('Dec 3', 'Dec 4', '5 Dec'), 3);
+   assertEquals([count('12/03/2026', '12/3'), count('Dec 3', 'Dec 3, 2026'), count('2026-12-03', 'December 3'), count('Dec 3', '')], [1, 1, 1, 1]);
+   assertEquals(daySigns('no date 9:10 PM'), { day: null, monthDay: null, numbers: null });
 });

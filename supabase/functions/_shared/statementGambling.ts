@@ -102,7 +102,20 @@ export const clockIn = (text: string | null | undefined): string | null => {
    return m ? `${Number(m[1]) % 12}:${m[2]}` : null;
 };
 /** What tells two rows apart. Null = not printed, or not read. */
-export type RowSigns = { day: string | null; clock: string | null; balance?: number | null; ref?: string | null };
+export type RowSigns = { day: string | null; clock: string | null; balance?: number | null; ref?: string | null; monthDay?: string | null; numbers?: string | null };
+const MONTH_DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})\b|\b(\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+const NUMBERS = /\b(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?\b/;
+/**
+ * The day as printed, for dates we can't be sure of: "Dec 3" has no year, "12/03" can be two days. Two different ones
+ * are still two days. `monthDay` is there for a full date too, so "Dec 3" and "Dec 3, 2026" are one day. Pure.
+ */
+export const daySigns = (text: string): Pick<RowSigns, 'day' | 'monthDay' | 'numbers'> => {
+   const day = dayIn(text);
+   if (day) return { day, monthDay: `${new Date(`${day}T00:00:00Z`).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }).toLowerCase()} ${Number(day.slice(8))}`, numbers: null };
+   const m = MONTH_DAY.exec(text);
+   const n = NUMBERS.exec(text);
+   return { day: null, monthDay: m ? `${(m[1] ?? m[4]).toLowerCase()} ${Number(m[2] ?? m[3])}` : null, numbers: n ? `${Number(n[1])}/${Number(n[2])}` : null };
+};
 const apart = <T>(a: T | null | undefined, b: T | null | undefined): boolean => a != null && b != null && a !== b;
 /**
  * Betting rows of several screenshots → each row once. Screenshots overlap, each is read on its own, and two reads word
@@ -118,13 +131,13 @@ export const oncePerRow = <H extends GamblingHit>(hits: readonly H[], signs: (h:
          const key = `${hit.name}|${hit.amount == null ? '' : Math.abs(hit.amount)}|${hit.dir === 'in' || (hit.dir !== 'out' && cameIn(hit.line))}`;
          const s = signs(hit);
          const same = kept.filter(
-            (k) => hit.amount != null && k.key === key && !k.pages.has(page) && !apart(k.signs.day, s.day) && !apart(k.signs.clock, s.clock) && !(apart(k.signs.balance, s.balance) && apart(k.signs.ref, s.ref))
+            (k) => hit.amount != null && k.key === key && !k.pages.has(page) && !apart(k.signs.day, s.day) && !apart(k.signs.clock, s.clock) && !apart(k.signs.monthDay, s.monthDay) && !apart(k.signs.numbers, s.numbers) && !(apart(k.signs.balance, s.balance) && apart(k.signs.ref, s.ref))
          );
          const twin = same.find((k) => k.signs.day === s.day && k.signs.clock === s.clock) ?? same[0];
          if (!twin) kept.push({ hit, key, signs: s, pages: new Set([page]) });
          else {
             twin.pages.add(page);
-            twin.signs = { day: twin.signs.day ?? s.day, clock: twin.signs.clock ?? s.clock, balance: twin.signs.balance ?? s.balance, ref: twin.signs.ref ?? s.ref };
+            twin.signs = { day: twin.signs.day ?? s.day, clock: twin.signs.clock ?? s.clock, balance: twin.signs.balance ?? s.balance, ref: twin.signs.ref ?? s.ref, monthDay: twin.signs.monthDay ?? s.monthDay, numbers: twin.signs.numbers ?? s.numbers };
          }
       }
    }
@@ -495,7 +508,7 @@ export async function scanForGambling(opts: {
          const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000, opts.feature);
          checked.images = r.read;
          checked.lines += r.lines.length;
-         hits.push(...oncePerRow(aiLineHits(r.lines, opts.merchants, own), (h) => ({ day: dayIn(`${h.when ?? ''} ${h.line}`), clock: clockIn(h.when) ?? clockIn(h.line) })));
+         hits.push(...oncePerRow(aiLineHits(r.lines, opts.merchants, own), (h) => ({ ...daySigns(`${h.when ?? ''} ${h.line}`), clock: clockIn(h.when) ?? clockIn(h.line) })));
          // Some screenshots weren't read: say so (the team looks), unless gambling was found anyway.
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
          unread = r.unread;

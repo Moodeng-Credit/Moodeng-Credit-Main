@@ -31,6 +31,7 @@ import { whoseName } from './notAddingUp.ts';
 import {
    cleanLine,
    clockIn,
+   daySigns,
    gamblingInLines,
    type GamblingFile,
    type GamblingHit,
@@ -180,7 +181,7 @@ export const copyScans = (copies: readonly Copy[], merchants: readonly string[],
             amount: sure ? Math.abs(t.amount) : null,
             dir: wayIn ? 'in' : 'out',
             page: t.page,
-            day: DAY.exec(t.date)?.[1] ?? null,
+            ...daySigns(t.date),
             clock: clockIn(t.source_text),
             balance: t.balance,
             ref: /\d{8,}/.exec(t.source_text)?.[0] ?? null
