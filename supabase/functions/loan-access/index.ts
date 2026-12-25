@@ -16,7 +16,7 @@ import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
-import { needsPreKycGate } from '../_shared/preKycGate.ts';
+import { callComesFirst, needsPreKycGate } from '../_shared/preKycGate.ts';
 import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_shared/idTrack.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
@@ -160,9 +160,11 @@ const submit = async (req: Request, svc: any, body: Record<string, unknown>) => 
    const preKyc = await needsPreKycGate(svc, userId);
    const { data: flowData } = await svc.rpc('get_loan_flow');
    const flow = typeof flowData === 'string' ? flowData : 'open';
-   if (flow === 'open' && !preKyc && !idTrack) return json({ ok: false, error: 'gate_off' }, 409);
+   // ID already checked, but the team said yes to a call only: that call is booked here too.
+   const callFirst = !preKyc && (await callComesFirst(svc, userId));
+   if (flow === 'open' && !preKyc && !callFirst && !idTrack) return json({ ok: false, error: 'gate_off' }, 409);
    // Referred → Emma's setup call, even in the approval flow.
-   const isCallRequest = idTrack || preKyc || flow === 'call' || Boolean(borrower.redeemed_referral_code_id);
+   const isCallRequest = idTrack || preKyc || callFirst || flow === 'call' || Boolean(borrower.redeemed_referral_code_id);
 
    // Journey v2 (migration 20261117200000): proof of income + the 3 videos come before the call.
    if (!idTrack) {

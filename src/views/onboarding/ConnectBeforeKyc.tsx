@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { useCallComesFirst } from '@/hooks/useCallComesFirst';
 import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
@@ -37,7 +38,8 @@ import type { ClosedKind } from '../../../supabase/functions/_shared/closedWords
 // verification. Same ConnectStep + loan-access machinery as the gated loan flows, just before KYC.
 //
 // Anyone not gated (approved, verified, gate switched off) goes straight on to the loan form, where
-// verifying their ID is the last step of sending the request.
+// verifying their ID is the last step of sending the request. One exception: verified, but the team said
+// yes to a call only (useCallComesFirst) books that call here first.
 
 // While they wait on the team, JourneyNudge (mounted app-wide) watches for the approval, so this
 // screen moves them on to the loan form without a reload.
@@ -66,7 +68,11 @@ export default function ConnectBeforeKyc() {
          : PREVIEW_USER
       : authUser;
    const gate = usePreKycGate();
-   const { isGated, isLoading } = isPreview ? { isGated: true, isLoading: false } : gate;
+   // ID already checked, but the team said yes to a call only: the gate lets them through, the call still comes first.
+   const call = useCallComesFirst(isPreview ? null : user);
+   const { isGated, isLoading } = isPreview
+      ? { isGated: true, isLoading: false }
+      : { isGated: gate.isGated || call.callFirst, isLoading: gate.isLoading || call.isLoading };
    const previewPendingView = isPreview ? new URLSearchParams(location.search).get('view') : null;
    const isPending = isPreview
       ? previewPendingView === 'pending' || previewPendingView === 'in-call' || previewPendingView === 'review'
@@ -90,7 +96,7 @@ export default function ConnectBeforeKyc() {
    // (Messenger, about you from the bio, the loan's purpose from the pre-screening), so the
    // booking link opens straight on the calendar (2026-11-23: a pre-screened borrower got stuck
    // in the steps before it and never booked).
-   const goalOnFile = !isPreview && Boolean(gate.prescreen?.done);
+   const goalOnFile = !isPreview && (Boolean(gate.prescreen?.done) || call.callFirst);
    const straightToCall = goalOnFile && Boolean(user?.hasVerifiedContact) && !!user?.incomeType;
    const page: ConnectPage =
       stepParam === 'about' || stepParam === 'intro' || stepParam === 'call' ? stepParam : straightToCall ? 'call' : 'contact';
