@@ -1,7 +1,7 @@
 /* /payday-gap (2026-12-25). Needs credit-record.css and learn.css.
    1. The scene: one month as a paper wall calendar. It stays while you scroll, and scrolling makes
       the days pass (learn-payday-gap.js). Without the script it shows the finished month, not pinned.
-   2. 85 slips of paper on four receipt spikes, one slip for each funded loan.
+   2. Slips of paper on four receipt spikes, drawn to scale (not one slip a loan).
    The motion plays for everyone, on purpose. */
 
 /* ---------- 1. The scene ---------- */
@@ -165,9 +165,9 @@
    .pg-say p { text-wrap: balance; }
 }
 
-/* ---------- 2. 85 slips on four spikes ---------- */
+/* ---------- 2. Slips on four spikes, drawn to scale ---------- */
 .pg-data { overflow: hidden; }
-.pg-spikes { --step: 7.6px; --sheet: 24px; container-type: inline-size; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 9px; align-items: end; margin-top: 34px; }
+.pg-spikes { --step: 9.1px; --sheet: 24px; container-type: inline-size; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 9px; align-items: end; margin-top: 34px; }
 .pg-col { min-width: 0; display: grid; grid-template-rows: auto 1fr; align-self: stretch; }
 .pg-spikes { grid-template-rows: auto auto; }
 .pg-col { grid-row: 1 / span 2; grid-template-rows: subgrid; }
@@ -181,7 +181,7 @@
 .pg-stack::before { content: ''; position: absolute; left: 50%; bottom: 8px; width: 3px; height: calc((var(--count) - 1) * var(--step) + var(--sheet) * 0.75 + 5px); margin-left: -1.5px; background: #26222b; }
 .pg-spike { position: absolute; left: 50%; bottom: calc(9px + (var(--count) - 1) * var(--step) + var(--sheet) * 0.75); width: 4px; height: 30px; margin-left: -2px; background: #26222b; clip-path: polygon(50% 0, 100% 30%, 100% 100%, 0 100%, 0 30%); }
 .pg-lab { display: grid; align-content: start; gap: 2px; padding-top: 12px; font-size: 13.5px; font-weight: 700; line-height: 1.22; text-align: center; }
-.pg-lab b { font-family: var(--lm-display); font-size: 1.7rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pg-lab b { font-family: var(--lm-display); font-size: 1.3rem; white-space: nowrap; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .pg-lab small { font-size: 13px; font-weight: 600; color: var(--lm-soft); }
 /* Before they are on screen the slips lie in one loose heap; then each goes to its spike. */
 .lm-ready .pg-spikes i { transform: translate(calc(var(--hx) * 1cqw), calc(var(--n) * var(--step) - var(--hy) * 3.4px)) scaleY(0.42) rotate(var(--hr)); }
@@ -189,9 +189,9 @@
 .lm-ready .pg-spikes .pg-lab { opacity: 0; }
 .lm-ready .pg-spikes.is-in .pg-lab { opacity: 1; transition: opacity 0.5s 0.9s; }
 
-/* The same 85, one row of 17 nearly full of marked ones */
+/* Five tickets, one marked */
 .pg-late { display: grid; gap: 22px; margin-top: 58px; border-top: 2px solid #141216; padding-top: 34px; }
-.pg-tix { display: grid; grid-template-columns: repeat(17, minmax(0, 1fr)); gap: 5px 3px; }
+.pg-tix { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .pg-tix i { position: relative; aspect-ratio: 0.74; border-radius: 2px; background: #fffdf8; box-shadow: 0 0 0 1px #d5ccb7, 0 3px 5px rgb(20 18 22 / 0.08); }
 .pg-tix i::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 26%; border-top: 1.5px dashed #cfc5ae; }
 .pg-tix .late { background: #141216; box-shadow: 0 5px 9px rgb(20 18 22 / 0.28); transform: translateY(-5px) rotate(calc((var(--i) - 8) * 0.55deg)); }
@@ -205,16 +205,16 @@
    /* The heading sits in the air above the three short piles. */
    .pg-data-top { position: relative; }
    .pg-data-head { position: absolute; z-index: 2; left: calc((100% + 46px) / 4 + 15px); top: 0; }
-   .pg-spikes { --step: 11px; --sheet: 58px; margin-top: 0; column-gap: 46px; }
+   .pg-spikes { --step: 13.2px; --sheet: 58px; margin-top: 0; column-gap: 46px; }
    .pg-stack i { left: 6%; right: 6%; aspect-ratio: 1.6; }
    .pg-stack i:last-of-type::before { background: repeating-linear-gradient(#141216 0 4.5px, transparent 4.5px 25%); opacity: 0.45; }
    .pg-base { height: 34px; left: 16%; right: 16%; }
    .pg-spike { width: 6px; margin-left: -3px; height: 52px; }
    .pg-lab { justify-items: start; text-align: left; padding: 22px 0 0 6%; font-size: 1.12rem; }
-   .pg-lab b { font-size: 3rem; }
+   .pg-lab b { font-size: 2.7rem; }
    .pg-lab small { font-size: 1rem; }
    .pg-late { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 70px; align-items: center; margin-top: 88px; padding-top: 56px; }
-   .pg-tix { gap: 12px 7px; }
+   .pg-tix { gap: 20px; }
    .pg-late .lm-h3 { font-size: 2.1rem; }
    .pg-late-say p { font-size: 1.12rem; margin-top: 14px; }
 }

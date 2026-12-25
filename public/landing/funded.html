@@ -17,14 +17,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&family=Playfair+Display:ital,wght@1,500&display=swap" />
 <link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
 <link rel="stylesheet" href="/landing/learn.css?v=20261225-1" />
-<link rel="stylesheet" href="/landing/learn-funded.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn-funded.css?v=20261225-2" />
 <script src="/meta-pixel.js"></script>
 </head>
 <body class="lm cr">
 <!-- /funded (2026-12-25). The "learn more" page for the home page's "Funded on Moodeng." section.
-     The rows and figures come from the public landing_activity() function (see live-section.js). The four
-     tickets written here are one saved day, 28 November. Counts, percentages
-     and waits are never typed into this file; they come from the live data. The $15 request in the scene is an example. -->
+     The rows come from the public landing_activity() function (see live-section.js). The four tickets
+     written here are one saved day, 28 November. No totals and no repayment rate on public pages
+     (George, 2026-12-25). The $15 request in the scene is an example. -->
 <svg class="cr-sprite" aria-hidden="true" focusable="false">
   <symbol id="cr-seal" viewBox="-3 -3 54 54"><path d="M24.00 3.40Q29.83 -1.54 32.94 5.44Q40.34 3.52 40.11 11.16Q47.61 12.63 44.08 19.42Q50.20 24.00 44.08 28.58Q47.61 35.37 40.11 36.84Q40.34 44.48 32.94 42.56Q29.83 49.54 24.00 44.60Q18.17 49.54 15.06 42.56Q7.66 44.48 7.89 36.84Q0.39 35.37 3.92 28.58Q-2.20 24.00 3.92 19.42Q0.39 12.63 7.89 11.16Q7.66 3.52 15.06 5.44Q18.17 -1.54 24.00 3.40Z" /></symbol>
   <symbol id="cr-tick" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
@@ -139,23 +139,7 @@
     </div>
   </section>
 
-  <!-- The figures. Never typed in here: the receipt is printed by learn-funded.js only with numbers
-       the database function returned just now. This text is what shows when it did not answer. -->
-  <section class="lm-sec lm-sec--canvas fd-true" hidden aria-labelledby="funded-true-title">
-    <div class="lm-in fd-true-in">
-      <div class="fd-receipt" data-lm-watch>
-        <div class="fd-receipt-paper" data-fd-receipt>
-          <p class="fd-receipt-none">The figures did not load just now, so we show none.</p>
-        </div>
-      </div>
-      <div>
-        <h2 class="lm-h2" id="funded-true-title">Straight from our records.</h2>
-        <p class="lm-lead">These figures are read fresh each time you open this page.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="lm-sec" aria-labelledby="funded-faq-title">
+  <section class="lm-sec lm-sec--canvas" aria-labelledby="funded-faq-title">
     <div class="lm-in lm-in--narrow">
       <h2 class="lm-h2" id="funded-faq-title">Before you ask.</h2>
       <div class="lm-faq" style="margin-top: 26px">
@@ -209,7 +193,7 @@
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
 <script src="/landing/credit-record.js?v=20261220-1" defer></script>
 <script src="/landing/learn.js?v=20261225-1" defer></script>
-<script src="/landing/learn-funded.js?v=20261225-1" defer></script>
+<script src="/landing/learn-funded.js?v=20261225-2" defer></script>
 <script src="/landing/continue-banner.js?v=20261220-1" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
 <script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
