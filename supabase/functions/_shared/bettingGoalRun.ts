@@ -40,15 +40,16 @@ import {
 } from './bettingGoal.ts';
 import { askJson, readChat } from './chatAnswers.ts';
 import { postDiscord } from './discord.ts';
-import { moneySeen } from './gamingAnswer.ts';
+import { isAgentOpen, moneySeen } from './gamingAnswer.ts';
 import type { PageMessage } from './metaConversation.ts';
-import { ASKED_ON_PAGE, daytimeBetween } from './preScreenLoop.ts';
+import { daytimeBetween } from './preScreenLoop.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const MAX_CHAT = 60;
 const MAX_TRIES = 6;
 const SORT_URL = 'https://moodeng.app/admin/new-applicants?view=sort';
@@ -257,8 +258,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const who = u?.display_name?.trim() || (u?.username ? `@${u.username}` : due.user_id.slice(0, 8));
    if (!s || !u || settled(s, u)) return { who, matter: 'none', goals: [], move: 'nothing', why: 'already decided' };
 
-   const newest = links.at(-1) ?? null;
-   const link = newest && newest.status === 'open' && Date.parse(newest.expires_at) > now && isApplicantAsk(newest.items) ? newest : null;
+   // The link with the team's questions, also when a newer link asks for their papers (papersRule.ts).
+   const link = links.filter((l) => l.status === 'open' && Date.parse(l.expires_at) > now && isApplicantAsk(l.items)).at(-1) ?? null;
    const parts: Part[] = link ? linkParts(link.items[0].label) : [];
    // The team asked something new since: what we know stays, the asking starts again.
    const saved: Saved | null =
@@ -273,6 +274,24 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    // Known to work for a betting site from an earlier read: that does not go away.
    if (saved?.matter === 'agent') matter = 'agent';
 
+   // An agent who has not said it all is asked by the automatic follow-up first (heldAsk.ts): never the same question twice.
+   const loop = s.asks?._loop as { stopped?: string | null } | undefined;
+   if (!s.followup_sent_at && !loop?.stopped && flags.some(isAgentOpen) && now - Date.parse(s.graded_at) < DAY) {
+      if (!o.dry)
+         await one(
+            svc.from('betting_goals').upsert({
+               pre_screening_id: s.id,
+               user_id: due.user_id,
+               matter: 'agent',
+               state: 'open',
+               tries: 1,
+               retry_at: iso(now + HOUR),
+               updated_at: iso(now)
+            })
+         );
+      return { who, matter: 'agent', goals: [], move: 'nothing', why: 'the follow-up asks first' };
+   }
+
    const base = { pre_screening_id: s.id, user_id: due.user_id, link_id: link?.id ?? saved?.link_id ?? null };
    const readTo =
       [saved?.read_to, due.news_at]
@@ -282,18 +301,16 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    if (!matter) {
       if (!o.dry)
          await one(
-            svc
-               .from('betting_goals')
-               .upsert({
-                  ...base,
-                  matter: 'none',
-                  goals: [],
-                  state: 'done',
-                  read_to: readTo,
-                  tries: 0,
-                  retry_at: null,
-                  updated_at: iso(now)
-               })
+            svc.from('betting_goals').upsert({
+               ...base,
+               matter: 'none',
+               goals: [],
+               state: 'done',
+               read_to: readTo,
+               tries: 0,
+               retry_at: null,
+               updated_at: iso(now)
+            })
          );
       return { who, matter: 'none', goals: [], move: 'nothing', why: 'nothing about betting' };
    }
@@ -426,15 +443,6 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
          team_decision: string | null;
       } | null;
       if (!again || again.team_decision) return { ...result, move: 'nothing', why: 'already decided' };
-      // From now on nothing decides about them by itself (preScreenLoop.ts askedOnPage): a person does.
-      if (!asked.length && !s.followup_sent_at)
-         await one(
-            svc
-               .from('pre_screenings')
-               .update({ asks: { ...(s.asks ?? {}), _loop: { ...((s.asks?._loop as object | undefined) ?? {}), stopped: ASKED_ON_PAGE } } })
-               .eq('id', s.id)
-               .is('team_decision', null)
-         );
       const sent = contact
          ? await deps.send(contact, text).catch(() => ({ ok: false, reason: 'error' }))
          : { ok: false, reason: 'no_contact' };

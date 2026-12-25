@@ -265,6 +265,32 @@ Deno.test('not delivered, or no answer in two days: a person decides, one post',
    assertStringIncludes(b.posts[0], 'no answer in 2 days');
 });
 
+Deno.test('an agent the follow-up has not asked yet: it goes first; a newer link for papers does not hide the question', async () => {
+   const agent = world({
+      screen: {
+         asks: null,
+         auto_check: {
+            flags: [
+               '🎰 Betting / game money in their answers: agent for a betting site, they say so. No history read. Not said yet: which site.'
+            ]
+         }
+      }
+   });
+   const a = deps(CHAT, ai(three, PARTS));
+   await runBettingGoal(agent.svc, { now: NOW }, a.d);
+   assertEquals([a.sent.length, agent.goal().tries, agent.goal().retry_at], [0, 1, new Date(NOW + 3_600_000).toISOString()]);
+   const w = world();
+   w.tables.proof_requests.push({
+      ...w.tables.proof_requests[0],
+      id: 'l2',
+      created_at: ago(50),
+      items: [{ id: 'papers_history', kind: 'proof', label: 'GCash history' }]
+   });
+   const b = deps(CHAT, ai(three, PARTS));
+   await runBettingGoal(w.svc, { now: NOW }, b.d);
+   assertEquals([b.sent.length, w.goal().link_id], [1, 'l1']);
+});
+
 Deno.test('a dry run changes nothing and says what it would do', async () => {
    const w = world();
    const { d, sent, posts } = deps(CHAT, ai(three, PARTS));
