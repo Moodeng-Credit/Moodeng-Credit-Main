@@ -278,6 +278,9 @@ export default function ContactsStep({
    const [copyFailed, setCopyFailed] = useState(false);
    // iPhone in Facebook's browser: the "⋯ → Open in external browser" steps are showing.
    const [externalHowTo, setExternalHowTo] = useState(false);
+   // Android: Facebook ignored "Or open in Chrome", so its own menu is the way. The code stays on the address after the
+   // steps close too: people read them, tap "Got it", and only then open the menu.
+   const [menuArmed, setMenuArmed] = useState(false);
    // Android: the app link did nothing (no Messenger app, or Messenger stuck) — say what to do instead.
    const [messengerDidntOpen, setMessengerDidntOpen] = useState(false);
    // Android: code first, then a direct tap on "Copy code & open Messenger" (see the comment at the top).
@@ -295,10 +298,6 @@ export default function ContactsStep({
    // for a borrower. Copying does work there. So it gets copy → switch apps yourself → paste.
    // Messenger's own browser keeps the card below unchanged: there the same link works.
    const fbAppIos = iosInAppMessenger && metaIosHost() === 'facebook';
-   // Android inside Facebook's / Messenger's browser: the same step in Chrome, where Messenger opens far more often
-   // (30 days to 2026-12-25: 158 of 236 taps in Chrome ended connected, 41 of 120 in Facebook's browser). It opens the
-   // code's own page (/fb/<code>, no sign-in needed), and this page turns green by itself.
-   const chromeWayOut = androidMessenger && isFacebookInApp(inAppInfo);
    // Facebook app: the picture guide for getting to our chat by hand (opens on its own after Copy).
    const [switchGuide, setSwitchGuide] = useState(false);
    // Android inside Facebook's / Messenger's own browser: a borrower who has chatted with our Page before
@@ -313,6 +312,10 @@ export default function ContactsStep({
    const countryOverride = useMemo(() => readCountryOverride(), []);
    const indoCountry = (countryOverride ?? geo.countryCode) === 'ID';
    const noMessengerFallback = androidMessenger && !androidInApp && indoCountry;
+   // Android inside Facebook's / Messenger's browser: the same step in Chrome, where Messenger opens far more often
+   // (45 days to 2026-12-25: 158 of 236 taps in Chrome ended connected, 41 of 120 in Facebook's browser). It opens the
+   // code's own page (/fb/<code>, no sign-in needed), and this page turns green by itself. Indonesia keeps its own steps.
+   const chromeWayOut = androidMessenger && !indoCountry && isFacebookInApp(inAppInfo);
    // Indonesia: the bot may already have sent a Facebook code on WhatsApp, and a new code would cancel
    // it, so reuse it (start_or_reuse_messenger_code). Everyone else: a fresh code, as before.
    const requestMessengerCode = () =>
@@ -346,11 +349,13 @@ export default function ContactsStep({
    // Facebook's menu opens whatever address the page shows, and Safari, which can't see this browser's
    // sign-in, then lands on the code's own page instead of the home page (src/main.tsx).
    useEffect(() => {
-      if (!externalHowTo || !messengerCode || messengerVerified) return;
+      if (!(externalHowTo || menuArmed) || !messengerCode || messengerVerified) return;
       window.history.replaceState(window.history.state, '', buildArmedUrl(window.location.href, messengerCode));
-      track('contact_verify_external_howto_shown', { source, channel: 'messenger', app: inAppInfo.appName });
       return () => window.history.replaceState(window.history.state, '', stripFbCode(window.location.href));
-   }, [externalHowTo, messengerCode, messengerVerified, source, inAppInfo.appName]);
+   }, [externalHowTo, menuArmed, messengerCode, messengerVerified]);
+   useEffect(() => {
+      if (externalHowTo) track('contact_verify_external_howto_shown', { source, channel: 'messenger', app: inAppInfo.appName });
+   }, [externalHowTo, source, inAppInfo.appName]);
    // Computers: a QR for the phone plus copy-and-paste here (see isDesktopBrowser, DesktopMessengerCard).
    const desktopMessenger = !androidMessenger && !iosMessenger && isDesktopBrowser();
    // iOS: a code + m.me link ready before the tap (see isIOSBrowser above).
@@ -931,7 +936,10 @@ export default function ContactsStep({
    // The code goes with them: on our Facebook page all that is left is Message, paste, send.
    const pageLinkTapped = () => {
       track('contact_verify_page_link_tapped', { source, channel: 'messenger', attempts: attemptsRef.current, didnt_open: messengerDidntOpen });
-      if (!messengerCode) return;
+      // iPhone: only counted, as before.
+      if (!messengerCode || !androidMessenger) return;
+      // They chose the page: Messenger must not open on top of it when the countdown ends.
+      setPasteCountdown(null);
       void copyMessengerCode('page_link');
       // Same as the blue button: the tap time lets the bot connect them when they only say hi, and the saved attempt
       // brings the code back if the phone dropped this page while they were away.
@@ -948,6 +956,7 @@ export default function ContactsStep({
       awaitingMessengerRef.current = true;
       watchForFailedHandOff(() => {
          track('contact_verify_open_in_chrome_ignored', { source, channel: 'messenger', app: inAppInfo.appName });
+         setMenuArmed(true);
          setExternalHowTo(true);
       });
    };
@@ -1530,7 +1539,8 @@ export default function ContactsStep({
                               </div>
                            ) : messengerDidntOpen ? (
                               <DidntOpenCard code={messengerCode} onPageLink={pageLinkTapped} />
-                           ) : chromeWayOut ? null : (
+                           ) : chromeWayOut || indoCountry || (pasteCard && inAppInfo.appName === 'TikTok') ? null : (
+                              // TikTok's paste card already asks "Messenger didn't open?" with its own steps.
                               <PageLinkLine onPageLink={pageLinkTapped} />
                            )}
                            {androidInApp ? null : (
@@ -1557,7 +1567,16 @@ export default function ContactsStep({
                      </div>
                      {/* Inside Facebook's browser: as little reading as possible (George, 18 Oct). */}
                      {inAppCard ? null : (
-                        <p className="text-[13px] leading-[17px] text-[#877897]">Still stuck? We&apos;ll email you, and our team will help you finish.</p>
+                        <>
+                           {indoCountry ? (
+                              <p className="text-[13px] leading-[17px] text-[#877897]">
+                                 No Messenger app? Open Facebook, search Moodeng Credit, tap Message, and send the code there.
+                              </p>
+                           ) : null}
+                           <p className="text-[13px] leading-[17px] text-[#877897]">
+                              Still stuck? We&apos;ll email you, and our team will help you finish.
+                           </p>
+                        </>
                      )}
                   </div>
                ) : messengerLink && !messengerVerified && desktopMessenger && messengerCode ? (

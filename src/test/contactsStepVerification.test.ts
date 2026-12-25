@@ -582,6 +582,47 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
    });
 
+   it('Android in TikTok: one "didn\'t open" question at a time, and choosing our page stops the countdown', async () => {
+      const inApp = (app: string) =>
+         `Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 ${app}`;
+      Object.defineProperty(navigator, 'userAgent', { value: inApp('musical_ly_2023 BytedanceWebview'), configurable: true });
+      await render();
+      await tapMessengerCard();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeTruthy();
+      await act(async () => {
+         buttonByText(container, 'Copy code & open Messenger')?.click();
+      });
+      expect(container.textContent).toContain('Leave TikTok and open');
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
+
+      act(() => root.unmount());
+      root = createRoot(container);
+      window.sessionStorage.clear();
+      Object.defineProperty(navigator, 'userAgent', { value: inApp('Instagram 350.0.0.0'), configurable: true });
+      await render();
+      await tapMessengerCard();
+      await act(async () => {
+         buttonByText(container, 'Copy code & open Messenger')?.click();
+      });
+      expect(container.textContent).toContain('Open Messenger (3)');
+      await tapLink('Open our Facebook page');
+      expect(container.textContent).not.toMatch(/Open Messenger \(\d\)/);
+      supa.rpc.mockClear();
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(4_000);
+      });
+      expect(supa.rpc).not.toHaveBeenCalledWith('mark_messenger_chat_opened');
+   });
+
+   it('Android in Indonesia keeps its own steps: no page link, no Chrome link, the old hint stays', async () => {
+      window.sessionStorage.setItem('moodeng.msgrCountry', 'ID');
+      Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
+      await render();
+      await tapMessengerCard();
+      expect(container.querySelector('[data-testid="messenger-page-link"]')).toBeNull();
+      expect(container.textContent).toContain('No Messenger app? Open Facebook');
+   });
+
    it("Android in Facebook's browser: offers Chrome with the code, and shows Facebook's own menu when nothing opens", async () => {
       Object.defineProperty(navigator, 'userAgent', { value: ANDROID_FACEBOOK, configurable: true });
       await render();
@@ -599,6 +640,12 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       // The menu opens the address on screen, so the code is on it now...
       expect(new URL(window.location.href).searchParams.get('fbcode')).toBe('MDNG-ABC123');
       expect(linkByText('Or open in Chrome')).toBeUndefined();
+      // ...and stays on it when they close the steps before opening the menu...
+      await act(async () => {
+         buttonByText(container, 'Got it')?.click();
+      });
+      expect(linkByText('Or open in Chrome')).toBeTruthy();
+      expect(new URL(window.location.href).searchParams.get('fbcode')).toBe('MDNG-ABC123');
 
       // ...and comes off again once the bot has confirmed them.
       supa.state.usersRow.messenger_verified_at = '2026-12-25T03:00:00Z';
