@@ -114,7 +114,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: "Thinking of another app? Look for the company on the list of virtual asset service providers that Bangko Sentral publishes, then read the app's own rules on deposits. Ask your client what they will send from, an exchange or a personal wallet, and check that the app accepts it. Be careful with exchanges abroad. A January 2026 Bangko Sentral memo to banks and e-wallets says customers living here may not use them directly, unless they are registered with Bangko Sentral or the SEC."
+               text: "Thinking of another app? Look for the company on the list of virtual asset service providers that Bangko Sentral publishes, then read the app's own rules on deposits. Ask your client what they will send from, an exchange or a personal wallet, and check that the app accepts it. Be careful with exchanges abroad. A January 2026 Bangko Sentral memo to banks and e-wallets says customers living here may not use them directly, unless they are registered with Bangko Sentral or the SEC. We explain that in [what Bangko Sentral says about USDC](/learn/is-usdc-legal-philippines)."
             },
             {
                type: 'p',

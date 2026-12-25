@@ -194,7 +194,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If money runs out early, [give each payday its own bills and a daily number](/learn/budget-sweldo-15th-30th). To keep savings somewhere harder to touch, read [what to check before you open a savings account](/learn/first-savings-account-what-to-check). This is for learning. It is not financial or legal advice.'
+               text: 'If money runs out early, read [how to get to payday](/learn/petsa-de-peligro-short-on-cash-before-payday). To keep savings somewhere harder to touch, read [what to check before you open a savings account](/learn/first-savings-account-what-to-check). This is for learning. It is not financial or legal advice.'
             }
          ]
       }
@@ -260,6 +260,7 @@ export default defineArticle({
       '/learn/which-debt-to-pay-first',
       '/learn/emergency-fund-small-income',
       '/learn/first-savings-account-what-to-check',
-      '/learn/budget-sweldo-15th-30th'
+      '/learn/budget-sweldo-15th-30th',
+      '/learn/petsa-de-peligro-short-on-cash-before-payday'
    ]
 });

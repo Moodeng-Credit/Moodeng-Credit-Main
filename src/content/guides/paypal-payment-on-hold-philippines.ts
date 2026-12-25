@@ -203,7 +203,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If rent is due before the release date, show the landlord the hold screen and give the latest date from the table near the top of this page, not the 7 days. If you decide to borrow for the gap, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) first.'
+               text: 'If rent is due before the release date, show the landlord the hold screen and give the latest date from the table near the top of this page, not the 7 days. Then compare [the cost of each way to cover the gap](/learn/petsa-de-peligro-short-on-cash-before-payday).'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]

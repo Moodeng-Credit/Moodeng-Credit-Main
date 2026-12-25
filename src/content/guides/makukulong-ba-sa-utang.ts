@@ -211,7 +211,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'If no case exists yet, the better use of this week is a payment plan. Start with [what to do when you cannot pay an online loan](/learn/cant-pay-online-loan-what-to-do). It has two messages you can copy. If you owe more than one lender, decide [which debt to pay first](/learn/which-debt-to-pay-first).'
+               text: 'If no case exists yet, the better use of this week is a payment plan. Start with [what to do when you cannot pay an online loan](/learn/cant-pay-online-loan-what-to-do). It has two messages you can copy. Check if the charges pass the [SEC interest cap](/learn/interest-cap-small-loans-philippines). If you owe more than one lender, decide [which debt to pay first](/learn/which-debt-to-pay-first).'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -286,6 +286,7 @@ export default defineArticle({
       '/learn/ola-harassment-what-to-do-where-to-report',
       '/learn/cant-pay-online-loan-what-to-do',
       '/learn/which-debt-to-pay-first',
-      '/learn/fix-bad-credit-record-philippines'
+      '/learn/fix-bad-credit-record-philippines',
+      '/learn/interest-cap-small-loans-philippines'
    ]
 });

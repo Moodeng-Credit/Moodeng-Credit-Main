@@ -97,7 +97,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'A fee taken from the loan can still be too high. Add it to the interest before you decide. Here is [how to read the full price of a loan](/learn/what-to-check-before-you-take-a-loan).'
+               text: 'A fee taken from the loan can still be too high. Add it to the interest and compare with [the cap on small loans](/learn/interest-cap-small-loans-philippines).'
             }
          ]
       },
@@ -116,7 +116,7 @@ export default defineArticle({
                items: [
                   '**"Hindi po pwede, system rule."** They want your cash. Block them.',
                   '**"Pay in 30 minutes or your slot is gone."** Pressure is part of the trick. Block them.',
-                  "**They send a company name and number.** This is a start, not proof, because names get copied. Find the real company's website or app yourself, and ask there if this person works for them."
+                  "**They send a company name and number.** This is a start, not proof, because names get copied. Do the [SEC company and app check](/learn/check-lending-app-sec-registered). Then find the real company's website or app yourself, and ask there if this person works for them."
                ]
             }
          ]
@@ -220,7 +220,7 @@ export default defineArticle({
       {
          question: 'Where can I borrow a small amount safely?',
          answer:
-            'Start with places you can check, such as SSS, Pag-IBIG, your cooperative or your employer. If you are an SSS member, see [how SSS LoanLite works and what it costs](/blogs/sss-loanlite-microloan-guide).'
+            'Start with places you can check, such as SSS, Pag-IBIG, your cooperative or your employer. We compare them in [where to borrow ₱5,000](/blogs/where-to-borrow-5000-options-compared).'
       }
    ],
    sources: [
@@ -269,9 +269,10 @@ export default defineArticle({
    ],
    related: [
       '/learn/otp-sim-phishing-scams',
-      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/check-lending-app-sec-registered',
       '/learn/ola-harassment-what-to-do-where-to-report',
       '/learn/how-to-check-it-is-really-moodeng-credit',
-      '/blogs/sss-loanlite-microloan-guide'
+      '/blogs/sss-loanlite-microloan-guide',
+      '/learn/signs-of-illegal-ola'
    ]
 });

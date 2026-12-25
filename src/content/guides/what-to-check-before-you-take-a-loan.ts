@@ -51,7 +51,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Lines 1 and 4 matter most, because the difference between them is the price. To compare two loans, look at the number of days too. The table in [our 5-6 lesson](/learn/5-6-lending-explained) shows how the days change the cost.'
+               text: 'Lines 1 and 4 matter most, because the difference between them is the price. To turn that into a number you can compare with another loan, use the short sum in [how to work out the real cost](/learn/real-cost-of-a-loan).'
             }
          ]
       },
@@ -88,7 +88,7 @@ export default defineArticle({
                type: 'callout',
                tone: 'note',
                title: 'The late charge has a limit on many small loans',
-               text: 'For unsecured loans of up to ₱10,000 for up to four months from lending and financing companies, the rules cap the interest, the fees and the late penalty. The limits can change, so ask the SEC for the current ones.'
+               text: 'For unsecured loans of up to ₱10,000 for up to four months from lending and financing companies, the rules cap the interest, the fees and the late penalty. See [the limits for 2026, with examples](/learn/interest-cap-small-loans-philippines).'
             }
          ]
       },
@@ -147,7 +147,7 @@ export default defineArticle({
                type: 'ul',
                items: [
                   'They want you to **send money first** before they release the loan. Read [how the processing fee scam works](/learn/loan-processing-fee-scam).',
-                  'You cannot find the **company name** behind the app, or the name does not match the SEC lists.',
+                  'You cannot find the **company name** behind the app, or the name does not match the SEC lists. Here is [how to check a lending app](/learn/check-lending-app-sec-registered).',
                   'There is a countdown, or an agent who says the offer ends in ten minutes.',
                   'They ask for your OTP, your MPIN or your e-wallet password.'
                ]
@@ -270,7 +270,8 @@ export default defineArticle({
       '/learn/loan-processing-fee-scam',
       '/learn/5-6-lending-explained',
       '/learn/which-debt-to-pay-first',
-      '/learn/budget-sweldo-15th-30th'
+      '/learn/real-cost-of-a-loan',
+      '/learn/check-lending-app-sec-registered'
    ],
    image: '/hippos/docstory/frame-a.webp',
    imageAlt: 'Moodeng the hippo reads a paper through a magnifying glass'

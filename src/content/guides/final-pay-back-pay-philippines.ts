@@ -193,7 +193,7 @@ export default defineArticle({
             },
             {
                type: 'p',
-               text: 'Be careful with a loan you plan to repay from back pay. The loan has a fixed date, and your final pay can slip. If you still need one, read [what to check before you take a loan](/learn/what-to-check-before-you-take-a-loan) and choose a date you can meet without the back pay.'
+               text: 'Be careful with a loan you plan to repay from back pay. The loan has a fixed date, and your final pay can slip. If you still need one, see [the options before payday and their real cost](/learn/petsa-de-peligro-short-on-cash-before-payday), and choose a date you can meet without the back pay.'
             },
             { type: 'p', text: 'This is for learning. It is not financial or legal advice.' }
          ]
@@ -276,7 +276,7 @@ export default defineArticle({
       '/learn/delayed-salary-philippines-what-to-do',
       '/blogs/13th-month-pay-resigned-prorated-freelancer',
       '/learn/emergency-fund-small-income',
-      '/learn/what-to-check-before-you-take-a-loan',
+      '/learn/petsa-de-peligro-short-on-cash-before-payday',
       '/learn/budget-sweldo-15th-30th'
    ]
 });
