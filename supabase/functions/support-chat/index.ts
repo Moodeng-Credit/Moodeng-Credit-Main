@@ -85,12 +85,18 @@ const isRateLimited = (ip: string): boolean => {
    return bucket.count > RATE_MAX_PER_WINDOW;
 };
 
-// A flood brake on team posts, per worker, whoever sends them. Far above a normal hour.
-const HANDOFFS_PER_HOUR = 30;
+// A flood brake on team posts, whoever sends them. Counted in this worker's memory, and a worker is replaced
+// after a few minutes, so this slows a flood down; it is not an exact limit. Far above normal use.
+const HANDOFF_WINDOW_MS = 10 * 60 * 1000;
+const HANDOFFS_PER_WINDOW = 10;
 let handoffs = { start: Date.now(), count: 0 };
-const tooManyHandoffs = (): boolean => {
-   if (Date.now() - handoffs.start > 3_600_000) handoffs = { start: Date.now(), count: 0 };
-   return handoffs.count >= HANDOFFS_PER_HOUR;
+// Takes the place before the post goes out, so requests at the same moment can't all pass. null = full.
+const takeHandoff = (): { giveBack: () => void } | null => {
+   if (Date.now() - handoffs.start > HANDOFF_WINDOW_MS) handoffs = { start: Date.now(), count: 0 };
+   const current = handoffs;
+   if (current.count >= HANDOFFS_PER_WINDOW) return null;
+   current.count += 1;
+   return { giveBack: () => void (current.count -= 1) };
 };
 
 const buildSystemPrompt = (context: ChatContext): string => {
@@ -186,7 +192,8 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
       console.error('support-chat: team chat id not configured — cannot escalate');
       return jsonResponse({ ok: false, error: 'not_configured' }, 200);
    }
-   if (tooManyHandoffs()) {
+   const place = takeHandoff();
+   if (!place) {
       console.error(JSON.stringify({ evt: 'support_chat_handoff_ceiling' }));
       return jsonResponse({ ok: false, error: 'rate_limited' }, 200);
    }
@@ -206,8 +213,8 @@ const handleEscalate = async (messages: ChatMessage[], context: ChatContext, con
       await sendTelegramMessage(chatId, text, {
          inlineKeyboard: [[{ text: 'Open Moodeng', url: siteUrl() }]]
       });
-      handoffs.count += 1;
    } catch (err) {
+      place.giveBack();
       console.error('support-chat: telegram escalation failed', err);
       return jsonResponse({ ok: false, error: 'send_failed' }, 200);
    }

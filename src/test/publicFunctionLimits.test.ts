@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { stepForLocation } from '@/components/mecha/stepContext';
 
 import { needsAuthenticatorCode } from '../../supabase/functions/admin-reset-mfa/secondStep';
+import { postTurn, UNVERIFIED_POSTS_PER_HOUR } from '../../supabase/functions/stocks-claim/postTurn';
 import { clipContext } from '../../supabase/functions/support-chat/context';
 
 const source = (path: string) => readFileSync(path, 'utf8');
@@ -22,6 +23,13 @@ describe('record-application-signals', () => {
       expect(code).toContain("from('loan_application_signals').insert(");
       expect(code).not.toContain("onConflict: 'loan_id'");
       expect(code).toContain("sigErr.code === '23505'");
+   });
+
+   it('alerts the team after the answer, so the timing says nothing either', () => {
+      expect(code).toMatch(/if \(rt\?\.waitUntil\) rt\.waitUntil\(work\);\s+else await work;/);
+      expect(code.match(/postFraudAlert\(\{/g)).toHaveLength(1);
+      expect(code.indexOf('await postFraudAlert({')).toBeGreaterThan(code.indexOf('const alertTeam = async'));
+      expect(code.indexOf('await postFraudAlert({')).toBeLessThan(code.indexOf('alertTeam().catch('));
    });
 });
 
@@ -60,12 +68,14 @@ describe('support-chat', () => {
       for (const value of [undefined, null, 7, {}, '', ' \n ']) expect(clipContext(value)).toBeUndefined();
    });
 
-   it('stops team posts at the ceiling and counts only posts that went out', () => {
+   it('takes a place before the team post goes out, and gives it back when the post fails', () => {
       const send = code.indexOf('await sendTelegramMessage(chatId');
-      expect(code.indexOf('if (tooManyHandoffs())')).toBeGreaterThan(-1);
-      expect(code.indexOf('if (tooManyHandoffs())')).toBeLessThan(send);
-      expect(code.indexOf('handoffs.count += 1;')).toBeGreaterThan(send);
-      expect(code.indexOf('handoffs.count += 1;')).toBeLessThan(code.indexOf('telegram escalation failed'));
+      const take = code.indexOf('const place = takeHandoff();');
+      expect(take).toBeGreaterThan(-1);
+      expect(take).toBeLessThan(send);
+      expect(code.slice(take, send)).toContain('if (!place)');
+      expect(code.indexOf('place.giveBack();')).toBeGreaterThan(send);
+      expect(code.indexOf('place.giveBack();')).toBeLessThan(code.indexOf('telegram escalation failed'));
    });
 });
 
@@ -74,7 +84,13 @@ describe('stocks-claim', () => {
       const code = fn('stocks-claim');
       const saved = code.indexOf("from('stocks_prize_claims').insert(");
       expect(saved).toBeGreaterThan(-1);
-      expect(code.indexOf("account ? 'post' : postTurn()")).toBeGreaterThan(saved);
+      expect(code.indexOf('postTurn(recent)')).toBeGreaterThan(saved);
+   });
+
+   it('posts up to the limit, says once that posts pause, then stays quiet', () => {
+      expect([null, 0, 1, UNVERIFIED_POSTS_PER_HOUR].map(postTurn)).toEqual(['post', 'post', 'post', 'post']);
+      expect(postTurn(UNVERIFIED_POSTS_PER_HOUR + 1)).toBe('notice');
+      expect(postTurn(UNVERIFIED_POSTS_PER_HOUR + 2)).toBe('quiet');
    });
 });
 

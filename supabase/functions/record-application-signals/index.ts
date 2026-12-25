@@ -220,7 +220,7 @@ serve(async (req) => {
       }
    }
 
-   if (reasons.length > 0) {
+   const alertTeam = async () => {
       const { data: profile } = await supabase
          .from('users')
          .select('username, email')
@@ -257,6 +257,13 @@ serve(async (req) => {
 
       // (b) Discord alert for immediate visibility.
       await postFraudAlert({ username, email, loanAmount, trackingId, reasons });
+   };
+   // After the answer: waiting for it here would show in the timing that something matched.
+   if (reasons.length > 0) {
+      const work = alertTeam().catch((err) => console.error('record-application-signals: alert failed', err));
+      const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (rt?.waitUntil) rt.waitUntil(work);
+      else await work;
    }
 
    // Never say whether something matched: that would tell the caller who else applied near a point they chose.

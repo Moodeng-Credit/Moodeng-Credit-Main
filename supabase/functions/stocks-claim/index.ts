@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
+import { postTurn } from './postTurn.ts';
 
 // moodeng.app/stocks prize-wheel claim.
 //
@@ -61,17 +62,6 @@ export const parseClaim = (body: unknown, opts: { requireHandle?: boolean } = { 
    return { handle, spins, points, tickets, lang: b.lang === 'en' ? 'en' : 'fil' };
 };
 
-// Every claim is saved; only the Discord posts for typed, unverified handles slow down in a flood. Per worker, so a
-// brake and not an exact limit. No limit per address: many phones in the Philippines share one.
-const UNVERIFIED_POSTS_PER_HOUR = 60;
-let posts = { start: Date.now(), count: 0 };
-const postTurn = (): 'post' | 'notice' | 'quiet' => {
-   if (Date.now() - posts.start > 3_600_000) posts = { start: Date.now(), count: 0 };
-   posts.count += 1;
-   if (posts.count <= UNVERIFIED_POSTS_PER_HOUR) return 'post';
-   return posts.count === UNVERIFIED_POSTS_PER_HOUR + 1 ? 'notice' : 'quiet';
-};
-
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
    if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -106,7 +96,7 @@ serve(async (req) => {
    const claim = parseClaim(body, { requireHandle: !account });
    if (!claim) return json({ error: 'invalid_claim' }, 400);
 
-   const { error } = await supabase.from('stocks_prize_claims').insert({
+   const { data: saved, error } = await supabase.from('stocks_prize_claims').insert({
       tiktok_handle: claim.handle,
       user_id: account?.id ?? null,
       provider: account?.provider ?? null,
@@ -115,7 +105,7 @@ serve(async (req) => {
       points: claim.points,
       tickets: claim.tickets,
       lang: claim.lang
-   });
+   }).select('created_at').single();
    if (error) {
       // 23505 = this handle already claimed. Say OK so the page shows "claimed" and nothing is re-sent.
       if (error.code === '23505') return json({ ok: true, duplicate: true });
@@ -123,14 +113,25 @@ serve(async (req) => {
       return json({ error: 'store_failed' }, 500);
    }
 
-   const turn = account ? 'post' : postTurn();
+   let recent: number | null = null;
+   if (!account) {
+      const { count, error: countError } = await supabase
+         .from('stocks_prize_claims')
+         .select('id', { count: 'exact', head: true })
+         .is('user_id', null)
+         .gt('created_at', new Date(Date.parse(saved.created_at) - 3_600_000).toISOString())
+         .lte('created_at', saved.created_at);
+      if (countError) console.error('[stocks-claim] count failed:', countError.code, countError.message);
+      else recent = count;
+   }
+   const turn = postTurn(recent);
    if (turn !== 'post') {
       console.warn('[stocks-claim] post skipped, claim saved');
       if (turn === 'notice') {
          await postDiscord(
             {
                content:
-                  'Many prize wheel claims are coming in. They are all saved in stocks_prize_claims; posts for typed handles pause for up to an hour.'
+                  'Many prize wheel claims are coming in. They are all saved in stocks_prize_claims; posts for typed handles pause until it is quieter.'
             },
             { prefer: ['DISCORD_PRIZES_WEBHOOK_URL'] }
          );
