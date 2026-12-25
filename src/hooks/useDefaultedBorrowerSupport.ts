@@ -73,6 +73,7 @@ type DefaultedBorrowerSupportResult = {
  * `refreshKey`: asks again whenever it changes. `readFromStore` (keep it stable): what the loans the app has just read say
  * (overdueFromMyLoans). When that is what the last good check answered, nothing changed and the server is not asked again.
  * Anything else asks, as without it: a different sum, no loans to compare with, a check that failed or is still on its way.
+ * Taking it away asks at once (App.tsx does that on /account-restricted).
  */
 export function useDefaultedBorrowerSupport(
    userId?: string | null,

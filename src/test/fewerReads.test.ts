@@ -123,9 +123,9 @@ describe('overdue check: a loans read that brings nothing new asks nothing', () 
    let seen: ReturnType<typeof useDefaultedBorrowerSupport>;
    let draws = 0;
    const readStore = () => overdueFromMyLoans(state, 'u1');
-   const Ask = ({ refreshKey }: { refreshKey: number | null }) => {
+   const Ask = ({ refreshKey, userId = 'u1' }: { refreshKey: number | null; userId?: string | null }) => {
       draws += 1;
-      seen = useDefaultedBorrowerSupport('u1', refreshKey, readStore);
+      seen = useDefaultedBorrowerSupport(userId, refreshKey, readStore);
       return null;
    };
    const draw = () => act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt })));
@@ -208,6 +208,31 @@ describe('overdue check: a loans read that brings nothing new asks nothing', () 
       expect(db.loanReads).toHaveLength(2);
       await loansRead([]);
       expect(db.loanReads).toHaveLength(3);
+   });
+
+   it.each([
+      ['the same person signing in again', 'u1'],
+      ['another person on this phone', 'u2']
+   ])('signed out, then %s: asked anew, and nothing is known until it answers', async (_label, next) => {
+      await start([late]);
+      await loansRead([late]);
+      const drawAs = (userId: string | null) =>
+         act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt, userId })));
+      await drawAs(null);
+      expect(seen).toMatchObject({ checked: false, support: { count: 0, overdueAmount: 0 } });
+      await drawAs(next);
+      expect(db.loanReads).toHaveLength(2);
+      expect(seen).toMatchObject({ checked: false, support: { count: 0, overdueAmount: 0 } });
+      await answer([late]);
+      expect(seen).toMatchObject({ checked: true, support: { count: 1, overdueAmount: 17 } });
+   });
+
+   it('straight from one person to another who owes the same: asked anew', async () => {
+      await start([late]);
+      await loansRead([late]);
+      await act(async () => root.render(createElement(Ask, { refreshKey: state.userLoansFetchedAt, userId: 'u2' })));
+      expect(db.loanReads).toHaveLength(2);
+      expect(seen.checked).toBe(false);
    });
 
    it('after a payment it is always asked; loans of another person are never compared', async () => {

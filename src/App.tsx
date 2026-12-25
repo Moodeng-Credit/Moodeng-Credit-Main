@@ -334,7 +334,14 @@ export default function App() {
       () => (checkedUserId ? overdueFromMyLoans(store.getState().loans!, checkedUserId) : null),
       [checkedUserId, store]
    );
-   const defaultedBorrower = useDefaultedBorrowerSupport(checkedUserId, userLoansFetchedAt, readOverdueFromStore);
+   // That page makes its own check and sends them on to Home when nothing is late. With an older answer here, Home would
+   // send them straight back, over and over: so opening it asks the server here too (one read answers both).
+   const isOnRestrictedPage = location.pathname === '/account-restricted';
+   const defaultedBorrower = useDefaultedBorrowerSupport(
+      checkedUserId,
+      userLoansFetchedAt,
+      isOnRestrictedPage ? undefined : readOverdueFromStore
+   );
    // Registers this device for push and keeps the stored subscription current.
    // No-ops on every browser that can't do push, and while signed out.
    // Lenders skip the on-load prompt: they're asked right after funding instead (RepaidPushCard).

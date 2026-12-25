@@ -18,7 +18,24 @@ const page = vi.hoisted(() => (name: string) => () => {
 });
 vi.mock('@/views/dashboard-v2/DashboardV2', () => ({ default: page('home') }));
 vi.mock('@/views/repay/RepayRoute', () => ({ default: page('repay') }));
-vi.mock('@/app/account-restricted/page', () => ({ default: page('restricted') }));
+// As the real one: it makes its own overdue check, and sends them on to Home when they owe nothing late.
+vi.mock('@/app/account-restricted/page', async () => {
+   const { createElement: draw } = await import('react');
+   const { useSelector } = await import('react-redux');
+   const { Navigate } = await import('react-router-dom');
+   const { useDefaultedBorrowerSupport } = await import('@/hooks/useDefaultedBorrowerSupport');
+   type State = { auth: { user: { id: string; accountStatus: string } }; loans: { userLoansFetchedAt: number | null } };
+   const Restricted = () => {
+      const user = useSelector((state: State) => state.auth.user);
+      const check = useDefaultedBorrowerSupport(
+         user.id,
+         useSelector((state: State) => state.loans.userLoansFetchedAt)
+      );
+      const isFine = user.accountStatus === 'active' && !check.isLoading && !check.error && check.support.overdueAmount <= 0;
+      return isFine ? draw(Navigate, { to: '/dashboard', replace: true }) : 'restricted';
+   };
+   return { default: Restricted };
+});
 
 vi.mock('@/lib/supabase/client', () => {
    const query = { select: () => query, eq: () => query, neq: () => new Promise((resolve) => seen.answers.push(resolve)) };
@@ -190,7 +207,12 @@ beforeEach(() => {
    box = document.createElement('div');
    root = createRoot(box);
 });
-afterEach(() => act(() => root.unmount()));
+afterEach(async () => {
+   act(() => root.unmount());
+   // A check still on its way would answer the next test too.
+   seen.answers.forEach((resolve) => resolve({ data: [], error: null }));
+   await settle();
+});
 
 describe('what redraws a page', () => {
    it('a profile read that brings nothing new does not', async () => {
@@ -234,7 +256,11 @@ describe('late and blocked borrowers', () => {
       for (let polls = 0; polls < 5; polls++) await readLoans([LATE]);
       await nothingAsked();
       expect(await visit('/dashboard')).toBe('/account-restricted');
+      // The page and the app ask there, in one read.
+      expect(await answerCheck([LATE])).toBe(1);
+      expect(path).toBe('/account-restricted');
       await visit('/repay');
+      await nothingAsked();
 
       await readLoans([row({ repayment_status: 'Paid', repaid_amount: 22 })]);
       expect(await answerCheck([])).toBe(1);
@@ -251,12 +277,28 @@ describe('late and blocked borrowers', () => {
       expect(await visit('/dashboard')).toBe('/dashboard');
    });
 
-   it('blocked: held on the restricted page, also after a loans read that brings nothing new', async () => {
+   it('late, and the payment lands on the server without the app seeing it: the restricted page lets them go, once', async () => {
+      await open('/repay');
+      await answerCheck([LATE]);
+      await readLoans([LATE]);
+      await nothingAsked();
+      expect(await visit('/dashboard')).toBe('/account-restricted');
+      // Paid by now. The page and the app must hear it together: one sends to Home what the other sends back.
+      expect(await answerCheck([])).toBe(1);
+      expect(path).toBe('/dashboard');
+      // The loans kept from before still say late: asked once more, and nobody is sent back meanwhile.
+      await shows('home');
+      expect(await answerCheck([])).toBe(1);
+      expect(path).toBe('/dashboard');
+      await nothingAsked();
+   });
+
+   it('blocked: held on the restricted page, where every loans read is still followed by a check', async () => {
       await open('/dashboard', me({ accountStatus: 'blocked' }));
       expect(path).toBe('/account-restricted');
       await answerCheck([NOT_DUE]);
       await readLoans([NOT_DUE]);
-      await nothingAsked();
+      expect(await answerCheck([NOT_DUE])).toBe(1);
       expect(await visit('/dashboard')).toBe('/account-restricted');
    });
 
