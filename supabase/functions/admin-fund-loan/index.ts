@@ -377,8 +377,8 @@ serve(async (req) => {
     if (error) return json({ error: 'Failed to record funding', details: error.message }, 500)
     if (!data) return json({ error: 'This loan was funded by someone else a moment ago' }, 409)
     if (drawKey) {
-      // This draw is this loan's: it can't be recorded for another one. The money has moved, so a failure here
-      // is only logged.
+      // This draw is this loan's: confirm-loan-payment and admin-refund-loan can't record it for another one. The
+      // money has moved, so a failure here (the draw is already on another loan) is only logged.
       const { error: spendError } = await supabase.from('used_payment_hashes').insert({ hash: drawKey, loan_id: loanId })
       if (spendError) console.error(`admin-fund-loan: draw key not saved for ${loanId}: ${spendError.message}`)
     }
