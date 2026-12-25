@@ -160,6 +160,8 @@ carried the for-sale flag could be read by anyone (one loan). After it, nobody o
 day it was paid from the database. Tests: `supabase/tests/loans_public_read.sh`.
 
 Since 22 December 2026 that listing rule is for people with an account only: see the next paragraph.
+With `20261225212010_held_requests_and_team_rows.sql` a request on hold is not part of the listing: its
+borrower, the lender on the loan and the team read it. Tests: `supabase/tests/held_requests_and_team_rows.test.sql`.
 
 **Visitors with no account get no names and no wallets (22 December 2026).** The record prints the first
 name and last initial from the checked ID. Until 22 December a visitor could read every username and
