@@ -18,6 +18,7 @@ import { gateMessage, incomeDocGate } from '@/lib/incomeDocSteps';
 const supa = vi.hoisted(() => {
    let status: unknown = null;
    let facts: unknown = null;
+   let next: unknown = null;
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
          if (p === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res);
@@ -27,10 +28,13 @@ const supa = vi.hoisted(() => {
          return chain;
       }
    });
-   const rpc = (fn: string) => Promise.resolve({ data: fn === 'get_my_income_document' ? status : fn === 'get_income_doc_requirement' ? facts : null, error: null });
+   const rpc = (fn: string) => Promise.resolve({ data: fn === 'get_my_income_document' ? status : fn === 'get_income_doc_requirement' ? facts : fn === 'my_next_step' ? next : null, error: null });
    return {
       setStatus: (s: unknown) => {
          status = s;
+      },
+      setNext: (n: unknown) => {
+         next = n;
       },
       setFacts: (f: unknown) => {
          facts = f;
@@ -72,6 +76,7 @@ beforeEach(() => {
    root = createRoot(container);
    supa.setStatus(null);
    supa.setFacts(null);
+   supa.setNext(null);
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -167,5 +172,31 @@ describe('Documents page ?send=', () => {
       const taps = [...container.querySelectorAll('a, button')].map((b) => b.textContent?.trim());
       expect(taps.indexOf('Message us on Facebook')).toBeGreaterThan(-1);
       expect(taps.indexOf('Message us on Facebook')).toBeLessThan(taps.indexOf('Send another document'));
+   });
+});
+
+describe('Documents page after a send, sign-up still open', () => {
+   const IN_REVIEW = { ...APPROVED, stage: 'in_review', sent_at: new Date(Date.now() - 6e4).toISOString(), decided_at: null };
+   const next = (stage: string, step: string) => ({ on: true, stage, step, whose: 'them', items: [], have: [], link: '/screen' });
+
+   it('says the sign-up is not finished and gives the way back, never "nothing to do"', async () => {
+      supa.setStatus([IN_REVIEW]);
+      supa.setNext(next('interview_open', 'finish_interview'));
+      const text = await open('/documents');
+      expect(text).toContain('But your sign-up is not finished yet.');
+      expect(text).toContain('Finish my sign-up');
+      expect(text).not.toContain('You don’t need to do anything');
+   });
+
+   it('sign-up sent, or the step could not be read: the waiting screen as before', async () => {
+      supa.setStatus([IN_REVIEW]);
+      for (const n of [next('decision', 'reading'), null]) {
+         supa.setNext(n);
+         act(() => root.unmount());
+         root = createRoot(container);
+         const text = await open('/documents');
+         expect(text).toContain('You don’t need to do anything until then.');
+         expect(text).not.toContain('Finish my sign-up');
+      }
    });
 });
