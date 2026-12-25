@@ -3,7 +3,7 @@
 // when the AI is down, and the person goes on. Anything else (an error, no answer in time) lets the check run.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-export type AiCheckKind = 'text' | 'tip' | 'doc' | 'clip' | 'sound' | 'hear' | 'help';
+export type AiCheckKind = 'text' | 'tip' | 'doc' | 'clip' | 'sound' | 'hear' | 'help' | 'plan' | 'paper';
 export const AI_TURN_WAIT_MS = 1500;
 
 export const aiCheckTurn = async (svc: SupabaseClient, userId: string, kind: AiCheckKind, waitMs = AI_TURN_WAIT_MS): Promise<boolean> => {

@@ -366,6 +366,8 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_intake_read') {
+      // Far above what anyone sends in a day. The files stay, and the phone goes on as after a read that failed.
+      if (!(await aiCheckTurn(svc, userId, 'paper'))) return jsonResponse({ ok: false, error: 'limit' }, 400);
       const result = await readIntakeUpload(svc, userId, token, body.card, body.paths ?? body.path, Deno.env.get('DEEPSEEK_API_KEY'));
       return jsonResponse(result, result.ok ? 200 : 400);
    }
@@ -451,7 +453,11 @@ const handleStatement = async (req: Request, body: Record<string, unknown>) => {
    if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
    const svc = createClient(url, key);
    // The same files are read once: a repeat gets the answer already on its way (_shared/statementReadOnce.ts).
-   const result = await readStatementOnce(onceDeps(svc), userId, body, () => readStatementFiles(statementDeps(svc, Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+   const result = await readStatementOnce(onceDeps(svc), userId, body, async () => {
+      // Other proof is only kept, not read. Over today's limit: the same answer as a read that failed.
+      if (body.mode !== 'attach' && !(await aiCheckTurn(svc, userId, 'paper'))) return { ok: false, error: 'read_failed' };
+      return await readStatementFiles(statementDeps(svc, Deno.env.get('DEEPSEEK_API_KEY')), userId, body);
+   });
    return jsonResponse(result, result.ok ? 200 : 400);
 };
 

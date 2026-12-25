@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { aiCheckTurn } from './aiCheckTurn.ts';
-import { coachAnswer, coachClip, coachDoc, sendHelp, soundTest } from './prescreenV2.ts';
+import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp, soundTest } from './prescreenV2.ts';
 
 const TOKEN = 'a'.repeat(32);
 type Svc = Parameters<typeof coachClip>[0];
@@ -116,4 +116,34 @@ Deno.test('a file that is not theirs is refused before it is counted', async () 
    assertEquals((await coachClip(w.svc, 'u1', TOKEN, 'intro', 'other/intro-1.mp4', 'en')).skipped, 'not_found');
    assertEquals((await soundTest(w.svc, 'u1', TOKEN, 'other/soundtest-1.wav', w.gate)).skipped, 'bad_path');
    assertEquals(w.asked, []);
+});
+
+Deno.test('the job questions over the limit: our own list, no AI', async () => {
+   const w = world(false);
+   const plan = (await withFetch(w.spent, () => planJob(w.svc, 'u1', TOKEN, 'fish vendor'))) as { ok: boolean; by?: string; questions?: unknown[] };
+   assertEquals([w.spent.fetch, w.asked], [0, ['plan']]);
+   assertEquals([plan.ok, plan.by === 'ai', (plan.questions?.length ?? 0) > 0], [true, false, true]);
+});
+
+Deno.test('the money questions over the limit: the word list, no AI', async () => {
+   const w = world(false);
+   const money = {
+      ...w.svc,
+      from: (table: string) => {
+         const q: Record<string, unknown> = {};
+         for (const k of ['select', 'eq', 'update']) q[k] = () => q;
+         q.maybeSingle = () =>
+            Promise.resolve({
+               data:
+                  table === 'telegram_bot_settings'
+                     ? { value: '{"v2_money":true}' }
+                     : { id: 'p1', user_id: 'u1', status: 'open', questions: [{ id: 'job', kind: 'job', text: 'Job?' }, { id: 'medical', text: 'Medical?' }], asks: null },
+               error: null
+            });
+         return q;
+      }
+   } as unknown as Svc;
+   const r = (await withFetch(w.spent, () => planMoney(money, 'u1', TOKEN, {}))) as { ok: boolean; by?: string; questions: unknown[] };
+   assertEquals([r.ok, r.by, r.questions.length], [true, 'list', 4]);
+   assertEquals([w.spent.fetch, w.asked], [0, ['plan']]);
 });

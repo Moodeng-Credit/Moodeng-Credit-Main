@@ -46,6 +46,7 @@ select pg_temp.check('only the edge functions may ask',
   and not has_function_privilege('authenticated', 'public.ai_check_take(uuid,text)', 'execute')
   and not exists (select 1 from pg_proc p, aclexplode(p.proacl) a where p.proname = 'ai_check_take' and a.grantee = 0));
 select pg_temp.check('60 a day, then no', v = 60, v::text) from pg_temp.yes(1, 'text', 70) v;
+select pg_temp.check('papers: 150 a day, then no', v = 150, v::text) from pg_temp.yes(1, 'paper', 155) v;
 select pg_temp.check('another kind has its own count', v = 5, v::text) from pg_temp.yes(1, 'clip', 5) v;
 select pg_temp.check('another person has their own count', v = 5, v::text) from pg_temp.yes(2, 'text', 5) v;
 select pg_temp.check('what went over is kept to look at', day_n = 60 and dropped = 10)

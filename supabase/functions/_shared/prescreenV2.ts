@@ -741,7 +741,7 @@ export async function planJob(svc: SupabaseClient, userId: string, token: string
    }
    let plan: JobPlan | null = null;
    // Past the cap (Back → change the job again and again): the list, no more AI calls.
-   if (plans < MAX_PLANS) {
+   if (plans < MAX_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          // One retry: a few replies come back as broken JSON.
@@ -1033,7 +1033,7 @@ export async function planMoney(svc: SupabaseClient, userId: string, token: stri
    const lang = ['fil', 'id'].includes(locale) ? locale : 'en';
    let plan: MoneyPlan | null = null;
    let by: 'ai' | 'list' = 'list';
-   if (plans < MAX_MONEY_PLANS) {
+   if (plans < MAX_MONEY_PLANS && (await aiCheckTurn(svc, userId, 'plan'))) {
       const key = await geminiKey(svc).catch(() => null);
       if (key) {
          try {
