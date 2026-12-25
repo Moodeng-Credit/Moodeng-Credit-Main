@@ -237,7 +237,7 @@ export default function AccountRestrictedPage() {
          <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
             <div className="flex min-h-11 items-center justify-between gap-3">
                <div data-i18n-skip className="flex min-w-0 items-center gap-2">
-                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.png" />
+                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.webp" />
                   <span className="truncate text-[15px] font-extrabold tracking-[-0.01em]">Moodeng Credit</span>
                </div>
                {hasProfileSession ? (

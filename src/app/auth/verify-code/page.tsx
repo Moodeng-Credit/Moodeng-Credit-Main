@@ -264,7 +264,7 @@ export default function AuthVerifyCodePage(): JSX.Element {
                   {/* Small hippo so the code field stays above the keyboard on small phones. */}
                   <div className="mb-4 flex items-center gap-3">
                      <img
-                        src="/hippos/hippo-purple-envelope-email.png"
+                        src="/hippos/hippo-purple-envelope-email.webp"
                         alt=""
                         aria-hidden
                         className="h-16 w-16 shrink-0 rounded-2xl border border-[#DCC7FF] bg-white object-contain dark:border-[#2D1F4A] dark:bg-[#1E1530]"

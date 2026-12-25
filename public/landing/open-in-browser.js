@@ -155,8 +155,8 @@
             '<div style="width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">' +
             // The hippo does what the main action does: people tap the picture instead of the button.
             (isAndroid
-               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '"><img alt="" src="/hippos/hippo-chrome.png" style="height:144px;width:auto;display:block"></a>'
-               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="padding:0;border:0;background:none"><img alt="" src="/hippos/hippo-safari.png" style="height:144px;width:auto;display:block"></button>') +
+               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '"><img alt="" src="/hippos/hippo-chrome.webp" style="height:144px;width:auto;display:block"></a>'
+               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="padding:0;border:0;background:none"><img alt="" src="/hippos/hippo-safari.webp" style="height:144px;width:auto;display:block"></button>') +
             '<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:800">For the best experience, open Moodeng in ' + browser + '</h1>' +
             '<p style="margin:0;font-size:16px;line-height:22px;color:#594d65">Signing up and connecting Facebook work more smoothly there. It takes two taps.</p>' +
             (isAndroid
@@ -237,7 +237,7 @@
                '<div style="display:flex;width:100%;max-width:380px;align-items:flex-end;justify-content:space-between;gap:8px">' +
                '<p style="margin:0;padding-bottom:8px;font-size:22px;line-height:28px;font-weight:800">' +
                (chromeFailed ? 'Chrome didn’t open? ' : '') + 'Open Moodeng in ' + browser + '</p>' +
-               '<img alt="" src="/hippos/hippo-point-menu.png" style="height:128px;width:auto;flex:none;margin-right:48px;pointer-events:none"></div>' +
+               '<img alt="" src="/hippos/hippo-point-menu.webp" style="height:128px;width:auto;flex:none;margin-right:48px;pointer-events:none"></div>' +
                '<div style="margin-top:12px;display:flex;width:100%;max-width:380px;flex-direction:column;gap:16px">' +
                (hasCopyStep ? '<div data-iab-copystep role="status" style="display:flex;flex-direction:column;gap:8px">' + copyStep(linkCopied) + '</div>' : '') +
                '<div style="border:2px dashed rgba(255,255,255,.25);border-radius:16px;padding:12px 16px">' +

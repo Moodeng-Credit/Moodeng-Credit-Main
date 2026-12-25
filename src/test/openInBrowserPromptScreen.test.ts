@@ -58,7 +58,7 @@ describe('OpenInBrowserPrompt', () => {
       expect(container.textContent).toContain('open Moodeng in Chrome');
       const links = Array.from(container.querySelectorAll('a'));
       const button = links.find((a) => a.textContent?.includes('Open in Chrome'));
-      const hippo = links.find((a) => a.querySelector('img[src="/hippos/hippo-chrome.png"]'));
+      const hippo = links.find((a) => a.querySelector('img[src="/hippos/hippo-chrome.webp"]'));
       expect(button?.getAttribute('href')).toMatch(/^intent:\/\/.*package=com\.android\.chrome/);
       expect(hippo?.getAttribute('href')).toBe(button?.getAttribute('href'));
       expect(new URL(window.location.href).searchParams.get('ia')).toBe('1');
@@ -67,7 +67,7 @@ describe('OpenInBrowserPrompt', () => {
    it('iPhone in Facebook: Safari hippo, Open in Safari points at ⋯, and "Continue here" closes it and is remembered', async () => {
       await render(FB_IOS);
       expect(container.textContent).toContain('open Moodeng in Safari');
-      expect(container.querySelector('img[src="/hippos/hippo-safari.png"]')).not.toBeNull();
+      expect(container.querySelector('img[src="/hippos/hippo-safari.webp"]')).not.toBeNull();
       // Just two buttons; the ⋯ steps appear when they tap Open in Safari.
       expect(container.textContent).not.toContain('Open in external browser');
       const openSafari = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Open in Safari');

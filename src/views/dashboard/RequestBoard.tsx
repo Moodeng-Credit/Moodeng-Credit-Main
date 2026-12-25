@@ -2738,7 +2738,7 @@ function RequestBoard$() {
                            </Link>
                         </div>
                         <img
-                           src="/hippos/sitting-down-pointing-hippo.png"
+                           src="/hippos/sitting-down-pointing-hippo.webp"
                            alt=""
                            className="pointer-events-none absolute bottom-[-6px] right-1 h-[132px] w-[132px] object-contain max-[374px]:bottom-[-4px] max-[374px]:right-0 max-[374px]:h-[116px] max-[374px]:w-[116px]"
                            aria-hidden="true"

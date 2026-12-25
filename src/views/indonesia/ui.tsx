@@ -109,7 +109,7 @@ export function IdPage({
          <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col">
             <div data-i18n-skip className="flex items-center justify-between gap-3 px-4 pt-3">
                <div className="flex min-w-0 items-center gap-2">
-                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.png" />
+                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.webp" />
                   <span className="truncate text-[15px] font-extrabold tracking-[-0.01em]">Moodeng Credit</span>
                </div>
                <LangToggle />

@@ -349,7 +349,7 @@ export default function AuthConfirmPage() {
                      <div className="mb-7 flex flex-col items-center text-center">
                         <div className="mb-5 flex h-[196px] w-[196px] items-center justify-center overflow-hidden rounded-[28px] border border-[#DCC7FF] bg-white shadow-[0_12px_28px_rgba(36,14,62,0.06)] dark:border-[#2D1F4A] dark:bg-[#1E1530]">
                            <img
-                              src="/hippos/hippo-friendly-lock.png"
+                              src="/hippos/hippo-friendly-lock.webp"
                               alt="Moodeng holding a lock"
                               className="h-full w-full object-contain drop-shadow-[0_12px_22px_rgba(36,14,62,0.10)]"
                            />

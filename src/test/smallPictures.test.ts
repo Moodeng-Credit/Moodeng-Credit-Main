@@ -1,0 +1,63 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+// Big PNG pictures got a small WebP copy, drawn at the same size. Two things must stay true: every picture a page asks
+// for is there, and the PNGs that emails, link previews and notifications point at are still there too.
+const root = process.cwd();
+const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
+const inPublic = (path: string) => resolve(root, 'public', path.replace(/^\//, ''));
+const picturesIn = (path: string) => [...new Set(read(path).match(/(?<![\w.])\/[\w./-]+\.(?:png|webp|jpe?g)(?=['"?)])/g) ?? [])];
+
+const APP_SCREENS = [
+   'src/app/auth/verify-code/page.tsx',
+   'src/app/auth/confirm/page.tsx',
+   'src/app/auth-success/page.tsx',
+   'src/app/forgot-password/page.tsx',
+   'src/app/reset-password/page.tsx',
+   'src/app/creator/page.tsx',
+   'src/app/screen/page.tsx',
+   'src/app/account-restricted/page.tsx',
+   'src/components/OpenInBrowserPrompt.tsx',
+   'src/components/MenuGuide.tsx',
+   'src/components/BrandedVideo.tsx',
+   'src/components/aboutYou/AboutYouStep.tsx',
+   'src/components/aboutYou/HouseholdPledgeStep.tsx',
+   'src/components/feeDiscount/FeeDiscountLine.tsx',
+   'src/components/invite/InviteCodeStep.tsx',
+   'src/components/privacy/PrivacyConsentCard.tsx',
+   'src/views/account/AccountSettings.tsx',
+   'src/views/dashboard/RequestBoard.tsx',
+   'src/views/dashboard/components/LoanRequestModal.tsx',
+   'src/views/dashboard/components/WalletLastStep.tsx',
+   'src/views/indonesia/steps/WaltStep.tsx',
+   'src/views/indonesia/ui.tsx',
+   'src/views/onboarding/ConnectBeforeKyc.tsx',
+   'src/views/onboarding/ConnectWallet.tsx',
+   'src/views/onboarding/WalletFaceCheck.tsx',
+   'src/views/repay/DirectRepay.tsx',
+   'src/views/withdraw/Withdraw.tsx',
+   'public/landing/open-in-browser.js'
+];
+
+describe('small pictures', () => {
+   it.each(APP_SCREENS)('%s asks only for pictures that exist and are under 100 KB', (path) => {
+      const pictures = picturesIn(path);
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const picture of pictures) {
+         expect(existsSync(inPublic(picture)), picture).toBe(true);
+         expect(statSync(inPublic(picture)).size, picture).toBeLessThan(100_000);
+      }
+   });
+
+   it('the PNGs that others link to stay: emails, link previews, notifications', () => {
+      const linked = [
+         ...picturesIn('scripts/update-supabase-auth-email-templates.mjs'),
+         '/hippos/hippo-purple-envelope-email.png', // loan emails (supabase/functions/_shared/loanNotifications.ts)
+         '/moodenglogo.png', // public/sw.js
+         '/brand/moodeng-logo.png' // og:image and the company's logo for search engines
+      ];
+      for (const picture of linked) expect(existsSync(inPublic(picture)), picture).toBe(true);
+   });
+});

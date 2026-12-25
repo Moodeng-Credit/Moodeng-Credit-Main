@@ -2298,7 +2298,7 @@ export default function AccountSettings() {
                            (!isBorrower || (WALLET_FACE_GATE_ENABLED && isLikelyPhilippines(locale))) ? (
                               <div className="flex flex-col gap-md-2 border-t border-md-neutral-300 px-md-3 py-md-3">
                                  <div className="flex items-start gap-md-2">
-                                    <img src="/hippos/hippo-wallet.png" alt="" className="size-9 shrink-0 object-contain" />
+                                    <img src="/hippos/hippo-wallet.webp" alt="" className="size-9 shrink-0 object-contain" />
                                     <div className="min-w-0 flex-1">
                                        <p className="text-md-b1 font-semibold text-md-heading">No wallet app? Create one</p>
                                        <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">

@@ -2985,7 +2985,7 @@ export default function LoanRequestModal({
                         alt=""
                         aria-hidden="true"
                         className="-my-md-1 h-[112px] w-[112px] shrink-0 self-center object-contain"
-                        src="/hippos/referral-boost.png"
+                        src="/hippos/referral-boost.webp"
                      />
                   </div>
 

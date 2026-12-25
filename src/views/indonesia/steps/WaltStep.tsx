@@ -96,7 +96,7 @@ export default function WaltStep({ data, user, lang, refresh, onDone }: IdStepPr
    if (!hasWallet) {
       return (
          <>
-            <StepHead image="/hippos/hippo-wallet.png" title={t.walletTitle} subtitle={t.walletSubtitle} />
+            <StepHead image="/hippos/hippo-wallet.webp" title={t.walletTitle} subtitle={t.walletSubtitle} />
             <GoldButton onClick={() => navigate(ID_WALLET_SETUP_PATH)}>{t.walletButton}</GoldButton>
          </>
       );

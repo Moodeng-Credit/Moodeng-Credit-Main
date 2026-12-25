@@ -256,7 +256,7 @@ export default function AuthSuccessPage(): JSX.Element {
 
    return (
       <AuthSuccessShell
-         imageSrc={isLinkFlow ? '/hippos/hippo-friendly-lock.png' : '/hippos/hippo-purple-envelope-email.png'}
+         imageSrc={isLinkFlow ? '/hippos/hippo-friendly-lock.webp' : '/hippos/hippo-purple-envelope-email.webp'}
          imageAlt={isLinkFlow ? 'Moodeng holding a lock' : 'Moodeng holding an envelope'}
          eyebrow={isLinkFlow ? 'Account access' : 'Welcome to Moodeng'}
          title={isLinkFlow ? 'Check your email' : isConfirmedFlow ? 'Email confirmed' : 'Confirm your email'}

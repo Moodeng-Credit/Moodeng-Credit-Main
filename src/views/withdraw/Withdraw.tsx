@@ -1725,7 +1725,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                      </button>
                   </span>
                </DoneRow>
-               <StepHead image="/hippos/hippo-wallet.png" title="How much?" />
+               <StepHead image="/hippos/hippo-wallet.webp" title="How much?" />
                {sentStatus === 'failed' ? (
                   <SentStatusCard
                      exchange={cfg.name}
