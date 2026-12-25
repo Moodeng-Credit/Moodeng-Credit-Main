@@ -77,19 +77,23 @@ type Attendee = { name: string; email: string; timeZone: string; language: strin
 const ZOOM_LOCATION = { type: 'integration', integration: 'zoom' };
 
 // Returns the created booking uid, or an error tag. 'taken' means the slot was no longer free.
+// `teamMove`: the team is moving a call that already exists, so Cal.com's 2-hour minimum notice and the
+// open hours don't apply (allowBookingOutOfBounds, host's own key, API 2026-02-25 and later only). A busy
+// host is still refused. Never set it for a borrower's own booking.
 const createBooking = async (
    apiKey: string,
    eventTypeId: number,
    start: string,
    attendee: Attendee,
    metadata: Record<string, string>,
-   guests: string[] = []
+   guests: string[] = [],
+   teamMove = false
 ): Promise<{ uid: string; joinUrl: string | null } | { error: 'taken' | 'other' }> => {
    for (const location of [ZOOM_LOCATION, null]) {
       const res = await fetch(`${CAL_BASE}/bookings`, {
          method: 'POST',
-         headers: { Authorization: `Bearer ${apiKey}`, 'cal-api-version': '2024-08-13', 'Content-Type': 'application/json' },
-         body: JSON.stringify({ start, eventTypeId, attendee, metadata, ...(guests.length ? { guests } : {}), ...(location ? { location } : {}) })
+         headers: { Authorization: `Bearer ${apiKey}`, 'cal-api-version': teamMove ? '2026-02-25' : '2024-08-13', 'Content-Type': 'application/json' },
+         body: JSON.stringify({ start, eventTypeId, attendee, metadata, ...(guests.length ? { guests } : {}), ...(location ? { location } : {}), ...(teamMove ? { allowBookingOutOfBounds: true } : {}) })
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok && body?.data?.uid) {
@@ -603,8 +607,8 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
    const oldUid = resumed ? String(u.video_call_booking_uid).slice('moving-'.length) : (u.video_call_booking_uid as string);
    const oldHost = (u.video_call_host as string | null) ?? 'emma';
    const book = async () => {
-      let r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests);
-      if ('error' in r && r.error === 'other' && guests.length) r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
+      let r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests, true);
+      if ('error' in r && r.error === 'other' && guests.length) r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, [], true);
       return r;
    };
    // The cancelled call's invite lingers on the new host's calendar for a while (3s wasn't enough,
@@ -635,7 +639,7 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
          if ('error' in result) {
             const back = HOSTS.find((h) => h.id === oldHost);
             const backType = back ? await resolveEventTypeId(back.apiKey) : null;
-            const restored = back && backType ? await createBooking(back.apiKey, backType, start, attendee, { moodeng_user_id: u.id, moodeng_host: oldHost }, guestsFor(oldHost, emailsByHost, email)) : null;
+            const restored = back && backType ? await createBooking(back.apiKey, backType, start, attendee, { moodeng_user_id: u.id, moodeng_host: oldHost }, guestsFor(oldHost, emailsByHost, email), true) : null;
             if (restored && 'uid' in restored) {
                await svc.from('users').update({ video_call_booking_uid: restored.uid, video_call_join_url: restored.joinUrl, video_call_meeting_id: meetingIdFromJoinUrl(restored.joinUrl) }).eq('id', u.id);
                return { ok: false, summary: `${who}: ${toHost} couldn't take it even after freeing the slot — rebooked with ${oldHost} at the same time (new link ${restored.joinUrl}).` };
@@ -702,8 +706,8 @@ const moveCallToHostAt = async (svc: Svc, userId: string, toHost: string, newSta
    await Promise.all(HOSTS.map(async (h) => (emailsByHost[h.id] = await fetchAccountEmail(h.apiKey))));
    const metadata = { moodeng_user_id: u.id, moodeng_host: toHost };
    const guests = guestsFor(toHost, emailsByHost, email);
-   let result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests);
-   if ('error' in result && result.error === 'other' && guests.length) result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
+   let result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests, true);
+   if ('error' in result && result.error === 'other' && guests.length) result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, [], true);
    if ('error' in result) return { ok: false, summary: `${who}: ${toHost} isn't free at ${formatCallTimeForTeam(start, 'Asia/Bangkok')} (${result.error}). Call left as it was.` };
    if (!isZoomJoinUrl(result.joinUrl)) {
       await cancelCalBooking(toHost, result.uid, 'Zoom link could not be created.');

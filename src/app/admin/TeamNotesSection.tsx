@@ -27,7 +27,8 @@ const KINDS: Array<{ id: Kind; label: string; what: string }> = [
    { id: 'today', label: 'For today', what: 'You asked to be reminded of these. They stay here until sorted or moved to another day.' },
    { id: 'person', label: 'Written by us', what: 'What was agreed, and what still has to be asked or done.' },
    { id: 'approved', label: 'Open when approved', what: 'Saved by itself when somebody was approved with something still missing.' },
-   { id: 'old_loan', label: 'Old loan to pay back', what: 'Mahjid program: the old loan is closed and still has to be repaid.' }
+   { id: 'old_loan', label: 'Old loan to pay back', what: 'Mahjid program: the old loan is closed and still has to be repaid.' },
+   { id: 'chat', label: 'Answers on Messenger', what: 'Saved by itself: what we asked in the chat and what they answered, in their words.' }
 ];
 const nameOf = (note: OpenTeamNote) => note.name || (note.username ? `@${note.username}` : 'No name');
 

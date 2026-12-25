@@ -18,6 +18,7 @@ import { backupOnly } from './gamblingBackup.ts';
 import type { CheckSection, Flag } from './incomeDocs.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { biggestBet } from './betSize.ts';
+import { betNamedIn } from './freetimeGambling.ts';
 import type { PhotoCheck } from './statementGambling.ts';
 
 export const GAMBLING_MAYBE_FLAG = 'gambling_maybe';
@@ -38,11 +39,23 @@ export const isBackupFind = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.cod
 export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
    (flags ? flags.filter((f) => !isBackupFind(f)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
 /**
- * The same photos checked again: a name the backup reader saw the first time stays, also when Gemini now finds nothing
+ * The same photos checked again: a name the backup reader saw the first time, or one they told us themselves, stays, also when Gemini now finds nothing
  * (a person looks at it). Not when betting is found for certain: that decides. Pure.
  */
 export const keepBackupFinds = <T extends { red: Flag | null; hold: Flag[] }>(now: T, before: readonly Flag[]): T =>
-   now.red ? now : { ...now, hold: [...now.hold, ...before.filter((f) => isBackupFind(f) && !now.hold.some((h) => h.detail === f.detail))] };
+   now.red ? now : { ...now, hold: [...now.hold, ...before.filter((f) => (isBackupFind(f) || isSaidBet(f)) && !now.hold.some((h) => h.detail === f.detail))] };
+/** Their own answer names a betting site (freetimeGambling.betNamedIn): a mark for the team that a second look at the photos
+ *  never takes away. */
+export const SAID_BET = '🎰 They told us a betting site themselves:';
+export const isSaidBet = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.code === GAMBLING_MAYBE_FLAG && f.detail.startsWith(SAID_BET);
+/** The mark for the first answer that names one, or null. Orange: no automatic yes, and never an automatic no. Pure. */
+export const saidBetFlag = (answers: ReadonlyArray<string | null | undefined>, merchants: readonly string[]): Flag | null => {
+   for (const answer of answers) {
+      const name = betNamedIn(answer, merchants);
+      if (name) return { code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: `${SAID_BET} ${name}. They wrote “${String(answer).replace(/\s+/g, ' ').trim().slice(0, 160)}”. Please ask how much and how often.` };
+   }
+   return null;
+};
 /** On the team's post when the borrower answered our questions and the photos are still open. */
 export const PHOTOS_OPEN_LINE = 'The photos weren’t checked for gambling, or may show some. Please look at them before you approve.';
 /** Does one of them hold this send from approving itself? Pure. */

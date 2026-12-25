@@ -42,8 +42,12 @@ yes with it in front of them; what came in after that yes is `person` again), `l
 
 **Papers first.** Right after the AI score, before any hold can stop the check, new people get one link for the papers that
 are missing (`papersFirst` in `_shared/papersRule.ts`, switch `papers_rule`). Once per pre-screening. Not when a "no" is on
-its way by itself (score at or under the line, big health costs, no income), not for closed or approved accounts, and not
-for people the team asked already. `papers_look` looks without asking. The chat then never asks for a paper on the link,
+its way by itself (big health costs, no income), not for closed or approved accounts, and not for people the team asked
+already. A score at or under the line: the questions come first, because they can end in a "no". When no question goes out,
+a person decides, so the papers are asked for after all (`papersForLow`). At night in Manila (10 PM to 8 AM) nothing is
+sent: the names of the papers are kept in `pre_screenings.asks._papers_morning` and the sweep sends the link from 8 AM
+(`papersMorning`). A statement that prints a whole month but whose last pages were not sent counts only up to its last row
+(`cutOf` in `_shared/statementRead.ts`). `papers_look` looks without asking. The chat then never asks for a paper on the link,
 and someone who sent the papers is never turned down by the AI for silence in the chat: a person looks first.
 
 ## Steps
@@ -109,6 +113,13 @@ kind of warning gets a line there.
 
 ## Who is on the list
 
+**On the page and on Home: only people who stopped in the last 7 days, newest first** (George, 2026-12-25). It goes by
+when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
+The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
+older than 7 days is off this page but not lost.
+
+What the database returns:
+
 - Everyone who joined in the last 45 days.
 - Whatever their join date: an open request (any hold), one that ran out in the last 45 days, a loan form never sent, an approval never used, a call
   booked or never decided, an answer to us nobody has looked at.
@@ -133,3 +144,10 @@ has to finish.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
+
+## Stopped in the middle of sign-up
+
+Someone who sent a paper or answers and stopped before the end often thinks they only wait for us. Two things help:
+
+- `/documents`, after a send: while the sign-up is open it says "not finished yet" with a button back, never "you don't need to do anything".
+- `public.unfinished_signup_due` + `_shared/unfinishedSignup.ts` (every 10 minutes, `loan-access {"unfinished_signup": true}`): 20 minutes after they went quiet, one message that names what is missing; a second one 6 hours later, by day. Never while a proof link is open. Switch `unfinished_signup_nudge` = on. Dry look: `select public.unfinished_signup_due(true);`

@@ -9,7 +9,7 @@ const svc = (tables: Record<string, Reply>) => {
    const from = (table: string) => {
       asked.push(table);
       const q: Record<string, unknown> = {};
-      for (const k of ['select', 'eq', 'in', 'not', 'order', 'limit']) q[k] = () => q;
+      for (const k of ['select', 'eq', 'in', 'or', 'not', 'order', 'limit']) q[k] = () => q;
       q.then = (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => {
          const t = tables[table] ?? { data: [], error: null };
          return (t === 'throws' ? Promise.reject(new Error('down')) : Promise.resolve(t)).then(ok, no);
@@ -164,5 +164,26 @@ describe('the lines for the team’s post', () => {
          video_answers: ok({ n: 1, kind: 'money_out', paper: 'x', path: null, read: null })
       });
       expect((await loadDoubtInput(set.client, 'u1')).video?.answers).toHaveLength(1);
+   });
+});
+
+describe('betting on a photo from Messenger', () => {
+   const find = {
+      at: '2026-12-25T10:00:00Z',
+      names: [{ name: 'TestBingo', count: 1 }],
+      php: 3000,
+      open: 0,
+      paths: ['u/messenger-a.jpg'],
+      counts: false
+   };
+   it('is in the post about a loan request, as one to look at', async () => {
+      const { client } = svc({ ...people, receipt_bets: ok({ bet_find: find }) });
+      const lines = (await loadDoubtLines(client, 'u1')).join('\n');
+      expect(lines).toContain('TestBingo, ₱3,000 bet in all, on a photo they sent on Messenger');
+   });
+   it('a table that cannot be read costs nothing else', async () => {
+      const { client } = svc({ ...people, receipt_bets: { data: null, error: { message: 'down' } } });
+      expect((await loadDoubtInput(client, 'u1')).bets).toBeNull();
+      expect(await loadDoubtLines(client, 'u1')).toEqual(await loadDoubtLines(svc(people).client, 'u1'));
    });
 });

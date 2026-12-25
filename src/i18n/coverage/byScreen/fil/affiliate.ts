@@ -6,8 +6,6 @@ export const filAffiliate: Record<string, string> = {
    'Share your code. Tap Share, or show your QR poster.': 'I-share ang code mo. I-tap ang I-share, o ipakita ang QR poster mo.',
    'You earn $5. We send it to your Moodeng wallet.': 'Kikita ka ng $5. Ise-send namin ito sa Moodeng wallet mo.',
    'You earn $5. We pay on the 15th and the 30th of every month.': 'Kikita ka ng $5. Nagbabayad kami tuwing ika-15 at ika-30 ng buwan.',
-   '👇 Below you can see each friend and what they still need to do. Friend forgot your code? Tap “Add them” at the bottom.':
-      '👇 Makikita mo sa ibaba ang bawat kaibigan at ang kailangan pa nilang gawin. Nakalimutan ng kaibigan mo ang code mo? Gamitin ang “Idagdag sila” sa pinakababa.',
    'unlocks when you repay a loan': 'maa-unlock kapag nagbayad ka ng loan',
    'For your friend': 'Para sa kaibigan mo',
    '+$5 loan limit': '+$5 sa loan limit',
@@ -72,19 +70,13 @@ export const filAffiliate: Record<string, string> = {
    'Signed up → Approved → Has a loan → Repaid =': 'Naka-sign up → Approved → May loan → Nabayaran na =',
    '$5 for you': '$5 para sa iyo',
    'Share your code to earn your first $5': 'I-share ang code mo para kitain ang unang $5 mo',
-   'Add a friend you referred': 'Idagdag ang kaibigang ni-refer mo',
-   "Friend didn't type your code?": 'Hindi na-type ng kaibigan mo ang code mo?',
    "We'll find them. If they joined in the last 30 days, you earn $5 when they repay.":
       'Hahanapin namin sila. Kung sumali sila sa nakaraang 30 araw, kikita ka ng $5 kapag nagbayad sila.',
-   'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.':
-      'Hahanapin namin sila at ipapakita sa list mo para masubaybayan mo. Kikita ka lang sa mga kaibigang nag-type ng code mo.',
    'Their name (as on Facebook)': 'Pangalan nila (gaya ng sa Facebook)',
    'Their Facebook profile link (optional)': 'Link ng Facebook profile nila (optional)',
    'Their phone number (optional)': 'Phone number nila (optional)',
    'Send to Moodeng': 'Ipadala sa Moodeng',
    "Got it — we're checking": 'Sige — chine-check na namin si',
-   ". They'll show up above once we find them.": '. Lalabas siya sa itaas kapag nahanap namin.',
-   'Couldn’t find them': 'Hindi namin sila mahanap',
    'Paste their Facebook profile link (facebook.com/…).': 'I-paste ang link ng Facebook profile nila (facebook.com/…).',
    'That looks like your own account.': 'Mukhang sarili mong account iyan.',
    "Enter your friend's name": 'Ilagay ang pangalan ng kaibigan mo',
@@ -93,8 +85,6 @@ export const filAffiliate: Record<string, string> = {
       'May 5 kaibigan ka pang hinihintay na ma-check namin. Malapit na namin silang i-check.',
    'You already added': 'Naidagdag mo na si',
    "— we're checking it.": '— chine-check na namin.',
-   '🧾 Send us your invoice from the 25th. We pay at the end of the month.':
-      '🧾 I-send sa amin ang invoice mo simula sa ika-25. Nagbabayad kami sa katapusan ng buwan.',
    'Your invoice': 'Invoice mo',
    'Send your invoice': 'I-send ang invoice mo',
    'Send my invoice': 'I-send ang invoice ko',
@@ -163,5 +153,36 @@ export const filAffiliate: Record<string, string> = {
    'Couldn’t make the picture. Try again.': 'Hindi nagawa ang picture. Subukan ulit.',
    'Picture saved and message copied. Post it with the picture 🦛':
       'Na-save ang picture at na-copy ang message. I-post kasama ang picture 🦛',
-   'Your photo stays on your phone.': 'Sa phone mo lang ang photo mo.'
+   'Your photo stays on your phone.': 'Sa phone mo lang ang photo mo.',
+   // Partner page without names, partner rules (2026-12-25). FIL: native check
+   '⚠️ Never take a friend’s payment. They pay only in their own account at moodeng.app.':
+      '⚠️ Huwag kumuha ng bayad mula sa kaibigan. Sa sarili nilang account lang sa moodeng.app sila magbabayad.',
+   'Friends joined': 'Mga kaibigang sumali',
+   'Pandesal earned': 'Pandesal na nakuha',
+   'Your Pandesal': 'Ang Pandesal mo',
+   'What you earned': 'Ang kinita mo',
+   'Friend 7': 'Kaibigan 7',
+   'Food voucher': 'Food voucher',
+   'Not claimed': 'Di pa na-claim',
+   'Show all 12': 'Ipakita lahat (12)',
+   '🔒 We don’t show names or loans. It keeps your friends safe from scams.':
+      '🔒 Hindi namin ipinapakita ang mga pangalan o loan. Para ligtas sa scam ang mga kaibigan mo.',
+   'You earn your reward. We pay on the 15th and the 30th of every month.':
+      'Makukuha mo ang reward mo. Nagbabayad kami tuwing ika-15 at ika-30 ng buwan.',
+   '👇 Below is what you earned. It updates on the 15th and the 30th. Think a friend is missing? Tell us at the bottom.':
+      '👇 Nasa ibaba ang kinita mo. Nag-a-update ito tuwing ika-15 at ika-30. May kulang na kaibigan? Sabihin sa amin sa ibaba.',
+   'A friend is missing': 'May kulang na kaibigan',
+   'Think a friend is missing?': 'May kulang na kaibigan?',
+   'Think a friend is missing? Tell us': 'May kulang na kaibigan? Sabihin sa amin',
+   'Send us their name. We check your total and fix it if it’s wrong. We can’t tell you if they borrowed or repaid.':
+      'Ipadala ang pangalan nila. Iche-check namin ang kabuuan mo at aayusin kung mali. Hindi namin puwedeng sabihin kung umutang o nagbayad sila.',
+   '. If something was missing, we fix it in your next update.': '. Kung may kulang, aayusin namin sa susunod mong update.',
+   'Checked ✓': 'Na-check na ✓',
+   '“Checked” means your total is right, or we fix it in your next update.':
+      'Ang “Na-check na” ay ibig sabihing tama ang kabuuan mo, o aayusin namin sa susunod mong update.',
+   '🚫 Never take a borrower’s payment. You sign this first.': '🚫 Huwag kumuha ng bayad ng borrower. Pipirmahan mo muna ito.',
+   'Sign the partner rules first. Open your link again.': 'Pirmahan muna ang mga patakaran para sa partner. Buksan ulit ang link mo.',
+   Earned: 'Kinita',
+   Coming: 'Parating na',
+   Claimed: 'Na-claim na'
 };

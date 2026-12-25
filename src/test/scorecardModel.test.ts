@@ -277,6 +277,33 @@ describe('must 1: no gambling', () => {
       expect(fact({ bet_total_php: 1000, bet_names: ['LuckyTestBet'] })).toBe(0);
    });
 
+   it('betting on a photo from Messenger: for a person to look at, never the big red, and it opens the photo', () => {
+      const receipt = (over: object = {}) => ({
+         bet_find: {
+            at: '2026-12-25T10:00:00Z',
+            names: [{ name: 'LuckyTestBet', count: 1 }],
+            php: 3000,
+            open: 0,
+            lines: [],
+            paths: ['t/messenger-a.jpg'],
+            from: '2026-12-24',
+            to: '2026-12-24',
+            counts: false,
+            ...over
+         }
+      });
+      const card = (rows: unknown[] | undefined) =>
+         cellOf(build({ evidence: evidence({ statements: [statement()], receiptBets: rows as never }) }), 'gambling');
+      expect(card([receipt()])).toMatchObject({
+         score: 50,
+         fact: 'LuckyTestBet, ₱3,000 bet in all (24 Dec), on a photo they sent on Messenger',
+         from: { paths: ['t/messenger-a.jpg'] }
+      });
+      expect(card([receipt({ names: [], maybe: ['Sample Gaming'], php: 0 })]).fact).toContain('May be betting: Sample Gaming');
+      expect(card([]).score).toBe(card(undefined).score);
+      expect(card([]).fact).not.toContain('Messenger');
+   });
+
    it('betting in a file from a proof link beats a clean statement, and names its paper', () => {
       const proof = (php: number) => ({
          status: 'submitted',

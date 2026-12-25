@@ -110,6 +110,11 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
       billNote:
          notes.filter((n) => n.paper === 'papers_bill' || n.paper === 'papers_electric').sort((a, b) => b.at.localeCompare(a.at))[0]
             ?.note ?? null,
-      bets: betsSeen({ links: evidence?.proofRequests ?? null, statements: evidence?.statements ?? null, papers: docs })
+      bets: betsSeen({
+         links: evidence?.proofRequests ?? null,
+         statements: evidence?.statements ?? null,
+         papers: docs,
+         receipts: evidence?.receiptBets
+      })
    };
 }

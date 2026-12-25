@@ -172,6 +172,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
       let patch: Any = null;
       let ins: Any = null;
       let one = false;
+      let gone = false;
       let cols: string[] | null = null;
       const rows = () => (tables[table] ??= []);
       const pick = (r: Any) => (cols ? Object.fromEntries(cols.map((c) => [c, r[c] ?? null])) : { ...r });
@@ -182,6 +183,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
             return one ? made : [made];
          }
          const hit = rows().filter((r) => tests.every((t) => t(r)));
+         if (gone) tables[table] = rows().filter((r) => !hit.includes(r));
          if (patch) for (const r of hit) Object.assign(r, patch);
          return one ? (hit[0] ? pick(hit[0]) : null) : hit.map(pick);
       };
@@ -190,6 +192,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
          update: (p: Any) => (patch = p),
          upsert: (r: Any) => (ins = r),
          insert: (r: Any) => (ins = r),
+         delete: () => (gone = true),
          eq: (k: string, v: unknown) => tests.push((r) => r[k] === v),
          neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
          in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
@@ -338,6 +341,33 @@ e2e('their answers never approve a send whose photos were not checked', async ()
       assertEquals(w.doc().decision ?? null, decision);
       assertEquals(/photos weren’t checked for gambling/.test(toTeam(sent)), decision === null);
    }
+});
+
+// ── Payments with no name (unnamedPays.ts) and answers that name a betting site (2026-12-25) ───────────────────────
+e2e('an answer that names a betting site: a 🎰 line for the team, no automatic yes, and nobody is turned down', async () => {
+   for (const [answer, decision] of [['Bingo Plus po', null], ['Hindi po Bingo Plus, sa supplier ko', 'approved']] as const) {
+      const w = world();
+      const photos = CLEAN.map((t) => line(t));
+      await run(photos, () => analyseIncomeDocument(w.svc, D(1), 'key'));
+      Object.assign(w.doc(), { decision: null, decided_by: null, questions: [{ id: 'd_unnamed_pays', en: 'Who did you pay?' }], answers: [{ id: 'd_unnamed_pays', a: answer }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+      const access = w.user().loan_access_status;
+      const sent = await run(photos, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      assertEquals([w.doc().decision ?? null, flagsOf(w.doc())], [decision, decision ? [] : [GAMBLING_MAYBE_FLAG]], answer);
+      assertEquals(/told us a betting site themselves: Bingo ?Plus/i.test(toTeam(sent)), decision === null);
+      assertEquals([w.user().loan_access_status, w.user().account_status], [access, 'active']);
+      assert(!/bingo|gambl|betting/i.test(toBorrower(sent)));
+   }
+});
+
+e2e('a history with the same round amount to QR codes with no name: an info line for the team, and they are asked who they paid', async () => {
+   const day = String((HISTORY.transactions as Any[])[0].date);
+   const pays = [1, 2, 3].map((n) => ({ date: day, description: 'Qr Payment', amount: -2000, source_text: `Qr Payment 2,000.00 ${n}`, balance: 9000 - n * 2000 }));
+   const w = world();
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, transactions: [...(HISTORY.transactions as Any[]), ...pays] });
+   const flag = (w.doc().flags as Any[]).find((f) => f.code === 'unnamed_pays');
+   assertEquals([flag?.severity, /3 × ₱2,000/.test(flag?.detail ?? '')], ['info', true]);
+   assertEquals((w.doc().questions as Any[]).filter((q) => q.id === 'd_unnamed_pays').length, 1);
+   assert(!/gambl|betting/i.test(toBorrower(sent) + JSON.stringify(w.doc().questions)));
 });
 
 // ── The backup reader in the whole read (2026-12-17) ─────────────────────────────────────────────────────────
@@ -623,4 +653,99 @@ e2e('switch off, or one or two misspellings: exactly as before', async () => {
    await readIt(on);
    assertEquals([on.doc().decision, flagCodes(on.doc()).some((c: string) => c.startsWith('garbled'))], ['approved', false]);
    proofread = {};
+});
+
+// ── An old loan our team closed (oldLoanForAi.ts, 2026-12-25) ───────────────────────────────────────────────
+// Everything the AI opinion is sent, on the first read and again after their answers.
+const HELD = 'DECLINE (decline, decline, decline): The previous loan was closed by us with no repayment seen, an unpaid default. The paper has no name on it. Ask: Why was your previous loan closed without repayment?';
+const withOldLoan = (plan: boolean) => {
+   const w = world({ docs: [send(1), send(2, { created_at: '2026-12-01T03:00:00Z', status: 'done', decision: 'approved', ai_note: HELD, extracted: { ...HISTORY, transactions: [] } })] });
+   w.tables.loans = [
+      { id: 'old', borrower_user_id: U, loan_amount: 12, total_repayment_amount: 13.2, reason: 'test', loan_status: 'Lent', repayment_status: 'Paid', created_at: '2026-10-01T00:00:00Z',
+        funded_at: '2026-10-02T00:00:00Z', due_date: '2026-11-01T00:00:00Z', repaid_at: null, offplatform_settled_at: '2026-12-01T00:00:00Z', refunded_at: '2026-12-01T00:00:00Z' }
+   ];
+   w.tables.old_loan_plans = plan ? [{ id: 'plan1', user_id: U, old_loan_id: 'old', owed: 13.2, status: 'active' }] : [];
+   return w;
+};
+/** The JSON each AI opinion was asked with. */
+const opinionInputs = (sent: string[]) =>
+   sent.filter((s) => s.includes('/chat/completions') && s.includes('loans_with_us')).map((s) => {
+      const messages = JSON.parse(s.slice(s.indexOf('{'))).messages as Array<{ role: string; content: string }>;
+      const said = messages.find((m) => m.role === 'user')!.content;
+      return JSON.parse(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1));
+   });
+
+e2e('an old loan we closed: neither the record nor an old wrong note tells the AI it was left unpaid', async () => {
+   const w = withOldLoan(true);
+   const inputs = opinionInputs(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key')));
+   assertEquals(inputs.length, 3);
+   for (const i of inputs) {
+      assertEquals(i.borrower.loans_with_us[0].status, 'closed by our team, old loan program');
+      assertEquals(i.earlier_opinions_on_this_borrower.map((o: Any) => o.said), ['(Verdict and questions left out: they held a loan our team closed on purpose against them.) The paper has no name on it.']);
+      assert(!/no repayment seen|unpaid default|DECLINE/.test(JSON.stringify(i)));
+   }
+   // Again after their answers, with the wrong note on this very send.
+   Object.assign(w.doc(), { ai_note: HELD, decision: null, questions: [{ id: 'q1', team: 'x', en: 'x', local: null, kind: 'text' }], answers: [{ id: 'q1', a: 'It is my sideline', at: '2026-12-15T00:00:00Z', via: 'page' }] });
+   const again = opinionInputs(await run(CLEAN.map((t) => line(t)), () => reviewWithAnswers(w.svc, D(1), 'key')));
+   assertEquals(again.length, 3);
+   for (const i of again) assert(!/no repayment seen|unpaid default|DECLINE/.test(JSON.stringify(i)) && i.earlier_opinions_on_this_borrower.length === 1);
+});
+
+e2e('a loan closed for another reason: the AI is sent what it was sent before', async () => {
+   const w = withOldLoan(false);
+   const inputs = opinionInputs(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key')));
+   assertEquals(inputs.length, 3);
+   for (const i of inputs) assertEquals([i.borrower.loans_with_us[0].status, i.earlier_opinions_on_this_borrower[0].said], ['closed by us, no repayment seen', HELD]);
+});
+
+// ── A photo from Messenger that is not proof of income (receiptBets.ts, George 2026-12-25) ─────────────
+const RECEIPT = {
+   ...HISTORY, readable: false, unreadable_reason: 'Single payment receipt for ₱3,000.00 paid to BingoPlus via Sample Bank, not proof of income',
+   doc_type: 'other', holder_name: null, institution: 'Sample Bank', transactions: []
+};
+const BET_LINE = { ...line('BingoPlus', true, 'BingoPlus'), amount: 3000, dir: 'out', when: '2026-12-24' };
+const ASKED = 'Sent on Messenger';
+const UNASKED = 'Sent on Messenger · unasked';
+
+e2e('a betting receipt from Messenger: the team gets the alert, the paper still goes, nothing happens to them', async () => {
+   for (const note of [ASKED, UNASKED]) {
+      const w = world({ access: 'pending', docs: [send(1, { note })] });
+      const sent = await run([BET_LINE], () => analyseIncomeDocument(w.svc, D(1), 'key'), RECEIPT);
+      const post = sent.filter((s) => s.includes('/sendMessage') && s.includes('BETTING on a photo from Messenger'));
+      assertEquals(post.length, 1, note);
+      assert(post[0].includes('BingoPlus: ₱3,000 bet in all, 24 Dec.'), post[0]);
+      assert(sent.some((s) => s.includes('/sendPhoto')), 'the photo is under it');
+      const [row] = w.tables.receipt_bets;
+      assertEquals([row.user_id, row.bet_find.php, row.bet_find.counts, row.bet_find.paths, typeof row.told_at], [U, 3000, false, [`${U}/a1.png`], 'string']);
+      assertEquals([w.doc(), w.user().loan_access_status], [undefined, 'pending']);
+      // Not a word of it to the borrower.
+      assert(!/bingo|betting|gambl/i.test(toBorrower(sent)), toBorrower(sent));
+      // The same photo once more: no second post.
+      w.tables.income_documents.push(send(2, { note }));
+      const again = await run([BET_LINE], () => analyseIncomeDocument(w.svc, D(2), 'key'), RECEIPT);
+      assertEquals([again.some((s) => s.includes('BETTING on a photo')), w.tables.receipt_bets.length], [false, 1]);
+   }
+});
+
+e2e('the photo read is down: the reader’s own words still raise it', async () => {
+   const w = world({ docs: [send(1, { note: ASKED })] });
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), RECEIPT);
+   assert(toTeam(sent).includes('BingoPlus: ₱3,000 bet in all.'), toTeam(sent));
+   assertEquals(w.doc(), undefined);
+});
+
+e2e('an unasked history with one row, to a betting site: told too', async () => {
+   const w = world({ docs: [send(1, { note: UNASKED })] });
+   const sent = await run([], () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...HISTORY, transactions: [tx('2026-12-20', -300, 'Payment to BingoPlus')] });
+   assert(toTeam(sent).includes('BingoPlus: ₱300 bet in all, 20 Dec.'), toTeam(sent));
+   assertEquals(w.doc(), undefined);
+});
+
+e2e('a receipt from a shop: as before, no alert and nothing saved', async () => {
+   for (const note of [ASKED, UNASKED]) {
+      const w = world({ docs: [send(1, { note })] });
+      const sent = await run([line('Sample Store')], () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...RECEIPT, unreadable_reason: 'Single payment receipt for ₱500.00 paid to Sample Store, not proof of income' });
+      assert(!sent.some((s) => s.includes('🎰')), note);
+      assertEquals([w.tables.receipt_bets ?? [], w.doc()], [[], undefined]);
+   }
 });

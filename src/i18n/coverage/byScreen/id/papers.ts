@@ -850,5 +850,10 @@ export const idPapers: Record<string, string> = {
    'Example: My boss doesn’t give payslips': 'Contoh: Bosku tidak memberi slip gaji',
    'Tell the team': 'Beri tahu tim',
    'Thank you. Our team can read this now.': 'Terima kasih. Tim kami bisa membacanya sekarang.',
-   'If you get it later, you can still send it here.': 'Kalau nanti kamu mendapatkannya, kamu tetap bisa mengirimnya di sini.'
+   'If you get it later, you can still send it here.': 'Kalau nanti kamu mendapatkannya, kamu tetap bisa mengirimnya di sini.',
+   'But your sign-up is not finished yet.': 'Tapi pendaftaranmu belum selesai.',
+   'Finish your sign-up': 'Selesaikan pendaftaranmu',
+   'There are still steps left for you.': 'Masih ada langkah yang harus kamu selesaikan.',
+   'Our team can look at your papers when you finish them.': 'Tim kami bisa memeriksa dokumenmu setelah kamu menyelesaikannya.',
+   'Finish my sign-up': 'Selesaikan pendaftaran saya'
 };

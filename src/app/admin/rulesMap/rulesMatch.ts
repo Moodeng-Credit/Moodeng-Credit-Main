@@ -317,6 +317,7 @@ const DOC_RULE: Record<string, string> = {
    same_file_other_account: 'f_edit',
    same_rows_other_account: 'f_edit',
    same_id_other_account: 'f_edit',
+   sent_on_own_account: 'f_edit',
    gambling: 'd_bet',
    gambling_maybe: 'i_bet',
    gambling_not_checked: 'i_bet',
@@ -330,7 +331,8 @@ const DOC_RULE: Record<string, string> = {
    salary_not_landed: 'i_story',
    one_big_deposit: 'i_odd',
    business_wallet: 'i_odd',
-   money_pattern: 'i_odd'
+   money_pattern: 'i_odd',
+   unnamed_pays: 'i_odd'
 };
 /** Good news or plain facts: not a rule that went off. */
 const FINE = new Set([

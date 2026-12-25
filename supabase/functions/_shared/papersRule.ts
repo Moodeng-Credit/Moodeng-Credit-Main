@@ -52,9 +52,19 @@ export const papersStopAutoGood = async (
    preScreeningId: string,
    setting: string | null,
    card: { chat: number | string; msg: number },
-   send: typeof sendTelegramMessage = sendTelegramMessage
+   send: typeof sendTelegramMessage = sendTelegramMessage,
+   night?: (missing: string[]) => Promise<boolean>
 ): Promise<boolean> => {
    if (!papersRuleOn(setting)) return false;
+   // At night nothing is sent to them: only looked at, and the sweep asks in the morning.
+   if (night) {
+      const look = await papersLook(svc, preScreeningId, setting);
+      if (look && papersToAsk(look).length) {
+         // Already kept by papersFirst: the team has the line.
+         if (await night(papersToAsk(look))) await send(card.chat, papersNightLine(papersToAsk(look)), { replyToMessageId: card.msg }).catch(() => undefined);
+         return true;
+      }
+   }
    let result: PrescreenPapers | null = null;
    let failed = false;
    try {
@@ -91,6 +101,10 @@ export const papersToAsk = (r: PrescreenPapers | null): string[] => (r?.on && !r
 export const papersFirstLine = (missing: string[], asked: boolean): string =>
    `📄 Papers missing: ${missing.join(' · ')}. ${asked ? 'They got one link to send them.' : 'They already have an open proof link, so no second one went out.'} No automatic ✅ until they are here.`;
 
+/** The one line under the card when it is night in Manila: nobody is messaged then. Pure. */
+export const papersNightLine = (missing: string[]): string =>
+   `📄 Papers missing: ${missing.join(' · ')}. It is night in Manila, so their link goes out in the morning, from 8 AM. No automatic ✅ until they are here.`;
+
 /**
  * Papers first: right after the grade, whatever the rest of the check says next. One link, once per pre-screening. Only when
  * something is missing: with nothing missing the ask itself would tell the team about papers that wait for them. A failed
@@ -101,9 +115,16 @@ export const papersFirst = async (
    preScreeningId: string,
    setting: string | null,
    card: { chat: number | string; msg: number },
-   send: typeof sendTelegramMessage = sendTelegramMessage
+   send: typeof sendTelegramMessage = sendTelegramMessage,
+   night?: (missing: string[]) => Promise<boolean>
 ): Promise<boolean> => {
-   if (!papersToAsk(await papersLook(svc, preScreeningId, setting)).length) return false;
+   const due = papersToAsk(await papersLook(svc, preScreeningId, setting));
+   if (!due.length) return false;
+   // Night in Manila: kept for the morning (the sweep), and the team sees it now.
+   if (night) {
+      if (await night(due)) await send(card.chat, papersNightLine(due), { replyToMessageId: card.msg }).catch(() => undefined);
+      return false;
+   }
    try {
       const { data, error } = await svc.rpc('papers_for_prescreen', { p_pre_screening: preScreeningId });
       if (error) throw new Error(error.message);
@@ -138,6 +159,11 @@ export const paperLinkOf = async (svc: Pick<SupabaseClient, 'from'>, preScreenin
       console.warn('papers rule: link not read', err instanceof Error ? err.message : String(err));
       return null;
    }
+};
+/** The link that goes out in the morning, as far as the chat must know: it never asks for the same paper tonight. Pure. */
+export const morningLink = (labels: unknown): PaperLink | null => {
+   const l = list(labels);
+   return l.length ? { ids: l.map((x) => (/history/i.test(x) ? 'papers_history' : /payslip|what you earn/i.test(x) ? 'papers_payslips' : 'papers_other')), labels: l, sent: false } : null;
 };
 /** Does the link ask for this kind of paper? Pure. */
 const linkAsks = (link: PaperLink | null, id: string) => !!link?.ids.some((x) => x.startsWith(id));

@@ -389,6 +389,30 @@ export const RULES: Rule[] = [
       mark: /may be betting|gambling on|backup reader saw|gambl|gaming/
    },
    {
+      id: 'betreceipt',
+      group: 'gambling',
+      name: 'Betting on a photo from Messenger',
+      when: 'They send one receipt or a screenshot on Messenger. It is not proof of income, but it shows betting.',
+      effect: 'note',
+      then: 'The team gets a post with the photo. Nothing is automatic: it may be another person’s account.'
+   },
+   {
+      id: 'betunnamed',
+      group: 'gambling',
+      name: 'Payments with no name',
+      when: 'Three or more QR payments of the same round amount (₱500 or more) on one day, and the paper does not say who got the money. Payments that came back do not count.',
+      effect: 'ask',
+      then: 'They are asked who they paid, and the team sees the days and amounts. It is not called betting and never a yes or no by itself. If they answer with a betting site, the team decides.'
+   },
+   {
+      id: 'betsaid',
+      group: 'gambling',
+      name: 'They name a betting site themselves',
+      when: 'We ask about a paper, and their answer names a site on our betting list.',
+      effect: 'hold',
+      then: 'The team gets a 🎰 line with their words, and the paper is never approved by itself. Never an automatic no.'
+   },
+   {
       id: 'betblind',
       group: 'gambling',
       name: 'Could not check for betting',
@@ -543,7 +567,7 @@ export const RULES: Rule[] = [
       name,
       when,
       effect: 'ask',
-      then: 'New people get one link for all of it right after the AI score, before any hold. The form asks for it too. The request waits, and lenders do not see it.',
+      then: 'New people get one link for all of it right after the AI score, before any hold. With a low score the questions come first, and the link goes out when no question does. At night in Manila it waits until 8 AM. The form asks for it too. The request waits, and lenders do not see it.',
       on: id === 'papers_electric' ? (s) => isOn('papers_rule')(s) && Boolean(s.electric_bill_always) : isOn('papers_rule')
    })),
    {
@@ -593,7 +617,7 @@ export const RULES: Rule[] = [
       id: 'f_edit',
       group: 'fit',
       name: 'Edited, or used before',
-      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account.',
+      when: 'Signs of editing, an AI stamp or an AI tool’s name, sums that do not add up, or the same file from another account (their own second account does not count, when it is proven theirs and never borrowed).',
       effect: 'hold',
       then: 'The paper waits for a person. The risk check says STOP only with proof: an AI tool’s name in the file, a repeated GCash number, or the same file, rows or ID number from another account. An odd photo size, an editing app or a file saved again is only “look at it”. An AI stamp alone may be a photo enhancer like Remini: the app asks for the original photo, and the risk check says CAREFUL.',
       on: isOn('paper_checks')

@@ -1,4 +1,5 @@
 import { toBase64 } from './base64.ts';
+import { REQUEST_ID_IN, requestIdLoans } from './intakeInterviewSignals.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -56,7 +57,9 @@ import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paper
 import { readNameAgain, withSecondName } from './secondName.ts';
 import { cutoffLabel, manilaToday, namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
-import { askOnPayslip, withoutSameAsk } from './payslipLoanAsk.ts';
+import { notTheirOwn, ownAccountFlag } from './ownAccounts.ts';
+import { UNNAMED_ASK, UNNAMED_PAYS, unnamedRuns, unnamedText } from './unnamedPays.ts';
+import { askOnPaper, withoutSameAsk } from './payslipLoanAsk.ts';
 import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff, sumOffLine } from './payslipSum.ts';
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
@@ -73,10 +76,13 @@ import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, pape
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
 // The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
-import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
+import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, isSaidBet, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, saidBetFlag, within, withPhotoNotes } from './incomeDocPhotos.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
+import { receiptFind, type ReceiptRead, tellReceiptBets } from './receiptBets.ts';
+import { oldLoanLeft } from './loanAccess.ts';
+import { closedLoanForAi, earlierOpinions, OLD_LOAN_RULE } from './oldLoanForAi.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './moneyReason.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -356,6 +362,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
+   const requestLoans = new Set(requestIdLoans(tx));
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
       const row = out.get(kind) ?? { kind, total: 0, refs: [] };
@@ -367,7 +374,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description)) return add('loan', t.amount, ref);
+      if (LOAN_IN.test(t.description) || requestLoans.has(t)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
@@ -1173,6 +1180,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({ code: 'business_wallet', severity: 'info', detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱').map((l) => l.replace(/^\S+\s/, '')).join(' ') });
    }
    const money = oddMoneyReason(doc, metrics);
+   // The same round amount to QR codes with no name on them: a question for the team and for them, no points and no hold.
+   const unnamed = (doc.currency ?? 'PHP').toUpperCase() === 'PHP' && countsForGambling(doc) ? unnamedRuns(doc.transactions) : [];
+   if (unnamed.length) flags.push({ code: UNNAMED_PAYS, severity: 'info', detail: `${unnamedText(unnamed)} ${UNNAMED_ASK}` });
    if (money) flags.push({ code: 'money_pattern', severity: 'info', detail: `${moneyReasonLine(money)}${money.ask ? ` Ask: ${money.ask}` : ''}` });
    // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
    // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
@@ -1893,6 +1903,16 @@ export const cutOffRefused = (doc: Pick<Extracted, 'readable' | 'unreadable_reas
    doc?.readable === false && doc.money_cut_off === true && doc.unreadable_reason === MONEY_CUT_OFF_REASON;
 
 /**
+ * "Outgoing transfer for request ID 123 PHP 800.00" is money that came IN: the words are the sender's (a payout company),
+ * and the bank prints a minus on every payment out. Statements with a balance prove it: the balance goes up. The reader
+ * believed the word "outgoing". Only when the line prints its amount without a minus; anything else stays as read. Pure.
+ */
+const PRINTS_AMOUNT = /(?:PHP|₱)\s*\d/i;
+const PRINTS_MINUS = /[-\u2212\u2013]\s*(?:PHP|₱)|(?:PHP|₱)\s*[-\u2212\u2013]/i;
+export const requestIdIn = (t: Pick<ExtractedTransaction, 'amount' | 'source_text'>): boolean =>
+   t.amount < 0 && REQUEST_ID_IN.test(t.source_text) && PRINTS_AMOUNT.test(t.source_text) && !PRINTS_MINUS.test(t.source_text);
+
+/**
  * Make whatever came back match Extracted exactly (JSON mode has no schema). `text`: read from PDF text, where every
  * column is there, so it is never marked as cut off. Pure.
  */
@@ -1928,7 +1948,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
             page: Number(t.page) || 1,
             source_text: String(t.source_text ?? '')
          }))
-         .filter((t) => Number.isFinite(t.amount)),
+         .filter((t) => Number.isFinite(t.amount))
+         .map((t) => (requestIdIn(t) ? { ...t, amount: -t.amount } : t)),
       visual_anomalies: seenAnomalies(arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean)),
       id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
       slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
@@ -2683,7 +2704,7 @@ You get: the loan they're asking for, what their proof-of-income document shows 
 
 Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). An AI stamp in a photo file is not proof of a fake: photo enhancers like Remini leave it too. Never call the paper fake because of it; say the original photo is needed. A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
 
-Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
+Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. ${OLD_LOAN_RULE} Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
 
 Money left to repay with: a payslip's net pay is what's left after deductions ("pay" has gross, deductions, their share, the leftover and how much of it the repayment takes). Judge affordability on the leftover plus any side income they told us about (a store, canteen, sideline), not on gross. Big deductions on a government or company payroll are usually salary loans and contributions taken out before payday: they show existing debt, so a small loan suits them, but they are not a reason to decline on their own. People often state their gross salary: a stated income near the gross pay fits, and side income on top of a payslip fits too; neither is a mismatch.
 
@@ -2742,7 +2763,7 @@ export const payCardForAi = (raw: unknown): Record<string, unknown> | null => {
 
 /** What we know about the borrower, for the opinion: their own answers, loans with us, and the call summary. No names. */
 export const borrowerContext = async (supabase: SupabaseClient, userId: string) => {
-   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }] = await Promise.all([
+   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }, { data: oldPlans, error: oldPlansError }] = await Promise.all([
       supabase
          .from('users')
          .select(
@@ -2752,7 +2773,7 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount, offplatform_settled_at')
+         .select('id, loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount, offplatform_settled_at')
          .eq('borrower_user_id', userId)
          .order('created_at', { ascending: true })
          .limit(30),
@@ -2780,23 +2801,30 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .order('session_created_at', { ascending: false })
          .limit(1)
          .maybeSingle(),
-      supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      // The old loan we closed for them on purpose (one active plan a person at most).
+      supabase.from('old_loan_plans').select('old_loan_id').eq('user_id', userId).eq('status', 'active')
    ]);
+   const oldLoanId = ((oldPlans ?? []) as Array<{ old_loan_id: string }>)[0]?.old_loan_id ?? null;
+   const oldPlan = oldPlansError ? ('unread' as const) : oldLoanId ? { old_loan_id: oldLoanId, left: await oldLoanLeft(supabase, userId) } : null;
    const now = new Date().toISOString();
    const history = ((loans ?? []) as Array<Record<string, string | number | null>>).map((l) => {
-      // Closed by us, with no repayment seen (the old loan program): not a repaid loan, and not a late one (2026-12-24).
-      const closed = l.repayment_status === 'Paid' && !l.repaid_at && l.offplatform_settled_at != null;
+      // Closed by us, with no repayment seen: not a repaid loan, and not a late one (2026-12-24). Closed under the old loan
+      // program, it is not an unpaid debt either, and the AI is told so (oldLoanForAi.ts).
+      const closed = l.repayment_status === 'Paid' && !l.repaid_at && l.offplatform_settled_at != null ? closedLoanForAi(l.id, oldPlan) : null;
       const repaid = l.repayment_status === 'Paid' && !closed;
       const late = closed ? null : repaid ? dayDiff(l.due_date as string, l.repaid_at as string) : l.funded_at ? dayDiff(l.due_date as string, now) : null;
       return {
          amount: Number(l.loan_amount),
          repay: Number(l.total_repayment_amount),
          reason: l.reason,
-         status: l.loan_status === 'Requested' ? 'asking now' : closed ? 'closed by us, no repayment seen' : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
+         status: l.loan_status === 'Requested' ? 'asking now' : closed ? closed.status : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
          lent: (l.funded_at as string | null)?.slice(0, 10) ?? null,
-         due: (l.due_date as string | null)?.slice(0, 10) ?? null,
+         // Under the program its due date no longer counts: next to "repaid_on: null" it reads as a missed one.
+         due: closed?.about_this_loan ? null : ((l.due_date as string | null)?.slice(0, 10) ?? null),
          repaid_on: (l.repaid_at as string | null)?.slice(0, 10) ?? null,
-         days_late: late != null && late > 0 ? late : 0
+         days_late: late != null && late > 0 ? late : 0,
+         ...(closed?.about_this_loan ? { about_this_loan: closed.about_this_loan } : {})
       };
    });
    return {
@@ -3029,7 +3057,7 @@ export const payslipAskDry = async (supabase: SupabaseClient, id: string) => {
    const [earlier, prescreen, loans] = await Promise.all([
       halfRowsOf(supabase, row.user_id, row.id, row.created_at),
       savedPrescreenSlips(supabase, row.user_id),
-      askOnPayslip(supabase, row.user_id, null)
+      askOnPaper(supabase, row.user_id, null)
    ]);
    const saved = Array.isArray(row.questions) ? (row.questions as BorrowerQuestion[]) : [];
    return { ok: true, ask: otherHalfAsks(doc, earlier, prescreen, countryOf(null, doc.currency), manilaToday()), loan_ask: loans, asked_then: saved.find((q) => q.id === 'p0')?.en ?? null };
@@ -4077,9 +4105,17 @@ export const analyseIncomeDocument = async (
    };
    // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a reply saying
    // what it is and what to send instead (photoNotProofWhy.ts), then the document is removed — no team post, nothing on the call sheet or in proof history.
-   const dropNotProof = async (what: string, institution: string | null = null) => {
+   // Betting on it is told to the team before the row goes (receiptBets.ts): with the row gone, nothing else would say it.
+   const dropNotProof = async (what: string, read: ReceiptRead) => {
+      const institution = read.institution ?? null;
+      const betting = tellReceiptBets(
+         supabase,
+         () => receiptFind(read, { merchants, own: [kyc?.full_name, user?.display_name], paths: files.map((f) => f.path), at: new Date().toISOString() }),
+         { userId: row.user_id, who, chat: chat?.value, request: loan?.loan_status === 'Requested' ? { amount: loan.loan_amount } : null, hashes, uploads }
+      );
       // Unasked: the photo is already in their support ticket and they got no reply yet. Just remove it.
       if (unasked) {
+         await betting;
          await logRefusal(supabase, { userId: row.user_id, unasked: true, reason: what, files: files.length, told: 'none' });
          const { error } = await supabase.from('income_documents').delete().eq('id', id);
          if (error) console.error('income doc: unasked not-proof delete failed', error.message);
@@ -4103,6 +4139,7 @@ export const analyseIncomeDocument = async (
       );
       const told = await replyPhotoWhy(supabase, row.user_id, { reason: what, files: files.length, institution });
       await logRefusal(supabase, { userId: row.user_id, unasked: false, reason: what, files: files.length, told: told.told, lessonId: told.lessonId });
+      await betting;
       const { error } = await supabase.from('income_documents').delete().eq('id', id);
       if (error) console.error('income doc: not-proof delete failed', error.message);
       return { ok: true, skipped: 'not_proof', reason: what };
@@ -4469,7 +4506,8 @@ export const analyseIncomeDocument = async (
       if (sales) {
          // The same file on another account: it waits for the team as a fraud sign, never as a plain sales record.
          const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
-         if (others?.length) sales = salesRecordPatch(sales.extracted as Extracted, true, others.length) ?? sales;
+         const strangers = await notTheirOwn(supabase, row.user_id, (others ?? []).map((r) => r.user_id));
+         if (strangers.size) sales = salesRecordPatch(sales.extracted as Extracted, true, strangers.size) ?? sales;
          keepCopy();
          return finish(
             { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
@@ -4477,6 +4515,14 @@ export const analyseIncomeDocument = async (
          );
       }
    }
+   // What a photo that is not proof shows, for the betting look on its way out (dropNotProof). The photos' betting read
+   // started with the read above and is nearly always done by now.
+   const receiptRead = async (): Promise<ReceiptRead> => ({
+      words: doc.unreadable_reason,
+      institution: doc.institution,
+      rows: doc.transactions,
+      photos: await within(photosBacked.catch(() => null), 20_000)
+   });
    if (!doc.readable) {
       // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
       // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
@@ -4486,7 +4532,7 @@ export const analyseIncomeDocument = async (
       const note = `${garbledRed ? 'garbled print' : doc.doc_type === 'other' && !doc.photo_unread ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
       if (!teamOnly && !garbledRed && !cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
-         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
+         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', await receiptRead());
       }
       keepCopy();
       const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: doc.read_by ?? MODEL });
@@ -4505,7 +4551,7 @@ export const analyseIncomeDocument = async (
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
-      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
+      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`, await receiptRead());
    }
    keepCopy();
    // Signs from the printed balance, before anything is counted (the copy above keeps the reader's own rows).
@@ -4537,6 +4583,9 @@ export const analyseIncomeDocument = async (
          .order('created_at', { ascending: false })
          .limit(8)
    ]);
+   // Their own second account is not "somebody else" (ownAccounts.ts).
+   const seenOn = [...(dupes ?? []), ...(sameRows ?? []), ...(sameIds ?? [])].map((r: { user_id: string }) => r.user_id);
+   const strangers = await notTheirOwn(supabase, row.user_id, seenOn);
    const otherDocs = [
       ...others,
       ...((mine ?? []) as Array<{ extracted: Extracted | null }>)
@@ -4560,9 +4609,9 @@ export const analyseIncomeDocument = async (
       pdfs,
       step,
       files: facts,
-      rowMatches: (sameRows ?? []).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
-      duplicateOf: dupes ?? [],
-      idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id)).size,
+      rowMatches: (sameRows ?? []).filter((r) => strangers.has(r.user_id)).map((r) => ({ user_id: r.user_id, share: rowOverlap(keys, r.row_keys ?? []) })),
+      duplicateOf: (dupes ?? []).filter((r) => strangers.has(r.user_id)),
+      idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id).filter((u: string) => strangers.has(u))).size,
       otherDocs,
       kycName: kyc?.full_name ?? null,
       statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
@@ -4570,6 +4619,7 @@ export const analyseIncomeDocument = async (
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
       phones: [user?.whatsapp_number, user?.viber_number]
    });
+   if (seenOn.some((u) => !strangers.has(u))) flags.push(ownAccountFlag());
    if (halfHold) {
       flags.push({
          code: HALF_MONTH_FLAG,
@@ -4696,9 +4746,10 @@ export const analyseIncomeDocument = async (
             .not('ai_note', 'is', null)
             .order('created_at', { ascending: false })
             .limit(3);
+         const borrower = await borrowerContext(supabase, row.user_id);
          aiNote = await writeDirection(apiKey, {
-            borrower: await borrowerContext(supabase, row.user_id),
-            earlier_opinions_on_this_borrower: (earlier ?? []).map((e: { created_at: string; ai_note: string }) => ({ on: e.created_at.slice(0, 10), said: e.ai_note })),
+            borrower,
+            earlier_opinions_on_this_borrower: earlierOpinions(borrower, (earlier ?? []) as Array<{ created_at: string; ai_note: string }>),
             // In US dollars (the document is in its own currency; monthly_income_usd converts it).
             loan_usd: loanCtx ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' } : null,
             ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
@@ -4804,12 +4855,13 @@ export const analyseIncomeDocument = async (
    const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
-   // A loan it takes while they said "no debts", or a deduction nobody can name: asked now, not only with a loan request
+   // A loan it takes while they said "no debts", or a deduction nobody can name, and on a history the same round amount to
+   // QR codes with no name (unnamedPays.ts): asked now, not only with a loan request
    // (payslipLoanAsk.ts). A few seconds at most: a slow or failed look asks nothing, and the request still does.
    const loanAsk =
-      doc.doc_type === 'payslip' && canAsk && !rejectedNow && !otherName && risk !== 'red' && requestQuestionsOn(settingOf(chatRows, REQUEST_QUESTIONS_SWITCH))
+      canAsk && !rejectedNow && !otherName && risk !== 'red' && requestQuestionsOn(settingOf(chatRows, REQUEST_QUESTIONS_SWITCH))
          ? ((await within(
-              askOnPayslip(supabase, row.user_id, { doc_type: doc.doc_type, created_at: String(row.created_at), files: row.files, extracted: full, doc_checks: docChecks }),
+              askOnPaper(supabase, row.user_id, { doc_type: doc.doc_type, created_at: String(row.created_at), files: row.files, extracted: full, doc_checks: docChecks }),
               6_000
            )) ?? [])
          : [];
@@ -5059,6 +5111,15 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       gamblingHeld(claimed.flags as Flag[] | null) ||
       (countsForGambling(doc) && photosLeftUnchecked(claimed.files as Array<{ path?: string; name?: string; mime?: string }> | null, claimed.checks as CheckSection[] | null, GAMBLING_FLAG));
    const photosLine = photosOpen && !gambling && claimed.decision == null ? PHOTOS_OPEN_LINE : null;
+   // Their own answer names a betting site ("Who did you pay?" "BingoPlus"): a mark for the team. A person decides: never an
+   // automatic no on what somebody typed, and no automatic yes either.
+   const saidBet = gambling || ((claimed.flags ?? []) as Flag[]).some(isSaidBet) ? null : saidBetFlag(pairs.map((p) => p.answer), merchants);
+   if (saidBet) {
+      const flags = [...((claimed.flags ?? []) as Flag[]), saidBet];
+      const { error } = await supabase.from('income_documents').update({ flags }).eq('id', id);
+      if (error) console.error('income doc answers: betting mark not saved', error.message);
+      claimed.flags = flags;
+   }
    // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
    // with the first read already ran it then.
    const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user, 'proof of income', newGambling.bet) : null;
@@ -5093,9 +5154,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (apiKey && doc && metrics && !isPaperAloneRow(doc, claimed.metrics)) {
       const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
       const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+      const borrower = await borrowerContext(supabase, claimed.user_id);
       ai = await writeDirection(apiKey, {
-         borrower: await borrowerContext(supabase, claimed.user_id),
-         earlier_opinions_on_this_borrower: claimed.ai_note ? [{ on: String(claimed.created_at).slice(0, 10), said: claimed.ai_note }] : [],
+         borrower,
+         earlier_opinions_on_this_borrower: claimed.ai_note ? earlierOpinions(borrower, [{ created_at: claimed.created_at, ai_note: claimed.ai_note }]) : [],
          loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
@@ -5141,6 +5203,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !gambling &&
       // Nor with photos nobody checked for it: the team looks first.
       !photosOpen &&
+      // Nor when they told us a betting site themselves.
+      !saidBet &&
       // Two accounts in one send are for the team, with their answers too (as on the first read).
       !otherAccounts(doc).length &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
@@ -5181,7 +5245,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // their papers: the rest of what the AI wonders is not worth another round there.
    const undecided = claimed.decision == null;
    const byItself = claimed.decision === 'approved' && String(claimed.decided_by ?? '').startsWith('auto');
-   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
+   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && !saidBet && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
       const max = askRounds(settingOf(chatRows, ASK_ROUNDS_SWITCH));
       if (roundOf(questions) < max) {
          const ours = requestQuestions({ lines: against } as Parameters<typeof requestQuestions>[0], [], []);
@@ -5212,6 +5276,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       photosLine ? `⚪ ${photosLine}` : null,
       newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
+      saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
       source ? sourceLine(source.read, source.flag) : null

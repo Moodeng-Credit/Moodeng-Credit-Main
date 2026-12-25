@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 
 import { Panel } from '@/app/admin/creditLineUi';
 import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
-import { homeSummary, type StuckFacts, stuckRows } from '@/app/admin/stuck/stuckModel';
+import { homeSummary, LIST_DAYS, type StuckFacts, stuckRows } from '@/app/admin/stuck/stuckModel';
 import PersonLink from '@/app/admin/trail/PersonLink';
 
-// Admin → Home: how many people are stuck and on whom, and the three who wait for us the longest. Nothing at all while
+// Admin → Home: how many people are stuck and on whom, and the three newest who wait for us. Nothing at all while
 // the database does not have the list; one plain line when it could not be read. Home must never break over it.
 
 type Props = {
@@ -52,15 +52,15 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
          ) : !summary ? (
             <p className="text-sm text-[#a89bb8]">Loading…</p>
          ) : !summary.counts.all ? (
-            <p className="text-sm font-bold text-emerald-300">Nobody is stuck right now.</p>
+            <p className="text-sm font-bold text-emerald-300">Nobody got stuck in the last {LIST_DAYS} days.</p>
          ) : (
             <div className="ph-no-capture" data-clarity-mask="true" data-testid="stuck-home">
                <p className="text-sm font-bold text-white">{summary.line}</p>
-               {summary.oldest.length ? (
+               {summary.newest.length ? (
                   <>
-                     <p className="mt-3 text-xs text-[#a89bb8]">Waiting for you the longest</p>
+                     <p className="mt-3 text-xs text-[#a89bb8]">Waiting for you, newest first</p>
                      <ul className="mt-1">
-                        {summary.oldest.map((row) => (
+                        {summary.newest.map((row) => (
                            <li
                               className="flex items-center gap-3 border-t border-[#2a1453] py-2.5 text-sm first:border-t-0 first:pt-0 last:pb-0"
                               key={row.userId}
@@ -68,7 +68,7 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                               <span className="min-w-0 flex-1">
                                  <PersonLink
                                     className="font-bold text-white no-underline hover:underline"
-                                    trail={{ label: 'Home', ids: summary.oldest.map((r) => r.userId) }}
+                                    trail={{ label: 'Home', ids: summary.newest.map((r) => r.userId) }}
                                     userId={row.userId}
                                  >
                                     {row.name}

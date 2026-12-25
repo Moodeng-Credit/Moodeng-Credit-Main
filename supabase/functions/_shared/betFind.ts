@@ -62,7 +62,7 @@ export const daysWords = (f: Pick<BetFind, 'from' | 'to'>): string | null =>
 
 /** One place we saw betting in what they sent. */
 export type BetSeen = {
-   from: 'link' | 'statement' | 'paper';
+   from: 'link' | 'statement' | 'paper' | 'receipt';
    /** The whole find in one line. */
    text: string;
    /** ₱1,000 or more on names from our list, in their own history. */
@@ -170,18 +170,45 @@ export const paperSeen = (d: PaperRow): BetSeen | null => {
    };
 };
 
-/** Every place we saw it, the big ones first. Null when one of the three could not be loaded and nothing was seen. Pure. */
+/**
+ * The same for a photo from Messenger that was not proof of income: one receipt (public.receipt_bets, receiptBets.ts).
+ * Never the big one: one receipt does not say whose account paid, so a person looks. Pure.
+ */
+export const receiptBet = (r: { bet_find?: unknown }): BetSeen | null => {
+   const f = findOf(r.bet_find);
+   if (!f || (!f.names.length && !f.maybe?.length)) return null;
+   const days = daysWords(f);
+   const what = f.names.length
+      ? `${f.names
+           .slice(0, 5)
+           .map((n) => n.name)
+           .join(', ')}, ${sizeWords({ php: f.php, open: f.open })}`
+      : `May be betting: ${(f.maybe ?? []).join(', ')}`;
+   return {
+      from: 'receipt',
+      text: `${what}${days ? ` (${days})` : ''}, on a photo they sent on Messenger`,
+      big: false,
+      unsure: true,
+      paths: f.paths,
+      origin: null
+   };
+};
+
+/** Every place we saw it, the big ones first. Null when one of them could not be loaded and nothing was seen. Pure. */
 export const betsSeen = (from: {
    links: readonly LinkRow[] | null;
    statements: readonly StatementRow[] | null;
    papers: readonly PaperRow[] | null;
+   /** Not given = a caller that does not know this place; null = could not be loaded. */
+   receipts?: ReadonlyArray<{ bet_find?: unknown }> | null;
 }): BetSeen[] | null => {
    const seen = [
       ...(from.links ?? []).filter((r) => !passedByPerson(r)).map(linkBet),
       ...(from.statements ?? []).map(statementSeen),
-      ...(from.papers ?? []).map(paperSeen)
+      ...(from.papers ?? []).map(paperSeen),
+      ...(from.receipts ?? []).map(receiptBet)
    ].filter((b): b is BetSeen => !!b);
-   if (!seen.length && (!from.links || !from.statements || !from.papers)) return null;
+   if (!seen.length && (!from.links || !from.statements || !from.papers || from.receipts === null)) return null;
    const rank = (b: BetSeen) => (b.big ? 0 : b.unsure ? 2 : 1);
    return seen.sort((a, b) => rank(a) - rank(b));
 };

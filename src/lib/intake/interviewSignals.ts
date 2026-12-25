@@ -472,6 +472,7 @@ export const GAMBLING_SEED: readonly string[] = [
    'Lucky Cola',
    'LuckyCola',
    'Okada Online',
+   'Okada Play',
    'Solaire Online',
    'Mega Sportsworld',
    'MSW',
@@ -607,7 +608,21 @@ export const matchGambling = (text: string, list: readonly string[] = GAMBLING_S
    }
    return null;
 };
+/**
+ * "Xendit - ACSLIV18482728012000": the number is glued to the name, so the word rule below never sees it. Paid on payday,
+ * with new money in a day or so around it, on more than one person's statement. The app's own name is not known.
+ */
+export const isAcsliv = (text: string): boolean => /\bacsliv/i.test(text);
+export const ACSLIV_NAME = 'ACSLIV (likely a loan app)';
+/** "Outgoing transfer for request ID 123": the sender's words for money that came in (incomeDocs.requestIdIn). */
+export const REQUEST_ID_IN = /\boutgoing transfer\s+(?:for|or)\s+request\s*id\b/i;
+/** That money is a loan only when the same papers also pay ACSLIV back; alone it could be any payout. Pure. */
+export const requestIdLoans = <T extends { amount: number; description: string; source_text: string }>(tx: readonly T[]): T[] => {
+   const text = (t: T) => `${t.description} ${t.source_text}`;
+   return tx.some((t) => t.amount < 0 && isAcsliv(text(t))) ? tx.filter((t) => t.amount > 0 && REQUEST_ID_IN.test(text(t))) : [];
+};
 export const matchLender = (text: string, list: readonly string[] = LENDER_SEED): string | null => {
+   if (isAcsliv(text)) return ACSLIV_NAME;
    const words = spaced(text).trim().split(' ').filter(Boolean);
    for (const name of list) {
       const key = squash(name);

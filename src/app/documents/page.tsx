@@ -44,6 +44,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
+import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 import { GoldButton } from '@/views/indonesia/ui';
@@ -180,6 +181,8 @@ export default function DocumentsPage({
       weak?: boolean;
       /** With phase in_review: our AI was down, the paper waits to be read. */
       waiting?: boolean;
+      /** With phase in_review: their sign-up is still open, so the next move is theirs. */
+      unfinished?: boolean;
       /** With phase closed. */
       closed?: ClosedAccount;
    };
@@ -280,6 +283,19 @@ export default function DocumentsPage({
    const weakFailed = weakSend && usefulCheck?.failed === true;
    // Our AI was down: it is read by itself later (paperRetry.ts). Nothing to send again, and no loan request before that.
    const waitingRead = phase === 'in_review' && (preview?.waiting ?? (usefulCheck?.id === docId && usefulCheck.waiting));
+   // Their sign-up is not sent yet: a paper sent here is not the end of it. "You don't need to do anything" made people
+   // stop there and wait for an answer nobody could give (2026-12-26).
+   const [signupOpen, setSignupOpen] = useState(preview?.unfinished === true);
+   useEffect(() => {
+      if (preview || fromLoan || phase !== 'in_review') return;
+      let live = true;
+      void fetchMyNextStep().then((next) => {
+         if (live) setSignupOpen(Boolean(next?.on && next.stage === 'interview_open'));
+      });
+      return () => {
+         live = false;
+      };
+   }, [fromLoan, phase, preview]);
    useEffect(() => {
       if (!fromLoan || !sentThisVisit || preview) return;
       if (phase !== 'in_review' && phase !== 'approved') return;
@@ -958,16 +974,22 @@ export default function DocumentsPage({
                      subtitle={
                         waitingRead
                            ? 'Our reader isn’t working right now. We’ll read your paper later.'
-                           : 'The team is reviewing your document.'
+                           : signupOpen
+                             ? 'But your sign-up is not finished yet.'
+                             : 'The team is reviewing your document.'
                      }
                   />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow state="done" label={sentAt ? timed.sent(fileCount, whenText(sentAt, Date.now(), timed)) : 'Uploaded'} />
                      <StepRow state={waitingRead ? 'active' : 'done'} label={waitingRead ? 'Waiting to be read' : 'Read and checked'} />
-                     <StepRow state={waitingRead ? 'todo' : 'active'} label="Team review" />
+                     <StepRow state={waitingRead ? 'todo' : 'active'} label={signupOpen ? 'Finish your sign-up' : 'Team review'} />
                   </ul>
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     {waitingRead ? (
+                     {signupOpen ? (
+                        <>
+                           <b>There are still steps left for you.</b> Our team can look at your papers when you finish them.
+                        </>
+                     ) : waitingRead ? (
                         <>
                            {/* One whole string: split in pieces it can't be translated. */}
                            <b>No need to send it again.</b>{' '}
@@ -995,10 +1017,15 @@ export default function DocumentsPage({
                      )}
                   </div>
                   {fromLoan && !waitingRead ? <GoldButton onClick={() => navigate(loanPath)}>Send my loan request</GoldButton> : null}
-                  <p className="text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                     {`Send “${DOCS_WORD}” to us on Messenger so we can reach you there.`}
-                  </p>
-                  {docsButton}
+                  {signupOpen ? <GoldButton onClick={() => navigate('/screen')}>Finish my sign-up</GoldButton> : null}
+                  {signupOpen ? null : (
+                     <>
+                        <p className="text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                           {`Send “${DOCS_WORD}” to us on Messenger so we can reach you there.`}
+                        </p>
+                        {docsButton}
+                     </>
+                  )}
                   {fromLoan && !waitingRead ? null : (
                      <GhostButton onClick={() => navigate(fromVerify ? '/onboarding/verify' : '/dashboard')}>
                         {fromVerify ? 'Back to my steps' : 'Back to dashboard'}
@@ -1162,6 +1189,8 @@ export function DocumentsPreview() {
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
             ...(waiting ? { waiting: true } : {}),
+            // &phase=in_review&unfinished=1: sent a paper while the sign-up is still open.
+            ...(params.has('unfinished') ? { unfinished: true } : {}),
             ...(closed
                ? { closed: { kind: closed, retryAt: params.has('later') ? new Date(Date.now() + 30 * 86_400_000).toISOString() : null } }
                : {}),

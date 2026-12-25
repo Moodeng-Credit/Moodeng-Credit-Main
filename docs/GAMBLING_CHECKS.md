@@ -43,9 +43,12 @@ The full list the checks use is longer. It is made of two parts, added together:
 | History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
 | Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked  | `_shared/latePaperPhotos.ts`                          |
 | Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
+| Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app      | `_shared/receiptBets.ts`                              |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
 | Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
-| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
+| Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find     | `_shared/unnamedPays.ts`                              |
+| Their own answers     | a betting site they name when we ask about a paper                                  | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)          |
+| Sign-up questions     | what they do in their free time, and if they play games, bet or work as an agent    | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts` |
 
 ## What a find does
 
@@ -69,6 +72,68 @@ Where the team sees it (one set of words, `_shared/betFind.ts`): the Gambling ro
 proof link. On a proof link nothing is automatic when the history is in another person's name, when only the AI calls it
 betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
 Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
+
+## Agents of betting sites
+
+George, 2026-12-26: ask gaming, gambling and being an agent for a betting site apart; check that a lot goes in and out; then
+ask what kind of agent. "It's kinda gray": a stated agent can still borrow.
+
+The sign-up question `gaming` is tapped (`src/app/screen/GamingPicker.tsx`, `src/lib/gamingPick.ts`): games for fun, bets,
+agent, something else, none. The server reads the answer back (`_shared/gamingAnswer.ts`), also when it was typed.
+
+| What they say                           | What happens                                                                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Plays games for fun                     | Nothing. Gaming is not gambling.                                                                                  |
+| Bets                                    | The 🎰 line: no automatic yes, a person looks.                                                                    |
+| Agent for a betting site                | A 🎰 line with what they told us and what their history shows. A person always decides, never an automatic yes.   |
+| Agent, but something is not said yet    | Asked first, at most three fixed questions: what they do and which site, how much and whose account, own betting. |
+| No, but held for money that doesn't fit | When ₱100,000 or more a month that is not pay goes through in 60 lines or more, they are asked what it is.        |
+
+Betting of ₱1,000 or more in their history turns people down automatically, with one exception: they told us at sign-up that
+they are an agent, and ₱20,000 or more a month that is not pay comes in over 30 lines or more. Then a request waits off the
+board and a person decides. Saying "agent" with no players' money in the history changes nothing.
+Switch: `telegram_bot_settings.betting_agents` = `on` or `off` (turned down as before).
+
+## Receipts sent on Messenger
+
+George, 2026-12-25: "build the betting alert for messenger receipts". A photo from Messenger that is not proof of income
+(one payment receipt, a screenshot of an app) is answered and then removed from their papers. Until this day a betting name
+on it went with it: a receipt to a betting site only said "not proof of income" in a support ticket.
+
+- Before the photo is removed, `_shared/receiptBets.ts` looks for a betting name in three places: the line-by-line photo
+  read, the rows, and the reader's own words ("receipt for ₱500 paid to ...").
+- Found: one post "🎰 BETTING on a photo from Messenger" in the team chat (with the photo) and on Discord, once for the same
+  photo. A name only the AI calls betting, or a general word alone ("casino"), says "May be betting, please look".
+- It is kept in `public.receipt_bets` and shows in the Gambling row, in "What doesn't add up" and in the post about a loan
+  request.
+- **Nothing is automatic**, whatever the amount: one receipt does not say whose account paid. The borrower gets the same
+  answer as before, and is not told about it.
+- A photo our AI could not read for betting, with nothing in the reader's words, gives no post.
+- Try one photo: `kyc-cross-check` `{"receipt_bets_try": "<path in income-docs>", "start": true}` writes what it finds in
+  the function's log. It saves and sends nothing.
+
+## Payments with no name
+
+George, 2026-12-25: "how to flag it correctly". The checks above look for a name. A line like "Qr Payment", "Pay via Scanned
+QR" or "Payment to Bancnet P2M Send" (how GCash writes a QR payment to a shop at another bank) has none, so "Betting: ₱0" was
+true and said nothing. Most of those payments are food and shopping. `_shared/unnamedPays.ts` only looks at one pattern:
+
+- the **same round amount** (₱500 or more, a multiple of ₱100), **3 times or more on one day**, in pesos, in their own history;
+- a line that names somebody does not count, a payment that came back ("Reversal", "Refund") takes one away, and the same line
+  on two screenshots is one payment.
+
+Tried on every saved history on the day it was made: most people with such payments do not have the pattern. Some who do were
+betting by name in other papers, and for the others we do not know. So it is **a question, never a find**:
+
+- They are asked, in neutral words, who they paid and what for: when the paper is read as proof of income, and again with a loan
+  request if it is still open. Same question id (`d_unnamed_pays`), so nobody is asked twice.
+- The team sees "Payments with no name" with the days and amounts in "What doesn't add up" (90 days back), on the statement card
+  and in the lines for the call. Once they answered, their words are in it.
+- It is not called betting, its pesos are not added to what was bet, it takes no points, and it holds or turns down nobody.
+- If their answer names a site on the betting list, the paper gets the orange `gambling_maybe` mark: a 🎰 line for the team, no
+  automatic yes, and no automatic no.
+- Not covered: other amounts every time, two a day, amounts under ₱500, a day split over two screenshots, and a sign-up
+  history before any paper or loan request (the team sees it, the app does not ask yet).
 
 ## How much was bet
 

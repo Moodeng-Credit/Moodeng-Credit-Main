@@ -852,5 +852,10 @@ export const viPapers: Record<string, string> = {
    'Example: My boss doesn’t give payslips': 'Ví dụ: Sếp tôi không phát phiếu lương',
    'Tell the team': 'Báo cho đội ngũ',
    'Thank you. Our team can read this now.': 'Cảm ơn bạn. Đội ngũ của chúng tôi đã có thể đọc.',
-   'If you get it later, you can still send it here.': 'Nếu sau này lấy được, bạn vẫn có thể gửi ở đây.'
+   'If you get it later, you can still send it here.': 'Nếu sau này lấy được, bạn vẫn có thể gửi ở đây.',
+   'But your sign-up is not finished yet.': 'Nhưng bạn chưa hoàn tất đăng ký.',
+   'Finish your sign-up': 'Hoàn tất đăng ký của bạn',
+   'There are still steps left for you.': 'Bạn vẫn còn vài bước cần làm.',
+   'Our team can look at your papers when you finish them.': 'Đội ngũ của chúng tôi có thể xem giấy tờ của bạn khi bạn làm xong.',
+   'Finish my sign-up': 'Hoàn tất đăng ký của tôi'
 };

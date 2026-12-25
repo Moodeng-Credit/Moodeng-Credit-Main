@@ -144,9 +144,35 @@ export const summaryLines = (items: Item[], answers: Record<string, Answer>, fil
 const personOf = (user: { username?: string | null; display_name?: string | null } | null, id: string) =>
    user?.display_name?.trim() || (user?.username ? `@${user.username}` : id.slice(0, 8));
 
+type SignupStatement = { days_covered: number | null; date_to: string | null; files: Array<{ printed?: { to?: string } | null } | null> | null };
+/**
+ * A short history sent in the sign-up is only "missing" to paper_states, so its reason comes from the statement itself. When
+ * its first page prints a later last day than its rows reach (statementRead.ts cutOf), its last pages were not sent. Pure.
+ */
+export const signupShort = (s: SignupStatement | null): { days: number; cutFrom: string | null } | null => {
+   const days = Number(s?.days_covered) || 0;
+   if (!s || days < 1 || days >= 28) return null;
+   const cut = !!s.date_to && (Array.isArray(s.files) ? s.files : []).some((f) => !!f?.printed?.to && f.printed.to > s.date_to!);
+   return { days, cutFrom: cut ? new Date(Date.parse(`${s.date_to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : null };
+};
+
 /** whyAgain with the day their statement stops. A failed look-up never stops the message. */
-const loadWhyAgain = async (supabase: SupabaseClient, items: Item[], papers: unknown): Promise<string | null> => {
+const loadWhyAgain = async (supabase: SupabaseClient, items: Item[], papers: unknown, userId: string): Promise<string | null> => {
    const plain = whyAgain(items, papers);
+   const history = (Array.isArray(papers) ? (papers as SeenPaper[]) : []).find((p) => p?.id === 'papers_history');
+   if (!plain && history?.state === 'missing' && items.some((i) => i.id === 'papers_history')) {
+      const { data: last } = await supabase
+         .from('borrower_statements')
+         .select('days_covered, date_to, files')
+         .eq('user_id', userId)
+         .in('status', ['complete', 'partial'])
+         .gte('submitted_at', new Date(Date.now() - 14 * 86_400_000).toISOString())
+         .order('submitted_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const short = signupShort(last as SignupStatement | null);
+      return short && whyAgain(items, [{ id: 'papers_history', state: 'not_enough', code: 'short_history', days: short.days }], short.cutFrom);
+   }
    const doc = plain && (papers as SeenPaper[]).find((p) => p?.id === 'papers_history')?.doc;
    if (!doc) return plain;
    const { data } = await supabase.from('income_documents').select('unseen:extracted->unseen').eq('id', doc).maybeSingle();
@@ -168,7 +194,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string, aga
       .eq('id', row.user_id)
       .maybeSingle();
    const added = addedSince(row.items as Item[], row.sent_at);
-   const why = await loadWhyAgain(supabase, (added.length ? added : row.items) as Item[], row.papers);
+   const why = await loadWhyAgain(supabase, (added.length ? added : row.items) as Item[], row.papers, row.user_id);
    const msg = again
       ? againMessage(row.review === 'ask_again' && row.review_note ? [{ label: row.review_note }] : (row.items as Item[]))
       : added.length

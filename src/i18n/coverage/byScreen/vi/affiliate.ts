@@ -11,8 +11,6 @@ export const viAffiliate: Record<string, string> = {
    'We check them and send their first loan.': 'Chúng tôi kiểm tra họ rồi gửi khoản vay đầu tiên.',
    'You earn $5. We send it to your Moodeng wallet.': 'Bạn nhận $5. Chúng tôi gửi vào ví Moodeng của bạn.',
    'You earn $5. We pay on the 15th and the 30th of every month.': 'Bạn nhận $5. Chúng tôi trả vào ngày 15 và 30 hằng tháng.',
-   '👇 Below you can see each friend and what they still need to do. Friend forgot your code? Tap “Add them” at the bottom.':
-      '👇 Bên dưới là từng người bạn và những việc họ còn phải làm. Bạn của bạn quên mã? Dùng “Thêm họ” ở cuối trang.',
    'My Referral Code': 'Mã giới thiệu của tôi',
    'Your code': 'Mã của bạn',
    'for you, per friend who repays': 'mỗi khi bạn bè trả nợ',
@@ -103,21 +101,14 @@ export const viAffiliate: Record<string, string> = {
    '⏱ Repaid counts only in the last 2 weeks before it’s due. Paying earlier doesn’t count.':
       '⏱ Chỉ tính khi trả trong 2 tuần cuối trước ngày đến hạn. Trả sớm hơn thì không được tính.',
    'Share your code to earn your first $5': 'Chia sẻ mã để nhận $5 đầu tiên',
-   'Add a friend you referred': 'Thêm người bạn đã giới thiệu',
-   "Friend didn't type your code?": 'Bạn của bạn chưa nhập mã?',
-   "Friend didn't type your code? Add them": 'Bạn của bạn chưa nhập mã? Thêm họ',
    "We'll find them. If they joined in the last 30 days, you earn $5 when they repay.":
       'Chúng tôi sẽ tìm họ. Nếu họ tham gia trong 30 ngày qua, bạn nhận $5 khi họ trả nợ.',
-   'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.':
-      'Chúng tôi sẽ tìm họ và hiện trong danh sách để bạn theo dõi. Chỉ những người bạn đã nhập mã của bạn mới giúp bạn kiếm tiền.',
    'Their name (as on Facebook)': 'Tên của họ (như trên Facebook)',
    'Their Facebook profile link (optional)': 'Liên kết trang Facebook của họ (không bắt buộc)',
    'Their phone number (optional)': 'Số điện thoại của họ (không bắt buộc)',
    'Send to Moodeng': 'Gửi cho Moodeng',
    "Got it — we're checking": 'Đã nhận — chúng tôi đang kiểm tra',
-   ". They'll show up above once we find them.": '. Họ sẽ hiện ở phía trên khi chúng tôi tìm thấy.',
    'We’re checking': 'Đang kiểm tra',
-   'Couldn’t find them': 'Không tìm thấy',
    'Paste their Facebook profile link (facebook.com/…).': 'Dán liên kết trang Facebook của họ (facebook.com/…).',
    'That looks like your own account.': 'Có vẻ đó là tài khoản của chính bạn.',
    "Enter your friend's name": 'Nhập tên người bạn của bạn',
@@ -126,8 +117,6 @@ export const viAffiliate: Record<string, string> = {
       'Bạn có 5 người bạn đang chờ chúng tôi kiểm tra. Sẽ sớm đến lượt họ.',
    'You already added': 'Bạn đã thêm',
    "— we're checking it.": '— chúng tôi đang kiểm tra.',
-   '🧾 Send us your invoice from the 25th. We pay at the end of the month.':
-      '🧾 Gửi hóa đơn cho chúng tôi từ ngày 25. Chúng tôi trả vào cuối tháng.',
    'Your invoice': 'Hóa đơn của bạn',
    'Send your invoice': 'Gửi hóa đơn của bạn',
    'Send my invoice': 'Gửi hóa đơn của tôi',
@@ -257,5 +246,35 @@ export const viAffiliate: Record<string, string> = {
    'They paid on time. Repay a loan of your own to unlock your 30 Pandesal':
       'Họ đã trả đúng hạn. Trả một khoản vay của chính bạn để mở khóa 30 Pandesal',
    'Earn Pandesal per friend': 'Nhận Pandesal cho mỗi người bạn',
-   'Pandesal for every friend who pays on time': 'Pandesal cho mỗi người bạn trả đúng hạn'
+   'Pandesal for every friend who pays on time': 'Pandesal cho mỗi người bạn trả đúng hạn',
+   // Partner page without names, partner rules (2026-12-25).
+   '⚠️ Never take a friend’s payment. They pay only in their own account at moodeng.app.':
+      '⚠️ Đừng bao giờ nhận tiền trả nợ của bạn bè. Họ chỉ trả trong tài khoản của chính họ tại moodeng.app.',
+   'Friends joined': 'Bạn bè đã tham gia',
+   'Your Pandesal': 'Pandesal của bạn',
+   'What you earned': 'Bạn đã kiếm được',
+   'Friend 7': 'Bạn 7',
+   'Food voucher': 'Phiếu ăn uống',
+   'Not claimed': 'Chưa nhận',
+   'Show all 12': 'Xem tất cả 12',
+   '🔒 We don’t show names or loans. It keeps your friends safe from scams.':
+      '🔒 Chúng tôi không hiện tên hay khoản vay. Như vậy bạn bè của bạn an toàn trước lừa đảo.',
+   'You earn your reward. We pay on the 15th and the 30th of every month.':
+      'Bạn nhận phần thưởng. Chúng tôi trả vào ngày 15 và 30 hằng tháng.',
+   '👇 Below is what you earned. It updates on the 15th and the 30th. Think a friend is missing? Tell us at the bottom.':
+      '👇 Bên dưới là số bạn kiếm được. Cập nhật vào ngày 15 và 30. Thấy thiếu một người bạn? Hãy báo cho chúng tôi ở cuối trang.',
+   'A friend is missing': 'Thiếu một người bạn',
+   'Think a friend is missing?': 'Thấy thiếu một người bạn?',
+   'Think a friend is missing? Tell us': 'Thấy thiếu một người bạn? Báo cho chúng tôi',
+   'Send us their name. We check your total and fix it if it’s wrong. We can’t tell you if they borrowed or repaid.':
+      'Gửi tên của họ cho chúng tôi. Chúng tôi kiểm tra tổng của bạn và sửa nếu sai. Chúng tôi không thể cho biết họ đã vay hay đã trả.',
+   '. If something was missing, we fix it in your next update.': '. Nếu có gì thiếu, chúng tôi sửa trong lần cập nhật tiếp theo của bạn.',
+   'Checked ✓': 'Đã kiểm tra ✓',
+   '“Checked” means your total is right, or we fix it in your next update.':
+      '“Đã kiểm tra” nghĩa là tổng của bạn đúng, hoặc chúng tôi sẽ sửa trong lần cập nhật tiếp theo.',
+   '🚫 Never take a borrower’s payment. You sign this first.': '🚫 Đừng bao giờ nhận tiền trả nợ của người vay. Bạn ký điều này trước.',
+   'Sign the partner rules first. Open your link again.': 'Ký quy định dành cho đối tác trước. Mở lại liên kết của bạn.',
+   Earned: 'Đã kiếm',
+   Coming: 'Sắp trả',
+   Claimed: 'Đã nhận'
 };

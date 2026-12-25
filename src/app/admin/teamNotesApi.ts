@@ -1,12 +1,12 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Notes the team keeps on an account (public.team_notes). One is written by itself when somebody is approved with
-// something still open, and one while an old loan the Mahjid program closed still has to be repaid ('old_loan'); an
-// admin can type one too. The borrower never sees them.
+// something still open, one while an old loan the Mahjid program closed still has to be repaid ('old_loan'), and one
+// with their answers on Messenger to our questions ('chat'); an admin can type one too. The borrower never sees them.
 
 export type TeamNote = {
    id: string;
-   source: 'approved' | 'person' | 'old_loan';
+   source: 'approved' | 'person' | 'old_loan' | 'chat';
    lines: Array<{ key: string; text: string }>;
    /** Why it was OK anyway, in the words of who approved. */
    reason: string | null;
@@ -38,9 +38,12 @@ export const finishTeamNote = (id: string) => call('admin_team_note_done', { p_i
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
 
-/** "Approved with this still open, 23 Dec, George" / "Note, 23 Dec, George" */
-export const noteTitle = (n: TeamNote): string =>
-   [n.source === 'approved' ? 'Approved with this still open' : 'Note', day(n.at), n.by].filter(Boolean).join(', ');
+const TITLES: Partial<Record<TeamNote['source'], string>> = {
+   approved: 'Approved with this still open',
+   chat: 'Their answers on Messenger'
+};
+/** "Approved with this still open, 23 Dec, George" / "Their answers on Messenger, 25 Dec" / "Note, 23 Dec, George" */
+export const noteTitle = (n: TeamNote): string => [TITLES[n.source] ?? 'Note', day(n.at), n.by].filter(Boolean).join(', ');
 
 /** Today in Bangkok, YYYY-MM-DD. */
 export const noteToday = (now: number = Date.now()): string => new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });

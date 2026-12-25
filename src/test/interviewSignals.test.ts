@@ -67,6 +67,9 @@ describe('betting names in a history line', () => {
       expect(matchLender('GLoan disbursement')).toBe('GLoan');
       expect(matchLender('Payment to Home Credit')).toBe('Home Credit');
       expect(matchLender('Talaba seafood')).toBeNull();
+      // The number is glued to the name; Xendit alone is only a payment company.
+      expect(matchLender('Xendit - ACSLIV00000000000001', ['GLoan'])).toBe('ACSLIV (likely a loan app)');
+      expect(matchLender('Receive Money Xendit PH')).toBeNull();
    });
 });
 

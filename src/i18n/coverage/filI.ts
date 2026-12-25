@@ -550,8 +550,6 @@ export const filipinoCoverageI: Record<string, string> = {
    'Free to play. One food prize per person every 30 days.': 'Libreng maglaro. Isang food prize bawat tao kada 30 araw.',
    'loans on time in a row': 'sunod-sunod na loan na on time',
    '2-loan on-time streak': '2 sunod-sunod na loan na on time',
-   'Friend didn’t type your code? Add them': 'Hindi na-type ng kaibigan mo ang code mo? Idagdag sila',
-   "Friend didn't type your code? Add them": 'Hindi na-type ng kaibigan mo ang code mo? Idagdag sila',
    'Ask them to book their call': 'Sabihan silang mag-book ng call',
    'Call to be booked': 'Magbu-book pa ng call',
    'Approved — they can take a loan now': 'Approved na, puwede na silang mag-loan',

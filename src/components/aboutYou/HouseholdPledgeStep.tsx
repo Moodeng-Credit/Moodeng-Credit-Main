@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import PayOnlyInApp from '@/components/PayOnlyInApp';
+
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { cleanWho, MAX_WHO, parkHouseholdPledge, saveHouseholdPledge } from '@/lib/householdPledge';
@@ -164,6 +166,7 @@ export default function HouseholdPledgeStep({
                   <PledgeLine>{copy.onlyMe}</PledgeLine>
                   <PledgeLine>{copy.household}</PledgeLine>
                </ul>
+               <PayOnlyInApp />
 
                <div className="flex flex-col gap-2">
                   <span className={label}>{copy.question}</span>

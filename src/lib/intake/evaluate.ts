@@ -319,6 +319,8 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    // UNNAMED NIGHT PAYMENTS (2026-12-13): a question only (never a flag or a hold): the lines carry no name.
    const night = readFor(a, reads, 'gcash')?.history?.night_pays ?? readFor(a, reads, 'proof')?.history?.night_pays;
    if (night) out.push(`Your history shows ${night.count} payments between midnight and 6 AM (${peso(night.total)}) — what are they for?`);
+   const [run] = readFor(a, reads, 'gcash')?.history?.unnamed_pays ?? readFor(a, reads, 'proof')?.history?.unnamed_pays ?? [];
+   if (run) out.push(`Your history shows ${run.n} QR payments of ${peso(run.php)} on one day (${run.d}) with no name on them — who did you pay?`);
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
       out.push('You said no payment is late, but you’re late with the lending app — right?');
    if (isFamily(a) && a.famwho && a.famwhen) {

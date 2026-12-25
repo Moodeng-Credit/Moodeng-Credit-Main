@@ -13,7 +13,6 @@ import type { Checklist } from '@/app/admin/stuck/stuckModel';
 const loadStuckPeople = vi.fn<(fresh?: boolean) => Promise<StuckLoad>>();
 const loadChecklist = vi.fn<(userId: string) => Promise<Checklist | null>>();
 vi.mock('@/app/admin/stuck/stuckApi', () => ({
-   STUCK_DAYS: 45,
    loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh),
    loadChecklist: (userId: string) => loadChecklist(userId)
 }));
@@ -63,15 +62,16 @@ afterEach(() => {
 });
 
 describe('Stuck people page', () => {
-   it('opens on who needs us, the longest waiting on top, with a count on every list', async () => {
+   it('opens on who needs us, the newest on top, with a count on every list', async () => {
       await show();
       expect(host.querySelector('h1')?.textContent).toBe('Stuck people');
       expect(chip('Needs you')).toBe('Needs you3');
-      expect(chip('Waiting on them')).toBe('Waiting on them9');
+      expect(chip('Waiting on them')).toBe('Waiting on them7');
       expect(chip('Our system')).toBe('Our system1');
-      expect(chip('All')).toBe('All13');
-      expect(names()).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
-      const first = host.querySelector('[data-testid=stuck-row]')!;
+      expect(chip('All')).toBe('All11');
+      expect(names()).toEqual(['Carlo Mendoza', 'Ana Reyes', 'Bea Cruz']);
+      expect(host.querySelector('.bento-stuck-about')?.textContent).toContain('Only people who stopped in the last 7 days, newest first.');
+      const first = [...host.querySelectorAll('[data-testid=stuck-row]')][2];
       expect(first.textContent).toContain('Our check · $15');
       expect(first.textContent).toContain('Request for $15 held: they sent back what we asked Dec 20, nobody has looked (5 days).');
       expect(first.textContent).toContain('5 days');
@@ -135,18 +135,18 @@ describe('Stuck people page', () => {
       await tap('Our system');
       expect(names()).toEqual(['Dina Santos']);
       await tap('Waiting on them');
-      expect(names()).toHaveLength(9);
-      expect(names()[0]).toBe('Ivy Navarro');
+      expect(names()).toHaveLength(7);
+      expect(names()[0]).toBe('Leo Garcia');
       // Nobody we can reach: said in words, with the amber mark.
       const hana = [...host.querySelectorAll('[data-testid=stuck-row]')].find((r) => r.textContent?.includes('@borrower-h'))!;
       expect(hana.querySelector('.bento-state[data-tone=warn]')?.textContent).toBe('No way to reach them');
       await tap('All');
       expect([...host.querySelectorAll('.bento-stuck-group h2')].map((h) => h.textContent)).toEqual([
          'Needs you 3',
-         'Waiting on them 9',
+         'Waiting on them 7',
          'Our system 1'
       ]);
-      expect(names()).toHaveLength(13);
+      expect(names()).toHaveLength(11);
    });
 
    it('the steps are buttons with a count; one tap shows only that step', async () => {
@@ -155,13 +155,11 @@ describe('Stuck people page', () => {
       const steps = () => [...host.querySelectorAll('.bento-stuck-steps .bento-step')].map((b) => b.textContent);
       expect(steps()).toEqual([
          'All',
-         'Only signed up1',
          'Not connected yet1',
          'Interview not started1',
          'Started, not finished1',
          'We asked them1',
          'Waiting to book1',
-         'Can borrow, no request1',
          'Papers missing1',
          'wallet setup1'
       ]);
@@ -169,7 +167,7 @@ describe('Stuck people page', () => {
       expect(names()).toEqual(['Faye Villanueva']);
       expect(button('Papers missing').getAttribute('aria-pressed')).toBe('true');
       await tap('Papers missing');
-      expect(names()).toHaveLength(9);
+      expect(names()).toHaveLength(7);
    });
 
    it('finds a person by name, and says so when nobody matches', async () => {
@@ -180,7 +178,7 @@ describe('Stuck people page', () => {
       expect(names()).toEqual([]);
       expect(host.textContent).toContain('Nobody matches.');
       await tap('Show everyone');
-      expect(names()).toHaveLength(13);
+      expect(names()).toHaveLength(11);
    });
 
    it('a name that is on another list: says so and shows them', async () => {
@@ -191,12 +189,10 @@ describe('Stuck people page', () => {
       expect(names()).toEqual(['Faye Villanueva']);
    });
 
-   it('"Joined this week" and "Newest first"', async () => {
+   it('"Joined this week"', async () => {
       await show('/admin/stuck?list=them');
       await tap('Joined this week');
-      expect(names()).toEqual(['Gino Ramos', 'Mara Lim', '@borrower-h', 'Jun Bautista', 'Leo Garcia']);
-      await tap('Newest first');
-      expect(names()[0]).toBe('Leo Garcia');
+      expect(names()).toEqual(['Leo Garcia', 'Jun Bautista', '@borrower-h', 'Mara Lim', 'Gino Ramos']);
    });
 
    it('a step and a reason nobody named yet still show, by their keys', async () => {
@@ -215,6 +211,33 @@ describe('Stuck people page', () => {
          'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
       );
       expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papersElectric bill, Payslip');
+   });
+
+   it('a link to someone who stopped over 7 days ago says that, never "not stuck", and leads to their page', async () => {
+      await show('/admin/stuck?person=u-ivy');
+      const said = host.querySelector('[role=status]')!;
+      expect(said.textContent).toBe('That person stopped more than 7 days ago, so they are not on this list. Open their page');
+      expect(said.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-ivy');
+      expect(names()).toHaveLength(3);
+   });
+
+   it('someone who looks like a no is off the list, named above it, and a link to them says why', async () => {
+      const no = {
+         ...STUCK_FIXTURES.find((f) => f.user_id === 'u-ana')!,
+         detail: {
+            flags: ['🎰 Small betting in their statement: Some Casino (2 lines, ₱1,200)', 'borrowing to repay other loans (a loan app)']
+         }
+      };
+      loadStuckPeople.mockResolvedValue({ on: true, facts: STUCK_FIXTURES.map((f) => (f.user_id === 'u-ana' ? no : f)), at: STUCK_NOW });
+      await show('/admin/stuck?person=u-ana');
+      expect(names()).not.toContain('Ana Reyes');
+      expect(names()).toHaveLength(2);
+      const said = host.querySelector('[data-testid=stuck-left-out]')!;
+      expect(said.textContent).toBe(
+         'Look like a no, so not on this list. They still need your no: Ana Reyes (betting in their history, borrowing to repay loans)'
+      );
+      expect(said.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-ana');
+      expect(host.querySelector('[role=status]')?.textContent).toContain('That person looks like a no, so they are not on this list.');
    });
 
    it('a link to someone who is no longer stuck says so', async () => {
@@ -250,7 +273,7 @@ describe('Stuck people page', () => {
       await show();
       expect(host.textContent).toContain('Nothing needs you right now.');
       await tap('All');
-      expect(host.textContent).toContain('Nobody is stuck right now.');
+      expect(host.textContent).toContain('Nobody got stuck in the last 7 days.');
    });
 
    it('a long list comes 60 at a time', async () => {
@@ -259,7 +282,7 @@ describe('Stuck people page', () => {
          user_id: `u-many-${i}`,
          username: `borrower-many-${i}`,
          name: `Person ${String(i).padStart(3, '0')}`,
-         since: new Date(STUCK_NOW - (200 - i) * 3600_000).toISOString()
+         since: new Date(STUCK_NOW - (i + 1) * 3600_000).toISOString()
       }));
       loadStuckPeople.mockResolvedValue({ on: true, facts: many, at: STUCK_NOW });
       await show('/admin/stuck?list=them');
@@ -274,18 +297,18 @@ describe('Stuck people page', () => {
 });
 
 describe('Stuck people on Home', () => {
-   it('shows the three numbers and the three who wait for us the longest', async () => {
+   it('shows the three numbers and the three newest who wait for us', async () => {
       const onOpen = vi.fn();
       await render(createElement(StuckHomePanel, { onOpen }), '/admin');
       expect(host.querySelector('h3')?.textContent).toBe('Stuck people');
       const body = host.querySelector('[data-testid=stuck-home]')!;
-      expect(body.querySelector('p')?.textContent).toBe('3 need you · 9 waiting on them · 1 our system');
+      expect(body.querySelector('p')?.textContent).toBe('3 need you · 7 waiting on them · 1 our system');
       expect([...body.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-         'Bea CruzOur check5 days',
+         'Carlo MendozaCall done, your yes or no22 h',
          'Ana ReyesWaiting for your yes or no2 days',
-         'Carlo MendozaCall done, your yes or no22 h'
+         'Bea CruzOur check5 days'
       ]);
-      expect(body.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-bea');
+      expect(body.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-carlo');
       await act(async () => (host.querySelector('[data-testid=stuck-home-open]') as HTMLButtonElement).click());
       expect(onOpen).toHaveBeenCalledTimes(1);
    });
@@ -304,7 +327,7 @@ describe('Stuck people on Home', () => {
    it('says so when nobody is stuck', async () => {
       loadStuckPeople.mockResolvedValue({ on: true, facts: [], at: STUCK_NOW });
       await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.textContent).toContain('Nobody is stuck right now.');
+      expect(host.textContent).toContain('Nobody got stuck in the last 7 days.');
    });
 });
 
@@ -316,6 +339,14 @@ describe('The person page line', () => {
          'Where they are now: Papers missing · Loan form for $20 not sent: Electric bill and Payslip missing, 3 days. · Waiting on them'
       );
       expect(line.querySelector('a')?.getAttribute('href')).toBe('/admin/stuck?person=u-faye');
+   });
+
+   it('someone who stopped over 7 days ago keeps the line, with no link to a list that does not have them', async () => {
+      await render(createElement(StuckLine, { userId: 'u-ivy' }), '/admin/user/u-ivy');
+      const line = host.querySelector('[data-testid=where-now]')!;
+      expect(line.textContent).toContain('Only signed up');
+      expect(line.textContent).toContain('Waiting on them');
+      expect(line.querySelector('a')).toBeNull();
    });
 
    it('a yes or a no on the page reads the list again, so the old step does not stay', async () => {

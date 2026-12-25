@@ -212,7 +212,7 @@ export const readPageConversation = async (svc: Svc, psid: string, maxMessages =
    const first = await graph(
       token,
       'GET',
-      `${META_PAGE_ID}/conversations?platform=messenger&user_id=${psid}&fields=participants,messages.limit(${size}){id,created_time,from,message}`
+      `${META_PAGE_ID}/conversations?platform=messenger&user_id=${psid}&fields=participants,messages.limit(${size}){id,created_time,from,message,tags}`
    );
    if (!first.ok) {
       console.error(`[meta] conversation read failed: ${errText(first)}`);

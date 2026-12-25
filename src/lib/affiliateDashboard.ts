@@ -1,3 +1,4 @@
+import { type PartnerRules, readPartnerRules } from '@/lib/partnerRules';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -12,6 +13,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  *
  * Friends who never typed the code can be added by hand (submitReferralClaim → Telegram → the team approves).
  * On a team-made code that's tracking only; on the personal code it pays if they joined in the last 30 days.
+ *
+ * MONEY, NEVER PEOPLE (20261226040000): their own page gets `summary` (totals and "Friend 7: $5", moving on paydays
+ * only) and an empty `referrals`. Names, loans and due dates come only from the admin_* calls, for the team.
  */
 export interface AffiliateCode {
    code: string;
@@ -22,6 +26,8 @@ export interface AffiliateCode {
    personal?: boolean;
    /** New friends on this code earn the payout when their loan is funded (paid on the 15th and 30th). */
    pay_on_funding?: boolean;
+   /** Your own page only: how many friends used it, as of the last payday. */
+   uses?: number;
 }
 
 export type AffiliatePayoutStatus = 'unpaid' | 'paid' | 'voucher' | null;
@@ -129,12 +135,65 @@ export function friendChecks(r: AffiliateReferral, now: Date = new Date()): { ch
 
 export type AffiliateAccess = 'none' | 'pending' | 'approved' | 'rejected';
 
-/** A friend the owner added by name that the team hasn't approved (or turned down, last 30 days). */
+/** A name the owner sent us to check (last 30 days). `checked` = the team looked; it never says what they found. */
 export interface AffiliateClaim {
    id: string;
    friend_name: string;
-   status: 'pending' | 'rejected';
+   status: 'pending' | 'checked' | 'rejected';
    created_at: string;
+}
+
+/** One reward: "Friend 7: $5". No number = a bonus. */
+export interface PartnerLine {
+   n: number | null;
+   amount: number;
+   unit: 'usd' | 'pandesal';
+   status: 'paid' | 'coming' | 'voucher' | 'claimed' | 'waiting';
+   /** Set while this money can be taken as a voucher instead: what the voucher claim points at. */
+   ref: string | null;
+}
+
+/** Everything a partner or an inviter sees about their friends (app_private.affiliate_partner_view). Days are YYYY-MM-DD, Bangkok. */
+export interface PartnerSummary {
+   asOf: string;
+   nextUpdate: string;
+   nextPayday: string;
+   joined: number;
+   earned: number;
+   paid: number;
+   coming: number;
+   /** Money already sent that no friend has earned yet. */
+   aheadLeft: number;
+   pandesal: number;
+   /** Newest first, bonuses last. */
+   friends: PartnerLine[];
+}
+
+const LINE_STATUS: ReadonlyArray<PartnerLine['status']> = ['paid', 'coming', 'voucher', 'claimed', 'waiting'];
+
+export function parsePartnerSummary(raw: unknown): PartnerSummary | null {
+   if (!raw || typeof raw !== 'object') return null;
+   const s = raw as Record<string, unknown>;
+   if (typeof s.as_of !== 'string' || typeof s.next_update !== 'string' || typeof s.next_payday !== 'string') return null;
+   const lines = Array.isArray(s.friends) ? (s.friends as Array<Record<string, unknown>>) : [];
+   return {
+      asOf: s.as_of,
+      nextUpdate: s.next_update,
+      nextPayday: s.next_payday,
+      joined: Number(s.joined) || 0,
+      earned: Number(s.earned) || 0,
+      paid: Number(s.paid) || 0,
+      coming: Number(s.coming) || 0,
+      aheadLeft: Number(s.ahead_left) || 0,
+      pandesal: Number(s.pandesal) || 0,
+      friends: lines.map((l) => ({
+         n: Number(l.n) || null,
+         amount: Number(l.amount) || 0,
+         unit: l.unit === 'pandesal' ? 'pandesal' : 'usd',
+         status: LINE_STATUS.find((known) => known === l.status) ?? 'coming',
+         ref: typeof l.ref === 'string' ? l.ref : null
+      }))
+   };
 }
 
 /** What a closed partner still sees: money already sent. Unpaid money is never in it (it would say a friend repaid). */
@@ -176,23 +235,17 @@ export interface AffiliateDashboardData {
    closed?: boolean;
    /** Closed only: the frozen totals (app_private.affiliate_closed_summary). Never anything about a friend. */
    closedSummary?: AffiliateClosedSummary | null;
+   /** Your own page: totals and numbers, no people. Null on the team's view, a closed page, or before the rules are signed. */
+   summary?: PartnerSummary | null;
+   /** A partner who still has to sign the rules: the words. Nothing else is sent until they do. */
+   rules?: PartnerRules | null;
    /** Set only when an admin opens someone else's dashboard (admin_affiliate_dashboard). */
    viewing?: { id: string; username: string | null; display_name: string | null } | null;
 }
 
 /** locked = their friend repaid, but the $5 waits until they repay a loan themself. */
 export type AffiliateStage =
-   | 'paid'
-   | 'owed'
-   | 'voucher'
-   | 'locked'
-   | 'repaid'
-   | 'too_early'
-   | 'borrowed'
-   | 'approved'
-   | 'rejected'
-   | 'checking'
-   | 'signed_up';
+   'paid' | 'owed' | 'voucher' | 'locked' | 'repaid' | 'too_early' | 'borrowed' | 'approved' | 'rejected' | 'checking' | 'signed_up';
 
 export function referralStage(r: AffiliateReferral, unlocked = true): AffiliateStage {
    if (r.funded_reward && r.payout_status) return r.payout_status === 'paid' ? 'paid' : 'owed';
@@ -267,8 +320,8 @@ export function splitCodes(
    referrals: AffiliateReferral[]
 ): { main: AffiliateCode | null; others: AffiliateCode[] } {
    if (!codes.length) return { main: null, others: [] };
-   const uses = (code: string) => referrals.filter((r) => !r.claimed && r.code === code).length;
-   const ranked = [...codes].sort((a, b) => uses(b.code) - uses(a.code) || Number(b.is_active) - Number(a.is_active));
+   const uses = (c: AffiliateCode) => c.uses ?? referrals.filter((r) => !r.claimed && r.code === c.code).length;
+   const ranked = [...codes].sort((a, b) => uses(b) - uses(a) || Number(b.is_active) - Number(a.is_active));
    return { main: ranked[0], others: ranked.slice(1) };
 }
 
@@ -287,36 +340,37 @@ export const AFFILIATE_MILESTONES = [
    { goal: 10, title: '10 friends repaid' }
 ] as const;
 
-export function affiliateMilestones(referrals: AffiliateReferral[]) {
-   const repaid = referrals.filter((r) => r.repaid && !r.claimed).length;
+export function affiliateMilestones(repaid: number) {
    return AFFILIATE_MILESTONES.map((m) => ({ ...m, progress: Math.min(repaid, m.goal), done: repaid >= m.goal }));
 }
 
+/** Friends who used a code and repaid (the team's view; your own page counts PartnerSummary.friends). */
+export const repaidFriends = (referrals: AffiliateReferral[]): number => referrals.filter((r) => r.repaid && !r.claimed).length;
+
 /**
- * Payouts marked Paid after `seenAt` (ISO, or null on first visit) — drives the "You got paid" pop-up.
+ * Money we sent after `seenAt` (ISO, or null on first visit) — drives the "You got paid" pop-up.
  * On a first visit nothing older than 14 days counts, so long-paid money doesn't pop up as news.
  */
-export function newPayouts(
-   referrals: AffiliateReferral[],
+export function newPayments(
+   payments: AffiliatePayments['payments'],
    seenAt: string | null,
    now = Date.now()
-): { count: number; amount: number; latest: string | null } {
+): { amount: number; latest: string | null } {
    const floor = seenAt ? Date.parse(seenAt) : now - 14 * 24 * 60 * 60 * 1000;
-   let count = 0;
    let amount = 0;
    let latest: string | null = null;
-   for (const r of referrals) {
-      if (r.payout_status !== 'paid' || !r.paid_at || Date.parse(r.paid_at) <= floor) continue;
-      count += 1;
-      amount += Number(r.payout_amount) || 0;
-      if (!latest || r.paid_at > latest) latest = r.paid_at;
+   for (const p of payments) {
+      if (!(Date.parse(p.sent_at) > floor)) continue;
+      amount += p.amount;
+      if (!latest || Date.parse(p.sent_at) > Date.parse(latest)) latest = p.sent_at;
    }
-   return { count, amount, latest };
+   return { amount, latest };
 }
 
 /** Raw RPC answer → typed data. Older servers (before the "for everyone" migration) omit the new keys. */
 export function parseAffiliateDashboard(data: unknown): AffiliateDashboardData {
    const raw = (data ?? {}) as Partial<AffiliateDashboardData>;
+   const { rules_needed: rulesNeeded, rules } = raw as { rules_needed?: unknown; rules?: unknown };
    const codes = (raw.codes ?? []).map((c) => ({ ...c, boost_amount: Number(c.boost_amount), payout_amount: Number(c.payout_amount) }));
    return {
       codes,
@@ -334,6 +388,8 @@ export function parseAffiliateDashboard(data: unknown): AffiliateDashboardData {
       },
       closed: raw.closed === true,
       closedSummary: parseClosedSummary((raw as { closed_summary?: unknown }).closed_summary),
+      summary: parsePartnerSummary(raw.summary),
+      rules: rulesNeeded === true ? readPartnerRules(rules) : null,
       viewing: raw.viewing ?? null
    };
 }
@@ -349,7 +405,8 @@ export async function fetchAffiliateDashboard(): Promise<AffiliateDashboardData>
 
 /** Money actually sent to the affiliate (affiliate_payments), and what of it is paid ahead of friends who haven't repaid yet. */
 export type AffiliatePayments = {
-   payments: Array<{ amount: number; tx_hash: string | null; sent_at: string; note: string | null }>;
+   /** `note` = ours (it can name friends): on the team's view only. */
+   payments: Array<{ amount: number; tx_hash: string | null; sent_at: string; note?: string | null }>;
    sent: number;
    ahead: number;
 };
@@ -375,7 +432,7 @@ export async function fetchAdminAffiliateDashboard(who: string): Promise<Affilia
    return parseAffiliateDashboard(data);
 }
 
-/** A friend on one of your team-made codes whose loan is past its deadline (app_private.affiliate_overdue_for). */
+/** TEAM ONLY: a friend on a partner's code whose loan is past its deadline (app_private.affiliate_overdue_for). */
 export interface AffiliateOverdueFriend {
    first_name: string;
    full_name?: string | null;
@@ -418,12 +475,9 @@ export function parseAffiliateOverdue(data: unknown): AffiliateOverdueFriend[] {
       }));
 }
 
-/** Yours, or (admin, read-only) the person at /affiliate?user=… */
-export async function fetchAffiliateOverdue(who?: string): Promise<AffiliateOverdueFriend[]> {
-   const supabase = getSupabaseBrowserClient();
-   const { data, error } = who
-      ? await supabase.rpc('admin_affiliate_overdue_friends', { p_who: who })
-      : await supabase.rpc('my_affiliate_overdue_friends');
+/** Admins only: the late friends of the person at /affiliate?user=… */
+export async function fetchAffiliateOverdue(who: string): Promise<AffiliateOverdueFriend[]> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_affiliate_overdue_friends', { p_who: who });
    if (error) throw error;
    return parseAffiliateOverdue(data);
 }
@@ -505,12 +559,9 @@ export function parseAffiliateDueSoon(data: unknown): AffiliateDueSoonFriend[] {
       });
 }
 
-/** Yours, or (admin, read-only) the person at /affiliate?user=… */
-export async function fetchAffiliateDueSoon(who?: string): Promise<AffiliateDueSoonFriend[]> {
-   const supabase = getSupabaseBrowserClient();
-   const { data, error } = who
-      ? await supabase.rpc('admin_affiliate_due_soon_friends', { p_who: who })
-      : await supabase.rpc('my_affiliate_due_soon_friends');
+/** Admins only: friends of the person at /affiliate?user=… with a payment due in the next 10 days. */
+export async function fetchAffiliateDueSoon(who: string): Promise<AffiliateDueSoonFriend[]> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_affiliate_due_soon_friends', { p_who: who });
    if (error) throw error;
    return parseAffiliateDueSoon(data);
 }
@@ -573,14 +624,58 @@ export function claimErrorText(message: string | undefined): string | null {
    return message;
 }
 
-/** Made-up data for the dev-only /affiliate-preview route (?as=belle for a team-made code, ?locked=1 before the first repay). */
+/** Made-up totals for /affiliate-preview: 11 joined, five friends earned $5 each, four of them paid. */
+export const PARTNER_SUMMARY_SAMPLE: PartnerSummary = {
+   asOf: '2026-12-15',
+   nextUpdate: '2026-12-30',
+   nextPayday: '2026-12-30',
+   joined: 11,
+   earned: 25,
+   paid: 20,
+   coming: 5,
+   aheadLeft: 0,
+   pandesal: 0,
+   friends: [5, 4, 3, 2, 1].map((n) => ({ n, amount: 5, unit: 'usd', status: n === 5 ? 'coming' : 'paid', ref: null }))
+};
+
+/** The same for a borrower's own invite code: $2 a friend, one of them can be taken as a voucher. */
+export const PARTNER_SUMMARY_PERSONAL_SAMPLE: PartnerSummary = {
+   ...PARTNER_SUMMARY_SAMPLE,
+   joined: 7,
+   earned: 6,
+   paid: 4,
+   coming: 2,
+   friends: [
+      { n: 3, amount: 2, unit: 'usd', status: 'coming', ref: 'sample-friend' },
+      { n: 2, amount: 2, unit: 'usd', status: 'voucher', ref: null },
+      { n: 1, amount: 2, unit: 'usd', status: 'paid', ref: null }
+   ]
+};
+
+/** ...and with invite_reward = pandesal. */
+export const PARTNER_SUMMARY_PANDESAL_SAMPLE: PartnerSummary = {
+   ...PARTNER_SUMMARY_SAMPLE,
+   joined: 7,
+   earned: 0,
+   paid: 0,
+   coming: 0,
+   pandesal: 90,
+   friends: [
+      { n: 3, amount: 30, unit: 'pandesal', status: 'waiting', ref: null },
+      { n: 2, amount: 30, unit: 'pandesal', status: 'claimed', ref: null },
+      { n: 1, amount: 30, unit: 'pandesal', status: 'claimed', ref: null }
+   ]
+};
+
+/** Made-up data for the dev-only /affiliate-preview route (?as=belle for a team-made code, ?locked=1 before the first repay, ?team=1 for what the team sees). */
 export const AFFILIATE_SAMPLE: AffiliateDashboardData = {
+   summary: PARTNER_SUMMARY_SAMPLE,
    unlocked: true,
    paused: false,
    voucher: { available: true, amountPhp: AFFILIATE_VOUCHER_PHP },
    codes: [
-      { code: 'BELLE2', boost_amount: 0, payout_amount: 5, is_active: true },
-      { code: 'BELLE', boost_amount: 5, payout_amount: 5, is_active: true }
+      { code: 'BELLE2', boost_amount: 0, payout_amount: 5, is_active: true, uses: 1 },
+      { code: 'BELLE', boost_amount: 5, payout_amount: 5, is_active: true, uses: 10 }
    ],
    claims: [{ id: 'c1', friend_name: 'Lito', status: 'pending', created_at: '2026-10-26T03:00:00Z' }],
    referrals: [
@@ -640,6 +735,7 @@ export const AFFILIATE_SAMPLE: AffiliateDashboardData = {
 
 /** A regular borrower's view: their personal code, $2 per friend who repays on time (the default /affiliate-preview). */
 export const AFFILIATE_PERSONAL_SAMPLE: AffiliateDashboardData = {
+   summary: PARTNER_SUMMARY_PERSONAL_SAMPLE,
    unlocked: true,
    paused: false,
    voucher: { available: true, amountPhp: AFFILIATE_VOUCHER_PHP },

@@ -11,6 +11,7 @@ import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
 import { runSignupEmailNudges } from '../_shared/signupEmailNudge.ts';
 import { runSignupNoPapers } from '../_shared/signupNoPapers.ts';
+import { runUnfinishedSignup } from '../_shared/unfinishedSignup.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
@@ -498,6 +499,11 @@ serve(async (req) => {
       if (body.signup_no_papers === true) {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
          return json(await runSignupNoPapers(svc, { dry: body.dry === true }));
+      }
+      // Stopped in the middle of sign-up after sending something (_shared/unfinishedSignup.ts, every 10 minutes).
+      if (body.unfinished_signup === true) {
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         return json(await runUnfinishedSignup(svc, { dry: body.dry === true }));
       }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);

@@ -4,6 +4,8 @@
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { bkk, howLong, money } from '@/app/admin/requestPipeline';
 
+import { LIST_DAYS, looksLikeNo, onList, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
+
 export type StuckReach = Partial<Record<'push' | 'messenger' | 'messenger_open' | 'whatsapp' | 'viber' | 'telegram' | 'email', boolean>>;
 
 /** One person, as public.admin_stuck_people returns them. Keys we do not know yet are shown as they come. */
@@ -364,17 +366,33 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    return out;
 }
 
-const sinceMs = (r: StuckRow) => (r.since ? new Date(r.since).getTime() : Infinity);
-/** The longest waiting first; the ones with no date last. */
-const oldestFirst = (a: StuckRow, b: StuckRow) => sinceMs(a) - sinceMs(b) || a.name.localeCompare(b.name);
+// Who is on the list: the last 7 days, without the ones who look like a no. The 09:10 Telegram post uses the same rule.
+export { LIST_DAYS, onList };
+
 /** The ones who stopped most lately first; the ones with no date last. */
 const newestFirst = (a: StuckRow, b: StuckRow) =>
    (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
    a.name.localeCompare(b.name);
 
-/** Every row, the longest waiting first. Pure. */
+/** Everyone who stopped in the last 7 days and does not look like a no, the newest first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
-   return facts.map((f) => stuckRow(f, now)).sort(oldestFirst);
+   return facts
+      .filter((f) => !looksLikeNo(f))
+      .map((f) => stuckRow(f, now))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst);
+}
+
+export type LeftOut = { userId: string; name: string; why: string };
+/** The ones who look like a no, named apart so nobody is lost: they still need a person's no. Newest first. Pure. */
+export function leftOutRows(facts: readonly StuckFacts[], now: number): LeftOut[] {
+   const why = new Map(facts.filter(looksLikeNo).map((f) => [f.user_id, warningsOf(f).join(', ')]));
+   return facts
+      .filter((f) => why.has(f.user_id))
+      .map((f) => stuckRow(f, now))
+      .filter((r) => onList(r, now))
+      .sort(newestFirst)
+      .map((r) => ({ userId: r.userId, name: r.name, why: why.get(r.userId) ?? '' }));
 }
 
 /** Joined in the last `days` days. Someone with no join date is kept: we cannot say they are old. Pure. */
@@ -424,13 +442,11 @@ export type StuckPick = {
    /** Only people who joined in the last so many days (needs `now`). */
    joinedDays?: number | null;
    now?: number;
-   /** The ones who stopped most lately on top, instead of the longest waiting. */
-   newest?: boolean;
 };
 
 /**
  * What the page shows: the tab's people who match the search, the join date and the picked step, in their lists (ours
- * first), each list oldest first. `stages` counts those people before the step is picked, so a step's number is what a
+ * first), in the order the rows came: newest first. `stages` counts those people before the step is picked, so a step's number is what a
  * tap on it shows. Pure.
  */
 export function stuckView(
@@ -446,22 +462,19 @@ export function stuckView(
    const stages = stageCounts(inScope);
    // A step picked on another tab that nobody here stands at: show everyone, not an empty page.
    const stage = pick.stage && stages.some((s) => s.key === pick.stage) ? pick.stage : null;
-   const shown = (stage ? inScope.filter((r) => r.stage === stage) : inScope).sort(pick.newest ? newestFirst : oldestFirst);
+   const shown = stage ? inScope.filter((r) => r.stage === stage) : inScope;
    const groups = LISTS.map((l) => ({ ...l, rows: shown.filter((r) => r.list === l.key) })).filter((g) => g.rows.length > 0);
    return { groups, stages, stage, shown: shown.length };
 }
 
-/** Admin Home: the numbers and the three people who wait for us the longest. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; oldest: StuckRow[] } {
+/** Admin Home: the same numbers as the page, and the three newest people who wait for us. Takes `stuckRows`. Pure. */
+export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; newest: StuckRow[] } {
    const counts = tabCounts(rows);
    const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
    return {
       line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
       counts,
-      oldest: rows
-         .filter((r) => r.list === 'us')
-         .sort(oldestFirst)
-         .slice(0, 3)
+      newest: rows.filter((r) => r.list === 'us').slice(0, 3)
    };
 }
 
@@ -531,5 +544,8 @@ export function parseChecklist(raw: unknown): Checklist | null {
 export const isChecklistMissing = (error: unknown): boolean => {
    const e = (error ?? {}) as { code?: string; message?: string };
    if (e.code === 'PGRST202') return true;
-   return /admin_person_checklist/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
+   return (
+      /admin_person_checklist/.test(e.message ?? '') &&
+      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
+   );
 };
