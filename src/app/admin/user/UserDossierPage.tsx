@@ -325,16 +325,18 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app')
          ? { label: 'Email', value: u.email, href: `mailto:${u.email}` }
          : null,
-      u.facebook_name || fb.main
+      u.facebook_name || fb.main || u.facebook_profile_url
          ? {
               label: 'Facebook',
-              value: u.facebook_name ?? 'Profile',
+              value: u.facebook_name ?? (fb.profile ? 'Profile' : u.facebook_profile_url || 'Profile'),
               href: fb.main ?? undefined,
               title: fb.profile
                  ? 'Open their Facebook profile'
                  : fb.chat
                    ? 'Open their Messenger chat in SendPulse'
-                   : 'Search Facebook for this name',
+                   : fb.search
+                     ? 'Search Facebook for this name'
+                     : undefined,
               ok: Boolean(u.messenger_verified_at)
            }
          : null,

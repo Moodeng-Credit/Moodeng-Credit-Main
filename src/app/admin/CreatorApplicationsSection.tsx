@@ -9,9 +9,9 @@ import {
    decideCreatorApplication,
    fetchAdminCreatorApplications,
    regradeCreatorApplication,
-   safeHttpUrl,
    suggestCreatorCode
 } from '@/lib/creatorApplication';
+import { knownLink, SOCIAL_HOSTS } from '@/lib/teamLinks';
 
 /** Admin → Affiliates: applications from moodeng.app/creator. Approve = code + one-time /partner link emailed. */
 export default function CreatorApplicationsSection() {
@@ -158,7 +158,7 @@ function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone
          <div className="flex flex-wrap gap-2 text-sm">
             {links.length ? (
                links.map(([label, url]) => {
-                  const href = safeHttpUrl(url);
+                  const href = knownLink(url, SOCIAL_HOSTS);
                   return href ? (
                      <a key={label} href={href} target="_blank" rel="noreferrer" className="rounded-full bg-white/10 px-3 py-1 underline">
                         {label}

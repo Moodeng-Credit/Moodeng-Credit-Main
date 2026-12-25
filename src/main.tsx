@@ -18,6 +18,7 @@ import { watchAddress } from '@/lib/analytics/trackers';
 import { stashCodeTarget } from '@/lib/authPaths';
 import { leaveBlockedInvite } from '@/lib/blockedInvite';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
+import { isTeamScreen } from '@/lib/teamScreen';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
 import { applyThemeMode, getStoredThemeMode } from '@/lib/themeMode';
 
@@ -145,8 +146,10 @@ const posthogOptions = {
          const url = data.name ?? '';
          data.requestHeaders = redactHeaders(data.requestHeaders);
          data.responseHeaders = redactHeaders(data.responseHeaders);
-         data.requestBody = redactBody(data.requestBody, url) as CapturedNetworkRequest['requestBody'];
-         data.responseBody = redactBody(data.responseBody, url) as CapturedNetworkRequest['responseBody'];
+         // On team screens no body at all: every answer there is about other people.
+         const body = (b: unknown) => (b != null && isTeamScreen() ? '[redacted body]' : redactBody(b, url));
+         data.requestBody = body(data.requestBody) as CapturedNetworkRequest['requestBody'];
+         data.responseBody = body(data.responseBody) as CapturedNetworkRequest['responseBody'];
          // PostHog also asks this for the page's own address (name only), so the key of a private link goes here too.
          if (data.name) data.name = withoutKeysOrContacts(data.name);
          return data;

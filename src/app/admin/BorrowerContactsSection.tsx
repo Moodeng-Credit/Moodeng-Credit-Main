@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { byNewestRead, isReadNoReply, messengerReadLine } from '@/app/admin/messengerReadModel';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { csvCell } from '@/lib/csvCell';
+import { FACEBOOK_HOSTS, knownLink } from '@/lib/teamLinks';
 
 import { CONTACT_STEP_EXEMPT_USER_IDS } from '../../config/contactVerification';
 import {
@@ -41,11 +43,6 @@ const shortDate = (iso: string | null) =>
 
 const shortDateTime = (iso: string) =>
    new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-const csvCell = (value: string | number | null) => {
-   const text = value === null ? '' : String(value);
-   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 function downloadCsv(rows: BorrowerContactRow[], fbNames: Map<string, string>) {
    const header = [
@@ -97,7 +94,7 @@ function downloadCsv(rows: BorrowerContactRow[], fbNames: Map<string, string>) {
          r.reminders ? (r.reminders.messenger ? 'yes' : '') : null,
          r.reminders ? (canRemind(r.reminders) ? 'yes' : 'email only') : null
       ]
-         .map(csvCell)
+         .map((v) => csvCell(v))
          .join(',')
    );
    const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -345,8 +342,8 @@ export default function BorrowerContactsSection() {
                         <Chip tone="warn">No Facebook yet</Chip>
                      )}
                      {r.facebookContact ? (
-                        /^https?:\/\//i.test(r.facebookContact) ? (
-                           <a className="underline" href={r.facebookContact} rel="noreferrer" target="_blank">
+                        knownLink(r.facebookContact, FACEBOOK_HOSTS) ? (
+                           <a className="underline" href={knownLink(r.facebookContact, FACEBOOK_HOSTS) ?? undefined} rel="noreferrer" target="_blank">
                               <Chip>Facebook: {r.facebookContact.replace(/^https?:\/\/(www\.)?/i, '')}</Chip>
                            </a>
                         ) : (

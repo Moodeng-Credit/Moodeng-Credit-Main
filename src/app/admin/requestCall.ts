@@ -5,6 +5,7 @@ import { bkk } from '@/app/admin/requestPipeline';
 import type { Tone } from '@/app/admin/user/pageParts';
 import { callMinutes } from '@/app/admin/user/personFacts';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
+import { knownLink, SOCIAL_HOSTS } from '@/lib/teamLinks';
 
 export type CallSheet = {
    by: string | null;
@@ -27,8 +28,8 @@ type Facts = Pick<Dossier, 'call_screenings'> & {
 };
 
 const text = (v: unknown) => (Array.isArray(v) ? v.filter(Boolean).join(', ') : typeof v === 'string' ? v.trim() : '') || null;
-/** A web address they typed, safe to open; anything else stays plain words. */
-const link = (v: string) => (/^https?:\/\/\S+$/i.test(v) ? v : undefined);
+/** A web address they typed, only when it goes to a site we know; anything else stays plain words. */
+const link = (v: string) => (/^https?:\/\/\S+$/i.test(v) ? (knownLink(v, SOCIAL_HOSTS) ?? undefined) : undefined);
 
 const TICKS: ReadonlyArray<[string, string]> = [
    ['showedCashInOut', 'Showed cash in and out'],
