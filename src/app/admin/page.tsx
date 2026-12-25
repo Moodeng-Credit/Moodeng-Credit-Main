@@ -106,6 +106,9 @@ import TeamNotesSection from './TeamNotesSection';
 import TestLabSection from './TestLabSection';
 import WhatsAppInboxSection from './WhatsAppInboxSection';
 
+/** The pages that show the people and loans this file loads. Every other page loads its own, and says so itself. */
+const USES_SHARED_DATA: ReadonlySet<AdminTab> = new Set(['home', 'users', 'requests', 'risk']);
+
 function formatDateTime(value: string | null | undefined) {
    if (!value) return 'Never checked';
    const date = new Date(value);
@@ -542,7 +545,7 @@ function AdminPanel() {
                {statusMessage}
             </div>
          ) : null}
-         {adminDataLoading ? (
+         {adminDataLoading && USES_SHARED_DATA.has(activeTab) ? (
             <div className="mb-5 rounded-3xl border border-purple-900 bg-purple-950/60 p-5 text-lg font-bold text-purple-300">Loading…</div>
          ) : null}
 
