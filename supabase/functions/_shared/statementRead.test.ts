@@ -178,6 +178,33 @@ Deno.test('registration: a photo from last year next to a new one is not a year 
    assertEquals([state.saved[0].summary.days_covered, read.shown_days], [7, 7]);
 });
 
+Deno.test('page 1 prints the whole month but the last pages were not sent: counted to the last row, and the rest is asked for', async () => {
+   const at = (date: string, amount: number, balance: number): Tx => ({ ...tx(date, amount, 'Transfer'), balance });
+   const page1 = doc({ doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 450, closing_balance: 3, transactions: [at('2026-11-01', 100, 550), at('2026-11-07', -50, 500)] });
+   const page2 = doc({ doc_type: 'bank_statement', transactions: [at('2026-11-08', 300, 800), at('2026-11-14', -200, 600)] });
+   const page3 = doc({ doc_type: 'bank_statement', transactions: [at('2026-11-15', -100, 500), at('2026-11-22', -497, 3)] });
+   const { deps, state } = world({ files: { [P('1.png')]: img('ONE'), [P('2.png')]: img('TWO'), [P('3.png')]: img('THREE') }, reads: { ONE: page1, TWO: page2, THREE: page3 } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals([r.coverage.days, r.coverage.complete, r.coverage.need], [14, false, [{ from: '2026-11-15', to: '2026-11-30' }]]);
+   assertEquals([state.saved[0].summary.days_covered, state.saved[0].summary.date_to], [14, '2026-11-14']);
+   assert(!JSON.stringify(r).includes('printed'));
+   // The last page comes in a later send: it ends on the printed balance, so the quiet days after it count again.
+   const all = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('3.png')] });
+   assert(all.ok);
+   assertEquals([all.coverage.days, all.coverage.complete], [30, true]);
+});
+
+Deno.test('a quiet account on one page, and rows without balances: the printed month still counts whole', async () => {
+   const page = (balance: number | null, close: number) => doc({ doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 450, closing_balance: close, transactions: [{ ...tx('2026-11-05', 100, 'Transfer'), balance }] });
+   for (const d of [page(550, 550), page(null, 900)]) {
+      const { deps } = world({ files: { [P('1.png')]: img('ONE') }, reads: { ONE: d } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+      assert(r.ok);
+      assertEquals([r.coverage.days, r.coverage.complete], [30, true]);
+   }
+});
+
 Deno.test('overlapping screenshots: the same rows are counted once', async () => {
    const rows = days(1, 30, (d) => [tx(d, 100, 'Received')]);
    const { deps, state } = world({ files: { [P('a.png')]: img('A'), [P('b.png')]: img('B') }, reads: { A: doc({ transactions: rows.slice(0, 20) }), B: doc({ transactions: rows.slice(10) }) } });

@@ -40,6 +40,16 @@ lines:
 States of a line: `done`, `missing`, `checking` (our system reads it), `person` (somebody must look), `seen` (a person said
 yes with it in front of them; what came in after that yes is `person` again), `later`, `none`.
 
+**Papers first.** Right after the AI score, before any hold can stop the check, new people get one link for the papers that
+are missing (`papersFirst` in `_shared/papersRule.ts`, switch `papers_rule`). Once per pre-screening. Not when a "no" is on
+its way by itself (big health costs, no income), not for closed or approved accounts, and not for people the team asked
+already. A score at or under the line: the questions come first, because they can end in a "no". When no question goes out,
+a person decides, so the papers are asked for after all (`papersForLow`). At night in Manila (10 PM to 8 AM) nothing is
+sent: the names of the papers are kept in `pre_screenings.asks._papers_morning` and the sweep sends the link from 8 AM
+(`papersMorning`). A statement that prints a whole month but whose last pages were not sent counts only up to its last row
+(`cutOf` in `_shared/statementRead.ts`). `papers_look` looks without asking. The chat then never asks for a paper on the link,
+and someone who sent the papers is never turned down by the AI for silence in the chat: a person looks first.
+
 ## Steps
 
 | Stage | Means | Whose move |

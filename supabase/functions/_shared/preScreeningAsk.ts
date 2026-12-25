@@ -46,7 +46,7 @@ import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
-import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
+import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, papersLook, papersStopAutoGood, papersToAsk, proofAskOnLink } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
@@ -456,6 +456,17 @@ const PAGE_NOTE = `
 
 THIS TIME they answer on our own web page, not on Messenger: one box to type in, or one button to add photos and files. Each question is about ONE thing and stands alone, the most important one first. Never write "on Messenger", "here" or "in this chat", and never use a long dash.`;
 
+// The papers are asked for on a link (papersRule.ts papersFirst): the chat asks only what words can answer.
+const LINK_NOTE = `
+
+THIS TIME "papers_on_link" names papers we already asked them for on a web link. Never ask for those papers, and never ask for a payslip, a statement, a wallet or bank history or screenshots of one: this goes before every rule above that says to ask for them. Ask only what they can answer by typing. When nothing is left to ask, reply {"questions": []}.`;
+
+/** pre_screenings.asks key: the papers whose link waits, for the morning or for the interview to end (papersMorning sends it). */
+const PAPERS_MORNING = '_papers_morning';
+
+/** The team's line when only papers are left to ask for. */
+const NOTHING_TO_ASK = 'nothing more to ask in the chat, only the papers on their link.';
+
 /**
  * Work for a betting site (George 2026-12-26). They say they are an agent: what they did not tell us yet. They said no, but
  * they are held for money that does not fit them and a lot of it goes in and out: what it is, with this work named. Never
@@ -483,6 +494,8 @@ async function draftQuestions(
         null)
       : null;
    // What held them (heldAsk.ts): asked first, and never left out for a missing paper.
+   // Papers our link already asks for (papersFirst): never asked for a second time in the chat.
+   const link = typed ? null : ((await paperLinkOf(svc, row.id)) ?? morningLink(row.asks?.[PAPERS_MORNING]));
    // An agent for a betting site: our own fixed questions, so the AI never words that one (gamingAnswer.ts).
    const worries = typed ? [] : heldWorries(row.auto_check);
    const asks = typed ? [] : gamingQuestions(row, worries, market);
@@ -492,14 +505,16 @@ async function draftQuestions(
    // The team typed their own questions: those, nothing added. Otherwise the exact proof gaps go first.
    const fixed: FollowupQuestion[] = [];
    if (!typed) {
-      const gaps = await proofGapQuestions(svc, row, market).catch((err) => {
-         console.error('pre-screening ask: proof gaps failed', err instanceof Error ? err.message : err);
-         return [] as Array<FollowupQuestion & { code: string }>;
-      });
+      const gaps = (
+         await proofGapQuestions(svc, row, market).catch((err) => {
+            console.error('pre-screening ask: proof gaps failed', err instanceof Error ? err.message : err);
+            return [] as Array<FollowupQuestion & { code: string }>;
+         })
+      ).filter((g) => !gapOnLink(link, g.code));
       fixed.push(...gaps.map(({ code: _code, ...q }) => q));
       // Spec 3.8 "said more than the proof shows": ONE specific request (alone when nothing else is missing),
       // unless a bank-source ask already covers where the rest comes from.
-      const proofAsk = await intakeProofAsk(svc, row);
+      const proofAsk = proofAskOnLink(link) ? null : await intakeProofAsk(svc, row);
       if (proofAsk && !gaps.some((g) => g.code === 'bank_source')) fixed.push(proofAsk);
       // Business / pass-through wallet: the one question about the money going through it (first, it is the big one).
       const walletQ = await intakeWalletAsk(svc, row);
@@ -511,12 +526,13 @@ async function draftQuestions(
    try {
       const raw = await geminiJson(
          svc,
-         draftSystem(await definitions) + (onPage ? PAGE_NOTE : ''),
+         draftSystem(await definitions) + (onPage ? PAGE_NOTE : '') + (link?.labels.length ? LINK_NOTE : ''),
          {
             ...context(row, market),
             ...(typed ? { team_wrote: typed } : {}),
             ...(held.length ? { held_for: held } : {}),
             ...(missing.length ? { still_missing: missing } : {}),
+            ...(link?.labels.length ? { papers_on_link: link.labels } : {}),
             ...(fixed.length ? { already_asking: fixed.map((q) => q.en) } : {})
          },
          40_000
@@ -922,7 +938,7 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
  * Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. 'papers' = the
  * papers rule stopped it (they got one proof link; the team got one line): no more questions on top of that.
  */
-async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string): Promise<boolean | 'papers'> {
+async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string, now = Date.now()): Promise<boolean | 'papers'> {
    // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
    // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
    // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
@@ -930,7 +946,7 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    if (gate.flow && gate.result?.outcome === 'not_yet') return false;
    if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
    // Papers rule (switch papers_rule, off = no call): papers missing → one proof link, one line under the card, no ✅.
-   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card)) return 'papers';
+   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card, undefined, nightHold(svc, row.id, now))) return 'papers';
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -953,6 +969,8 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    return true;
 }
 
+/** For tests only (heldAsk.test.ts): the links that waited for the morning. */
+export const papersMorningForTests = (svc: SupabaseClient, dry: boolean) => papersMorning(svc, dry);
 /** For tests only (preScreeningAsk.test.ts): the auto ✅ step with a stand-in client. */
 export const autoGoodForTests = autoGood;
 export const redFlagsForTests = redFlags;
@@ -987,11 +1005,65 @@ export const redFlagNote = (score: number, flags: string[], after: string, next:
    `🚩 ${score}/100${after}, but not auto-approved — red flag: ${flags.join('; ')}. ${NEXT[next]}`;
 
 /**
+ * Who is not asked for papers right after the grade. 'no': a "no" is on its way by itself (high medical costs, turned down
+ * after 2 hours; no income). 'low': a score at or under the ❌ line. There the questions come first and can end in a "no";
+ * when no question goes out, no "no" is coming either, and the papers are asked for after all (papersForLow).
+ */
+async function papersFirstSkip(svc: SupabaseClient, row: Row, rejects: boolean): Promise<'no' | 'low' | null> {
+   if (row.user_id && costsDecline(row.grade?.medical, row.answers)) return 'no';
+   const intake = await loadIntakeGate(svc, row.id);
+   if (intake.flow && intake.result?.outcome === 'not_yet') return 'no';
+   return rejects && (row.score ?? 0) <= rejectLine(await setting(svc, 'prescreen_auto_reject_at')) ? 'low' : null;
+}
+
+/** Kept (a list) or taken off (null). True = it was not kept before. */
+const markMorning = async (svc: SupabaseClient, id: string, missing: string[] | null): Promise<boolean> => {
+   const { [PAPERS_MORNING]: old, ...asks } = (await loadRow(svc, id))?.asks ?? {};
+   await svc.from('pre_screenings').update({ asks: missing ? { ...asks, [PAPERS_MORNING]: missing } : asks }).eq('id', id);
+   return !old;
+};
+/** Night in Manila: how to keep the link for the morning. Daytime: undefined, it goes out now. */
+const nightHold = (svc: SupabaseClient, id: string, now: number) => (borrowerDaytime(now) ? undefined : (missing: string[]) => markMorning(svc, id, missing));
+
+/** A low score, and the check is over: with no question out (Messenger or the interview) nothing decides by itself, so ask. */
+async function papersForLow(svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }, now: number) {
+   const row = await loadRow(svc, id);
+   if (!row || row.team_decision || row.followup_sent_at || askedOnPage(row.asks)) return;
+   const rule = await setting(svc, PAPERS_RULE_KEY);
+   // The interview still asks on Messenger: the sweep asks for the papers once it is done, if nobody has decided.
+   if ((await interviewWallet(svc, id)).asking) {
+      const due = papersToAsk(await papersLook(svc, id, rule));
+      if (due.length) await markMorning(svc, id, due);
+      return;
+   }
+   await papersFirst(svc, id, rule, card, undefined, nightHold(svc, id, now));
+}
+
+/** The sweep, daytime only: the links that waited. Whoever got a decision, the team's own question or a hold since is left out. */
+async function papersMorning(svc: SupabaseClient, dry: boolean): Promise<string[]> {
+   const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_card, followup_card, team_decision, asks').not(`asks->${PAPERS_MORNING}`, 'is', null).limit(20);
+   const out: string[] = [];
+   for (const r of (data ?? []) as Array<Pick<Row, 'id' | 'name' | 'user_id' | 'team_decision' | 'asks'> & Pick<SweepRow, 'team_card' | 'followup_card'>>) {
+      if (!r.team_decision && (await interviewWallet(svc, r.id)).asking) continue;
+      const card = r.followup_card ?? r.team_card;
+      const ask = !!card && !r.team_decision && !askedOnPage(r.asks) && !(r.user_id && (await linkedHoldKind(svc, r.user_id)));
+      out.push(`${r.name}: ${ask ? 'ask' : 'left out'}`);
+      if (dry) continue;
+      // The mark goes first: a failed send is seen by the team on the card, never sent twice.
+      await markMorning(svc, r.id, null);
+      if (ask) await papersFirst(svc, r.id, await setting(svc, PAPERS_RULE_KEY), card!);
+   }
+   return out;
+}
+
+/**
  * Right after a card with ✅/❌ is posted (preScreening.ts): at or above the bar with no red flags →
  * ✅ Good fit on its own; at or above with a red flag → left for the team (says why); under the bar →
  * the AI asks more on Messenger (autoAskIfWeak). Never throws.
  */
-export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }, opts: { again?: boolean } = {}) {
+export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }, opts: { again?: boolean; now?: number } = {}) {
+   const now = opts.now ?? Date.now();
+   let low = false;
    try {
       const row = await loadRow(svc, id);
       if (!row || row.score == null || row.team_decision) return;
@@ -1046,6 +1118,11 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
       // The team asked them on their page: a person decides, and nothing more is asked here.
       if (askedOnPage(row.asks)) return;
+      // Papers first (papersRule.ts): what is missing is asked for now, before any hold can leave them waiting without knowing.
+      // Not on a second run: people who already wait are asked by the team, not by a sweep.
+      const skip = opts.again ? 'no' : await papersFirstSkip(svc, row, rejectMode !== 'off');
+      low = skip === 'low';
+      if (!skip) await papersFirst(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card, undefined, nightHold(svc, row.id, now));
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
       // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
@@ -1119,9 +1196,11 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             ).catch(() => undefined);
          return;
       }
-      await autoGood(svc, row, card, `AI (${row.score}/100, no red flags)`, `${row.score}/100 (needs ${good}), no red flags`);
+      await autoGood(svc, row, card, `AI (${row.score}/100, no red flags)`, `${row.score}/100 (needs ${good}), no red flags`, now);
    } catch (err) {
       console.error('pre-screening auto-decide failed', err instanceof Error ? err.message : err);
+   } finally {
+      if (low) await papersForLow(svc, id, card, now).catch((err) => console.error('papers for a low score failed', err instanceof Error ? err.message : err));
    }
 }
 
@@ -1136,11 +1215,12 @@ export async function heldPreview(svc: SupabaseClient, id: string) {
    const plan = heldPlan(flags);
    const check: AutoCheck = { stage: 'grade', result: 'held', flags };
    const texts = answerTexts(row.followup_answers);
+   const papers = await papersLook(svc, id, await setting(svc, PAPERS_RULE_KEY));
    const [would_ask, after_answers] = await Promise.all([
       plan === 'ask' ? draftQuestions(svc, { ...row, auto_check: check, followup_questions: null, asks: null }, null) : Promise.resolve([]),
       texts.length ? redFlags(svc, row, texts) : Promise.resolve(null)
    ]);
-   return { ok: true, dry: true, name: row.name, score: row.score, held_for: row.auto_check?.flags ?? null, flags_now: flags, plan, would_ask, after_answers };
+   return { ok: true, dry: true, name: row.name, score: row.score, held_for: row.auto_check?.flags ?? null, flags_now: flags, plan, would_ask, after_answers, papers };
 }
 
 /**
@@ -1235,7 +1315,8 @@ export async function autoAskIfWeak(
       if (await interviewFollowupFor(svc, row.id, card)) return;
       const qs = await draftQuestions(svc, row, null);
       if (!qs.length) {
-         await sendTelegramMessage(card.chat, `🤖 ${why} — the AI couldn’t write questions just now. Tap 💬 Ask more.`, {
+         const onLink = !!(await paperLinkOf(svc, row.id))?.labels.length;
+         await sendTelegramMessage(card.chat, onLink ? `🤖 ${why}: ${NOTHING_TO_ASK} Tap 💬 Ask more to ask something.` : `🤖 ${why} — the AI couldn’t write questions just now. Tap 💬 Ask more.`, {
             replyToMessageId: card.msg
          }).catch(() => undefined);
          return;
@@ -1729,7 +1810,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          await saveAutoCheck(svc, row, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
             await saveLoop(svc, row, { ...seenLoop, score: read.score! });
-            const good = await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`);
+            const good = await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`, opts.now);
             if (good === true) return { done: 'good' };
             // Papers missing: the proof link asks for them; no second round of questions, the team decides.
             if (good === 'papers') {
@@ -1759,6 +1840,12 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          // A good application with one open question, and not one word back: a person decides, no automatic ❌.
          silentToTeam: held.length > 0 && !answers.length && earlierRounds(row.asks).every((r) => !r.answers.length)
       });
+      // They sent the papers we asked for on the link: a person looks at them before any ❌.
+      if (step.next === 'reject' && (await paperLinkOf(svc, row.id))?.sent) {
+         await saveLoop(svc, row, { ...closed, stopped: 'sent the papers, look before a no' });
+         await sendTelegramMessage(card.chat, `👤 ${step.why}. But they sent the papers we asked for on the link: look at them first. Your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(() => undefined);
+         return { done: 'team' };
+      }
       if (step.next === 'reject' && rejectMode !== 'off') {
          await saveLoop(svc, row, closed);
          if (await autoRejectPreScreening(svc, row, card, step.why, rejectMode)) return { done: 'rejected' };
@@ -1820,8 +1907,9 @@ async function askAgain(
    if (!claimed) return false;
    const why = `${read ? `${read.quality === 'none' ? 'no real reply' : read.answered_all ? 'answered' : 'not everything answered'}` : 'no reply'} → ${loop.score}/100 (auto ✅ needs ${bar}; ${loop.failed} round${loop.failed === 1 ? '' : 's'} without good answers)`;
    if (!qs.length) {
-      await saveLoop(svc, next, { ...loop, stopped: 'could not write questions' });
-      await sendTelegramMessage(card.chat, `🤖 ${why} — the AI couldn’t write round ${n}. Your call, or tap 💬 Ask more.`, {
+      const onLink = !!(await paperLinkOf(svc, row.id))?.labels.length;
+      await saveLoop(svc, next, { ...loop, stopped: onLink ? 'only papers left, on their link' : 'could not write questions' });
+      await sendTelegramMessage(card.chat, onLink ? `🤖 ${why}: ${NOTHING_TO_ASK} Your call, or tap 💬 Ask more.` : `🤖 ${why} — the AI couldn’t write round ${n}. Your call, or tap 💬 Ask more.`, {
          replyToMessageId: card.msg
       }).catch(() => undefined);
       return true;
@@ -1928,10 +2016,11 @@ export const autoDeclineDue = (
    !!r.user_id &&
    !!r.graded_at &&
    now - Date.parse(r.graded_at) >= AUTO_DECLINE_AFTER_MS &&
-   r.medical?.severity === 'high' &&
-   !r.medical.ungraded &&
-   r.medical.consistent !== false &&
-   !medicalMixed(r.answers);
+   costsDecline(r.medical, r.answers);
+
+/** High medical costs our AI graded, and the answers about them add up. Pure. */
+const costsDecline = (medical: MedicalRead | null | undefined, answers: unknown): boolean =>
+   medical?.severity === 'high' && !medical.ungraded && medical.consistent !== false && !medicalMixed(answers);
 
 /** The why for the card: what it is and what's still to pay. Pure. */
 export const costsWhy = (m: MedicalRead) =>
@@ -1967,6 +2056,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       auto_declined: [] as string[],
       loop: [] as string[],
       other_half: [] as string[],
+      papers_morning: [] as string[],
       locked_pdf: [] as string[],
       late_papers: [] as string[],
       gambling_retry: [] as string[],
@@ -2007,6 +2097,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
+   if (borrowerDaytime(now)) out.papers_morning = await papersMorning(svc, dry).catch((err) => (console.error('prescreen sweep: papers in the morning failed', err), []));
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
    // 0b) Their PDF is still locked hours after we asked for the password: one reminder (lockedPdfAsk.ts).

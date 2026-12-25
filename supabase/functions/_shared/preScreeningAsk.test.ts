@@ -281,9 +281,11 @@ Deno.test('papers rule off (missing / off / odd): no papers call, the ✅ step r
    }
 });
 
+// 1 PM in Manila: at night the link waits (heldAsk.test.ts).
+const DAY = Date.parse('2026-11-19T05:00:00Z');
 Deno.test('papers rule on, papers missing: no ✅ written, nothing to the borrower from here, one team line', async () => {
    const c = papersCase('on', null, { on: true, missing: ['The bill'], asked: true, asked_before: false });
-   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
    assertEquals([r, c.rpcs, c.svc.writes.length], ['papers', ['papers_for_prescreen'], 0]);
    assertEquals(c.sent.length, 1);
@@ -293,7 +295,7 @@ Deno.test('papers rule on, papers missing: no ✅ written, nothing to the borrow
 
 Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', async () => {
    const c = papersCase('on', 'good', { on: true, missing: [] });
-   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
+   const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
    assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen'], 0]);
    assertEquals(

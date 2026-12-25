@@ -3,7 +3,7 @@ import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { startHeldAgain } from './heldAgain.ts';
 import { AI_CHECK_FAILED, FLAG_LABEL, heldDue, heldKind, heldPlan, heldWorries, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
-import { autoDecideOrAsk, autoDeclineDue, evaluateFollowup, heldPreview, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
+import { autoDecideOrAsk, autoDeclineDue, evaluateFollowup, heldPreview, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
 import { loopNext } from './preScreenLoop.ts';
 
 // Made-up people.
@@ -235,6 +235,123 @@ Deno.test('the answers must clear the worry: "not cleared" is never an automatic
    );
    assertEquals(asked[0].input.flags_before, [DEBT]);
    assertEquals(db.writes.some((w) => (w.values as { team_decision?: string }).team_decision), false);
+});
+
+// ── papers first (papersRule.ts, George 2026-12-25) ──
+const MISSING = ['One month of GCash or bank history'];
+const papersDb = (more: Record<string, unknown>, link: Record<string, unknown>[] = [], user: Record<string, unknown> = {}) =>
+   fakeSvc(
+      {
+         pre_screenings: [row({ auto_check: null, ...more })],
+         users: [{ id: 'u1', messenger_psid: 'psid', market: 'PH', loan_access_status: 'none', ...user }],
+         telegram_bot_settings: [{ key: 'prescreen_auto_good_at', value: '80' }, { key: 'papers_rule', value: 'on' }, { key: 'prescreen_auto_reject', value: 'on' }],
+         proof_requests: link,
+         messenger_contact_events: []
+      },
+      {
+         gemini_api_key: 'test-key',
+         papers_look: { on: true, missing: MISSING, waiting: [], asked_before: false },
+         papers_for_prescreen: { on: true, missing: MISSING, asked: true, asked_before: false }
+      }
+   );
+const OPEN_LINK = [{ pre_screening_id: '00000000-0000-4000-8000-000000000001', status: 'open', created_at: ago(1), items: [{ id: 'papers_history', label: MISSING[0] }] }];
+const asksIn = (calls: Call[]) => calls.filter((c) => c.body.includes('Papers missing')).length;
+
+Deno.test('papers first: a held person is asked for them at once, and the chat never asks for them again', async () => {
+   const db = papersDb({}, OPEN_LINK);
+   const { asked, calls } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left on that loan?', local: null }] }),
+      () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW })
+   );
+   const line = calls.findIndex((c) => c.body.includes('Papers missing'));
+   const hold = calls.findIndex((c) => c.body.includes('red flag'));
+   assertEquals([asksIn(calls), line >= 0 && line < hold], [1, true]);
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals(draft?.input.papers_on_link, MISSING);
+   assertEquals(draft?.system.includes('Never ask for those papers'), true);
+});
+
+Deno.test('papers first: not when a no is on its way, not on a second run, not when a person of the team asked them', async () => {
+   const high = { has_problem: true, severity: 'high', consistent: true };
+   for (const [more, opts] of [
+      [{ grade: { summary: '', flags: [], answers: [], medical: high } }, {}],
+      [{ score: 45, grade: { summary: '', flags: [], answers: [], medical: high } }, {}],
+      [{}, { again: true }],
+      [{ asks: { _loop: { stopped: 'you asked them on their page' } } }, {}]
+   ] as Array<[Record<string, unknown>, { again?: boolean }]>) {
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(papersDb(more) as never, row().id, { chat: 1, msg: 7 }, { ...opts, now: NOW }));
+      assertEquals(calls.filter((c) => c.body.includes('They got one link to send them. No automatic')).length, 0, JSON.stringify(more));
+   }
+});
+
+const SENT = 'They got one link to send them. No automatic';
+Deno.test('a low score: asked for papers only when no question went out, so nothing else is coming for them', async () => {
+   const run = async (more: Record<string, unknown>, user: Record<string, unknown> = {}, interview: Record<string, unknown>[] = []) => {
+      const db = papersDb({ score: 45, ...more }, [], user);
+      db.rows.intake_interviews = interview;
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW }));
+      return [calls.filter((c) => c.body.includes(SENT)).length, (db.rows.pre_screenings[0].asks as Record<string, unknown> | null)?._papers_morning ?? null];
+   };
+   assertEquals(await run({}, { messenger_psid: null }), [1, null]); // nobody could ask them
+   assertEquals(await run({}), [1, null]); // no question was written
+   assertEquals(await run({ followup_sent_at: ago(5) }), [0, null]); // questions are out: they can still end in a no
+   // The interview still asks: kept until it is done.
+   assertEquals(await run({}, {}, [{ pre_screening_id: row().id, messenger: { active: true } }]), [0, MISSING]);
+});
+
+Deno.test('night in Manila: nobody is messaged, the team is told, and the sweep sends the link in the morning', async () => {
+   const NIGHT = Date.parse('2026-12-25T20:26:00Z'); // 4:26 AM in Manila
+   for (const score of [86, 45]) {
+      const db = papersDb({ score }, [], { messenger_psid: null });
+      const rpcs: string[] = [];
+      const rpc = db.rpc;
+      db.rpc = (fn, args) => (rpcs.push(fn), rpc(fn, args));
+      const night = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NIGHT }));
+      assertEquals([rpcs.includes('papers_for_prescreen'), night.calls.filter((c) => c.body.includes('night in Manila')).length], [false, 1], String(score));
+      const person = db.rows.pre_screenings[0];
+      assertEquals([(person.asks as Record<string, unknown>)._papers_morning, person.team_decision], [MISSING, null]);
+      // The stand-in knows no JSON paths: the column the sweep filters on is put there by hand.
+      person['asks->_papers_morning'] = MISSING;
+      assertEquals(await papersMorningForTests(db as never, true), ['Test Person: ask']);
+      assertEquals(rpcs.includes('papers_for_prescreen'), false);
+      const morning = await play(() => ({}), () => papersMorningForTests(db as never, false));
+      assertEquals([rpcs.filter((f) => f === 'papers_for_prescreen').length, morning.calls.filter((c) => c.body.includes(SENT)).length], [1, 1]);
+      assertEquals('_papers_morning' in (person.asks as Record<string, unknown>), false);
+   }
+   const decided = papersDb({ team_decision: 'not_fit', asks: { _papers_morning: MISSING }, 'asks->_papers_morning': MISSING });
+   const { calls } = await play(() => ({}), async () => assertEquals(await papersMorningForTests(decided as never, false), ['Test Person: left out']));
+   assertEquals(calls.length, 0);
+});
+
+Deno.test('no link of ours: the chat asks as before', async () => {
+   const { asked } = await play(
+      (system) => (isFlagCheck(system) ? { red_flags: [{ code: 'debt_cycle', why: 'a lending app' }] } : { questions: [{ team: 'loan', en: 'How much is left?', local: null }] }),
+      () => autoDecideOrAsk(papersDb({}) as never, row().id, { chat: 1, msg: 7 }, { now: NOW })
+   );
+   const draft = asked.find((a) => isDraft(a.system));
+   assertEquals([draft?.input.papers_on_link, draft?.system.includes('papers_on_link')], [undefined, false]);
+});
+
+Deno.test('they sent the papers on the link but not a word in the chat: a person looks, never an automatic no', async () => {
+   const closing = async (status: string) => {
+      const db = papersDb(
+         {
+            score: 55,
+            created_at: ago(3000),
+            followup_sent_at: ago(300),
+            followup_card: { chat: 1, msg: 7 },
+            followup_questions: [{ team: 't', en: 'What is this loan for?', local: null }],
+            followup_answers: [],
+            asks: { _loop: { score: 52, failed: 1 }, _followups: [{ questions: ['x'], answers: [], read: 'no reply', score: 52, at: ago(600) }] }
+         },
+         [{ ...OPEN_LINK[0], status }],
+         { messenger_psid: null }
+      );
+      const { calls } = await play(() => ({ questions: [] }), () => evaluateFollowup(db as never, row().id, { closing: true, now: NOW }));
+      return [db.writes.some((w) => (w.values as { team_decision?: string }).team_decision === 'not_fit'), calls.some((c) => c.body.includes('look at them first'))];
+   };
+   assertEquals(await closing('submitted'), [false, true]);
+   assertEquals(await closing('open'), [true, false]); // as before
 });
 
 Deno.test('the dry run says what it would ask and changes nothing', async () => {

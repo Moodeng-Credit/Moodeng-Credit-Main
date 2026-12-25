@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest, whyAgain } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -44,6 +44,32 @@ Deno.test('a history they already sent is asked for again with the reason (2026-
    assertEquals(whyAgain(items, null), null);
    // The team's own note stays as they wrote it.
    assertEquals(sendMessage(items, 'Send the other payslip.', PAPERS_RULE, 'x').body.includes(' x '), false);
+});
+
+Deno.test('a short history from the sign-up: the message says where it stops', async () => {
+   const st = { days_covered: 14, date_to: '2026-11-14', files: [{ printed: { to: '2026-11-30' } }, {}] };
+   assertEquals(signupShort(st), { days: 14, cutFrom: '2026-11-15' });
+   assertEquals(signupShort({ ...st, files: [{}] }), { days: 14, cutFrom: null });
+   assertEquals([signupShort({ ...st, days_covered: 30 }), signupShort({ ...st, days_covered: null }), signupShort(null)], [null, null, null]);
+
+   const realFetch = globalThis.fetch;
+   const bodies: string[] = [];
+   globalThis.fetch = ((_url: string, init?: RequestInit) => (bodies.push(String(init?.body ?? '')), Promise.resolve(new Response(JSON.stringify({ ok: true, result: {} }))))) as typeof fetch;
+   const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
+   Deno.env.set('TELEGRAM_BOT_TOKEN', 'test');
+   try {
+      const svc = fakeSvc({
+         proof_requests: [{ id: 'p1', token: 't', user_id: 'u1', items, status: 'open', review: null, review_note: null, created_by: PAPERS_RULE, sent_at: null, papers: [{ id: 'papers_history', state: 'missing' }] }],
+         users: [{ id: 'u1', chat_id: 5, notif_account_activity: true, messenger_psid: null }],
+         borrower_statements: [{ user_id: 'u1', status: 'complete', submitted_at: new Date().toISOString(), ...st }]
+      });
+      await sendProofRequest(svc as never, 'p1');
+      assert(bodies.some((b) => b.includes('Payslips for the whole month. The history you sent stops on Nov 14, so please send all its pages. It takes about 2 minutes')), bodies.join());
+   } finally {
+      globalThis.fetch = realFetch;
+      if (token == null) Deno.env.delete('TELEGRAM_BOT_TOKEN');
+      else Deno.env.set('TELEGRAM_BOT_TOKEN', token);
+   }
 });
 
 Deno.test('a paper added to a link that is already out: only that paper is named, on a team link too', async () => {
