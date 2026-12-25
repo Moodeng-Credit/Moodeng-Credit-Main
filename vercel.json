@@ -91,12 +91,12 @@
       "continue": true
     },
     {
-      "src": "^/assets-pilot/(.+\\.(?:js|mjs|css))$",
+      "src": "^/assets/(.+\\.(?:js|mjs|css))$",
       "has": [{ "type": "header", "key": "accept-encoding", "value": ".*\\bbr\\b.*" }],
       "dest": "/assets-br/$1"
     },
     { "handle": "filesystem" },
-    { "src": "^/assets(?:-br|-pilot)?/.*$", "status": 404 },
+    { "src": "^/assets(?:-br)?/.*$", "status": 404 },
     { "src": "^/.*$", "dest": "/index.html" },
     { "handle": "hit" },
     {
