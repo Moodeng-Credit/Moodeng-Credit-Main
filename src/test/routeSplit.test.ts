@@ -123,16 +123,22 @@ describe('vercel.json file caching', () => {
 
    it('a missing code file is a real 404, never the app page', () => {
       const first = routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/assets/gone-123.js'));
-      expect(first).toEqual({ src: '^/assets/.*$', status: 404 });
+      expect(first?.status).toBe(404);
+      const copy = routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/assets-br/gone-123.js'));
+      expect(copy?.status).toBe(404);
       expect(routes.slice(files + 1, hit).find((r) => new RegExp(r.src ?? '').test('/dashboard'))?.dest).toBe('/index.html');
    });
 
    it('the long cache is only given to files that were found', () => {
       expect(cacheOf('/assets/index-abc.js')).toBe('public, max-age=31536000, immutable');
+      expect(cacheOf('/assets-br/index-abc.js')).toBe('public, max-age=31536000, immutable');
       expect(cacheOf('/hippos/loadstory/frame-a.webp')).toBe('public, max-age=86400');
       expect(cacheOf('/landing/site.js')).toBeUndefined();
       expect(cacheOf('/index.html')).toBeUndefined();
       expect(routes.slice(0, hit).some((r) => r.headers?.['Cache-Control'])).toBe(false);
       expect(routes.slice(hit + 1).every((r) => r.continue && !r.dest && !r.status)).toBe(true);
+      // "This is brotli" is only said of a file that was found, and only of our own copies.
+      expect(routes.filter((r) => r.headers?.['Content-Encoding']).map((r) => r.src)).toEqual(['^/assets-br/.*$']);
+      expect(routes.slice(0, hit).some((r) => r.headers?.['Content-Encoding'])).toBe(false);
    });
 });
