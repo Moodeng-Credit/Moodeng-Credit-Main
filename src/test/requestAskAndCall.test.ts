@@ -179,6 +179,21 @@ describe('the call in an opened request', () => {
          { label: 'Added Emma', yes: false }
       ]);
    });
+   it('a typed address opens only a site we know, in any answer', () => {
+      const answers = {
+         role: 'https://evil.test/login',
+         loanUse: 'https://facebook.com.evil.test/x',
+         referredBy: 'https://www.facebook.com/sample.person',
+         tiktokUrl: 'https://www.tiktok.com/@sample.person'
+      };
+      const { facts } = requestCall({ user, call_screenings: [{ ...sheet, answers }] } as never, NOW).sheets[0];
+      expect(facts).toEqual([
+         { label: 'Job', value: answers.role, href: undefined },
+         { label: 'Loan is for', value: answers.loanUse, href: undefined },
+         { label: 'Referred by', value: answers.referredBy, href: answers.referredBy },
+         { label: 'TikTok', value: answers.tiktokUrl, href: answers.tiktokUrl }
+      ]);
+   });
    it.each([
       [{ video_call_outcome: 'no_show' }, [], 'Missed the call'],
       [{ video_call_outcome: null, video_call_starts_at: '2026-12-20T05:00:00Z' }, [], 'Call is booked'],
