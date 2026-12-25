@@ -75,3 +75,26 @@ Deno.test('an older proof of income: the name put right takes the wrong warning 
    const other = { ...slip('CARLO TORRES'), name_read: { first: 'CARLO TORRES', second: 'CARLO TORRES', says: 'other' as const } };
    assertEquals(Object.keys(withNameSettled(row, other, 'Lina Santos Villar')), ['extracted']);
 });
+
+Deno.test({ name: 'an unreadable paper that says itself it is a sample still gets its label', ...opts, fn: async () => {
+   const f = fake(false);
+   const from = f.svc.from;
+   f.svc.from = (t: string) => {
+      const c = from(t);
+      if (t === 'telegram_bot_settings') c.maybeSingle = () => Promise.resolve({ data: { value: 'observe' }, error: null });
+      if (t === 'users') c.maybeSingle = () => Promise.resolve({ data: null, error: null });
+      if (t === 'linked_account_alerts') c.maybeSingle = () => Promise.resolve({ data: null, error: null });
+      return c;
+   };
+   f.svc.rpc = ((was: Any) => (fn: string, args: Any) => (/gemini/i.test(fn) ? Promise.resolve({ data: 'k', error: null }) : was(fn, args)))(f.svc.rpc);
+   Deno.env.set('GEMINI_API_KEY', 'k');
+   const real = globalThis.fetch;
+   globalThis.fetch = (() => Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: ['SAMPLE PAYSLIP • NOT AN OFFICIAL PAYROLL DOCUMENT'] }) }] } }] }))) as typeof fetch;
+   try {
+      await keepDocumentScan(f.svc, { userId: U, origin: 'proof_request', slot: 's', paths: ['a/1.jpg'], doc: { readable: false, doc_type: 'other', transactions: [] }, bytes: [new Uint8Array([0xff, 0xd8, 1, 2])], holderName: null } as Any);
+   } finally {
+      globalThis.fetch = real;
+   }
+   const saved = f.rpcs.find((r) => r.fn === 'document_scan_checked');
+   assertEquals([saved?.args.p_checks.hold, saved?.args.p_checks.sample.length], [['sample'], 1]);
+} });

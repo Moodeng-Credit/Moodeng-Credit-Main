@@ -232,6 +232,8 @@ const send = (n: number, over: Any = {}) => ({
 });
 /** What the proofreader (garbledWords.ts) answers in a test that has it on. */
 let proofread: Any = {};
+/** What the paper prints about itself (samplePaper.ts). */
+let printedLines: string[] = [];
 /** `gemini`: the lines it copies, or null when it is out of credit. `ocr`: what the backup reader copies (not given = it has no key). */
 const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: Any = HISTORY, ocr?: string) => {
    const sent: string[] = [];
@@ -242,6 +244,7 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
       const body = String(i?.body ?? '');
       sent.push(`${url} ${body}`);
       if (url.includes('generativelanguage')) {
+         if (body.includes('Copy the lines this paper prints')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: printedLines }) }] } }] }));
          if (body.includes('Proofread this paper')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(proofread) }] } }] }));
          if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
          return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
@@ -748,4 +751,42 @@ e2e('a receipt from a shop: as before, no alert and nothing saved', async () => 
       assert(!sent.some((s) => s.includes('🎰')), note);
       assertEquals([w.tables.receipt_bets ?? [], w.doc()], [[], undefined]);
    }
+});
+
+// ── A paper that says itself it is not real (samplePaper.ts, George 2026-12-26) ──────────────────────────────
+const sampleWorld = (over: Any = {}) => {
+   proofread = {};
+   const w = world(over);
+   w.tables.telegram_bot_settings.push({ key: 'sample_papers', value: 'reject' });
+   return w;
+};
+e2e('a sample payslip: nothing counts, no new loans, the team sees the words and they do not', async () => {
+   printedLines = ['SAMPLE PAYSLIP • NOT AN OFFICIAL PAYROLL DOCUMENT'];
+   try {
+      const w = sampleWorld();
+      Object.assign(w.user(), { messenger_psid: '123' });
+      const sent = await readIt(w);
+      const d = w.doc();
+      assertEquals([d.decision, d.decided_by, d.risk, d.extracted.readable, d.tier ?? null], ['declined', 'auto (sample paper)', 'red', false, null]);
+      assertEquals([flagCodes(d).includes('sample_paper'), w.user().loan_access_status, w.user().loan_access_reject_reason], [true, 'rejected', 'sample_paper']);
+      assert(/NOT AN OFFICIAL PAYROLL DOCUMENT/.test(toTeam(sent)));
+      assert(!/sample|official payroll|not real/i.test(toBorrower(sent)), toBorrower(sent));
+   } finally {
+      printedLines = [];
+   }
+});
+e2e('only "sample payslip" in the title: read as usual, and a person decides', async () => {
+   printedLines = ['Sample Payslip'];
+   try {
+      const w = sampleWorld();
+      await readIt(w);
+      assertEquals([w.doc().verdict, w.doc().decision ?? null, flagCodes(w.doc()).includes('sample_paper_look'), w.user().loan_access_status], ['needs_review', null, true, 'approved']);
+   } finally {
+      printedLines = [];
+   }
+});
+e2e('a paper with nothing like that on it goes on as before', async () => {
+   const w = sampleWorld();
+   await readIt(w);
+   assertEquals([w.doc().decision, w.user().loan_access_status], ['approved', 'approved']);
 });

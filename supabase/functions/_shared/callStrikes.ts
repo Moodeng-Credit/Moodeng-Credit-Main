@@ -39,8 +39,9 @@ export const BOOKING_LOG_START = '2026-11-19T17:00:00Z';
 // no_income: the income questions ended on "Not yet" (student, nothing coming in, an allowance) — the kind
 // "come back when you have income" message, never a harsh no (intakePlacement.ts / preScreeningAsk.ts).
 // gambling: betting / casino lines in their proof of income (incomeDocGambling.ts, 2026-12-13).
+// sample_paper: a paper of theirs says itself that it is a sample or not official (samplePaper.ts, 2026-12-26).
 // no_papers: a new sign-up who never sent one money paper, reminded on day 2 and day 5 (signupNoPapers.ts, 2026-12-15).
-export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account' | 'no_income' | 'gambling' | 'no_papers';
+export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account' | 'no_income' | 'gambling' | 'no_papers' | 'sample_paper';
 export const UNCONFIRMED_DECIDED_BY = 'unconfirmed-slot-released';
 
 export const REJECT_LABEL: Record<StrikeReason, string> = {
@@ -50,7 +51,8 @@ export const REJECT_LABEL: Record<StrikeReason, string> = {
    linked_account: 'auto: same person as a rejected account',
    no_income: 'auto: not yet (no income of their own yet)',
    gambling: 'auto: gambling in their history',
-   no_papers: 'auto: no papers sent in 7 days'
+   no_papers: 'auto: no papers sent in 7 days',
+   sample_paper: 'auto: a paper that says itself it is not real'
 };
 
 /** Distinct missed calls from their timestamps (records within 2 hours are the same call). */

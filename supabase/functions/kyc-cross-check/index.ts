@@ -35,7 +35,7 @@ import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { checkPapersOnFile } from '../_shared/paperChecksRun.ts';
+import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts';
 import { retryPapers } from '../_shared/paperRetry.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
@@ -402,6 +402,7 @@ serve(async (req) => {
       income_answers?: string;
       income_questions?: string;
       income_whose_paper?: string;
+      sample_papers?: { ids?: unknown };
       paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
@@ -931,6 +932,13 @@ serve(async (req) => {
             dry: body.dry !== false
          })
       );
+   }
+   // Saved papers looked at for "this is a sample" (_shared/samplePaper.ts): {"sample_papers": {"ids": [document_scans ids]}}.
+   // Only shows what it finds: nothing is saved, nobody is messaged or turned down.
+   if (body.sample_papers && typeof body.sample_papers === 'object') {
+      const ids = Array.isArray(body.sample_papers.ids) ? body.sample_papers.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)) : [];
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse({ ok: true, dry: true, papers: await trySamplePapers(svc, ids) });
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.

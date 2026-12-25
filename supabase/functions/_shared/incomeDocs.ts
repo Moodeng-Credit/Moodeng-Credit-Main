@@ -52,6 +52,8 @@ import {
    garbledWordsOn,
    type WordsPhoto
 } from './garbledWords.ts';
+import { SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
+import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
@@ -1619,7 +1621,7 @@ export type CheckSection = {
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
-   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
+   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
@@ -1685,6 +1687,18 @@ const VERDICT_LINE: Record<Verdict, string> = {
 };
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+/** The printed text of the PDFs in a send (samplePaper.ts); a scanned or locked one has none. Never throws. */
+export const pdfWords = async (files: ReadonlyArray<{ name: string; mime: string; bytes: Uint8Array }>, passwords: Record<string, string> = {}): Promise<string[]> =>
+   await Promise.all(
+      files
+         .filter((f) => f.mime === 'application/pdf')
+         .map((f) =>
+            pdfText(new Uint8Array(f.bytes), passwords[f.name], 6)
+               .then((pages) => pages.join('\n'))
+               .catch(() => '')
+         )
+   );
+
 /** What the garbled-print check looks at: the photos, and the page photos inside a scanned PDF (a small picture is a logo). Pure. */
 const SCAN_PAGE_BYTES = 60_000;
 export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8Array }>): WordsPhoto[] =>
@@ -3762,7 +3776,7 @@ const UNASKED_PROOF_ACK: Record<'en' | 'fil' | 'id', string> = {
 };
 
 /** A send closed by the automatic gambling reject gets no "got your proof" thank-you. Pure. */
-export const unaskedAckSkipped = (decidedBy: string | null | undefined): boolean => decidedBy === GAMBLING_DECIDED_BY;
+export const unaskedAckSkipped = (decidedBy: string | null | undefined): boolean => decidedBy === GAMBLING_DECIDED_BY || decidedBy === SAMPLE_DECIDED_BY;
 
 /**
  * After the read of an unasked Messenger send: if it was kept as proof and nothing has told them about it yet
@@ -3816,7 +3830,7 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
    };
 };
 
-const GARBLED_HOLDS: ReadonlySet<string> = new Set([GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG]);
+const GARBLED_HOLDS: ReadonlySet<string> = new Set([GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_LOOK_FLAG]);
 /**
  * Was an earlier paper of theirs refused for garbled print, with no paper approved by a person since? Then the next one is
  * for a person too. Unreadable = no. Never throws.
@@ -3895,7 +3909,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, REQUEST_QUESTIONS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -4038,7 +4052,7 @@ export const analyseIncomeDocument = async (
       else if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
-      const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY;
+      const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY || patch.decided_by === SAMPLE_DECIDED_BY;
       const waiting = patch.verdict !== 'resend' && !closed;
       if (replyText) {
          const buttons = incomePostButtons(id, row.user_id, waiting);
@@ -4052,6 +4066,7 @@ export const analyseIncomeDocument = async (
                   patch,
                   waiting,
                   gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
+                  sampleClosed: patch.decided_by === SAMPLE_DECIDED_BY,
                   blocked: !canAsk && !teamOnly,
                   resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
                   ...more,
@@ -4301,6 +4316,9 @@ export const analyseIncomeDocument = async (
 
    // Printed words that came out wrong, on any photo (garbledWords.ts). Runs next to the read as well.
    const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
+   // Does it say itself that it is a sample (samplePaper.ts)? Next to the read as well.
+   const sampleRead =
+      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForWords(loaded), texts, () => geminiKeyOf(supabase)));
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
@@ -4317,7 +4335,7 @@ export const analyseIncomeDocument = async (
       .maybeSingle();
    // First read before that check existed: a garbled one is not copied, it is refused below like any other. Unless a person said yes to it.
    const personSaidYes = sameFile?.decision === 'approved' && !String(sameFile.decided_by ?? 'auto').startsWith('auto');
-   if (sameFile && (personSaidYes || (await garbledRead)?.severity !== 'red')) {
+   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.level !== 'fake'))) {
       const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
       const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -4423,6 +4441,26 @@ export const analyseIncomeDocument = async (
          bytes: loaded.map((f) => f.bytes)
       });
    };
+   // It says itself that it is not real: nothing on it counts, nothing is asked, and the account is closed by the rule.
+   const sample = await within(sampleRead, 100_000);
+   if (sample?.level === 'fake') {
+      const flag = sampleFlag(sample);
+      fileFakeFlags.push(flag);
+      keepCopy();
+      const result = canAsk ? await rejectForSample(supabase, row.user_id, sample, 'proof of income') : null;
+      return finish(
+         {
+            ...unreadablePatch(flag.detail, {
+               doc_type: doc.doc_type,
+               extracted: { ...doc, readable: false, unreadable_reason: flag.detail, id_numbers: [] },
+               model: doc.read_by ?? MODEL
+            }),
+            verdict: 'needs_review',
+            ...(closedForSample(result) ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: SAMPLE_DECIDED_BY, questions: null } : {})
+         },
+         result?.line ?? `${VERDICT_LINE.needs_review}: ${flag.detail}`
+      );
+   }
    // Garbled print: the paper is not counted at all, whatever it says. They are asked to message us; the second time nobody
    // asks again and a person decides. Red from here on, next to the marks in the file itself.
    const garbled = await within(garbledRead, 60_000);
@@ -4632,6 +4670,7 @@ export const analyseIncomeDocument = async (
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    if (garbled) flags.push(garbled);
+   if (sample) flags.push(sampleFlag(sample));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
    const docChecks = paperChecks({

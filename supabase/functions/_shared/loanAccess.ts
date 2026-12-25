@@ -475,7 +475,9 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    no_income: 'rejected_not_yet',
    // Gambling in their history: closed, and nothing about how we know (the same words as a linked account).
    gambling: 'rejected_linked',
-   no_papers: 'rejected_no_papers'
+   no_papers: 'rejected_no_papers',
+   // The same closed words as betting: nothing about how we know.
+   sample_paper: 'rejected_linked'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
