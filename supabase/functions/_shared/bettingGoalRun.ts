@@ -38,7 +38,7 @@ import {
    settleGoals,
    teamPost
 } from './bettingGoal.ts';
-import { askJson, readChat } from './chatAnswers.ts';
+import { askTwice, readChat } from './chatAnswers.ts';
 import { postDiscord } from './discord.ts';
 import { isAgentOpen, moneySeen } from './gamingAnswer.ts';
 import type { PageMessage } from './metaConversation.ts';
@@ -170,7 +170,7 @@ export type GoalDeps = {
 };
 const real: GoalDeps = {
    read: readChat,
-   ai: askJson,
+   ai: (feature, system, user) => askTwice(feature, system, user),
    send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
    post: async (svc, text, userId, username) => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();

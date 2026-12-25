@@ -2,6 +2,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 
 import {
    aroundPair,
+   askTwice,
    type ChatLine,
    chatLines,
    chatText,
@@ -312,3 +313,23 @@ Deno.test("Meta's mark on where a message was typed is kept when there is one", 
    assertEquals(pageMessagesFromGraph([row({ data: [{ name: 'inbox' }, { name: 'source:mobile' }] })], PAGE)[0].source, 'mobile');
    assert(!('source' in pageMessagesFromGraph([row()], PAGE)[0]));
 });
+
+Deno.test(
+   'askTwice: a hanging or empty first answer is asked again, a little freer; twice nothing = an error, never "nothing said"',
+   async () => {
+      const run = async (answers: Array<unknown | Error>) => {
+         const heat: Array<number | undefined> = [];
+         const ask = (_f: string, _s: string, _u: string, how: { temperature?: number } = {}) => {
+            heat.push(how.temperature);
+            const a = answers[heat.length - 1];
+            return a instanceof Error ? Promise.reject(a) : Promise.resolve(a);
+         };
+         const got = await askTwice('t', 's', 'u', ask).catch((e: Error) => e.message);
+         return [got, heat];
+      };
+      assertEquals(await run([{ a: 1 }]), [{ a: 1 }, [undefined]]);
+      assertEquals(await run([new Error('Signal timed out.'), { a: 2 }]), [{ a: 2 }, [undefined, 0.5]]);
+      assertEquals(await run([null, { a: 3 }]), [{ a: 3 }, [undefined, 0.5]]);
+      assertEquals(await run([new Error('Signal timed out.'), null]), ['AI gave no answer', [undefined, 0.5]]);
+   }
+);
