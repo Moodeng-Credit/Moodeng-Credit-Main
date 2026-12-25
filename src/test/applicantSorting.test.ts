@@ -74,7 +74,7 @@ describe('confirming the board', () => {
       const out = await runMoves([move('1', 'yes'), move('2', 'no'), move('3', 'no')]);
       expect(rpc.mock.calls.map((c) => c[1].p_id)).toEqual(['s1']);
       expect(out.map((r) => r.ok)).toEqual([true, false, false]);
-      expect(out[1].text).toBe('Already approved by Test host. Nothing changed.');
+      expect(out[1].text).toBe('Already approved for call by Test host. Nothing changed.');
       expect(out[2].text).toContain('nothing was sent');
    });
 

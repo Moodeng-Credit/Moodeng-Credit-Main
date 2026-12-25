@@ -274,7 +274,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       [load]
    );
 
-   // ✅ Good fit / ❌ Not a fit — same as the Telegram card's buttons (❌ turns their account down).
+   // ✅ Approve for call / ❌ Not a fit — same as the Telegram card's buttons (❌ turns their account down).
    // ❌ asks why first (the reason teaches the AI, same list as the Telegram card).
    const [askingReason, setAskingReason] = useState<string | null>(null);
    const decide = useCallback(
@@ -577,14 +577,14 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            <span
                               className={`rounded-full px-3 py-1 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
                            >
-                              {row.team_decision === 'good' ? '✅ Good fit (pre-screen only)' : '❌ Not a fit'}
+                              {row.team_decision === 'good' ? '✅ Approved for call (not for a loan)' : '❌ Not a fit'}
                               {row.team_reason ? ` — ${row.team_reason}` : ''}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
                         ) : row.status === 'open' ? null : (
                            <>
                               <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
-                                 ✅ Good fit
+                                 ✅ Approve for call
                               </button>
                               {askingReason === row.id ? (
                                  NOT_FIT_REASONS.map((reason) => (

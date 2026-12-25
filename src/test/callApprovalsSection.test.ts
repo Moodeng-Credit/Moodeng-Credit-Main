@@ -176,7 +176,7 @@ describe('Calls: deciding, counting and the views', () => {
       await press(button(sheet('ben'), 'Next call'));
       // Came, never approved: one tap approves them for loans, or they are rejected.
       api.approve.mockResolvedValue({ ok: false, summary: 'Still checking their ID' });
-      await press(button(sheet('cely'), 'Approve for loans'));
+      await press(button(sheet('cely'), 'Approve for loan'));
       expect(api.approve).toHaveBeenCalledWith('cely');
       expect(sheet('cely').textContent).toContain('Still checking their ID');
       api.reject.mockResolvedValue({ ok: true, summary: 'Rejected: Cely Lim' });
@@ -200,7 +200,7 @@ describe('Calls: deciding, counting and the views', () => {
          return { ok: true, summary: 'Approved: Dina Uy' };
       });
       await mount('/admin/calls?sheet=ask');
-      await press(button(sheet('ask'), 'Approve'));
+      await press(button(sheet('ask'), 'Approve for loan'));
       expect(api.decide).toHaveBeenCalledWith({ requestId: 'r1', decision: 'approved' });
       expect(sheet('ask').textContent).toContain('Approved: Dina Uy');
       expect(sheet('ask').textContent).toContain('No other calls to decide.');

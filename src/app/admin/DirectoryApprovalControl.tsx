@@ -2,20 +2,21 @@
 
 import { useEffect, useState } from 'react';
 
-import { type AdminDirectoryUser, approveAdminUser, decideAdminCall } from '@/app/admin/adminSupabase';
+import { type AdminDirectoryUser, decideAdminCall } from '@/app/admin/adminSupabase';
+import ApproveButtons from '@/app/admin/ApproveButtons';
 import { useAdminLive } from '@/app/admin/useAdminLive';
 
 // Approve a borrower straight from their Directory card — the same decisions as Call approvals and
-// the Telegram buttons. With a booked, undecided call: Showed up / No-show. Otherwise: Approve
-// (decides their pending request if they have one, else approves them without a call).
+// the Telegram buttons. With a booked, undecided call: Showed up / No-show. Otherwise: Approve for call, or
+// Approve for loan (decides their pending request if they have one, else approves them without a call).
 
 type ApprovalUser = Pick<AdminDirectoryUser, 'id' | 'username' | 'user_role' | 'loan_access_status' | 'video_call_starts_at' | 'video_call_outcome'>;
 
 const STATUS_LABEL: Record<string, string> = {
-   approved: 'Approved to continue',
+   approved: 'Approved for loan',
    pending: 'Waiting for approval',
    rejected: 'Rejected',
-   none: 'Not approved yet'
+   none: 'Not approved for loan yet'
 };
 
 export default function DirectoryApprovalControl({ user }: { user: ApprovalUser }) {
@@ -86,7 +87,7 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
                   }
                   className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
                >
-                  ✅ Showed up — approve
+                  ✅ Showed up: approve for loan
                </button>
                <button
                   type="button"
@@ -107,20 +108,17 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
                </button>
             </>
          ) : status !== 'approved' ? (
-            <button
-               type="button"
-               disabled={busy}
-               onClick={() =>
-                  run(
-                     () => approveAdminUser(user.id),
-                     () => setStatus('approved'),
-                     outcome === 'attended' ? undefined : `Approve ${user.username} without a video call?`
-                  )
+            <ApproveButtons
+               busy={busy}
+               name={user.username}
+               run={(what, work) =>
+                  run(work, () => {
+                     if (what === 'loan') setStatus('approved');
+                  })
                }
-               className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
-            >
-               ✅ Approve
-            </button>
+               size="md"
+               userId={user.id}
+            />
          ) : null}
          {message ? <span className={`w-full text-sm font-bold ${message.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{message.text}</span> : null}
       </div>

@@ -1,0 +1,107 @@
+import { act, createElement as h } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const approveLoan = vi.fn();
+const rpc = vi.fn();
+let screen: object | null;
+let user: object;
+vi.mock('@/app/admin/adminSupabase', () => ({ approveAdminUser: (...a: unknown[]) => approveLoan(...a) }));
+vi.mock('@/lib/supabase/client', () => ({
+   getSupabaseBrowserClient: () => ({
+      from: (table: string) => {
+         const answer = () => Promise.resolve({ data: table === 'users' ? [user] : screen ? [screen] : [], error: null });
+         const chain = { select: () => chain, eq: () => chain, neq: () => chain, order: () => chain, limit: answer, in: answer };
+         return chain;
+      },
+      rpc: (...a: unknown[]) => Promise.resolve(rpc(...a))
+   })
+}));
+const { callStepOf } = await import('@/app/admin/approveFor');
+const { default: ApproveButtons } = await import('@/app/admin/ApproveButtons');
+
+// Made-up people.
+const NO_CALL = { video_call_booking_uid: null, video_call_starts_at: null, video_call_outcome: null };
+const OPEN = { id: 's1', status: 'graded', team_decision: null, team_decided_at: null, team_decided_by: null, user: { loan_access_status: 'none' } };
+
+describe('may this person be approved for a call now', () => {
+   it('only while nobody decided and no call is booked or done', () => {
+      expect(callStepOf(OPEN, NO_CALL)).toEqual({ kind: 'ask', screenId: 's1' });
+      expect(callStepOf(null, NO_CALL)).toMatchObject({ kind: 'said', text: expect.stringContaining('not finished') });
+      expect(callStepOf({ ...OPEN, team_decision: 'not_fit' }, NO_CALL)).toMatchObject({ text: expect.stringContaining('Turned down') });
+      expect(callStepOf({ ...OPEN, team_decision: 'good', team_decided_at: '2026-01-05T20:00:00Z' }, NO_CALL)).toEqual({
+         kind: 'said',
+         text: 'Approved for call on 6 Jan. Not booked yet.'
+      });
+      expect(callStepOf({ ...OPEN, team_decision: 'good' }, { ...NO_CALL, video_call_outcome: 'no_show' })).toMatchObject({
+         text: expect.stringContaining('can book again')
+      });
+      expect(
+         callStepOf(OPEN, { video_call_booking_uid: 'b', video_call_starts_at: '2026-01-05T20:00:00Z', video_call_outcome: null })
+      ).toEqual({ kind: 'said', text: 'Call booked: 6 Jan, 03:00 Bangkok' });
+      expect(callStepOf(OPEN, { ...NO_CALL, video_call_outcome: 'attended' })).toEqual({ kind: 'none' });
+   });
+});
+
+describe('the two buttons', () => {
+   let box: HTMLDivElement;
+   let root: Root;
+   const confirm = vi.fn();
+   const run = vi.fn(async (_: string, work: () => Promise<unknown>) => void (await work()));
+   const draw = () => act(async () => root.render(h(ApproveButtons, { userId: 'u1', name: 'Test 1', size: 'sm', busy: false, run })));
+   const button = (words: string) => [...box.querySelectorAll('button')].find((b) => b.textContent === words);
+   const press = (words: string) => act(async () => button(words)!.click());
+
+   beforeEach(() => {
+      screen = OPEN;
+      user = NO_CALL;
+      approveLoan.mockReset().mockResolvedValue({ ok: true, summary: 'ok' });
+      rpc.mockReset().mockReturnValue({ error: null });
+      confirm.mockReset().mockReturnValue(true);
+      run.mockClear();
+      vi.stubGlobal('confirm', confirm);
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+   });
+   afterEach(async () => {
+      await act(async () => root.unmount());
+      box.remove();
+      vi.unstubAllGlobals();
+   });
+
+   it('for call: the pre-screening yes, never loan access', async () => {
+      await draw();
+      await press('Approve for call');
+      expect(confirm.mock.calls[0][0]).toContain("can't borrow yet");
+      expect(rpc.mock.calls).toEqual([['decide_pre_screening', { p_id: 's1', p_decision: 'good', p_reason: null }]]);
+      expect(run.mock.calls[0][0]).toBe('call');
+      expect(approveLoan).not.toHaveBeenCalled();
+   });
+
+   it('for loan: loan access, and the question says it is a loan without a call', async () => {
+      await draw();
+      await press('Approve for loan');
+      expect(confirm.mock.calls[0][0]).toContain('for a LOAN without a call');
+      expect(approveLoan).toHaveBeenCalledWith('u1');
+      expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('nothing happens when the question is answered with no', async () => {
+      confirm.mockReturnValue(false);
+      await draw();
+      await press('Approve for call');
+      await press('Approve for loan');
+      expect(run).not.toHaveBeenCalled();
+   });
+
+   it('after their call only the loan is left to approve', async () => {
+      user = { ...NO_CALL, video_call_outcome: 'attended' };
+      await draw();
+      expect(button('Approve for call')).toBeUndefined();
+      await press('Approve for loan');
+      expect(confirm.mock.calls[0][0]).not.toContain('without a call');
+   });
+});

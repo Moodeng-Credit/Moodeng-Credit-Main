@@ -65,7 +65,7 @@ const SIDE_ABOUT: Record<Side, string> = {
 const EMPTY: Record<Side, string> = {
    wait: 'Everyone has a side. Check the lists, then confirm.',
    ask: 'Nobody here yet. Drag a name here, or tap its Ask them button.',
-   yes: 'Nobody here yet. Drag a name here, or tap its Approve button.',
+   yes: 'Nobody here yet. Drag a name here, or tap its Approve for call button.',
    no: 'Nobody here yet. Drag a name here, or tap its Reject button.'
 };
 
@@ -307,14 +307,14 @@ function Person({
                         <MessageCircleQuestion aria-hidden="true" /> Ask them
                      </button>
                      <button
-                        aria-label={`Approve ${a.name}`}
+                        aria-label={`Approve for call: ${a.name}`}
                         className="bento-btn sb-act"
                         data-act="yes"
                         data-testid="sort-approve"
                         onClick={() => onMove('yes')}
                         type="button"
                      >
-                        <Check aria-hidden="true" /> Approve
+                        <Check aria-hidden="true" /> Approve for call
                      </button>
                   </div>
                ) : (
@@ -719,7 +719,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
    return (
       <div className="bento sb" data-dragging={drag ? '' : undefined} data-testid="sort-board" data-wide={wide ? '' : undefined} ref={root}>
          <p className="sb-how">
-            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve</b>. The buttons do the same. Nothing is
+            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve for call</b>. The buttons do the same. Nothing is
             sent until you confirm.
          </p>
          <p aria-live="polite" className="sr-only" data-testid="sort-said" role="status">
@@ -805,7 +805,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                         moves={shown.filter((m) => m.side === 'yes')}
                         results={results}
                         sending={phase === 'sending'}
-                        title="Approve"
+                        title="Approve for call"
                         tone="good"
                      />
                      <SummaryList
