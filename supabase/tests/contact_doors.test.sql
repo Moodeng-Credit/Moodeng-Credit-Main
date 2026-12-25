@@ -293,7 +293,7 @@ create function pg_temp.check(p_name text, p_ok boolean, p_detail text default n
   insert into results (name, ok, detail) values (p_name, coalesce(p_ok, false), p_detail) $$;
 create temp table rights_before as
   select p.oid::regprocedure::text as f, p.proacl::text, p.proconfig::text, p.prosecdef, p.provolatile from pg_proc p
-   where p.proname in ('call_sms_save', 'call_sms_save_for', 'creator_application_status', 'viber_relay_inbound', 'notify_repay_watch') and p.pronamespace = 'public'::regnamespace;
+   where p.proname in ('call_sms_save', 'call_sms_save_for', 'creator_application_status', 'viber_relay_inbound', 'notify_repay_watch', 'save_my_facebook_profile') and p.pronamespace = 'public'::regnamespace;
 
 \i supabase/migrations/20261225213000_contact_doors.sql
 \i supabase/migrations/20261225213000_contact_doors.sql
@@ -398,6 +398,15 @@ select pg_temp.check('links: the two functions save', facebook_profile_url = 'ht
 select pg_temp.check('links: a direct write keeps both, the rest of it is saved', v = 'https://facebook.com/test.four 0x0000000000000000000000000000000000000abc New Name', v)
   from pg_temp.as_person(4, format($q$update public.users set facebook_profile_url = 'https://example.com', walt_address = null, display_name = 'New Name'
     where id = %L returning concat_ws(' ', facebook_profile_url, walt_address, display_name)$q$, pg_temp.id(4))) v;
+select pg_temp.check('links: a profile another account has is refused: ' || u, v like '%facebook_profile_in_use%', v)
+  from unnest(array['https://facebook.com/test.four', 'https://Facebook.com/Test.Four/', 'facebook.com/test.four']) u,
+    pg_temp.as_person(6, format('select public.save_my_facebook_profile(%L, true)', u)) v;
+select pg_temp.check('links: nothing was saved for them', facebook_profile_url is null) from public.users where id = pg_temp.id(6);
+select pg_temp.check('links: your own again is fine', pg_temp.as_person(4, $q$select public.save_my_facebook_profile('https://facebook.com/test.four', true)$q$) = '');
+select pg_temp.check('links: another profile is fine', pg_temp.as_person(6, $q$select public.save_my_facebook_profile('https://facebook.com/test.six', true)$q$) = '');
+select pg_temp.check('links: a direct write in an insert ... on conflict keeps both', v = 'https://facebook.com/test.four', v)
+  from pg_temp.as_person(4, format($q$insert into public.users (id, facebook_profile_url) values (%L, 'https://example.com')
+    on conflict (id) do update set facebook_profile_url = excluded.facebook_profile_url returning facebook_profile_url$q$, pg_temp.id(4))) v;
 set local role service_role;
 update public.users set walt_address = '0x0000000000000000000000000000000000000def', facebook_profile_url = null where id = '00000000-0000-0000-0000-000000000004';
 reset role;
