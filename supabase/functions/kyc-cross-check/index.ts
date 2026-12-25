@@ -501,7 +501,18 @@ serve(async (req) => {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
       if (typeof body.reader === 'string')
          return jsonResponse(await gamblingBenchText(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.reader, ids));
-      return jsonResponse(await gamblingBench(svc, ids));
+      // In the log one line per case as it ends, so a run that is stopped half way keeps what it has.
+      const bench = gamblingBench(svc, ids, ({ bet, ...r }) => console.log(`[gamblingBench] ${JSON.stringify({ ...r, php: bet?.php ?? null })}`));
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(
+            bench.then(
+               (r) => console.log(`[gamblingBench] score ${JSON.stringify('score' in r ? r.score : r)}`),
+               (err) => console.error('[gamblingBench] failed', err instanceof Error ? err.message : err)
+            )
+         );
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await bench);
    }
    if (body.prescreen_weekly === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
@@ -817,11 +828,17 @@ serve(async (req) => {
       return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
    }
    // {"proof_bets": id}: the betting check of a proof link's files again (proofBets.ts). Dry unless "dry": false: then it is
-   // saved, the team is told (once for the same find) and the automatic rule runs.
+   // saved, the team is told (once for the same find) and the automatic rule runs. "start": true answers at once and works
+   // on: a dry check then says what it found in the log only (a call that waits holds up the database's other calls).
    if (typeof body.proof_bets === 'string') {
       if (!UUID_RE.test(body.proof_bets)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await checkProofBets(svc, body.proof_bets, { dry: body.dry !== false, waitMs: 0 }));
+      const check = checkProofBets(svc, body.proof_bets, { dry: body.dry !== false, waitMs: 0 });
+      if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+         EdgeRuntime.waitUntil(check);
+         return jsonResponse({ ok: true, started: true });
+      }
+      return jsonResponse(await check);
    }
    if (body.refresh_checks === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

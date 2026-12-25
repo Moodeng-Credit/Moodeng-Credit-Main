@@ -26,6 +26,8 @@ export type BetFind = {
    days?: Array<{ d: string; php: number }>;
    /** A file nobody could check: "none found" is then not an all-clear. */
    unread?: string;
+   /** What the AI that read the whole link said about betting, when no line could be counted. For the post. */
+   said?: string;
    /** The history carries another person's name. */
    other_name?: true;
    counts: boolean;

@@ -97,10 +97,13 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
    const deepseek: Array<{ system: string; files: number }> = [];
    const other: string[] = [];
    const answer = (c: Call): unknown => {
-      if (c.table === 'proof_requests' && c.op === 'select') return ROW;
+      // What was saved is what the next look reads: the betting check waits for the AI's own read.
+      if (c.table === 'proof_requests' && c.op === 'select') return calls.reduce((r, x) => (x.table === c.table && x.op === 'update' ? { ...r, ...(x.payload as object) } : r), ROW);
       if (c.table === 'users')
          return c.single ? { username: 'lito_r', display_name: 'Lito R', profession: 'Cook', monthly_income: '18000' } : [];
       if (c.table === 'kyc_identities') return c.single ? { full_name: 'Lito Ramos' } : [];
+      // The copy is there at once, so the betting check does not wait for it.
+      if (c.table === 'document_scans') return [{ doc_type: 'gcash_history', paths: ROW.files.map((f) => f.path), rows: [] }];
       if (c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in'))
          return [
             { key: 'kyc_alert_chat_id', value: '-100' },
@@ -177,15 +180,16 @@ Deno.test({
       assertEquals(off.gemini.length, 2);
       assert(off.gemini[0].includes('You copy numbers from documents'));
       assert(off.gemini[1].includes('You check documents a new borrower sent'));
-      // The history's two photos are checked for betting, the payslip is not one.
-      assertEquals(off.betting.length, 2);
+      // Every photo is read for betting on its own: two of the history, one of the payslip.
+      assertEquals(off.betting.length, 3);
       // The read was saved for the team.
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);
       // The team chat comes from the one settings query (with document_scans folded in); the betting check has its own.
-      // Both posts reach it.
+      // Both posts reach it, and "Betting not checked": not one line came back for the history, and that is no check.
       assertEquals(off.calls.filter((c) => c.table === 'telegram_bot_settings' && c.filters.some((f) => f[0] === 'in')).length, 2);
-      assertEquals(off.other.filter((o) => o.includes('sendMessage') && o.includes('"chat_id":"-100"')).length, 2);
+      const posts = off.other.filter((o) => o.includes('sendMessage') && o.includes('"chat_id":"-100"'));
+      assertEquals([posts.length, posts.filter((o) => o.includes('Betting not checked')).length], [3, 1]);
    }
 });
 
