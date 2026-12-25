@@ -6,13 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StuckLoad } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW } from '@/app/admin/stuck/stuckFixtures';
+import type { Checklist } from '@/app/admin/stuck/stuckModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const loadStuckPeople = vi.fn<(fresh?: boolean) => Promise<StuckLoad>>();
+const loadChecklist = vi.fn<(userId: string) => Promise<Checklist | null>>();
 vi.mock('@/app/admin/stuck/stuckApi', () => ({
    STUCK_DAYS: 45,
-   loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh)
+   loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh),
+   loadChecklist: (userId: string) => loadChecklist(userId)
 }));
 const getAdminCallFaces = vi.fn<(ids: string[]) => Promise<object>>(async () => ({}));
 vi.mock('@/app/admin/adminSupabase', () => ({ getAdminCallFaces: (ids: string[]) => getAdminCallFaces(ids) }));
@@ -50,6 +53,7 @@ beforeEach(() => {
    root = createRoot(host);
    Element.prototype.scrollIntoView = vi.fn();
    loadStuckPeople.mockReset().mockResolvedValue({ on: true, facts: STUCK_FIXTURES, at: STUCK_NOW });
+   loadChecklist.mockReset().mockResolvedValue(null);
    getAdminCallFaces.mockClear();
 });
 afterEach(() => {
@@ -331,7 +335,37 @@ describe('The person page line', () => {
       await render(createElement(StuckLine, { userId: 'u-faye', key: 'off' }), '/admin/user/u-faye');
       expect(host.textContent).toBe('');
       loadStuckPeople.mockRejectedValue(new Error('down'));
+      loadChecklist.mockRejectedValue(new Error('down'));
       await render(createElement(StuckLine, { userId: 'u-faye', key: 'down' }), '/admin/user/u-faye');
+      expect(host.textContent).toBe('');
+   });
+
+   const LIST: Checklist = {
+      answer: 'them',
+      line: 'A paper is missing.',
+      lines: [
+         { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+         { key: 'history', label: 'Money history', state: 'missing', text: 'not here yet' },
+         { key: 'betting', label: 'Betting', state: 'later', text: '' }
+      ]
+   };
+   it('the one checklist under it: the answer beside the step, a line each, no second box', async () => {
+      loadChecklist.mockResolvedValue(LIST);
+      await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+      expect(loadChecklist).toHaveBeenLastCalledWith('u-faye');
+      expect(host.querySelector('[data-testid=where-now] a')?.textContent).toBe('Waiting on them');
+      expect([...host.querySelectorAll('[data-testid=checklist] li')].map((l) => l.textContent)).toEqual([
+         'ID (done): checked',
+         'Money history (missing): not here yet',
+         'Betting (later)'
+      ]);
+   });
+   it('someone the 45-day list no longer has still gets their answer; an empty list adds nothing', async () => {
+      loadChecklist.mockResolvedValue({ ...LIST, answer: 'ready' });
+      await render(createElement(StuckLine, { userId: 'u-not-stuck' }), '/admin/user/u-not-stuck');
+      expect(host.querySelector('[data-testid=where-now]')?.textContent).toBe('Where they are now: A paper is missing. · Ready');
+      loadChecklist.mockResolvedValue({ answer: 'no', line: 'Closed.', lines: [] });
+      await render(createElement(StuckLine, { userId: 'u-not-stuck', key: 'closed' }), '/admin/user/u-not-stuck');
       expect(host.textContent).toBe('');
    });
 });

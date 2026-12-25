@@ -488,3 +488,48 @@ export const isListMissing = (error: unknown): boolean => {
       (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
    );
 };
+
+// ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────
+// George, 2026-12-25: who can get a loan and what is missing was spread over many lines. The database works out one answer
+// and one line each for ID, job, pay, money history, betting, other loans and bills; the Telegram card says the same.
+
+export type ChecklistState = 'done' | 'missing' | 'checking' | 'person' | 'seen' | 'later' | 'none';
+export type ChecklistAnswer = 'ready' | 'them' | 'us' | 'system' | 'no' | 'active';
+export type Checklist = {
+   answer: ChecklistAnswer;
+   /** The database's one sentence: where they stand. */
+   line: string;
+   lines: Array<{ key: string; label: string; state: ChecklistState; text: string }>;
+};
+
+const ANSWERS: Record<ChecklistAnswer, string> = {
+   ready: 'Ready',
+   them: 'Waiting on them',
+   us: 'Needs you',
+   system: 'Being checked',
+   no: '',
+   active: ''
+};
+/** "Ready", "Needs you"…, the words of the Stuck people list. Empty for closed accounts and people with nothing to do. Pure. */
+export const checklistAnswer = (c: Checklist | null): string => (c ? ANSWERS[c.answer] : '');
+
+const CHECKLIST_STATES: readonly string[] = ['done', 'missing', 'checking', 'person', 'seen', 'later', 'none'];
+
+/** The server's answer. An answer or a state this page does not know is dropped, never guessed. Pure. */
+export function parseChecklist(raw: unknown): Checklist | null {
+   const c = (raw ?? null) as { answer?: unknown; line?: unknown; lines?: unknown } | null;
+   if (!c || typeof c.answer !== 'string' || !(c.answer in ANSWERS)) return null;
+   const lines = (Array.isArray(c.lines) ? c.lines : []).flatMap((l: unknown): Checklist['lines'] => {
+      const { key, label, state, text } = (l ?? {}) as Record<string, unknown>;
+      if (typeof key !== 'string' || typeof label !== 'string' || !label || !CHECKLIST_STATES.includes(state as string)) return [];
+      return [{ key, label, state: state as ChecklistState, text: typeof text === 'string' ? text : '' }];
+   });
+   return { answer: c.answer as ChecklistAnswer, line: typeof c.line === 'string' ? c.line : '', lines };
+}
+
+/** The function is not there yet: the page stays as it was. Something else missing inside it is a real fault. Pure. */
+export const isChecklistMissing = (error: unknown): boolean => {
+   const e = (error ?? {}) as { code?: string; message?: string };
+   if (e.code === 'PGRST202') return true;
+   return /admin_person_checklist/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
+};

@@ -21,6 +21,26 @@
    font-weight: 400;
    color: var(--rs-text);
 }
+/* In the same list: their papers that are done or being checked. Quieter than what we wait for. */
+.rs-names li.ns-have {
+   font-weight: 500;
+   color: var(--rs-text);
+}
+.rs-names li.ns-have.done svg {
+   color: var(--rs-green);
+}
+.dark .rs-names li.ns-have.done svg {
+   color: #5fd39a;
+}
+.rs-names li.ns-have.checking svg {
+   color: var(--rs-text);
+}
+.ns-state {
+   margin-left: auto;
+   flex: none;
+   font-size: 13px;
+   line-height: 20px;
+}
 /* The one thing to tap: gold, the only gold on the screen. A link, so it also works before the app has loaded. */
 .ns-btn {
    margin-top: 14px;

@@ -18,6 +18,9 @@ import {
    stuckView,
    tabCounts,
    toldWords,
+   checklistAnswer,
+   isChecklistMissing,
+   parseChecklist,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
 
@@ -431,5 +434,29 @@ describe('stuck people: the made-up people', () => {
       ])
          expect(stages.has(stage), stage).toBe(true);
       for (const f of STUCK_FIXTURES) expect(f.username).toMatch(/^borrower-[a-z]$/);
+   });
+});
+
+describe('the one checklist', () => {
+   it('reads the database’s answer; what this page does not know is left out, never guessed', () => {
+      const c = parseChecklist({
+         answer: 'us',
+         line: 'Nobody decided yet.',
+         lines: [{ key: 'id', label: 'ID', state: 'done', text: 'checked' }, { key: 'x', label: 'New', state: 'odd', text: '' }, null, { key: 'pay', label: 'Pay', state: 'person' }]
+      });
+      expect(c?.lines).toEqual([
+         { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+         { key: 'pay', label: 'Pay', state: 'person', text: '' }
+      ]);
+      expect(checklistAnswer(c)).toBe('Needs you');
+      for (const raw of [null, undefined, 'x', {}, { answer: 'maybe' }]) expect(parseChecklist(raw)).toBeNull();
+      expect(checklistAnswer(null)).toBe('');
+      expect(checklistAnswer(parseChecklist({ answer: 'no' }))).toBe('');
+   });
+   it('not there yet is not a fault; something missing inside it is', () => {
+      expect(isChecklistMissing({ code: 'PGRST202' })).toBe(true);
+      expect(isChecklistMissing({ code: '42883', message: 'function public.admin_person_checklist(uuid) does not exist' })).toBe(true);
+      expect(isChecklistMissing({ code: '42883', message: 'function app_private.paper_tone(jsonb) does not exist' })).toBe(false);
+      expect(isChecklistMissing(null)).toBe(false);
    });
 });

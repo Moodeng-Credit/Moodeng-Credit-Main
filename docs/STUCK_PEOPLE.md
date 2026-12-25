@@ -23,6 +23,23 @@ Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersT
 move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
 this list cannot be read, everyone undecided is shown.
 
+## One checklist per person
+
+`public.admin_person_checklist(user)` puts everything about one person in one place: one answer (`ready`, `them`, `us`,
+`system`, `no`) and one line each for ID, job, pay, money history, betting, other loans and bills, plus "To look at" when
+something fits none of them. It writes no rule again: papers come from `paper_states`, the step from `person_stage`,
+warnings from the grade and the red-flag check. It is shown only inside what was there already, in the place of separate
+lines:
+
+| Where | What it took the place of |
+|---|---|
+| The person page, under "Where they are now" | the "Waiting on them" word, which now follows the checklist |
+| The Telegram pre-screening card, line "Checklist" (`_shared/personChecklist.ts`) | "Goals", "Still missing", "Not checked" |
+| The borrower's own next step card on Home (`have` in `my_next_step`) | nothing: their own papers that are here or being checked join the list of what is missing. Never a warning, a reason or a score |
+
+States of a line: `done`, `missing`, `checking` (our system reads it), `person` (somebody must look), `seen` (a person said
+yes with it in front of them; what came in after that yes is `person` again), `later`, `none`.
+
 ## Steps
 
 | Stage | Means | Whose move |

@@ -1,6 +1,6 @@
 import { type MouseEvent, useEffect } from 'react';
 
-import { ChevronRight, FileText, MessageCircle } from 'lucide-react';
+import { Check, ChevronRight, Clock, FileText, MessageCircle } from 'lucide-react';
 
 import '@/components/nextStep.css';
 import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
@@ -20,6 +20,8 @@ import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
 // (WaitingCard) says the same words. States: @/lib/nextStepModel. Words: @/lib/nextStepCopy.
 
 const MAX_NAMES = 3;
+/** Their papers that are done or with us: a few, so the list stays short. */
+const MAX_HAVE = 4;
 
 /** PostHog: one `next_step_shown` each time the state on screen changes (not on every re-render). */
 export function useNextStepShown(card: NextStepCardModel | null, where: string) {
@@ -143,7 +145,7 @@ export default function NextStepCard({
             <p className="rs-title" style={words.turn ? undefined : { marginTop: 0 }}>
                {words.title}
             </p>
-            {card.items.length ? (
+            {card.items.length || card.have.length ? (
                <ul className="rs-names">
                   {card.items.slice(0, MAX_NAMES).map((item, i) => (
                      <li key={`${i}:${item.label}`}>
@@ -156,6 +158,13 @@ export default function NextStepCard({
                      </li>
                   ))}
                   {more > 0 ? <li className="more">{REQUEST_COPY[language].more(more)}</li> : null}
+                  {card.have.slice(0, MAX_HAVE).map(({ label, state }) => (
+                     <li className={`ns-have ${state}`} key={`have:${label}`}>
+                        {state === 'done' ? <Check aria-hidden="true" /> : <Clock aria-hidden="true" />}
+                        <span>{paperText(label, language, locale)}</span>
+                        <span className={state === 'done' ? 'sr-only' : 'ns-state'}>{state === 'done' ? 'Done' : 'Being checked'}</span>
+                     </li>
+                  ))}
                </ul>
             ) : null}
             {words.line ? <p className="rs-sub">{words.line}</p> : null}

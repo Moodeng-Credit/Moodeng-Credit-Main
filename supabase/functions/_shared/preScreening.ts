@@ -15,6 +15,7 @@
 // and the document together (does the job/income they said match what the document shows, does the
 // name match). The grade is advice only — nothing in onboarding checks it.
 import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
+import { gapInPaper, loadChecklist, type PersonChecklist } from './personChecklist.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -858,13 +859,16 @@ async function jobFiles(svc: SupabaseClient, row: Row): Promise<TelegramUpload[]
  * only: never stored, logged or sent to an AI).
  */
 /** "📋 Missing: …" card lines (proofGaps.ts). Never throws. */
-async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade): Promise<string[]> {
+async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade, checklist: PersonChecklist | null): Promise<string[]> {
    try {
       const market = row.user_id
          ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string | null } | null)?.market ?? null)
          : null;
       const reads = (row as unknown as { intake_reads?: Record<string, never> | null }).intake_reads ?? null;
-      return gapsForPreScreening({ name: row.name, intake_reads: reads, grade: grade as never }, { market }).map((g) => `📋 Missing: ${g.team}`);
+      return gapsForPreScreening({ name: row.name, intake_reads: reads, grade: grade as never }, { market })
+         // Already on the checklist by the paper's own name.
+         .filter((g) => !checklist || !gapInPaper(checklist.lines.filter((l) => l.state === 'missing').map((l) => l.key), g.code))
+         .map((g) => `📋 Missing: ${g.team}`);
    } catch (err) {
       console.error('pre-screening: missing lines failed', err instanceof Error ? err.message : err);
       return [];
@@ -1495,6 +1499,7 @@ export async function gradePreScreening(
       );
       const account = await accountOf(svc, row.user_id);
       const buttons = cardButtons(id, row.user_id, account.chatUrl, true);
+      const checklist = await loadChecklist(svc, row.user_id);
       const input = {
          row: { ...row, grade } as unknown as PreScreenCardRow,
          url: cardUrl(id),
@@ -1508,7 +1513,8 @@ export async function gradePreScreening(
          // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
          wallet: intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet),
          // What exactly is missing from their proof (proofGaps.ts).
-         missing: await missingLines(svc, row, grade),
+         missing: await missingLines(svc, row, grade, checklist),
+         checklist,
          paperAnswers: await paperAnswers,
          // HOOK statement step: the 30-day history line (switch off or none given → nothing).
          statement: await statementForPreScreening(svc, id),
