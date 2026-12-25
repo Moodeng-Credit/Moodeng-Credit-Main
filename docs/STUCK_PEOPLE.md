@@ -134,3 +134,10 @@ has to finish.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
+
+## Stopped in the middle of sign-up
+
+Someone who sent a paper or answers and stopped before the end often thinks they only wait for us. Two things help:
+
+- `/documents`, after a send: while the sign-up is open it says "not finished yet" with a button back, never "you don't need to do anything".
+- `public.unfinished_signup_due` + `_shared/unfinishedSignup.ts` (every 10 minutes, `loan-access {"unfinished_signup": true}`): 20 minutes after they went quiet, one message that names what is missing; a second one 6 hours later, by day. Never while a proof link is open. Switch `unfinished_signup_nudge` = on. Dry look: `select public.unfinished_signup_due(true);`
