@@ -54,6 +54,8 @@ describe('a line that never answers', () => {
       await vi.runAllTimersAsync();
       expect(answer).toBeNull();
       expect(uploadLimitMs(10_000_000)).toBeGreaterThan(uploadLimitMs(1000) + 60_000);
+      // 14 MB (the biggest file people sent in two weeks) on a slow phone, 20 KB a second.
+      expect(uploadLimitMs(14_000_000)).toBeGreaterThan(14_000_000 / 20);
    });
    it('each file that is up is counted, once', async () => {
       const up = vi.fn();

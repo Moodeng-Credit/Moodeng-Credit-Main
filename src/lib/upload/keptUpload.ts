@@ -4,8 +4,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 // again when the borrower taps Send again. The file goes up exactly as they picked it: our checks read the original.
 
 export const UPLOAD_AGAIN_MS = 1000;
-/** How long one try may take before it counts as failed: a dead line must not keep a screen locked. More for a big file. */
-export const uploadLimitMs = (bytes: number): number => 60_000 + bytes / 50;
+/** How long one try may take before it counts as failed: a dead line must not keep a screen locked. A slow phone still gets
+ *  a big file through (20 KB a second is enough). */
+export const uploadLimitMs = (bytes: number): number => 60_000 + bytes / 20;
 
 type Upload = {
    bucket: 'income-docs' | 'pre-screenings' | 'proof-requests';
