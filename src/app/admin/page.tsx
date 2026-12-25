@@ -530,6 +530,7 @@ function AdminPanel() {
             'proof-requests': workCount('proof-requests'),
             collect: latePeople,
             bills: workCount('bills'),
+            'team-notes': workCount('notes'),
             referrals: workCount('interest-refunds')
          }}
          decisions={decisions.length || (waiting.ready && late) ? decisions : null}

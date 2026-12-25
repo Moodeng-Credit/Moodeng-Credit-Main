@@ -140,7 +140,13 @@ describe('what a recording may carry of a request', () => {
 
    it('never keeps the notes the team writes about a borrower', () => {
       const rest = 'https://x.supabase.co/rest/v1/rpc/';
-      for (const fn of ['admin_team_notes', 'admin_team_note_add', 'admin_team_note_done', 'admin_open_team_notes'])
+      for (const fn of [
+         'admin_team_notes',
+         'admin_team_note_add',
+         'admin_team_note_done',
+         'admin_open_team_notes',
+         'admin_team_note_remind'
+      ])
          expect(redactBody('[{"name":"Testana","lines":[{"text":"New date agreed"}]}]', `${rest}${fn}`)).toBe('[redacted body]');
    });
 });

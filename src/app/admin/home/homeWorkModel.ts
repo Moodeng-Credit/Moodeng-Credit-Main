@@ -42,7 +42,18 @@ export interface HomeWorkGroup {
 export const FIRST_ITEMS = 3;
 
 // Money and people held up right now first, then today's calls, then papers and bills. Unknown groups go by their tone.
-const ORDER = ['requests', 'calls', 'calls-today', 'late', 'pre-screening', 'income-docs', 'proof-requests', 'bills', 'interest-refunds'];
+const ORDER = [
+   'requests',
+   'calls',
+   'calls-today',
+   'notes',
+   'late',
+   'pre-screening',
+   'income-docs',
+   'proof-requests',
+   'bills',
+   'interest-refunds'
+];
 const TONE_RANK = { now: 0, soon: 1, plain: 2 } as const;
 const toneOf = (group: HomeWorkGroup) => group.tone ?? 'soon';
 const placeOf = (group: HomeWorkGroup) => {
@@ -92,6 +103,7 @@ export function waitingWords(since: string | null | undefined, now: number = Dat
 const ONE_TITLE: Record<string, string> = {
    requests: 'Loan request to decide',
    calls: 'Call to decide',
+   notes: 'Note for today',
    'pre-screening': 'Pre-screening to decide',
    'income-docs': 'Income paper to decide',
    'proof-requests': 'Proof sent in, to check',
