@@ -1,4 +1,4 @@
-import { type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type MouseEvent, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { describeSchedule } from '@/lib/repaymentSchedule';
 import type { RequestCard } from '@/lib/requestStatus';
@@ -216,7 +216,7 @@ function BorrowerContextPanel({
    );
 }
 
-export default function UserCard(loan: UserCardProps) {
+function UserCard(loan: UserCardProps) {
    const {
       currentUserId,
       isBorrower = true,
@@ -1185,6 +1185,10 @@ export default function UserCard(loan: UserCardProps) {
       </>
    );
 }
+
+// The board draws again on every letter typed in the loan form that is open over it: a card whose own props are the same
+// stays as it is. What it reads itself (names, wallet, language) still redraws it.
+export default memo(UserCard);
 
 /**
  * Lenders tapped "Good Standing" (4 people) with nothing happening. It now sparkles, and for a

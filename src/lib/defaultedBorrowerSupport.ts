@@ -1,4 +1,5 @@
 import { borrowerRemaining } from '@/lib/feeDiscount';
+import type { LoanState } from '@/types/loanTypes';
 import { isLoanPastDue } from '@/utils/loanOverdue';
 
 export type DefaultableLoan = {
@@ -62,3 +63,32 @@ export function calculateDefaultedBorrowerSupport(
       };
    }, EMPTY_DEFAULTED_BORROWER_SUPPORT);
 }
+
+/**
+ * The same sum, from the loans the app has just read (loanSlice `gloans`). Null = it can't tell: not read yet, a payment
+ * was just confirmed (both clear userLoansFetchedAt), or the list is another person's (their profile page is open).
+ */
+export function overdueFromMyLoans(state: LoanState, userId: string, now: Date = new Date()): DefaultedBorrowerSupport | null {
+   if (state.userLoansFetchedAt === null || state.userLoansFetchedFor !== userId) return null;
+   return calculateDefaultedBorrowerSupport(
+      state.loans.gloans
+         .filter((loan) => loan.borrowerUser === userId)
+         .map((loan) => ({
+            due_date: loan.dueDate,
+            due_timezone: loan.dueTimezone,
+            loan_status: loan.loanStatus,
+            repayment_status: loan.repaymentStatus,
+            repaid_amount: loan.repaidAmount,
+            total_repayment_amount: loan.totalRepaymentAmount,
+            fee_discount_amount: loan.feeDiscountAmount,
+            fee_discount_state: loan.feeDiscountState
+         })),
+      now
+   );
+}
+
+const sameAmount = (left = 0, right = 0) => Math.abs(left - right) < 0.005;
+
+/** Same number of overdue loans and the same money, to the cent (the two lists can add up in another order). */
+export const isSameOverdue = (left: DefaultedBorrowerSupport, right: DefaultedBorrowerSupport): boolean =>
+   left.count === right.count && sameAmount(left.overdueAmount, right.overdueAmount) && sameAmount(left.openAmount, right.openAmount);
