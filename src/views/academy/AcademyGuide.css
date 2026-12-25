@@ -541,6 +541,9 @@
    border: 0;
    border-radius: 999px;
    background: #040033;
+   display: inline-flex;
+   min-height: 40px;
+   align-items: center;
    padding: 8px 13px;
    color: #ffffff;
    font: inherit;

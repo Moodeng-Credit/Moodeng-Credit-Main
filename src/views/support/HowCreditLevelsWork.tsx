@@ -583,7 +583,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <div className="credit-leveling-hero__copy">
                <div className="hclw-eyebrow-row">
                   <span className="credit-leveling-kicker">Moodeng Academy</span>
-                  <span className="hclw-meta-pill">Updated Jun 2026 · 5 min read</span>
+                  <span className="hclw-meta-pill">Updated Dec 2026 · 5 min read</span>
                </div>
                <h1>How Credit Levels work</h1>
                <p>

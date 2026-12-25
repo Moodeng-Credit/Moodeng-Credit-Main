@@ -463,6 +463,7 @@ export const viPublic: Record<string, string> = {
    'The steps from sign-up to your first loan request.': 'Các bước từ đăng ký đến yêu cầu vay đầu tiên.',
    'What your borrowing limit is and how it works.': 'Hạn mức vay của bạn là gì và hoạt động như thế nào.',
    'Updated Dec 2026 · 6 min read': 'Cập nhật tháng 12/2026 · đọc trong 6 phút',
+   'Updated Dec 2026 · 5 min read': 'Cập nhật tháng 12/2026 · đọc trong 5 phút',
    'Every loan on Moodeng is sent and repaid in USDC, a digital dollar made to equal one US dollar. Here is what that means for you.':
       'Mọi khoản vay trên Moodeng đều được gửi và trả bằng USDC, một loại đô la kỹ thuật số được tạo ra để có giá bằng một đô la Mỹ. Đây là ý nghĩa của điều đó với bạn.',
    'One USDC is made to equal one US dollar': 'Một USDC được tạo ra để có giá bằng một đô la Mỹ',

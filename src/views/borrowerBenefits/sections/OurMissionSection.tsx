@@ -32,7 +32,7 @@ export default function OurMissionSection(): JSX.Element {
                            predatory apps that overcharge. We're restoring trust in personal finance, one transaction at a time.
                         </div>
                         <div className="overflow-hidden self-start px-7 py-3.5 mt-16 text-2xl leading-none text-center bg-indigo-500 rounded-[100px] text-neutral-100 max-md:px-5 max-md:mt-10">
-                           <Link to="/">Get started</Link>
+                           <Link to="/sign-up">Get started</Link>
                         </div>
                      </div>
                   </div>
