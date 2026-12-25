@@ -104,6 +104,11 @@ describe('a payment a closed loan cannot take', () => {
       expect(source).not.toMatch(/from\('used_payment_hashes'\)\s*\.insert/);
    });
 
+   it('waits for the team when a first funding went to a wallet that loans are repaid into', () => {
+      expect(source).toContain("sentBy === 'new' && (await receivesRepayments(admin, expectedRecipient))");
+      expect(source.indexOf('if (heldBecause && !presentedAdminToken)')).toBeLessThan(source.indexOf("rpc('record_loan_payment'"));
+   });
+
    it('keeps the words the app stops retrying on', () => {
       expect(source).toContain('Contact support for a refund.` }, 409)');
    });
