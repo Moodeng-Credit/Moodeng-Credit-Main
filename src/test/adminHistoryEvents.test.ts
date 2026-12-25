@@ -40,6 +40,21 @@ describe('borrower history', () => {
       expect(buildAuditEvents(logs, []).map((e) => e.label)).toEqual(['Extend loan']);
    });
 
+   it('says what was done in plain words, never the name of a table', () => {
+      const log = (id: number, action: string, target_table: string) => ({ id, created_at: '2026-11-01T00:00:00Z', action, target_table });
+      const logs = [
+         log(1, 'loan_not_counted', 'loans'),
+         log(2, 'insert', 'admin_account_restrictions'),
+         log(3, 'insert', 'admin_integrity_runs'),
+         log(4, 'update', 'some_table')
+      ];
+      expect(buildAuditEvents(logs, []).map((e) => [e.label, e.detail])).toEqual([
+         ['Loan marked “not counted”', null],
+         ['Account restricted', null],
+         ['Update', 'some table']
+      ]);
+   });
+
    it('shows Approved once, the line that says who', () => {
       const events = dropDoubles([
          ...buildUserEvents({ id: 'u1', loan_access_approved_at: '2026-11-02T00:01:00Z' }),

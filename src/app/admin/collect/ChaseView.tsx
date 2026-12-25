@@ -23,6 +23,7 @@ import {
    rowsInBand,
    rowsOnDay,
    searchBook,
+   sumBand,
    sumRows
 } from '@/app/admin/collect/lateBook';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
@@ -75,7 +76,7 @@ export default function ChaseView() {
    const words = search.trim();
    const rows = words ? searchBook(data, words) : day ? rowsOnDay(data, day) : rowsInBand(data, band);
    const title = words ? 'Search' : day ? `Due ${shortDay(day)}` : bandLabel(band);
-   const listed = sumRows(rows);
+   const listed = words || day ? sumRows(rows) : sumBand(data, band);
    // On a day of the calendar: only what comes in that day, not all a late loan owes.
    const sum = words || !day ? listed : { ...listed, dollars: days.find((option) => option.date === day)?.dollars ?? 0 };
    const counts = collectCounts(data);
@@ -128,7 +129,7 @@ export default function ChaseView() {
 
          <div aria-label="How late" className="flex flex-wrap gap-2" role="group">
             {CHIPS.map((key) => {
-               const total = sumRows(rowsInBand(data, key));
+               const total = sumBand(data, key);
                if ((key === 'later' || key === 'not-counted') && !total.loans) return null;
                return (
                   <button
@@ -183,7 +184,7 @@ export default function ChaseView() {
                <h3 className="text-2xl font-black text-white">{title}</h3>
                <p className="text-sm text-[#a89bb8]">
                   {rows.length
-                     ? `${people(sum.people)} · ${sum.loans} loan${sum.loans === 1 ? '' : 's'} · ${usd(sum.dollars)} ${day && !words ? 'to come in that day' : 'to pay now'}`
+                     ? `${people(sum.people)} · ${sum.loans} loan${sum.loans === 1 ? '' : 's'} · ${usd(sum.dollars)} ${words ? 'to pay now' : day ? 'to come in that day' : band === 'not-counted' ? 'still owed in all' : 'to pay now'}`
                      : 'Nobody here.'}
                </p>
             </div>

@@ -103,13 +103,16 @@ function RequestCard({
    inSheet,
    parked,
    warnings,
-   trail
+   trail,
+   why
 }: {
    r: AdminProofRequest;
    /** Their loan request is off the board until this is OK ($). */
    parked?: number;
    /** The list this card sits on: the name then opens the person's page. */
    trail?: PersonLinkTrail;
+   /** What waits on it: "Asking for a loan now". */
+   why?: string;
    onChanged: () => void;
    /** Call sheet: sent back after this time (ms) = NEW. */
    newSince?: number;
@@ -187,6 +190,7 @@ function RequestCard({
                         {waitingText(r.submitted_at ?? r.created_at)}
                      </span>
                   ) : null}
+                  {trail && why ? <span className="ml-2 text-sm font-bold text-[#a89bb8]">{why}</span> : null}
                   {r.submit_count > 1 ? (
                      <span className="ml-2 rounded-lg bg-[#34234f] px-2 py-0.5 text-sm text-[#cfc6dd]">sent #{r.submit_count}</span>
                   ) : null}
@@ -444,7 +448,7 @@ export default function ProofRequestsSection({
    const [parked, setParked] = useState<Record<string, number>>({});
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
-   // Sent in and not reviewed (papersToDecide.ts), the longest wait first; null until it has loaded.
+   // Sent in and not reviewed (papersToDecide.ts), who is held up by it first; null until it has loaded.
    const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
    const [show, setShow] = useShowParam();
    const filter = FILTERS.find((f) => f.id === show)?.id ?? 'submitted';
@@ -511,6 +515,7 @@ export default function ProofRequestsSection({
         : filter === 'all'
           ? rows
           : rows.filter((r) => r.status === filter);
+   const why = new Map((queue ?? []).map((paper) => [paper.id, paper.why]));
    const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
    // Only for cards that still have the button.
@@ -607,6 +612,7 @@ export default function ProofRequestsSection({
                   r={r}
                   warnings={r.user ? warnings[r.user.id] : undefined}
                   trail={trail}
+                  why={why.get(r.id)}
                />
             ))}
          </ul>

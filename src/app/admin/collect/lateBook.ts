@@ -217,15 +217,15 @@ export const sumRows = (rows: readonly BookRow[]): Sum => ({
    dollars: cents(rows.reduce((sum, row) => sum + row.dueDollars, 0))
 });
 
+/** One group's people and dollars. "Not counted" is about the whole loan, the same dollars as Home's card (owedSplit). */
+export const sumBand = (book: LateBook, key: BandKey): Sum => {
+   const rows = rowsInBand(book, key);
+   const sum = sumRows(rows);
+   return key === 'not-counted' ? { ...sum, dollars: cents(rows.reduce((total, row) => total + row.leftDollars, 0)) } : sum;
+};
+
 export type BandTotal = Sum & (typeof BANDS)[number];
-export const bandTotals = (book: LateBook): BandTotal[] =>
-   BANDS.map((band) => {
-      const rows = rowsInBand(book, band.key);
-      // "Not counted" is about the whole loan, the same dollars as Home's card (owedSplit).
-      return band.key === 'not-counted'
-         ? { ...band, ...sumRows(rows), dollars: cents(rows.reduce((sum, row) => sum + row.leftDollars, 0)) }
-         : { ...band, ...sumRows(rows) };
-   });
+export const bandTotals = (book: LateBook): BandTotal[] => BANDS.map((band) => ({ ...band, ...sumBand(book, band.key) }));
 
 export interface CollectCounts {
    latePeople: number;

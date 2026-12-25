@@ -45,6 +45,12 @@ describe('home worklist rules', () => {
       expect(ordered[0].items.map((item) => item.id)).toEqual(['requests2', 'requests1', 'requests0']);
    });
 
+   it('what holds nobody up goes under the others, however long it waits', () => {
+      const papers = group('proof-requests', 3);
+      papers.items[2] = { ...papers.items[2], later: true };
+      expect(orderGroups([papers])[0].items.map((item) => item.id)).toEqual(['proof-requests1', 'proof-requests0', 'proof-requests2']);
+   });
+
    it('a group handed in from elsewhere replaces its namesake instead of counting twice', () => {
       expect(orderGroups([group('bills', 1), group('bills', 4)]).map((g) => g.total)).toEqual([4]);
    });

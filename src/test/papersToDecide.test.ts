@@ -92,6 +92,45 @@ describe('which papers need a decision', () => {
    });
 });
 
+describe('our own accounts', () => {
+   const team = { ...person, is_test: true };
+   it('never wait for a decision, and neither do the test cards', () => {
+      expect(incomePaperNeedsDecision({ ...paper, user: team })).toBe(false);
+      expect(proofNeedsReview({ status: 'submitted', user: team })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: { ...screen.user, is_test: true } })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: null, name: 'TEST CARD - please ignore' })).toBe(false);
+      expect(preScreeningNeedsDecision({ ...screen, user: null, name: 'Testa Cardo' })).toBe(true);
+   });
+});
+
+describe('who is held up comes first', () => {
+   const approved = { ...person, id: 'u9', loan_access_status: 'approved' };
+   it('income papers: someone without an answer goes above an old red paper of someone who can already borrow', () => {
+      const list = incomePapersToDecide([{ ...paper, id: 'old', risk: 'red', created_at: '2026-11-01T00:00:00Z', user: approved }, paper]);
+      expect(list.map((p) => [p.id, p.later])).toEqual([
+         ['d1', false],
+         ['old', true]
+      ]);
+      expect(list[1].why).toBe('Can already borrow, but this paper is marked red');
+   });
+   it('proofs: an open loan request goes above an older proof nothing waits on', () => {
+      const row = { status: 'submitted', submitted_at: null, user: approved };
+      const rows = [
+         { ...row, id: 'old', created_at: '2026-11-01T00:00:00Z' },
+         { ...row, id: 'asks', created_at: '2026-12-09T00:00:00Z', user: { ...approved, id: 'u8' } }
+      ];
+      expect(proofsToReview(rows, new Set(['u8'])).map((p) => [p.id, p.why])).toEqual([
+         ['asks', 'Asking for a loan now'],
+         ['old', 'Can already borrow, no request open']
+      ]);
+      // We could not read who is asking: the longest wait first, and nobody is said to be fine.
+      expect(proofsToReview(rows).map((p) => [p.id, p.later, p.why])).toEqual([
+         ['old', false, undefined],
+         ['asks', false, undefined]
+      ]);
+   });
+});
+
 describe('the lists', () => {
    it('are oldest first and link to where each is decided', () => {
       const list = preScreeningsToDecide([screen, { ...screen, id: 's2', user_id: null, user: null, created_at: '2026-12-01T00:00:00Z' }]);

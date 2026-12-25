@@ -80,7 +80,8 @@ export function callGroups(rows: CallRows, now: number): HomeWorkGroup[] {
          : 'Asked for access';
       return {
          id: row.userId,
-         title: row.name,
+         // The row's name is "Name · @username · email".
+         title: row.name.split(' · ')[0],
          detail: when,
          userId: row.userId,
          waitingSince: start ?? row.request?.createdAt ?? null,
@@ -114,7 +115,15 @@ export function requestGroup(facts: PipelineFacts[], now: number): HomeWorkGroup
 const paperGroup = (info: GroupInfo, papers: PaperToDecide[]): HomeWorkGroup =>
    ready(
       info,
-      papers.map((paper) => ({ id: paper.id, title: paper.name, userId: paper.userId, waitingSince: paper.waitingSince, href: paper.href }))
+      papers.map((paper) => ({
+         id: paper.id,
+         title: paper.name,
+         detail: paper.why,
+         userId: paper.userId,
+         waitingSince: paper.waitingSince,
+         later: paper.later,
+         href: paper.href
+      }))
    );
 
 /**
