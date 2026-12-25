@@ -1,6 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
 // Big PNG pictures got a small WebP copy, drawn at the same size. Two things must stay true: every picture a page asks
@@ -44,7 +43,9 @@ const APP_SCREENS = [
 const LANDING_PAGES = ['index', 'old-mobile', 'how-it-works', 'how-to-repay', 'how-to-cash-out', 'credit-levels', 'for-lenders', 'about'];
 /** What the page itself draws; not comments, link previews, or the phone page's block that phones hide (never downloaded). */
 const drawnBy = (html: string) =>
-   [...html.replace(/<!--[\s\S]*?-->|<section class="sec-honesty"[\s\S]*?<\/section>/g, '').matchAll(/<img\b[^>]*?\bsrc="(\/[^"?]+)/g)].map((match) => match[1]);
+   [...html.replace(/<!--[\s\S]*?-->|<section class="sec-honesty"[\s\S]*?<\/section>/g, '').matchAll(/<img\b[^>]*?\bsrc="(\/[^"?]+)/g)].map(
+      (match) => match[1]
+   );
 
 describe('small pictures', () => {
    it.each(APP_SCREENS)('%s asks only for pictures that exist and are under 100 KB', (path) => {
@@ -56,14 +57,17 @@ describe('small pictures', () => {
       }
    });
 
-   it.each(LANDING_PAGES.map((name) => `public/landing/${name}.html`))('%s draws only pictures that exist, screenshots and icons under 300 KB', (path) => {
-      const pictures = drawnBy(read(path));
-      expect(pictures.length).toBeGreaterThan(0);
-      for (const picture of pictures) {
-         expect(existsSync(inPublic(picture)), picture).toBe(true);
-         if (!/\.jpe?g$/.test(picture)) expect(statSync(inPublic(picture)).size, picture).toBeLessThan(300_000);
+   it.each(LANDING_PAGES.map((name) => `public/landing/${name}.html`))(
+      '%s draws only pictures that exist, screenshots and icons under 300 KB',
+      (path) => {
+         const pictures = drawnBy(read(path));
+         expect(pictures.length).toBeGreaterThan(0);
+         for (const picture of pictures) {
+            expect(existsSync(inPublic(picture)), picture).toBe(true);
+            if (!/\.jpe?g$/.test(picture)) expect(statSync(inPublic(picture)).size, picture).toBeLessThan(300_000);
+         }
       }
-   });
+   );
 
    it('the tab icon is a small file; shared links keep the big logo', () => {
       const html = read('index.html');
