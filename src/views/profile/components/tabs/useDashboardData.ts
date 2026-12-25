@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -15,7 +15,7 @@ import { CREDIT_TIERS, getEffectiveCreditLimit, getFullLimitLoans, MAX_CREDIT_LI
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit, isPaceCapping } from '@/lib/pace';
-import { fetchUser, isProfileLoaded } from '@/store/slices/authSlice';
+import { fetchUser } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
@@ -157,18 +157,6 @@ export const useDashboardData = (activeRole: RoleType) => {
       userLoansFetchedFor === userId && userLoansFetchedAt !== null && Date.now() - userLoansFetchedAt < DASHBOARD_REFRESH_INTERVAL_MS;
    const [isReady, setIsReady] = useState(() => Boolean(userId && hasCachedDashboardData));
 
-   // While the app is still opening, the start-up check (AuthInitializer) is already reading this same
-   // profile, so this screen does not ask for it as well. If that check ends without it, this screen asks.
-   const isOpening = useSelector((state: RootState) => state.auth?.isAuthChecked === false);
-   const isOpeningRef = useRef(isOpening);
-   isOpeningRef.current = isOpening;
-   const leftProfileToOpeningRef = useRef(false);
-   useEffect(() => {
-      if (isOpening || !leftProfileToOpeningRef.current) return;
-      leftProfileToOpeningRef.current = false;
-      if (userId && !isProfileLoaded(userId)) void dispatch(fetchUser());
-   }, [dispatch, isOpening, userId]);
-
    useEffect(() => {
       if (!userId) {
          setIsReady(false);
@@ -193,11 +181,7 @@ export const useDashboardData = (activeRole: RoleType) => {
       };
 
       const refreshData = async () => {
-         leftProfileToOpeningRef.current = isOpeningRef.current;
-         const [loansRead] = await Promise.allSettled([
-            dispatch(getUserLoans({ userId })).unwrap(),
-            isOpeningRef.current ? null : dispatch(fetchUser()).unwrap()
-         ]);
+         const [loansRead] = await Promise.allSettled([dispatch(getUserLoans({ userId })).unwrap(), dispatch(fetchUser()).unwrap()]);
          if (cancelled) return;
          setIsReady(true);
          // No signal: read again when it is back, or the screen keeps saying they have no loan to pay.
