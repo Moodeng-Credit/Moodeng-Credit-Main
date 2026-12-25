@@ -21,6 +21,7 @@ import type {
 } from '../_shared/trustPointRewards.ts';
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { billingLines, type DeepSeekBalance, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
 import { getSendPulseBalance } from '../_shared/sendpulse.ts';
@@ -335,6 +336,7 @@ const askApplicant = async (req: Request, body: Record<string, unknown>): Promis
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!admin) return { status: 403, value: { error: 'Admins only' } };
+   if (needsAuthenticatorCode(token, who?.user?.factors)) return { status: 403, value: MFA_REQUIRED };
    if ((body.ask !== 'draft' && body.ask !== 'send') || typeof body.id !== 'string') return { status: 400, value: { error: 'bad ask' } };
    const { data: user } = await svc.from('users').select('display_name, username').eq('id', adminId).maybeSingle();
    const res = await fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {

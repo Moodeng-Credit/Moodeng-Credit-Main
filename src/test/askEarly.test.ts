@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
+
 // index.html asks the first questions of /repay and /dashboard while the app file is still downloading, and the app
 // takes those answers (src/lib/supabase/earlyAnswers.ts). Pinned here with the real script, the real Supabase client and
 // the app's own reads: the questions are word for word the app's, and an early answer is never used when it should not be.
@@ -107,6 +109,7 @@ beforeEach(async () => {
    window.localStorage.clear();
    clearCookies();
    delete window.__moodengEarly;
+   document.head.innerHTML = '';
    asked.length = 0;
    row = { id: ME, username: 'testborrower', email: 'test@example.test', user_role: 'borrower', loan_access_status: 'pending', is_didit: null };
    respond = answer;
@@ -190,6 +193,55 @@ describe('the early questions', () => {
    });
 });
 
+describe('the early picture', () => {
+   const early = () =>
+      [...document.head.querySelectorAll<HTMLLinkElement>('link[rel=preload]')].filter((link) => link.as === 'image').map((link) => link.getAttribute('href'));
+   const source = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+   it('is the one the page shows first, asked for once (another address would download two)', () => {
+      openPage('/repay');
+      expect(early()).toEqual(['/repay-story/scene-amount.webp']);
+      expect(source('src/views/repay/Repay.tsx')).toContain("scene: '/repay-story/scene-amount.webp'");
+      document.head.innerHTML = '';
+      openPage('/dashboard/');
+      expect(early()).toEqual([DASHBOARD_V2_ASSETS.heroBackground]);
+   });
+
+   it('also comes for a session the app must renew first, without any early question', async () => {
+      await signIn(app, { expiresIn: -60 });
+      openPage('/repay');
+      await settle();
+      expect(early()).toEqual(['/repay-story/scene-amount.webp']);
+      expect(asked).toEqual([]);
+   });
+
+   it('is not asked for on other pages, signed out, or when switched off', async () => {
+      openPage('/request-board');
+      openPage('/dashboard/milestones');
+      app.early.rememberAskEarlyOff({ ask_early_off: true });
+      openPage('/repay');
+      app.early.rememberAskEarlyOff({ ask_early_off: false });
+      clearCookies();
+      openPage('/repay');
+      openPage('/dashboard');
+      expect(early()).toEqual([]);
+   });
+});
+
+describe('the early connection to the database', () => {
+   const connect = /<script id="connect-early">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+   it.each([
+      [URL_BASE, [URL_BASE]],
+      ['encrypted:abc', []],
+      ['%VITE_SUPABASE_URL%', []]
+   ])('with the address %s', (url, expected) => {
+      new Function(connect.replace('%VITE_SUPABASE_URL%', url))();
+      const links = [...document.head.querySelectorAll('link[rel=preconnect][crossorigin]')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(expected);
+      expect(asked).toEqual([]);
+   });
+});
+
 describe('the app asks for itself', () => {
    const openAndCount = async () => {
       openPage('/repay');
@@ -222,7 +274,7 @@ describe('the app asks for itself', () => {
    it('but not after the small notes every start sends', async () => {
       await openAndCount();
       const client = app.client.getSupabaseBrowserClient();
-      for (const fn of ['set_my_timezone', 'record_signup_source', 'sync_user_rewards', 'card_switches', 'my_pace', 'get_my_rewards', 'account_merge_offer', 'reminder_answer_state']) await client.rpc(fn as never);
+      for (const fn of ['set_my_timezone', 'record_signup_source', 'sync_user_rewards', 'card_switches', 'my_pace', 'get_my_rewards', 'account_merge_offer', 'reminder_answer_state', 'register_push_subscription']) await client.rpc(fn as never);
       await client.functions.invoke('record-session-ip', { body: {} });
       asked.length = 0;
       await readLoans(app);

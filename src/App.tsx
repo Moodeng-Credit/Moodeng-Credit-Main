@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import { AccountMergeGate } from '@/components/AccountMergeGate';
@@ -51,6 +51,7 @@ import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMeth
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
+import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
@@ -312,7 +313,10 @@ export default function App() {
    const posthogUserRef = useRef<string | null>(null);
    usePostLoginReturn();
    usePendingInviteRedemption();
-   const { user, username, isAuthChecked } = useSelector((state: RootState) => state.auth);
+   // One by one, never the whole slice: every profile read flips auth.isLoading twice, and each flip redrew every page.
+   const user = useSelector((state: RootState) => state.auth!.user);
+   const username = useSelector((state: RootState) => state.auth!.username);
+   const isAuthChecked = useSelector((state: RootState) => state.auth!.isAuthChecked);
    const queryClient = useQueryClient();
    // A new loan's due day is measured in the borrower's own time zone, so keep it current.
    useRecordDeviceTimezone(user?.id);
@@ -323,7 +327,20 @@ export default function App() {
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const isAuthenticated = Boolean(user?.id && username);
    const shouldCheckDefaultedBorrower = isAuthChecked && isAuthenticated;
-   const defaultedBorrower = useDefaultedBorrowerSupport(shouldCheckDefaultedBorrower ? user.id : null, userLoansFetchedAt);
+   const checkedUserId = shouldCheckDefaultedBorrower ? user.id : null;
+   const store = useStore<RootState>();
+   const readOverdueFromStore = useCallback(
+      () => (checkedUserId ? overdueFromMyLoans(store.getState().loans!, checkedUserId) : null),
+      [checkedUserId, store]
+   );
+   // That page makes its own check and sends them on to Home when nothing is late. With an older answer here, Home would
+   // send them straight back, over and over: so opening it asks the server here too (one read answers both).
+   const isOnRestrictedPage = location.pathname === '/account-restricted';
+   const defaultedBorrower = useDefaultedBorrowerSupport(
+      checkedUserId,
+      userLoansFetchedAt,
+      isOnRestrictedPage ? undefined : readOverdueFromStore
+   );
    // Registers this device for push and keeps the stored subscription current.
    // No-ops on every browser that can't do push, and while signed out.
    // Lenders skip the on-load prompt: they're asked right after funding instead (RepaidPushCard).

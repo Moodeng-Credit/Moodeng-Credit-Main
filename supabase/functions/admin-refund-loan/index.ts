@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from '../_shared/discord.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { withoutBotKey } from '../_shared/withoutBotKey.ts';
 
 // Admin refund flow.
@@ -260,6 +261,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    // --- Load and validate the loan ---
    const { data: loan, error: loanError } = await admin.from('loans').select('*').eq('id', loanId).single();

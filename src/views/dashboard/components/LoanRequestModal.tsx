@@ -153,6 +153,8 @@ interface LoanRequestModalProps {
    availableCreditLimit: number;
    /** Their old loan plan adds this to what they pay back (src/lib/oldLoanPlan.ts); 0 for everyone else. */
    oldLoanExtra?: number;
+   /** That extra is one they agreed to (src/lib/loanDeal.ts), not for an old loan. */
+   extraAgreed?: boolean;
    /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
    creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
@@ -458,6 +460,10 @@ const looksUnfinished = (text: string) => {
          .replace(/[^a-z']/g, '') ?? '';
    return DANGLING_WORDS.has(lastWord);
 };
+
+// The two states every typed letter lands on. Always these same objects: a new one each time drew the whole form twice.
+const REASON_CHECK_IDLE = { status: 'idle' as const, hint: '', suggestion: '', category: '' as const };
+const REASON_CHECK_PENDING = { status: 'pending' as const, hint: '', suggestion: '', category: '' as const };
 
 /** Which loan-form rule stopped a submit, so PostHog shows what trips borrowers (8 of 16 needed 3+ taps). */
 const trackLoanFormRule = (event: string, properties: Record<string, unknown>) => {
@@ -893,6 +899,7 @@ export default function LoanRequestModal({
    isSubmitting,
    availableCreditLimit,
    oldLoanExtra = 0,
+   extraAgreed = false,
    creditInUse = false,
    topNotice = null,
    whichLoan = null,
@@ -1154,7 +1161,7 @@ export default function LoanRequestModal({
       suggestion: string;
       category: ReasonCategory | '';
       escalated?: boolean;
-   }>({ status: 'idle', hint: '', suggestion: '', category: '' });
+   }>(REASON_CHECK_IDLE);
    const liveChecksUsedRef = useRef(0);
    // Second opinion. Once a borrower is stuck — two different reasons flagged, or stopped on submit by
    // the reason twice — the check goes to the slower reasoning reviewer with their earlier attempts. It
@@ -2073,7 +2080,7 @@ export default function LoanRequestModal({
       // Text the offline check already spotted as not English still goes to the AI check: it
       // comes back with an English translation the borrower can use in one tap.
       if (!reasonShapeOk && !(reasonMeetsLength && reasonQuality.code === 'not-english')) {
-         setLiveReasonCheck({ status: 'idle', hint: '', suggestion: '', category: '' });
+         setLiveReasonCheck(REASON_CHECK_IDLE);
          return;
       }
 
@@ -2098,7 +2105,7 @@ export default function LoanRequestModal({
       }
 
       let cancelled = false;
-      setLiveReasonCheck({ status: 'pending', hint: '', suggestion: '', category: '' });
+      setLiveReasonCheck(REASON_CHECK_PENDING);
       // Give a half-written sentence time to be finished before judging it.
       const settleMs = looksUnfinished(trimmed) ? 4000 : 1500;
       const timer = window.setTimeout(async () => {
@@ -2985,7 +2992,7 @@ export default function LoanRequestModal({
                         alt=""
                         aria-hidden="true"
                         className="-my-md-1 h-[112px] w-[112px] shrink-0 self-center object-contain"
-                        src="/hippos/referral-boost.png"
+                        src="/hippos/referral-boost.webp"
                      />
                   </div>
 
@@ -3482,7 +3489,11 @@ export default function LoanRequestModal({
                                        {fixedTermTotal && Number(loanAmount) > 0 ? (
                                           <>
                                              <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
-                                             <OldLoanLine total={fixedTermTotal - feeDiscount} extra={splitOn ? 0 : oldLoanExtra} />
+                                             <OldLoanLine
+                                                agreed={extraAgreed}
+                                                extra={splitOn ? 0 : oldLoanExtra}
+                                                total={fixedTermTotal - feeDiscount}
+                                             />
                                              <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
                                           </>
                                        ) : null}
@@ -3626,7 +3637,6 @@ export default function LoanRequestModal({
                                        maxLength={200}
                                        onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
                                           setReason(e.target.value);
-                                          resizeReasonTextarea(e.target);
                                           if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
                                        }}
                                        onFocus={scrollFieldIntoView}

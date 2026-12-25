@@ -34,6 +34,7 @@ import { openInAdminButton, sendAdminCard, stampDecisionCards } from '../_shared
 import { mirrorToDiscord } from '../_shared/discord.ts';
 import { getGiftawayBalance, getGiftawayConfig, parseGiftawaySource, resendGiftawayOrder } from '../_shared/giftaway.ts';
 import { heldLine, loadRewardTiming } from '../_shared/rewardTiming.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import {
    buildVoucherCallback,
@@ -120,13 +121,14 @@ const nudgeOnMessenger = async (supabase: SupabaseClient, digest: VoucherDigest)
    }
 };
 
-/** The calling admin's handle, or null when the bearer isn't an active admin's session. Mirrors admin-loan-notify. */
-const adminFromSession = async (supabase: SupabaseClient, req: Request): Promise<string | null> => {
+/** The calling admin's handle, or the refusal when the bearer isn't an active admin's session. Mirrors admin-loan-notify. */
+const adminFromSession = async (supabase: SupabaseClient, req: Request): Promise<{ admin: string } | { refused: { error: string } }> => {
+   const no = { refused: { error: 'Forbidden: admin account required' } };
    const token = bearer(req);
-   if (!token) return null;
+   if (!token) return no;
    const { data: userData, error } = await supabase.auth.getUser(token);
    const callerId = userData?.user?.id;
-   if (error || !callerId) return null;
+   if (error || !callerId) return no;
    const { data: adminRow } = await supabase
       .from('admin_users')
       .select('user_id')
@@ -134,9 +136,10 @@ const adminFromSession = async (supabase: SupabaseClient, req: Request): Promise
       .eq('active', true)
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
-   if (!adminRow) return null;
+   if (!adminRow) return no;
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return { refused: MFA_REQUIRED };
    const { data: caller } = await supabase.from('users').select('username, email').eq('id', callerId).maybeSingle();
-   return caller?.username ? `@${caller.username}` : (caller?.email ?? 'admin');
+   return { admin: caller?.username ? `@${caller.username}` : (caller?.email ?? 'admin') };
 };
 
 const APP_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
@@ -264,9 +267,9 @@ serve(async (req) => {
       if (!claimId || !/^[0-9a-f-]{36}$/i.test(claimId)) return json({ error: 'claimId is required' }, 400);
 
       if (event === 'admin_send') {
-         const admin = await adminFromSession(supabase, req);
-         if (!admin) return json({ error: 'Forbidden: admin account required' }, 403);
-         return json(await sendVoucherCode(supabase, claimId, `${admin} (admin page)`));
+         const who = await adminFromSession(supabase, req);
+         if ('refused' in who) return json(who.refused, 403);
+         return json(await sendVoucherCode(supabase, claimId, `${who.admin} (admin page)`));
       }
 
       if (!(await isAuthorized(supabase, req))) return json({ error: 'Unauthorized' }, 401);

@@ -61,6 +61,7 @@ import {
    type Resolution,
    statementRequest
 } from './statementGemini.ts';
+import { type Factor, MFA_REQUIRED, needsAuthenticatorCode } from './secondStep.ts';
 import { makePhotoReader, PHOTO_READER_BUDGET_MS } from './photoReader.ts';
 import { OCR_MODEL, OCR_TIMEOUT_MS, OCR_USD_PER_PAGE, type OcrPurpose, ocrText, ocrTry } from './statementOcr.ts';
 
@@ -529,7 +530,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
 
 // --- the request ----------------------------------------------------------------------------------------------------
 type Svc = {
-   auth: { getUser: (jwt: string) => Promise<{ data: { user: { id: string } | null } | null; error: unknown }> };
+   auth: { getUser: (jwt: string) => Promise<{ data: { user: { id: string; factors?: Factor[] } | null } | null; error: unknown }> };
    from: (table: string) => unknown;
    rpc: (fn: string, args?: unknown) => PromiseLike<{ data: unknown; error: unknown }>;
 };
@@ -548,7 +549,7 @@ export const readerTestGate = async (
    req: Request,
    svc: Svc,
    adminTokenEnv: string | undefined
-): Promise<{ status: number; error: string } | null> => {
+): Promise<{ status: number; error: string; code?: string } | null> => {
    const adminToken = (adminTokenEnv ?? '').trim();
    const presentedToken = (req.headers.get('X-Admin-Token') ?? '').trim();
    if (presentedToken) {
@@ -567,6 +568,7 @@ export const readerTestGate = async (
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return { status: 403, error: 'Forbidden: admin account required' };
+   if (needsAuthenticatorCode(token, userData?.user?.factors)) return { status: 403, ...MFA_REQUIRED };
    return null;
 };
 
@@ -622,7 +624,10 @@ export const statementReaderTest = async (
    opts: { fetchImpl?: typeof fetch } = {}
 ): Promise<{ status: number; body: Record<string, unknown> }> => {
    const denied = await readerTestGate(req, svc, env.adminToken);
-   if (denied) return { status: denied.status, body: { error: denied.error } };
+   if (denied) {
+      const { status, ...body } = denied;
+      return { status, body };
+   }
    let form: FormData;
    try {
       form = await req.formData();

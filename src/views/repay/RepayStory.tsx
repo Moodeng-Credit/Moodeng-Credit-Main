@@ -77,6 +77,7 @@ export function RepayStoryHead({
          {scene ? (
             <img
                src={scene}
+               fetchPriority="high"
                alt=""
                aria-hidden="true"
                draggable={false}

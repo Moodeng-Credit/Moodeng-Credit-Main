@@ -182,6 +182,8 @@
    };
    window.addEventListener('resize', remeasure);
    window.addEventListener('load', remeasure);
+   // The fonts can arrive after that, and a line may then wrap differently.
+   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', remeasure);
    // The phone only plays while it is on screen, and starts over when it comes back.
    if ('IntersectionObserver' in window) {
       new IntersectionObserver(

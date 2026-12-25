@@ -285,7 +285,7 @@ function WalletGrowPreview() {
    }, []);
    return (
       <div className="flex flex-1 flex-col items-center justify-center px-md-4 text-center">
-         <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.png" phase={PREVIEW_PHASES[index]} />
+         <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.webp" phase={PREVIEW_PHASES[index]} />
          <p className="text-md-b2 text-md-neutral-700">phase: {PREVIEW_PHASES[index] ?? 'idle'}</p>
       </div>
    );

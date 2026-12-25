@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The app used to ask the auth server and read the signed-in profile once per caller, so a page load
 // made the same two requests several times over. These pin the sharing rules: one request for callers
@@ -45,7 +45,8 @@ vi.mock('@/lib/supabase/client', () => ({
    })
 }));
 
-const { fetchUser, resetAuthRequestSharing, verifyAuthUser } = await import('@/store/slices/authSlice');
+const { convertedGuestNeedsPassword, dropServerAuthAnswerOn, fetchUser, readServerAuthUser, resetAuthRequestSharing, verifyAuthUser } =
+   await import('@/store/slices/authSlice');
 
 const run = () => fetchUser()((() => undefined) as never, (() => ({})) as never, undefined as never).unwrap();
 
@@ -195,5 +196,114 @@ describe('shared auth check and profile read', () => {
       h.profileRead.mockImplementation(async () => ({ data: profileRow('u-2'), error: null }));
       expect((await run()).id).toBe('u-2');
       expect(h.getUser).toHaveBeenCalledTimes(2);
+   });
+});
+
+// The password gate, the email cards and the Facebook card each asked the auth server who is signed in, on every
+// page open. They now use one answer, up to a minute old. It is always the server's, and it never outlives a change.
+describe("the server's answer, kept for a minute", () => {
+   const answers = (user: Record<string, unknown>) =>
+      h.getUser.mockImplementation(async () => ({ data: { user: { id: 'u-1', user_metadata: {}, ...user } }, error: null }));
+   const emailNow = async (options?: { maxAgeMs?: number }) => (await readServerAuthUser(options)).user?.email;
+
+   beforeEach(() => {
+      resetAuthRequestSharing();
+      h.getUser.mockReset();
+      h.session = sessionFor('u-1');
+      answers({ email: 'first@example.test' });
+   });
+   afterEach(() => vi.restoreAllMocks());
+
+   it('one question for the start of the app and every card after it', async () => {
+      await verifyAuthUser(undefined, h.session);
+      expect(await emailNow()).toBe('first@example.test');
+      expect(await convertedGuestNeedsPassword()).toBe(false);
+      await Promise.all([emailNow(), emailNow()]);
+      expect(h.getUser).toHaveBeenCalledTimes(1);
+   });
+
+   it('is the copy of the server, not the one saved in this browser', async () => {
+      h.session = { access_token: 'token-u-1', user: { ...authUser('u-1'), email: 'old-saved-copy@example.test' } as never };
+      await emailNow();
+      expect(await emailNow()).toBe('first@example.test');
+   });
+
+   it('is asked again after a minute, and at once when the caller needs it fresh', async () => {
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+      await emailNow();
+      answers({ email: 'second@example.test' });
+      clock.mockReturnValue(now + 59_000);
+      expect(await emailNow()).toBe('first@example.test');
+      expect(await emailNow({ maxAgeMs: 0 })).toBe('second@example.test');
+      answers({ email: 'third@example.test' });
+      clock.mockReturnValue(now + 59_000 + 60_000);
+      expect(await emailNow()).toBe('third@example.test');
+   });
+
+   it.each([
+      ['signed out', 'SIGNED_OUT', null],
+      ['account details changed', 'USER_UPDATED', { user: { id: 'u-1' } }],
+      ['another account signed in', 'SIGNED_IN', { user: { id: 'u-2' } }]
+   ])('is dropped when: %s', async (_label, event, session) => {
+      await emailNow();
+      dropServerAuthAnswerOn(event, session);
+      answers({ email: 'second@example.test' });
+      expect(await emailNow()).toBe('second@example.test');
+   });
+
+   it('stays when the same account is announced again (every return to the tab)', async () => {
+      await emailNow();
+      dropServerAuthAnswerOn('SIGNED_IN', { user: { id: 'u-1' } });
+      await emailNow();
+      expect(h.getUser).toHaveBeenCalledTimes(1);
+   });
+
+   it('is never used for another session, even without an event', async () => {
+      await emailNow();
+      h.session = sessionFor('u-2');
+      h.getUser.mockImplementation(async () => ({ data: { user: { ...authUser('u-2'), email: 'other@example.test' } }, error: null }));
+      expect(await emailNow()).toBe('other@example.test');
+      h.session = null;
+      h.getUser.mockImplementation(async () => ({ data: { user: null }, error: { message: 'no session' } }));
+      expect((await readServerAuthUser()).user).toBeNull();
+   });
+
+   it('a question sent before a change is not joined or remembered after it', async () => {
+      const before = defer<unknown>();
+      h.getUser.mockImplementationOnce(() => before.promise);
+      const early = emailNow();
+      await settle();
+      dropServerAuthAnswerOn('USER_UPDATED', { user: { id: 'u-1' } });
+      answers({ email: 'changed@example.test' });
+      expect(await emailNow({ maxAgeMs: 0 })).toBe('changed@example.test');
+      before.resolve({ data: { user: { ...authUser('u-1'), email: 'first@example.test' } }, error: null });
+      expect(await early).toBe('first@example.test');
+      expect(await emailNow()).toBe('changed@example.test');
+      expect(h.getUser).toHaveBeenCalledTimes(2);
+   });
+
+   it('a failed answer is not kept', async () => {
+      h.getUser.mockImplementationOnce(async () => ({ data: { user: null }, error: { message: 'network down' } }));
+      expect((await readServerAuthUser()).user).toBeNull();
+      expect(await emailNow()).toBe('first@example.test');
+   });
+
+   it.each([
+      ['a guest', { is_anonymous: true, user_metadata: { guest_email: 'guest@example.test', passwordless: true } }],
+      ['a new email not confirmed yet', { email: 'first@example.test', new_email: 'second@example.test' }],
+      ['a former guest without a password', { user_metadata: { guest_email: 'guest@example.test', passwordless: true } }]
+   ])('is never kept for %s: they often finish in another browser', async (_label, user) => {
+      answers(user);
+      await readServerAuthUser();
+      await readServerAuthUser();
+      expect(h.getUser).toHaveBeenCalledTimes(2);
+   });
+
+   it('a guest who confirms their email in another browser is still asked for a password here', async () => {
+      answers({ is_anonymous: true, user_metadata: { guest_email: 'guest@example.test', passwordless: true } });
+      await verifyAuthUser(undefined, h.session);
+      answers({ email: 'guest@example.test', user_metadata: { guest_email: 'guest@example.test', passwordless: true } });
+      expect(await convertedGuestNeedsPassword()).toBe(true);
    });
 });

@@ -43,6 +43,7 @@ import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useLoanDeal } from '@/hooks/useLoanDeal';
 import { useOldLoanPlan } from '@/hooks/useOldLoanPlan';
 import { usePagination } from '@/hooks/usePagination';
 import { usePace } from '@/hooks/usePace';
@@ -119,6 +120,7 @@ import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, was
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
+import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
@@ -784,8 +786,11 @@ function RequestBoard$() {
    const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
    // Started, but the agreement is not signed: that first, then the form (the server refuses the request without it).
    const signFirst = payFirst === null && !isSubmitting && oldLoan?.status === 'active' && oldLoan.contract !== null;
-   const formOpen = showModal && payFirst === null && !signFirst;
-   const oldLoanExtra = oldLoan?.extra ?? 0;
+   // A small extra they agreed to on their next loan (src/lib/loanDeal.ts): the same, its own agreement first.
+   const loanDeal = useLoanDeal(isAuthenticated && isBorrower && !isIndo && showModal);
+   const signDealFirst = payFirst === null && !isSubmitting && !signFirst && Boolean(loanDeal?.contract);
+   const formOpen = showModal && payFirst === null && !signFirst && !signDealFirst;
+   const oldLoanExtra = oldLoan?.extra || loanDeal?.extra || 0;
    // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
    // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
    const [loanFormWanted, setLoanFormWanted] = useState(false);
@@ -2738,7 +2743,7 @@ function RequestBoard$() {
                            </Link>
                         </div>
                         <img
-                           src="/hippos/sitting-down-pointing-hippo.png"
+                           src="/hippos/sitting-down-pointing-hippo.webp"
                            alt=""
                            className="pointer-events-none absolute bottom-[-6px] right-1 h-[132px] w-[132px] object-contain max-[374px]:bottom-[-4px] max-[374px]:right-0 max-[374px]:h-[116px] max-[374px]:w-[116px]"
                            aria-hidden="true"
@@ -3124,6 +3129,11 @@ function RequestBoard$() {
                <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoan} />
             </OldLoanFirst>
          ) : null}
+         {showModal && signDealFirst && loanDeal ? (
+            <OldLoanFirst onClose={handleCloseModal}>
+               <LoanDealCard deal={loanDeal} locale={locale} />
+            </OldLoanFirst>
+         ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
@@ -3179,6 +3189,7 @@ function RequestBoard$() {
                         onReferralRedeemed={handleReferralRedeemed}
                         isSubmitting={isSubmitting || isCheckingReason}
                         availableCreditLimit={availableCreditLimit}
+                        extraAgreed={!oldLoan?.extra}
                         oldLoanExtra={oldLoanExtra}
                         creditInUse={usedCreditAmount > 0}
                         whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}

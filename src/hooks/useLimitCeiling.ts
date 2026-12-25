@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
 
 import { EARLY_MIN_DAYS } from '@/config/creditTiers';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import type { RootState } from '@/store/store';
 
 /**
  * The signed-in borrower's income ceiling and growth rule (public.my_limit_ceiling, migration
@@ -93,25 +95,37 @@ export const parseLimitCeiling = (res: unknown): LimitCeiling | null => {
    };
 };
 
-const limitCeilingQuery = (enabled: boolean) => ({
-   queryKey: ['my-limit-ceiling'] as const,
-   queryFn: async (): Promise<LimitCeiling | null> => {
+/** The query key, for screens that must refresh it after a repayment (it covers everyone's answer below). */
+export const LIMIT_CEILING_QUERY_KEY = ['my-limit-ceiling'] as const;
+
+/**
+ * The server's own answer, unread: one question for this hook and for useIncomeAsk, each taking its part of it.
+ * Kept per account, so somebody who signs in next on this phone never sees the answer of the one before.
+ */
+export const limitCeilingAnswerQuery = (userId: string | null | undefined) => ({
+   queryKey: [...LIMIT_CEILING_QUERY_KEY, userId || null] as const,
+   queryFn: async (): Promise<unknown> => {
       const { data: res, error } = await getSupabaseBrowserClient().rpc('my_limit_ceiling');
       // A failed read is "not known yet" (thrown, so it retries), never "no ceiling".
       if (error) throw error;
-      return parseLimitCeiling(res);
-   },
-   enabled,
-   // The answer carries what is left of this month's growth, which changes when a loan is repaid or a spin
-   // opens: those screens ask again themselves (LIMIT_CEILING_QUERY_KEY), so the cache can stay long.
-   staleTime: 5 * 60_000
+      return res ?? null;
+   }
 });
 
-/** The query key, for screens that must refresh it after a repayment. */
-export const LIMIT_CEILING_QUERY_KEY = ['my-limit-ceiling'] as const;
+const useLimitCeilingQuery = (enabled: boolean) => {
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
+   return useQuery({
+      ...limitCeilingAnswerQuery(userId),
+      select: parseLimitCeiling,
+      enabled,
+      // The answer carries what is left of this month's growth, which changes when a loan is repaid or a spin
+      // opens: those screens ask again themselves (LIMIT_CEILING_QUERY_KEY), so the cache can stay long.
+      staleTime: 5 * 60_000
+   });
+};
 
 export const useLimitCeiling = (enabled: boolean): LimitCeiling | null => {
-   const { data } = useQuery(limitCeilingQuery(enabled));
+   const { data } = useLimitCeilingQuery(enabled);
    return data ?? null;
 };
 
@@ -128,6 +142,6 @@ export const isCeilingKnown = (enabled: boolean, data: LimitCeiling | null | und
  * until it is true, because the rule depends on the ceiling (review 2026-11-28). Not enabled counts as known.
  */
 export const useLimitCeilingState = (enabled: boolean): { ceiling: LimitCeiling | null; known: boolean } => {
-   const { data } = useQuery(limitCeilingQuery(enabled));
+   const { data } = useLimitCeilingQuery(enabled);
    return { ceiling: data ?? null, known: isCeilingKnown(enabled, data) };
 };

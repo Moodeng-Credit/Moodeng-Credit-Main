@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 
 import { ACCOUNT_EMAIL_CHANGED_EVENT, hasRealEmail } from '@/lib/accountEmail';
-import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { readServerAuthUser } from '@/store/slices/authSlice';
 import type { RootState } from '@/store/store';
 
 /**
@@ -34,9 +35,10 @@ export function useAccountEmail(): { isLoading: boolean; needsEmail: boolean; pe
       let cancelled = false;
       const load = async () => {
          try {
-            const { data } = await getSupabaseBrowserClient().auth.getUser();
+            // Asked again after a change (version > 0): only the server's answer from after it will do.
+            const { user } = await readServerAuthUser(version > 0 ? { maxAgeMs: 0 } : undefined);
             if (cancelled) return;
-            setState({ isLoading: false, authEmail: data.user?.email || null, pendingEmail: data.user?.new_email || null });
+            setState({ isLoading: false, authEmail: user?.email || null, pendingEmail: user?.new_email || null });
          } catch {
             if (!cancelled) setState((s) => ({ ...s, isLoading: false }));
          }

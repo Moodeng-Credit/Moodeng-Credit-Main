@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { uploadTwice } from '@/lib/upload/keptUpload';
 
 // What a borrower still has to send, for their own screens: the items on their open proof link and the password of
 // a locked PDF (my_info_needed, migration 20261216090000). Shown by InfoNeeded on their request, home and /proof.
@@ -47,9 +48,13 @@ export async function sendLinkScreenshots(token: string, shots: File[]): Promise
       const supabase = getSupabaseBrowserClient();
       const files: Array<{ path: string; name: string; mime: string; size: number }> = [];
       for (const f of good) {
-         const path = `${token}/shots/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'page'}`;
-         const { error } = await supabase.storage.from('proof-requests').upload(path, f, { contentType: f.type, upsert: false });
-         if (error) return false;
+         const path = await uploadTwice({
+            bucket: 'proof-requests',
+            file: f,
+            makePath: () => `${token}/shots/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'page'}`,
+            contentType: f.type
+         });
+         if (!path) return false;
          files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
       }
       const { error } = await supabase.rpc('add_proof_files' as never, { p_token: token, p_files: files } as never);

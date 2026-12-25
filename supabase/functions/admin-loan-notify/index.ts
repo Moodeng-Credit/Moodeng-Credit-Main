@@ -9,6 +9,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { nudgeText } from '../_shared/nudgeText.ts';
+import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -76,6 +77,7 @@ serve(async (req) => {
       .in('role', ['owner', 'admin', 'support'])
       .maybeSingle();
    if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
+   if (needsAuthenticatorCode(token, userData.user?.factors)) return json(MFA_REQUIRED, 403);
 
    const body = await req.json().catch(() => ({}));
    const kind: 'extension' | 'nudge' | 'connect' = body.kind;

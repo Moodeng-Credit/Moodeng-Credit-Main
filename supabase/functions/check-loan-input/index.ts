@@ -498,14 +498,16 @@ const handleProofPdfPassword = async (body: Record<string, unknown>) => {
    return jsonResponse(await tryProofPdfPassword(proofPasswordDeps(createClient(url, key)), body));
 };
 
-// HOOK surprise video questions (_shared/videoAnswers.ts). Always 200 when signed in: the phone carries on either way.
+// HOOK surprise video questions (_shared/videoAnswers.ts). Always 200 for a borrower who is signed in: the phone carries on either way.
 const handleVideoQ = async (req: Request, body: Record<string, unknown>) => {
    const userId = callerUserId(req);
    if (!userId) return jsonResponse({ ok: false, error: 'signed_out' }, 401);
    const url = Deno.env.get('SUPABASE_URL');
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
    if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
-   return jsonResponse(await handleVideoQuestions(videoDeps(createClient(url, key)), userId, body));
+   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+   const reply = await handleVideoQuestions(videoDeps(createClient(url, key), token), userId, body);
+   return jsonResponse(reply, reply.error === 'mfa_required' ? 403 : 200);
 };
 
 serve(async (req) => {

@@ -335,6 +335,30 @@ const readSession = async (supabase: AuthClient): Promise<AuthSession> => {
 
 let authServerCheckInFlight: { token: string; request: Promise<AuthUserResult> } | null = null;
 
+// The auth server's last good answer, for the few cards that need the server's own copy of the account
+// (email, linked sign-ins) and not the one saved in this browser: see readServerAuthUser.
+const SERVER_ANSWER_MAX_AGE_MS = 60_000;
+let serverAuthAnswer: { token: string; at: number; user: SupabaseAuthUser } | null = null;
+// Goes up each time the answer is dropped, so a question sent before the drop is not remembered after it.
+let serverAuthAnswerDrops = 0;
+
+const dropServerAuthAnswer = (): void => {
+   serverAuthAnswer = null;
+   authServerCheckInFlight = null;
+   serverAuthAnswerDrops += 1;
+};
+
+/** Every auth event goes through here: signed out, another account, or account details changed = ask the server again. */
+export const dropServerAuthAnswerOn = (event: string, session: { user?: { id: string } | null } | null): void => {
+   const isOtherAccount = Boolean(session?.user && serverAuthAnswer && session.user.id !== serverAuthAnswer.user.id);
+   if (event === 'SIGNED_OUT' || event === 'USER_UPDATED' || isOtherAccount) dropServerAuthAnswer();
+};
+
+// Waiting for something that is often finished in another browser, with no event here: a guest confirming
+// their email, a former guest without a password, a new email not confirmed yet. Always asked again.
+const isWaitingElsewhere = (user: SupabaseAuthUser): boolean =>
+   Boolean(user.is_anonymous || user.new_email || (user.user_metadata?.guest_email && user.user_metadata?.passwordless === true));
+
 /**
  * Asks the auth server who is signed in. Callers that ask at the same moment (app boot: the session
  * check plus every screen that refreshes the profile on mount) share ONE request instead of one each.
@@ -348,6 +372,8 @@ export const verifyAuthUser = async (supabase: AuthClient = supabaseClient(), kn
    if (token && authServerCheckInFlight?.token === token) {
       request = authServerCheckInFlight.request;
    } else {
+      const askedAt = Date.now();
+      const drops = serverAuthAnswerDrops;
       request = supabase.auth.getUser();
       if (token) {
          const entry = { token, request };
@@ -356,6 +382,15 @@ export const verifyAuthUser = async (supabase: AuthClient = supabaseClient(), kn
             if (authServerCheckInFlight === entry) authServerCheckInFlight = null;
          };
          request.then(release, release);
+         const remember = (user: SupabaseAuthUser | null) => {
+            if (drops !== serverAuthAnswerDrops) return;
+            const isKept = user && user.id === session?.user?.id && !isWaitingElsewhere(user);
+            serverAuthAnswer = isKept ? { token, at: askedAt, user } : null;
+         };
+         request.then(
+            ({ data, error }) => remember(error ? null : data.user),
+            () => remember(null)
+         );
       }
    }
    const {
@@ -364,6 +399,21 @@ export const verifyAuthUser = async (supabase: AuthClient = supabaseClient(), kn
    } = await request;
    lastAuthServerCheck = user && !error ? { at: Date.now(), userId: user.id } : { at: 0, userId: '' };
    return { user, error };
+};
+
+/**
+ * The signed-in account as the auth SERVER has it, for cards that open with the page: an answer up to a
+ * minute old is used again (same session token only), so they don't each ask. Never the copy saved in this
+ * browser: that one can be out of date for the email and the linked sign-ins. `maxAgeMs: 0` = right after a
+ * change, ask now. Only for what a card shows, never for what an account may do.
+ */
+export const readServerAuthUser = async ({ maxAgeMs = SERVER_ANSWER_MAX_AGE_MS }: { maxAgeMs?: number } = {}) => {
+   const supabase = supabaseClient();
+   const session = await readSession(supabase);
+   const known = serverAuthAnswer;
+   const age = known ? Date.now() - known.at : -1;
+   if (known && known.token === session?.access_token && age >= 0 && age < maxAgeMs) return { user: known.user, error: null };
+   return verifyAuthUser(supabase, session);
 };
 
 const getAuthUser = async (supabase: AuthClient, knownSession?: AuthSession) => {
@@ -385,7 +435,7 @@ let profileLoadWaiting: ProfileLoad | null = null;
 /** Tests only: forget the shared auth check and profile read. */
 export const resetAuthRequestSharing = (): void => {
    lastAuthServerCheck = { at: 0, userId: '' };
-   authServerCheckInFlight = null;
+   dropServerAuthAnswer();
    profileLoadWaiting = null;
 };
 
@@ -895,9 +945,7 @@ export const startGuestSignup = createAsyncThunk('auth/startGuestSignup', async 
 
 /** The email a guest typed at sign-up (pending until they confirm it). */
 export const getGuestPendingEmail = async (): Promise<string | null> => {
-   const {
-      data: { user }
-   } = await supabaseClient().auth.getUser();
+   const { user } = await readServerAuthUser({ maxAgeMs: 0 });
    if (!user?.is_anonymous) return null;
    return user.new_email || (user.user_metadata?.guest_email as string | undefined) || null;
 };
@@ -907,9 +955,7 @@ export const getGuestPendingEmail = async (): Promise<string | null> => {
  * hasn't set a password yet.
  */
 export const convertedGuestNeedsPassword = async (): Promise<boolean> => {
-   const {
-      data: { user }
-   } = await supabaseClient().auth.getUser();
+   const { user } = await readServerAuthUser();
    return Boolean(user && !user.is_anonymous && user.user_metadata?.guest_email && user.user_metadata?.passwordless === true);
 };
 
