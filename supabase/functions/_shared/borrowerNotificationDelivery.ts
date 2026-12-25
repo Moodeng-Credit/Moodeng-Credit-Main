@@ -9,6 +9,7 @@ import {
    LoanNotificationType
 } from './loanNotifications.ts';
 import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
+import { payOnlyInAppShort, payOnlyLine } from './payOnlyInApp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildRepayRewardLine } from './repayReward.ts';
 import { CANT_PAY_LINE, cantPayLine, REMINDER_TAP_TITLES } from './reminderAnswerWords.ts';
@@ -111,7 +112,7 @@ export const buildViberReminderText = (
            ? `your Moodeng Credit payment of ${amount} is due today.`
            : `your Moodeng Credit payment of ${amount} is overdue${lateBy ? ` (${lateBy} late)` : ''}. Paying now protects your credit level.`;
    const rewardLine = buildRepayRewardLine(aggregate.reward, type);
-   return `Hi ${name}, ${line}${rewardLine ? `\n${rewardLine}` : ''}\n\nRepay here: https://moodeng.app/repay`;
+   return `Hi ${name}, ${line}${rewardLine ? `\n${rewardLine}` : ''}\n\nRepay here: https://moodeng.app/repay\n\n${payOnlyLine()}`;
 };
 
 /** Telegram/LINE/phone sign-ups get a placeholder address nobody reads (telegram_<id>@moodeng.app, line_<id>@…, phone_<id>@…). */
@@ -144,7 +145,8 @@ export const buildMessengerContent = (
    type: LoanNotificationType,
    loan: LoanNotificationLoan | null,
    aggregate: LoanNotificationAggregate | undefined,
-   { firstLoan = false, cashOut = 'en' }: { firstLoan?: boolean; cashOut?: CashOutLang | null } = {}
+   /** locale: the "pay only in your own account" line is said in their language (the rest is English). */
+   { firstLoan = false, cashOut = 'en', locale = null }: { firstLoan?: boolean; cashOut?: CashOutLang | null; locale?: string | null } = {}
 ): { text: string; card?: MessengerCard; followUpText?: string } | null => {
    if (type === 'funded' && loan) {
       const dashboardUrl = buildPushPayloadForType('funded', loan, aggregate, 'en')?.url;
@@ -157,7 +159,7 @@ export const buildMessengerContent = (
          return {
             text:
                `🎉 Welcome to the community, Moo-borrower! Your first loan is funded: ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-               `${repay}${due ? ` by ${due}` : ''} to build your record. Pay on time and your limit can grow, little by little. We're cheering for you! 🦛`,
+               `${repay}${due ? ` by ${due}` : ''} to build your record. Pay on time and your limit can grow, little by little. We're cheering for you! 🦛\n\n${payOnlyLine(locale)}`,
             card: {
                title: 'Welcome, Moo-borrower! 🎉',
                subtitle: 'Your first loan is funded. Repay on time and your limit can grow.',
@@ -171,7 +173,7 @@ export const buildMessengerContent = (
       return {
          text:
             `🎉 Great news, your loan is funded! ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.`,
+            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.\n\n${payOnlyLine(locale)}`,
          card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons: [CASH_OUT_BUTTON] },
          followUpText
       };
@@ -180,7 +182,7 @@ export const buildMessengerContent = (
    if (REMINDER_TYPES.includes(type)) {
       const payload = buildPushPayloadForType(type, loan, aggregate, 'en');
       return payload
-         ? { text: `${payload.title}\n${payload.body}`, card: { title: 'Repay on Moodeng Credit', button: { title: 'Repay now', url: payload.url } } }
+         ? { text: `${payload.title}\n${payload.body}\n\n${payOnlyLine(locale)}`, card: { title: 'Repay on Moodeng Credit', button: { title: 'Repay now', url: payload.url } } }
          : null;
    }
 
@@ -190,6 +192,10 @@ export const buildMessengerContent = (
 /** The push copy with "Can't pay on time? Tell us: moodeng.app/repay" under it, when the switch is on for them. Pure. */
 export const withCantPayLine = (payload: PushPayload, on: boolean, locale: string = 'en'): PushPayload =>
    on && payload ? { ...payload, body: `${payload.body}\n${cantPayLine(locale)}` } : payload;
+
+/** Funded and every reminder: "Pay only in moodeng.app. Never pay a person." under the push copy. Pure. */
+export const withPayOnlyLine = (payload: PushPayload, type: LoanNotificationType, locale: string = 'en'): PushPayload =>
+   payload && (type === 'funded' || REMINDER_TYPES.includes(type)) ? { ...payload, body: `${payload.body}\n${payOnlyInAppShort(locale)}` } : payload;
 
 /** True when no earlier funded (non-test) loan exists for this borrower. */
 export const isFirstFundedLoan = async (supabase: any, loan: LoanNotificationLoan): Promise<boolean> => {
@@ -431,7 +437,12 @@ export const sendBorrowerLoanNotification = async (
          const result = await sendPushToUser(
             options.push.supabase,
             options.push.userId,
-            (locale) => withCantPayLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, answerable, locale),
+            (locale) =>
+               withCantPayLine(
+                  withPayOnlyLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, type, locale),
+                  answerable,
+                  locale
+               ),
             { urgency: type === 'overdue' || type === 'final_reminder' ? 'high' : 'normal' }
          );
          pushSent = result.sent > 0;
@@ -455,7 +466,7 @@ export const sendBorrowerLoanNotification = async (
    // The funded message's "How will you cash out?": in Filipino for 'fil' accounts, never for Indonesia.
    const cashOutWho = type === 'funded' && recipient.messenger_psid ? (idRecipient ?? (await resolveIdRecipient(recipient, loan, options.push))) : null;
    const cashOut: CashOutLang | null = cashOutWho?.market === 'ID' ? null : cashOutWho?.preferred_locale === 'fil' ? 'fil' : 'en';
-   const messengerContent = recipient.messenger_psid ? buildMessengerContent(type, loan, aggregate, { firstLoan, cashOut }) : null;
+   const messengerContent = recipient.messenger_psid ? buildMessengerContent(type, loan, aggregate, { firstLoan, cashOut, locale: idRecipient?.preferred_locale ?? cashOutWho?.preferred_locale ?? null }) : null;
    if (recipient.messenger_psid && messengerContent) {
       const result = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.text, card: messengerContent.card });
       messengerSent = result.ok;

@@ -12,8 +12,6 @@ export const idAffiliate: Record<string, string> = {
    'We check them and send their first loan.': 'Kami cek mereka lalu kirim pinjaman pertamanya.',
    'You earn $5. We send it to your Moodeng wallet.': 'Kamu dapat $5. Kami kirim ke dompet Moodeng-mu.',
    'You earn $5. We pay on the 15th and the 30th of every month.': 'Kamu dapat $5. Kami membayar setiap tanggal 15 dan 30.',
-   '👇 Below you can see each friend and what they still need to do. Friend forgot your code? Tap “Add them” at the bottom.':
-      '👇 Di bawah ini kamu bisa lihat setiap teman dan apa yang masih perlu mereka lakukan. Temanmu lupa kodemu? Pakai “Tambahkan dia” di paling bawah.',
    'My Referral Code': 'Kode referalku',
    'Your code': 'Kodemu',
    'for you, per friend who repays': 'untukmu, per teman yang membayar',
@@ -104,21 +102,14 @@ export const idAffiliate: Record<string, string> = {
    '⏱ Repaid counts only in the last 2 weeks before it’s due. Paying earlier doesn’t count.':
       '⏱ Pembayaran hanya dihitung dalam 2 minggu terakhir sebelum jatuh tempo. Bayar lebih cepat tidak dihitung.',
    'Share your code to earn your first $5': 'Bagikan kodemu untuk dapat $5 pertamamu',
-   'Add a friend you referred': 'Tambahkan teman yang kamu ajak',
-   "Friend didn't type your code?": 'Temanmu tidak mengetik kodemu?',
-   "Friend didn't type your code? Add them": 'Temanmu tidak mengetik kodemu? Tambahkan dia',
    "We'll find them. If they joined in the last 30 days, you earn $5 when they repay.":
       'Kami akan cari mereka. Kalau mereka bergabung dalam 30 hari terakhir, kamu dapat $5 saat mereka membayar.',
-   'We’ll find them and show them in your list so you can follow along. Only friends who typed your code earn you money.':
-      'Kami akan cari mereka dan tampilkan di daftarmu supaya kamu bisa memantau. Hanya teman yang mengetik kodemu yang menghasilkan uang untukmu.',
    'Their name (as on Facebook)': 'Nama mereka (seperti di Facebook)',
    'Their Facebook profile link (optional)': 'Link profil Facebook mereka (opsional)',
    'Their phone number (optional)': 'Nomor HP mereka (opsional)',
    'Send to Moodeng': 'Kirim ke Moodeng',
    "Got it — we're checking": 'Oke — kami sedang mengecek',
-   ". They'll show up above once we find them.": '. Namanya akan muncul di atas setelah kami temukan.',
    'We’re checking': 'Sedang kami cek',
-   'Couldn’t find them': 'Tidak ketemu',
    'Paste their Facebook profile link (facebook.com/…).': 'Tempel link profil Facebook mereka (facebook.com/…).',
    'That looks like your own account.': 'Sepertinya itu akunmu sendiri.',
    "Enter your friend's name": 'Masukkan nama temanmu',
@@ -127,8 +118,6 @@ export const idAffiliate: Record<string, string> = {
       'Ada 5 temanmu yang menunggu kami cek. Kami akan segera mengeceknya.',
    'You already added': 'Kamu sudah menambahkan',
    "— we're checking it.": '— sedang kami cek.',
-   '🧾 Send us your invoice from the 25th. We pay at the end of the month.':
-      '🧾 Kirim invoice-mu mulai tanggal 25. Kami membayar di akhir bulan.',
    'Your invoice': 'Invoice-mu',
    'Send your invoice': 'Kirim invoice-mu',
    'Send my invoice': 'Kirim invoice-ku',
@@ -258,5 +247,35 @@ export const idAffiliate: Record<string, string> = {
    'They paid on time. Repay a loan of your own to unlock your 30 Pandesal':
       'Mereka bayar tepat waktu. Bayar pinjamanmu sendiri untuk membuka 30 Pandesal-mu',
    'Earn Pandesal per friend': 'Dapat Pandesal per teman',
-   'Pandesal for every friend who pays on time': 'Pandesal untuk setiap teman yang bayar tepat waktu'
+   'Pandesal for every friend who pays on time': 'Pandesal untuk setiap teman yang bayar tepat waktu',
+   // Partner page without names, partner rules (2026-12-25).
+   '⚠️ Never take a friend’s payment. They pay only in their own account at moodeng.app.':
+      '⚠️ Jangan pernah menerima pembayaran dari teman. Mereka hanya membayar di akun mereka sendiri di moodeng.app.',
+   'Friends joined': 'Teman yang bergabung',
+   'Your Pandesal': 'Pandesal kamu',
+   'What you earned': 'Yang kamu dapat',
+   'Friend 7': 'Teman 7',
+   'Food voucher': 'Voucher makanan',
+   'Not claimed': 'Belum diklaim',
+   'Show all 12': 'Lihat semua (12)',
+   '🔒 We don’t show names or loans. It keeps your friends safe from scams.':
+      '🔒 Kami tidak menampilkan nama atau pinjaman. Ini menjaga temanmu aman dari penipuan.',
+   'You earn your reward. We pay on the 15th and the 30th of every month.': 'Kamu dapat hadiahmu. Kami membayar setiap tanggal 15 dan 30.',
+   '👇 Below is what you earned. It updates on the 15th and the 30th. Think a friend is missing? Tell us at the bottom.':
+      '👇 Di bawah ini yang kamu dapat. Diperbarui setiap tanggal 15 dan 30. Ada teman yang kurang? Beri tahu kami di bagian bawah.',
+   'A friend is missing': 'Ada teman yang kurang',
+   'Think a friend is missing?': 'Ada teman yang kurang?',
+   'Think a friend is missing? Tell us': 'Ada teman yang kurang? Beri tahu kami',
+   'Send us their name. We check your total and fix it if it’s wrong. We can’t tell you if they borrowed or repaid.':
+      'Kirim nama mereka. Kami cek totalmu dan perbaiki kalau salah. Kami tidak bisa memberi tahu apakah mereka meminjam atau sudah membayar.',
+   '. If something was missing, we fix it in your next update.': '. Kalau ada yang kurang, kami perbaiki di pembaruanmu berikutnya.',
+   'Checked ✓': 'Sudah dicek ✓',
+   '“Checked” means your total is right, or we fix it in your next update.':
+      '“Sudah dicek” berarti totalmu benar, atau kami perbaiki di pembaruanmu berikutnya.',
+   '🚫 Never take a borrower’s payment. You sign this first.':
+      '🚫 Jangan pernah menerima pembayaran peminjam. Kamu tanda tangani ini dulu.',
+   'Sign the partner rules first. Open your link again.': 'Tanda tangani aturan partner dulu. Buka lagi tautanmu.',
+   Earned: 'Didapat',
+   Coming: 'Segera',
+   Claimed: 'Sudah diklaim'
 };

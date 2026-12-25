@@ -3,6 +3,7 @@
 // withdrawal-notification for the Messenger message and the repay line on email + Telegram.
 import { effectiveAmountDue, effectiveDueDate } from './repaymentSchedule.ts';
 import { feeDiscountView } from './feeDiscountAmount.ts';
+import { payOnlyLine } from './payOnlyInApp.ts';
 
 export type OpenLoan = {
    due_date: string | null;
@@ -58,5 +59,5 @@ export const REPAY_URL = 'https://moodeng.app/repay';
 export const buildCashoutMessengerText = (amount: number, exchange: string, repay: NextRepay | null, now = new Date()): string => {
    const sent = `✅ Cash-out sent! Your ${formatAmount(amount)} USDC is on its way to ${exchange}. It usually arrives in a few minutes.`;
    if (!repay) return sent;
-   return `${sent}\n\n📅 ${repayLine(repay, now)}\nRepay here 👉 ${REPAY_URL}`;
+   return `${sent}\n\n📅 ${repayLine(repay, now)}\nRepay here 👉 ${REPAY_URL}\n\n${payOnlyLine()}`;
 };

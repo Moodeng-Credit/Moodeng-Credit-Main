@@ -5,10 +5,12 @@ import {
    type AffiliateReferral,
    affiliateTotals,
    friendChecks,
-   newPayouts,
+   newPayments,
    nextAffiliatePayday,
+   parseAffiliateDashboard,
    referralStage,
    referralStep,
+   repaidFriends,
    splitCodes
 } from '@/lib/affiliateDashboard';
 
@@ -85,24 +87,25 @@ describe('affiliate dashboard', () => {
    });
 
    it('counts milestones from code friends who repaid, never claimed ones', () => {
-      const m = affiliateMilestones([
-         { ...base, repaid: true },
-         { ...base, repaid: true, claimed: true }
-      ]);
+      const m = affiliateMilestones(
+         repaidFriends([
+            { ...base, repaid: true },
+            { ...base, repaid: true, claimed: true }
+         ])
+      );
       expect(m[0]).toMatchObject({ goal: 1, progress: 1, done: true });
       expect(m[1]).toMatchObject({ goal: 3, progress: 1, done: false });
    });
 
-   it('pops up only payouts newer than the last one seen (14 days on a first visit)', () => {
+   it('pops up only money sent after the last one seen (14 days on a first visit)', () => {
       const now = Date.parse('2026-11-14T00:00:00Z');
-      const paid = (paid_at: string) => ({ ...base, repaid: true, payout_status: 'paid' as const, paid_at });
-      const list = [
-         paid('2026-11-13T00:00:00Z'),
-         paid('2026-10-01T00:00:00Z'),
-         { ...base, repaid: true, payout_status: 'unpaid' as const }
-      ];
-      expect(newPayouts(list, null, now)).toEqual({ count: 1, amount: 10, latest: '2026-11-13T00:00:00Z' });
-      expect(newPayouts(list, '2026-11-13T00:00:00Z', now).count).toBe(0);
+      const list = ['2026-11-13T00:00:00Z', '2026-11-12T00:00:00Z', '2026-10-01T00:00:00Z'].map((sent_at) => ({
+         amount: 10,
+         tx_hash: null,
+         sent_at
+      }));
+      expect(newPayments(list, null, now)).toEqual({ amount: 20, latest: '2026-11-13T00:00:00Z' });
+      expect(newPayments(list, '2026-11-13T00:00:00Z', now)).toEqual({ amount: 0, latest: null });
    });
 
    it('shows documents then call status for friends not approved yet', () => {
@@ -148,6 +151,53 @@ describe('funded-friend rewards (pay on funding, paid on the 15th and 30th)', ()
       expect(day('2027-02-20T03:00:00Z')).toBe('2027-02-28');
       // 23:30 UTC on the 15th is already the 16th in Bangkok.
       expect(day('2026-12-15T23:30:00Z')).toBe('2026-12-30');
+   });
+});
+
+describe('your own page: money and counts, never people (20261226040000)', () => {
+   const summary = {
+      as_of: '2026-12-15',
+      next_update: '2026-12-30',
+      next_payday: '2026-12-30',
+      joined: 11,
+      earned: '25.00',
+      paid: 20,
+      coming: 5,
+      ahead_left: 0,
+      pandesal: 0,
+      friends: [
+         { n: 5, amount: '5.00', unit: 'usd', status: 'coming', ref: 'fr-5' },
+         { n: 4, amount: 5, unit: 'usd', status: 'paid' },
+         { amount: 20, unit: 'usd', status: 'paid' },
+         { n: 1, amount: 30, unit: 'pandesal', status: 'waiting', full_name: 'Secret Name' }
+      ]
+   };
+   it('reads the totals and the numbered friends, and drops anything else about them', () => {
+      const d = parseAffiliateDashboard({ codes: [], referrals: [], summary });
+      expect(d.summary).toMatchObject({ asOf: '2026-12-15', nextUpdate: '2026-12-30', joined: 11, earned: 25, paid: 20, coming: 5 });
+      expect(d.summary?.friends).toEqual([
+         { n: 5, amount: 5, unit: 'usd', status: 'coming', ref: 'fr-5' },
+         { n: 4, amount: 5, unit: 'usd', status: 'paid', ref: null },
+         { n: null, amount: 20, unit: 'usd', status: 'paid', ref: null },
+         { n: 1, amount: 30, unit: 'pandesal', status: 'waiting', ref: null }
+      ]);
+      expect(JSON.stringify(d.summary)).not.toContain('Secret');
+   });
+   it('has no totals on the team’s view or an older server, and asks for the rules only when the server does', () => {
+      expect(parseAffiliateDashboard({ codes: [] }).summary).toBeNull();
+      expect(parseAffiliateDashboard({ codes: [], rules: { en: 'A\nB' } }).rules).toBeNull();
+      expect(parseAffiliateDashboard({ codes: [], rules_needed: true, rules: { en: 'A\nB', fil: 'C\nD' } }).rules).toEqual({
+         en: 'A\nB',
+         fil: 'C\nD'
+      });
+   });
+   it('puts the most used code first from the server’s own count', () => {
+      const code = { boost_amount: 0, payout_amount: 5, is_active: true };
+      const codes = [
+         { ...code, code: 'NEW', uses: 0 },
+         { ...code, code: 'OLD', uses: 8 }
+      ];
+      expect(splitCodes(codes, []).main?.code).toBe('OLD');
    });
 });
 

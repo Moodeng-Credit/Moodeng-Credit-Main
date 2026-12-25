@@ -1,9 +1,12 @@
 import { assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
 import { buildLoanNotificationEmail } from './loanNotifications.ts';
+import { payOnlyLine } from './payOnlyInApp.ts';
 
 // With the reminder_answers switch off, the four reminder emails must be byte-for-byte what the base branch
 // (signup-reach-card) sends. These sha-256 hashes were made ONCE from that branch's loanNotifications.ts with the same
 // made-up inputs (a scratch script, 2026-12-20); never regenerate them from this branch.
+// Since 2026-12-25 every reminder also carries "Pay only in your own account…": checked first, then taken out, so the
+// rest is still compared with the saved hashes.
 const BASE: Record<string, { subject: string; text: string; html: string }> = {
    "urgent_reminder": {
       "subject": "fbbb948bcdca7f9d36bbfb4b38df30a9a6bf68a028b345c556cb4ee0440868fa",
@@ -44,7 +47,14 @@ const sha = async (s: string) =>
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
 // deno-lint-ignore no-explicit-any
-const email = (type: string, opts?: { cantPayLine?: boolean }) => buildLoanNotificationEmail(type as any, loan as any, recipient as any, aggregate as any, opts);
+const rawEmail = (type: string, opts?: { cantPayLine?: boolean }) => buildLoanNotificationEmail(type as any, loan as any, recipient as any, aggregate as any, opts);
+const email = (type: string, opts?: { cantPayLine?: boolean }) => {
+   const e = rawEmail(type, opts);
+   const lines = (body: string) => body.split('\n').filter((l) => l.includes(payOnlyLine()));
+   assertEquals([lines(e.text).length, lines(e.html).length], [1, 1]);
+   const without = (body: string) => body.split('\n').filter((l) => !l.includes(payOnlyLine())).join('\n');
+   return { ...e, text: without(e.text), html: without(e.html) };
+};
 
 for (const type of Object.keys(BASE)) {
    Deno.test(`switch off: the ${type} email is byte-identical to the base branch`, async () => {

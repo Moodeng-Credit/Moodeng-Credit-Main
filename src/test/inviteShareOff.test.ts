@@ -1,16 +1,17 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createElement, type ReactElement } from 'react';
 
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createElement, type ReactElement } from 'react';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import AffiliateDashboardPage from '@/app/affiliate/page';
-import EarnCard from '@/components/cards2/EarnCard';
 import { CARDS2_COPY } from '@/components/cards2/copy';
+import EarnCard from '@/components/cards2/EarnCard';
+
+import AffiliateDashboardPage from '@/app/affiliate/page';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
@@ -22,6 +23,8 @@ import { SharkFighterCard, SharkFighterRow, StampGrid } from '@/views/referral/s
 // Both new switches OFF (invite_reward = cash, share_wins = off): every screen this branch touches renders
 // byte-for-byte what origin/staging rendered. The fixtures were captured from the untouched tree
 // (CAPTURE=1 vitest run src/test/inviteShareOff.test.ts, before any edit) and must never be re-captured.
+// One exception: the three affiliate-page fixtures were captured again on 2026-12-25, when the page stopped showing people
+// (totals and "Friend 3" instead of names, 20261226040000). Same rule from there on.
 
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
 
@@ -71,7 +74,14 @@ const CASES: Array<[string, () => ReactElement, string?]> = [
    ],
    [
       'how-to-invite.html',
-      () => createElement(HowToInvite, { code: 'MARIAC12345', link: 'https://moodeng.app/r/MARIAC12345', rewardUsd: 2, onShare: noop, onCopy: noop })
+      () =>
+         createElement(HowToInvite, {
+            code: 'MARIAC12345',
+            link: 'https://moodeng.app/r/MARIAC12345',
+            rewardUsd: 2,
+            onShare: noop,
+            onCopy: noop
+         })
    ],
    ['affiliate-unlocked-card.html', () => createElement(AffiliateUnlockedCard, { isPreview: true })],
    [
