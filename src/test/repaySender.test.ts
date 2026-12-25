@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { isOwnFundingRecord, lenderSender, repaySenderIsProven, trustedVault } from '../../supabase/functions/_shared/repaySender';
+import { isOwnFundingRecord, isVault, lenderSender, repaySenderIsProven, trustedVault } from '../../supabase/functions/_shared/repaySender';
 import { VAULT_ADDRESS } from '../../supabase/functions/_shared/vaultWatch';
 
 const PAYOUT = '0x1111111111111111111111111111111111111111';
@@ -54,7 +54,8 @@ describe('whose wallet sent a funding', () => {
       lenderSender({ from, payoutWallet: PAYOUT, callerFundedFromIt, othersFundedFromIt });
 
    it('knows the vault and the payout wallet, whatever the history says', () => {
-      expect(sent(VAULT_ADDRESS.toLowerCase(), true, true)).toBe('vault');
+      expect(isVault(VAULT_ADDRESS.toLowerCase())).toBe(true);
+      expect(isVault(OTHER)).toBe(false);
       expect(sent(PAYOUT, true)).toBe('borrower');
    });
 
@@ -91,6 +92,13 @@ describe('a funding recorded a second time by the same admin', () => {
 
 describe('a payment a closed loan cannot take', () => {
    const source = readFileSync('supabase/functions/confirm-loan-payment/index.ts', 'utf8');
+
+   it('is refused for every action when the vault sent it, before anything else is looked at', () => {
+      const refusal = source.indexOf('if (isVault(transfer.from))');
+      expect(refusal).toBeGreaterThan(0);
+      expect(refusal).toBeLessThan(source.indexOf('const sentBy ='));
+      expect(refusal).toBeLessThan(source.indexOf('if (closedReason) return'));
+   });
 
    it('is never spent: only record_loan_payment spends', () => {
       expect(source).not.toMatch(/from\('used_payment_hashes'\)\s*\.insert/);

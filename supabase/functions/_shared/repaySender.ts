@@ -22,22 +22,23 @@ export const trustedVault = (stored: string | null | undefined): string | null =
 export const repaySenderIsProven = (p: { viaVault: boolean; from: string; payoutWallet: string | null | undefined }): boolean =>
    p.viaVault || same(p.from, p.payoutWallet);
 
+/** Did BitRepo's vault send it? No person's payment does: a draw is recorded from admin only. */
+export const isVault = (from: string): boolean => same(from, VAULT_ADDRESS);
+
 /**
  * Whose wallet sent a funding payment (or returned interest), as far as earlier funded loans tell:
- *   'vault'         BitRepo's vault: such a loan is recorded from admin only
  *   'borrower'      the wallet the loan pays out to: not a lender's money
  *   'caller'        the person confirming it has funded from this wallet before (others may have too: shared wallets)
  *   'other_lender'  only other lenders have funded from it: the team looks first
  *   'new'           no loan was funded from it yet: a new lender, a new wallet, an exchange. Recorded as always
  */
-export type LenderSender = 'vault' | 'borrower' | 'caller' | 'other_lender' | 'new';
+export type LenderSender = 'borrower' | 'caller' | 'other_lender' | 'new';
 export const lenderSender = (p: {
    from: string;
    payoutWallet: string | null | undefined;
    callerFundedFromIt: boolean;
    othersFundedFromIt: boolean;
 }): LenderSender => {
-   if (same(p.from, VAULT_ADDRESS)) return 'vault';
    if (same(p.from, p.payoutWallet)) return 'borrower';
    if (p.callerFundedFromIt) return 'caller';
    return p.othersFundedFromIt ? 'other_lender' : 'new';
