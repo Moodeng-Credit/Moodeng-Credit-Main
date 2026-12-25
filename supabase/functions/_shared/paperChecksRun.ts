@@ -6,6 +6,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { fileMarkers } from './fileForensics.ts';
 import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, reusedIn, riskOf, scoreOf } from './incomeDocs.ts';
 import { nameLevel } from './nameLevel.ts';
+import { notTheirOwn } from './ownAccounts.ts';
 import { paperChecks, type PaperChecks } from './paperChecks.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
 import type { GamblingFile } from './statementGambling.ts';
@@ -40,13 +41,14 @@ export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string
    return (data as { full_name?: string | null } | null)?.full_name ?? null;
 };
 
-/** Did another account send one of these files? */
+/** Did somebody else's account send one of these files? Their own second account does not count (ownAccounts.ts). */
 const sentByOthers = async (svc: Pick<SupabaseClient, 'from'>, userId: string, hashes: readonly string[] | null): Promise<boolean> => {
    if (!hashes?.length) return false;
    const found = await Promise.all(
-      ['document_scans', 'income_documents'].map((t) => svc.from(t).select('user_id').overlaps('file_hashes', [...hashes]).neq('user_id', userId).limit(1))
+      ['document_scans', 'income_documents'].map((t) => svc.from(t).select('user_id').overlaps('file_hashes', [...hashes]).neq('user_id', userId).limit(50))
    );
-   return found.some((r) => (r.data?.length ?? 0) > 0);
+   const others = found.flatMap((r) => ((r.data ?? []) as Array<{ user_id: string }>).map((x) => x.user_id));
+   return (await notTheirOwn(svc, userId, others)).size > 0;
 };
 
 type SavedScan = { userId: string | null; origin: string; slot?: string | null; paths: string[]; doc: Extracted; bytes?: Uint8Array[] };
