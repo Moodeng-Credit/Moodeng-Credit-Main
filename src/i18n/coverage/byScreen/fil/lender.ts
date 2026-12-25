@@ -16,7 +16,7 @@ export const filLender: Record<string, string> = {
    'Lender report. Enter the password you were given.': 'Report para sa lender. Ilagay ang password na ibinigay sa iyo.',
    'View report': 'Tingnan ang report',
    'That password isn’t right.': 'Mali ang password.',
-   'Too many tries — please wait 15 minutes and try again.': 'Masyadong maraming subok — maghintay ng 15 minuto at subukan ulit.',
+   'Too many tries. Please try again later or message us.': 'Masyadong maraming subok. Subukan ulit mamaya o i-message kami.',
    'Couldn’t load the report. Please try again in a moment.': 'Hindi ma-load ang report. Subukan ulit maya-maya.',
    'Reading payments on Base…': 'Binabasa ang mga bayad sa Base…',
    'Why Lend reading progress 11%': 'Nabasa na sa Bakit magpahiram: 11%',

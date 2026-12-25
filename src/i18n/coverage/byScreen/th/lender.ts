@@ -14,7 +14,7 @@ export const thLender: Record<string, string> = {
    'Lender report. Enter the password you were given.': 'รายงานสำหรับผู้ให้กู้ กรอกรหัสผ่านที่คุณได้รับ',
    'View report': 'ดูรายงาน',
    'That password isn’t right.': 'รหัสผ่านไม่ถูกต้อง',
-   'Too many tries — please wait 15 minutes and try again.': 'ลองหลายครั้งเกินไป — โปรดรอ 15 นาทีแล้วลองอีกครั้ง',
+   'Too many tries. Please try again later or message us.': 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งภายหลังหรือส่งข้อความหาเรา',
    'Couldn’t load the report. Please try again in a moment.': 'โหลดรายงานไม่สำเร็จ โปรดลองอีกครั้งในอีกสักครู่',
    'Reading payments on Base…': 'กำลังอ่านรายการชำระบน Base…',
    'Why Lend reading progress 11%': 'อ่านหน้าทำไมต้องปล่อยกู้ไปแล้ว 11%',
