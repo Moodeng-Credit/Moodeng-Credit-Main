@@ -25,7 +25,8 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import AdminQuickSearch from '@/app/admin/AdminQuickSearch';
 import { isClosedOldLoan } from '@/app/admin/adminStatus';
-import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import { type AdminCallFace, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import ApproveButtons from '@/app/admin/ApproveButtons';
 import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
@@ -183,7 +184,7 @@ function Photo({ label, url }: { label: string; url: string }) {
    );
 }
 
-// Approve / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
+// Approve for call / Approve for loan / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
 // gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
 // borrower can't be rejected from here, so decided people get no buttons.
 function AccessButtons({
@@ -200,16 +201,11 @@ function AccessButtons({
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
    const decided = status === 'approved' || status === 'rejected';
-   const act = async (kind: 'approve' | 'reject') => {
-      const ask =
-         kind === 'reject'
-            ? `Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`
-            : `Approve ${name}? They're told they can borrow.`;
-      if (!window.confirm(ask)) return;
+   const run = async (work: () => Promise<{ ok: boolean; summary: string }>) => {
       setBusy(true);
       setNote(null);
       try {
-         const result = await (kind === 'reject' ? rejectAdminUser(userId) : approveAdminUser(userId));
+         const result = await work();
          setNote({ ok: result.ok, text: result.summary });
          onChanged();
       } catch (err) {
@@ -218,23 +214,20 @@ function AccessButtons({
          setBusy(false);
       }
    };
+   const reject = () => {
+      if (window.confirm(`Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`))
+         void run(() => rejectAdminUser(userId));
+   };
    if (decided && !note) return null;
    return (
       <>
          {!decided ? (
             <>
+               <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} />
                <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void act('approve')}
-                  className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-700 px-3 text-[13px] font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
-               >
-                  Approve
-               </button>
-               <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void act('reject')}
+                  onClick={reject}
                   className="inline-flex min-h-9 items-center justify-center rounded-lg border border-red-800 px-3 text-[13px] font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50"
                >
                   Reject
@@ -392,10 +385,10 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   <Pill tone={accessTone(u.loan_access_status)}>
                      {u.loan_access_status === 'approved'
                         ? approvedByBackfill(u.loan_access_approved_at)
-                           ? 'Approved before Sep 25, 2026'
-                           : `Approved ${bkkDate(u.loan_access_approved_at)}`
+                           ? 'Approved for loan before Sep 25, 2026'
+                           : `Approved for loan ${bkkDate(u.loan_access_approved_at)}`
                         : u.loan_access_status === 'none'
-                          ? 'Not approved yet'
+                          ? 'Not approved for loan yet'
                           : (u.loan_access_status ?? 'No access')}
                   </Pill>
                   {u.account_status === 'active' ? null : <Pill tone="bad">{`Account ${u.account_status ?? 'unknown'}`}</Pill>}

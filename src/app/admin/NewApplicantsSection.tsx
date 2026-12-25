@@ -160,7 +160,7 @@ function SortView({
          <button className="bento-link" onClick={onBack} type="button">
             Back to the days
          </button>
-         <h1>Approve, ask or reject</h1>
+         <h1>Approve for call, ask or reject</h1>
          {stillOpen.length ? (
             <p className="mt-3 font-bold text-[#b60413]" role="alert">
                You said no, but the account is not closed yet: {stillOpen.join(', ')}. Open the person to check.
@@ -298,7 +298,7 @@ export default function NewApplicantsSection() {
                      onClick={() => setParams({ view: 'sort' })}
                      type="button"
                   >
-                     Approve, ask or reject
+                     Approve for call, ask or reject
                   </button>
                </div>
             </div>

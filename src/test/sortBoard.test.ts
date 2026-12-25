@@ -145,7 +145,7 @@ describe('the board', () => {
    });
 
    it('sends nothing while names are moved or when the summary is backed out of', async () => {
-      await press(document.querySelector<HTMLElement>('[aria-label="Approve Test 1"]') ?? undefined);
+      await press(document.querySelector<HTMLElement>('[aria-label="Approve for call: Test 1"]') ?? undefined);
       await press(document.querySelector<HTMLElement>('[aria-label="Reject Test 2"]') ?? undefined);
       expect([sideOf('Test 1'), sideOf('Test 2'), sideOf('Test 3')]).toEqual(['yes', 'no', 'wait']);
       await press(get('sort-review')[0]);
@@ -192,7 +192,7 @@ describe('the board', () => {
 
    it('says so and leaves the lists alone when nothing could be sent', async () => {
       onConfirm.mockRejectedValue(new Error('Could not check them first, so nothing was sent. Try again.'));
-      await press(document.querySelector<HTMLElement>('[aria-label="Approve Test 2"]') ?? undefined);
+      await press(document.querySelector<HTMLElement>('[aria-label="Approve for call: Test 2"]') ?? undefined);
       await press(get('sort-review')[0]);
       readIt();
       await press(get('sort-confirm')[0]);
@@ -238,13 +238,13 @@ describe('the board', () => {
    it('cannot confirm while a question is still being written', async () => {
       let answer: (draft: AskDraft) => void = () => undefined;
       onDraft.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-      await tap('Approve Test 2');
+      await tap('Approve for call: Test 2');
       await tap('Ask them: Test 1');
       await press(get('sort-review')[0]);
       const confirm = () => get('sort-confirm')[0] as HTMLButtonElement;
       expect([confirm().disabled, confirm().textContent]).toEqual([true, 'Writing the question…']);
       await act(async () => answer(drafts('Who pays you each month?')));
-      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1, ask 1']);
+      expect([confirm().disabled, confirm().textContent]).toEqual([false, 'Confirm: approve 1 for call, ask 1']);
       // It only just appeared: a tap meant for something else must not send it.
       await press(confirm());
       expect(onConfirm).not.toHaveBeenCalled();

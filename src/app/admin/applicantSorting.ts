@@ -77,7 +77,7 @@ type Now = {
 export const alreadyDecided = (now: Now | undefined): string | null => {
    if (!now) return 'Not found any more: reload the list.';
    const by = now.team_decided_by ? ` by ${now.team_decided_by}` : '';
-   if (now.team_decision) return `Already ${now.team_decision === 'good' ? 'approved' : 'turned down'}${by}. Nothing changed.`;
+   if (now.team_decision) return `Already ${now.team_decision === 'good' ? 'approved for call' : 'turned down'}${by}. Nothing changed.`;
    if (now.user?.loan_access_status === 'rejected') return 'Already turned down. Nothing changed.';
    if (now.user?.loan_access_status === 'approved') return 'Already approved to borrow. Nothing changed.';
    return null;
@@ -121,7 +121,11 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
          });
          result = error
             ? { userId: move.userId, ok: false, text: 'That did not save. Try again.' }
-            : { userId: move.userId, ok: true, text: move.side === 'yes' ? 'Approved: told to book their call' : 'Turned down' };
+            : {
+                 userId: move.userId,
+                 ok: true,
+                 text: move.side === 'yes' ? 'Approved for call. The message to book it is on its way.' : 'Turned down'
+              };
       }
       results.push(result);
       onResult?.(result);

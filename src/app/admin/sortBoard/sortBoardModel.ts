@@ -11,7 +11,7 @@ export type Side = 'wait' | 'yes' | 'no' | 'ask';
 export type Sides = Record<string, Exclude<Side, 'wait'>>;
 export type Reasons = Record<string, string>;
 
-export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve', no: 'Reject', ask: 'Ask them' };
+export const SIDE_NAME: Record<Side, string> = { wait: 'Waiting', yes: 'Approve for call', no: 'Reject', ask: 'Ask them' };
 /** Left to right, the same on a phone and on a computer. */
 export const SIDE_ORDER: readonly Side[] = ['no', 'wait', 'ask', 'yes'];
 

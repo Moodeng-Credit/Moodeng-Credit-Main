@@ -157,7 +157,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
    const forNowCount = (rows ?? []).filter((r) => r.retryAt).length;
 
    const approve = async (row: RejectedRow) => {
-      if (!window.confirm(`Approve ${row.name} after all? They'll get the "You're approved" message.`)) return;
+      if (!window.confirm(`Approve ${row.name} for a LOAN after all?\n\nThey're told now that they can borrow.`)) return;
       setBusyId(row.userId);
       setNotice(null);
       try {
@@ -263,7 +263,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
                                  onClick={() => approve(row)}
                                  className="rounded-xl border border-emerald-700 px-4 py-2 text-sm font-black text-emerald-300 hover:bg-emerald-950 disabled:opacity-50"
                               >
-                                 ✅ Approve after all
+                                 ✅ Approve for loan after all
                               </button>
                            </div>
                         </div>
