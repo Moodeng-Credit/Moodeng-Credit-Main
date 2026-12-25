@@ -6,7 +6,7 @@
 -- (app_private.flood_guard_take, 20261130170500). A tap with no live code is not counted.
 -- Both bodies are the live ones of 2026-12-25 plus the count (md5 of prosrc before: mark_messenger_chat_opened
 -- 2a13eca7c62d1b014d505042872f9421, mark_messenger_chat_opened_by_code 4e16dbb519b03678b1d313b69f744945).
--- It stops if a live body is another one. Grants and search_path stay as they are. Safe to run again.
+-- It stops if a live body is another one: run the whole file in one transaction, so nothing after the check is kept. Grants and search_path stay as they are. Safe to run again.
 --
 -- ROLLBACK (the bodies before this file; grants stay):
 --   mark_messenger_chat_opened: the create statement in 20261011010000_messenger_chat_opened.sql.
