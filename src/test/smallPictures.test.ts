@@ -41,6 +41,11 @@ const APP_SCREENS = [
    'public/landing/open-in-browser.js'
 ];
 
+const LANDING_PAGES = ['index', 'old-mobile', 'how-it-works', 'how-to-repay', 'how-to-cash-out', 'credit-levels', 'for-lenders', 'about'];
+/** What the page itself draws; not comments, link previews, or the phone page's block that phones hide (never downloaded). */
+const drawnBy = (html: string) =>
+   [...html.replace(/<!--[\s\S]*?-->|<section class="sec-honesty"[\s\S]*?<\/section>/g, '').matchAll(/<img\b[^>]*?\bsrc="(\/[^"?]+)/g)].map((match) => match[1]);
+
 describe('small pictures', () => {
    it.each(APP_SCREENS)('%s asks only for pictures that exist and are under 100 KB', (path) => {
       const pictures = picturesIn(path);
@@ -51,11 +56,21 @@ describe('small pictures', () => {
       }
    });
 
+   it.each(LANDING_PAGES.map((name) => `public/landing/${name}.html`))('%s draws only pictures that exist, screenshots and icons under 300 KB', (path) => {
+      const pictures = drawnBy(read(path));
+      expect(pictures.length).toBeGreaterThan(0);
+      for (const picture of pictures) {
+         expect(existsSync(inPublic(picture)), picture).toBe(true);
+         if (!/\.jpe?g$/.test(picture)) expect(statSync(inPublic(picture)).size, picture).toBeLessThan(300_000);
+      }
+   });
+
    it('the PNGs that others link to stay: emails, link previews, notifications', () => {
       const linked = [
          ...picturesIn('scripts/update-supabase-auth-email-templates.mjs'),
          '/hippos/hippo-purple-envelope-email.png', // loan emails (supabase/functions/_shared/loanNotifications.ts)
          '/moodenglogo.png', // public/sw.js
+         '/landing/assets/credit-levels/earned-progress.png', // og:image of /credit-levels and two articles
          '/brand/moodeng-logo.png' // og:image and the company's logo for search engines
       ];
       for (const picture of linked) expect(existsSync(inPublic(picture)), picture).toBe(true);
