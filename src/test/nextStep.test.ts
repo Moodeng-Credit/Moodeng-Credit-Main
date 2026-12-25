@@ -64,6 +64,21 @@ describe('what the server says', () => {
       expect(parseMyNextStep('hello')).toBeNull();
       expect(parseMyNextStep({})).toBeNull();
    });
+   it('what they already sent: only done or being checked, anything else left out', () => {
+      const read = parseMyNextStep({
+         on: true,
+         stage: 'papers',
+         step: 'send_papers',
+         have: [{ label: 'Payslips for the whole month', state: 'done' }, { label: 'Your electric bill', state: 'checking' }, { label: 'X', state: 'refused' }, { state: 'done' }, null]
+      });
+      expect(read).toMatchObject({
+         have: [
+            { label: 'Payslips for the whole month', state: 'done' },
+            { label: 'Your electric bill', state: 'checking' }
+         ]
+      });
+      expect(parseMyNextStep({ on: true, stage: 'papers', step: 'send_papers' })).toMatchObject({ have: [] });
+   });
    it('a link is one of our pages or our chat, nothing else', () => {
       for (const ok of ['/screen', '/onboarding/connect?step=call', '/request-board?highlight=0b1c-2d', 'messenger'])
          expect(safeNextStepLink(ok)).toBe(ok);
@@ -101,6 +116,7 @@ describe('the card', () => {
             const w = nextStepWords(card(id), own ? 'fil' : 'en', 'Asia/Manila', locale);
             const written = own ? ['call_booked', 'answer', 'answer_again', 'send_papers'] : ['call_booked'];
             const texts = [written.includes(step) ? null : w.title, w.line, w.more, w.action, own ? null : w.turn];
+            texts.push(...(card(id).have.length ? ['Done', 'Being checked'] : []));
             for (const text of texts) if (text && !getTranslation(map, text)) missing.add(`${locale}: ${text}`);
          }
       }
@@ -317,6 +333,15 @@ describe('on the screen', () => {
          if (!link || link === 'messenger' || link.startsWith('/proof/')) continue;
          expect(isPrivateNextStepLink(link), link).toBe(false);
       }
+      await render(createElement(NextStepCard, { card: card('send_papers_have'), language: 'en' }));
+      // One list: what we wait for first, then what is here or being checked, by a word and not only a colour.
+      expect(host.querySelectorAll('ul')).toHaveLength(1);
+      expect([...host.querySelectorAll('li')].map((l) => l.textContent)).toEqual([
+         'Your GCash history, from Nov 25 to today',
+         'Payslips for the whole monthDone',
+         'Your electric billBeing checked'
+      ]);
+      expect(host.querySelector('.rs-title')?.textContent).toBe(nextStepWords(card('send_papers_one'), 'en').title);
       await render(createElement(NextStepCard, { card: card('book_call'), language: 'en' }));
       expect(host.querySelector('.ns-btn')?.getAttribute('href')).toBe('/onboarding/connect');
    });

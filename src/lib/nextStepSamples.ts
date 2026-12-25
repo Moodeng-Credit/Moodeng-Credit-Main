@@ -15,6 +15,7 @@ const base = (stage: NextStepStage, whose: NextStepWhose, step: NextStepKey | nu
    step,
    since: null,
    items: [],
+   have: [],
    callAt: null,
    amount: null,
    link: null,
@@ -94,8 +95,28 @@ export const NEXT_STEP_SAMPLES = {
    },
    send_papers: { ...base('papers', 'them', 'send_papers'), link: '/proof/sample', amount: 20, items: [PAYSLIP, HISTORY] },
    send_papers_one: { ...base('team_check', 'them', 'send_papers'), link: '/proof/sample', amount: 20, items: [HISTORY] },
+   // What is missing, and in the same list what they already sent.
+   send_papers_have: {
+      ...base('papers', 'them', 'send_papers'),
+      link: '/proof/sample',
+      amount: 20,
+      items: [HISTORY],
+      have: [
+         { label: 'Payslips for the whole month', state: 'done' },
+         { label: 'Your electric bill', state: 'checking' }
+      ]
+   },
    send_papers_plain: { ...base('papers', 'them', 'send_papers'), link: '/request-board?continue=1', amount: 20 },
    papers_check: { ...base('papers', 'us', 'papers_check'), since: ago(5), amount: 20 },
+   papers_check_have: {
+      ...base('papers', 'us', 'papers_check'),
+      since: ago(5),
+      amount: 20,
+      have: [
+         { label: 'Payslips for the whole month', state: 'done' },
+         { label: 'One month of GCash or bank history', state: 'checking' }
+      ]
+   },
    team_check: { ...base('team_check', 'us', 'team_check'), since: ago(20), amount: 20 },
    team_check_slow: { ...base('team_check', 'us', 'team_check'), since: ago(6 * 24), amount: 20 },
    on_board: { ...base('board', 'nobody', 'on_board'), since: ago(30), amount: 20 },

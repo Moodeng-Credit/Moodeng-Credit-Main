@@ -8,7 +8,36 @@ import { applyAdminLook } from '@/app/admin/adminLook';
 import { STUCK_FIXTURES, STUCK_NOW } from '@/app/admin/stuck/stuckFixtures';
 import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
 import StuckLine from '@/app/admin/stuck/StuckLine';
+import type { Checklist } from '@/app/admin/stuck/stuckModel';
 import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
+
+// Made-up people: one waits for our yes or no, one for papers.
+const ANA: Checklist = {
+   answer: 'us',
+   line: '',
+   lines: [
+      { key: 'id', label: 'ID', state: 'later', text: 'checked on the loan form' },
+      { key: 'job', label: 'Job', state: 'done', text: 'on their payslip' },
+      { key: 'pay', label: 'Pay', state: 'done', text: 'payslips for the whole month: here' },
+      { key: 'history', label: 'Money history', state: 'done', text: 'here' },
+      { key: 'betting', label: 'Betting', state: 'person', text: 'betting, by their own answers' },
+      { key: 'loans', label: 'Other loans', state: 'done', text: 'none seen' },
+      { key: 'bills', label: 'Bills', state: 'none', text: 'no bill asked for yet' }
+   ]
+};
+const FAYE: Checklist = {
+   answer: 'them',
+   line: '',
+   lines: [
+      { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+      { key: 'job', label: 'Job', state: 'later', text: 'only what they told us, their pay papers will show it' },
+      { key: 'pay', label: 'Pay', state: 'missing', text: 'payslips for the whole month: not here yet' },
+      { key: 'history', label: 'Money history', state: 'done', text: 'here' },
+      { key: 'betting', label: 'Betting', state: 'done', text: 'none seen' },
+      { key: 'loans', label: 'Other loans', state: 'seen', text: 'borrowing to repay other loans (a person has said yes since)' },
+      { key: 'bills', label: 'Bills', state: 'missing', text: 'electric bill: not here yet' }
+   ]
+};
 
 /**
  * Dev only: Approvals → Stuck people with made-up people, no account and no calls.
@@ -28,12 +57,12 @@ export default function StuckPreview() {
                <section className="rounded-2xl border border-[#2a1453] bg-[#1a0838] p-5">
                   <h1 className="break-words text-2xl font-bold text-white">Ana Reyes</h1>
                   <p className="mt-0.5 text-sm text-[#a89bb8]">@borrower-a, joined Dec 21, PH</p>
-                  <StuckLine preview={preview} userId="u-ana" />
+                  <StuckLine preview={{ ...preview, checklist: ANA }} userId="u-ana" />
                </section>
                <section className="rounded-2xl border border-[#2a1453] bg-[#1a0838] p-5">
                   <h1 className="break-words text-2xl font-bold text-white">Faye Villanueva</h1>
                   <p className="mt-0.5 text-sm text-[#a89bb8]">@borrower-f, joined Nov 20, PH</p>
-                  <StuckLine preview={preview} userId="u-faye" />
+                  <StuckLine preview={{ ...preview, checklist: FAYE }} userId="u-faye" />
                </section>
             </div>
          ) : (

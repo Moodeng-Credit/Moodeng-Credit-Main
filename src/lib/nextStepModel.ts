@@ -56,6 +56,8 @@ export type NextStepKey = (typeof NEXT_STEP_KEYS)[number];
 
 /** A named thing we wait for. kind 'question' = they type an answer; 'pdf_password'; anything else = a paper or photo. */
 export type NextStepItem = { label: string; kind: string | null; hint: string | null };
+/** A paper of theirs that needs nothing more from them: here, or with us to check. */
+export type NextStepHave = { label: string; state: 'done' | 'checking' };
 /** Which closed words fit (closedWords.ts). 'unknown' = true for everyone. */
 export type ClosedKind = 'repaid' | 'owing' | 'old_loan' | 'applied' | 'unknown';
 
@@ -66,6 +68,7 @@ export type NextStep = {
    step: NextStepKey | null;
    since: string | null;
    items: NextStepItem[];
+   have: NextStepHave[];
    callAt: string | null;
    amount: number | null;
    /** A page of ours ("/screen"), or 'messenger' = our chat. */
@@ -121,6 +124,13 @@ export function parseMyNextStep(raw: unknown): MyNextStep | null {
       const label = textOf(i.label);
       return label ? [{ label, kind: textOf(i.kind) || null, hint: textOf(i.hint) || null }] : [];
    });
+   // A state this build doesn't know is left out, never shown as done.
+   const have = (Array.isArray(r.have) ? r.have : []).slice(0, MAX_ITEMS).flatMap((row: unknown): NextStepHave[] => {
+      const h = (row ?? {}) as Record<string, unknown>;
+      const label = textOf(h.label);
+      const state = oneOf(['done', 'checking'] as const, h.state);
+      return label && state ? [{ label, state }] : [];
+   });
    const amount = r.amount == null || r.amount === '' ? Number.NaN : Number(r.amount);
    const usual = wholeOf(r.usual_days);
    const p = (r.progress ?? null) as { done?: unknown; total?: unknown } | null;
@@ -133,6 +143,7 @@ export function parseMyNextStep(raw: unknown): MyNextStep | null {
       step,
       since: dateOf(r.since),
       items,
+      have,
       callAt: dateOf(r.call_at),
       amount: Number.isFinite(amount) && amount > 0 ? amount : null,
       link: safeNextStepLink(r.link),
@@ -200,6 +211,8 @@ export type NextStepCard = {
    whose: NextStepWhose | null;
    turn: NextStepTurn;
    items: NextStepItem[];
+   /** What they do not have to do any more, under what we wait for. */
+   have: NextStepHave[];
    /** Their turn: where the one button goes. Our turn: none. */
    link: string | null;
    since: string | null;
@@ -260,6 +273,7 @@ export function nextStepCard(
       whose: read.whose,
       turn,
       items: step === 'answer' || step === 'answer_again' || step === 'send_papers' || step === 'finish_request' ? read.items : [],
+      have: read.have,
       link: turn === 'you' ? (read.link ?? FALLBACK_LINK[step] ?? null) : null,
       since: read.since,
       callAt: step === 'call_booked' ? read.callAt : null,
@@ -286,6 +300,7 @@ const plainCard = (
    whose,
    turn: TURN[step],
    items,
+   have: [],
    link,
    since: null,
    callAt: null,

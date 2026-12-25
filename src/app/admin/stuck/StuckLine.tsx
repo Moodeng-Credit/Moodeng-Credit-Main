@@ -2,27 +2,40 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
-import { type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
+import { loadChecklist, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import { type Checklist, checklistAnswer, type ChecklistState, type StuckFacts, whereNow } from '@/app/admin/stuck/stuckModel';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
-// as the Stuck people list and the team's Telegram post. Nothing when they are not stuck, when the database does not
-// have the list yet, or when it could not be read.
+// as the Stuck people list and the team's Telegram post, and under it the one checklist (ID, job, pay, money history,
+// betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
+// have it yet, or when it could not be read.
 
 type Props = {
    userId: string;
    /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
    status?: string | null;
    /** For tests and the look check: skip the database. */
-   preview?: { facts: StuckFacts[]; now: number };
+   preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null };
 };
 
 const WHOSE = { us: 'Needs you', them: 'Waiting on them', system: 'Our system', other: '' } as const;
 
+const MARK: Record<ChecklistState, { icon: LucideIcon; tone: string; words: string }> = {
+   done: { icon: Check, tone: 'text-emerald-300', words: 'done' },
+   seen: { icon: Check, tone: 'text-emerald-300', words: 'a person has seen it' },
+   missing: { icon: X, tone: 'text-amber-300', words: 'missing' },
+   checking: { icon: Clock, tone: 'text-purple-300', words: 'being checked' },
+   person: { icon: Eye, tone: 'text-amber-300', words: 'look at this' },
+   later: { icon: Minus, tone: 'text-[#8a7d9b]', words: 'later' },
+   none: { icon: Minus, tone: 'text-[#8a7d9b]', words: 'not needed' }
+};
+
 export default function StuckLine({ userId, status, preview }: Props) {
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
+   const [list, setList] = useState<Checklist | null>(preview?.checklist ?? null);
 
    const readFor = useRef(status);
 
@@ -31,9 +44,15 @@ export default function StuckLine({ userId, status, preview }: Props) {
       let cancelled = false;
       const changed = readFor.current !== status;
       readFor.current = status;
-      if (changed) setGot(null);
+      if (changed) {
+         setGot(null);
+         setList(null);
+      }
       loadStuckPeople(changed)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
+         .catch(() => undefined);
+      loadChecklist(userId)
+         .then((checklist) => !cancelled && setList(checklist))
          .catch(() => undefined);
       return () => {
          cancelled = true;
@@ -41,19 +60,45 @@ export default function StuckLine({ userId, status, preview }: Props) {
    }, [preview, userId, status]);
 
    const where = got ? whereNow(got.facts, userId, got.now) : null;
-   if (!where) return null;
-   const whose = WHOSE[where.row.list];
+   const lines = list?.lines ?? [];
+   // The list keeps 45 days: someone older still gets the checklist's own sentence.
+   const words = where?.words ?? (lines.length ? list?.line : '');
+   if (!words) return null;
+   const whose = checklistAnswer(list) || (where ? WHOSE[where.row.list] : '');
    return (
-      <p className="ph-no-capture mt-2.5 break-words text-sm text-[#a89bb8]" data-clarity-mask="true" data-testid="where-now">
-         Where they are now: <span className="font-semibold text-white">{where.words}</span>
-         {whose ? (
-            <>
-               {' · '}
-               <Link className="font-semibold text-[#b99cff] underline underline-offset-2" to={`/admin/stuck?person=${userId}`}>
-                  {whose}
-               </Link>
-            </>
+      <div className="ph-no-capture mt-2.5 text-sm text-[#a89bb8]" data-clarity-mask="true">
+         <p className="break-words" data-testid="where-now">
+            Where they are now: <span className="font-semibold text-white">{words}</span>
+            {whose ? (
+               <>
+                  {' · '}
+                  {where ? (
+                     <Link className="font-semibold text-[#b99cff] underline underline-offset-2" to={`/admin/stuck?person=${userId}`}>
+                        {whose}
+                     </Link>
+                  ) : (
+                     <span className="font-semibold text-[#b99cff]">{whose}</span>
+                  )}
+               </>
+            ) : null}
+         </p>
+         {lines.length ? (
+            <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2" data-testid="checklist">
+               {lines.map((l) => {
+                  const { icon: Icon, tone, words: mark } = MARK[l.state];
+                  return (
+                     <li className="flex min-w-0 items-start gap-1.5" data-state={l.state} key={l.key}>
+                        <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+                        <span className="min-w-0 break-words">
+                           <span className="font-semibold text-white">{l.label}</span>
+                           <span className="sr-only"> ({mark})</span>
+                           {l.text ? `: ${l.text}` : null}
+                        </span>
+                     </li>
+                  );
+               })}
+            </ul>
          ) : null}
-      </p>
+      </div>
    );
 }

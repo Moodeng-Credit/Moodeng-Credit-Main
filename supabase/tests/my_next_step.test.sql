@@ -129,6 +129,21 @@ insert into public.old_loan_plan_loans values (pg_temp.u(992), 1), (pg_temp.u(99
 select pg_temp.is(what, pg_temp.ask(n)->>'closed_kind', want) from (values (90, 'never borrowed', 'applied'), (91, 'repaid', 'repaid'), (92, 'an old loan still being paid off', 'old_loan'),
   (93, 'a loan still out goes first', 'owing'), (94, 'an old loan paid off', 'repaid')) v(n, what, want);
 
+-- ── Next to what is missing: what we have (20261226000000) ──
+select pg_temp.person(n) from generate_series(95, 97) n;
+insert into public.test_rows select pg_temp.u(n), '[{"label": "One month of GCash or bank history", "tone": "done"}, {"label": "Payslips for the whole month", "tone": "theirs"},
+  {"label": "Your electric bill", "tone": "ours", "state": "waiting_team", "none": "said"}, {"label": "Your GScore", "tone": "reading"}, {"label": "", "tone": "done"}]' from generate_series(95, 97) n;
+insert into public.test_info values (pg_temp.u(95), '{"items": [{"label": "Payslips for the whole month"}], "token": "t95"}'),
+  (pg_temp.u(96), '{"items": [{"label": "One month of GCash or bank history"}], "token": "t96"}');
+select pg_temp.stage(95, 'asked', 'them', 'team_question_open'), pg_temp.stage(96, 'asked', 'them', 'team_question_open'), pg_temp.stage(97, 'book_call', 'them', 'call_not_booked');
+select pg_temp.is('papers we have, and papers we check; the missing one is in the other list', pg_temp.ask(95)->>'have',
+  '[{"label": "One month of GCash or bank history", "state": "done"}, {"label": "Your electric bill", "state": "checking"}, {"label": "Your GScore", "state": "checking"}]');
+select pg_temp.is('...and what they said about one stays out', (pg_temp.ask(95)::text ~ 'said|waiting_team')::text, 'false');
+select pg_temp.is('a paper we ask for again is not called here', (pg_temp.ask(96)->'have' @> '[{"label": "One month of GCash or bank history"}]')::text, 'false');
+select pg_temp.is('other steps: no papers', pg_temp.ask(97)->>'have', '[]');
+drop table public.test_rows;
+select pg_temp.is('their papers could not be read: the card still comes', pg_temp.step(95) || ' ' || (pg_temp.ask(95)->>'have'), 'answer []');
+
 -- ── The switch, and signed out ──
 insert into public.telegram_bot_settings values ('next_step_card', 'off');
 select pg_temp.is('switched off', pg_temp.ask(65)::text, '{"on": false}');
@@ -158,6 +173,8 @@ create table public.old_loan_plan_loans (plan_id uuid, paid numeric);
 create table public.test_stage (user_id uuid primary key, answer jsonb);
 create table public.test_info (user_id uuid primary key, answer jsonb);
 create function app_private.person_stage(p uuid) returns jsonb language sql stable as $$ select answer from public.test_stage where user_id = p $$;
+create table public.test_rows (user_id uuid primary key, rows jsonb);
+create function app_private.person_papers(p uuid) returns jsonb language sql stable as $$ select jsonb_build_object('on', true, 'rows', rows) from public.test_rows where user_id = p $$;
 create function public.my_info_needed() returns jsonb language sql stable as $$ select coalesce((select answer from public.test_info where user_id = auth.uid()), '{"items": []}') $$;
 create function app_private.old_loan_plan_sums(p uuid) returns table (attached numeric, paid numeric) language sql stable as $$
   select coalesce(sum(x.paid), 0), coalesce(sum(x.paid), 0) from public.old_loan_plan_loans x where x.plan_id = p $$;

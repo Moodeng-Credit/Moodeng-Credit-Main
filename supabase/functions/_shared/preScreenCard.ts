@@ -15,6 +15,7 @@ import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
 import { type LatePapers, latePapersWords } from './latePapers.ts';
 import { type LeftOut, leftOutWords } from './leftOutPhotos.ts';
+import { checklistFact, type PersonChecklist } from './personChecklist.ts';
 import { sameName, strongName } from './proofGaps.ts';
 import { dateRange, money, short, type TeamCard } from './teamCard.ts';
 
@@ -76,6 +77,8 @@ export type PreScreenCardInput = {
    home?: string[];
    wallet?: string[];
    missing?: string[];
+   /** The one checklist (personChecklist.ts). With it, one line takes the place of "Goals", "Still missing" and "Not checked". */
+   checklist?: PersonChecklist | null;
    statement?: string | null;
    /** What they said about lines on their own papers (paperAnswers.ts). */
    paperAnswers?: string[];
@@ -330,22 +333,25 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const blind = Boolean(g?.graded_by && !/^gemini/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);
    const unheard = g?.unheard ?? 0;
+   const missing = (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, ''));
+   const checklist = checklistFact(input.checklist ?? null, missing, [blind ? 'the photo and the video (our AI could not see them)' : null, bet.notChecked ? 'gambling (our AI could not check it)' : null].filter((x): x is string => Boolean(x)));
    const facts = [
       { label: 'Account', value: input.account ?? 'none yet' },
+      { label: 'Checklist', value: checklist },
       { label: 'Job', value: jobFact(row) },
       { label: 'Says they earn', value: earnsFact(row.intake) },
       ...paperFacts(row).map((value, i) => ({ label: i ? 'Also' : 'Proof', value })),
       { label: 'Locked PDF', value: g?.pdf_unlock_line ? bare(g.pdf_unlock_line) : null },
       { label: '30-day history', value: input.statement ? bare(input.statement) : null },
-      { label: 'Goals', value: goals.fact },
+      { label: 'Goals', value: checklist ? null : goals.fact },
       { label: 'They told us', value: (input.paperAnswers ?? []).join('; ') || null },
       { label: 'Loan is for', value: purposeFact(row.intake) },
       { label: 'Owes others', value: debtsFact(row.intake) },
       { label: 'First loan if approved', value: input.firstLoan ? `$${input.firstLoan}` : null },
       { label: 'Health', value: health },
       ...(input.home ?? []).map((value) => ({ label: 'Home', value: bare(value) })),
-      { label: 'Still missing', value: (input.missing ?? []).map((m) => bare(m).replace(/^Missing:\s*/i, '').replace(/\s+—\s+asked\b.*$/i, '')).join('; ') || null },
-      { label: 'Not checked', value: unseen.length ? `The AI could not ${unseen.join(', or ')}. Look yourself.` : null }
+      { label: 'Still missing', value: checklist ? null : missing.join('; ') || null },
+      { label: 'Not checked', value: unseen.length && !checklist ? `The AI could not ${unseen.join(', or ')}. Look yourself.` : null }
    ].filter((f): f is { label: string; value: string } => Boolean(f.value));
    return {
       title: `🎥 Pre-screening: ${row.name}`,

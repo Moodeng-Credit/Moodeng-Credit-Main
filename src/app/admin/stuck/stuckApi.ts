@@ -1,5 +1,5 @@
 // Admin → Stuck people: one read of public.admin_stuck_people, shared by the page, the Home panel and the person page.
-import { isListMissing, type StuckFacts } from '@/app/admin/stuck/stuckModel';
+import { type Checklist, isChecklistMissing, isListMissing, parseChecklist, type StuckFacts } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** on = false: the database does not have the list yet. */
@@ -35,6 +35,16 @@ export function loadStuckPeople(fresh = false): Promise<StuckLoad> {
       if (kept === mine) kept = null;
    });
    return load;
+}
+
+/** One person's checklist (public.admin_person_checklist). null = the database does not have it yet, or there is nothing to list. */
+export async function loadChecklist(userId: string): Promise<Checklist | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_person_checklist' as never, { p_user: userId } as never);
+   if (error) {
+      if (isChecklistMissing(error)) return null;
+      throw error;
+   }
+   return parseChecklist(data);
 }
 
 /** Tests only. */

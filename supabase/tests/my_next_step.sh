@@ -10,4 +10,6 @@ new=supabase/migrations/20261225212000_my_next_step.sql
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/my_next_step.test.sql 2>/dev/null
 psql -qX -v ON_ERROR_STOP=1 -1 -d "$db" -f "$new" >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -1 -d "$db" -f "$new" >/dev/null
+# What 20261226000000 changes of it (its part 4: their own papers next to what is missing), twice.
+for _ in 1 2; do sed -n '/^-- ── 4 ──/,$p' supabase/migrations/20261226000000_one_eligibility_checklist.sql | psql -qX -v ON_ERROR_STOP=1 -1 -d "$db" >/dev/null; done
 psql -qXAt -d "$db" -v run_tests=1 -f supabase/tests/my_next_step.test.sql 2>&1 | grep -v '^|*$' | tail -60
