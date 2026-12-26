@@ -56,6 +56,9 @@ export interface LoanRequestFlowState {
    showPapersStep?: boolean;
 }
 
+/** What they finished before the ID check (the last step): it stays finished when the request comes back to be sent. */
+export type LoanRequestStepsDone = Pick<LoanRequestFlowState, 'contactsStepDone' | 'videoCallStepDone' | 'borrowerContextPromptSeen'>;
+
 export interface LoanRequestTerms {
    loanAmount: string;
    totalRepaymentAmount: string;
@@ -187,6 +190,10 @@ export function clearLoanRequestDraft(): void {
       // Nothing more we can do; a stale record will still fail the userId/TTL checks on load.
    }
 }
+
+/** A step after the terms is on the screen (not just the filled-in terms, whatever was finished before). */
+export const draftShowsAStep = (flow: LoanRequestFlowState): boolean =>
+   flow.showReferralStep || flow.showBorrowerContextStep || flow.showContactsStep || flow.showVideoCallStep || flow.showPapersStep === true;
 
 /**
  * True when a draft is worth reopening the modal for: the borrower had actually stepped past the

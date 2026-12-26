@@ -78,7 +78,7 @@ import {
    type ReasonCategory,
    type ReasonCheckLocale
 } from '@/lib/loanReasonCheck';
-import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
+import type { LoanRequestFlowState, LoanRequestStepsDone } from '@/lib/loanRequestDraft';
 import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
 import { withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
@@ -182,10 +182,10 @@ interface LoanRequestModalProps {
     */
    onFlowStateChange?: (state: LoanRequestResume) => void;
    /**
-    * Called right before "Verify ID & send request" leaves for the ID check, so the parent can save
-    * the terms and send them once the borrower comes back verified.
+    * Called right before the ID check opens, so the parent can save the terms and send them once the borrower
+    * comes back verified. `done` = the ID check was the only thing left: which steps they finished on the way.
     */
-   onVerifyToSend?: () => void;
+   onVerifyToSend?: (done?: LoanRequestStepsDone) => void;
    /** "Send proof of income" leaves for /documents: keep what they typed for when they come back. */
    onLeaveForDocuments?: () => void;
    /** Back from the ID check, verified, with saved terms: send the request without another tap. */
@@ -936,9 +936,13 @@ export default function LoanRequestModal({
    const { showToast } = useToast();
    // After the ID check, come back to this form (the draft keeps what they typed — loanRequestDraft).
    const { open: openVerify, modal: verifyModal } = useVerifyYourself('loan-request');
-   // "Verify ID & send request": save what they typed first — the ID check leaves this page.
-   const verifyToSend = () => {
-      onVerifyToSend?.();
+   // They reached the ID check in this open of the form: nothing else was left. Its button says so then, and
+   // papers our team still has to look at are not shown a second time.
+   const [idCheckReached, setIdCheckReached] = useState(false);
+   // The ID check, last: save what they typed first — it leaves this page.
+   const verifyToSend = (done: LoanRequestStepsDone) => {
+      onVerifyToSend?.(done);
+      setIdCheckReached(true);
       openVerify();
    };
    // "Continue verification" / "Try again" / "View status": keep what they typed (including edits
@@ -951,7 +955,7 @@ export default function LoanRequestModal({
    // with the ID check as the last step of sending) and what their next button does.
    const journey = useVerificationJourney(openVerify, user);
    // Still onboarding: the form is shown locked. Through onboarding but not ID-verified: the form is
-   // open and "Make your request" leads into the ID check.
+   // open, with the same steps as everyone (papers and video questions too), and the ID check comes last.
    // Indonesia track: they did ID + liveness, contacts, bio and the call in /id/onboarding, so only a
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
@@ -1334,7 +1338,7 @@ export default function LoanRequestModal({
 
    // Bio pages (terms → bio-1 → bio-2) only appear for first-time borrowers; returning borrowers
    // with saved income context submit straight from the terms step.
-   const isMultiStepRequestFlow = !isIdLoan && requireBorrowerContextStep && !user.incomeType && isVerified;
+   const isMultiStepRequestFlow = !isIdLoan && requireBorrowerContextStep && !user.incomeType && (isVerified || verifyAtSubmit);
 
    // Connect → Approve → Apply gate (docs/HANDOFF_BORROWER_VERIFICATION.md §13) — in the call and
    // approval flows. A verified borrower who hasn't been approved yet goes through PART 1
@@ -1467,6 +1471,7 @@ export default function LoanRequestModal({
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
       setShowSickStep(false);
+      setIdCheckReached(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
       // the same tab): drop the borrower exactly where they were instead of resetting to step 1.
@@ -1566,7 +1571,8 @@ export default function LoanRequestModal({
 
    // Back from the ID check with the terms they'd already sent off: send them now, through the same
    // submit path as a tap (so every check — limit, reason, bio, location — still runs and can stop it
-   // on screen). Once per open; waits a frame so the restored terms are on the form first.
+   // on screen). Once per open; waits a frame so the restored terms are on the form first. Also before the
+   // ID check (back from /documents, or "Send my request" on their card): the same path ends at the ID check.
    const autoSubmittedRef = useRef(false);
    // Always the newest submit handler: the one captured by the effect's render can carry stale
    // derived state (the typed date is synced from `days` by an effect, one render later).
@@ -1576,7 +1582,7 @@ export default function LoanRequestModal({
          autoSubmittedRef.current = false;
          return;
       }
-      if (!autoSubmit || !isVerified || autoSubmittedRef.current) return;
+      if (!autoSubmit || !(isVerified || verifyAtSubmit) || autoSubmittedRef.current) return;
       if (!loanAmount || !totalRepaymentAmount || !reason) return;
       // Wait until the restored date is on the form, or validation says "Choose when you will repay."
       if (!isRepaymentDateFilled) return;
@@ -1602,14 +1608,15 @@ export default function LoanRequestModal({
       onAutoSubmitStarted,
       paydayPending,
       reason,
-      totalRepaymentAmount
+      totalRepaymentAmount,
+      verifyAtSubmit
    ]);
 
    // Before leaving for the ID check, get a real verdict on the reason. The live check may still be
    // running (or have failed) — then the request went to Didit and the automatic send afterwards
    // stopped on "Improve your reason". Capped so a slow check never strands them; fails open.
    const [isCheckingBeforeVerify, setIsCheckingBeforeVerify] = useState(false);
-   const verifyToSendAfterChecks = async () => {
+   const verifyToSendAfterChecks = async (done: LoanRequestStepsDone) => {
       if (isCheckingBeforeVerify) return;
       setIsCheckingBeforeVerify(true);
       const verdict = await Promise.race([
@@ -1623,7 +1630,7 @@ export default function LoanRequestModal({
          document.getElementById('reason')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          return;
       }
-      verifyToSend();
+      verifyToSend(done);
    };
 
    // Report the live step + bio + referral up so RequestBoard can snapshot a resumable draft. Runs
@@ -2310,21 +2317,10 @@ export default function LoanRequestModal({
       // teaches nothing. Answer the tap — shake the button, pulse the note right above it
       // that says why, and bring both on screen. Deliberately no toast: it lands bottom-right,
       // straight on top of the "Verify Yourself" button we're sending them to.
-      if (!isVerified) {
+      // Through onboarding (verifyAtSubmit): not stopped here. They answer and send everything first, and the
+      // ID check is the last thing below (George, 2026-12-27).
+      if (!isVerified && !verifyAtSubmit) {
          event.preventDefault();
-         // Through onboarding: the ID check is the last step of sending. Check the terms first so
-         // what comes back after the check is a complete request.
-         if (verifyAtSubmit) {
-            if (!showBorrowerContextStep && !validateTerms()) return;
-            const low = !showBorrowerContextStep ? lowRepaymentCheck() : null;
-            if (low) {
-               trackLoanFormRule('loan_form_low_return_nudge', { amount: Number(loanAmount), repay: Number(totalRepaymentAmount) });
-               setReturnNudge(low);
-               return;
-            }
-            void verifyToSendAfterChecks();
-            return;
-         }
          setVerifyNudge(true);
          window.setTimeout(() => setVerifyNudge(false), 1200);
          document.getElementById('loan-verify-blocker')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2434,9 +2430,10 @@ export default function LoanRequestModal({
             void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason)), Number(loanAmount)).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
-               // "Send my request" on their card: nothing left for them to do on the papers step, so it isn't shown again.
-               const sentFromCard = keepsChecking && autoSubmittedRef.current && papersCanSend(res);
-               if (res && res.on && papersStepNeeded(res) && !sentFromCard) {
+               // "Send my request" on their card, back from the ID check, or a second tap on it: they sent from the papers
+               // step already and nothing on it is left for them, so it isn't shown again.
+               const alreadySent = (autoSubmittedRef.current || idCheckReached) && papersCanSend(res);
+               if (res && res.on && papersStepNeeded(res) && !alreadySent) {
                   setShowBorrowerContextStep(false);
                   setShowContactsStep(false);
                   setShowVideoCallStep(false);
@@ -2485,7 +2482,18 @@ export default function LoanRequestModal({
 
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
-      handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen ? borrowerContext : undefined);
+      const bioDone = showBorrowerContextStep || borrowerContextPromptSeen;
+
+      // The ID check, last: everything above is done and saved, so once they're back verified the request goes
+      // out by itself. It used to come right after the terms, and the electric bill was asked for behind it.
+      if (verifyAtSubmit) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         void verifyToSendAfterChecks({ contactsStepDone: true, videoCallStepDone: true, borrowerContextPromptSeen: bioDone });
+         return;
+      }
+
+      handleSubmit(event, bioDone ? borrowerContext : undefined);
    };
    submitHandlerRef.current = handleLoanFormSubmit;
 
@@ -3122,6 +3130,8 @@ export default function LoanRequestModal({
                   initial={papersStep}
                   onBack={() => setPapersStep(null)}
                   onKeepChecking={keepsChecking ? onClose : undefined}
+                  // Only when the ID check really is what comes next.
+                  verifyNext={verifyAtSubmit && !(videoQuestions.due && !videoAnswersDoneRef.current)}
                   onSend={() => {
                      setPapersStep(null);
                      // The income gate after this step reads the proof just sent, not the read from before it.
@@ -3894,7 +3904,7 @@ export default function LoanRequestModal({
                               ? 'Submitting...'
                               : isCheckingBeforeVerify
                                 ? 'Checking...'
-                                : verifyAtSubmit
+                                : verifyAtSubmit && idCheckReached
                                   ? 'Verify ID & send request'
                                   : 'Make Your Request'}
                         </button>
@@ -4022,8 +4032,7 @@ export default function LoanRequestModal({
                      onClick={() => {
                         returnAckRef.current = returnNudge.key;
                         setReturnNudge(null);
-                        if (verifyAtSubmit) void verifyToSendAfterChecks();
-                        else handleLoanFormSubmit({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
+                        handleLoanFormSubmit({ preventDefault: () => {} } as FormEvent<HTMLFormElement>);
                      }}
                      type="button"
                   >

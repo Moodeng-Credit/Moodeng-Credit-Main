@@ -91,8 +91,10 @@ import {
    clearKeptLoanTerms,
    clearLoanRequestDraft,
    draftIsResumable,
+   draftShowsAStep,
    loadKeptLoanTerms,
    loadLoanRequestDraft,
+   type LoanRequestStepsDone,
    saveKeptLoanTerms,
    saveLoanRequestDraft
 } from '@/lib/loanRequestDraft';
@@ -720,7 +722,8 @@ function RequestBoard$() {
    const [loanRequestResume, setLoanRequestResume] = useState<LoanRequestResume | null>(null);
    const [loanRequestFlowState, setLoanRequestFlowState] = useState<LoanRequestResume | null>(null);
    const didAttemptLoanRequestResumeRef = useRef(false);
-   // Back from "Verify ID & send request" and now verified: the modal sends the saved request itself.
+   // Back from the ID check and now verified, back from proof of income, or "Send my request" on their card: the
+   // modal sends the saved request itself.
    const [autoSendLoanRequest, setAutoSendLoanRequest] = useState(false);
    const handleLoanRequestFlowStateChange = useCallback((state: LoanRequestResume) => {
       setLoanRequestFlowState(state);
@@ -1077,31 +1080,55 @@ function RequestBoard$() {
       [canMirrorTeamDraft, days, flushTeamDraft, loanAmount, reason, totalRepaymentAmount]
    );
 
-   // "Verify ID & send request" leaves for /verify and Didit, which unmounts this page and the form.
-   // Save the terms now (the regular snapshot skips the terms screen) and mark them to be sent once
-   // the borrower is back verified — the form promises "What you typed is kept".
-   const handleVerifyToSend = useCallback(() => {
+   // The ID check leaves for /verify and Didit, which unmounts this page and the form. Save the terms now (the
+   // regular snapshot skips the terms screen) and mark them to be sent once the borrower is back verified — the
+   // form promises "What you typed is kept". `done`: the ID check was the last step, so every step before it is
+   // finished; without it ("Continue verification"), only what they finished in this open.
+   const handleVerifyToSend = useCallback((done?: LoanRequestStepsDone) => {
       // Nothing typed yet (e.g. "View status" on an empty form): nothing to keep or send.
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
       writeTeamDraftNow('left_for_id_check');
+      const flow = done ?? loanRequestFlowState?.flow;
+      // Their "About you" answers go on the account now, not with the request: the ID check often ends in another
+      // browser (from inside Messenger to Chrome), where this draft isn't, and they'd answer it all again.
+      const about = loanRequestFlowState?.borrowerContext;
+      if (!effectiveUser.incomeType && about?.incomeSetup && about.paydayWindow && about.cashGaps.length > 0) {
+         const mapped = mapBorrowerContextForSave(about);
+         // Saving an empty job would wipe the one on the account.
+         void dispatch(updateBorrowerContext({ ...mapped, profession: mapped.profession ?? effectiveUser.profession ?? undefined }));
+      }
       saveLoanRequestDraft(effectiveUser.id, {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState?.referral ?? appliedReferral,
-         flow: loanRequestFlowState?.flow ?? {
+         // No step on screen when they come back: the request goes out by itself, and a step it still needs opens then.
+         flow: {
             showReferralStep: false,
             showBorrowerContextStep: false,
             bioPage: 1,
             showContactsStep: false,
             showVideoCallStep: false,
-            contactsStepDone: false,
-            videoCallStepDone: false,
-            borrowerContextPromptSeen: false
+            contactsStepDone: flow?.contactsStepDone ?? false,
+            videoCallStepDone: flow?.videoCallStepDone ?? false,
+            borrowerContextPromptSeen: flow?.borrowerContextPromptSeen ?? false
          },
          borrowerContext: loanRequestFlowState?.borrowerContext ?? { incomeSetup: '', paydayWindow: '', cashGaps: [] },
          profileName: loanRequestFlowState?.profileName ?? '',
          sendAfterVerify: true
       });
-   }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
+   }, [
+      appliedReferral,
+      days,
+      dispatch,
+      effectiveUser?.id,
+      effectiveUser?.incomeType,
+      effectiveUser?.profession,
+      loanAmount,
+      loanRequestFlowState,
+      payInParts,
+      reason,
+      totalRepaymentAmount,
+      writeTeamDraftNow
+   ]);
 
    // "Send proof of income" ($40+) leaves for /documents. It's the LAST step (2026-11-15): Messenger,
    // WhatsApp, job, bio and the call are all done by now, so keep the request and send it by itself
@@ -1145,6 +1172,9 @@ function RequestBoard$() {
    // screen (draftIsResumable) — there's nothing worth reopening the whole modal for otherwise.
    useEffect(() => {
       if (!formOpen || !effectiveUser?.id || !loanRequestFlowState) return;
+      // Handed off (ID check, proof of income): a last re-render of the terms underneath must not wipe "send it once
+      // they're back". A step on screen again means they are still here: that is worth keeping.
+      if (teamDraftHandedOffRef.current && !draftShowsAStep(loanRequestFlowState.flow)) return;
       const draft = {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState.referral,
@@ -1278,7 +1308,9 @@ function RequestBoard$() {
             return;
          }
 
+         // Not ID-checked yet: that is the last step of sending, so the request they started opens filled in here too.
          if (!isWorldIdVerified) {
+            beforeOpen?.();
             setShowModal(true);
             return;
          }
