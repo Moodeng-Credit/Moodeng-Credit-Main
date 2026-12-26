@@ -118,6 +118,7 @@ export default function PapersStep({
    onSend,
    onBack,
    onKeepChecking,
+   verifyNext = false,
    preview = false
 }: {
    language: PapersLanguage;
@@ -132,6 +133,8 @@ export default function PapersStep({
    onBack?: () => void;
    /** Close while we read: the "Your request" card on the board takes over (only while that card is on). */
    onKeepChecking?: () => void;
+   /** Not ID-checked yet, and that is the next thing: the button says so. */
+   verifyNext?: boolean;
    /** Dev preview: no calls. */
    preview?: boolean;
 }) {
@@ -493,7 +496,7 @@ export default function PapersStep({
                   onSend();
                }}
             >
-               {copy.send}
+               {verifyNext ? copy.sendVerify : copy.send}
             </PrimaryButton>
             {/* Nothing to do but wait: they may leave, the "Your request" card shows where it is. */}
             {onKeepChecking && papersStillReading(papers) && !Object.values(busy).some(Boolean) ? (
