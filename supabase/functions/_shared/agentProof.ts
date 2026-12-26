@@ -84,33 +84,58 @@ export const sureRows = (doc: HistoryDoc): SureRow[] => {
 };
 
 /** The betting name of a row. "casino" or "slot" alone can be a surname or a shop: not enough to ask about. Pure. */
-const siteOf = (text: string, merchants: readonly string[]): string | null => {
+export const siteOf = (text: string, merchants: readonly string[]): string | null => {
    const name = matchGambling(text, merchants);
    return name && !GAMBLING_GENERIC.includes(name.trim().toLowerCase()) ? name : null;
 };
 
+/** One payment to or from a betting site, as one reader read it. */
+export type SiteRow = PickedPayment & { way: 'in' | 'out' };
+/**
+ * The casino payments of a saved history. NOT enough to ask about: on tiny print the reader makes rows up, with balances
+ * that add up (2026-12-26: two of three picks were not there). agentSecondLook.ts reads the pictures again. Pure.
+ */
+export const siteRows = (doc: HistoryDoc, merchants: readonly string[]): SiteRow[] =>
+   sureRows(doc).flatMap((r) => {
+      const who = siteOf(r.text, merchants);
+      return who ? [{ php: r.php, who, day: r.day, at: r.at, way: r.way }] : [];
+   });
+
+const bare = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** One look at their history. by = which kind: two looks of the same kind can make the same mistake. */
+export type OneRead = { by: string; rows: readonly SiteRow[] };
+/**
+ * The payments that two different looks agree on: money in or out, amount, site, day and minute. Where one of the two
+ * saw no time, the payment is there but its time is not sure, so it is left off. Pure.
+ */
+export const agreed = (reads: readonly OneRead[]): SiteRow[] => {
+   const out: SiteRow[] = [];
+   for (const a of reads)
+      for (const r of a.rows) {
+         const same = reads
+            .filter((b) => b.by !== a.by)
+            .flatMap((b) => b.rows)
+            .filter(
+               (x) =>
+                  x.way === r.way &&
+                  x.day === r.day &&
+                  Math.abs(x.php - r.php) < 0.005 &&
+                  bare(x.who) === bare(r.who) &&
+                  (x.at === r.at || !x.at || !r.at)
+            );
+         if (same.length) out.push({ ...r, at: same.some((x) => x.at === r.at) ? r.at : null });
+      }
+   return out;
+};
+
 export const MOST_PAID = 3;
 export const MOST_BACK = 2;
-/**
- * Which casino payments we ask about: the biggest one of a day, days apart first, so one receipt never explains them all.
- * A row whose balance does not add up is never asked about while there are others: a payment that is not there can't be
- * proven. Histories without balances (single screenshots) are used only when nothing else is there. Pure.
- */
-export const pickPayments = (docs: readonly HistoryDoc[], merchants: readonly string[]): Picked => {
-   const rows = docs.flatMap((d) => {
-      const all = sureRows(d);
-      const plain = !(d.rows ?? []).some((r) => num(r?.balance) != null);
-      return all.flatMap((r) => {
-         const who = siteOf(r.text, merchants);
-         return who && (r.ok || plain) ? [{ ...r, who }] : [];
-      });
-   });
+/** Of the payments we are sure about (`agreed`): the biggest one of a day, days apart first, so one receipt never explains them all. Pure. */
+export const pickPayments = (rows: readonly SiteRow[]): Picked => {
    const choose = (way: 'in' | 'out', most: number): PickedPayment[] => {
-      const mine = rows.filter((r) => r.way === way);
-      const sure = mine.some((r) => r.ok) ? mine.filter((r) => r.ok) : mine;
       // The same history is often sent twice, and a screenshot of it may show no time.
-      const once: typeof sure = [];
-      for (const r of [...sure].sort((a, b) => Number(!a.at) - Number(!b.at)))
+      const once: SiteRow[] = [];
+      for (const r of rows.filter((x) => x.way === way).sort((a, b) => Number(!a.at) - Number(!b.at)))
          if (!once.some((o) => o.day === r.day && o.php === r.php && (o.at === r.at || !r.at))) once.push(r);
       const big = once.sort((a, b) => b.php - a.php || (a.day < b.day ? 1 : -1));
       const days = new Set<string>();
@@ -188,3 +213,7 @@ export const askedWords = (picked: Picked): string =>
    ]
       .filter(Boolean)
       .join(' and ')} we picked, their agent page and their account there. You get a post when they send it.`;
+
+/** The team's line when they have casino money, but no payment was read the same way twice: nobody is asked about a guess. */
+export const UNSURE_WORDS =
+   '📎 There are casino payments in their history, but we could not read one for sure, so we did not ask for receipts. To ask: open the history, then “Ask for proof” → “Proof they are an agent”, and add the payments you can see.';

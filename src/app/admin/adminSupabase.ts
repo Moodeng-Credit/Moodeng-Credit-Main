@@ -14,7 +14,7 @@ import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/li
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
-import type { HistoryDoc } from '../../../supabase/functions/_shared/agentProof';
+import type { Picked } from '../../../supabase/functions/_shared/agentProof';
 
 export type AdminRole = 'owner' | 'admin' | 'support';
 export type NoticeAudience = 'borrower' | 'lender' | 'candidate_lender' | 'admin';
@@ -3052,13 +3052,19 @@ export async function latestOpenProofLink(userId: string): Promise<OpenProofLink
    return ((rows ?? []) as OpenProofLink[])[0] ?? null;
 }
 
-/** Their peso histories and our list of betting names, to pick the payments an agent has to prove (agentProof.ts). */
-export async function agentProofRows(userId: string): Promise<{ docs: HistoryDoc[]; merchants: string[] }> {
-   const data = (await requireOk(getSupabaseBrowserClient().rpc('admin_agent_proof_rows', { p_user: userId }))) as {
-      docs?: HistoryDoc[];
-      merchants?: string[];
-   } | null;
-   return { docs: data?.docs ?? [], merchants: data?.merchants ?? [] };
+/**
+ * The casino payments an agent can be asked to prove: only the ones that came out the same in two looks at the pictures of
+ * their history (supabase _shared/agentSecondLook.ts). `unsure` = there are some, but none was read for sure. Up to a minute.
+ */
+export async function agentProofPicks(userId: string): Promise<{ picks: Picked; unsure: boolean; sites: string[] }> {
+   const { data, error }: { data: unknown; error: unknown } = await getSupabaseBrowserClient().functions.invoke('admin-messenger', {
+      body: { action: 'agent_picks', userId }
+   });
+   if (error) throw error;
+   const r = data as { picked?: Picked | null; unsure?: boolean; sites?: string[] } | null;
+   // An older server does not know the question.
+   if (!Array.isArray(r?.sites)) throw new Error('no picks');
+   return { picks: r.picked ?? { paid: [], back: [] }, unsure: r.unsure === true, sites: r.sites };
 }
 
 /** Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. */

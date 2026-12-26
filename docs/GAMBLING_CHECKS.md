@@ -141,9 +141,15 @@ George, 2026-12-26: an agent should be able "to explain themselves but add evide
 | Your agent page                  | `agent_page`    | a screenshot with their name or number and what they earned                         |
 | Your account on the site         | `agent_account` | the profile page with the name or number on it                                      |
 
-- **Picking:** the biggest payment of a day, different days first, from their peso histories of the last 120 days. Only rows
-  whose amount and day are printed, and whose running balance agrees with the row next to it. A name on our betting list, never
-  a general word ("casino") alone. The payments are saved on the ask (`items[].list`).
+- **Picking:** the biggest payment of a day, different days first, from their peso histories of the last 120 days. A name on our
+  betting list, never a general word ("casino") alone. The payments are saved on the ask (`items[].list`).
+- **The second look** (`_shared/agentSecondLook.ts`): the saved history is not enough. On a screenshot full of tiny print the
+  reader made payments up, with balances that added up: for the first real agent two of three picks were wrong. So the pictures
+  are read again, twice, and the AI is not told what the saved history says: once the whole page, once cut in strips and twice as
+  big. A payment is asked about only when two different looks agree on the amount, the site, the day and the minute. The saved
+  history counts as a look of its own only when another AI made it. Up to 12 pages, about a minute, a few cents.
+- **Nothing sure:** nobody is asked by itself. The team post says there are casino payments we could not read for sure, and the
+  "Ask for proof" box says the same: open the history and add the payments you can see.
 - **Asked by itself:** when an agent has answered every betting question (above), in the daytime, once in 60 days, only while
   nobody said yes or no. No casino payment in their history = not asked, the team decides as before.
 - **By hand:** "Ask for proof" → "Proof they are an agent of a betting site", for anyone, also someone we said no to. The team

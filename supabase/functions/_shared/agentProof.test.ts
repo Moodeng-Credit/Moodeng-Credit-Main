@@ -2,6 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 
 import {
    agentItems,
+   agreed,
    askedWords,
    clockOf,
    type HistoryDoc,
@@ -10,7 +11,9 @@ import {
    notAgentFiles,
    paymentWords,
    pickPayments,
-   picksIn
+   picksIn,
+   type SiteRow,
+   siteRows
 } from './agentProof.ts';
 
 const SITES = ['Play Zone', 'ArionPlay', 'Casino Plus', 'Casino'];
@@ -40,8 +43,10 @@ const DOC = history('a', [
    ['2026-11-24', '08:00 PM', 'Payment to ArionPlay', -50]
 ]);
 
+const rowsOf = (...docs: HistoryDoc[]): SiteRow[] => docs.flatMap((d) => siteRows(d, SITES));
+
 Deno.test('the biggest payment of each day, oldest first, and the money that came back', () => {
-   const p = pickPayments([DOC], SITES);
+   const p = pickPayments(rowsOf(DOC));
    assertEquals(
       p.paid.map((x) => paymentWords(x, 'paid')),
       ['₱500 to Play Zone, Nov 20, 9:10 AM', '₱300 to Casino Plus, Nov 21, 1:15 PM', '₱250 to ArionPlay, Nov 22, 2:14 PM']
@@ -54,14 +59,10 @@ Deno.test('the biggest payment of each day, oldest first, and the money that cam
 
 Deno.test('the same history sent twice counts once, also when one copy shows no time', () => {
    const copy = { id: 'b', rows: DOC.rows!.map((r) => ({ ...r, source_text: r.source_text!.replace(/ \d\d:\d\d [AP]M/, '') })) };
-   assertEquals(pickPayments([copy, DOC], SITES), pickPayments([DOC], SITES));
+   assertEquals(pickPayments(rowsOf(copy, DOC)), pickPayments(rowsOf(DOC)));
 });
 
-Deno.test('a row that was read wrong is never asked about', () => {
-   const rows = DOC.rows!.map((r, i) => (i === 1 ? { ...r, amount: -5000, source_text: r.source_text!.replace('500.00', '5000.00') } : r));
-   const p = pickPayments([{ id: 'x', rows }], SITES);
-   assert(!p.paid.some((x) => x.php === 5000), 'the balance does not add up');
-   // The amount or the day is not what is printed.
+Deno.test('a row whose amount or day is not what is printed on it is left out', () => {
    const off = [
       {
          date: '2026-11-20',
@@ -78,29 +79,46 @@ Deno.test('a row that was read wrong is never asked about', () => {
          source_text: '2026-11-21 09:00 AM Payment to ArionPlay 80.00'
       }
    ];
-   assertEquals(pickPayments([{ id: 'y', rows: off }], SITES), { paid: [], back: [] });
+   assertEquals(rowsOf({ id: 'y', rows: off }), []);
 });
 
-Deno.test('single screenshots without a balance are used only when there is nothing better', () => {
-   const shot = {
-      id: 's',
-      rows: [
-         {
-            date: '2026-12-01',
-            amount: -80,
-            balance: null,
-            description: 'Your payment to Play Zone',
-            source_text: 'Dec 1, 2026 Your payment of P 80.00 to Play Zone'
-         }
-      ]
-   };
-   assertEquals(pickPayments([shot], SITES).paid, [{ php: 80, who: 'Play Zone', day: '2026-12-01', at: null }]);
-   assert(!pickPayments([shot, DOC], SITES).paid.some((p) => p.php === 80));
+const pay = (day: string, at: string | null, who: string, php: number, way: 'in' | 'out' = 'out'): SiteRow => ({ php, who, day, at, way });
+Deno.test('only what two different looks agree on counts', () => {
+   const real = pay('2026-11-23', '13:55', 'Casino Plus', 120);
+   // Made up by the first reader, with balances that add up: the others do not see it.
+   const madeUp = pay('2026-11-24', '15:59', 'Casino Plus', 120);
+   const day = pay('2026-11-25', '10:02', 'Play Zone', 260);
+   const reads = (saved: SiteRow[], whole: SiteRow[], big: SiteRow[]) => [
+      { by: 'saved', rows: saved },
+      { by: 'whole', rows: whole },
+      { by: 'big', rows: big }
+   ];
+   const sure = (...r: Parameters<typeof reads>) => pickPayments(agreed(reads(...r)));
+   assertEquals(sure([real, madeUp], [real], [real]).paid.length, 1);
+   assertEquals(sure([madeUp], [], []), { paid: [], back: [] });
+   // Read wrong by the first one, right by the two others: the right one is asked about.
+   const wrong = { ...day, day: '2026-11-26', at: '10:07' };
+   assertEquals(sure([wrong], [day], [day]).paid, [{ php: 260, who: 'Play Zone', day: '2026-11-25', at: '10:02' }]);
+   // Another minute, amount, day, site or direction is another payment.
+   for (const other of [{ at: '10:07' }, { php: 250 }, { day: '2026-11-26' }, { who: 'ArionPlay' }, { way: 'in' as const }])
+      assertEquals(sure([], [day], [{ ...day, ...other }]), { paid: [], back: [] });
+   // The same kind of look twice is not enough.
+   assertEquals(
+      agreed([
+         { by: 'whole', rows: [day] },
+         { by: 'whole', rows: [day] }
+      ]),
+      []
+   );
+   // One of them saw no time: the payment is there, the time is not sure.
+   assertEquals(sure([], [day], [{ ...day, at: null }]).paid, [{ php: 260, who: 'Play Zone', day: '2026-11-25', at: null }]);
+   // "PlayZone" and "Play Zone" are both on our list.
+   assertEquals(sure([], [day], [{ ...day, who: 'PlayZone' }]).paid.length, 1);
 });
 
 Deno.test('the asks: no casino money = nothing to ask; no payouts = that ask is left out', () => {
    assertEquals(agentItems({ paid: [], back: [] }), null);
-   const { paid, back } = pickPayments([DOC], SITES);
+   const { paid, back } = pickPayments(rowsOf(DOC));
    assertEquals(
       agentItems({ paid, back })!.map((i) => i.id),
       ['bet_business', 'agent_payouts', 'agent_page', 'agent_account']
@@ -120,7 +138,7 @@ Deno.test('the asks: no casino money = nothing to ask; no payouts = that ask is 
 });
 
 Deno.test('which link it is, and what the automatic betting check may see', () => {
-   const items = agentItems(pickPayments([DOC], SITES))!;
+   const items = agentItems(pickPayments(rowsOf(DOC)))!;
    assert(isAgentLink(items));
    assert(!isAgentLink([{ id: 'bet_business' }]));
    const files = [{ item: 'bet_business' }, { item: 'agent_page' }, { item: 'papers_history' }, { item: 'something' }];

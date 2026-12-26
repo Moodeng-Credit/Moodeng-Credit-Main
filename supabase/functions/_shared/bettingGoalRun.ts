@@ -8,8 +8,8 @@
 //
 // Switch: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL).
 import { adminUserUrl } from './adminCards.ts';
-import { askedWords, type Picked } from './agentProof.ts';
-import { agentPicks, askAgent } from './agentProofAsk.ts';
+import { askedWords, type Picked, UNSURE_WORDS } from './agentProof.ts';
+import { agentPicks, type AgentPicks, askAgent } from './agentProofAsk.ts';
 import { isApplicantAsk } from './applicantAskWords.ts';
 import {
    askText,
@@ -171,7 +171,7 @@ export type GoalDeps = {
    send: (contactId: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
    post: (svc: Svc, text: string, userId: string, username: string | null) => Promise<void>;
    /** An agent who said it all shows it with receipts (agentProof.ts): which payments, and the link. */
-   picks: (svc: Svc, userId: string) => Promise<Picked | null>;
+   picks: (svc: Svc, userId: string) => Promise<AgentPicks>;
    askProof: (svc: Svc, userId: string, picked: Picked) => Promise<boolean>;
 };
 const real: GoalDeps = {
@@ -473,13 +473,14 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    async function end(ended: Ended, asksSent: number): Promise<GoalRun> {
       const closes = ended.how === 'done' && !!link && !papersOpen;
       // An agent with casino money in their history: next they show whose it was. If that can't be looked up, a person decides as before.
-      const picked =
+      const look: AgentPicks | null =
          matter === 'agent' && ended.how === 'done'
             ? await deps.picks(svc, due.user_id).catch((err) => {
                  console.error('[betting goal] agent proof not looked up:', err instanceof Error ? err.message : err);
                  return null;
               })
             : null;
+      const picked = look?.picked ?? null;
       if (picked && !isDaytime(now)) {
          const until = morning(now);
          if (!o.dry && !(await take({ state: 'open', rounds: asksSent, retry_at: iso(until) })))
@@ -501,7 +502,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             ended,
             rounds: asksSent,
             papersOpen,
-            proof: proof && askedWords(proof)
+            proof: proof && askedWords(proof),
+            note: look?.unsure ? UNSURE_WORDS : null
          });
       const why = ended.how === 'person' ? ended.why : undefined;
       if (o.dry)

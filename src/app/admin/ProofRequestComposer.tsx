@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Check, Plus, X } from 'lucide-react';
 
-import { agentProofRows, createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
+import { agentProofPicks, createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
 import AgentProofPicks from '@/app/admin/AgentProofPicks';
 import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
 import {
@@ -19,7 +19,7 @@ import {
    QUESTION_PRESETS
 } from '@/lib/proofRequests';
 
-import { agentItems, type Picked, pickPayments } from '../../../supabase/functions/_shared/agentProof';
+import { agentItems, type Picked } from '../../../supabase/functions/_shared/agentProof';
 
 // "Ask for proof": pick what they said on the call (works at a company, visa abroad, business…), add
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
@@ -136,10 +136,11 @@ export default function ProofRequestComposer({
    const [made, setMade] = useState<{ token: string; items: ProofItem[] } | null>(null);
    // undefined = still checking; null = no open link. One read when the modal opens, no polling.
    const [existing, setExisting] = useState<OpenProofLink | null | undefined>(undefined);
-   // "Proof they are an agent": picks = the casino payments they have to show, from the histories we have. Read on the first tick.
-   const [agent, setAgent] = useState<{ on: boolean; busy: boolean; sites: string[]; picks: Picked | null }>({
+   // "Proof they are an agent": picks = the casino payments they have to show, each checked on the picture. Read on the first tick.
+   const [agent, setAgent] = useState<{ on: boolean; busy: boolean; unsure: boolean; sites: string[]; picks: Picked | null }>({
       on: false,
       busy: false,
+      unsure: false,
       sites: [],
       picks: null
    });
@@ -150,8 +151,8 @@ export default function ProofRequestComposer({
       setAgent((a) => ({ ...a, busy: true }));
       setError('');
       try {
-         const { docs, merchants } = await agentProofRows(userId);
-         setAgent((a) => ({ ...a, busy: false, sites: merchants, picks: pickPayments(docs, merchants) }));
+         const { picks, unsure, sites } = await agentProofPicks(userId);
+         setAgent((a) => ({ ...a, busy: false, sites, picks, unsure }));
       } catch {
          // They can still add the payments by hand.
          setAgent((a) => ({ ...a, busy: false, picks: { paid: [], back: [] } }));
@@ -251,12 +252,17 @@ export default function ProofRequestComposer({
                            onClick={() => void toggleAgent()}
                            title="Proof they are an agent of a betting site"
                         />
-                        {agent.on && agent.busy ? <p className="mt-1.5 text-[13px] text-[#6b6280]">Reading their history…</p> : null}
+                        {agent.on && agent.busy ? (
+                           <p className="mt-1.5 text-[13px] text-[#6b6280]" role="status">
+                              Checking each payment on the pictures of their history. This can take a minute.
+                           </p>
+                        ) : null}
                         {agent.on && agent.picks ? (
                            <AgentProofPicks
                               onChange={(picks) => setAgent((a) => ({ ...a, picks }))}
                               picked={agent.picks}
                               sites={agent.sites}
+                              unsure={agent.unsure}
                            />
                         ) : null}
                      </div>

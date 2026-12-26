@@ -99,6 +99,7 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
 //   { action: 'paper_marks', files: [{ bucket, path }], userId?, make?, wait? } → where the useful parts of a paper are
 //                                      (saved ones; make = look at the first file now if nothing is saved).
+//   { action: 'agent_picks', userId } → the casino payments an agent can be asked to prove, checked on the pictures.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -307,6 +308,18 @@ serve(async (req) => {
       }
       const out = await run;
       return json(out.body, out.status);
+   }
+   // agent_picks: which casino payments an agent can be asked to prove, read again on the pictures, twice
+   // (_shared/agentSecondLook.ts). Writes and sends nothing. Up to about a minute.
+   if (body.action === 'agent_picks') {
+      if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) return json({ error: 'bad userId' }, 400);
+      const { secondLook } = await import('../_shared/agentSecondLook.ts');
+      try {
+         return json(await secondLook(svc, body.userId));
+      } catch (err) {
+         console.error('agent picks:', err instanceof Error ? err.message : err);
+         return json({ error: 'could not read their history' }, 502);
+      }
    }
    // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
    if (body.action === 'messenger_files') {

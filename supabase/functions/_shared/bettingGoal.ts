@@ -510,6 +510,8 @@ export const teamPost = (o: {
    papersOpen: boolean;
    /** An agent we now ask for receipts (agentProof.ts askedWords): nothing for the team to decide yet. */
    proof?: string | null;
+   /** An agent with casino money that we could not read for sure (agentProof.ts UNSURE_WORDS). */
+   note?: string | null;
 }): string => {
    const betting = o.goals.some(isBetting);
    const open = openGoals(o.goals).map((g) => g.label);
@@ -536,6 +538,7 @@ export const teamPost = (o: {
       ...(open.length ? [`❓ Still not said: ${open.join(', ')}`] : []),
       ...(o.ended.how === 'person' ? [why[o.ended.why]] : []),
       ...(o.proof ? [o.proof] : []),
+      ...(o.note ? [o.note] : []),
       ...(rule ? [rule] : [])
    ].join('\n');
 };

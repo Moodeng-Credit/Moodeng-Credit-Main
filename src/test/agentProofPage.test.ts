@@ -12,7 +12,7 @@ import { guideForAsk } from '@/lib/papersGuide';
 import { asksWhoseName, proofLinkMessage } from '@/lib/proofRequests';
 
 // Proof that the casino money is their players' (George 2026-12-26). Made-up payments.
-const api = vi.hoisted(() => ({ agentProofRows: vi.fn(), createProofRequest: vi.fn(), latestOpenProofLink: vi.fn() }));
+const api = vi.hoisted(() => ({ agentProofPicks: vi.fn(), createProofRequest: vi.fn(), latestOpenProofLink: vi.fn() }));
 vi.mock('@/app/admin/adminSupabase', () => api);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,29 +82,20 @@ describe('the page an agent gets', () => {
 });
 
 describe('asking by hand', () => {
-   const row = (date: string, time: string, words: string, amount: number, balance: number) => ({
-      date,
-      amount,
-      balance,
-      description: words,
-      source_text: `${date} ${time} ${words} ${Math.abs(amount).toFixed(2)} ${balance.toFixed(2)}`
-   });
    const open = () =>
       act(async () => root.render(createElement(ProofRequestComposer, { userId: 'u1', name: 'Ana', firstName: 'Ana', onClose: () => {} })));
 
    it('picks from their history; one is left out, one is added, and the link carries the list', async () => {
-      api.agentProofRows.mockResolvedValue({
-         merchants: ['Play Zone', 'ArionPlay'],
-         docs: [
-            {
-               id: 'd1',
-               rows: [
-                  row('2026-11-20', '09:00 AM', 'Received GCash', 500, 1000),
-                  row('2026-11-20', '09:10 AM', 'Payment to Play Zone', -500, 500),
-                  row('2026-11-21', '01:00 PM', 'Payment to ArionPlay', -200, 300)
-               ]
-            }
-         ]
+      api.agentProofPicks.mockResolvedValue({
+         sites: ['Play Zone', 'ArionPlay'],
+         unsure: false,
+         picks: {
+            paid: [
+               { php: 500, who: 'Play Zone', day: '2026-11-20', at: '09:10' },
+               { php: 200, who: 'ArionPlay', day: '2026-11-21', at: '13:00' }
+            ],
+            back: []
+         }
       });
       await open();
       await press('Proof they are an agent');
@@ -125,8 +116,16 @@ describe('asking by hand', () => {
          { php: 500, who: 'Play Zone', day: '2026-11-20', at: '09:10' }
       ]);
    });
+   it('casino payments that nobody could read for sure: it says so, and the team adds what they see', async () => {
+      api.agentProofPicks.mockResolvedValue({ sites: ['Play Zone'], unsure: true, picks: { paid: [], back: [] } });
+      await open();
+      await press('Proof they are an agent');
+      expect(host.textContent).toContain('the print is too hard to read for us to be sure of one');
+      expect(host.textContent).not.toContain('No payment to a betting site found');
+      expect(button('Pick at least one thing').disabled).toBe(true);
+   });
    it('nothing in their history, or it can not be read: no link without a payment', async () => {
-      api.agentProofRows.mockRejectedValue(new Error('down'));
+      api.agentProofPicks.mockRejectedValue(new Error('down'));
       await open();
       await press('Proof they are an agent');
       expect(host.textContent).toContain('We could not read their history just now');

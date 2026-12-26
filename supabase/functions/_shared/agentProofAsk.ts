@@ -1,5 +1,5 @@
 // The database side of agentProof.ts: their histories, and the link the checker makes by itself.
-import { agentItems, type HistoryDoc, type Picked, pickPayments } from './agentProof.ts';
+import { agentItems, type HistoryDoc, type Picked } from './agentProof.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -12,12 +12,16 @@ export const loadAgentRows = async (svc: Svc, userId: string): Promise<AgentRows
    return { docs: Array.isArray(r.docs) ? r.docs : [], merchants: Array.isArray(r.merchants) ? r.merchants : [], ask: r.ask === true };
 };
 
-/** What we would ask this agent about. Null = nothing: switched off, asked before, or no casino money in their history. */
-export const agentPicks = async (svc: Svc, userId: string): Promise<Picked | null> => {
-   const { docs, merchants, ask } = await loadAgentRows(svc, userId);
-   if (!ask) return null;
-   const picked = pickPayments(docs, merchants);
-   return agentItems(picked) ? picked : null;
+export type AgentPicks = { picked: Picked | null; unsure: boolean };
+/**
+ * What we would ask this agent about: only payments that came out the same in two looks at the picture (agentSecondLook.ts).
+ * `unsure` = there is casino money, but no payment is sure. Neither = switched off, asked before, or no casino money at all.
+ */
+export const agentPicks = async (svc: Svc, userId: string): Promise<AgentPicks> => {
+   // Loaded only for an agent who has said it all: this runs every 5 minutes.
+   const { secondLook } = await import('./agentSecondLook.ts');
+   const { picked, unsure } = await secondLook(svc, userId, { onlyIfAsked: true });
+   return { picked, unsure };
 };
 
 /** Makes the link and sends it. False = the database said no (somebody decided meanwhile, or it is out already). */
