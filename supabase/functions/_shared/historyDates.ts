@@ -16,8 +16,10 @@
 // Only photos: a PDF's own text is not a reading. Pure: incomeDocs.readPhotos asks the AI.
 import { isIsoDay } from './statementCoverage.ts';
 
+// Goes after the other notes and must never outvote them: sign-up says date "" for rows with no date line above them
+// (statementRead.STATEMENT_NOTE), the other uploads have no rule of their own for it.
 export const DATE_LINES_NOTE = `
-Dates of a transaction history: also add a top-level "date_lines": every date line (a day printed on its own above a group of rows, like "Nov 19, 2026", "19 NOV" or "Today") exactly as printed, top to bottom; [] when there is none. When a picture starts in the middle of a day, its first rows have no date line above them: give them their date as you would without this note, and add "no_line": true to each of those rows. "Today" and "Yesterday" count from today's date. Never use the phone's clock or an "as of" date.`;
+Dates of a transaction history: also add a top-level "date_lines": every date line (a day printed on its own above a group of rows, like "Nov 19, 2026", "19 NOV" or "Today") exactly as printed, top to bottom; [] when there is none. When a picture starts in the middle of a day, its first rows have no date line above them: this note changes nothing about their date (where the instructions above say date "", it stays ""), it only asks you to add "no_line": true to each of those rows. "Today" and "Yesterday" count from today's date. Never use the phone's clock or an "as of" date.`;
 
 export const dateLookPrompt = `You check dates on ONE picture of a bank or wallet transaction history. Copy every row, top to bottom, and for each row the day it belongs to.
 
