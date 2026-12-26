@@ -295,7 +295,7 @@ describe('stopped halfway, then back', () => {
       supa.state.papers = papers('done');
       const about = { incomeSetup: 'full_time', paydayWindow: 'days:15,31', cashGaps: ['family_needs'], profession: 'Teacher' };
       const resume = { ...back({ borrowerContextPromptSeen: true }), borrowerContext: about };
-      const props = await open({ ...VERIFIED, incomeType: undefined }, { resume, autoSubmit: true, requireBorrowerContextStep: true });
+      const props = await open({ ...VERIFIED, incomeType: undefined }, { resume, autoSubmit: true, showVerify: false, requireBorrowerContextStep: true });
       await wait();
       expect(props.handleSubmit).toHaveBeenCalledTimes(1);
       expect(props.handleSubmit.mock.calls[0][1]).toMatchObject(about);
