@@ -90,6 +90,7 @@ import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './mone
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
+import { anyUnsure, DATE_LINES_NOTE, dateDoubt, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
@@ -140,6 +141,8 @@ export type ExtractedTransaction = {
    balance: Nullable<number>;
    page: number;
    source_text: string;
+   /** Only when true: the day is not printed where the reader took it from (historyDates.ts). Never say it as a fact. */
+   date_unsure?: true;
 };
 export type { Payslip };
 export { payslipAddsUp, reconcilePayslip };
@@ -2284,12 +2287,24 @@ const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.g
  * read = the whole read throws; half a history is never handed on.
  */
 const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean): Promise<Extracted[]> => {
-   const opts = { system: readerSystem(extraSystem + PHOTO_NOTE, open.definitions), feature: open.feature ?? 'income_read' };
+   const today = manilaToday();
+   const checkDates = (await reader.dates?.()) === true;
+   const opts = { system: readerSystem(extraSystem + PHOTO_NOTE + (checkDates ? DATE_LINES_NOTE : ''), open.definitions), feature: open.feature ?? 'income_read' };
    const norm = (raw: Record<string, unknown>): Extracted => {
       open.onRaw?.(raw, false);
       const { page_accounts: _alone, ...doc } = normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE), refuseCutOff: open.refuseCutOff });
-      return doc;
+      return checkDates && HISTORY_TYPES.has(doc.doc_type) ? { ...doc, transactions: markDates(doc.transactions, raw.date_lines, today) } : doc;
    };
+   // A day that is not printed where the reader took it from: that picture is looked at once more, for its dates only
+   // (historyDates.ts). No answer in time = the mark stays, and the read is kept as it is.
+   const datesTwice = (docs: Extracted[]): Promise<Extracted[]> =>
+      Promise.all(
+         docs.map(async (doc, i) => {
+            if (!anyUnsure(doc.transactions)) return doc;
+            const look = await reader.read([photos[i]], { system: dateLookPrompt, feature: 'history_dates' }).then((r) => r[0]).catch(() => null);
+            return { ...doc, transactions: settleDates(doc.transactions, look, today) };
+         })
+      );
    const few = photos.length > 1 && photos.length <= 3;
    const together = async () => [pagesInSend(norm((await reader.read(photos, { ...opts, together: true }))[0]), from, photos.length)];
    if (few && extraSystem.includes(PAYSLIP_RECHECK_NOTE)) return together();
@@ -2308,7 +2323,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
       })
    );
    // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
-   if (!few || alone.some((d) => cutOffRefused(d) || d.photo_unread) || !alone.some(halfPayslip)) return alone;
+   if (!few || alone.some((d) => cutOffRefused(d) || d.photo_unread) || !alone.some(halfPayslip)) return datesTwice(alone);
    const joined = await together();
    // Each photo read alone has said what take-home pay is printed on it: a joint read that gives another one mixed papers.
    const printed = alone.flatMap((d) => [d.payslip?.net_pay, ...(d.slips ?? []).map((s) => s.net_pay)]).filter((n): n is number => n != null);
@@ -4683,6 +4698,8 @@ export const analyseIncomeDocument = async (
    });
    const loansLine = docChecks && loanWords(docChecks);
    if (doc.left_out?.length) flags.push({ code: 'photo_not_counted', severity: 'info', detail: leftOutLine(doc.left_out) });
+   const datesLine = HISTORY_TYPES.has(doc.doc_type) ? doubtLine(dateDoubt(allRows(doc))) : null;
+   if (datesLine) flags.push({ code: 'dates_not_sure', severity: 'info', detail: `In this history ${datesLine}. Look at the photo before you count on a day.` });
    if (loansLine) flags.push({ code: 'payslip_loans', severity: 'info', detail: `${loansLine}.` });
    // A name nobody could settle never approves itself, whatever the switch says.
    // Nor one with part of a paper that could not be counted (left_out).

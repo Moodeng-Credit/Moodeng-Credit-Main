@@ -3,7 +3,7 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { toFollowupRead } from './callFollowups.ts';
-import { billNotes, type CopiedPay, paydayChecks, type PayHistory, payslipOff, sumChecks, toCopiedPapers } from './proofChecks.ts';
+import { billNotes, type CopiedPay, historyOf, paydayChecks, type PayHistory, payslipOff, sumChecks, toCopiedPapers } from './proofChecks.ts';
 
 const raw = (o: Record<string, unknown> = {}) => ({
    employer: 'Acme', currency: 'PHP', period_start: '2026-11-16', period_end: '2026-11-30', pay_date: '2026-11-30', paid_to: 'MariBank',
@@ -189,4 +189,29 @@ Deno.test('days no page shows never read as "the pay is not there"', () => {
    const [c] = paydayChecks([one({ paid_to: null })], [gap], '2026-12-15');
    assertStringIncludes(c.text, "We can't see yet if the pay landed");
    assertStringIncludes(paydayChecks([one({ paid_to: null })], [{ ...gap, unseen: undefined }], '2026-12-15')[0].text, 'is not in their GCash history');
+});
+
+Deno.test('a pay whose day is not sure is never said to have landed on it: look, and ask for the page with its date', () => {
+   const h = historyOf({
+      doc_type: 'bank_statement', institution: 'MariBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-12-15',
+      transactions: [{ date: '2026-12-01', amount: 17000, page: 2, date_unsure: true }]
+   }) as PayHistory;
+   const [c] = paydayChecks([one()], [h], '2026-12-15');
+   assertEquals(c.tone, 'warn');
+   for (const part of ['₱17,000', 'MariBank', '1 Dec?', 'not sure']) assertStringIncludes(c.text, part);
+   assertStringIncludes(c.ask ?? '', 'with the date showing');
+   // The same pay on a page with its date wins.
+   assertEquals(paydayChecks([one()], [h, bank({ money_in: [{ date: '2026-12-01', amount: 17000 }] })], '2026-12-15')[0].tone, 'good');
+});
+
+Deno.test('a page with no date may be the payday: never "not in their history"', () => {
+   const h = historyOf({
+      doc_type: 'bank_statement', institution: 'MariBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-12-15',
+      transactions: [{ date: '2026-11-01', amount: 50, page: 1 }, { date: '', amount: 17000, page: 2 }]
+   }) as PayHistory;
+   const [c] = paydayChecks([one()], [h], '2026-12-15');
+   assert(!c.text.includes('is not in their'), c.text);
+   assertStringIncludes(c.text, 'no date shows on page 2: the pay may be there');
+   assertStringIncludes(c.ask ?? '', 'the date must show on every page');
+   assertStringIncludes(paydayChecks([one()], [bank()], '2026-12-15')[0].text, 'is not in their');
 });

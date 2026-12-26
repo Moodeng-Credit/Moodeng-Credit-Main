@@ -17,6 +17,14 @@ Deno.test('a history from the documents page is named, with the days no page sho
    assertEquals(sentElsewhere([read('doc', 'd1', gcash)], 'link1'), ['GCash history 21 Oct to 21 Nov (23 Oct to 18 Nov not shown)']);
 });
 
+Deno.test('a page with no date, or a day that is not sure, is said next to the missing days', () => {
+   const gcash = {
+      doc_type: 'gcash_history', period_start: '2026-10-05', period_end: '2026-11-09', unseen: [{ from: '2026-10-07', to: '2026-11-07' }],
+      transactions: [{ date: '2026-10-05', amount: 5, page: 1 }, { date: '2026-11-09', amount: 5, page: 2, date_unsure: true }, { date: '', amount: 5, page: 3 }]
+   };
+   assertEquals(sentElsewhere([read('doc', 'd1', gcash)], 'link1'), ['GCash history 5 Oct to 9 Nov (7 Oct to 7 Nov not shown; no date shows on page 3, and the dates on page 2 are not sure)']);
+});
+
 Deno.test('one page of a statement disappears into the whole one; another account stays', () => {
    const reads = [
       read('scan:statement', '-|-', bank(null, '2026-11-16', '2026-11-20')),

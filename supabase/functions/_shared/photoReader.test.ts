@@ -1,7 +1,7 @@
 // Photos read by Gemini (photoReader.ts): made-up papers and faked answers, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { type Extracted, READER_MODEL, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
-import { makePhotoReader, PHOTO_NOT_READ, photoReaderFor, photoReaderOnValue, photoRequests, resetPhotoReaderCache } from './photoReader.ts';
+import { makePhotoReader, PHOTO_NOT_READ, photoReaderFor, historyDatesOn, photoReaderOnValue, photoRequests, resetPhotoReaderCache } from './photoReader.ts';
 import { STATEMENT_NOTE } from './statementGemini.ts';
 import { setMainAi } from './mainAi.ts';
 
@@ -276,6 +276,50 @@ Deno.test('a photo with no answer is asked again alone; the ones that answered a
       const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1), photo('b.jpg', 2), photo('c.jpg', 3)], { photoReader: read });
       assertEquals(asked, [1, 2, 3, 2]);
       assertEquals(doc?.transactions.map((t) => t.amount), [100, 200, 300]);
+   } finally {
+      w.done();
+   }
+});
+
+Deno.test('dates: a day on no date line gets one more look at that picture only; what stays open is marked, never dropped', async () => {
+   const looks: number[] = [];
+   const w = world(([b], body) => {
+      if (system(body).includes('You check dates')) {
+         looks.push(b);
+         assert(!JSON.stringify(body).includes('2026-11-2'), 'the look is never told the first answer');
+         return answer({ rows: [{ amount: 4300, time: '3:15 PM', day: b === 2 ? '2026-11-23' : '2026-11-28', printed: b === 2 ? 'Nov 23, 2026' : 'Nov 28, 2026' }] });
+      }
+      if (b === 1) return answer(history([row('2026-11-17', -35, '9:05 PM Web Pay')], { date_lines: ['Nov 17, 2026'] }));
+      if (b === 2) return answer(history([row('2026-11-23', 4300, '3:15 PM Cash-in')], { date_lines: [] }));
+      if (b === 3) return answer(history([row('2026-11-25', 4300, '3:15 PM Cash-in')], { date_lines: [] }));
+      return answer(history([row('', -85, '8:40 PM Send Money')], { date_lines: [] }));
+   });
+   try {
+      const { doc } = await readIncomeDoc('ds', [1, 2, 3, 4].map((n) => photo(`${n}.jpg`, n)), { photoReader: reader({ dates: () => Promise.resolve(true) }) });
+      assertEquals(looks.sort(), [2, 3]);
+      assertEquals(doc?.transactions.map((t) => [t.page, t.date, t.date_unsure ?? false]), [[4, '', false], [1, '2026-11-17', false], [2, '2026-11-23', false], [3, '2026-11-25', true]]);
+   } finally {
+      w.done();
+   }
+});
+
+Deno.test('dates: a second look that fails keeps the read, with the mark', async () => {
+   const w = world((_s, body) => (system(body).includes('You check dates') ? new Response('no', { status: 400 }) : answer(history([row('2026-11-23', 4300, '3:15 PM Cash-in')], { date_lines: [] }))));
+   try {
+      const { doc, failed } = await readIncomeDoc('ds', [photo('a.jpg', 1)], { photoReader: reader({ dates: () => Promise.resolve(true) }) });
+      assertEquals([failed ?? false, doc?.transactions[0].date, doc?.transactions[0].date_unsure], [false, '2026-11-23', true]);
+   } finally {
+      w.done();
+   }
+});
+
+Deno.test('dates: the switch is off unless it says on; off = the same prompt and no mark', async () => {
+   const svc = (value: unknown, error: unknown = null) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { value }, error }) }) }) }) });
+   assertEquals(await Promise.all([svc(' On '), svc('off'), svc(null), svc('on', { message: 'x' }), {}].map(historyDatesOn)), [true, false, false, false, false]);
+   const w = world(() => answer(history([row('2026-11-23', 4300, '3:15 PM Cash-in')])));
+   try {
+      const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1)], { photoReader: reader() });
+      assertEquals([w.calls.gemini.length, 'date_unsure' in (doc?.transactions[0] as Any), system(w.calls.gemini[0]).includes('date_lines')], [1, false, false]);
    } finally {
       w.done();
    }
