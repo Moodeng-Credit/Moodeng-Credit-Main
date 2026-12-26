@@ -6,13 +6,15 @@
 // buttons itself (Meta's Messenger Profile). The answers are the same code as before.
 //
 // Switch telegram_bot_settings.messenger_own_menu: 'off' (default; taps are left to SendPulse) | 'test' (only
-// for a person whose accounts are all test accounts) | 'on'. While SendPulse is still connected, 'on' would
-// answer every tap twice (SendPulse's flow and ours): it is for the moment our app becomes the default app.
+// for a person whose accounts are all test accounts) | 'on'. Since our app registered these buttons (2026-12-14)
+// SendPulse's log has not had one tap: they are ours alone to answer, and reach us only with messaging_postbacks
+// on in BOTH of Meta's lists (the Page's and the app's own webhook fields).
 //
 // TRUST. A tap has no message id to read back from Meta, so it is only acted on when the post carried Meta's
 // signature (META_APP_SECRET in the vault). Without the secret, nothing here runs.
 
 import { isMetaPsid, parseMetaWebhook } from './metaInbound.ts';
+import { extractMessengerCodes } from './messengerCodes.ts';
 import { META_PAGE_ID } from './metaMessenger.ts';
 import type { BotLocale } from './messengerSupport.ts';
 
@@ -67,7 +69,16 @@ const obj = (v: unknown): Json | null => (v && typeof v === 'object' && !Array.i
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null);
 
 /** One button tap a person made, as Meta posted it. `id` is stable across Meta's retries of the same post. */
-export type MetaPostback = { lane: 'messaging' | 'standby'; psid: string; payload: string | null; title: string | null; at: number; id: string };
+export type MetaPostback = {
+   lane: 'messaging' | 'standby';
+   psid: string;
+   payload: string | null;
+   title: string | null;
+   at: number;
+   id: string;
+   /** They came in through our confirm link: Get Started carries the link's code. */
+   hasCode: boolean;
+};
 
 const MAX_TAPS = 20;
 
@@ -90,7 +101,8 @@ export const metaPostbacks = (body: unknown, now = Date.now()): MetaPostback[] =
             // Meta gives a postback a mid on newer API versions; else sender + its own timestamp identifies it.
             const mid = str(postback.mid);
             const id = mid && /^[A-Za-z0-9_.\-]{8,400}$/.test(mid) ? mid : `pb_${psid}_${Number.isFinite(ts) && ts > 0 ? ts : at}`;
-            out.push({ lane, psid, payload: str(postback.payload), title: str(postback.title), at, id });
+            const ref = str(obj(postback.referral)?.ref) ?? str(obj(ev.referral)?.ref);
+            out.push({ lane, psid, payload: str(postback.payload), title: str(postback.title), at, id, hasCode: extractMessengerCodes(ref ?? '').length > 0 });
             if (out.length >= MAX_TAPS) return out;
          }
       }
@@ -219,6 +231,12 @@ export const runOwnMenu = async (body: unknown, deps: OwnMenuDeps): Promise<OwnM
          const action = menuActionFor(tap);
          if (!action) {
             outcome.notes.push(`${tag}: unknown button "${(tap.title ?? '').slice(0, 30)}"`);
+            continue;
+         }
+         // Get Started from our confirm link: the answer about their code is the reply (metaLink.ts, or SendPulse's
+         // flow while it is on the Page), so no "Welcome, what would you like to do?" next to it.
+         if (action === 'get_started' && tap.hasCode) {
+            outcome.notes.push(`${tag}: get_started with a link code, no welcome`);
             continue;
          }
          const route = await deps.route(tap.psid);

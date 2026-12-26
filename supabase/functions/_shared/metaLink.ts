@@ -32,6 +32,11 @@ export type MetaLinkDeps = {
    readMessage: (mid: string) => Promise<MessageReadBack | null>;
    /** sendpulse-messenger-verify with via: 'meta' */
    confirm: (code: string, psid: string, name: string | null) => Promise<MetaConfirmResult>;
+   /**
+    * Is a code that came by link ours to confirm? False while SendPulse's flow still answers it (switch
+    * messenger_no_sendpulse): confirming it here too would tell them "connected" twice. Typed codes are not asked.
+    */
+   linkCodeIsOurs: (code: string) => Promise<boolean>;
    /** A plain reply from our own app */
    reply: (psid: string, text: string) => Promise<unknown>;
 };
@@ -83,7 +88,9 @@ export const handleMetaInbound = async (rawBody: string, signatureHeader: string
          name = readBack?.fromName ?? null;
          if (!codes.length) outcome.notes.push(`${tag(ev)}: Meta did not confirm this message, ignored`);
       } else if (outcome.signature === 'ok') {
-         codes = ev.codes;
+         for (const code of ev.codes) if (await deps.linkCodeIsOurs(code)) codes.push(code);
+         // The proof, before the switch, that links reach our app with their code. Never the code itself.
+         if (!codes.length) outcome.notes.push(`${tag(ev)}: link code read, left to SendPulse`);
       } else {
          outcome.notes.push(`${tag(ev)}: code came by link and the post is unsigned (no META_APP_SECRET), ignored`);
       }
@@ -102,7 +109,7 @@ export const handleMetaInbound = async (rawBody: string, signatureHeader: string
 };
 
 /** The real wiring, for sendpulse-events. `confirm` posts to sendpulse-messenger-verify. */
-export const metaLinkDeps = (svc: Svc, confirm: MetaLinkDeps['confirm']): MetaLinkDeps => ({
+export const metaLinkDeps = (svc: Svc, confirm: MetaLinkDeps['confirm'], linkCodeIsOurs: MetaLinkDeps['linkCodeIsOurs']): MetaLinkDeps => ({
    mode: async () => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_own_app').maybeSingle();
       return ownAppMode((data as { value?: string } | null)?.value);
@@ -110,5 +117,6 @@ export const metaLinkDeps = (svc: Svc, confirm: MetaLinkDeps['confirm']): MetaLi
    appSecret: () => readMetaSecret(svc, 'META_APP_SECRET'),
    readMessage: (mid) => readPageMessage(svc, mid),
    confirm,
+   linkCodeIsOurs,
    reply: (psid, text) => sendPageText(svc, psid, text)
 });

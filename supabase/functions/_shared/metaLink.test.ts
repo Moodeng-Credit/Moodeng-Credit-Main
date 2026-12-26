@@ -20,7 +20,7 @@ const sign = async (body: string, secret: string) => {
 
 type Calls = { settings: number; readBack: string[]; confirm: Array<[string, string, string | null]>; reply: Array<[string, string]> };
 
-const world = (opts: { mode: OwnAppMode; secret?: string; graph?: Record<string, { fromId: string; fromName: string; text: string }>; pending?: string[] }) => {
+const world = (opts: { mode: OwnAppMode; secret?: string; graph?: Record<string, { fromId: string; fromName: string; text: string }>; pending?: string[]; ours?: boolean }) => {
    const calls: Calls = { settings: 0, readBack: [], confirm: [], reply: [] };
    const pending = new Set(opts.pending ?? []);
    const deps: MetaLinkDeps = {
@@ -39,6 +39,7 @@ const world = (opts: { mode: OwnAppMode; secret?: string; graph?: Record<string,
          if (pending.delete(code)) return Promise.resolve({ ok: true });
          return Promise.resolve({ ok: false, error: 'no_match' });
       },
+      linkCodeIsOurs: () => Promise.resolve(opts.ours ?? true),
       reply: (psid, text) => {
          calls.reply.push([psid, text]);
          return Promise.resolve();
@@ -165,4 +166,19 @@ Deno.test('the new link is never trusted unsigned or with a wrong signature, and
    const used = world({ mode: 'full', secret: 's3cret', pending: [] });
    const again = await noNetwork(async () => handleMetaInbound(referral, await sign(referral, 's3cret'), used.deps));
    assertEquals([again.linked, used.calls.confirm.length, used.calls.reply.length], [0, 1, 0]);
+});
+
+Deno.test('SendPulse still answers links: the code is read and logged, never confirmed or answered here; a typed code is as before', async () => {
+   const referral = { ref: '3598d58c-7ade-4b7c-9f12-7ed39350fe41__mdng_code=MDNG-0A1B2C' };
+   const opened = post([{ sender: { id: PSID }, timestamp: 1, referral }], 'messaging');
+   const started = post([{ sender: { id: PSID }, timestamp: 1, postback: { title: 'Get Started', payload: 'x', referral } }]);
+   for (const body of [opened, started]) {
+      const w = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-0A1B2C'], ours: false });
+      const outcome = await noNetwork(async () => handleMetaInbound(body, await sign(body, 's3cret'), w.deps));
+      assertEquals([outcome.linked, w.calls.confirm, w.calls.reply], [0, [], []]);
+      assertEquals([outcome.notes.length, outcome.notes[0].includes('left to SendPulse'), outcome.notes[0].includes('0A1B2C')], [1, true, false]);
+   }
+   const text = post([typed('MDNG-7E22BE')]);
+   const w = world({ mode: 'full', secret: 's3cret', pending: ['MDNG-7E22BE'], ours: false, graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-7E22BE' } } });
+   assertEquals((await noNetwork(async () => handleMetaInbound(text, await sign(text, 's3cret'), w.deps))).linked, 1);
 });

@@ -10,7 +10,7 @@
 //   META_WEBHOOK_VERIFY_TOKEN  checked when Meta verifies our webhook (sendpulse-events?meta=1)
 //   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
 
-import { graphNextPath, type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
+import { graphNextPath, type PageConversation, pageMessagesFromGraph, type PageOutgoing, pageOutgoingFromGraph, participantName } from './metaConversation.ts';
 
 export const META_PAGE_ID = '1148756028310286';
 // Our own app (Moodeng Messaging). An echo of a message the Page sent carries the id of the app that sent it:
@@ -52,13 +52,14 @@ export const utilityTemplateBody = (psid: string, t: { name: string; language: s
    }
 });
 
-const graph = async (token: string, method: 'GET' | 'POST', path: string, body?: unknown) => {
+const graph = async (token: string, method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs?: number) => {
    const url = `${GRAPH}/${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`;
    try {
       const res = await fetch(url, {
          method,
          headers: body ? { 'Content-Type': 'application/json' } : undefined,
-         body: body ? JSON.stringify(body) : undefined
+         body: body ? JSON.stringify(body) : undefined,
+         ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {})
       });
       const json = await res.json().catch(() => null);
       return { ok: res.ok && !json?.error, status: res.status, json };
@@ -234,6 +235,28 @@ export const readPageConversation = async (svc: Svc, psid: string, maxMessages =
       next = batch.length ? graphNextPath(r.json?.paging?.next) : null;
    }
    return { name, messages, complete: !next };
+};
+
+/**
+ * When a person last typed to them by hand and when the Page last sent them anything, from the newest `size` messages of
+ * the chat (pageOutgoingFromGraph). No chat at all = nothing sent. Null when Meta can't be asked, after one more try (it
+ * refuses bursts of reads). Never throws.
+ */
+export const readPageOutgoing = async (svc: Svc, psid: string, size = 40, retryMs = 1200): Promise<PageOutgoing | null> => {
+   if (!/^\d{5,25}$/.test(psid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const path = `${META_PAGE_ID}/conversations?platform=messenger&user_id=${psid}&fields=messages.limit(${Math.max(1, Math.min(100, size))}){id,created_time,from,tags}`;
+   let r = await graph(token, 'GET', path, undefined, 6000);
+   if (!r.ok) {
+      await new Promise((done) => setTimeout(done, retryMs));
+      r = await graph(token, 'GET', path, undefined, 6000);
+   }
+   if (!r.ok) {
+      console.error(`[meta] who typed last: read failed: ${errText(r)}`);
+      return null;
+   }
+   return pageOutgoingFromGraph(r.json?.data?.[0]?.messages?.data, META_PAGE_ID);
 };
 
 /**
