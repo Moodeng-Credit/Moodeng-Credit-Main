@@ -19,6 +19,7 @@ import { idRepay } from '@/i18n/coverage/byScreen/id/repay';
 import { idScreen } from '@/i18n/coverage/byScreen/id/screen';
 import { idSignup } from '@/i18n/coverage/byScreen/id/signup';
 import { idStatement } from '@/i18n/coverage/byScreen/id/statement';
+import { idWaiting } from '@/i18n/coverage/byScreen/id/waiting';
 import { idWithdraw } from '@/i18n/coverage/byScreen/id/withdraw';
 
 export const indonesianByScreen: Record<string, string> = {
@@ -42,5 +43,6 @@ export const indonesianByScreen: Record<string, string> = {
    ...idScreen,
    ...idSignup,
    ...idStatement,
+   ...idWaiting,
    ...idWithdraw
 };

@@ -1,6 +1,6 @@
 import { type ReactNode, useRef, useState } from 'react';
 
-import { Loader2 } from 'lucide-react';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import {
    isFailedTry,
@@ -13,6 +13,7 @@ import {
    uploadSendFile
 } from '@/lib/evidence/cardSend';
 import { HELP_COPY, type HelpLanguage, type HelpSendCard } from '@/lib/evidence/helpCards';
+import { waitEnded } from '@/lib/waiting/waitGame';
 
 // "Help Moodeng say yes" send sheet (switch evidence_dashboard; loaded only when a bill or GScore card's button is
 // tapped, so with the switch off this file is never even fetched). One action, few words, one purple button.
@@ -64,7 +65,11 @@ export default function HelpSendSheet({
 
    // This card asks for the electric bill, so it counts on the loan form's electric row too.
    const purpose = card === 'bill' ? { purpose: 'electric' as const } : {};
+   // One file at a time, from the tap itself.
+   const sendingNow = useRef(false);
    const send = async (file: File) => {
+      if (sendingNow.current) return;
+      sendingNow.current = true;
       setBusy('sending');
       const path = await uploadSendFile(card, file, purpose);
       let reply: SendReply = { ok: false, readable: false, reason: 'failed' };
@@ -72,7 +77,9 @@ export default function HelpSendSheet({
          setBusy('reading');
          reply = await readSendFile(card, path, purpose);
       }
+      sendingNow.current = false;
       setBusy(null);
+      waitEnded(reply.readable);
       onEvent?.('help_card_send', { card, status: reply.reason });
       if (reply.readable) {
          onDone();
@@ -161,13 +168,8 @@ export default function HelpSendSheet({
                </p>
             ) : null}
             {view.stage === 'busy' ? (
-               <div
-                  aria-live="polite"
-                  role="status"
-                  className="mt-4 flex h-12 items-center justify-center gap-2 rounded-2xl bg-[#f4f1fb] text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
-               >
-                  <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
-                  {busy === 'reading' ? SEND_COPY.reading[language] : SEND_COPY.sending[language]}
+               <div className="mt-4">
+                  <ReadingWait lang={language} stage={busy === 'reading' ? 'reading' : 'sending'} />
                </div>
             ) : (
                <button type="button" onClick={() => void act()} className={`${purple} mt-4`}>

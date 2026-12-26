@@ -8,6 +8,7 @@
 import { type ComponentType, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import type { StatementResult } from '@/components/statement/StatementStep';
+import type { WaitInfo } from '@/components/waiting/ReadingWait';
 
 import {
    APPS,
@@ -106,6 +107,7 @@ import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
 import { FULL_LIST_METER_STEPS, isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
@@ -120,6 +122,8 @@ const ChancesMeter = lazyPage(() => import('@/components/statement/ChancesMeter'
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+type Upload = { state: UploadState; error: string | null } & WaitInfo;
+const NO_UPLOAD: Upload = { state: 'idle', error: null };
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
 // HOOK proof required (2026-12-01). Taglish NEEDS NATIVE CHECK.
 /** The server refused the send without proof, but my_statement_state gave no answer: ask for the proof anyway. */
@@ -325,7 +329,11 @@ export default function IntakeFlow({
    const [stmtAsk, setStmtAsk] = useState<{ read: ReadWithAsks; list: Followup[]; rest: () => void; pics: IntakePicture[] } | null>(
       null
    );
-   const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
+   // eslint-disable-next-line react/hook-use-state -- a card shows its upload through uploadOn below
+   const [upload, showUpload] = useState<Upload>(NO_UPLOAD);
+   // Sends and reads still going, by card. One at a time for a card: a second pick that slips in does nothing. Back and
+   // then forward to the card shows the same wait again, not an empty card to send from once more.
+   const going = useRef<Partial<Record<CardId, Upload>>>({});
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
    const lock = useRef(createInputLock());
@@ -333,6 +341,23 @@ export default function IntakeFlow({
    // Latest values for handlers that outlive a render (timers, popstate).
    const latest = useRef({ answers, reads, nav });
    latest.current = { answers, reads, nav };
+   /** What a card's upload shows from now on. `ready` = it was really read (for the game's "Your papers are ready"). */
+   const uploadOn = (card: CardId) => (next: Upload, ready = next.state === 'done') => {
+      const on = next.state === 'uploading' || next.state === 'checking';
+      if (on) going.current[card] = { ...next, since: going.current[card]?.since ?? Date.now() };
+      else {
+         delete going.current[card];
+         if (next.state !== 'idle') waitEnded(ready);
+      }
+      const { trail } = latest.current.nav;
+      if (trail[trail.length - 1] === card) showUpload(going.current[card] ?? next);
+   };
+   /** One more of the files being sent has arrived. */
+   const oneMoreUp = (card: CardId) => () => {
+      const now = going.current[card];
+      if (now?.state !== 'uploading' || !now.progress) return;
+      uploadOn(card)({ ...now, progress: { ...now.progress, done: now.progress.done + 1 } });
+   };
 
    // The end: tell the page (the server works it out again from what was saved).
    // HOOK income interview (prescreen_config.interview, default off): after the last card the interview runs,
@@ -477,7 +502,7 @@ export default function IntakeFlow({
       setAsking(null);
       if (evRef.current) setGscoreHeld({ card: current, step: 'ask' });
       lock.current.lock(performance.now());
-      setUpload({ state: 'idle', error: null });
+      showUpload((current && going.current[current]) || NO_UPLOAD);
       if (current && started && !nav.done) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
       window.scrollTo(0, 0);
    }, [current, started, nav.trail.length]);
@@ -584,12 +609,14 @@ export default function IntakeFlow({
 
    /** add: the other cut-off's payslip goes with the files already on the card (read again together, 3 at most). */
    const onUpload = async (id: 'proof' | 'bill' | 'gcash', files: File[], add = false) => {
-      if (!token) return;
+      if (!token || going.current[id]) return;
+      const setUpload = uploadOn(id);
       if (files.some((f) => !DOC_TYPES.has(f.type))) return setUpload({ state: 'error', error: UI.badFile[lang] });
       if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
       const before = add ? ((latest.current.answers[id] as UploadValue | undefined)?.files ?? []) : [];
-      setUpload({ state: 'uploading', error: null });
-      const uploaded = await uploadIntakeFiles(token, id, files.slice(0, Math.max(1, MAX_FILES[id] - before.length)));
+      const picked = files.slice(0, Math.max(1, MAX_FILES[id] - before.length));
+      setUpload({ state: 'uploading', error: null, progress: { done: 0, total: picked.length } });
+      const uploaded = await uploadIntakeFiles(token, id, picked, oneMoreUp(id));
       if (!uploaded) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
       const sent = [...before, ...uploaded].slice(0, MAX_FILES[id]);
       if (add) trackPrescreenStep('intake:proof:other_cutoff', { result: 'sent' });
@@ -616,7 +643,7 @@ export default function IntakeFlow({
          return setUpload({ state: 'error', error: PROOF_UNREAD[lang] });
       }
       if (strict && id === 'proof') setMeterEvent('proof');
-      setUpload({ state: 'done', error: null });
+      setUpload({ state: 'done', error: null }, read.status === 'read');
    };
 
    /** EVIDENCE: drop the follow-up answers given about a card's earlier read. */
@@ -626,11 +653,12 @@ export default function IntakeFlow({
 
    // Spec 3.8 "It's in another account": one more proof, read now, then the card's answer goes in.
    const onUploadExtra = async (files: File[]) => {
-      if (!token) return;
+      if (!token || going.current.mismatch) return;
+      const setUpload = uploadOn('mismatch');
       if (files.some((f) => !DOC_TYPES.has(f.type))) return setUpload({ state: 'error', error: UI.badFile[lang] });
       if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
-      setUpload({ state: 'uploading', error: null });
-      const sent = await uploadIntakeFiles(token, 'extra', files);
+      setUpload({ state: 'uploading', error: null, progress: { done: 0, total: files.length } });
+      const sent = await uploadIntakeFiles(token, 'extra', files, oneMoreUp('mismatch'));
       if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
       setUpload({ state: 'checking', error: null });
       const read = await readIntakeCard(token, 'extra', sent);
@@ -639,7 +667,7 @@ export default function IntakeFlow({
       const reads2 = { ...latest.current.reads, extra: read };
       setReads(reads2);
       latest.current = { ...latest.current, reads: reads2 };
-      setUpload({ state: 'done', error: null });
+      setUpload({ state: 'done', error: null }, read.status === 'read');
       commit('mismatch', { v: 'other_account', files: sent }, false);
    };
 
@@ -673,7 +701,8 @@ export default function IntakeFlow({
 
    /** EVIDENCE S-GSCORE: send the screenshot, read it; a GScore screen goes on, anything else is a try (3, then a person). */
    const onGscoreFiles = async (files: File[]) => {
-      if (!token) return;
+      if (!token || going.current.gscore) return;
+      const setUpload = uploadOn('gscore');
       if (files.some((f) => !DOC_TYPES.has(f.type) || f.type === 'application/pdf')) return setUpload({ state: 'error', error: UI.badFile[lang] });
       if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
       setUpload({ state: 'uploading', error: null });
@@ -701,7 +730,8 @@ export default function IntakeFlow({
       const type = latest.current.answers.biztype;
       const photo = bizPhotoFor(slot, type);
       const file = files[0];
-      if (!token || !type || !photo || !file) return;
+      if (!token || !type || !photo || !file || going.current[slot]) return;
+      const setUpload = uploadOn(slot);
       if (photo.how === 'video') {
          if (!BIZ_VIDEO_TYPES.includes(file.type)) return setUpload({ state: 'error', error: UI.badFile[lang] });
          if (file.size > BIZ_MAX_VIDEO_BYTES) return setUpload({ state: 'error', error: BIZ.tooBigVideo[lang] });
@@ -718,7 +748,7 @@ export default function IntakeFlow({
       const read = await readIntakeCard(token, slot, sent, photo.how === 'video' ? APPS_WAIT_MS : undefined);
       trackPrescreenStep(`intake:${slot}:read`, { status: read.status, photo: photo.id });
       if (photo.how === 'video' && read.status === 'timeout') {
-         setUpload({ state: 'done', error: null });
+         setUpload({ state: 'done', error: null }, false);
          return commit(slot, { type, status: 'sent' }, false);
       }
       if (read.readable) {
@@ -744,10 +774,11 @@ export default function IntakeFlow({
    const appsNext = (from: AppsStep, error: string | null = null) => {
       setAppsFails(0);
       setAppsStep(from === 'record' ? 'shots' : 'call');
-      setUpload({ state: error ? 'error' : 'idle', error });
+      uploadOn('apps')({ state: error ? 'error' : 'idle', error });
    };
    const onAppsFiles = async (which: 'apps' | 'appsshots', files: File[]) => {
-      if (!token || !files.length) return;
+      if (!token || !files.length || going.current.apps) return;
+      const setUpload = uploadOn('apps');
       const from: AppsStep = which === 'apps' ? 'record' : 'shots';
       if (which === 'apps') {
          const file = files[0];
@@ -761,8 +792,9 @@ export default function IntakeFlow({
          }
       } else if (files.some((f) => !APPS_IMAGE_TYPES.includes(f.type))) return setUpload({ state: 'error', error: UI.badFile[lang] });
       else if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
-      setUpload({ state: 'uploading', error: null });
-      const sent = await uploadIntakeFiles(token, which, which === 'apps' ? files.slice(0, 1) : files.slice(0, APPS_MAX_SHOTS));
+      const picked = files.slice(0, which === 'apps' ? 1 : APPS_MAX_SHOTS);
+      setUpload({ state: 'uploading', error: null, progress: { done: 0, total: picked.length } });
+      const sent = await uploadIntakeFiles(token, which, picked, oneMoreUp('apps'));
       if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
       setUpload({ state: 'checking', error: null });
       const read = await readIntakeCard(token, which, sent, APPS_WAIT_MS);
@@ -770,7 +802,7 @@ export default function IntakeFlow({
       trackPrescreenStep(`intake:${which}:read`, { status: read.status, quality: read.apps?.quality ?? null });
       const out = appsOutcome(read, appsFails);
       if (out.kind === 'done' || out.kind === 'sent') {
-         setUpload({ state: 'done', error: null });
+         setUpload({ state: 'done', error: null }, out.kind === 'done');
          return commit('apps', { status: out.kind === 'sent' ? 'sent' : which === 'apps' ? 'read' : 'shots' }, false);
       }
       if (out.kind === 'next') return appsNext(from);
@@ -830,7 +862,7 @@ export default function IntakeFlow({
                       onStep: (step: AppsStep) => {
                          setAppsFails(0);
                          setAppsStep(step);
-                         setUpload({ state: 'idle', error: null });
+                         uploadOn('apps')(NO_UPLOAD);
                       },
                       onRecording: (files: File[]) => void onAppsFiles('apps', files),
                       onShots: (files: File[]) => void onAppsFiles('appsshots', files),
@@ -1215,6 +1247,7 @@ export default function IntakeFlow({
             evidence={evidenceParts}
             uploadError={upload.error}
             uploadState={upload.state}
+            uploadWait={upload}
          />
          <GhostButton
             onClick={() => {

@@ -83,6 +83,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { forgetKept, keptUpload } from '@/lib/upload/keptUpload';
 import { EXCUSE_COPY, type ExcuseId, type ExcuseLang, excuseOf, TYPED_PUSHES } from '@/lib/videoExcuses';
 import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
+import { WAIT_COPY } from '@/lib/waiting/copy';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
@@ -2137,6 +2138,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         {busy ? (
                            <div className="rounded-[16px] bg-[#f4f1fb] px-4 py-4 dark:bg-[#221a31]">
                               <HippoStory kind="doc" tone="light" />
+                              <p className="mt-3 text-center text-[14px] font-medium text-[#594d65] dark:text-[#d9cfe8]">
+                                 {WAIT_COPY.again[locale === 'fil' ? 'fil' : 'en']}
+                              </p>
                            </div>
                         ) : null}
                         {docTip[question.id] && !coeFile ? (
@@ -2314,6 +2318,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            kind="doc"
                            tone="light"
                         />
+                        <p className="mt-3 text-center text-[14px] font-medium text-[#594d65] dark:text-[#d9cfe8]">
+                           {WAIT_COPY.again[locale === 'fil' ? 'fil' : 'en']}
+                        </p>
                      </div>
                   ) : null}
                   <input

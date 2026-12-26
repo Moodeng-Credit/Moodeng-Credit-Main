@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
 import { Providers } from '@/components/providers';
+import WaitGameHost from '@/components/waiting/WaitGameHost';
 
 import { LocalizationProvider } from '@/i18n';
 import { stashCompanyLink } from '@/lib/agency/link';
@@ -171,6 +172,8 @@ const appTree = (
       <BrowserRouter>
          <Providers>
             <App />
+            {/* "Play while you wait": over any page, and outside them all, so a page that moves on never closes the round. */}
+            <WaitGameHost />
          </Providers>
       </BrowserRouter>
    </LocalizationProvider>

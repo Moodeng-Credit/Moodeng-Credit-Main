@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
+ * ?state=missing|two|twohalf|twostatement|twogaps|twosame|guide|half|seller|wrong|reading|waiting|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino.
  * The example sheet opens on the first upload tap (once per load here) or a tap on the ✓ / ✗ strip. Made-up papers, no real person.
  */
 const HISTORY = {
@@ -307,6 +307,15 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
          { ...HISTORY, state: 'done' },
          { ...PAYSLIPS, state: 'reading' },
          { ...BILL, state: 'missing' }
+      ]
+   },
+   waiting: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'reading' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...BILL, state: 'done' }
       ]
    },
    fix: {

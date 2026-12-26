@@ -16,6 +16,7 @@ const { sendLinkScreenshots } = await import('@/lib/infoNeeded');
 const { answerLinkQuestion } = await import('@/lib/paperQuestions');
 const { uploadIntakeFiles } = await import('@/lib/intake/api');
 const { uploadStatementFiles } = await import('@/lib/statement/api');
+const { uploadLimitMs } = await import('@/lib/upload/keptUpload');
 
 const TOKEN = 'a'.repeat(32);
 const photo = (name: string) => new File([name], name, { type: 'image/png' });
@@ -41,6 +42,27 @@ beforeEach(() => {
    db.rpc.mockReset().mockResolvedValue({ data: null, error: null });
 });
 afterEach(() => vi.useRealTimers());
+
+describe('a line that never answers', () => {
+   it('counts as failed after its time, so the screen is free again; the time grows with the file', async () => {
+      db.upload.mockImplementation(() => new Promise(() => undefined));
+      const file = photo('1.png');
+      let answer: unknown = 'waiting';
+      void uploadIntakeFiles(TOKEN, 'gcash', [file]).then((r) => (answer = r));
+      await vi.advanceTimersByTimeAsync(uploadLimitMs(file.size) - 1000);
+      expect(answer).toBe('waiting');
+      await vi.runAllTimersAsync();
+      expect(answer).toBeNull();
+      expect(uploadLimitMs(10_000_000)).toBeGreaterThan(uploadLimitMs(1000) + 60_000);
+      // 14 MB (the biggest file people sent in two weeks) on a slow phone, 20 KB a second.
+      expect(uploadLimitMs(14_000_000)).toBeGreaterThan(14_000_000 / 20);
+   });
+   it('each file that is up is counted, once', async () => {
+      const up = vi.fn();
+      await run(uploadIntakeFiles(TOKEN, 'gcash', [photo('1.png'), photo('2.png'), photo('3.png')], up));
+      expect(up).toHaveBeenCalledTimes(3);
+   });
+});
 
 describe('the /send page', () => {
    const send = (files: File[]) => run(sendThroughLink('t', 'u1/link-t', files));

@@ -9,6 +9,7 @@ import GuideBody from '@/components/papersGuide/GuideBody';
 import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
@@ -18,6 +19,8 @@ import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
 import { guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
 import { TWO_MONTHS_COPY } from '@/lib/twoMonths';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // moodeng.app/send/<token>: add papers with no sign-in, in any browser (George, 2026-12-16: papers come in through the
@@ -113,6 +116,12 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
       const timer = window.setInterval(() => void load(), POLL_MS);
       return () => window.clearInterval(timer);
    }, [load, preview, stage]);
+
+   const stageBefore = useRef(stage);
+   useEffect(() => {
+      if (stageBefore.current === 'checking' && stage !== 'checking') waitEnded(stage === 'got');
+      stageBefore.current = stage;
+   }, [stage]);
 
    const add = (list: FileList | null) => {
       const files = Array.from(list ?? []);
@@ -250,6 +259,9 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                         }
                         title={says?.title ?? (two && guideOn ? TWO_MONTHS_COPY[language].sheetTitle : 'Add your papers here 📄')}
                      />
+                     {stage === 'checking' && !more && !slow ? (
+                        <ReadingWait lang={language} note={WAIT_COPY.again[language]} since={Date.parse(sentAt) || null} />
+                     ) : null}
                      {/* /documents asks about their newest paper, which is this one. */}
                      {questions ? <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (

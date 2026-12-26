@@ -155,10 +155,15 @@ const snackPic = (f: Food) => {
 
 const calmMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export default function SharkChompPage() {
-   const [params] = useSearchParams();
+const NO_PARAMS = new URLSearchParams();
+
+/** embedded: inside the "Play while you wait" window (WaitGameHost). It fills its box, and the address belongs to the page
+ *  behind it, so no call bar and no quest are read from it. Same game, same rewards from the server. */
+export default function SharkChompPage({ embedded = false }: { embedded?: boolean }) {
+   const [pageParams] = useSearchParams();
+   const params = embedded ? NO_PARAMS : pageParams;
    const { code } = useParams();
-   const callAt = params.get('at') ?? callAtFromCode(code);
+   const callAt = embedded ? null : (params.get('at') ?? callAtFromCode(code));
    // ?quest=1: opened from the "Do one thing, earn a higher limit" card (spec 6f). Clearing level 3 in a
    // checked session completes the quest on the server (pace_complete_chomp) and shows the result card.
    const questMode = params.get('quest') === '1';
@@ -554,6 +559,8 @@ export default function SharkChompPage() {
                nextMoveAt.current = 0;
             }
          } else if ((e.key === ' ' || e.key === 'Enter') && active) {
+            // On a button or a link (Join, "Your papers are ready") the key presses that, not a bite.
+            if (e.target instanceof Element && e.target.closest('button, a')) return;
             e.preventDefault();
             if (!e.repeat) bite();
          }
@@ -619,11 +626,12 @@ export default function SharkChompPage() {
    const cardBox =
       'absolute inset-x-0 bottom-0 z-[1] flex min-h-full flex-col items-center justify-center gap-3 rounded-[22px] border-[3px] border-[#7661f9] bg-[#fffaf0] px-4 py-3 text-center shadow-[0_10px_28px_rgba(43,35,64,0.35)]';
 
+   const Frame = embedded ? 'div' : 'main';
    return (
-      <main
-         className="fixed inset-0 flex select-none flex-col bg-[#f8f1ff] text-[#594d65]"
+      <Frame
+         className={`${embedded ? 'absolute' : 'fixed'} inset-0 flex select-none flex-col bg-[#f8f1ff] text-[#594d65]`}
          style={{
-            paddingTop: 'max(10px, env(safe-area-inset-top))',
+            paddingTop: embedded ? 10 : 'max(10px, env(safe-area-inset-top))',
             paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
             paddingLeft: 'max(12px, env(safe-area-inset-left))',
             paddingRight: 'max(12px, env(safe-area-inset-right))',
@@ -803,7 +811,7 @@ export default function SharkChompPage() {
                </div>
             </div>
          ) : null}
-      </main>
+      </Frame>
    );
 }
 

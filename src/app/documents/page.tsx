@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import '@/components/papersGuide/papersGuide.css';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
+import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
@@ -46,6 +47,8 @@ import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { fetchMyNextStep } from '@/lib/nextStepApi';
 import { needsDifferentPaper, RESEND_FIX } from '@/lib/paperRefusal';
+import { WAIT_COPY } from '@/lib/waiting/copy';
+import { waitEnded } from '@/lib/waiting/waitGame';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 import { GoldButton } from '@/views/indonesia/ui';
 
@@ -372,6 +375,7 @@ export default function DocumentsPage({
          const status = await fetchIncomeDocStatus();
          if (status && status.stage !== 'checking') {
             setCheckingStep(3);
+            waitEnded(status.stage === 'in_review' || status.stage === 'approved');
             window.setTimeout(() => void showStatus(status), 900);
             window.clearInterval(poll);
          } else if (Date.now() - startedAt > CHECKING_MAX_MS) {
@@ -801,6 +805,7 @@ export default function DocumentsPage({
                         <StepRow key={`${name}-${i}`} label={name} state={i < sentCount ? 'done' : i === sentCount ? 'active' : 'todo'} />
                      ))}
                   </ul>
+                  <p className="text-[14px] font-medium leading-[19px] text-[#594d65] dark:text-[#d9cfe8]">{WAIT_COPY.again[ownLang]}</p>
                </div>
             ) : null}
 
@@ -816,6 +821,7 @@ export default function DocumentsPage({
                      }
                   />
                   <HippoStory done={checkingStep >= 3} kind="doc" tone="light" />
+                  <ReadingWait lang={ownLang} note={WAIT_COPY.again[ownLang]} since={sentAt} />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow state="done" label="Uploaded" />
                      <StepRow state={checkingStep >= 2 ? 'done' : 'active'} label="Reading your document" />
