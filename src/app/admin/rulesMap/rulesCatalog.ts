@@ -775,9 +775,9 @@ export const RULES: Rule[] = [
       group: 'decline',
       name: 'Cash pay that never lands',
       when: 'They say they are paid in cash, and it never shows in GCash or the bank.',
-      effect: 'no',
-      then: 'This request is turned down and we say what to send next time.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).cash_not_landed === true
+      effect: 'ask',
+      then: 'Their request is not removed. If they told us a bank, GCash or Maya before, the form asks for one screenshot of it showing that pay. Still not there, or they only ever said cash: a person decides.',
+      on: isOn('papers_rule')
    },
    {
       id: 'l_cap',

@@ -385,6 +385,10 @@ const PAY_FROM =
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// They tapped "I'm paid in cash" but had named a bank before (app_private.cash_screenshot_ask): "A screenshot of your BDO showing
+// your pay for 30 Nov".
+// FIL: native check
+const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d{1,2} [A-Z][a-z]{2})$/;
 // Over $20 the history is two months. Signed a betting limit: from the same app as last time.
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
@@ -403,10 +407,16 @@ export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string
 // "betting sites", so those (and every other text) go out in English and are swapped there.
 const NAMED_TEXT: Record<
    OtherLanguage,
-   { account: (name: string, from: string) => string; betsSeen: (names: string) => string; betsWho: (names: string) => string }
+   {
+      account: (name: string, from: string) => string;
+      screenshot: (name: string, payday: string) => string;
+      betsSeen: (names: string) => string;
+      betsWho: (names: string) => string;
+   }
 > = {
    id: {
       account: (name, from) => `Riwayat ${name} kamu, dari ${from} sampai hari ini`,
+      screenshot: (name, payday) => `Screenshot ${name} kamu yang menunjukkan gajimu untuk ${payday}`,
       betsSeen: (names) =>
          `Kami melihat pembayaran ke ${names} di riwayatmu. Kalau itu untuk pelangganmu, tunjukkan bahwa mereka yang mengirimimu uangnya: struk GCash atau chat kamu dengan mereka.`,
       betsWho: (names) =>
@@ -414,6 +424,7 @@ const NAMED_TEXT: Record<
    },
    th: {
       account: (name, from) => `ประวัติ ${name} ของคุณ ตั้งแต่ ${from} ถึงวันนี้`,
+      screenshot: (name, payday) => `ภาพหน้าจอ ${name} ของคุณที่เห็นเงินเดือนของวันที่ ${payday}`,
       betsSeen: (names) =>
          `เราเห็นการจ่ายเงินให้ ${names} ในประวัติของคุณ ถ้าเป็นการจ่ายแทนลูกค้า แสดงให้เราเห็นว่าลูกค้าส่งเงินให้คุณ: ใบเสร็จ GCash หรือแชทของคุณกับลูกค้า`,
       betsWho: (names) =>
@@ -421,6 +432,7 @@ const NAMED_TEXT: Record<
    },
    vi: {
       account: (name, from) => `Lịch sử ${name} của bạn, từ ${from} đến hôm nay`,
+      screenshot: (name, payday) => `Ảnh chụp màn hình ${name} của bạn cho thấy lương ngày ${payday}`,
       betsSeen: (names) =>
          `Chúng tôi thấy các khoản thanh toán cho ${names} trong lịch sử của bạn. Nếu là trả giúp khách hàng, hãy cho chúng tôi thấy họ đã gửi tiền cho bạn: biên lai GCash hoặc tin nhắn của bạn với họ.`,
       betsWho: (names) =>
@@ -430,6 +442,8 @@ const NAMED_TEXT: Record<
 const namedText = (text: string, lang: OtherLanguage): string => {
    const yours = YOUR_PAY_FROM.exec(text);
    if (yours) return NAMED_TEXT[lang].account(yours[1], dayMonthWords(yours[2], lang));
+   const shot = PAY_SCREENSHOT.exec(text);
+   if (shot) return NAMED_TEXT[lang].screenshot(shot[1], dayMonthWords(shot[2], lang));
    const bets = BETS_SEEN.exec(text) ?? BETS_WHO.exec(text);
    if (!bets || bets[1] === 'betting sites') return text;
    return BETS_SEEN.test(text) ? NAMED_TEXT[lang].betsSeen(bets[1]) : NAMED_TEXT[lang].betsWho(bets[1]);
@@ -441,6 +455,8 @@ export const paperText = (text: string, lang: PapersLanguage, locale?: string | 
    if (lang !== 'fil') return text;
    const yours = YOUR_PAY_FROM.exec(text);
    if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
+   const shot = PAY_SCREENSHOT.exec(text);
+   if (shot) return `Screenshot ng ${shot[1]} mo, kita ang sahod mo para sa ${shot[2]}`;
    const from = PAY_FROM.exec(text);
    if (from) {
       const cash = from[2] ? '. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin' : '';
