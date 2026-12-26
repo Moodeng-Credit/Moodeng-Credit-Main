@@ -12,6 +12,9 @@ import { isLoanLine } from './deductionType.ts';
 import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
 
 export const PAPER_CHECKS_SWITCH = 'paper_checks';
+/** The one "sample" word that is not printed on the paper but stands in its file (samplePaper.ts madeWithChatGpt). */
+export const MADE_WITH_CHATGPT = 'Made with ChatGPT';
+export const madeWithTool = (words: readonly string[] | undefined): string | null => (words?.[0] === MADE_WITH_CHATGPT ? 'ChatGPT' : null);
 export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused' | 'sample';
 /** The second read of the name. `second` = the name it saw; unsure = it did not settle it. */
 export type NameRead = { first: string; second: string | null; says: 'theirs' | 'other' | 'unsure' };
@@ -171,6 +174,7 @@ export const holdWords = (c: PaperChecks): string[] =>
          case 'reused':
             return 'another account sent the same file';
          case 'sample':
+            if (madeWithTool(c.sample)) return `the photo file itself says it was made with ${madeWithTool(c.sample)}`;
             return `it says itself it is a sample or not official: “${cut((c.sample ?? [])[0] ?? '')}”`;
       }
    });

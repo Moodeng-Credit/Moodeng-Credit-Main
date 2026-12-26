@@ -161,6 +161,8 @@ const CLEAN = ['Received from Test Employer 9,000.00', 'Payment to Test Grocery 
 const line = (text: string, betting = false, name: string | null = null) => ({ text, amount: 100, dir: 'out', betting, name });
 
 /** In memory, with real filters; anything else on the query is ignored. */
+/** Written into the file after the picture, as AI tools do. */
+let fileTag = '';
 const world = (over: { access?: string; docs?: Any[] } = {}) => {
    const tables: Record<string, Any[]> = {
       users: [{ id: U, username: 'ana', display_name: 'Ana Cruz', messenger_psid: null, preferred_locale: 'en', market: 'PH', loan_access_status: over.access ?? 'approved', account_status: 'active' }],
@@ -218,7 +220,7 @@ const world = (over: { access?: string; docs?: Any[] } = {}) => {
       auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
       storage: {
          from: () => ({
-            download: () => Promise.resolve({ data: new Blob([PNG], { type: 'image/png' }), error: null }),
+            download: () => Promise.resolve({ data: new Blob([fileTag ? Uint8Array.from([...PNG, ...new TextEncoder().encode(fileTag)]) : PNG], { type: 'image/png' }), error: null }),
             upload: () => Promise.resolve({ error: null }),
             createSignedUrl: () => Promise.resolve({ data: { signedUrl: 'https://example.test/x' }, error: null })
          })
@@ -783,6 +785,30 @@ e2e('only "sample payslip" in the title: read as usual, and a person decides', a
       assertEquals([w.doc().verdict, w.doc().decision ?? null, flagCodes(w.doc()).includes('sample_paper_look'), w.user().loan_access_status], ['needs_review', null, true, 'approved']);
    } finally {
       printedLines = [];
+   }
+});
+e2e('a photo made with ChatGPT: turned down, the team reads why, they never do', async () => {
+   fileTag = 'trainedAlgorithmicMedia ChatGPT';
+   try {
+      const w = sampleWorld();
+      Object.assign(w.user(), { messenger_psid: '123' });
+      const sent = await readIt(w);
+      const d = w.doc();
+      assertEquals([d.decision, d.decided_by, d.extracted.readable, w.user().loan_access_status], ['declined', 'auto (sample paper)', false, 'rejected']);
+      assert(/made with ChatGPT/.test(toTeam(sent)));
+      assert(!/chatgpt|\bAI\b|made with|fake/i.test(toBorrower(sent)), toBorrower(sent));
+   } finally {
+      fileTag = '';
+   }
+});
+e2e('an AI stamp with no ChatGPT in the file is not turned down', async () => {
+   fileTag = 'trainedAlgorithmicMedia Google Generative AI';
+   try {
+      const w = sampleWorld();
+      await readIt(w);
+      assertEquals([w.doc().decision ?? null, w.user().loan_access_status], [null, 'approved']);
+   } finally {
+      fileTag = '';
    }
 });
 e2e('a paper with nothing like that on it goes on as before', async () => {
