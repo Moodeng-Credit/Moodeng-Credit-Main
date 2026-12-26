@@ -29,6 +29,8 @@ export const PHOTO_READER_BUDGET_MS = 85_000;
 export type PagePhoto = { name: string; mime: string; data: string };
 export type PhotoReader = {
    model: string;
+   /** Are the days of a history checked against what is printed (historyDates.ts)? Absent = no. */
+   dates?: () => Promise<boolean>;
    /** One answer per picture, in order; or (together) one answer for all of them. Throws when any picture was not read. */
    read: (photos: PagePhoto[], opts: { system: string; feature: string; together?: boolean }) => Promise<Array<Record<string, unknown>>>;
 };
@@ -59,6 +61,7 @@ export const photoRequests = (photos: PagePhoto[], together = false): GeminiPart
 
 export type PhotoReaderDeps = {
    key: () => Promise<string | null>;
+   dates?: () => Promise<boolean>;
    fetchImpl?: typeof fetch;
    budgetMs?: number;
    calls?: Omit<CallOptions, 'deadline' | 'stop'> & { askAgainAtMs?: readonly number[] };
@@ -71,6 +74,7 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
    const deadline = Date.now() + (deps.budgetMs ?? PHOTO_READER_BUDGET_MS);
    return {
       model: GEMINI_MODEL,
+      ...(deps.dates ? { dates: deps.dates } : {}),
       read: async (photos, { system, feature, together }) => {
          const key = await deps.key().catch(() => null);
          if (!key) throw new Error(`${PHOTO_NOT_READ}no Gemini key`);
@@ -96,6 +100,18 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
          return outcomes.map((o) => o.raw as Record<string, unknown>);
       }
    };
+};
+
+/** telegram_bot_settings: 'on' = historyDates.ts checks the days of every history read from photos. */
+export const HISTORY_DATES_KEY = 'history_dates';
+/** A switch that can't be read is off. */
+export const historyDatesOn = async (svc: unknown): Promise<boolean> => {
+   try {
+      const { data, error } = await (svc as Pick<SupabaseClient, 'from'>).from('telegram_bot_settings').select('value').eq('key', HISTORY_DATES_KEY).maybeSingle();
+      return !error && String((data as { value?: unknown } | null)?.value ?? '').trim().toLowerCase() === 'on';
+   } catch {
+      return false;
+   }
 };
 
 const TTL_MS = 60_000;
@@ -130,4 +146,4 @@ export const photoReaderFor = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, 
    photoReaderIf(await switchOn(svc), svc, opts);
 /** The same, for a form that already read the switch with its other settings. */
 export const photoReaderIf = (on: boolean, svc: Pick<SupabaseClient, 'rpc'>, opts: { budgetMs?: number } = {}): { photoReader?: PhotoReader } =>
-   on ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), ...opts }) } : {};
+   on ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), dates: () => historyDatesOn(svc), ...opts }) } : {};

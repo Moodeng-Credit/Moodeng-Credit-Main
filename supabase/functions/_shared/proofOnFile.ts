@@ -1,5 +1,6 @@
 import type { Extracted } from './incomeDocs.ts';
 import { otherAccounts } from './docAccounts.ts';
+import { dateDoubt, doubtLine } from './historyDates.ts';
 import { payslipsOf, type StoredRead } from './payLanding.ts';
 import { sameBank, shortDay } from './proofChecks.ts';
 
@@ -12,7 +13,7 @@ const HISTORY = new Set(['gcash_history', 'maya_history', 'bank_statement']);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const iso = (d: unknown): string | null => (typeof d === 'string' && ISO.test(d.slice(0, 10)) ? d.slice(0, 10) : null);
 
-type History = { name: string | null; from: string | null; to: string | null; hidden: string[] };
+type History = { name: string | null; from: string | null; to: string | null; hidden: string[]; doubt: string | null };
 
 const hiddenDays = (unseen: unknown): string[] =>
    (Array.isArray(unseen) ? (unseen as Array<{ from?: unknown; to?: unknown } | null>) : []).flatMap((g) => {
@@ -27,7 +28,8 @@ const historyFrom = (e: Partial<Extracted> | null | undefined): History | null =
       name: e.institution ?? WALLET[e.doc_type] ?? null,
       from: iso(e.period_start) ?? days[0] ?? null,
       to: iso(e.period_end) ?? days[days.length - 1] ?? null,
-      hidden: hiddenDays(e.unseen)
+      hidden: hiddenDays(e.unseen),
+      doubt: doubtLine(dateDoubt(e.transactions))
    };
 };
 
@@ -50,7 +52,9 @@ export const sentElsewhere = (reads: StoredRead[], linkId: string): string[] => 
    return [
       ...kept.slice(0, 4).map((h) => {
          const when = h.from && h.to ? ` ${shortDay(h.from)} to ${shortDay(h.to)}` : ' (no dates seen)';
-         return `${h.name ?? 'bank'} history${when}${h.hidden.length ? ` (${h.hidden.slice(0, 3).join(', ')} not shown)` : ''}`;
+         // A page with no date on it may be one of the "missing" days: said together, never one without the other.
+         const notes = [h.hidden.length ? `${h.hidden.slice(0, 3).join(', ')} not shown` : null, h.doubt].filter(Boolean);
+         return `${h.name ?? 'bank'} history${when}${notes.length ? ` (${notes.join('; ')})` : ''}`;
       }),
       ...slips.slice(0, 4).map((p) => `payslip ${p.period_start ? `${shortDay(p.period_start)} to ` : 'to '}${shortDay(p.period_end as string)}`)
    ];

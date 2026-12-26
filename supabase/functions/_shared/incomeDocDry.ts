@@ -5,12 +5,14 @@
 // analyseIncomeDocument reads with today, the photo reader's setting included. Nothing is saved, posted or sent; the only
 // trace is the usual ai_usage line. No name, description or reference of a row is given back.
 import { fromBase64 } from './base64.ts';
+import { allRows } from './docAccounts.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { type Extracted, cutOffRefused, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_MONTH_SWITCH, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
+import { dateDoubt } from './historyDates.ts';
 import { chatPasswords, openPathOf } from './lockedPdfs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
@@ -133,8 +135,8 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       ...(incomeDefinitionsFromRows(rows) ? { definitions: true } : {}),
       passwords,
       splitAccounts: true,
-      // The live photo reader, without its "Gemini is failing" post to the team.
-      ...(photoReaderOnValue(valueOf(PHOTO_READER_KEY)) ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), alert: () => Promise.resolve() }) } : {}),
+      // The live photo reader with the date check always on (it is tried here first), without its "Gemini is failing" post to the team.
+      ...(photoReaderOnValue(valueOf(PHOTO_READER_KEY)) ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), dates: () => Promise.resolve(true), alert: () => Promise.resolve() }) } : {}),
       ...(switchOn ? { refuseCutOff: true } : {}),
       // Always on here: this door is where the refusal is tried before it is switched on.
       refuseUnread: true,
@@ -156,6 +158,9 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       // One line per answer, in the order they came back; a photo that could not be read has a second one at the end.
       answers: answers.map((a) => dryAnswer(a)),
       would_refuse_unread: (out.doc?.photo_unread ?? null) !== null || out.doc === null,
+      // Which pages show no day, or a day two looks did not agree on (historyDates.ts); and the date lines each photo shows.
+      dates: dateDoubt(out.doc ? allRows(out.doc) : []),
+      date_lines: answers.filter((a) => !a.text).map((a) => (Array.isArray(a.raw.date_lines) ? a.raw.date_lines.slice(0, 40).map((x) => String(x).slice(0, 40)) : null)),
       left_out: (out.doc?.left_out ?? []).length,
       unread_switch_on: unreadPhotosOn(rows)
    };

@@ -1,4 +1,5 @@
 import { type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
+import { dateDoubt, doubtLine } from './historyDates.ts';
 import { unseenDays } from './photoGaps.ts';
 
 // Sums and payday for papers sent on a proof link (2026-12-15).
@@ -26,9 +27,11 @@ export type PayHistory = {
    currency: string;
    period_start: string | null;
    period_end: string | null;
-   money_in: Array<{ date: string; amount: number }>;
+   money_in: Array<{ date: string; amount: number; date_unsure?: true }>;
    /** Days inside its period that no page shows (photoGaps.ts). */
    unseen?: unknown;
+   /** Pages with no date, or with a day nobody could settle (historyDates.ts), in words. */
+   date_doubt?: string;
 };
 /** A bill or other proof of address: whose name is printed on it, and which file it is (1 = the first). */
 export type CopiedBill = { kind: string; name: string; file: number | null };
@@ -141,21 +144,24 @@ type ReadPaper = {
    currency: string | null;
    period_start: string | null;
    period_end: string | null;
-   transactions: Array<{ date: string; amount: number }>;
+   transactions: Array<{ date: string; amount: number; page?: number; date_unsure?: true }>;
    unseen?: unknown;
 };
 /** A bank or wallet history already read (documents page, sign-up, pre-screening), for the payday check. Null when it isn't one. Pure. */
-export const historyOf = (doc: ReadPaper | null | undefined): PayHistory | null =>
-   doc && HISTORY.has(doc.doc_type) && Array.isArray(doc.transactions)
+export const historyOf = (doc: ReadPaper | null | undefined): PayHistory | null => {
+   const doubt = doc && Array.isArray(doc.transactions) ? doubtLine(dateDoubt(doc.transactions)) : null;
+   return doc && HISTORY.has(doc.doc_type) && Array.isArray(doc.transactions)
       ? {
            institution: doc.institution,
            currency: coin(doc.currency),
            period_start: day(doc.period_start),
            period_end: day(doc.period_end),
-           money_in: doc.transactions.filter((t) => t.amount > 0 && day(t.date)).map((t) => ({ date: t.date.slice(0, 10), amount: t.amount })),
-           ...(doc.unseen ? { unseen: doc.unseen } : {})
+           money_in: doc.transactions.filter((t) => t.amount > 0 && day(t.date)).map((t) => ({ date: t.date.slice(0, 10), amount: t.amount, ...(t.date_unsure ? { date_unsure: true as const } : {}) })),
+           ...(doc.unseen ? { unseen: doc.unseen } : {}),
+           ...(doubt ? { date_doubt: doubt } : {})
         }
       : null;
+};
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const shortDay = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
@@ -243,7 +249,8 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .flatMap((h) => h.money_in.map((t) => ({ ...t, h })))
          // A day or two of bank fees at most: a transfer of "about that much" is not this pay.
          .filter((t) => Math.abs(t.amount - net) <= Math.max(1, net * 0.001) && t.date >= from && t.date <= addDays(payday, 10));
-      return hits.find((t) => t.h.institution) ?? hits[0] ?? null;
+      const sure = hits.filter((t) => !t.date_unsure);
+      return sure.find((t) => t.h.institution) ?? sure[0] ?? hits[0] ?? null;
    };
    const dated = payslips.flatMap((p) => {
       const payday = p.pay_date ?? p.period_end;
@@ -251,6 +258,14 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
    });
    for (const { p, payday, hit } of dated) {
       const net = p.slip.net_pay as number;
+      if (hit?.date_unsure) {
+         out.push({
+            tone: 'warn',
+            text: `${money(net, p.currency)} came into ${hit.h.institution ?? 'their history'}, the same amount as this pay, but the day (${shortDay(hit.date)}?) is not sure. Look at the photo.`,
+            ask: `Please send the page of your ${hit.h.institution ?? 'account'} history with your ${money(net, p.currency)} pay again, with the date showing above it.`
+         });
+         continue;
+      }
       if (hit) {
          out.push({ tone: 'good', text: `The ${money(net, p.currency)} pay landed on ${shortDay(hit.date)} in ${hit.h.institution ?? 'their history'}` });
          continue;
@@ -261,7 +276,7 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
       }
       // The newest pay of the same job that was seen landing.
       const seen = dated
-         .filter((d) => d.hit && d.p.currency === p.currency && (!d.p.employer || !p.employer || sameBank(d.p.employer, p.employer)))
+         .filter((d) => d.hit && !d.hit.date_unsure && d.p.currency === p.currency && (!d.p.employer || !p.employer || sameBank(d.p.employer, p.employer)))
          .sort((a, b) => b.payday.localeCompare(a.payday))[0];
       const bank = p.paid_to ?? seen?.hit?.h.institution ?? null;
       const covering = histories.find(
@@ -272,7 +287,8 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
             h.period_end &&
             h.period_start <= payday &&
             h.period_end >= addDays(payday, 7) &&
-            // A day no page shows may be the day it landed.
+            // A day no page shows may be the day it landed, and so may a page with no date on it.
+            !h.date_doubt &&
             !unseenDays(h.unseen, addDays(payday, -3), addDays(payday, 7))
       );
       if (covering) {
@@ -301,6 +317,8 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .sort()
          .pop();
       const pays = paysOf(group);
+      const doubt = histories.find((h) => h.currency === group[0].p.currency && h.date_doubt && (!bank || sameBank(h.institution, bank)));
+      const doubtText = doubt ? ` In their ${doubt.institution ?? 'account'} history ${doubt.date_doubt}: the pay may be there.` : '';
       // Said by name: "account statement" got one more payslip back, not the history (2026-12-26).
       const peso = group[0].p.currency === 'PHP';
       if (unread.length) {
@@ -314,11 +332,11 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          tone: 'warn',
          text: `We can't see yet if the pay landed (${pays}). ${
             bank ? (stops ? `Our ${bank} statement stops on ${shortDay(stops)}.` : `We have no ${bank} statement.`) : 'No statement we have covers that week.'
-         } Ask for ${bank ?? `the history of the account it is paid to (${peso ? 'GCash, Maya or a bank' : 'a bank or e-wallet'})`}, ${range}.`,
+         }${doubtText} Ask for ${bank ?? `the history of the account it is paid to (${peso ? 'GCash, Maya or a bank' : 'a bank or e-wallet'})`}, ${range}.`,
          // "until today": it may be sent days after this was written, and then it must reach that day.
          ask: `Please send ${bank ? `your ${bank} history` : `the history of the account your pay goes into (${peso ? 'GCash, Maya or your bank' : 'your bank or e-wallet'})`}, ${
             last >= today ? `from ${shortDay(group[0].payday)} until today` : range
-         }. It should show your pay arriving. If you were paid in cash, tell us.`
+         }. It should show your pay arriving${doubt ? ', and the date must show on every page' : ''}. If you were paid in cash, tell us.`
       });
    }
    return out;
