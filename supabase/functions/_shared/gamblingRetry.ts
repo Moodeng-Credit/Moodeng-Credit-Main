@@ -10,7 +10,7 @@
 // What it may never do (George: "you and Emma still decide"):
 //   - turn anyone down, approve anyone or message them. The automatic turn-down for a listed name runs only right after
 //     a full grade posts its card (preScreeningAsk.gamblingNotFit), never from here: a find is a 🎰 line and one post.
-//   - touch the score, the answers, the medical read or its 2-hour clock (graded_at).
+//   - touch the score, the answers, the medical read or graded_at.
 //   - run while questions are out on Messenger: the replies can end in an automatic ✅, so what stops it stays.
 //
 // When our AI (Gemini) can't read them, the backup reader does (gamblingBackup.ts), in a call of its own:

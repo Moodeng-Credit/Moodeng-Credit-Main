@@ -28,8 +28,7 @@ export const AI_CHECK_FAILED = 'the AI red-flag check didn’t run';
 export const MEDICAL_MIXED = 'their answers disagree: no more costs, but the loan is for a coming cost';
 /**
  * They said there is nothing more to pay AND that the loan is for a cost still to come. One of the two is a wrong tap,
- * so high medical costs never turn them down by themselves (prescreenV2 "consistent"; the AI missed it on 2026-12-24).
- * Pure.
+ * so they are asked which is right (prescreenV2 "consistent"; the AI missed it on 2026-12-24). Pure.
  */
 export const medicalMixed = (answers: unknown): boolean => {
    const a = (Array.isArray(answers) ? answers : []).find((x) => (x as { q?: unknown } | null)?.q === 'medical') as

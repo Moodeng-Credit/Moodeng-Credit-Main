@@ -2,14 +2,13 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 // ---- The papers rule inside the auto ✅ (migration 20261215220000_papers_rule) --------------------------------------
 import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { heldKind } from './heldAsk.ts';
 import {
    autoAskThreshold,
-   autoDeclineDue,
    autoGoodBar,
    bangkokHour,
    borrowerDaytime,
    cleanQuestions,
-   costsWhy,
    draftText,
    earlierRounds,
    gradeWarnings,
@@ -152,29 +151,14 @@ Deno.test('red flags: plain ones and the AI list', () => {
    ]);
 });
 
-Deno.test('auto-decline: high medical costs, AI-graded, answers add up, 2h after grading, no team decision', () => {
-   const now = Date.parse('2026-11-21T12:00:00Z');
-   const high = {
-      has_problem: true,
-      who: 'mother',
-      condition: 'dialysis',
-      loan_for: 'ongoing' as const,
-      chronic: true,
-      size: 'large' as const,
-      severity: 'high' as const,
-      future_php_month: 10000,
-      income_share: 0.67,
-      note: ''
-   };
-   const row = { status: 'graded', user_id: 'u1', graded_at: '2026-11-21T09:30:00Z', medical: high };
-   assertEquals(autoDeclineDue(row, now), true);
-   assertEquals(autoDeclineDue({ ...row, graded_at: '2026-11-21T10:30:00Z' }, now), false); // only 1.5h
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, severity: 'medium' as const } }, now), false);
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, ungraded: true } }, now), false); // AI never read it
-   assertEquals(autoDeclineDue({ ...row, medical: { ...high, consistent: false } }, now), false); // random taps
-   assertEquals(autoDeclineDue({ ...row, user_id: null }, now), false);
-   assertEquals(autoDeclineDue({ ...row, status: 'failed' }, now), false);
-   assertEquals(costsWhy(high), 'mother, dialysis, ≈ ₱10,000/mo still to pay, 67% of income');
+// George, 2026-12-26: high medical costs are a warning. Nobody is turned down for them, and nobody gets an automatic yes.
+Deno.test('high medical costs: the sweep turns nobody down, and a person decides', async () => {
+   const medical = { has_problem: true, who: 'mother', condition: 'made-up', loan_for: 'ongoing', chronic: true, size: 'large', severity: 'high', consistent: true, note: '' };
+   const flags = plainRedFlags({ medical } as never);
+   assertEquals([flags.length, flags[0].startsWith('medical:'), heldKind(flags[0])], [1, true, 'person']);
+   const source = await Deno.readTextFile(new URL('./preScreeningAsk.ts', import.meta.url));
+   const decision = await Deno.readTextFile(new URL('./preScreeningDecision.ts', import.meta.url));
+   assertEquals(/autoDecline|income_costs/.test(source + decision), false);
 });
 
 Deno.test('warnings: auto ✅ after replies only when they cleared every ⚠️', () => {

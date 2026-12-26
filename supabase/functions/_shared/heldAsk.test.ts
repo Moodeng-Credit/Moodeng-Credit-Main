@@ -3,7 +3,7 @@ import { assertEquals, assertMatch } from 'jsr:@std/assert@1';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { startHeldAgain } from './heldAgain.ts';
 import { AI_CHECK_FAILED, FLAG_LABEL, heldDue, heldKind, heldPlan, heldWorries, MEDICAL_MIXED, medicalMixed, personAfter } from './heldAsk.ts';
-import { autoDecideOrAsk, autoDeclineDue, evaluateFollowup, heldPreview, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
+import { autoDecideOrAsk, evaluateFollowup, heldPreview, papersMorningForTests, redFlagNote, redFlagsForTests, rowFieldsForTests, rowRedFlags } from './preScreeningAsk.ts';
 import { loopNext } from './preScreenLoop.ts';
 
 // Made-up people.
@@ -61,15 +61,12 @@ Deno.test('the note under the card says who does what next', () => {
 });
 
 const mixed = [{ q: 'medical', text: 'My mother — Heart problem — medicine: yes, every month — more costs: no, done or already paid', choice: 'future' }];
-Deno.test('"no more costs" next to "for a cost coming up": never an automatic no', () => {
+Deno.test('"no more costs" next to "for a cost coming up": they are asked, then a person decides', () => {
    assertEquals(medicalMixed(mixed), true);
    assertEquals(medicalMixed([{ ...mixed[0], choice: 'paid' }]), false);
    assertEquals(medicalMixed([{ ...mixed[0], text: 'My mother — more costs: every month, about ₱5,000, paid by me' }]), false);
    assertEquals(medicalMixed(null), false);
    const high = { has_problem: true, who: 'mother', condition: 'Heart problem', loan_for: 'future' as const, chronic: true, size: 'medium' as const, severity: 'high' as const, consistent: true, note: '' };
-   const row = { status: 'graded', user_id: 'u1', graded_at: ago(180), medical: high };
-   assertEquals(autoDeclineDue(row, NOW), true); // the rule itself stays
-   assertEquals(autoDeclineDue({ ...row, answers: mixed }, NOW), false);
    const flags = rowRedFlags({ grade: { medical: high }, questions: [], answers: mixed } as never);
    assertEquals([flags.length, flags[0].endsWith(MEDICAL_MIXED), heldKind(flags[0])], [1, true, 'ask_person']);
 });
@@ -271,11 +268,8 @@ Deno.test('papers first: a held person is asked for them at once, and the chat n
    assertEquals(draft?.system.includes('Never ask for those papers'), true);
 });
 
-Deno.test('papers first: not when a no is on its way, not on a second run, not when a person of the team asked them', async () => {
-   const high = { has_problem: true, severity: 'high', consistent: true };
+Deno.test('papers first: not on a second run, not when a person of the team asked them', async () => {
    for (const [more, opts] of [
-      [{ grade: { summary: '', flags: [], answers: [], medical: high } }, {}],
-      [{ score: 45, grade: { summary: '', flags: [], answers: [], medical: high } }, {}],
       [{}, { again: true }],
       [{ asks: { _loop: { stopped: 'you asked them on their page' } } }, {}]
    ] as Array<[Record<string, unknown>, { again?: boolean }]>) {
@@ -285,6 +279,16 @@ Deno.test('papers first: not when a no is on its way, not on a second run, not w
 });
 
 const SENT = 'They got one link to send them. No automatic';
+
+// High medical costs are a warning only (George, 2026-12-26): no "no" is coming, so they send their papers like anyone else.
+Deno.test('papers first: with high medical costs they are asked too, and nothing is decided', async () => {
+   const high = { has_problem: true, severity: 'high', consistent: true };
+   for (const score of [86, 45]) {
+      const db = papersDb({ score, grade: { summary: '', flags: [], answers: [], medical: high } });
+      const { calls } = await play(() => ({ red_flags: [], questions: [] }), () => autoDecideOrAsk(db as never, row().id, { chat: 1, msg: 7 }, { now: NOW }));
+      assertEquals([calls.filter((c) => c.body.includes(SENT)).length, db.rows.pre_screenings[0].team_decision], [1, null], String(score));
+   }
+});
 Deno.test('a low score: asked for papers only when no question went out, so nothing else is coming for them', async () => {
    const run = async (more: Record<string, unknown>, user: Record<string, unknown> = {}, interview: Record<string, unknown>[] = []) => {
       const db = papersDb({ score: 45, ...more }, [], user);

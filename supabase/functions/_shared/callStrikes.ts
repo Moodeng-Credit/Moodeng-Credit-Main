@@ -34,7 +34,7 @@ const TEAM_MOVE_WINDOW_MS = 30 * 60 * 1000;
 export const BOOKING_LOG_START = '2026-11-19T17:00:00Z';
 
 // income_costs: pre-screening medical costs still to come are too high for their income, and nobody on the
-// team decided within 2 hours (George, 2026-11-21). Same automatic path, its own message.
+// team decided within 2 hours. Off since 2026-12-26 (George: a warning only); kept for people turned down before that.
 // linked_account: the same person as an account we already turned down (linkedAccounts.ts autoRejectLinked).
 // no_income: the income questions ended on "Not yet" (student, nothing coming in, an allowance) — the kind
 // "come back when you have income" message, never a harsh no (intakePlacement.ts / preScreeningAsk.ts).
