@@ -114,7 +114,7 @@ export default function RequestWho({ row, face, d, again, now, nameRef }: Props)
                ) : row.access === 'rejected' ? (
                   <BentoState tone="bad">Rejected</BentoState>
                ) : (
-                  <BentoState tone="warn">Not approved yet</BentoState>
+                  <BentoState tone="warn">{row.stage === 'call' ? 'Loan not approved yet: call first' : 'Not approved yet'}</BentoState>
                )}
             </div>
          </div>
