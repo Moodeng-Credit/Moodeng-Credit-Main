@@ -21,8 +21,6 @@ import { type BackupRow, callSelf, closedUsers, mainAiUp, wantsMainGrade } from 
 const DAY = 86_400_000;
 /** A read takes 1-2 minutes of its own call; the next sweep takes the rest. */
 const PER_RUN = 3;
-/** The sweep turns down high medical costs this long after the grade (preScreeningAsk.autoDeclineDue). */
-const DECLINE_AFTER_MS = 2 * 3_600_000;
 
 type Grade = {
    pdf_unlock_asked_at?: string | null;
@@ -139,14 +137,11 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
       if (line) await post(`🔒 ${line}`);
    };
 
-   const med = row.grade?.medical;
-   const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false && row.graded_at;
    const base = {
       name: row.name ?? 'Someone',
       papers: fresh.length,
       locked: locked.length,
-      before: row.score,
-      declinesAt: declines ? Date.parse(row.graded_at!) + DECLINE_AFTER_MS : null
+      before: row.score
    };
    const post = async (text: string) => {
       if (opts.dry || !row.team_card) return;

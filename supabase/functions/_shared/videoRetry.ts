@@ -338,9 +338,8 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
    const backup = backupFlag(after.grade);
    const leftOut = leftOutFlag(withoutBackupRead(after.grade?.left_out_photos, after.grade?.gambling_backup));
    const late = latePapersFlag(withoutBackupRead(after.grade?.late_papers, after.grade?.gambling_backup));
-   // The sweep's own rule (autoDeclineDue, preScreeningAsk.ts): said here, so it never comes as a surprise.
    const med = after.grade?.medical;
-   const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false;
+   const costly = med?.severity === 'high' && !med.ungraded && med.consistent !== false;
    return [
       `🔁 ${name}: ${before ?? '?'} → ${after.score ?? '?'}/100. The backup AI graded this first and could not see the video or photos. Our main AI has now.`,
       ...(gambling.length
@@ -354,7 +353,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
       ...(backup ? [backup] : []),
       ...(late ? [late] : []),
       ...(leftOut ? [leftOut] : []),
-      ...(declines ? ['🏥 High medical costs: turned down by itself in 2 hours unless you decide first.'] : []),
+      ...(costly ? ['🏥 High medical costs. A warning only.'] : []),
       ...(intro ? [`🎥 Intro: “${intro.slice(0, 220)}”`] : []),
       ...photos.slice(0, 2).map((p) => `📸 ${p.slice(0, 160)}`),
       'Nothing was decided. Your call: ✅ or ❌ on the card.'

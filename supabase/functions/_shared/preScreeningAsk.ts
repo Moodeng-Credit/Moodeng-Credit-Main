@@ -49,7 +49,7 @@ import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, papersLook, papersStopAutoGood, papersToAsk, proofAskOnLink } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
-import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
+import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
    answerPhotos,
@@ -1030,12 +1030,10 @@ export const redFlagNote = (score: number, flags: string[], after: string, next:
    `🚩 ${score}/100${after}, but not auto-approved — red flag: ${flags.join('; ')}. ${NEXT[next]}`;
 
 /**
- * Who is not asked for papers right after the grade. 'no': a "no" is on its way by itself (high medical costs, turned down
- * after 2 hours; no income). 'low': a score at or under the ❌ line. There the questions come first and can end in a "no";
+ * Who is not asked for papers right after the grade. 'no': a "no" is on its way by itself (no income). 'low': a score at or under the ❌ line. There the questions come first and can end in a "no";
  * when no question goes out, no "no" is coming either, and the papers are asked for after all (papersForLow).
  */
 async function papersFirstSkip(svc: SupabaseClient, row: Row, rejects: boolean): Promise<'no' | 'low' | null> {
-   if (row.user_id && costsDecline(row.grade?.medical, row.answers)) return 'no';
    const intake = await loadIntakeGate(svc, row.id);
    if (intake.flow && intake.result?.outcome === 'not_yet') return 'no';
    return rejects && (row.score ?? 0) <= rejectLine(await setting(svc, 'prescreen_auto_reject_at')) ? 'low' : null;
@@ -2020,46 +2018,6 @@ export const reminderState = (r: SweepRow, now: number) => {
    return `${r.score != null ? `${r.score}/100` : 'not graded'}, nobody has decided`;
 };
 
-const AUTO_DECLINE_AFTER_MS = 2 * HOUR;
-
-/**
- * Medical costs still to come are high for their income (the AI's "high"), the AI really graded it and
- * the answers add up (medicalMixed: "no more costs" next to "a cost coming up" does not), and nobody on the team decided within 2 hours of grading → decline it (George,
- * 2026-11-21). Pure.
- */
-export const autoDeclineDue = (
-   r: {
-      status: string;
-      user_id: string | null;
-      graded_at: string | null;
-      medical?: MedicalRead | null;
-      answers?: unknown;
-      asks?: Record<string, unknown> | null;
-   },
-   now: number
-) =>
-   r.status === 'graded' &&
-   !askedOnPage(r.asks) &&
-   !!r.user_id &&
-   !!r.graded_at &&
-   now - Date.parse(r.graded_at) >= AUTO_DECLINE_AFTER_MS &&
-   costsDecline(r.medical, r.answers);
-
-/** High medical costs our AI graded, and the answers about them add up. Pure. */
-const costsDecline = (medical: MedicalRead | null | undefined, answers: unknown): boolean =>
-   medical?.severity === 'high' && !medical.ungraded && medical.consistent !== false && !medicalMixed(answers);
-
-/** The why for the card: what it is and what's still to pay. Pure. */
-export const costsWhy = (m: MedicalRead) =>
-   [
-      m.who && m.who !== 'self' ? m.who : m.who === 'self' ? 'their own' : null,
-      m.condition,
-      m.future_php_month != null ? `≈ ₱${m.future_php_month.toLocaleString('en-US')}/mo still to pay` : null,
-      m.income_share != null ? `${Math.round(m.income_share * 100)}% of income` : null
-   ]
-      .filter(Boolean)
-      .join(', ') || 'big or ongoing costs';
-
 export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
    const dry = opts.dry === true;
@@ -2080,7 +2038,6 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       nudge_failed: [] as string[],
       reminded: [] as string[],
       listed: [] as string[],
-      auto_declined: [] as string[],
       loop: [] as string[],
       other_half: [] as string[],
       papers_morning: [] as string[],
@@ -2095,22 +2052,16 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    const { data } = await svc
       .from('pre_screenings')
       .select(
-         'id, name, user_id, score, status, graded_at, team_card, followup_card, followup_sent_at, followup_answers, followup_nudged_at, team_reminded_at, asks, answers, medical:grade->medical'
+         'id, name, user_id, score, status, graded_at, team_card, followup_card, followup_sent_at, followup_answers, followup_nudged_at, team_reminded_at, asks, answers'
       )
       .is('team_decision', null)
       .in('status', ['graded', 'failed'])
       .gte('graded_at', new Date(now - REMIND_LOOKBACK_MS).toISOString())
       .order('graded_at', { ascending: true })
       .limit(50);
-   const all = (data ?? []) as Array<SweepRow & { team_reminded_at: string | null; medical: MedicalRead | null }>;
+   const rows = (data ?? []) as Array<SweepRow & { team_reminded_at: string | null }>;
 
-   // 0) High medical costs vs income, no team decision in 2 hours: decline (any time of day).
-   for (const r of all.filter((x) => autoDeclineDue(x, now))) {
-      const why = costsWhy(r.medical!);
-      out.auto_declined.push(`${r.name}: ${why}`);
-      if (!dry) await autoDeclineForCosts(svc, r, why).catch((err) => console.error('prescreen sweep: auto-decline failed', r.id, err));
-   }
-   const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
+   // High medical costs are a warning only since 2026-12-26 (George): nobody is turned down for them here.
 
    // 0c) Papers they sent after applying: checked for gambling and added to the score, each in its own call (latePapersRead.ts).
    out.late_papers = await (await import('./latePapersRead.ts')).startLatePapers(svc, { dry, now });

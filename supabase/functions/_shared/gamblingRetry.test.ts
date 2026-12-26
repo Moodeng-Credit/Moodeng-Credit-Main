@@ -19,7 +19,7 @@ import {
    unreadPhotos,
    withGamblingFlags
 } from './gamblingRetry.ts';
-import { autoDeclineDue, gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
+import { gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import type { StatementGambling } from './statementGambling.ts';
 import { regradedText } from './videoRetry.ts';
@@ -217,9 +217,8 @@ Deno.test('gambling found: a red line and a post, nobody is turned down, and no 
    assertStringIncludes(posts[0], 'found some');
    assertStringIncludes(posts[0], 'BingoPlus ×2');
    assertStringIncludes(posts[0], 'Your call');
-   // What acts on a saved grade later: the red flag stops a ✅, and the medical rule sees no change.
+   // What acts on a saved grade later: the red flag stops a ✅.
    assertEquals(plainRedFlags(g as never).some((f) => f.includes('BingoPlus')), true);
-   assertEquals(autoDeclineDue({ status: 'graded', user_id: 'u1', graded_at: String(db.row.graded_at), medical: g.medical as never }, NOW + 24 * HOUR), false);
 });
 
 Deno.test('the photo is a payslip: the post says there was no history to check', async () => {

@@ -16,7 +16,6 @@ import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { AI_CHECK_FAILED, heldDue } from './heldAsk.ts';
 import { withAsks } from './newApplicants.ts';
 import type { Applicant } from './newApplicantsList.ts';
-import { autoDeclineDue } from './preScreeningAsk.ts';
 import { ASKED_ON_PAGE, askedOnPage, loopOf } from './preScreenLoop.ts';
 
 const PROOF_ASK =
@@ -162,8 +161,6 @@ Deno.test('Confirm saves one question and sends its link; nothing is decided', a
 
 Deno.test('once the team asked, only the team decides', () => {
    const asks = { _loop: { score: 61, failed: 1, stopped: ASKED_ON_PAGE } };
-   const costs = { status: 'graded', user_id: 'u1', graded_at: ago(5), medical: { severity: 'high' } as never };
-   assertEquals([autoDeclineDue(costs, NOW), autoDeclineDue({ ...costs, asks }, NOW)], [true, false]);
    const held = {
       status: 'graded',
       user_id: 'u1',

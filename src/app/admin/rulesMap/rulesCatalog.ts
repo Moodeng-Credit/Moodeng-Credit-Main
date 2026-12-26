@@ -136,8 +136,8 @@ export const RULES: Rule[] = [
       group: 'answers',
       name: 'Health cost too high',
       when: 'A health cost that goes on, about 30% of their income or more, or a serious long illness.',
-      effect: 'no',
-      then: 'A person has 2 hours. After that the answer is no by itself, if the cost is high and the story fits together. “No more costs” next to “for a cost coming up” does not fit: they are asked which is right, and a person decides.',
+      effect: 'hold',
+      then: 'A warning only: never a no by itself. No automatic yes, and a person decides. “No more costs” next to “for a cost coming up” does not fit: they are asked which is right first.',
       mark: /medical:|medical (costs|emergency)|costs too high for income|ongoing medical|sick family|loan for a sick/
    },
    {

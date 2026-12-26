@@ -307,7 +307,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       edited,
       g?.lying_down ? 'Lying down in the video. It counts as a no, but you decide.' : null,
       medical?.severity === 'high' && !medical.ungraded && medical.consistent !== false
-         ? 'A big or ongoing health cost: turned down automatically 2 hours after grading unless someone decides first'
+         ? 'A big or ongoing health cost. A warning only: you decide'
          : null
    ].filter((x): x is string => Boolean(x));
    const goals = goalCardLines(g?.goal_check);

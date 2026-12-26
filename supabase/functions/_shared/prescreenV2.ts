@@ -1366,7 +1366,7 @@ export type MedicalRead = {
    future_php_month?: number | null;
    /** future_php_month ÷ their monthly money in from the proof of income, 0-1+, when known. */
    income_share?: number | null;
-   /** false = the taps don't add up (random tapping?) → never auto-declined; ask on the call. */
+   /** false = the taps don't add up (random tapping?) → ask on the call. */
    consistent?: boolean | null;
    note: string;
    /** No AI read came back: made from their answer alone (always a red flag when they said something). */
@@ -1470,9 +1470,9 @@ export const medicalLine = (m: MedicalRead | null | undefined, said: string | nu
    ].filter(Boolean);
    const tail =
       m.consistent === false
-         ? '\n   ⚠️ Answers don’t add up — ask on the call (not auto-declined).'
+         ? '\n   ⚠️ Answers don’t add up — ask on the call.'
          : m.severity === 'high' && !m.ungraded
-           ? '\n   ⏳ Auto-declines 2 hours after grading unless you tap ✅ / ❌.'
+           ? '\n   ⚠️ A warning only: you decide with ✅ / ❌.'
            : '';
    return `🩺 Medical: ${MEDICAL_LABEL[m.severity]} · ${bits.join(' · ')}${m.note ? `\n   ${m.note}` : ''}${tail}`;
 };
