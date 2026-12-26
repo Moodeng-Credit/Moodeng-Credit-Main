@@ -7,6 +7,7 @@ what they make: "SAMPLE PAYSLIP, NOT AN OFFICIAL PAYROLL DOCUMENT", "unofficial 
 - Enough alone: an (unofficial) mockup, "for layout / demo purposes", a fictional payslip, "AI-generated payslip". "Sample payslip" needs one more: "not an official payroll document", "do not use as proof of income", "changed as requested".
 - One soft sign alone: a person looks, no automatic yes.
 - Normal, never counted: "not an official receipt", "not valid for claim of input tax", "system generated, no signature required", "for reference purposes only". An "AI" stamp alone has its own rule (photo enhancers like Remini).
+- The same end for a photo whose **file** carries the AI stamp and ChatGPT's own name (George, 2026-12-26). No AI reads it: it stands in the file. Other makers stay with the team. The app never says anything about it to the borrower.
 
 | Who | What happens |
 | --- | --- |

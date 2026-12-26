@@ -48,6 +48,7 @@ import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, papersLook, papersStopAutoGood, papersToAsk, proofAskOnLink } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
+import { madeWithTool } from './paperChecks.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
@@ -763,7 +764,7 @@ async function sampleNotFit(svc: SupabaseClient, row: Row, card: { chat: number 
       if (!s?.fake) return false;
       const mode = await loadSampleMode(svc);
       if (mode === 'off' || (row.user_id && (await letBackIn(svc, row.user_id)))) return false;
-      const closed = await autoRejectPreScreening(svc, row, card, `the paper itself says it is not real: “${(s.words[0] ?? '').slice(0, 60)}”`, mode === 'reject' ? 'on' : 'dry');
+      const closed = await autoRejectPreScreening(svc, row, card, madeWithTool(s.words) ? `the photo file says it was made with ${madeWithTool(s.words)}` : `the paper itself says it is not real: “${(s.words[0] ?? '').slice(0, 60)}”`, mode === 'reject' ? 'on' : 'dry');
       if (closed && row.user_id) await noteSample(svc, row.user_id, { level: 'fake', words: s.words }, 'sign-up paper', 'Turned down automatically at sign-up. They were not told why.');
       return closed;
    } catch (err) {

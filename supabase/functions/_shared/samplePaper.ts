@@ -10,12 +10,17 @@
 // without signature"): none of them is on the list. One soft sign alone ("Sample payslip" left in a template's title) goes
 // to a person. So does a payroll screen that calls itself unofficial. An "AI" stamp alone is not looked at here: photo enhancers put it on honest photos (George 2026-12-22).
 //
+// The same end for a photo whose file names ChatGPT next to the AI stamp (George, 2026-12-26: "that's an automatic denial").
+// Read from the file, no AI. The borrower is never told what we look for.
+//
 //   switch   telegram_bot_settings.sample_papers = 'reject' | 'observe' (read and said, nothing done). Else nothing is read.
 //   acting   samplePaperReject.ts
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { toBase64 } from './base64.ts';
+import { fileMarkers } from './fileForensics.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
+import { MADE_WITH_CHATGPT, madeWithTool } from './paperChecks.ts';
 
 export const SAMPLE_PAPERS_KEY = 'sample_papers';
 export type SampleMode = 'reject' | 'observe' | 'off';
@@ -80,6 +85,17 @@ export const inBoth = (a: SampleSigns, b: SampleSigns): SampleSigns => {
    return { clear, soft, lines: clear.length || soft.length ? a.lines : [] };
 };
 export type SampleFound = { level: 'fake' | 'look'; words: string[] };
+/**
+ * A photo whose file carries both the AI stamp and ChatGPT's name. Both, because a name alone can be there by chance and a
+ * stamp alone can be a photo enhancer. Other makers stay with the team: Remini's stamp names Google. Pure.
+ */
+export const madeWithChatGpt = (photos: ReadonlyArray<Pick<WordsPhoto, 'bytes'>>): SampleFound | null =>
+   photos.some((p) => {
+      const m = fileMarkers(p.bytes);
+      return m.aiLabel !== null && m.generator === 'OpenAI / ChatGPT';
+   })
+      ? { level: 'fake', words: [MADE_WITH_CHATGPT] }
+      : null;
 /** Pure. */
 export const sampleOf = (s: SampleSigns): SampleFound | null =>
    s.clear.length || (s.soft.includes('sample') && s.soft.length >= 2) ? { level: 'fake', words: s.lines } : s.soft.length ? { level: 'look', words: s.lines } : null;
@@ -91,7 +107,7 @@ const quoted = (f: SampleFound) =>
       .join(', ');
 /** For the team: what is printed on it. Never shown to the borrower. Pure. */
 export const sampleWords = (f: SampleFound): string =>
-   f.level === 'fake' ? `The paper itself says it is not real. Printed on it: ${quoted(f)}.` : `The paper may be a sample. Printed on it: ${quoted(f)}. Please look at it.`;
+   madeWithTool(f.words) ? `The photo file itself says it was made with ${madeWithTool(f.words)}.` : f.level === 'fake' ? `The paper itself says it is not real. Printed on it: ${quoted(f)}.` : `The paper may be a sample. Printed on it: ${quoted(f)}. Please look at it.`;
 export const sampleFlag = (f: SampleFound): { code: string; severity: 'red' | 'orange'; detail: string } =>
    f.level === 'fake' ? { code: SAMPLE_FLAG, severity: 'red', detail: sampleWords(f) } : { code: SAMPLE_LOOK_FLAG, severity: 'orange', detail: sampleWords(f) };
 
@@ -168,6 +184,8 @@ export const findSample = async (photos: readonly WordsPhoto[], texts: readonly 
 /** No key = the PDF texts only. Never throws. */
 export const sampleIn = async (photos: readonly WordsPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<SampleFound | null> => {
    try {
+      const made = madeWithChatGpt(photos);
+      if (made) return made;
       const key = photos.length ? await keyOf().catch(() => null) : null;
       return await findSample(key ? photos : [], texts, key ? readLinesWith(key) : () => Promise.resolve(null));
    } catch {

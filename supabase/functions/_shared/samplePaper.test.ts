@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { rejectedMessageFor } from './loanAccess.ts';
 import { holdWords, withSample } from './paperChecks.ts';
 import { gradeWarnings, plainRedFlags } from './preScreeningAsk.ts';
-import { findSample, inBoth, sampleFlag, sampleMode, sampleOf, sampleWords, signsIn } from './samplePaper.ts';
+import { findSample, inBoth, madeWithChatGpt, sampleFlag, sampleIn, sampleMode, sampleOf, sampleWords, signsIn } from './samplePaper.ts';
 import { rejectForSample } from './samplePaperReject.ts';
 
 // Everyone and every company here is made up.
@@ -90,6 +90,28 @@ Deno.test('the label on the paper, also when nothing else on it was read', () =>
    assert(holdWords(c)[0].includes('SAMPLE PAYSLIP'));
 });
 
+const inFile = (s: string) => ({ mime: 'image/png', bytes: Uint8Array.from(s, (c) => c.charCodeAt(0)) });
+const GPT = inFile('c2pa trainedAlgorithmicMedia softwareAgent ChatGPT');
+
+Deno.test('a photo file that names ChatGPT next to the AI stamp counts as fake; one of the two alone does not', async () => {
+   assertEquals(madeWithChatGpt([inFile('plain'), GPT]), { level: 'fake', words: ['Made with ChatGPT'] });
+   assertEquals(madeWithChatGpt([inFile('trainedAlgorithmicMedia Google Generative AI SynthId')]), null); // Remini and other enhancers
+   assertEquals(madeWithChatGpt([inFile('a screenshot, ChatGPT')]), null);
+   assertEquals(madeWithChatGpt([inFile('trainedAlgorithmicMedia Midjourney')]), null); // the team looks
+   assertEquals(madeWithChatGpt([]), null);
+   // It stands in the file: no reader is asked, and none is needed.
+   const noKey = () => Promise.reject(new Error('not asked'));
+   assertEquals((await sampleIn([GPT], [], noKey))?.words, ['Made with ChatGPT']);
+   assertEquals(await sampleIn([inFile('plain')], [], noKey), null);
+});
+
+Deno.test('ChatGPT: the team reads it in plain words, not as printed on the paper', () => {
+   const found = { level: 'fake' as const, words: ['Made with ChatGPT'] };
+   assertEquals(sampleWords(found), 'The photo file itself says it was made with ChatGPT.');
+   assertEquals([sampleFlag(found).code, sampleFlag(found).severity], ['sample_paper', 'red']);
+   assertEquals(holdWords(withSample(null, found.words)), ['the photo file itself says it was made with ChatGPT']);
+});
+
 /** A small database: what is written is kept. */
 const world = (over: Any = {}) => {
    const writes: Any[] = [];
@@ -138,6 +160,15 @@ e2e('a new person is rejected, with the story on their file', async () => {
    assertEquals(w.status(), ['sample_paper']);
    assertEquals([w.notes().length, w.notes()[0].source], [1, 'person']);
    assert(w.notes()[0].lines[0].text.includes(FAKE[0]));
+});
+
+e2e('made with ChatGPT: the same steps, and the team note says so', async () => {
+   const found = { level: 'fake' as const, words: ['Made with ChatGPT'] };
+   const w = world();
+   assertEquals((await act(w, found))?.done, 'rejected');
+   assert(w.notes()[0].lines[0].text.startsWith('The photo file itself says it was made with ChatGPT.'));
+   assertEquals((await act(world({ loans: 1 }), found))?.done, 'stopped');
+   assertEquals((await act(world({ back: true }), found))?.done, 'kept');
 });
 
 e2e('approved, or with a funded loan: no new loans, and their request comes off the board', async () => {

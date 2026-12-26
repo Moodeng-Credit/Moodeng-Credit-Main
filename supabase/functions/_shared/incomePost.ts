@@ -132,7 +132,9 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    const title = input.gamblingClosed
       ? '🚫 Turned down for gambling'
       : input.sampleClosed
-        ? '🚫 Turned down: the paper itself says it is not real'
+        ? code.some((f) => f.code === 'sample_paper' && f.detail.includes('made with ChatGPT'))
+           ? '🚫 Turned down: the photo was made with ChatGPT'
+           : '🚫 Turned down: the paper itself says it is not real'
       : patch.decision === 'approved'
         ? '✅ Proof approved automatically'
         : resend
