@@ -80,7 +80,9 @@ serve(async (req) => {
       const newest = Math.max(0, ...[...saved.values()].map((check) => Date.parse(check.checked_at)));
       if (!scheduled && now - newest < (body?.again === true ? AGAIN_MS : FRESH_MS)) return json({ ok: true, looked: false });
 
-      const readings = await Promise.all(rows.map((row) => readService(row.key, { svc, facts: (facts.data ?? {}) as Facts, now })));
+      const readings = await Promise.all(
+         rows.map((row) => readService(row.key, { svc, facts: (facts.data ?? {}) as Facts, now, scheduled }))
+      );
       const hour = Number(new Date(now + 7 * 3_600_000).toISOString().slice(11, 13));
       const looked = rows.map((row, i) => {
          const before = saved.get(row.key) ?? null;
