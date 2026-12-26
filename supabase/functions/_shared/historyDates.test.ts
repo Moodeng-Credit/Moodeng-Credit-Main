@@ -1,6 +1,7 @@
 // Is a saved day really printed on the picture (historyDates.ts)? Made-up rows, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { anyUnsure, DATE_LINES_NOTE, type DatedRow, dateDoubt, daysPrinted, doubtLine, markDates, saysDay, saysNear, settleDates, undatedPay } from './historyDates.ts';
+import { anyUnsure, type DatedRow, dateDoubt, dateLinesNote, daysPrinted, doubtLine, markDates, saysDay, saysNear, settleDates, undatedPay } from './historyDates.ts';
+import { PAYSLIP_LIST_NOTE } from './incomeDocs.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 
 const TODAY = '2026-12-26';
@@ -68,8 +69,10 @@ Deno.test('the pay on a row with no sure day is found by its amount', () => {
    assertEquals([undatedPay([row('2026-11-23', '', 9000), row('', '', -9000), row('', '', 8900)], 9000), undatedPay(null, 9000)], [null, null]);
 });
 
-Deno.test('the note never outvotes the sign-up rule: no date line = date "", never a guess', () => {
-   assertStringIncludes(STATEMENT_NOTE, 'return those rows with date "" (never guess a date)');
-   assertStringIncludes(DATE_LINES_NOTE, 'where the instructions above say date "", it stays ""');
-   assert(!/give them (their|a) date|best guess/i.test(DATE_LINES_NOTE));
+Deno.test('one rule per upload: sign-up leaves rows with no date line empty, the others keep a day; never both', () => {
+   assertStringIncludes(STATEMENT_NOTE, 'return those rows with date "" (never guess a date), and when no row on the page can be dated');
+   const [signup, other] = [dateLinesNote(STATEMENT_NOTE), dateLinesNote(PAYSLIP_LIST_NOTE)];
+   assertStringIncludes(signup, 'their date is "", as said above. Add "no_line"');
+   assertStringIncludes(other, 'the date of the group of rows right below them');
+   assert(!signup.includes('right below them') && !other.includes('as said above'));
 });

@@ -16,10 +16,18 @@
 // Only photos: a PDF's own text is not a reading. Pure: incomeDocs.readPhotos asks the AI.
 import { isIsoDay } from './statementCoverage.ts';
 
-// Goes after the other notes and must never outvote them: sign-up says date "" for rows with no date line above them
-// (statementRead.STATEMENT_NOTE), the other uploads have no rule of their own for it.
-export const DATE_LINES_NOTE = `
-Dates of a transaction history: also add a top-level "date_lines": every date line (a day printed on its own above a group of rows, like "Nov 19, 2026", "19 NOV" or "Today") exactly as printed, top to bottom; [] when there is none. When a picture starts in the middle of a day, its first rows have no date line above them: this note changes nothing about their date (where the instructions above say date "", it stays ""), it only asks you to add "no_line": true to each of those rows. "Today" and "Yesterday" count from today's date. Never use the phone's clock or an "as of" date.`;
+/** The sign-up rule for rows with no date line above them, as it stands in statementRead.STATEMENT_NOTE. */
+export const NO_LINE_NO_DATE = 'return those rows with date "" (never guess a date)';
+// Two rules, one per upload, never one sentence for both (tried 2026-12-26: "it stays empty where the rules above say so"
+// emptied the documents page too, and "date them as you would" reads as leave to guess at sign-up):
+//   sign-up     those rows have no day.
+//   the others  those rows keep a day: a row without one is not seen as regular pay, and counts twice when two screenshots
+//               show it. The mark (`no_line`) says it is not certain.
+/** The note about dates that goes after the other notes of a read. `rules` = those notes. Pure. */
+export const dateLinesNote = (rules: string): string => `
+Dates of a transaction history: also add a top-level "date_lines": every date line (a day printed on its own above a group of rows, like "Nov 19, 2026", "19 NOV" or "Today") exactly as printed, top to bottom; [] when there is none. When a picture starts in the middle of a day, its first rows have no date line above them: ${
+   rules.includes(NO_LINE_NO_DATE) ? 'their date is "", as said above' : 'when other rows on the picture have a date, give them the date of the group of rows right below them (on a picture with no date at all, date is "")'
+}. Add "no_line": true to each of those rows. "Today" and "Yesterday" count from today's date. Never use the phone's clock or an "as of" date.`;
 
 export const dateLookPrompt = `You check dates on ONE picture of a bank or wallet transaction history. Copy every row, top to bottom, and for each row the day it belongs to.
 
