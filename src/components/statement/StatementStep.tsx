@@ -767,10 +767,12 @@ export function useStatementStep({
       case 'ask':
       case 'loan': {
          const stale = context === 'loan_request';
+         // Never sent one: say which paper, their own app when we know it.
+         const never = name && !prov.generic ? L('l_first_app', { app: name }) : L('l_first');
          const lines: TurnLine[] = nudge
             ? [{ text: L('a_nudge') }]
             : stale
-              ? [{ text: L('l_q') }, { text: state.last_at ? L('l_stale', { date: longDayWord(state.last_at) }) : L('l_first') }]
+              ? [{ text: L('l_q') }, { text: state.last_at ? L('l_stale', { date: longDayWord(state.last_at) }) : never }]
               : [{ text: L('a_why') }, { text: L('a_q') }];
          scene = { bg: 'earn', hip: stale ? 'h-calendar' : 'h-phone', view: 'talk', kick: kick30, lines };
          card = (

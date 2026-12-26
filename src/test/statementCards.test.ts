@@ -642,12 +642,17 @@ describe('the loan request front', () => {
       await click(byText('Continue to your request'));
       expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'complete' }));
    });
-   it('first time ever at a request: "I don\'t have one from you yet."; Taglish', async () => {
+   it('first time ever at a request: names the history that is missing; Taglish', async () => {
       await mount(h(StatementStep, { context: 'loan_request', lang: 'fil', state: STATE, onDone: vi.fn() }));
       await settle();
       expect(line()).toContain('Bago ang bagong loan mo, ipakita ang huling 30 araw.');
-      expect(line()).toContain('Wala pa akong ganito mula sa’yo.');
+      expect(line()).toContain('Hindi mo pa nase-send sa akin ang GCash o bank history mo.');
       expect(byText('Ipakita kung paano')?.hasAttribute('data-main')).toBe(true);
       expect(byText('Meron na ako')).toBeTruthy();
+   });
+   it('first time ever, their app is known: the line names that app', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, onDone: vi.fn() }));
+      await settle();
+      expect(line()).toContain('You haven’t sent me your GCash history yet.');
    });
 });

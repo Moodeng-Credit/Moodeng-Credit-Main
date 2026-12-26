@@ -80,7 +80,7 @@ export const thStatement: Record<string, string> = {
    'No, it’s more': 'ไม่ใช่ มากกว่านั้น',
    'Before your new loan': 'ก่อนกู้ครั้งใหม่',
    'Before your new loan, show me your last 30 days.': 'ก่อนกู้ครั้งใหม่ ขอดูรายการ 30 วันล่าสุดของคุณ',
-   'I don’t have one from you yet.': 'ฉันยังไม่เคยได้รับจากคุณ',
+   'You haven’t sent me your GCash or bank history yet.': 'คุณยังไม่ได้ส่งประวัติ GCash หรือธนาคารให้ฉัน',
    'I need a new one each time. It only takes a minute.': 'ฉันต้องใช้อันใหม่ทุกครั้ง ใช้เวลาแค่นาทีเดียว',
    'Continue to your request': 'ไปยังคำขอของคุณ',
    'One small thing': 'เรื่องเล็ก ๆ อย่างหนึ่ง',
