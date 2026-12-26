@@ -87,15 +87,21 @@ async function loadReceiptBets(userId: string): Promise<Array<{ bet_find: unknow
    return (data ?? []) as unknown as Array<{ bet_find: unknown }>;
 }
 
-/** Whose betting it looks like: the facts and what they told us (_shared/betWhoseRun.ts). null = not looked at. */
+/**
+ * Whose betting it looks like: the facts and what they told us (_shared/betWhoseRun.ts). null = not looked at. Extra words
+ * for the team: when it can't be read, the evidence and the scorecard go on without it.
+ */
 async function loadBetWhose(userId: string): Promise<unknown> {
-   const { data, error } = await db()
-      .from('bet_whose' as never)
-      .select('facts, whose, read_at')
-      .eq('user_id', userId)
-      .maybeSingle();
-   if (error && !missing(error)) throw new Error(error.message);
-   return data ?? null;
+   try {
+      const { data } = await db()
+         .from('bet_whose' as never)
+         .select('facts, whose, read_at')
+         .eq('user_id', userId)
+         .limit(1);
+      return ((data ?? []) as unknown[])[0] ?? null;
+   } catch {
+      return null;
+   }
 }
 
 /** What they wrote next to their papers on the loan form (admin_paper_notes), newest first. */

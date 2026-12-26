@@ -139,8 +139,10 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       expect(count('rpc:admin_video_answers')).toBe(1);
       // Betting on Messenger photos that were not proof (receiptBets.ts), for the Gambling row, once.
       expect(count('table:receipt_bets')).toBe(1);
+      // Whose betting it looks like (betWhose.ts), for the Gambling row, once.
+      expect(count('table:bet_whose')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(14);
+      expect(spy.reads.length).toBe(15);
    });
 
    it('a request that only says "Emergency": what they tapped is read once; any other reason reads nothing more', async () => {
