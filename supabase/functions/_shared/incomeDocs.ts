@@ -3360,6 +3360,47 @@ export const salesRecordPatch = (doc: Extracted, sells: boolean, sameFile = 0): 
    };
 };
 
+// ---- An invoice instead of a payslip -------------------------------------------------------------
+// Someone with no payslip sends the service invoices they write (George 2026-12-26). The reader calls one "not proof", and
+// the payslip row said "wrong paper" for ever. It now waits for a person, like a seller's own sales record.
+
+/** The line the team reads first on such a row. */
+export const INVOICE_ALONE_NOTE =
+   'An invoice, not a payslip: the person who gets paid writes it, so it does not show that anyone paid. Look at "Sold to": it should be a client, not their own name. No score; you decide.';
+
+const INVOICE_WORDS = /\binvoices?\b/i;
+
+/**
+ * The row saved for an invoice with an amount on it, or null (asked to send again, as before). WAITS FOR THE TEAM, like
+ * salesRecordPatch: no decision, questions, score, AI opinion or income figure. `sameFile` = how many other accounts sent
+ * this very file: red, and the first thing the team reads. Pure.
+ */
+export const invoicePatch = (doc: Extracted, sameFile = 0): Record<string, unknown> | null => {
+   if (doc.doc_type !== 'other' || doc.photo_unread) return null;
+   const fields = doc.fields ?? [];
+   const words = [doc.unreadable_reason, ...(doc.left_out ?? []).map((l) => l.what), ...fields.map((f) => `${f.label} ${f.value}`)].join(' ');
+   if (!INVOICE_WORDS.test(words)) return null;
+   const amounts = fields.filter((f) => /total|amount/i.test(f.label)).map((f) => Number(f.value.replace(/[^0-9.]/g, '')));
+   const amount = Math.max(0, ...amounts.filter(Number.isFinite));
+   if (!amount) return null;
+   const flags = sameFile > 0 ? [sameFileFlag(sameFile)] : [];
+   const memo = `${flags.map((f) => `🚨 Fraud signs: ${f.detail}\n`).join('')}${INVOICE_ALONE_NOTE}\n🧾 ${(doc.currency ?? 'PHP').toUpperCase()} ${Math.round(amount).toLocaleString('en-US')} as written.`;
+   return {
+      status: 'done',
+      verdict: 'needs_review',
+      doc_type: 'other',
+      extracted: { ...doc, readable: true, unreadable_reason: null },
+      metrics: { ...computeMetrics({ ...doc, transactions: [], payslip: null }), income_in: null },
+      flags,
+      risk: flags.length ? 'red' : null,
+      score: null,
+      questions: null,
+      error: null,
+      memo,
+      checks: buildSections(flags, { ok: false, note: memo }).map((c) => (c.key === 'readable' ? { ...c, status: 'pass' as const } : c))
+   };
+};
+
 /** The AI's own question already asks for the pay paper: not asked twice. Pure. */
 export const asksForPayPaper = (q: Pick<BorrowerQuestion, 'en' | 'team'>): boolean =>
    /pay ?slip|certificate of employment|\bcoe\b|contract|proof of (income|employment)|business permit/i.test(`${q.en} ${q.team}`);
@@ -4568,6 +4609,18 @@ export const analyseIncomeDocument = async (
          return finish(
             { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
             `${VERDICT_LINE.needs_review}: ${sales.memo}`.slice(0, 3900)
+         );
+      }
+      // An invoice they wrote, from someone with no payslip: the same, whatever they do for work.
+      let invoice = invoicePatch(doc);
+      if (invoice) {
+         const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
+         const strangers = await notTheirOwn(supabase, row.user_id, (others ?? []).map((r) => r.user_id));
+         if (strangers.size) invoice = invoicePatch(doc, strangers.size) ?? invoice;
+         keepCopy();
+         return finish(
+            { ...invoice, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: doc.read_by ?? MODEL },
+            `${VERDICT_LINE.needs_review}: ${invoice.memo}`.slice(0, 3900)
          );
       }
    }
