@@ -131,6 +131,18 @@ const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string |
    }
 };
 
+// Is this code ours to answer (switch messenger_no_sendpulse)? 'on': every code. 'test': only one that belongs to a
+// test account, since SendPulse's flow still answers everyone else. 'off': none.
+const codeIsOurs = async (svc: Svc, code: string): Promise<boolean> => {
+   const mode = await currentNoSendPulseMode();
+   if (mode !== 'test') return mode === 'on';
+   const { data: rows } = await svc.from('contact_verification_codes').select('user_id').eq('code', code).eq('channel', 'messenger').limit(1);
+   const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
+   if (!userId) return false;
+   const { data: owner } = await svc.from('users').select('is_test').eq('id', userId).maybeSingle();
+   return (owner as { is_test?: boolean | null } | null)?.is_test === true;
+};
+
 // Messenger with no SendPulse (switch messenger_no_sendpulse, _shared/messengerOwnOnly.ts): nobody else tells a
 // person "that code didn't work", so our own confirm call does. 'test': only for a code that belongs to a test
 // account, since SendPulse's flow still answers everyone else. One post reaches two of our handlers (the link
@@ -140,17 +152,7 @@ const answeredAloud = new Map<string, number>();
 const ALOUD_ONCE_MS = 30_000;
 const confirmOwnCode = async (svc: Svc, code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
    const key = `${metaPsid}:${code}`;
-   let aloud = false;
-   if (Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS) {
-      const mode = await currentNoSendPulseMode();
-      if (mode === 'on') aloud = true;
-      else if (mode === 'test') {
-         const { data: rows } = await svc.from('contact_verification_codes').select('user_id').eq('code', code).eq('channel', 'messenger').limit(1);
-         const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
-         const { data: owner } = userId ? await svc.from('users').select('is_test').eq('id', userId).maybeSingle() : { data: null };
-         aloud = (owner as { is_test?: boolean | null } | null)?.is_test === true;
-      }
-   }
+   const aloud = Date.now() - (answeredAloud.get(key) ?? 0) > ALOUD_ONCE_MS && (await codeIsOurs(svc, code));
    if (aloud) {
       if (answeredAloud.size > 500) answeredAloud.clear();
       answeredAloud.set(key, Date.now());
@@ -744,7 +746,7 @@ serve(async (req) => {
       for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
       try {
          const metaSvc = createClient(SUPABASE_URL, SERVICE_KEY);
-         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, (code, psid, name) => confirmOwnCode(metaSvc, code, psid, name)));
+         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, (code, psid, name) => confirmOwnCode(metaSvc, code, psid, name), (code) => codeIsOurs(metaSvc, code)));
          if (outcome.mode !== 'off' && (outcome.events || outcome.notes.length)) {
             console.log(`[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`);
          }

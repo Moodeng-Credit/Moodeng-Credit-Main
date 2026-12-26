@@ -65,6 +65,29 @@ export const pageMessagesFromGraph = (data: unknown, pageId: string): PageMessag
    return out;
 };
 
+/**
+ * What the Page sent in one page of Graph messages (read with their tags): when a person last typed one by hand, and
+ * when anything last went out. Meta marks a message typed in the Page inbox or Business Suite on a phone
+ * "source:mobile"; ours, sent by code, say "source:web" (checked on the 40 newest chats, 2026-12-25). A message typed on a
+ * computer may say "source:web" too: none was seen, so it would not be noticed here.
+ * typedAt undefined = there are Page messages but Meta gave no source for any of them, so we can't tell. Pure.
+ */
+export type PageOutgoing = { typedAt: number | null | undefined; lastOutAt: number | null };
+export const pageOutgoingFromGraph = (data: unknown, pageId: string): PageOutgoing => {
+   let typedAt: number | null = null;
+   let lastOutAt: number | null = null;
+   let sourced = false;
+   for (const m of (Array.isArray(data) ? data : []) as Array<GraphMessage & { tags?: { data?: Array<{ name?: unknown }> } }>) {
+      const at = typeof m?.created_time === 'string' ? Date.parse(m.created_time) : NaN;
+      if (Number.isNaN(at) || String(m.from?.id ?? '') !== pageId) continue;
+      lastOutAt = Math.max(lastOutAt ?? 0, at);
+      const tags = (Array.isArray(m.tags?.data) ? m.tags.data : []).map((t) => String(t?.name ?? ''));
+      if (tags.some((t) => t.startsWith('source:'))) sourced = true;
+      if (tags.includes('source:mobile')) typedAt = Math.max(typedAt ?? 0, at);
+   }
+   return { typedAt: lastOutAt !== null && !sourced ? undefined : typedAt, lastOutAt };
+};
+
 // The person's name from the thread's participants (everyone who is not the Page).
 export const participantName = (participants: unknown, pageId: string): string | null => {
    for (const p of (Array.isArray(participants) ? participants : []) as Array<{ id?: unknown; name?: unknown }>) {

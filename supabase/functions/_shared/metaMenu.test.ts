@@ -123,6 +123,16 @@ Deno.test('one failing answer does not stop the others', async () => {
    assertEquals([answered, outcome.answered, outcome.notes.length], [['borrow'], 1, 2]);
 });
 
+Deno.test('Get Started from our confirm link gets no welcome (the answer about the code is the reply); any other Get Started does', async () => {
+   const answered: string[] = [];
+   const tap = { title: 'Get Started', payload: menuPayload('get_started') };
+   for (const ref of ['MDNG-0A1B2C', '3598d58c-7ade-4b7c-9f12-7ed39350fe41__mdng_code=MDNG-0A1B2C']) await runOwnMenu(post({ ...tap, referral: { ref } }), deps({}, answered));
+   assertEquals(answered, []);
+   await runOwnMenu(post({ ...tap, referral: { ref: 'landing-page' } }), deps({}, answered));
+   await runOwnMenu(post(tap), deps({}, answered));
+   assertEquals(answered, ['get_started:sp-contact', 'get_started:sp-contact']);
+});
+
 // ---- "they were here" without writing (our own last-seen record once SendPulse no longer keeps it) ----
 Deno.test('taps and link opens count as being here, newest per person; a message or an echo does not', () => {
    const at = 1765700000000;
