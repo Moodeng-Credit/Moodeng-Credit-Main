@@ -23,9 +23,8 @@ import {
    whoseRows
 } from './betWhose.ts';
 import { askTwice, readChat } from './chatAnswers.ts';
-import { loadAccountHolderName } from './documentScans.ts';
 import type { PageMessage } from './metaConversation.ts';
-import { whoseName } from './notAddingUp.ts';
+import { nameLevel } from './nameLevel.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -37,6 +36,8 @@ type Loaded = {
    on: boolean;
    merchants: string[];
    contact: string | null;
+   /** From the ID check, else as they typed it at sign-up. */
+   name: string | null;
    news_at: string | null;
    before: { whose: Whose | null; seen: string | null } | null;
    docs: Array<HistoryDoc & { type: string | null; holder: string | null }>;
@@ -44,12 +45,10 @@ type Loaded = {
 export type WhoseDeps = {
    read: (svc: Svc, contactId: string) => Promise<PageMessage[] | null>;
    ai: (feature: string, system: string, user: string) => Promise<unknown>;
-   name: (svc: Svc, userId: string) => Promise<string | null>;
 };
 const real: WhoseDeps = {
    read: readChat,
-   ai: (feature, system, user) => askTwice(feature, system, user),
-   name: (svc, userId) => loadAccountHolderName(svc, userId)
+   ai: (feature, system, user) => askTwice(feature, system, user)
 };
 export type WhoseRead = { off?: true; facts?: BetFacts; whose?: Whose | null; talk?: Line[]; same?: boolean };
 
@@ -97,7 +96,7 @@ export const readWhose = async (
    const now = o.now ?? Date.now();
    const got = (await one(svc.rpc('bet_whose_load', { p_user: userId }))) as Loaded | null;
    if (!got || (!got.on && !o.dry)) return { off: true };
-   const [screen, links, own, messages] = await Promise.all([
+   const [screen, links, messages] = await Promise.all([
       one(
          svc
             .from('pre_screenings')
@@ -118,7 +117,6 @@ export const readWhose = async (
             .gt('created_at', new Date(now - 120 * DAY).toISOString())
             .order('created_at', { ascending: true })
       ),
-      deps.name(svc, userId),
       got.contact ? deps.read(svc, got.contact) : []
    ]);
    if (!messages) throw new Error('chat not readable');
@@ -129,7 +127,8 @@ export const readWhose = async (
       got.before?.whose
    );
    // Betting in a history that carries another person's name is not on this account.
-   const docs = got.docs.filter((d) => whoseName(d.holder, d.type, own) !== 'other');
+   const own = got.name;
+   const docs = got.docs.filter((d) => !d.holder || !own || nameLevel(d.holder, own) !== 'different');
    const facts = betFacts(whoseRows(docs, got.merchants, own ? [own] : []));
    const news = got.news_at ?? new Date(now).toISOString();
    const save = (whose: Whose | null, seen: string, note: string | null) =>

@@ -110,6 +110,12 @@ as $function$
                            from (select s.value::jsonb as v from public.telegram_bot_settings s where s.key = 'gambling_merchants') m), '[]'::jsonb),
     'contact', (select c.contact_id::text from public.messenger_contacts c join public.users u on u.id = c.user_id
                 where c.user_id = p_user order by (c.contact_id::text = u.messenger_psid) desc nulls last, c.last_seen_at desc nulls last limit 1),
+    -- From the ID check, else as they typed it: a history in another person's name is left out.
+    'name', coalesce(
+      (select k.full_name from public.kyc_identities k where k.user_id = p_user and btrim(coalesce(k.full_name, '')) <> ''
+       order by k.session_created_at desc nulls last limit 1),
+      (select p.name from public.pre_screenings p where p.user_id = p_user and btrim(coalesce(p.name, '')) <> ''
+       order by p.created_at desc limit 1)),
     'news_at', (select p.news_at from app_private.bet_whose_people() p where p.user_id = p_user),
     'before', (select jsonb_build_object('whose', w.whose, 'seen', w.seen) from public.bet_whose w where w.user_id = p_user),
     'docs', coalesce((

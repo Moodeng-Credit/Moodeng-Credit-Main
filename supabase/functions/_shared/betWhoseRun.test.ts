@@ -24,6 +24,7 @@ const world = (over: Record<string, unknown> = {}) => {
       on: true,
       merchants: ['Play Zone'],
       contact: 'c1',
+      name: 'Hippo Moo Sample',
       news_at: '2026-12-20T03:00:00Z',
       before: null,
       docs: [bets()],
@@ -67,7 +68,6 @@ const deps = (over: Partial<WhoseDeps> = {}) => {
             next: 'partner_account'
          });
       },
-      name: () => Promise.resolve('Hippo Moo Sample'),
       ...over
    };
    return { d, asked };
