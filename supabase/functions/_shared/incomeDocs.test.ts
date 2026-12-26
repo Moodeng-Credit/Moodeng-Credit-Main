@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -1125,6 +1125,31 @@ Deno.test('incomeNotifyPlan: "send your request" only for someone who can ask; n
    for (const kind of ['approved', 'declined', 'resend'] as const) {
       assertEquals(incomeNotifyPlan({ ...can, kind, canAsk: false }), { notify: false, toSend: false }, kind);
    }
+});
+
+Deno.test('stillNeededMessage: names what is missing and whose move it is, never "send your request"', () => {
+   const lands = { label: 'Where your pay arrives', code: 'wrong_paper', tone: 'theirs' };
+   const bill = { label: 'Your electric bill', tone: 'ours' };
+   const look = beforeRequestOf({ go: true, rows: [bill, lands] })!;
+   assertEquals([look.theirs.length, look.ours.length], [1, 1]);
+   assertEquals(
+      stillNeededMessage(look).body,
+      'Before you can send your loan request, we still need:\n• Where your pay arrives (what you sent was a different paper)\nWe’re still checking:\n• Your electric bill\nTap below to add what is missing.'
+   );
+   const waiting = stillNeededMessage(beforeRequestOf({ go: true, rows: [bill, { label: 'The bill', tone: 'reading' }] })!).body;
+   assertEquals(waiting, 'We’re still checking:\n• Your electric bill\n• The bill\nYou don’t need to send it again. Once it is checked, you can send your loan request.');
+   for (const bad of [null, {}, { go: true }, { rows: [] }, 'x']) assertEquals(beforeRequestOf(bad), null);
+});
+
+Deno.test('payNotShown: a history with no regular pay and no pay paper never approves itself', () => {
+   const none = [{ code: 'no_regular_income' }];
+   assert(payNotShown(none, needsPayPaper({ doc_type: 'bank_statement' }, [])));
+   // A payslip on file, a COE on file, a payslip itself, or regular pay in the history: as before.
+   assert(!payNotShown(none, needsPayPaper({ doc_type: 'bank_statement' }, [{ doc_type: 'payslip' }])));
+   assert(!payNotShown(none, needsPayPaper({ doc_type: 'gcash_history' }, [], true)));
+   assert(!payNotShown([{ code: 'no_income_rows' }], needsPayPaper({ doc_type: 'payslip' }, [])));
+   assert(!payNotShown([], needsPayPaper({ doc_type: 'bank_statement' }, [])));
+   assert(!payNotShown(null, true));
 });
 
 Deno.test('decisionMessage is unchanged for people who can ask', () => {

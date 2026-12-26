@@ -68,6 +68,7 @@ import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.t
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
+import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -3197,6 +3198,36 @@ export const otherHalfAsks = (doc: Extracted, earlier: HalfRow[], prescreen: Sli
 export const PAY_PAPER_ASK_SWITCH = 'pay_paper_ask';
 export const payPaperAskOn = (value: unknown): boolean => String(value ?? '').trim().toLowerCase() !== 'off';
 
+/**
+ * A history that shows no regular pay, from someone with no paper that says the pay (needsPayPaper): never approved by
+ * itself, whatever the AI says. "Lend" on their job photo and two transfers approved it, and the borrower heard "proof of
+ * income approved" (George, 2026-12-26). They are asked for the payslip (p4) and a person decides. Pure.
+ */
+export const payNotShown = (flags: Array<Pick<Flag, 'code'>> | null | undefined, needsPaper: boolean): boolean =>
+   needsPaper && (flags ?? []).some((f) => MISSING_PART.has(f.code));
+export const PAY_NOT_SHOWN_LINE = '⏸️ Not approved automatically: no regular pay in this history, and no payslip or other pay paper on file.';
+
+/** The same, looked up again after their answers. A failed look counts as "needs it": no automatic yes on a guess. */
+const needsPayPaperNow = async (supabase: SupabaseClient, userId: string, id: string, doc: Extracted, metrics: unknown): Promise<boolean> => {
+   if (!needsPayPaper(doc, otherAccounts(doc), hasUsablePaper(metrics))) return false;
+   const { data, error } = await supabase
+      .from('income_documents')
+      .select('extracted, metrics, decision')
+      .eq('user_id', userId)
+      .neq('id', id)
+      .eq('status', 'done')
+      .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(8);
+   if (error) return true;
+   const rows = (data ?? []) as Array<{ extracted: Extracted | null; metrics: unknown; decision: string | null }>;
+   return needsPayPaper(
+      doc,
+      rows.flatMap((x) => (x.extracted ? [x.extracted] : [])),
+      rows.some((x) => x.decision !== 'declined' && hasUsablePaper(x.metrics))
+   );
+};
+
 /** Kinds that SAY the pay (docMeaning.ts role 'says', plus the permit for a business). */
 const PAY_PAPER_TYPES = new Set<Extracted['doc_type']>(['payslip', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'business_permit', 'sss_contributions']);
 
@@ -4949,7 +4980,9 @@ export const analyseIncomeDocument = async (
    // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
    // Never with a failed paper check while those hold papers (paperChecks.ts).
    // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
-   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
+   // Never on a history that shows no regular pay while no paper says the pay (payNotShown), this send's papers included.
+   const noPayShown = payNotShown(flags, needsPayPaper(doc, otherDocs, paperOnFile)) && !(await papersRead).some(usablePaper);
+   const autoApprove = !noPayShown && canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && !doc.sums_off?.length && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -5053,6 +5086,7 @@ export const analyseIncomeDocument = async (
       [
          `${headline} · ${scoreText}${aiNote && !unproven ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
          gamblingReject?.line ?? null,
+         noPayShown && !rejectedNow && (stepAuto || aiAuto) ? PAY_NOT_SHOWN_LINE : null,
          // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
          halfHold ? '🪜 No tier from this yet: half a month of pay is not counted.' : incomeLadderLine(
             user?.monthly_income ?? null,
@@ -5335,7 +5369,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          direction: ai.direction,
          risk: riskOf((claimed.flags ?? []) as Flag[]),
          verdict: claimed.verdict as Verdict | null
-      })
+      }) &&
+      // A history with no regular pay and no paper that says it: typed words never stand in for the paper.
+      !!doc &&
+      !payNotShown(claimed.flags as Flag[] | null, await needsPayPaperNow(supabase, claimed.user_id, id, doc, claimed.metrics))
    ) {
       const { data: won } = await supabase
          .from('income_documents')
@@ -5465,6 +5502,44 @@ export const incomeNotifyPlan = (o: {
    toSend: o.canAsk && o.kind === 'approved' && !o.hasLoan && !o.idTrack && o.openRequests === 0
 });
 
+/** What stands between them and their loan request (public.before_request). `theirs` = they send it, `ours` = with us. */
+export type BeforeRequest = { go: boolean; theirs: NudgePaper[]; ours: NudgePaper[] };
+export const beforeRequestOf = (raw: unknown): BeforeRequest | null => {
+   const o = raw as { go?: unknown; rows?: unknown } | null;
+   if (!o || typeof o.go !== 'boolean' || !Array.isArray(o.rows)) return null;
+   const rows = (o.rows as Array<NudgePaper & { tone?: string | null }>).filter((r) => r?.label);
+   return { go: o.go, theirs: rows.filter((r) => r.tone === 'theirs'), ours: rows.filter((r) => r.tone !== 'theirs') };
+};
+
+/**
+ * The paper just approved can make "where your pay arrives" the next thing we ask for, and that is only worked out after
+ * the read: worked out here first. Null = we could not look, so "send your request" is not promised.
+ */
+const lookBeforeRequest = async (supabase: SupabaseClient, userId: string): Promise<BeforeRequest | null> => {
+   try {
+      const { refreshPayLanding } = await import('./payLanding.ts');
+      await within(refreshPayLanding(supabase, userId), 15_000);
+      const { data, error } = await supabase.rpc('before_request', { p_user: userId });
+      if (error) throw new Error(error.message);
+      return beforeRequestOf(data);
+   } catch (err) {
+      console.error('income decision: what is still missing not read', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+/** Approved, and the form still waits for something: what, and whose move it is. Never "send your request". Pure. */
+export const stillNeededMessage = ({ theirs, ours }: Pick<BeforeRequest, 'theirs' | 'ours'>) => {
+   const checking = ours.length ? ['We’re still checking:', ...paperLines(ours.map(({ label }) => ({ label })))] : [];
+   return {
+      title: 'Proof of income approved ✅',
+      body: (theirs.length
+         ? ['Before you can send your loan request, we still need:', ...paperLines(theirs), ...checking, 'Tap below to add what is missing.']
+         : [...checking, 'You don’t need to send it again. Once it is checked, you can send your loan request.']
+      ).join('\n')
+   };
+};
+
 /** What the borrower is told: the team's decision, or an automatic "please resend". Pure. */
 /** `inMessenger`: they're reading it in our Messenger chat, so "reply here", not "message us on Facebook". */
 export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason: string | null, toSend = false, inMessenger = false) =>
@@ -5485,7 +5560,7 @@ export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason
           };
 
 // The Messenger card under the text: its own line, so it doesn't repeat the text's title as a second bubble.
-const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇', toSend: 'Your request is waiting 👇' };
+const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇', toSend: 'Your request is waiting 👇', toAdd: 'Almost there 👇' };
 
 /**
  * Tell the borrower on push, Messenger, Telegram and email (whichever they have): a decision or a
@@ -5531,9 +5606,14 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
       openRequests = count ?? 0;
    }
    // A failed user read: told as before, but never "send your request" (we couldn't check they can).
-   const { toSend } = incomeNotifyPlan({ kind, canAsk: canAsk && !userError, hasLoan: !!row.loan_id, idTrack, openRequests });
-   const msg = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
-   const linkUrl = toSend ? APPLY_URL : DOCUMENTS_URL;
+   const plan = incomeNotifyPlan({ kind, canAsk: canAsk && !userError, hasLoan: !!row.loan_id, idTrack, openRequests });
+   // And only when the form would really take it: nothing missing, nothing still with us.
+   const look = plan.toSend ? await lookBeforeRequest(supabase, row.user_id) : null;
+   const left = look?.go && look.theirs.length + look.ours.length > 0 ? look : null;
+   const toSend = !!look?.go && !left;
+   const toAdd = !!left?.theirs.length;
+   const msg = left ? stillNeededMessage(left) : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
+   const linkUrl = toSend || toAdd ? APPLY_URL : DOCUMENTS_URL;
    let idSent = false;
    if (idTrack) {
       const { data: idUser } = await supabase.from('users').select('preferred_locale').eq('id', row.user_id).maybeSingle();
@@ -5553,7 +5633,7 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
       });
    }
    // A locked PDF: the button opens /documents, where the password box is (never typed in chat).
-   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : row.resend_reason === 'garbled_print' && kind === 'resend' ? 'Open Moodeng' : 'Send again';
+   const button = toSend ? 'Send my request' : toAdd ? 'Add what’s missing' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : row.resend_reason === 'garbled_print' && kind === 'resend' ? 'Open Moodeng' : 'Send again';
    const sent: string[] = [];
 
    try {
@@ -5564,10 +5644,10 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    } catch (err) {
       console.error('income decision push failed', err);
    }
-   const inChat = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
+   const inChat = left ? msg : decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
-      card: { title: toSend ? CARD_TITLE.toSend : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
+      card: { title: toSend ? CARD_TITLE.toSend : toAdd ? CARD_TITLE.toAdd : button === 'Open Moodeng' ? CARD_TITLE.approved : CARD_TITLE[kind], button: { title: button, url: linkUrl } }
    });
    if (messenger.ok) sent.push('Messenger');
    if (idSent) sent.push('Telegram');
