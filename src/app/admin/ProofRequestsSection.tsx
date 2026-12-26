@@ -27,6 +27,7 @@ import { PaperWarnings, usePaperWarnings, type Warnings } from '@/app/admin/Pape
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import UserPicker from '@/app/admin/UserPicker';
+import { useTileLinks } from '@/app/admin/useTileLinks';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -52,19 +53,9 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 
 function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
-   const [urls, setUrls] = useState<Record<string, string>>({});
-   useEffect(() => {
-      let cancelled = false;
-      for (const f of files) {
-         if (!(f.mime ?? '').startsWith('image/') || /hei[cf]/.test(f.mime ?? '')) continue;
-         void proofFileUrl(f.path)
-            .then((url) => !cancelled && setUrls((prev) => ({ ...prev, [f.path]: url })))
-            .catch(() => undefined);
-      }
-      return () => {
-         cancelled = true;
-      };
-   }, [files]);
+   // HEIC photos (iPhone) do not show in most browsers: those keep the icon.
+   const photos = files.filter((f) => (f.mime ?? '').startsWith('image/') && !/hei[cf]/.test(f.mime ?? '')).map((f) => f.path);
+   const { ref, urls } = useTileLinks<HTMLDivElement>(photos, () => 'proof-requests');
    const open = async (path: string) => {
       try {
          window.open(await proofFileUrl(path), '_blank', 'noopener');
@@ -73,7 +64,7 @@ function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
       }
    };
    return (
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" ref={ref}>
          {files.map((f, i) => (
             <button
                className="relative h-36 w-28 shrink-0 overflow-hidden rounded-xl border border-[#3a2d4f] bg-[#241044] text-left"
