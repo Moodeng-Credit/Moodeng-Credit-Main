@@ -1,4 +1,5 @@
 // One paper through the live reader, always dry: kyc-cross-check {"income_doc_read_dry": "<income_documents id>"} or
+// {"income_doc_read_dry": {"id": "<income_documents id>", "signup": true}} (read as the sign-up statement step reads it), or
 // {"income_doc_read_dry": {"files": [{"mime": "image/webp", "base64": "…"}]}} (1 to 6 pictures, 5 MB each).
 //
 // Made to try the cut-off refusal (paperCutOff.ts) on real papers before it refuses anyone. The options are the ones
@@ -15,6 +16,7 @@ import { geminiKeyOf } from './incomeDocPapers.ts';
 import { dateDoubt } from './historyDates.ts';
 import { chatPasswords, openPathOf } from './lockedPdfs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
+import { STATEMENT_NOTE } from './statementRead.ts';
 import { photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
 import { makePhotoReader, PHOTO_READER_KEY, photoReaderOnValue } from './photoReader.ts';
@@ -109,9 +111,12 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
    if (!apiKey) return no(500, 'no AI key');
    let files: DryFile[];
    let passwords: Record<string, string> = {};
-   if (typeof input === 'string') {
-      if (!UUID_RE.test(input)) return no(400, 'bad income_doc_read_dry id');
-      const saved = await savedFiles(svc, input);
+   const asked = (input ?? {}) as { id?: unknown; signup?: unknown };
+   const id = typeof input === 'string' ? input : typeof asked.id === 'string' ? asked.id : null;
+   const signup = typeof input !== 'string' && asked.signup === true;
+   if (id !== null) {
+      if (!UUID_RE.test(id)) return no(400, 'bad income_doc_read_dry id');
+      const saved = await savedFiles(svc, id);
       if ('status' in saved) return saved;
       ({ files, passwords } = saved);
    } else {
@@ -130,7 +135,7 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
    const switchOn = paperCutOffOn(rows);
    const answers: Answer[] = [];
    const out = await read(apiKey, files, {
-      note: String(valueOf(PAYSLIP_MONTH_SWITCH) ?? '').trim().toLowerCase() === 'on' ? PAYSLIP_LIST_NOTE : '',
+      note: signup ? STATEMENT_NOTE : String(valueOf(PAYSLIP_MONTH_SWITCH) ?? '').trim().toLowerCase() === 'on' ? PAYSLIP_LIST_NOTE : '',
       ...(scansFromRows(rows) ? { scan: true } : {}),
       ...(incomeDefinitionsFromRows(rows) ? { definitions: true } : {}),
       passwords,

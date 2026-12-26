@@ -4,6 +4,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 
 import { DRY_MAX_BYTES, dryFiles, incomeDocReadDry } from './incomeDocDry.ts';
 import { normalizeExtracted } from './incomeDocs.ts';
+import { STATEMENT_NOTE } from './statementRead.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -74,4 +75,12 @@ Deno.test('bad input and a failed read say so', async () => {
       assertEquals(typeof dryFiles(input), 'string');
    const failed = await incomeDocReadDry(svc, { files: [f] }, 'ds', (() => Promise.resolve({ read: { readable: false, problem: 'photo reader: gemini 503' }, doc: null, failed: true })) as Any);
    assertEquals([failed.status, failed.error], [502, 'read failed: photo reader: gemini 503']);
+});
+
+Deno.test('signup: the same send, read with the sign-up rules', async () => {
+   const { svc } = svcOf({ statement_photo_reader: 'gemini', payslip_month: 'on' });
+   const { calls, read } = reader([good]);
+   assertEquals((await incomeDocReadDry(svc, { id: ID, signup: true }, 'ds', read)).status, 200);
+   assertEquals([calls[0].opts.note, await calls[0].opts.photoReader.dates()], [STATEMENT_NOTE, true]);
+   assertEquals((await incomeDocReadDry(svc, { id: 'x', signup: true }, 'ds', read)).status, 400);
 });

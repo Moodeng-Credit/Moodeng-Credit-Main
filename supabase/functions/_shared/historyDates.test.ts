@@ -1,6 +1,7 @@
 // Is a saved day really printed on the picture (historyDates.ts)? Made-up rows, no network.
-import { assertEquals } from 'jsr:@std/assert@1';
-import { anyUnsure, type DatedRow, dateDoubt, daysPrinted, doubtLine, markDates, saysDay, saysNear, settleDates, undatedPay } from './historyDates.ts';
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
+import { anyUnsure, DATE_LINES_NOTE, type DatedRow, dateDoubt, daysPrinted, doubtLine, markDates, saysDay, saysNear, settleDates, undatedPay } from './historyDates.ts';
+import { STATEMENT_NOTE } from './statementRead.ts';
 
 const TODAY = '2026-12-26';
 const row = (date: string, source_text: string, amount = 100, page = 1): DatedRow & { page: number } => ({ date, source_text, amount, page });
@@ -65,4 +66,10 @@ Deno.test('what the team reads', () => {
 Deno.test('the pay on a row with no sure day is found by its amount', () => {
    assertEquals(undatedPay([row('', '', 9000), row('2026-11-23', '', 8000)], 9000)?.amount, 9000);
    assertEquals([undatedPay([row('2026-11-23', '', 9000), row('', '', -9000), row('', '', 8900)], 9000), undatedPay(null, 9000)], [null, null]);
+});
+
+Deno.test('the note never outvotes the sign-up rule: no date line = date "", never a guess', () => {
+   assertStringIncludes(STATEMENT_NOTE, 'return those rows with date "" (never guess a date)');
+   assertStringIncludes(DATE_LINES_NOTE, 'where the instructions above say date "", it stays ""');
+   assert(!/give them (their|a) date|best guess/i.test(DATE_LINES_NOTE));
 });
