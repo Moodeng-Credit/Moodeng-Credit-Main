@@ -90,7 +90,7 @@ import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './mone
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
-import { anyUnsure, DATE_LINES_NOTE, dateDoubt, dateLookPrompt, doubtLine, markDates, settleDates } from './historyDates.ts';
+import { anyUnsure, DATE_LINES_NOTE, dateDoubt, dateLookPrompt, type DateMark, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
@@ -142,7 +142,9 @@ export type ExtractedTransaction = {
    page: number;
    source_text: string;
    /** Only when true: the day is not printed where the reader took it from (historyDates.ts). Never say it as a fact. */
-   date_unsure?: true;
+   date_unsure?: DateMark;
+   /** Only while reading: no date line above this row on its picture (markDates takes it off). Never saved. */
+   no_line?: true;
 };
 export type { Payslip };
 export { payslipAddsUp, reconcilePayslip };
@@ -1963,7 +1965,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
             amount: numOrNull(t.amount) ?? NaN,
             balance: numOrNull(t.balance),
             page: Number(t.page) || 1,
-            source_text: String(t.source_text ?? '')
+            source_text: String(t.source_text ?? ''),
+            ...(t.no_line === true ? { no_line: true as const } : {})
          }))
          .filter((t) => Number.isFinite(t.amount))
          .map((t) => (requestIdIn(t) ? { ...t, amount: -t.amount } : t)),
@@ -2302,7 +2305,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
          docs.map(async (doc, i) => {
             if (!anyUnsure(doc.transactions)) return doc;
             const look = await reader.read([photos[i]], { system: dateLookPrompt, feature: 'history_dates' }).then((r) => r[0]).catch(() => null);
-            return { ...doc, transactions: settleDates(doc.transactions, look, today) };
+            return { ...doc, transactions: settleDates(doc.transactions, look) };
          })
       );
    const few = photos.length > 1 && photos.length <= 3;

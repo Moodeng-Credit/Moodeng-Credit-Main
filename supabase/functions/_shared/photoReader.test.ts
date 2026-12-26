@@ -324,3 +324,13 @@ Deno.test('dates: the switch is off unless it says on; off = the same prompt and
       w.done();
    }
 });
+
+Deno.test('dates: a row with no date line above it keeps its day and costs no second look', async () => {
+   const w = world(() => answer(history([row('2026-11-17', -35, '9:05 PM Web Pay', { no_line: true }), row('2026-11-17', 60, '8:00 PM Cash-in')], { date_lines: ['Nov 17, 2026'] })));
+   try {
+      const { doc } = await readIncomeDoc('ds', [photo('a.jpg', 1)], { photoReader: reader({ dates: () => Promise.resolve(true) }) });
+      assertEquals([w.calls.gemini.length, doc?.transactions.map((t) => [t.date, t.date_unsure ?? 'ok', 'no_line' in t])], [1, [['2026-11-17', 'near', false], ['2026-11-17', 'ok', false]]]);
+   } finally {
+      w.done();
+   }
+});

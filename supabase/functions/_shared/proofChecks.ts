@@ -1,5 +1,5 @@
 import { type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
-import { dateDoubt, doubtLine } from './historyDates.ts';
+import { type DateMark, undatedPay } from './historyDates.ts';
 import { unseenDays } from './photoGaps.ts';
 
 // Sums and payday for papers sent on a proof link (2026-12-15).
@@ -27,11 +27,11 @@ export type PayHistory = {
    currency: string;
    period_start: string | null;
    period_end: string | null;
-   money_in: Array<{ date: string; amount: number; date_unsure?: true }>;
+   money_in: Array<{ date: string; amount: number; date_unsure?: DateMark }>;
    /** Days inside its period that no page shows (photoGaps.ts). */
    unseen?: unknown;
-   /** Pages with no date, or with a day nobody could settle (historyDates.ts), in words. */
-   date_doubt?: string;
+   /** Money in with no day on it at all (historyDates.ts). */
+   undated_in?: Array<{ amount: number; page: number }>;
 };
 /** A bill or other proof of address: whose name is printed on it, and which file it is (1 = the first). */
 export type CopiedBill = { kind: string; name: string; file: number | null };
@@ -144,21 +144,21 @@ type ReadPaper = {
    currency: string | null;
    period_start: string | null;
    period_end: string | null;
-   transactions: Array<{ date: string; amount: number; page?: number; date_unsure?: true }>;
+   transactions: Array<{ date: string; amount: number; page?: number; date_unsure?: DateMark }>;
    unseen?: unknown;
 };
 /** A bank or wallet history already read (documents page, sign-up, pre-screening), for the payday check. Null when it isn't one. Pure. */
 export const historyOf = (doc: ReadPaper | null | undefined): PayHistory | null => {
-   const doubt = doc && Array.isArray(doc.transactions) ? doubtLine(dateDoubt(doc.transactions)) : null;
+   const undated = doc && Array.isArray(doc.transactions) ? doc.transactions.filter((t) => t.amount > 0 && !day(t.date)).map((t) => ({ amount: t.amount, page: t.page ?? 1 })) : [];
    return doc && HISTORY.has(doc.doc_type) && Array.isArray(doc.transactions)
       ? {
            institution: doc.institution,
            currency: coin(doc.currency),
            period_start: day(doc.period_start),
            period_end: day(doc.period_end),
-           money_in: doc.transactions.filter((t) => t.amount > 0 && day(t.date)).map((t) => ({ date: t.date.slice(0, 10), amount: t.amount, ...(t.date_unsure ? { date_unsure: true as const } : {}) })),
+           money_in: doc.transactions.filter((t) => t.amount > 0 && day(t.date)).map((t) => ({ date: t.date.slice(0, 10), amount: t.amount, ...(t.date_unsure ? { date_unsure: t.date_unsure } : {}) })),
            ...(doc.unseen ? { unseen: doc.unseen } : {}),
-           ...(doubt ? { date_doubt: doubt } : {})
+           ...(undated.length ? { undated_in: undated } : {})
         }
       : null;
 };
@@ -287,8 +287,9 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
             h.period_end &&
             h.period_start <= payday &&
             h.period_end >= addDays(payday, 7) &&
-            // A day no page shows may be the day it landed, and so may a page with no date on it.
-            !h.date_doubt &&
+            // The same amount on a row with no sure day may be this pay.
+            !undatedPay([...h.money_in, ...(h.undated_in ?? [])], net) &&
+            // A day no page shows may be the day it landed.
             !unseenDays(h.unseen, addDays(payday, -3), addDays(payday, 7))
       );
       if (covering) {
@@ -317,8 +318,10 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .sort()
          .pop();
       const pays = paysOf(group);
-      const doubt = histories.find((h) => h.currency === group[0].p.currency && h.date_doubt && (!bank || sameBank(h.institution, bank)));
-      const doubtText = doubt ? ` In their ${doubt.institution ?? 'account'} history ${doubt.date_doubt}: the pay may be there.` : '';
+      const doubt = histories
+         .filter((h) => h.currency === group[0].p.currency && (!bank || sameBank(h.institution, bank)))
+         .find((h) => group.some((m) => undatedPay([...h.money_in, ...(h.undated_in ?? [])], m.p.slip.net_pay as number)));
+      const doubtText = doubt ? ` The same amount came into their ${doubt.institution ?? 'account'}, but its date does not show: look at the photo.` : '';
       // Said by name: "account statement" got one more payslip back, not the history (2026-12-26).
       const peso = group[0].p.currency === 'PHP';
       if (unread.length) {
