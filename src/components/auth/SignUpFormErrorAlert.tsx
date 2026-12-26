@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+
 type SignUpErrorType =
    | 'password_too_weak'
    | 'password_mismatch'
@@ -12,8 +14,6 @@ interface SignUpFormErrorAlertProps {
    /** Email to pre-fill on the Sign In / Reset Password destinations. */
    email?: string;
 }
-
-const DOCS_URL = 'https://moodeng-credit.gitbook.io/moodeng-credit';
 
 const amberAlert = 'rounded-[10px] border border-[#FFEDA1] px-4 py-4';
 const redAlert = 'rounded-[10px] border border-[#FDAFB6] px-4 py-4';
@@ -52,20 +52,10 @@ export function SignUpFormErrorAlert({ type, email }: SignUpFormErrorAlertProps)
                support if you believe this is a mistake.
             </p>
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-               <a
-                  href={`${DOCS_URL}/faq`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`text-xs leading-[18px] ${linkText}`}
-               >
+               <Link to="/support/faq" target="_blank" rel="noopener noreferrer" className={`text-xs leading-[18px] ${linkText}`}>
                   Why am I seeing this?
-               </a>
-               <a
-                  href={`${DOCS_URL}/contact`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`text-xs leading-[18px] ${linkText}`}
-               >
+               </Link>
+               <a {...messengerSupportLinkProps('signup_email_locked')} className={`text-xs leading-[18px] ${linkText}`}>
                   Contact Support
                </a>
             </div>
