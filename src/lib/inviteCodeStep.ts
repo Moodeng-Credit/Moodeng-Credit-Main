@@ -6,6 +6,7 @@
 import { readParkedAffiliateInvite } from '@/lib/affiliateInvite';
 import { isBlockedInvite } from '@/lib/blockedInvite';
 import { normalizeInviteCode, readPendingInvite, rememberPendingInvite } from '@/lib/friendReferrals';
+import { getLastUsedAuth } from '@/lib/lastUsedAuth';
 import { isPersonalInviteCode, parkTeamCode, readParkedTeamCode } from '@/lib/preScreening';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -69,6 +70,10 @@ export const shouldAskInviteCodeSignedIn = (user: { userRole?: string | null; ha
    return Number.isFinite(created) && Date.now() - created < 3 * 86_400_000;
 };
 
-/** Signed out: ask unless they already answered, or a link already brought a code (or an affiliate invite). */
+/**
+ * Signed out: ask unless they already answered, or a link already brought a code (or an affiliate invite). Never on a
+ * phone someone has signed in on before: that is a returning borrower who got signed out (George, 2026-12-26). A new
+ * person on a shared phone still gets the Welcome step's code box.
+ */
 export const shouldAskInviteCodeSignedOut = () =>
-   !codeStepDone() && !readParkedTeamCode() && !readPendingInvite() && !readParkedAffiliateInvite();
+   getLastUsedAuth() === null && !codeStepDone() && !readParkedTeamCode() && !readPendingInvite() && !readParkedAffiliateInvite();
