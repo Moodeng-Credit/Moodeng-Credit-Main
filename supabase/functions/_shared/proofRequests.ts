@@ -4,6 +4,7 @@ import { isAgentLink } from './agentProof.ts';
 import { readAgentProof, splitAgent } from './agentProofCheck.ts';
 import { againMessage, askButton, askMessage, isApplicantAsk } from './applicantAskWords.ts';
 import { checkBetAnswer, EXPLAIN_ITEM } from './betExplain.ts';
+import { whoseNow } from './betWhoseRun.ts';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { otherAccounts } from './docAccounts.ts';
@@ -273,8 +274,9 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    const who = personOf(user, row.user_id);
    // Who made the betting payments: its own read and its own post, not a paper to look at (betExplain.ts).
    if ((row.items as Item[]).every((i) => i.id === EXPLAIN_ITEM)) {
-      const work = checkBetAnswer(supabase, row, who).then(({ text }) =>
-         Promise.all([
+      const work = checkBetAnswer(supabase, row, who).then(async ({ text: said }) => {
+         const text = [said, ...(await whoseNow(supabase, row.user_id))].join('\n');
+         return Promise.all([
             chat?.value
                ? sendTelegramMessage(chat.value, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch(
                     (err) => console.error('bet answer ping failed', err)
@@ -292,8 +294,8 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
                },
                { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
             ).catch(() => undefined)
-         ])
-      );
+         ]);
+      });
       if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
       else await work;
       return { ok: true };

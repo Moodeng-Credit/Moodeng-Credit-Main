@@ -22,6 +22,7 @@ import {
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
 import { findOf, linkBet, receiptBet } from '../../../../supabase/functions/_shared/betFind';
+import { savedWhose } from '../../../../supabase/functions/_shared/betWhose';
 import { othersPaper, othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
 import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
 
@@ -232,6 +233,8 @@ export interface Scorecard {
    income: IncomePicture | null;
    /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
    goes: MoneyGoes | null;
+   /** Whose betting it looks like (_shared/betWhose.ts); null = not looked at. Words only: no number here reads it. */
+   whoseBetting?: ReturnType<typeof savedWhose>;
    /** Who lives on their money and what pay leaves after basics (householdBudget.ts); null = nothing to say. */
    household: HouseholdBudget | null;
    /** The bill photos on file, shown on the evidence card whether or not a sum can be made (billPhoto.ts). */
@@ -857,6 +860,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       income: incomePicture,
       goes,
+      whoseBetting: savedWhose(evidence?.betWhose),
       household: buildHouseholdBudget({
          user: u,
          income: incomePicture,

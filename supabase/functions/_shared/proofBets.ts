@@ -22,6 +22,7 @@ import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { notAgentFiles } from './agentProof.ts';
 import { askedWords, type BetFind, daysWords, isGenericBet, namesWords, sizeWords } from './betFind.ts';
 import { type BetSize, biggestBet, cameIn, isSmallBetting } from './betSize.ts';
+import { whoseNow } from './betWhoseRun.ts';
 import { BETTING_WORDS } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { DOCUMENT_SCANS_KEY, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -489,6 +490,8 @@ export const checkProofBets = async (svc: Svc, id: string, opts: { dry?: boolean
          return { ok: true, find, post };
       }
       if (post && !told) {
+         // Whose betting it looks like, with what they told us (betWhose.ts). Only words for the team: the rule above is done.
+         if (find.names.length) post.lines.push(...(await whoseNow(svc, row.user_id)));
          const text = [post.title, ...post.lines].join('\n');
          const chat = ((settings ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value;
          const sent = await Promise.all([

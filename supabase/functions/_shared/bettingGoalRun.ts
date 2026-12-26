@@ -11,6 +11,7 @@ import { adminUserUrl } from './adminCards.ts';
 import { askedWords, type Picked, UNSURE_WORDS } from './agentProof.ts';
 import { agentPicks, type AgentPicks, askAgent } from './agentProofAsk.ts';
 import { isApplicantAsk } from './applicantAskWords.ts';
+import { type Link, linkAt, roundsOf, type Screen, talkOf } from './betTalk.ts';
 import {
    askText,
    CHECK_PROMPT,
@@ -41,6 +42,7 @@ import {
    settleGoals,
    teamPost
 } from './bettingGoal.ts';
+import { whoseNow } from './betWhoseRun.ts';
 import { askTwice, readChat } from './chatAnswers.ts';
 import { postDiscord } from './discord.ts';
 import { isAgentOpen, moneySeen } from './gamingAnswer.ts';
@@ -58,32 +60,6 @@ const MAX_TRIES = 6;
 const SORT_URL = 'https://moodeng.app/admin/new-applicants?view=sort';
 
 type Due = { pre_screening_id: string; user_id: string; contact_id: string | null; last_wrote: string | null; news_at: string | null };
-type Screen = {
-   id: string;
-   name: string | null;
-   user_id: string;
-   team_decision: string | null;
-   grade: { answers?: unknown } | null;
-   asks: Record<string, unknown> | null;
-   followup_questions: Array<{ en?: string }> | null;
-   followup_answers: Array<{ text?: string; at: string }> | null;
-   followup_sent_at: string | null;
-   auto_check: { flags?: unknown } | null;
-   intake_reads: unknown;
-};
-type Link = {
-   id: string;
-   items: Array<{ id: string; kind: string; label: string }>;
-   answers: Record<string, { text?: string }> | null;
-   status: string;
-   created_at: string;
-   sent_at: string | null;
-   submitted_at: string | null;
-   expires_at: string;
-   submit_count: number;
-   ai_ask: { at?: string; list?: Array<{ id: string; en: string }>; answers?: Array<{ id: string; a: string; at: string }> } | null;
-   ai_read: { lines?: string[] } | null;
-};
 type User = {
    username: string | null;
    display_name: string | null;
@@ -112,48 +88,6 @@ export type Saved = {
    updated_at: string;
 };
 
-const SIGNUP_ASKED: Record<string, string> = {
-   freetime: 'What do you do in your free time?',
-   freetime_money: 'Do you earn anything from that, or from online games or entertainment?',
-   gaming: 'Do you play games, bet, or work as an agent for a betting site?'
-};
-type Rounds = Array<{ questions?: string[]; answers?: string[]; at?: string }>;
-const roundsOf = (s: Screen): Rounds => (Array.isArray(s.asks?._followups) ? (s.asks!._followups as Rounds) : []);
-const linkAt = (l: Link) => l.sent_at ?? l.created_at;
-
-/** Everything both sides said about them, from every place, oldest first. Pure. */
-export const talkOf = (s: Screen, links: Link[], chat: PageMessage[], gradedAt: string): Line[] => {
-   const out: Array<Omit<Line, 'n'>> = [];
-   const put = (who: Line['who'], where: string, at: string | null | undefined, text: string | null | undefined) => {
-      if (text?.trim()) out.push({ who, where, at: at ?? gradedAt, text: text.trim().slice(0, 1500) });
-   };
-   for (const a of (Array.isArray(s.grade?.answers) ? s.grade!.answers : []) as Array<{ q?: string; transcript?: string; text?: string }>) {
-      if (!a?.q || !SIGNUP_ASKED[a.q]) continue;
-      put('us', 'sign-up', gradedAt, SIGNUP_ASKED[a.q]);
-      put('them', 'sign-up', gradedAt, a.transcript ?? a.text);
-   }
-   const inChat = new Set(chat.map((m) => (m.text ?? '').trim()));
-   for (const r of roundsOf(s)) {
-      put('us', 'follow-up', r.at, (r.questions ?? []).join(' / '));
-      for (const a of r.answers ?? []) if (!inChat.has(a.trim())) put('them', 'follow-up', r.at, a);
-   }
-   for (const l of links) {
-      put('us', 'their page', linkAt(l), l.items.map((i) => i.label).join(' / '));
-      for (const i of l.items) put('them', 'their page', l.submitted_at, l.answers?.[i.id]?.text);
-      for (const q of l.ai_ask?.list ?? []) {
-         const a = l.ai_ask?.answers?.find((x) => x.id === q.id);
-         if (!a) continue;
-         put('us', 'their page', l.ai_ask?.at, q.en);
-         put('them', 'their page', a.at, a.a);
-      }
-   }
-   for (const m of chat) put(m.fromPerson ? 'them' : 'us', 'Messenger', m.at, m.text);
-   return out
-      .map((l, i) => ({ l, i }))
-      .sort((a, b) => (Date.parse(a.l.at) || 0) - (Date.parse(b.l.at) || 0) || a.i - b.i)
-      .map(({ l }, i) => ({ n: i + 1, ...l }));
-};
-
 /** The last thing anybody here asked them in the chat. Pure. */
 const lastAsked = (chat: PageMessage[]): number | null => {
    const at = chat.filter((m) => !m.fromPerson && m.text?.includes('?')).map((m) => Date.parse(m.at));
@@ -173,6 +107,8 @@ export type GoalDeps = {
    /** An agent who said it all shows it with receipts (agentProof.ts): which payments, and the link. */
    picks: (svc: Svc, userId: string) => Promise<AgentPicks>;
    askProof: (svc: Svc, userId: string, picked: Picked) => Promise<boolean>;
+   /** Whose betting it looks like (betWhose.ts), a few lines under the post. Never throws; [] = nothing to add. */
+   whose: (svc: Svc, userId: string, dry: boolean) => Promise<string[]>;
 };
 const real: GoalDeps = {
    read: readChat,
@@ -180,6 +116,8 @@ const real: GoalDeps = {
    send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
    picks: agentPicks,
    askProof: askAgent,
+   // Shorter than its own limit: the post must go out before this run is stopped.
+   whose: (svc, userId, dry) => whoseNow(svc, userId, { dry, ms: 45_000 }),
    post: async (svc, text, userId, username) => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
       const url = adminUserUrl(userId, username);
@@ -505,12 +443,13 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             proof: proof && askedWords(proof),
             note: look?.unsure ? UNSURE_WORDS : null
          });
+      const whose = () => (matter === 'link' ? Promise.resolve([]) : deps.whose(svc, due.user_id, !!o.dry));
       const why = ended.how === 'person' ? ended.why : undefined;
       if (o.dry)
          return {
             ...result,
             why,
-            post: postWith(picked),
+            post: [postWith(picked), ...(await whose())].join('\n'),
             closesLink: closes,
             flags: newFlags,
             talk: lines,
@@ -549,9 +488,10 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             console.error('[betting goal] agent proof not asked:', err instanceof Error ? err.message : err);
             return false;
          }));
-      const post = postWith(wentOut ? picked : null);
+      let post = postWith(wentOut ? picked : null);
       // One post when it is settled; when we stop, one post, and one more only if they said something new since.
       if (ended.how === 'done' || !saved?.told_at || progress) {
+         post = [post, ...(await whose())].join('\n');
          await deps.post(svc, post, due.user_id, u!.username);
          await take({ state: ended.how === 'done' ? 'done' : 'person', rounds: asksSent, ended_at: iso(now), told_at: iso(now) });
       }

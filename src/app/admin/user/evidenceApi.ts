@@ -87,6 +87,17 @@ async function loadReceiptBets(userId: string): Promise<Array<{ bet_find: unknow
    return (data ?? []) as unknown as Array<{ bet_find: unknown }>;
 }
 
+/** Whose betting it looks like: the facts and what they told us (_shared/betWhoseRun.ts). null = not looked at. */
+async function loadBetWhose(userId: string): Promise<unknown> {
+   const { data, error } = await db()
+      .from('bet_whose' as never)
+      .select('facts, whose, read_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+   if (error && !missing(error)) throw new Error(error.message);
+   return data ?? null;
+}
+
 /** What they wrote next to their papers on the loan form (admin_paper_notes), newest first. */
 export async function loadPaperNotes(userId: string): Promise<TeamPaperNote[]> {
    const { data, error } = await db().rpc('admin_paper_notes' as never, { p_user_id: userId } as never);
@@ -99,13 +110,14 @@ export type EvidenceLoad = EvidenceRaw & { scans: ScanRow[]; loadedAt?: number }
 
 /** Everything the section needs, in parallel. */
 export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
-   const [rows, scans, prescreen, statements, proofRequests, receiptBets] = await Promise.all([
+   const [rows, scans, prescreen, statements, proofRequests, receiptBets, betWhose] = await Promise.all([
       sharedEvidenceRows(userId),
       loadScans(userId),
       loadPrescreen(userId),
       loadStatements(userId),
       sharedProofRequests(userId),
-      loadReceiptBets(userId)
+      loadReceiptBets(userId),
+      loadBetWhose(userId)
    ]);
    return {
       rows,
@@ -123,7 +135,8 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
          reviewed_by: p.reviewed_by,
          reviewed_at: p.reviewed_at
       })),
-      receiptBets
+      receiptBets,
+      betWhose
    };
 }
 

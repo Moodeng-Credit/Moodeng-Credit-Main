@@ -10,6 +10,8 @@ import type { DossierUser } from '@/app/admin/user/userDossierModel';
 import { cleanPaydays, paydaysBetween } from '@/lib/paydayDates';
 import { payRouteFrom } from '@/lib/payRoute';
 
+import { saysNothing, whoseTitle } from '../../../../supabase/functions/_shared/betWhose';
+
 // The evidence card (George and Emma 2026-12-16: "whether these things are covered and how good they are ... based
 // entirely on evidence"): one row for each thing the team needs to see before lending, a word for where it stands, and
 // the facts that say how good it is. It replaced the five-sided shape of scores.
@@ -422,8 +424,15 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
 function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: EvidenceRow): EvidenceRow {
    const quote = quoteOf(c?.from);
    const bet = card.goes?.kinds.find((k) => k.kind === 'betting');
+   const whose = card.whoseBetting && !saysNothing(card.whoseBetting.whose) ? whoseTitle(card.whoseBetting.whose) : null;
    const spent =
-      bet && card.goes ? `${moneyText(card.goes.currency, bet.php)} went to betting in the ${card.goes.paper ?? 'history'}` : undefined;
+      join(
+         [
+            whose,
+            bet && card.goes ? `${moneyText(card.goes.currency, bet.php)} went to betting in the ${card.goes.paper ?? 'history'}` : null
+         ],
+         '. '
+      ) || undefined;
    if (c?.score == null) {
       const none = history.state === 'missing';
       // Never a tick here: no flag on a history is not the same as a check of it.

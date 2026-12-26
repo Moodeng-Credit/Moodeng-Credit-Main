@@ -196,6 +196,12 @@ describe('what a recording may carry of a request', () => {
       expect(redactHeaders({ Authorization: 'Bearer x', Accept: 'json' })).toEqual({ Authorization: '[redacted]', Accept: 'json' });
    });
 
+   it('never keeps whose betting it is: their own words about their family', () => {
+      expect(redactBody('[{"whose":{"said":[{"words":"my cousin plays"}]}}]', `${rest}bet_whose?select=facts,whose`)).toBe(
+         '[redacted body]'
+      );
+   });
+
    it('never keeps the notes the team writes about a borrower', () => {
       const rest = 'https://x.supabase.co/rest/v1/rpc/';
       for (const fn of [

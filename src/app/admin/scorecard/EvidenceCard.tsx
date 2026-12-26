@@ -21,6 +21,7 @@ import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecar
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
 import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
+import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
@@ -210,8 +211,16 @@ export function EvidenceCardBody({
    const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {
       if (r.key === 'payslip' && card.income?.payslip)
          return { label: 'what is taken from the pay', body: <PayslipSplit income={card.income} /> };
-      if (r.key === 'gambling' && card.goes)
-         return { label: 'where the money goes', body: <MoneyGoesBlock goes={card.goes} said={said} /> };
+      if (r.key === 'gambling' && (card.goes || card.whoseBetting))
+         return {
+            label: card.whoseBetting ? 'whose betting, and where the money goes' : 'where the money goes',
+            body: (
+               <>
+                  {card.whoseBetting ? <WhoseBettingBlock {...card.whoseBetting} /> : null}
+                  {card.goes ? <MoneyGoesBlock goes={card.goes} said={said} /> : null}
+               </>
+            )
+         };
       if (r.key === 'left' && card.household) return { label: 'the sum', body: <MoneyLeftBlock household={card.household} /> };
       return undefined;
    };
