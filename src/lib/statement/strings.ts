@@ -177,7 +177,9 @@ export const STATEMENT_STRINGS = {
    k_loan: { en: 'Before your new loan', fil: 'Bago ang bagong loan mo' },
    l_q: { en: 'Before your new loan, show me your last **30** days.', fil: 'Bago ang bagong loan mo, ipakita ang huling **30** araw.' },
    l_stale: { en: 'Your last one is from **{date}**.', fil: 'Ang huli mo ay noong **{date}** pa.' },
-   l_first: { en: 'I don’t have one from you yet.', fil: 'Wala pa akong ganito mula sa’yo.' },
+   // Names the paper (George, 2026-12-26): "I don't have one from you yet" alone on the screen said nothing.
+   l_first: { en: 'You haven’t sent me your GCash or bank history yet.', fil: 'Hindi mo pa nase-send sa akin ang GCash o bank history mo.' }, // FIL: native check
+   l_first_app: { en: 'You haven’t sent me your **{app}** history yet.', fil: 'Hindi mo pa nase-send sa akin ang **{app}** history mo.' }, // FIL: native check
    l_same: { en: '{app}, like last time', fil: '{app}, gaya ng dati' },
    l_change: { en: 'Change', fil: 'Palitan' },
    l_fresh: { en: 'I need a new one each time. It only takes a minute.', fil: 'Kailangan ko ng bago kada request. Isang minuto lang.' },
@@ -414,6 +416,11 @@ export const STATEMENT_WHOLE: Partial<Record<StatementKey, Record<PageLang, stri
       vi: 'Mình thấy khoảng ₱{bet} chuyển đến {shop} tháng này. Đúng không?'
    },
    l_stale: { id: 'Yang terakhir darimu tanggal {date}.', th: 'อันล่าสุดของคุณเป็นของวันที่ {date}', vi: 'Bản gần nhất của bạn là ngày {date}.' },
+   l_first_app: {
+      id: 'Kamu belum mengirim riwayat {app} kamu.',
+      th: 'คุณยังไม่ได้ส่งประวัติ {app} ให้ฉัน',
+      vi: 'Bạn chưa gửi cho mình lịch sử {app}.'
+   },
    l_same: { id: '{app}, seperti sebelumnya', th: '{app} เหมือนครั้งก่อน', vi: '{app}, như lần trước' },
    p_cut_pdf: { id: 'Tunjukkan cara mendapatkan PDF {app}', th: 'แสดงวิธีรับ PDF ของ {app}', vi: 'Chỉ cho tôi cách lấy PDF của {app}' },
    ns_file: { id: 'Ambil file dari {app} saja', th: 'ใช้ไฟล์จาก {app} แทน', vi: 'Hoặc lấy tệp từ {app}' },

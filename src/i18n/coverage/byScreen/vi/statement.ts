@@ -83,7 +83,7 @@ export const viStatement: Record<string, string> = {
    'No, it’s more': 'Không, nhiều hơn',
    'Before your new loan': 'Trước khoản vay mới của bạn',
    'Before your new loan, show me your last 30 days.': 'Trước khoản vay mới, cho mình xem 30 ngày gần nhất của bạn.',
-   'I don’t have one from you yet.': 'Mình chưa có bản nào từ bạn.',
+   'You haven’t sent me your GCash or bank history yet.': 'Bạn chưa gửi cho mình lịch sử GCash hoặc ngân hàng.',
    'I need a new one each time. It only takes a minute.': 'Mỗi lần mình cần một bản mới. Chỉ mất một phút.',
    'Continue to your request': 'Tiếp tục đến yêu cầu của bạn',
    'One small thing': 'Một việc nhỏ thôi',

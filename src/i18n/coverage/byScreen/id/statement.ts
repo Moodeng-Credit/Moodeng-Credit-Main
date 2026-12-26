@@ -84,7 +84,7 @@ export const idStatement: Record<string, string> = {
    'No, it’s more': 'Tidak, lebih banyak',
    'Before your new loan': 'Sebelum pinjaman barumu',
    'Before your new loan, show me your last 30 days.': 'Sebelum pinjaman barumu, tunjukkan 30 hari terakhirmu.',
-   'I don’t have one from you yet.': 'Aku belum punya satu pun darimu.',
+   'You haven’t sent me your GCash or bank history yet.': 'Kamu belum mengirim riwayat GCash atau bank kamu.',
    'I need a new one each time. It only takes a minute.': 'Aku butuh yang baru setiap kali. Cuma sebentar.',
    'Continue to your request': 'Lanjut ke permintaanmu',
    'One small thing': 'Satu hal kecil',
