@@ -41,7 +41,7 @@ export const lendingIncentivesData: LendingIncentiveItem[] = [
       ],
       imageNote: 'These show as IOU points for now. When the airdrop happens, those points help determine token rewards.',
       docsLink: {
-         href: 'https://moodeng-credit.gitbook.io/moodeng-credit/strategy/iou-tokenomics-and-utility',
+         href: 'https://moodeng-credit.gitbook.io/moodeng-credit/iou-points',
          label: 'Read IOU docs'
       },
       image: {

@@ -72,8 +72,7 @@ import {
    DEMO_LENDER_PROFILES
 } from './demoBorrowerInsights';
 
-const LENDER_DIVERSITY_DOCS_URL =
-   'https://app.gitbook.com/o/AMHwk2hHdkax8lFhGYOU/s/1QbbZpQ1L3YZPjatm5Lw/the-product/lender-diversity-score/~/gitsync/status';
+const LENDER_DIVERSITY_DOCS_URL = 'https://moodeng-credit.gitbook.io/moodeng-credit/lender-diversity-score';
 
 const UserProfile = () => {
    const dispatch = useDispatch<AppDispatch>();
