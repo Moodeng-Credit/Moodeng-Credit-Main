@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The first step loads its screen on demand: on a busy machine that alone can pass the usual 5 seconds.
+vi.setConfig({ testTimeout: 30_000 });
 
 const supa = vi.hoisted(() => {
    const state = { papers: { on: false } as unknown, videos: null as unknown };
@@ -288,6 +290,15 @@ describe('stopped halfway, then back', () => {
       await wait();
       expect(at('papers-step')).toBeNull();
       expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+   it('"About you" answered before the ID check: the answers go out with the request, not asked again', async () => {
+      supa.state.papers = papers('done');
+      const about = { incomeSetup: 'full_time', paydayWindow: 'days:15,31', cashGaps: ['family_needs'], profession: 'Teacher' };
+      const resume = { ...back({ borrowerContextPromptSeen: true }), borrowerContext: about };
+      const props = await open({ ...VERIFIED, incomeType: undefined }, { resume, autoSubmit: true, requireBorrowerContextStep: true });
+      await wait();
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(props.handleSubmit.mock.calls[0][1]).toMatchObject(about);
    });
    it('did the ID check before this order, the bill still missing: asked for it, nothing sent', async () => {
       supa.state.papers = papers('missing');

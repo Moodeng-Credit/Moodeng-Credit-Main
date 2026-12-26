@@ -1089,6 +1089,14 @@ function RequestBoard$() {
       if (!effectiveUser?.id || (!loanAmount && !reason)) return;
       writeTeamDraftNow('left_for_id_check');
       const flow = done ?? loanRequestFlowState?.flow;
+      // Their "About you" answers go on the account now, not with the request: the ID check often ends in another
+      // browser (from inside Messenger to Chrome), where this draft isn't, and they'd answer it all again.
+      const about = loanRequestFlowState?.borrowerContext;
+      if (!effectiveUser.incomeType && about?.incomeSetup && about.paydayWindow && about.cashGaps.length > 0) {
+         const mapped = mapBorrowerContextForSave(about);
+         // Saving an empty job would wipe the one on the account.
+         void dispatch(updateBorrowerContext({ ...mapped, profession: mapped.profession ?? effectiveUser.profession ?? undefined }));
+      }
       saveLoanRequestDraft(effectiveUser.id, {
          terms: { loanAmount, totalRepaymentAmount, reason, days, payInParts },
          referral: loanRequestFlowState?.referral ?? appliedReferral,
@@ -1107,7 +1115,20 @@ function RequestBoard$() {
          profileName: loanRequestFlowState?.profileName ?? '',
          sendAfterVerify: true
       });
-   }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
+   }, [
+      appliedReferral,
+      days,
+      dispatch,
+      effectiveUser?.id,
+      effectiveUser?.incomeType,
+      effectiveUser?.profession,
+      loanAmount,
+      loanRequestFlowState,
+      payInParts,
+      reason,
+      totalRepaymentAmount,
+      writeTeamDraftNow
+   ]);
 
    // "Send proof of income" ($40+) leaves for /documents. It's the LAST step (2026-11-15): Messenger,
    // WhatsApp, job, bio and the call are all done by now, so keep the request and send it by itself
