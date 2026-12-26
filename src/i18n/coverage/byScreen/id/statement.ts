@@ -203,5 +203,10 @@ export const idStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'Untuk UnionBank: Kata sandinya ada di email atau SMS yang datang bersama file.',
    'For Landbank: The password is in the email or text that came with the file.':
-      'Untuk Landbank: Kata sandinya ada di email atau SMS yang datang bersama file.'
+      'Untuk Landbank: Kata sandinya ada di email atau SMS yang datang bersama file.',
+   'This file is locked. Which number is your GCash under?': 'File ini terkunci. GCash-mu pakai nomor yang mana?',
+   'Your GCash number': 'Nomor GCash-mu',
+   'GCash locks this file with your name and number. That is why I ask.':
+      'GCash mengunci file ini dengan nama dan nomormu. Itu sebabnya aku bertanya.',
+   'I know the file’s password': 'Aku tahu kata sandi file-nya',
 };

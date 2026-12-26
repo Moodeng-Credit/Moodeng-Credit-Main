@@ -9,8 +9,9 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type LockedRow, MAX_CHAT_TRIES, WAIT_MS } from './lockedPdfRows.ts';
 import { noteLockedPdf } from './lockedPdfs.ts';
-import { opensWith } from './pdfUnlock.ts';
+import { loadPasswordAccount, opensWith } from './pdfUnlock.ts';
 import { rereadProof } from './proofRequests.ts';
+import { typedMobile, typedTries } from './statementPasswords.ts';
 
 export const PROOF_PDF_PASSWORD_KINDS = new Set(['proof_pdf_password']);
 
@@ -24,6 +25,8 @@ export type ProofPasswordDeps = {
    waiting: (token: string) => Promise<LockedRow[]>;
    download: (row: LockedRow) => Promise<Uint8Array | null>;
    opens: (bytes: Uint8Array, password: string) => Promise<boolean>;
+   /** Their real names: a mobile number they typed is turned into GCash's password for that number (typedTries). */
+   names: (userId: string) => Promise<string[]>;
    /** Use up one try. False = another call just did, or it is open by now. */
    claimTry: (row: LockedRow) => Promise<boolean>;
    giveBack: (row: LockedRow) => Promise<void>;
@@ -42,6 +45,7 @@ export async function tryProofPdfPassword(deps: ProofPasswordDeps, body: Record<
       const rows = await deps.waiting(token);
       if (!rows.length) return { ok: false, error: 'not_waiting' };
       const open = rows.filter((r) => r.tries < MAX_CHAT_TRIES);
+      const tries = typedTries(password, typedMobile(password) ? await deps.names(rows[0].user_id) : []);
       let opened: string | null = null;
       let tried = 0;
       let left = 0;
@@ -50,13 +54,19 @@ export async function tryProofPdfPassword(deps: ProofPasswordDeps, body: Record<
          const bytes = await deps.download(row);
          // The try is taken before the password is tested, so many calls at once can't get more than the 10.
          if (!bytes || !(await deps.claimTry(row))) continue;
-         if (!(await deps.opens(bytes, password))) {
+         let right: string | null = null;
+         for (const pw of tries) {
+            if (!(await deps.opens(bytes, pw))) continue;
+            right = pw;
+            break;
+         }
+         if (right === null) {
             tried++;
             left = Math.max(left, MAX_CHAT_TRIES - row.tries - 1);
             wrong.push(row);
             continue;
          }
-         const saved = await deps.saveOpen(row, bytes, password);
+         const saved = await deps.saveOpen(row, bytes, right);
          if (saved === 'saved') opened = row.source_id;
          if (saved === 'failed') await deps.giveBack(row);
          // 'no_copy': the right password, but the pages can't be copied out. Screenshots, now; the try stays used.
@@ -103,6 +113,7 @@ export const proofPasswordDeps = (svc: SupabaseClient): ProofPasswordDeps => ({
       return data ? new Uint8Array(await data.arrayBuffer()) : null;
    },
    opens: opensWith,
+   names: async (userId) => [...((await loadPasswordAccount(svc, userId))?.names ?? [])].filter((n): n is string => !!n),
    claimTry: async (row) => {
       const { data } = await svc
          .from('locked_pdfs')

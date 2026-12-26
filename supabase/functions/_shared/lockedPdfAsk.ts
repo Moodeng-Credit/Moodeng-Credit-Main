@@ -57,11 +57,11 @@ export const pagesHere = (lang: Lang, url: string | null, inChat: string) =>
 
 /** Why it is safe to send the password. Only what is true: the opened copy of the file stays with the team, so no word on deleting. Pure. */
 export const PASSWORD_SAFE: Record<Lang, string> = {
-   en: 'We only use the password to open this file. We never share it outside our team. 🤝',
+   en: 'It is only the file’s own password, never your PIN or bank login. We only use it to open this file. We never share it outside our team. 🤝',
    // FIL: native check
-   fil: 'Gagamitin lang namin ang password para buksan ang file na ito. Hindi namin ito ibibigay sa kahit sino sa labas ng team namin. 🤝',
+   fil: 'Password lang ito ng file, hindi ang PIN o bank login mo. Gagamitin lang namin ito para buksan ang file. Hindi namin ito ibibigay sa kahit sino sa labas ng team namin. 🤝',
    // ID: native check
-   id: 'Kata sandinya hanya kami pakai untuk membuka file ini. Tidak pernah kami bagikan ke luar tim kami. 🤝'
+   id: 'Ini hanya kata sandi file-nya, bukan PIN atau login bank kamu. Hanya kami pakai untuk membuka file ini. Tidak pernah kami bagikan ke luar tim kami. 🤝'
 };
 /** Where to find it: GCash's own rule, the same words as on /documents. Not for Indonesia. */
 const GCASH_HINT: Record<Lang, string[]> = {

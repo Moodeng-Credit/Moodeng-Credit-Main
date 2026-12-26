@@ -194,5 +194,9 @@ export const thStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'สำหรับ UnionBank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์',
    'For Landbank: The password is in the email or text that came with the file.':
-      'สำหรับ Landbank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์'
+      'สำหรับ Landbank: รหัสผ่านอยู่ในอีเมลหรือข้อความที่มากับไฟล์',
+   'This file is locked. Which number is your GCash under?': 'ไฟล์นี้ล็อกอยู่ GCash ของคุณใช้เบอร์ไหน?',
+   'Your GCash number': 'เบอร์ GCash ของคุณ',
+   'GCash locks this file with your name and number. That is why I ask.': 'GCash ล็อกไฟล์นี้ด้วยชื่อและเบอร์ของคุณ ฉันจึงต้องถาม',
+   'I know the file’s password': 'ฉันรู้รหัสผ่านของไฟล์',
 };

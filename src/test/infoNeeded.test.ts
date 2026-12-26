@@ -48,7 +48,7 @@ describe('what we still need from a borrower', () => {
 
    it('the card names each thing, with the button and the password box', () => {
       const out = html(BOTH);
-      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', '>Send<', 'Password for bank.pdf', 'aria-label="PDF password"'])
+      for (const part of ['We need 2 things from you', '$40 request', 'Your latest payslip', '>Send<', 'Help us open bank.pdf', 'Type your GCash number', 'aria-label="GCash number or file password"'])
          expect(out).toContain(part);
    });
 
@@ -75,11 +75,11 @@ describe('what we still need from a borrower', () => {
    it('only what is missing is asked; nothing missing shows nothing', () => {
       const payslipOnly = html({ ...BOTH, locked: null });
       expect(payslipOnly).toContain('We need 1 thing from you');
-      expect(payslipOnly).not.toContain('PDF password');
+      expect(payslipOnly).not.toContain('GCash number');
       const pdfOnly = html({ ...BOTH, amount: null, token: null, items: [] });
-      expect(pdfOnly).toContain('Password for bank.pdf');
+      expect(pdfOnly).toContain('Help us open bank.pdf');
       // No single name (none known, or several files in one card): the general words.
-      expect(html({ ...BOTH, items: [], locked: { doc: 'd1', files: ['a.pdf', 'b.pdf'], triesLeft: 10 } })).toContain('Your PDF password');
+      expect(html({ ...BOTH, items: [], locked: { doc: 'd1', files: ['a.pdf', 'b.pdf'], triesLeft: 10 } })).toContain('Help us open your PDF');
       expect(pdfOnly).not.toContain('/proof/');
       expect(pdfOnly).not.toContain('request');
       expect(html({ amount: 40, token: null, items: [], locked: null })).toBe('');
@@ -91,7 +91,7 @@ describe('what we still need from a borrower', () => {
       expect(infoNeededCount(parsed)).toBe(2);
       const out = html(parsed as InfoNeeded);
       expect(out).toContain('/documents?again=1&amp;send=bank_statement');
-      expect(out).not.toContain('aria-label="PDF password"');
+      expect(out).not.toContain('aria-label="GCash number or file password"');
    });
 
    it('a new read: failures keep the screen, another person never sees it, a second locked PDF is asked', () => {
@@ -110,11 +110,13 @@ describe('what we still need from a borrower', () => {
       expect(parsed?.lockedLink).toEqual({ token: 'tok', files: ['Your latest payslip'], triesLeft: 10 });
       expect(infoNeededCount(parsed)).toBe(2);
       const out = html(parsed as InfoNeeded);
-      expect(out).toContain('Password for bank.pdf');
-      expect(out).toContain('Password for your latest payslip');
+      expect(out).toContain('Help us open bank.pdf');
+      expect(out).toContain('Help us open your latest payslip');
       expect(out.match(/type="file"/g)).toHaveLength(1);
       expect(out.match(/ph-no-capture/g)).toHaveLength(2);
-      expect(out.match(/aria-label="PDF password"/g)).toHaveLength(2);
+      // The bank file may be GCash's; a payslip never is.
+      expect(out.match(/aria-label="GCash number or file password"/g)).toHaveLength(1);
+      expect(out.match(/aria-label="File password"/g)).toHaveLength(1);
       expect(parseLockedLink(null, 'tok')).toBeNull();
       expect(parseLockedLink({ checking: true }, 'tok')).toBeNull();
       const opened = { info: { ...BOTH, lockedLink: null }, user: 'a', pdfOpened: 'link' as const };

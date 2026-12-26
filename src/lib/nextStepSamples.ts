@@ -46,7 +46,7 @@ export const NEXT_STEP_SAMPLES = {
    answer_things: {
       ...base('asked', 'them', 'answer'),
       link: '/proof/sample',
-      items: [PAYSLIP, { label: 'Your PDF password', kind: 'pdf_password', hint: null }]
+      items: [PAYSLIP, { label: 'Help us open your PDF', kind: 'pdf_password', hint: null }]
    },
    // Sent back by our team: only the hint says what they need.
    answer_one_more: {
@@ -62,7 +62,7 @@ export const NEXT_STEP_SAMPLES = {
          HISTORY,
          { label: 'Who pays you each month?', kind: 'question', hint: null },
          { label: 'How much is your rent?', kind: 'question', hint: null },
-         { label: 'Your PDF password', kind: 'pdf_password', hint: null }
+         { label: 'Help us open your PDF', kind: 'pdf_password', hint: null }
       ]
    },
    cannot_get: { ...base('asked', 'us', 'cannot_get'), since: ago(4) },

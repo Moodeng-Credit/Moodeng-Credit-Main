@@ -1197,5 +1197,7 @@ export const viScreen: Record<string, string> = {
    'No, never': 'Không bao giờ',
    'Do you also bet there yourself?': 'Bạn có tự cá cược ở đó không?',
    'What is it, and about how much a month?': 'Đó là gì, và khoảng bao nhiêu mỗi tháng?',
-   'Like selling clothes, ₱2,000': 'Như bán quần áo, ₱2.000'
+   'Like selling clothes, ₱2,000': 'Như bán quần áo, ₱2.000',
+   'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
+      'Tệp này bị khóa nên mình không mở được. Hãy thêm ảnh chụp màn hình hoặc ảnh của nó.',
 };

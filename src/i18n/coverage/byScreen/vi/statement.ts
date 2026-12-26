@@ -199,5 +199,9 @@ export const viStatement: Record<string, string> = {
    'For UnionBank: The password is in the email or text that came with the file.':
       'Với UnionBank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.',
    'For Landbank: The password is in the email or text that came with the file.':
-      'Với Landbank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.'
+      'Với Landbank: Mật khẩu nằm trong email hoặc tin nhắn gửi kèm tệp.',
+   'This file is locked. Which number is your GCash under?': 'Tệp này bị khóa. GCash của bạn dùng số nào?',
+   'Your GCash number': 'Số GCash của bạn',
+   'GCash locks this file with your name and number. That is why I ask.': 'GCash khóa tệp này bằng tên và số của bạn. Vì vậy mình mới hỏi.',
+   'I know the file’s password': 'Tôi biết mật khẩu của tệp',
 };

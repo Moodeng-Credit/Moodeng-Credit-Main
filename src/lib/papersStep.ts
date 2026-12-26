@@ -265,7 +265,7 @@ export const PAPERS_COPY = {
       tooManyFiles: 'Too many files at once. Send up to 20, then the rest.',
       uploadingOf: (n: number, total: number) => `Sending ${n} of ${total}…`,
       tooBig: 'That file is too big. Send one under 10 MB.',
-      password: 'PDF password',
+      password: 'GCash number or password',
       openPdf: 'Open',
       addNote: 'Add a note',
       editNote: 'Change',
@@ -273,7 +273,7 @@ export const PAPERS_COPY = {
       noteLabel: 'A note for our team',
       noteExample: 'Example: My pay was late this month',
       wrongPassword: (left: number) =>
-         left > 0 ? `Wrong password. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong password. Send a new file.',
+         left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
       platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
       questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
       answerLabel: 'Your answer',
@@ -318,7 +318,7 @@ export const PAPERS_COPY = {
       tooManyFiles: 'Masyadong maraming file. Mag-send ng hanggang 20, tapos ang natitira.',
       uploadingOf: (n: number, total: number) => `Sine-send ang ${n} sa ${total}…`,
       tooBig: 'Masyadong malaki ang file. Mag-send ng mas maliit sa 10 MB.',
-      password: 'Password ng PDF',
+      password: 'GCash number o password',
       openPdf: 'Buksan',
       addNote: 'Mag-add ng note',
       editNote: 'Baguhin',
@@ -326,7 +326,7 @@ export const PAPERS_COPY = {
       noteLabel: 'Note para sa team namin',
       noteExample: 'Halimbawa: Na-late ang sahod ko ngayong buwan',
       wrongPassword: (left: number) =>
-         left > 0 ? `Mali ang password. ${left} subok na lang ang natitira.` : 'Mali ang password. Mag-send ng bagong file.',
+         left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       platformPay: 'Sa Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
       questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} sa ${total}` : 'Isang tanong'),
       answerLabel: 'Sagot mo',
@@ -547,7 +547,9 @@ export function paperFixLine(
             ? 'Kailangan namin ng 2–3 buwan ng payments. I-send din ang mas luma.'
             : 'We need 2–3 months of payments. Send the older ones too.';
       case 'locked_pdf':
-         return fil ? 'Naka-lock ang PDF. I-type ang password nito.' : 'This PDF is locked. Type its password.';
+         return fil
+            ? 'Naka-lock ang PDF. Galing sa GCash? I-type ang GCash number mo. Kung hindi, ang password ng file.'
+            : 'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.';
       case 'no_money':
          return fil
             ? 'Walang pumapasok na pera dito. I-send ang account na mas ginagamit mo.'

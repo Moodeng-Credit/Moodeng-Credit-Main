@@ -11,13 +11,10 @@ export const idHome: Record<string, string> = {
    'That did not work. Tap again.': 'Belum berhasil. Ketuk lagi.',
    Spin: 'Putar',
    'Your $20 request waits until you send this.': 'Permintaan $20 kamu menunggu sampai kamu mengirim ini.',
-   'Password for': 'Kata sandi untuk',
    'Screenshots of': 'Screenshot',
    'Password:': 'Kata sandi:',
    'Screenshots:': 'Screenshot:',
    'your GScore': 'GScore kamu',
-   'Your PDF password': 'Kata sandi PDF-mu',
-   'This PDF is locked.': 'PDF ini terkunci.',
    'That didn’t open it. Send screenshots instead.': 'PDF belum terbuka. Kirim screenshot saja.',
    'Opened. We’re reading it now.': 'Sudah terbuka. Kami sedang membacanya.',
    'Screenshots of your bank or wallet history': 'Screenshot riwayat bank atau e-wallet kamu',
@@ -487,5 +484,11 @@ export const idHome: Record<string, string> = {
    'This money is on a different wallet. Our team will help you.': 'Uang ini ada di dompet lain. Tim kami akan membantumu.',
    'Wallet check failed. Our team will help you.': 'Pengecekan dompet belum berhasil. Tim kami akan membantumu.',
    'We could not send it yet. Our team has been told and will help you.':
-      'Kami belum bisa mengirimnya. Tim kami sudah diberi tahu dan akan membantumu.'
+      'Kami belum bisa mengirimnya. Tim kami sudah diberi tahu dan akan membantumu.',
+   'Help us open': 'Bantu kami membuka',
+   'Help us open:': 'Bantu kami membuka:',
+   'Help us open your PDF': 'Bantu kami membuka PDF-mu',
+   'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
+   'It is locked. Type the file’s password.': 'PDF ini terkunci. Ketik kata sandi file-nya.',
 };

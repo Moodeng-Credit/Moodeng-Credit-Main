@@ -13,12 +13,10 @@ export const idPapers: Record<string, string> = {
    'Anything to add? (optional)': 'Ada tambahan? (opsional)',
    'Someone else': 'Orang lain',
    'Before you send': 'Sebelum kamu kirim',
-   'PDF password': 'Kata sandi PDF',
    'Open my PDF': 'Buka PDF-ku',
    'That didn’t open it. 4 tries left.': 'PDF belum terbuka. Sisa 4 percobaan.',
    'That didn’t open it. 1 try left.': 'PDF belum terbuka. Sisa 1 percobaan.',
    'We couldn’t check it. Please try again.': 'Kami tidak bisa memeriksanya. Silakan coba lagi.',
-   'Used once to open this file. We never save it.': 'Dipakai sekali untuk membuka file ini. Kami tidak pernah menyimpannya.',
    'Send screenshots instead': 'Kirim screenshot saja',
    'Thank you for repaying your loan 💜': 'Terima kasih sudah melunasi pinjamanmu 💜',
    'Thank you for being with Moodeng 💜': 'Terima kasih sudah bersama Moodeng 💜',
@@ -181,11 +179,7 @@ export const idPapers: Record<string, string> = {
       'Ini membantu permintaan pinjamanmu didanai. Bayar tepat waktu supaya limitmu terus naik.',
    'Your PDF is locked 🔒': 'PDF-mu terkunci 🔒',
    '🔒 Your PDF is locked': '🔒 PDF-mu terkunci',
-   'Type its password and we’ll open it.': 'Ketik kata sandinya dan kami akan membukanya.',
-   'Type its password, or send screenshots instead.': 'Ketik kata sandinya, atau kirim screenshot saja.',
    'From GCash?': 'Dari GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Nama belakangmu dengan huruf kecil + 4 angka terakhir nomormu. Contoh: delacruz1234',
    'We can’t use this photo': 'Kami tidak bisa memakai foto ini',
    'Let’s try that again': 'Yuk, coba lagi',
    'Message us and we’ll help you continue.': 'Kirim pesan ke kami dan kami bantu kamu melanjutkan.',
@@ -668,9 +662,6 @@ export const idPapers: Record<string, string> = {
    'Too many files at once. Send up to 20, then the rest.': 'Terlalu banyak file sekaligus. Kirim maksimal 20, lalu sisanya.',
    'A note for our team': 'Catatan untuk tim kami',
    'Example: My pay was late this month': 'Contoh: Gajiku terlambat bulan ini',
-   'Wrong password. 2 tries left.': 'Kata sandi salah. Sisa 2 percobaan.',
-   'Wrong password. 1 try left.': 'Kata sandi salah. Sisa 1 percobaan.',
-   'Wrong password. Send a new file.': 'Kata sandi salah. Kirim file baru.',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Dibayar lewat Deel atau Upwork? Kirim riwayat pembayaran 2–3 bulan.',
    'Question 1 of 3': 'Pertanyaan 1 dari 3',
    'One question': 'Satu pertanyaan',
@@ -735,7 +726,6 @@ export const idPapers: Record<string, string> = {
    'We see 12 days so far. Send it from 23 Dec to today.': 'Baru 12 hari yang kami lihat. Kirim dari 23 Des sampai hari ini.',
    'This is one half. Send the other payslip too.': 'Ini baru setengah. Kirim juga slip gaji yang satunya.',
    'We need 2–3 months of payments. Send the older ones too.': 'Kami butuh riwayat pembayaran 2–3 bulan. Kirim juga yang lebih lama.',
-   'This PDF is locked. Type its password.': 'PDF ini terkunci. Ketik kata sandinya.',
    'No money comes in here. Send the account you use most.':
       'Tidak ada uang masuk di sini. Kirim riwayat rekening yang paling sering kamu pakai.',
    'Your pay isn’t on this. Send the account it goes into.': 'Gajimu tidak ada di sini. Kirim riwayat rekening tempat gajimu masuk.',
@@ -868,5 +858,17 @@ export const idPapers: Record<string, string> = {
    'Your account on the site': 'Akun Anda di situs itu',
    'A screenshot of the profile page, with the name or number on it.': 'Screenshot halaman profil yang menampilkan nama atau nomornya.',
    'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
-      'Anda memberi tahu kami bahwa Anda seorang agen. Tolong tunjukkan bahwa uang ini untuk pemain Anda. Perlu sekitar 5 menit.'
+      'Anda memberi tahu kami bahwa Anda seorang agen. Tolong tunjukkan bahwa uang ini untuk pemain Anda. Perlu sekitar 5 menit.',
+   'GCash number or file password': 'Nomor GCash atau kata sandi file',
+   'GCash number or password': 'Nomor GCash atau kata sandi',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Dipakai sekali untuk membuka file ini, tidak pernah disimpan. Jangan pernah ketik MPIN atau login-mu.',
+   'Help us open it.': 'Bantu kami membukanya.',
+   'Type your GCash number.': 'Ketik nomor GCash-mu.',
+   'From a bank or your job?': 'Dari bank atau tempat kerjamu?',
+   'Type the file’s password. It is often in the email that came with it.':
+      'Ketik kata sandi file-nya. Biasanya ada di email yang datang bersamanya.',
+   'Help us open it, or send screenshots instead.': 'Bantu kami membukanya, atau kirim screenshot saja.',
+   'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
 };

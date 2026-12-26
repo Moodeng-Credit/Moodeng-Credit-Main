@@ -377,6 +377,46 @@ describe('problems, kindly', () => {
       expect(line()).toBe('I can see all 30 days. Thank you!');
       expect(container.textContent).not.toContain('delacruz1234');
    });
+   it('a locked GCash PDF: asks which number the GCash is under, never for a "password"; after a miss the password is an option', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, onDone: vi.fn() }));
+      await settle();
+      const locked = reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', coverage: cov([], [], 0) });
+      api.readStatement.mockResolvedValueOnce(locked);
+      await addFiles([pdf()]);
+      expect(line()).toBe('This file is locked. Which number is your GCash under?');
+      expect(container.textContent).toContain('GCash locks this file with your name and number. That is why I ask.');
+      expect(container.textContent).not.toMatch(/password/i);
+      const field = $('input.field') as HTMLInputElement;
+      expect(field.getAttribute('aria-label')).toBe('Your GCash number');
+      expect(field.inputMode).toBe('tel');
+      expect(field.closest('.ph-no-capture[data-clarity-mask]')).toBeTruthy();
+      await typeInto(field, '0917');
+      expect(($('[data-main]') as HTMLButtonElement).disabled).toBe(true);
+      api.readStatement.mockResolvedValueOnce(locked);
+      await typeInto(field, '0917 555 0134');
+      await click($('[data-main]'));
+      expect(api.readStatement).toHaveBeenLastCalledWith('st-1', ['u/statement-0.pdf'], { password: '0917 555 0134' });
+      expect(line()).toBe('That did not open it. Try once more?');
+      await click(byText('I know the file’s password'));
+      const own = $('input.field') as HTMLInputElement;
+      expect(own.getAttribute('aria-label')).toBe('File password');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await typeInto(own, 'reyes0134');
+      await click($('[data-main]'));
+      expect(line()).toBe('I can see all 30 days. Thank you!');
+   });
+   it('a locked PDF: "Send screenshots instead" opens the picker right away, no try used', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', coverage: cov([], [], 0) }));
+      await addFiles([pdf()]);
+      const opened = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+      await click(byText('Send screenshots instead'));
+      expect(opened).toHaveBeenCalled();
+      opened.mockRestore();
+      expect(api.readStatement).toHaveBeenCalledTimes(1);
+      expect($('input.field')).toBeNull();
+   });
    it('three wrong tries → the other ways (a copy without a password, screenshots, a photo)', async () => {
       await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
       await settle();

@@ -148,6 +148,9 @@ export type PaperTitle = { words: string; paper: string | null };
 const paperTitle = (before: string, label: string, file: string): PaperTitle =>
    isThing(file) ? { words: before, paper: lowerFirst(file) } : { words: label, paper: file };
 
+/** A paper from their work (our own labels): no GCash question about it. Pure. */
+export const isWorkPaper = (file: string | null): boolean => !!file && !isFileName(file) && /payslip|employment|certificate/i.test(file);
+
 export const INFO_NEEDED_COPY = {
    en: {
       title: (n: number) => (n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`),
@@ -156,16 +159,19 @@ export const INFO_NEEDED_COPY = {
       answer: 'Answer',
       // The file is in the title: two locked PDFs are two cards (George, 2026-12-24).
       locked: (file: string | null): PaperTitle =>
-         file ? paperTitle('Password for', 'Password:', file) : { words: 'Your PDF password', paper: null },
-      lockedHint: 'This PDF is locked.',
-      placeholder: 'PDF password',
+         file ? paperTitle('Help us open', 'Help us open:', file) : { words: 'Help us open your PDF', paper: null },
+      lockedHint: 'It is locked. From GCash? Type your GCash number. If not, type the file’s password.',
+      placeholder: 'GCash number or file password',
+      // A payslip or a letter from work is never a GCash file.
+      workHint: 'It is locked. Type the file’s password.',
+      workPlaceholder: 'File password',
       open: 'Open my PDF',
       opening: 'Opening…',
       wrong: (left: number) =>
          left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
       failed: 'We couldn’t check it. Please try again.',
       opened: 'Opened. We’re reading it now.',
-      privacy: 'Used once to open this file. We never save it.',
+      privacy: 'Used once to open this file, never saved. Never your MPIN or login.',
       instead: 'Send screenshots instead',
       shots: 'Screenshots of your bank or wallet history',
       shotsHint: 'Your PDF didn’t open. Show your name, the dates and the amounts.',
@@ -183,16 +189,18 @@ export const INFO_NEEDED_COPY = {
       send: 'I-send',
       answer: 'Sagutin',
       locked: (file: string | null): PaperTitle =>
-         file ? { words: 'Password:', paper: file } : { words: 'Password ng PDF mo', paper: null },
-      lockedHint: 'Naka-lock ang PDF na ito.',
-      placeholder: 'Password ng PDF',
+         file ? { words: 'Tulungan kaming buksan:', paper: file } : { words: 'Tulungan kaming buksan ang PDF mo', paper: null },
+      lockedHint: 'Naka-lock ito. Galing sa GCash? I-type ang GCash number mo. Kung hindi, ang password ng file.',
+      placeholder: 'GCash number o password ng file',
+      workHint: 'Naka-lock ito. I-type ang password ng file.',
+      workPlaceholder: 'Password ng file',
       open: 'Buksan ang PDF ko',
       opening: 'Binubuksan…',
       wrong: (left: number) =>
          left > 0 ? `Hindi nabuksan. ${left} na subok pa.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
       failed: 'Hindi namin ma-check. Subukan ulit.',
       opened: 'Nabuksan na. Binabasa na namin.',
-      privacy: 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
+      privacy: 'Isang beses lang gagamitin para buksan ang file, hindi sine-save. Hindi kailanman ang MPIN o login mo.',
       instead: 'Screenshots na lang ang i-send',
       shots: 'Screenshots ng bank o wallet history mo',
       shotsHint: 'Hindi nabuksan ang PDF mo. Ipakita ang pangalan mo, mga petsa at halaga.',

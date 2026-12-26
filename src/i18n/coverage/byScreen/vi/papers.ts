@@ -13,12 +13,10 @@ export const viPapers: Record<string, string> = {
    'Anything to add? (optional)': 'Bạn muốn bổ sung gì không? (không bắt buộc)',
    'Someone else': 'Người khác',
    'Before you send': 'Trước khi gửi',
-   'PDF password': 'Mật khẩu PDF',
    'Open my PDF': 'Mở PDF của tôi',
    'That didn’t open it. 4 tries left.': 'Chưa mở được. Còn 4 lượt thử.',
    'That didn’t open it. 1 try left.': 'Chưa mở được. Còn 1 lượt thử.',
    'We couldn’t check it. Please try again.': 'Chúng tôi chưa kiểm tra được. Vui lòng thử lại.',
-   'Used once to open this file. We never save it.': 'Chỉ dùng một lần để mở tệp này. Chúng tôi không bao giờ lưu lại.',
    'Send screenshots instead': 'Hoặc gửi ảnh chụp màn hình',
    'Thank you for repaying your loan 💜': 'Cảm ơn bạn đã trả khoản vay 💜',
    'Thank you for being with Moodeng 💜': 'Cảm ơn bạn đã đồng hành cùng Moodeng 💜',
@@ -188,11 +186,7 @@ export const viPapers: Record<string, string> = {
       'Điều này giúp yêu cầu vay của bạn được cấp vốn. Trả nợ đúng hạn để hạn mức tiếp tục tăng.',
    'Your PDF is locked 🔒': 'PDF của bạn đang bị khóa 🔒',
    '🔒 Your PDF is locked': '🔒 PDF của bạn đang bị khóa',
-   'Type its password and we’ll open it.': 'Nhập mật khẩu của tệp và chúng tôi sẽ mở.',
-   'Type its password, or send screenshots instead.': 'Nhập mật khẩu của tệp, hoặc gửi ảnh chụp màn hình.',
    'From GCash?': 'Từ GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Là họ của bạn viết chữ thường + 4 số cuối của số điện thoại. Ví dụ: delacruz1234',
    'We can’t use this photo': 'Chúng tôi không dùng được ảnh này',
    'Let’s try that again': 'Mình thử lại nhé',
    'Message us and we’ll help you continue.': 'Nhắn tin cho chúng tôi, chúng tôi sẽ giúp bạn tiếp tục.',
@@ -673,9 +667,6 @@ export const viPapers: Record<string, string> = {
    'Too many files at once. Send up to 20, then the rest.': 'Quá nhiều tệp cùng lúc. Gửi tối đa 20 tệp, rồi gửi phần còn lại.',
    'A note for our team': 'Ghi chú cho đội ngũ của chúng tôi',
    'Example: My pay was late this month': 'Ví dụ: Tháng này lương của tôi về trễ',
-   'Wrong password. 2 tries left.': 'Sai mật khẩu. Còn 2 lượt thử.',
-   'Wrong password. 1 try left.': 'Sai mật khẩu. Còn 1 lượt thử.',
-   'Wrong password. Send a new file.': 'Sai mật khẩu. Gửi tệp mới.',
    'Paid on Deel or Upwork? Send 2–3 months of payments.': 'Nhận tiền qua Deel hoặc Upwork? Gửi các khoản nhận trong 2–3 tháng.',
    'Question 1 of 3': 'Câu hỏi 1/3',
    'One question': 'Một câu hỏi',
@@ -739,7 +730,6 @@ export const viPapers: Record<string, string> = {
    'This is one half. Send the other payslip too.': 'Đây mới là một nửa. Hãy gửi cả phiếu lương còn lại.',
    'We need 2–3 months of payments. Send the older ones too.':
       'Chúng tôi cần các khoản nhận trong 2–3 tháng. Hãy gửi cả những khoản cũ hơn.',
-   'This PDF is locked. Type its password.': 'PDF này bị khóa. Nhập mật khẩu của tệp.',
    'No money comes in here. Send the account you use most.': 'Không có tiền vào ở đây. Hãy gửi tài khoản bạn dùng nhiều nhất.',
    'Your pay isn’t on this. Send the account it goes into.': 'Giấy này không có lương của bạn. Hãy gửi tài khoản nhận lương.',
    'This isn’t a GCash or bank history. Send that.': 'Đây không phải lịch sử GCash hay ngân hàng. Hãy gửi lịch sử đó.',
@@ -870,5 +860,16 @@ export const viPapers: Record<string, string> = {
    'Your account on the site': 'Tài khoản của bạn trên trang đó',
    'A screenshot of the profile page, with the name or number on it.': 'Ảnh chụp màn hình trang hồ sơ, có tên hoặc số điện thoại.',
    'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
-      'Bạn đã cho chúng tôi biết bạn là đại lý. Hãy cho chúng tôi thấy số tiền này là của người chơi của bạn. Mất khoảng 5 phút.'
+      'Bạn đã cho chúng tôi biết bạn là đại lý. Hãy cho chúng tôi thấy số tiền này là của người chơi của bạn. Mất khoảng 5 phút.',
+   'GCash number or file password': 'Số GCash hoặc mật khẩu tệp',
+   'GCash number or password': 'Số GCash hoặc mật khẩu',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Chỉ dùng một lần để mở tệp này, không bao giờ lưu. Đừng nhập MPIN hay thông tin đăng nhập.',
+   'Help us open it.': 'Giúp chúng tôi mở tệp này.',
+   'Type your GCash number.': 'Nhập số GCash của bạn.',
+   'From a bank or your job?': 'Từ ngân hàng hoặc chỗ làm?',
+   'Type the file’s password. It is often in the email that came with it.': 'Nhập mật khẩu của tệp. Thường có trong email gửi kèm tệp.',
+   'Help us open it, or send screenshots instead.': 'Giúp chúng tôi mở tệp, hoặc gửi ảnh chụp màn hình.',
+   'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'PDF này bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
 };
