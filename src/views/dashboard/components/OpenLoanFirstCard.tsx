@@ -72,14 +72,23 @@ const NotNow = ({ label, onClose }: { label: string; onClose: () => void }) => (
    </button>
 );
 
-/** The old loan card (OldLoanCard) instead of the loan form: the offer to close it, or the agreement still to sign. */
-export function OldLoanFirst({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+/** One card on its own screen before the loan form: the old loan's offer or agreement, or a raise still to claim. */
+export function OldLoanFirst({
+   children,
+   onClose,
+   testId = 'old-loan-first'
+}: {
+   children: ReactNode;
+   /** "Not now". Null = no such button (the card's own button is the only way on). */
+   onClose: (() => void) | null;
+   testId?: string;
+}) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    return (
-      <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid="old-loan-first" role="dialog">
+      <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid={testId} role="dialog">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             {children}
-            <NotNow label={(COPY[locale] ?? COPY.en).close} onClose={onClose} />
+            {onClose ? <NotNow label={(COPY[locale] ?? COPY.en).close} onClose={onClose} /> : null}
          </div>
       </div>
    );

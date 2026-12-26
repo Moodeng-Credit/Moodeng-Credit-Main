@@ -95,6 +95,7 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
+import ClaimCardPreview from '@/views/dashboard-v2/ClaimCardPreview';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
@@ -3836,6 +3837,10 @@ export default function Repay() {
             {renderLoanPicker()}
 
             {selectedLoan ? <PayOnlyInApp /> : null}
+
+            {/* Nothing left to pay: a raise still waiting is claimed here too, not only on the dashboard. */}
+            {!selectedLoan && !usePreviewLoans ? <LimitClaimCard enabled={Boolean(user.id) && !isWaltRepay} /> : null}
+            {!selectedLoan && usePreviewLoans && new URLSearchParams(location.search).has('claim') ? <ClaimCardPreview done={false} /> : null}
 
             {selectedLoan && (isShortOnFunds || effectiveJustFunded !== null) ? (
                <section
