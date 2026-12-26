@@ -1,0 +1,200 @@
+/* Money → Paid services (services/PaidServicesSection.tsx). Shared pieces are in bento.css and requests.css. One service
+   = one line: a card on a phone, one line with column names where the page has the room. Colour only where it means
+   something: butter = soon, blush = now. */
+.bento-services {
+   container: services / inline-size;
+}
+.bento-services-tray {
+   margin-top: 16px;
+}
+.bento-services-top {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 8px;
+}
+.bento-services-label {
+   font-size: 15px;
+   font-weight: 700;
+}
+.bento-services-big {
+   margin: 2px 0;
+   font-size: 26px;
+   overflow-wrap: anywhere;
+}
+.bento-services-now {
+   margin-top: 4px;
+   font-size: 19px;
+}
+.bento-services-group h2 {
+   padding: 10px 8px 8px;
+   font-size: 22px;
+}
+.bento-services-group h2 span {
+   margin-left: 3px;
+   color: var(--bento-ink2);
+   font: 600 16px var(--bento-body);
+}
+.bento-services-needs,
+.bento-services-list {
+   display: grid;
+   gap: 6px;
+}
+.bento-services-need {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px 16px;
+   padding: 14px 16px;
+   border-radius: 20px;
+   background: var(--bento-butter);
+   box-shadow: inset 0 4px 0 var(--bento-butter-edge);
+   font-weight: 600;
+}
+.bento-services-need[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 4px 0 var(--bento-blush-edge);
+}
+.bento-services-need b {
+   font: 800 19px/1.2 var(--bento-title);
+}
+
+.bento-services-head {
+   display: none;
+}
+.bento-sv {
+   min-width: 0;
+   border-radius: 20px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 4px 0 var(--bento-rice-edge);
+}
+.bento-sv-line {
+   display: grid;
+   width: 100%;
+   grid-template-columns: minmax(0, 1fr) 22px;
+   gap: 6px 12px;
+   padding: 14px;
+   border-radius: inherit;
+   text-align: left;
+}
+.bento-sv-line:hover {
+   filter: brightness(0.985);
+}
+.bento-sv-name {
+   min-width: 0;
+}
+.bento-sv-name b,
+.bento-sv-cell b {
+   font: 800 18px/1.2 var(--bento-title);
+   overflow-wrap: anywhere;
+}
+.bento-sv-name > span {
+   display: block;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.bento-sv-state {
+   grid-column: 1 / -1;
+   min-width: 0;
+}
+.bento-sv-cell {
+   grid-column: 1 / -1;
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.bento-sv-cell > span {
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+.bento-sv-cell b + span::before {
+   content: ' ';
+}
+.bento-sv-label {
+   margin-right: 6px;
+   font-weight: 700;
+}
+.bento-sv-cell[data-empty] {
+   display: none;
+}
+.bento-sv-fold {
+   grid-area: 1 / 2;
+   width: 22px;
+   height: 22px;
+   color: var(--bento-ink2);
+}
+.bento-sv[data-open] .bento-sv-fold {
+   transform: rotate(180deg);
+}
+.bento-sv[data-open] {
+   padding-bottom: 8px;
+}
+.bento-sv-panel {
+   display: grid;
+   gap: 10px;
+   margin: 0 8px;
+   padding: 14px;
+   border-radius: 16px;
+   background: #fffcf5;
+   overflow-wrap: anywhere;
+}
+.bento-sv-panel > p {
+   max-width: 68ch;
+}
+.bento-sv-form {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   gap: 10px 12px;
+}
+.bento-sv-form label {
+   display: grid;
+   gap: 4px;
+   font-size: 15px;
+   font-weight: 700;
+}
+
+@container services (min-width: 560px) {
+   .bento-services-top {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+   .bento-sv-form {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+   .bento-sv-wide {
+      grid-column: 1 / -1;
+   }
+}
+@container services (min-width: 760px) {
+   .bento-services-head,
+   .bento-sv-line {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) 22px;
+      gap: 0 18px;
+   }
+   .bento-services-head {
+      padding: 0 16px 6px;
+      color: var(--bento-ink2);
+      font-size: 15px;
+      font-weight: 700;
+   }
+   .bento-sv-line {
+      align-items: center;
+      padding: 13px 16px;
+   }
+   .bento-sv-state,
+   .bento-sv-cell {
+      grid-column: auto;
+   }
+   .bento-sv-fold {
+      grid-area: 1 / 5;
+   }
+   .bento-sv-cell[data-empty] {
+      display: block;
+   }
+   .bento-sv-cell > span,
+   .bento-sv-cell > b {
+      display: block;
+   }
+   .bento-sv-cell > .bento-sv-label {
+      display: none;
+   }
+}
