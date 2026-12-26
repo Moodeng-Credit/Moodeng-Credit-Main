@@ -31,6 +31,7 @@ import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
+import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import { EMPTY_GAMING, GAMING_ID, gamingAnswerText, type GamingPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
@@ -398,6 +399,17 @@ export function AnswerRecorder({
 }) {
    const typeOnly = Boolean(unheard?.typeOnly);
    const [state, setState] = useState<RecorderState>(previewState ?? 'idle');
+   // The dark box opens from a short strip to the camera picture when they tap Record: bring the picture and the
+   // button under it onto the screen, so nobody records with half the picture (and Stop) below the fold.
+   const rootRef = useRef<HTMLDivElement>(null);
+   const lastState = useRef(state);
+   useEffect(() => {
+      const wasIdle = lastState.current === 'idle';
+      lastState.current = state;
+      if (!wasIdle || state === 'idle') return;
+      const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
+   }, [state]);
    const [clip, setClip] = useState<Clip | null>(null);
    const [left, setLeft] = useState(maxSeconds);
    const [error, setError] = useState<string | null>(null);
@@ -607,23 +619,29 @@ export function AnswerRecorder({
    };
 
    return (
-      <div className="flex flex-col gap-4">
+      <div className="flex scroll-mb-3 flex-col gap-4" ref={rootRef}>
+         {/* Before recording the dark box is a short strip, so "Record my answer" is on the screen without scrolling.
+             It opens to the full camera picture the moment they tap. */}
          <div
-            className={`relative mx-auto aspect-[3/4] w-full max-w-[300px] overflow-hidden rounded-[18px] bg-[#1b1230] ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
+            className={`relative mx-auto w-full overflow-hidden rounded-[18px] bg-[#1b1230] ${
+               // The picture also fits a short screen (never under 200 px wide), so "Say:" and Stop stay in sight.
+               state === 'idle' ? 'max-w-[300px]' : 'aspect-[3/4] max-w-[max(200px,min(300px,calc((100dvh_-_250px)_*_0.75)))]'
+            } ${typeOnly || (excuse && state === 'idle') ? 'hidden' : ''}`}
          >
             {state === 'review' && clip?.url ? (
                <video className="size-full object-cover" controls playsInline ref={reviewRef} src={clip.url} />
             ) : (
                <video
-                  className={`size-full -scale-x-100 object-cover ${state === 'recording' ? '' : 'opacity-0'}`}
+                  className={`size-full -scale-x-100 object-cover ${state === 'recording' ? '' : 'opacity-0'} ${state === 'idle' ? 'absolute inset-0' : ''}`}
                   muted
                   playsInline
                   ref={liveRef}
                />
             )}
             {state === 'idle' ? (
-               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#cfc6dd]">
-                  <span className="text-[44px]">🎥</span>
+               // In the normal flow, so larger text makes the strip taller and never cuts the words.
+               <div className="relative flex min-h-[52px] items-center justify-center gap-2.5 px-3 py-2 text-center text-[#cfc6dd]">
+                  <span className="text-[26px] leading-none">🎥</span>
                   <span className="text-[14px] font-semibold">Up to {maxSeconds} seconds</span>
                </div>
             ) : null}
@@ -913,6 +931,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // back in to fix a stopped send.
    const { deal, done: dealDone } = useFirstLoanDeal(!preview && Boolean(token) && Boolean(intakeBoot));
    const dealDue = stage === 'intake' && Boolean(intakeBoot) && !needProof && !error && deal !== null;
+   // The same answer, earlier: one small line on "Before you record", so they know what the loan is before the first
+   // video. Only when it was asked at all. Dev preview: a sample rate (&amount=0 hides it, &amount=wait keeps the room).
+   const readyDeal: LoanLineAnswer = preview
+      ? previewLoanDeal(new URLSearchParams(window.location.search).get('amount'))
+      : intakeBoot
+        ? deal
+        : null;
 
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
    useEffect(() => {
@@ -1765,6 +1790,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            question,
            uploaded.find((a) => a.q === question?.id)
         );
+   // A video question (the "Before you record" card, then the recorder): the header above is smaller on both, so the
+   // main button is on the screen without scrolling and the header does not change size between the two.
+   const videoStep =
+      stage === 'question' && Boolean(question) && !['text', 'medical', 'job', 'photo', 'doc'].includes(question?.kind ?? '') && !selfieStep;
+   // The minutes line waits until the card and the first recorder screen are behind them.
+   const readyCardUp = videoStep && !readyToRecord;
+   const noMinutesLine = readyCardUp || (videoStep && index === 0);
+   // The longest this video may be: the card says it and the recorder keeps to it.
+   const videoSeconds = question?.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS;
    const video = videos[videoIndex];
    const nextVideo = () => {
       if (videoIndex + 1 < videos.length) setVideoIndex(videoIndex + 1);
@@ -1957,10 +1991,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                              ? question.alt
                              : question.text
                      }
+                     small={videoStep}
                      trail={trail(stepOf(question))}
                   />
                   {/* Not while the income part is still ahead: it is most of the time and is not in this count. */}
-                  {v2 && question.kind !== 'photo' && !selfieStep && !(intakeBoot && !intakeResult) ? (
+                  {v2 && question.kind !== 'photo' && !selfieStep && !noMinutesLine && !(intakeBoot && !intakeResult) ? (
                      <p className="-mt-1 text-center text-[13px] font-semibold text-[#8a7f99] dark:text-[#a89bb8]">
                         ⏱ About {minutesLeft(questions, index, askProof && !uploadedDocs)} min left
                      </p>
@@ -2189,7 +2224,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         useAlt={false}
                      />
                   ) : !readyToRecord ? (
-                     <RecordReadyCard onReady={markReadyToRecord} />
+                     <RecordReadyCard firstLoan={{ answer: readyDeal }} maxSeconds={videoSeconds} onReady={markReadyToRecord} quiet={Boolean(preview)} />
                   ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
                      // Before the first video: say one line, and a speech AI has to write it back.
                      <SoundTest
@@ -2218,7 +2253,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            // A new recorder after each "I couldn't hear you": the old clip is gone, ready to record (or type).
                            key={unheardTimes}
                            busy={busy || !!preview?.send}
-                           maxSeconds={question.id === 'job_video' ? JOB_VIDEO_SECONDS : MAX_SECONDS}
+                           maxSeconds={videoSeconds}
                            neededIn={question.optional ? null : locale === 'fil' ? 'fil' : 'en'}
                            onUse={(clip) => void acceptClip(clip)}
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}

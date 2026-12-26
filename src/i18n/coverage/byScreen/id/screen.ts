@@ -85,14 +85,19 @@ export const idScreen: Record<string, string> = {
    'Growing… 🌿': 'Bertumbuh… 🌿',
    'Almost ready ✨': 'Hampir siap ✨',
    'Ready! ✅': 'Siap! ✅',
-   'Find a quiet place': 'Cari tempat yang tenang',
-   'Face a light or a window': 'Menghadap lampu atau jendela',
-   'Keep your whole face on the screen': 'Pastikan seluruh wajahmu terlihat di layar',
-   'Hold the phone at eye level': 'Pegang HP sejajar mata',
    'A hippo recording itself on a phone with a ring light in a quiet room':
       'Kuda nil merekam dirinya dengan HP dan ring light di ruangan yang tenang',
    'Before you record 🎥': 'Sebelum merekam 🎥',
    'I’m ready': 'Aku siap',
+   // The short tips and the loan line on "Before you record" (the loan line is on Connect Messenger too).
+   'First loans are usually': 'Pinjaman pertama biasanya',
+   'You pay back': 'Bayar kembali',
+   'Up to 45 seconds': 'Maksimal 45 detik',
+   'Up to 15 seconds': 'Maksimal 15 detik',
+   'Quiet place': 'Tempat yang tenang',
+   'Face the light': 'Menghadap cahaya',
+   'Whole face on screen': 'Seluruh wajah terlihat',
+   'Phone at eye level': 'HP sejajar mata',
    'Your application is waiting, not rejected. Please answer below, so the team can decide.':
       'Pengajuanmu sedang menunggu, bukan ditolak. Tolong jawab di bawah ini supaya tim bisa memutuskan.',
    'We’ll message you on Messenger, usually within a day. You don’t need to do anything until then.':

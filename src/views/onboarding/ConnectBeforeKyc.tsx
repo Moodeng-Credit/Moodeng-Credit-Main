@@ -9,6 +9,8 @@ import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePre
 import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { callLessonDue } from '@/lib/callLesson';
+import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
+import { previewLoanDeal, signupLoanDeal, useLoanAnswerSoon } from '@/lib/firstLoanLine';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isTikTokAccountEmail } from '@/lib/phoneAuth';
@@ -90,6 +92,15 @@ export default function ConnectBeforeKyc() {
 
    // The sub-step lives in the URL, so the phone's back button moves between steps.
    const [searchParams] = useSearchParams();
+   // What a first loan usually is, under "Connect Facebook". Asked now, while the rest still loads, so the answer is
+   // there when the screen opens. Only someone who never had a loan gets one; slow or failed = no amount.
+   // Dev preview: a sample rate (?amount=0 hides it, ?amount=wait keeps the empty room, ?amount=norate has no pesos).
+   const firstLoanAsked = !isPreview && Boolean(authUser?.id) && !isPending && !isRejected && !authUser?.missedLastCall;
+   const firstLoan = useFirstLoanDeal(firstLoanAsked);
+   const firstLoanAnswer = isPreview ? previewLoanDeal(searchParams.get('amount')) : firstLoan.deal;
+   // A moment for that answer before the screen is first drawn: a quick "no" then draws the usual full screen, with
+   // no empty room left for an amount that is not coming.
+   const firstLoanSoon = useLoanAnswerSoon(isPreview || firstLoanAsked, firstLoanAnswer);
    const stepParam = searchParams.get('step');
    const prescreenAhead = !isPreview && needsPrescreen(gate.prescreen);
    // Passed the pre-screening and Facebook is connected: everything before the call is on file
@@ -171,6 +182,7 @@ export default function ConnectBeforeKyc() {
       }
    }
    if (isTikTok && phoneState === 'checking') return <ConnectLoading />;
+   if (page === 'contact' && !isPending && !isRejected && !call.callFirst && !firstLoanSoon) return <ConnectLoading />;
 
    const atBooking = page === 'call' && !isPending && !isRejected && !isPreview;
    if (atBooking && videoQuestions.isLoading && !videosClosed) return <ConnectLoading />;
@@ -275,6 +287,10 @@ export default function ConnectBeforeKyc() {
                }}
                userId={user.id}
                withEmma={Boolean(user.hasReferral)}
+               firstLoan={{
+                  answer: signupLoanDeal({ context: 'kyc', missedCall: Boolean(user.missedLastCall), callFirst: call.callFirst }, firstLoanAnswer)
+               }}
+               quiet={isPreview}
             />
          )}
       </div>
