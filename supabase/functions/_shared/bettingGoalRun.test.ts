@@ -122,7 +122,7 @@ const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true) => {
       ai: ask,
       send: (_c, t) => (sent.push(t), Promise.resolve({ ok: sentOk })),
       post: (_s, t) => (posts.push(t), Promise.resolve()),
-      picks: () => Promise.resolve(null),
+      picks: () => Promise.resolve({ picked: null, unsure: false }),
       askProof: () => Promise.resolve(false)
    };
    return { d, sent, posts };
@@ -252,7 +252,7 @@ Deno.test('an agent who said it all and has casino money in their history: next 
          { now, dry, ...(dry ? { ids: ['p1'] } : {}) },
          {
             ...d,
-            picks: () => Promise.resolve(picked),
+            picks: () => Promise.resolve({ picked, unsure: false }),
             askProof: (_s, user, p) => {
                // The old link is closed and the list is done before the new one goes out.
                asked.push([user, p, w.tables.proof_requests[0].status, w.goal().state]);
@@ -278,7 +278,7 @@ Deno.test('an agent who said it all and has casino money in their history: next 
 
    // Nothing to pick, the look-up fails, or the link does not go out: a person decides, as before.
    for (const over of [
-      { picks: () => Promise.resolve(null) },
+      { picks: () => Promise.resolve({ picked: null, unsure: false }) },
       { picks: () => Promise.reject(new Error('down')) },
       { askProof: () => Promise.resolve(false) },
       { askProof: () => Promise.reject(new Error('down')) }
@@ -286,7 +286,13 @@ Deno.test('an agent who said it all and has casino money in their history: next 
       const r = await run(over);
       assertEquals([r.posts.length, r.w.goal().state], [1, 'done']);
       assertStringIncludes(r.posts[0], 'Your yes or no now');
+      assert(!r.posts[0].includes('could not read one for sure'));
    }
+   // Casino money that nobody could read for sure: they are not asked, and the team knows why.
+   const blurred = await run({ picks: () => Promise.resolve({ picked: null, unsure: true }) });
+   assertEquals([blurred.asked.length, blurred.posts.length, blurred.w.goal().state], [0, 1, 'done']);
+   assertStringIncludes(blurred.posts[0], 'Your yes or no now');
+   assertStringIncludes(blurred.posts[0], 'could not read one for sure, so we did not ask for receipts');
 
    const dry = await run({}, NOW, true);
    assertEquals([dry.asked.length, dry.posts.length], [0, 0]);

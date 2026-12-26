@@ -8,8 +8,9 @@ import { INPUT, QUIET_BUTTON } from '@/app/admin/call/callParts';
 
 import { paymentWords, type Picked, type PickedPayment } from '../../../supabase/functions/_shared/agentProof';
 
-// "Proof they are an agent" in the "Ask for proof" box: the casino payments we picked from their history. The team can
-// leave one out, or add one they saw themselves. The rules are in supabase/functions/_shared/agentProof.ts.
+// "Proof they are an agent" in the "Ask for proof" box: the casino payments we picked from their history, only the ones that
+// came out the same in two looks at the picture. The team can leave one out, or add one they saw themselves. The rules are in
+// supabase/functions/_shared/agentProof.ts and agentSecondLook.ts.
 
 type Way = keyof Picked;
 /** The database keeps 5 under each ask. */
@@ -19,11 +20,14 @@ const EMPTY = { php: '', who: '', day: '', at: '' };
 export default function AgentProofPicks({
    picked,
    sites,
+   unsure = false,
    onChange
 }: {
    picked: Picked;
    /** Our list of betting names, to choose from when typing. */
    sites: string[];
+   /** There are casino payments in their history, but none that we could read for sure. */
+   unsure?: boolean;
    onChange: (picked: Picked) => void;
 }) {
    const [adding, setAdding] = useState<Way | null>(null);
@@ -67,8 +71,22 @@ export default function AgentProofPicks({
    );
    return (
       <div className="mt-1.5 space-y-2.5 rounded-md border border-[#d9d2ff] bg-[#f7f5ff] p-3" data-testid="agent-picks">
-         {part('paid', 'They show which player sent the money for:', 'No payment to a betting site found in the histories we have.')}
-         {part('back', 'They show they passed this on to a player:', 'No money back from a betting site found.')}
+         {unsure ? (
+            <p className="rounded-md bg-[#fff4d6] px-2.5 py-1.5 text-[13px] text-[#5b4300]">
+               There are casino payments in their history, but the print is too hard to read for us to be sure of one. Open the history and
+               add the payments you can see.
+            </p>
+         ) : null}
+         {part(
+            'paid',
+            'They show which player sent the money for:',
+            unsure ? 'None that we are sure about.' : 'No payment to a betting site found in the histories we have.'
+         )}
+         {part(
+            'back',
+            'They show they passed this on to a player:',
+            unsure ? 'None that we are sure about.' : 'No money back from a betting site found.'
+         )}
          {adding ? (
             <div className="space-y-1.5">
                <p className="text-[13px] font-semibold">

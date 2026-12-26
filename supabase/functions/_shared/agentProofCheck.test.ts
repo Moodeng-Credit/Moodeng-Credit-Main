@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { agentItems, type HistoryDoc, type HistoryRow, pickPayments } from './agentProof.ts';
+import { agentItems, type HistoryDoc, type HistoryRow, pickPayments, siteRows } from './agentProof.ts';
 import { agentRead, inHistory, matchPicks, readAgentProof, readSeen, type SeenPayment, splitAgent } from './agentProofCheck.ts';
 
 // Made-up people and payments only.
@@ -29,7 +29,7 @@ const DOC = history('a', [
    ['2026-11-22', '08:20 PM', 'Sent GCash to Player One', -880],
    ['2026-11-25', '08:00 PM', 'Payment to Store', -5]
 ]);
-const PICKED = pickPayments([DOC], ['Play Zone', 'Casino Plus', 'ArionPlay']);
+const PICKED = pickPayments(siteRows(DOC, ['Play Zone', 'Casino Plus', 'ArionPlay']));
 const ITEMS = agentItems(PICKED)!;
 const pay = (o: Partial<SeenPayment>): SeenPayment => ({
    file: 1,
