@@ -111,7 +111,9 @@ const pick = async (name = 'photo.jpg', type = 'image/jpeg') => {
 };
 const openSheet = async (card: 'bill' | 'gscore', text: string) => {
    await click(buttonIn(`[data-testid="help-card-${card}"]`, text));
-   await settle(80); // the lazy sheet
+   // The lazy sheet: its first load takes longer on a busy machine, so wait for it, not for a fixed time.
+   for (let i = 0; i < 100 && !container.querySelector('[data-testid="help-send-sheet"]'); i += 1) await settle(40);
+   await settle();
    expect(container.querySelector('[data-testid="help-send-sheet"]')).not.toBeNull();
 };
 
