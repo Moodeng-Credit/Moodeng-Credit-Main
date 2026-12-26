@@ -120,6 +120,7 @@ const world = (over: Any = {}) => {
       from: (table: string) => {
          let op = 'select';
          let head = false;
+         let badJson = false;
          const one = () => {
             if (table === 'users') return op === 'update' ? { ...user, loan_access_status: 'rejected' } : user;
             if (table === 'telegram_bot_settings') return { value: over.mode ?? 'reject' };
@@ -134,9 +135,11 @@ const world = (over: Any = {}) => {
             upsert: (v: Any) => ((op = 'upsert'), writes.push([table, v]), c),
             maybeSingle: () => Promise.resolve({ data: one(), error: over.broken === table ? { message: 'down' } : null }),
             single: () => Promise.resolve({ data: one(), error: null }),
-            then: (ok: Any, no: Any) => Promise.resolve(head ? { count: over.loans ?? 0, error: null } : { data: list(), error: null }).then(ok, no)
+            then: (ok: Any, no: Any) => Promise.resolve(head ? { count: over.loans ?? 0, error: null } : { data: badJson ? null : list(), error: badJson ? { message: 'invalid input syntax for type json' } : null }).then(ok, no)
          };
-         for (const m of ['eq', 'neq', 'is', 'in', 'not', 'or', 'gt', 'gte', 'lt', 'lte', 'order', 'limit', 'contains', 'overlaps', 'ilike', 'filter']) c[m] = () => c;
+         for (const m of ['eq', 'neq', 'is', 'in', 'not', 'or', 'gt', 'gte', 'lt', 'lte', 'order', 'limit', 'overlaps', 'ilike', 'filter']) c[m] = () => c;
+         // As the real one: an array goes out as {…}, which a jsonb column refuses. Only text (or an object) works.
+         c.contains = (_: Any, v: Any) => ((badJson = Array.isArray(v)), c);
          return c;
       },
       rpc: () => Promise.resolve({ data: null, error: null })

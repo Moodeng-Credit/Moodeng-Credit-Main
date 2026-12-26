@@ -39,7 +39,8 @@ export const sampleLine = (done: SampleResult['done'], found: SampleFound, where
 /** On their file, once while it is open. Never throws. */
 export const noteSample = async (svc: Pick<SupabaseClient, 'from'>, userId: string, found: SampleFound, where: string, what: string): Promise<void> => {
    try {
-      const { data: open, error } = await svc.from('team_notes').select('id').eq('user_id', userId).is('done_at', null).contains('lines', [{ key: 'sample_paper' }]).limit(1);
+      // As text: supabase-js writes a plain array as a Postgres array ({…}), and a jsonb column refuses that.
+      const { data: open, error } = await svc.from('team_notes').select('id').eq('user_id', userId).is('done_at', null).contains('lines', JSON.stringify([{ key: 'sample_paper' }])).limit(1);
       if (error) throw new Error(error.message);
       if (open?.length) return;
       const lines = [`${sampleWords(found)} It came as: ${where}.`, what].map((text) => ({ key: 'sample_paper', text }));
