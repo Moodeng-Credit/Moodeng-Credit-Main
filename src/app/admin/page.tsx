@@ -55,6 +55,7 @@ import RejectedSection from '@/app/admin/RejectedSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
 import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
 import { useDirectoryScores } from '@/app/admin/scorecard/DirectoryScores';
+import PaidServicesSection from '@/app/admin/services/PaidServicesSection';
 import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
 import ToolsSection from '@/app/admin/ToolsSection';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -542,6 +543,7 @@ function AdminPanel() {
             'proof-requests': workCount('proof-requests'),
             collect: lateWork.total,
             bills: workCount('bills'),
+            services: workCount('services'),
             'team-notes': workCount('notes'),
             referrals: workCount('interest-refunds')
          }}
@@ -743,6 +745,8 @@ function AdminPanel() {
                <BillsSection />
             </section>
          ) : null}
+
+         {activeTab === 'services' ? <PaidServicesSection /> : null}
 
          {activeTab === 'credit-line' ? (
             <section className="space-y-6">

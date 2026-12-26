@@ -81,6 +81,35 @@ export const getSendPulseBalance = async (): Promise<number | null> => {
    }
 };
 
+export type SendPulsePlan = { contacts: number | null; maxContacts: number | null; over: boolean; expired: boolean; endsAt: string | null };
+
+/** The chatbot plan: how many contacts it holds, how many we have, and the day it ends. Null when unread. Never throws. */
+export const getSendPulsePlan = async (): Promise<SendPulsePlan | null> => {
+   if (!isSendPulseConfigured()) return null;
+   try {
+      const token = await getToken();
+      if (!token) return null;
+      const res = await fetch(`${API}/chatbots/account`, { signal: AbortSignal.timeout(8000), headers: { Authorization: `Bearer ${token}` } });
+      const body = await res.json().catch(() => null);
+      const plan = body?.data?.tariff;
+      if (!res.ok || !plan) {
+         console.error('[sendpulse] plan failed', res.status, JSON.stringify(body)?.slice(0, 200));
+         return null;
+      }
+      const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      return {
+         contacts: number(body.data.statistics?.contacts),
+         maxContacts: number(plan.max_contacts),
+         over: plan.is_exceeded === true,
+         expired: plan.is_expired === true,
+         endsAt: typeof plan.expired_at === 'string' ? plan.expired_at : null
+      };
+   } catch (err) {
+      console.error('[sendpulse] plan threw', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
 /** Every failed SendPulse call goes through here: a lapsed plan (error 3005) alerts the team. */
 const noteFailure = (source: string, body: unknown) => alertSendPulseTariff(source, body, getSendPulseBalance);
 

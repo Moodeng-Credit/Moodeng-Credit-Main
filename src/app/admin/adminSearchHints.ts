@@ -25,6 +25,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    'old-loan-plans': 'People who paid Mahjid, the scammer: old loan closed by us, new loan now, $1 of each new loan pays the old one back',
    'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger; vault, advance, what we owe',
    bills: 'What we have to pay this week: vault pass-ons, affiliate payouts, lender covers; pay bills, due to BitRepo',
+   services:
+      'Is every service we use working, what credit is left in it, and when it is paid next; systems operational, status, outage, down, subscriptions, plans, renewal, top up, balance, Vercel, Supabase, UniSMS, SendPulse, Didit, KYC credit, Gemini, Alchemy, Openfort, gas, Bitrefill, domain',
    users: 'Every account: find a person, see their loans, stage, papers, wallet, ban or restrict, approve; directory, people, borrowers, lenders',
    whatsapp: 'WhatsApp messages from borrowers, and replies; inbox, chat, unread, support, Discord',
    'team-notes': 'Every open note the team wrote on an account: agreements, promises, what to ask or check; reminders, to do',

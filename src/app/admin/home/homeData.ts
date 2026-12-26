@@ -8,6 +8,7 @@ import {
 import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
 import type { HomeWorkGroup, HomeWorkItem } from '@/app/admin/home/homeWorkModel';
 import { groupOf, type PipelineFacts, pipelineRow, rowWords } from '@/app/admin/requestPipeline';
+import { loadServices, type PaidService, ServicesOffError } from '@/app/admin/services/servicesApi';
 import { isNoteDue, loadOpenTeamNotes, noteToday, type OpenTeamNote } from '@/app/admin/teamNotesApi';
 import { type BillsDue, buildBills } from '@/lib/bills';
 import { fetchAdminCreatorApplications } from '@/lib/creatorApplication';
@@ -51,6 +52,13 @@ const GROUPS = {
       tone: 'soon'
    },
    bills: { key: 'bills', title: 'Bills to pay', short: 'Bills', seeAllHref: '/admin/bills', tone: 'soon' },
+   services: {
+      key: 'services',
+      title: 'Paid services to look at',
+      short: 'Paid services',
+      seeAllHref: '/admin/services',
+      tone: 'soon'
+   },
    refunds: {
       key: 'interest-refunds',
       title: 'Interest refunds to send',
@@ -174,6 +182,28 @@ export function billsGroup(due: BillsDue): HomeWorkGroup {
    );
 }
 
+/** Services that are down, short of credit or paid in the next days. What counts is decided by the checker (service-watch). Pure. */
+export function servicesGroup(services: PaidService[]): HomeWorkGroup {
+   return ready(
+      GROUPS.services,
+      services
+         .filter((service) => service.check?.needs.length)
+         .map((service) => ({
+            id: service.key,
+            title: service.name,
+            detail: service.check!.needs.map((need) => need.words).join('. '),
+            href: `${GROUPS.services.seeAllHref}?service=${service.key}`
+         }))
+   );
+}
+
+/** No list in the database yet = nothing to look at, not a failure. */
+const servicesOrNone = () =>
+   loadServices().catch((error): PaidService[] => {
+      if (error instanceof ServicesOffError) return [];
+      throw error;
+   });
+
 async function rpc<T>(name: string): Promise<T> {
    const { data, error } = await getSupabaseBrowserClient().rpc(name as never);
    if (error) throw new Error((error as { message: string }).message);
@@ -208,6 +238,7 @@ export const HOME_WORK_LOADERS: HomeWorkLoader[] = [
    { groups: [GROUPS.incomePapers], live: true, load: async () => [paperGroup(GROUPS.incomePapers, await loadIncomePapersToDecide())] },
    { groups: [GROUPS.proofs], live: true, load: async () => [paperGroup(GROUPS.proofs, await loadProofsToReview())] },
    { groups: [GROUPS.bills], live: false, load: async () => [billsGroup(await rpc<BillsDue>('admin_bills_due'))] },
+   { groups: [GROUPS.services], live: false, load: async () => [servicesGroup(await servicesOrNone())] },
    {
       groups: [GROUPS.refunds],
       live: false,

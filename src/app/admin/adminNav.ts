@@ -25,6 +25,7 @@ export type AdminTab =
    | 'old-loan-plans'
    | 'credit-line'
    | 'bills'
+   | 'services'
    // People
    | 'users'
    | 'whatsapp'
@@ -86,7 +87,8 @@ export const navGroups: NavGroup[] = [
          { id: 'loans', label: 'All loans', section: 'Owed to us' },
          { id: 'old-loan-plans', label: 'Mahjid program', section: 'Owed to us' },
          { id: 'credit-line', label: 'Credit line', section: 'We owe' },
-         { id: 'bills', label: 'Bills', section: 'We owe' }
+         { id: 'bills', label: 'Bills', section: 'We owe' },
+         { id: 'services', label: 'Paid services', section: 'We owe' }
       ]
    },
    {
@@ -138,6 +140,8 @@ export const adminTabPath = (tab: AdminTab): string => (tab === 'home' ? '/admin
 // Pages that are gone, and where their work lives now. An old link (a bookmark, a Telegram post, a browser's
 // memory) lands on the new place instead of silently showing Home. The last lines were never pages; people type them.
 export const RETIRED_TABS: Readonly<Record<string, string>> = {
+   status: '/admin/services',
+   subscriptions: '/admin/services',
    'coming-due': '/admin/collect',
    defaults: '/admin/collect',
    'call-today': '/admin/collect?view=calls',

@@ -52,6 +52,7 @@ const ORDER = [
    'income-docs',
    'proof-requests',
    'bills',
+   'services',
    'interest-refunds'
 ];
 const TONE_RANK = { now: 0, soon: 1, plain: 2 } as const;
