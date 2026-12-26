@@ -19,7 +19,8 @@ const page = (month: number, extra: Any = {}) => ({
       date: `2026-${month}-0${i + 1}`,
       description: `Received ${month} ${i}`,
       amount: 500 + i,
-      balance: 1000 + i,
+      // The balances add up, as on a real paper: one that doesn't is looked at twice.
+      balance: 1000 + 500 * i + (i * (i + 1)) / 2,
       page: 1,
       source_text: 'x'
    })),
@@ -87,6 +88,20 @@ Deno.test('it is read a second time first: readable then = nothing is refused', 
    assertEquals(asked.filter((x) => x === 1).length, 1);
    // The second try breaks on our side: the first answer stands, it is not passed.
    assertEquals((await read([page(10), [blurry, 'down']])).doc?.photo_unread, 2);
+});
+
+Deno.test('rows that do not follow from each other: that photo is read once more, and the better read counts', async () => {
+   const whole = page(10);
+   const skipped = { ...whole, transactions: whole.transactions.filter((_: Any, i: number) => i !== 2) };
+   const better = await read([[skipped, whole], page(11)]);
+   assertEquals([better.doc?.transactions.length, better.asked.filter((x) => x === 1).length, better.asked.filter((x) => x === 2).length], [10, 2, 1]);
+   // No better, or our AI is down: the first read stands, nothing is refused.
+   for (const again of [skipped, blurry, 'down']) {
+      const same = await read([[skipped, again], page(11)]);
+      assertEquals([same.failed, same.doc?.readable, same.doc?.transactions.length, same.doc?.photo_unread], [undefined, true, 9, undefined]);
+   }
+   // One look more, never a third.
+   assertEquals((await read([[skipped, skipped, whole], page(11)])).asked.filter((x) => x === 1).length, 2);
 });
 
 Deno.test('our AI down is never their photo: the read fails as ours', async () => {
