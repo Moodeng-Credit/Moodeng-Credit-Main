@@ -19,6 +19,7 @@ From George, 2026-12-13:
 - PT Gaming
 - Playtime
 - Playmate
+- S5 Casino, "S5com" on a GCash history (added 2026-12-26). Never "S5" alone.
 
 Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
 or the company behind one. Spelling and spacing don't matter ("BINGO PLUS", "bingoplus", "GameZone").
