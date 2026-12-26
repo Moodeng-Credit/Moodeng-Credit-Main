@@ -104,6 +104,9 @@ export const idPapers: Record<string, string> = {
    'Too small to read': 'Terlalu kecil',
    'Add a photo or PDF': 'Tambah foto atau PDF',
    'Add photo or PDF': 'Tambah foto atau PDF',
+   'Did we ask for one more paper?': 'Apakah kami meminta satu dokumen lagi?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'Belum terkirim. Pakai paling banyak 6 foto atau PDF, masing-masing 10 MB, lalu coba lagi.',
    'Add a new photo or PDF': 'Tambah foto atau PDF baru',
    'Can’t open your photos?': 'Fotomu tidak bisa dibuka?',
    'One photo is too small to read. Send the full screenshot, not a preview.':

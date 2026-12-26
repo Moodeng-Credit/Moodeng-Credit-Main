@@ -71,6 +71,7 @@ describe('what a recording may carry of a request', () => {
       for (const fn of [
          'submit_proof_request',
          'add_proof_files',
+         'add_more_proof',
          'answer_proof_question',
          'my_send_link',
          'get_send_link',

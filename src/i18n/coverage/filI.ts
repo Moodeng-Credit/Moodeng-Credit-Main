@@ -268,6 +268,9 @@ export const filipinoCoverageI: Record<string, string> = {
    'Ready to send ✓': 'Ready nang i-send ✓',
    'Send now': 'I-send na',
    'Add photo or PDF': 'Mag-add ng photo o PDF',
+   'Did we ask for one more paper?': 'May hiningi pa ba kaming isang papel?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'Hindi na-send. Hanggang 6 na photo o PDF, 10 MB bawat isa, at subukan ulit.',
    'Add a new photo or PDF': 'Magdagdag ng bagong photo o PDF',
    'Add more': 'Mag-add pa',
    'Use a photo or PDF': 'Gumamit ng photo o PDF',

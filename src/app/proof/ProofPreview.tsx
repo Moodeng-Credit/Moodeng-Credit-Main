@@ -13,6 +13,7 @@ import {
    PROOF_PAGE_PROMISE_SAMPLE,
    PROOF_PAGE_QUESTIONS_SAMPLE,
    PROOF_PAGE_SAMPLE,
+   PROOF_PAGE_SENT_SAMPLE,
    PROOF_PAGE_TWO_MONTHS_SAMPLE
 } from '@/app/proof/sample';
 
@@ -27,6 +28,7 @@ const SAMPLES: Record<string, ProofPagePreview> = {
    'papers-ready': PROOF_PAGE_PAPERS_READY_SAMPLE,
    promise: PROOF_PAGE_PROMISE_SAMPLE,
    questions: PROOF_PAGE_QUESTIONS_SAMPLE,
+   sent: PROOF_PAGE_SENT_SAMPLE,
    'two-months': PROOF_PAGE_TWO_MONTHS_SAMPLE
 };
 

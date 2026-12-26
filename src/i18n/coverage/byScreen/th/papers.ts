@@ -101,6 +101,9 @@ export const thPapers: Record<string, string> = {
    'Too small to read': 'เล็กเกินไป อ่านไม่ได้',
    'Add a photo or PDF': 'เพิ่มรูปหรือ PDF',
    'Add photo or PDF': 'เพิ่มรูปหรือ PDF',
+   'Did we ask for one more paper?': 'เราขอเอกสารเพิ่มอีกหนึ่งอย่างใช่ไหม?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'ส่งไม่สำเร็จ ใช้รูปหรือ PDF ได้ไม่เกิน 6 ไฟล์ ไฟล์ละไม่เกิน 10 MB แล้วลองอีกครั้ง',
    'Add a new photo or PDF': 'เพิ่มรูปหรือ PDF ใหม่',
    'Can’t open your photos?': 'เปิดรูปของคุณไม่ได้?',
    'One photo is too small to read. Send the full screenshot, not a preview.':

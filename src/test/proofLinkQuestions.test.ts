@@ -16,6 +16,7 @@ const supa = vi.hoisted(() => ({
    home: null as unknown,
    left: 1 as number | null,
    uploadFails: false,
+   addFails: false,
    uploads: [] as string[],
    calls: [] as Array<[string, Record<string, unknown>]>
 }));
@@ -39,6 +40,7 @@ vi.mock('@/lib/supabase/client', () => ({
                error: null
             };
          if (fn === 'proof_link_questions') return { data: supa.questions, error: null };
+         if (fn === 'add_more_proof') return { data: null, error: supa.addFails ? { message: 'link closed' } : null };
          if (fn === 'my_paper_questions') return { data: supa.home, error: null };
          if (fn === 'answer_proof_question')
             return supa.left === null ? { data: null, error: { message: 'x' } } : { data: supa.left, error: null };
@@ -82,6 +84,7 @@ beforeEach(() => {
       home: null,
       left: 1,
       uploadFails: false,
+      addFails: false,
       uploads: [],
       calls: []
    });
@@ -112,8 +115,8 @@ const type = (text: string) => {
       box.dispatchEvent(new Event('input', { bubbles: true }));
    });
 };
-const pick = async (files: File[]) => {
-   const input = el.querySelector('[data-testid=proof-question-files]') as HTMLInputElement;
+const pick = async (files: File[], box = 'proof-question-files') => {
+   const input = el.querySelector(`[data-testid=${box}]`) as HTMLInputElement;
    Object.defineProperty(input, 'files', { value: files, configurable: true });
    await act(async () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -187,6 +190,44 @@ describe('the link page after Send', () => {
          root = createRoot(el);
       }
       expect(supa.calls.some(([fn]) => fn === 'proof_link_questions')).toBe(false);
+   });
+});
+
+// 2026-12-26: "submit it to the same link", and the link they had sent had no button any more.
+describe('one more paper on a link that was sent', () => {
+   const more = () => el.querySelector('[data-testid=proof-more]');
+   const added = () => supa.calls.filter(([fn]) => fn === 'add_more_proof').map(([, a]) => a);
+   const pdf = () => new File(['x'], 'GCash Nov.pdf', { type: 'application/pdf' });
+   it('takes the file for what was asked, then waits for the read like after Send', async () => {
+      supa.questions = { ask: null, reading: false, can_add: true };
+      await open();
+      expect(more()?.textContent).toContain('Did we ask for one more paper?');
+      supa.questions = { ask: null, reading: true, can_add: true };
+      await pick([pdf()], 'proof-more-visa');
+      expect(supa.uploads[0]).toMatch(new RegExp(`^${TOKEN}/more/.+-GCash_Nov\\.pdf$`));
+      expect(added()).toMatchObject([{ p_token: TOKEN, p_item: 'visa', p_files: [{ path: supa.uploads[0], mime: 'application/pdf' }] }]);
+      expect(el.textContent).toContain('We’re reading it now');
+      expect(more()).toBeNull();
+   });
+   it('did not go: says so, and the button stays', async () => {
+      supa.questions = { ask: null, reading: false, can_add: true };
+      supa.addFails = true;
+      await open();
+      await pick([pdf()], 'proof-more-visa');
+      expect(more()?.textContent).toContain('That didn’t send');
+      expect(more()?.textContent).toContain('Add photo or PDF');
+   });
+   it('not there when the server does not take more, or our AI has a question open', async () => {
+      for (const questions of [
+         { ask: null, reading: false },
+         { ask: ASK, reading: false, can_add: true }
+      ]) {
+         supa.questions = questions;
+         await open();
+         expect(more()).toBeNull();
+         await act(async () => root.unmount());
+         root = createRoot(el);
+      }
    });
 });
 
