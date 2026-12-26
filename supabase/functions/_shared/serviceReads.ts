@@ -2,8 +2,8 @@
 // what credit is left. Every reader answers with what it found and never throws; what it means is in serviceRules.ts.
 //
 // Only calls that read. No key, price or amount is in here: this repo is public.
-// Cannot be read with the keys we have: Vercel and Alchemy (their billing needs a separate access token), Supabase (no
-// billing call), Openfort (a dashboard login only) and Google Cloud (prepaid, no balance call). For those the page shows
+// Vercel and Alchemy need an access key of their own for the bill (vault: VERCEL_BILLING_TOKEN, ALCHEMY_USAGE_KEY). While
+// one is missing, that service shows its status alone. Cannot be read at all: Supabase (no billing call), Openfort (a dashboard login only) and Google Cloud (prepaid, no balance call). For those the page shows
 // the payment day and what one of us typed.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -13,7 +13,18 @@ import { getBitrefillApiKey } from './bitrefill.ts';
 import { parseCreditState } from './geminiCredit.ts';
 import { getGiftawayBalance, getGiftawayConfig } from './giftaway.ts';
 import { getSendPulseBalance, getSendPulsePlan } from './sendpulse.ts';
-import { bangkokDay, fromGoogle, fromIncidentPage, fromMeta, fromPage, fromStatusPage, type Reading } from './serviceRules.ts';
+import {
+   bangkokDay,
+   fromAlchemy,
+   fromGoogle,
+   fromIncidentPage,
+   fromMeta,
+   fromPage,
+   fromStatusPage,
+   fromVercelCharges,
+   type Reading,
+   vercelPeriod
+} from './serviceRules.ts';
 
 /** What service_watch_facts() answers: our own side of it. */
 export type Facts = {
@@ -24,9 +35,17 @@ export type Facts = {
    gemini_credit?: string | null;
    openfort_low_at?: string | null;
    gas_wallet?: string | null;
+   alchemy_key?: string | null;
+   vercel_token?: string | null;
+   vercel_team?: string | null;
    db_bytes?: number;
 };
-type Ctx = { svc: SupabaseClient; facts: Facts; now: number };
+type Ctx = {
+   svc: SupabaseClient;
+   facts: Facts;
+   now: number;
+   /** False = the open page asked, which it does every minute. */ scheduled: boolean;
+};
 type Reader = (ctx: Ctx) => Promise<Reading>;
 
 const TIMEOUT_MS = 12_000;
@@ -144,6 +163,37 @@ const gemini: Reader = async ({ facts }) => {
    return reading;
 };
 
+const alchemy: Reader = async ({ facts }) => {
+   const key = facts.alchemy_key?.trim();
+   return key ? await account('https://admin-api.alchemy.com/v1/usage/summary', { Authorization: `Bearer ${key}` }, fromAlchemy) : {};
+};
+
+/** Two calls that only read: the billing month, then its charges. Vercel limits how often we may ask, so the page's own looks keep the last answer. */
+const vercel: Reader = async ({ facts, now, scheduled }) => {
+   const token = facts.vercel_token?.trim();
+   const team = facts.vercel_team?.trim();
+   if (!token || !team) return {};
+   if (!scheduled) return { keep: true };
+   const headers = { Authorization: `Bearer ${token}` };
+   const about = await get(`https://api.vercel.com/v2/teams/${encodeURIComponent(team)}`, headers);
+   const period = about.ok ? vercelPeriod(await about.json()) : null;
+   if (!about.ok) await about.body?.cancel();
+   if (!period)
+      return { keep: true, unread: about.ok ? 'it did not say its billing month' : `it answered with an error (${about.status})` };
+   const range = new URLSearchParams({
+      teamId: team,
+      from: new Date(period.start).toISOString(),
+      to: new Date(Math.min(now, period.end)).toISOString()
+   });
+   const charges = await get(`https://api.vercel.com/v1/billing/charges?${range}`, headers);
+   const nextOn = bangkokDay(period.end);
+   if (!charges.ok) {
+      await charges.body?.cancel();
+      return { keep: true, nextOn, unread: `it answered with an error (${charges.status})` };
+   }
+   return { ...fromVercelCharges(await charges.text()), nextOn };
+};
+
 const openfort: Reader = async ({ facts }) => {
    const reading = await webPage('https://status.openfort.io/')({} as Ctx);
    const told = number(facts.openfort_low_at);
@@ -233,12 +283,12 @@ const domain: Reader = async () => {
 export const READERS: Record<string, Reader[]> = {
    website: [website],
    supabase: [statusPage('status.supabase.com'), supabase],
-   vercel: [statusPage('www.vercel-status.com')],
+   vercel: [statusPage('www.vercel-status.com'), vercel],
    gemini: [gemini],
    sendpulse: [sendpulse],
    unisms: [webPage('https://unismsapi.com/status'), unisms],
    didit: [statusPage('status.didit.me'), didit],
-   alchemy: [statusPage('status.alchemy.com')],
+   alchemy: [statusPage('status.alchemy.com'), alchemy],
    openfort: [openfort],
    'gas-wallet': [gasWallet],
    base: [statusPage('status.base.org')],

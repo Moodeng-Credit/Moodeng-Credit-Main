@@ -4,17 +4,20 @@ import {
    amountWords,
    type Before,
    comingDay,
+   fromAlchemy,
    fromGoogle,
    fromIncidentPage,
    fromMeta,
    fromPage,
    fromStatusPage,
+   fromVercelCharges,
    judge,
    postText,
    type Reading,
    type ServiceRow,
    toTell,
-   usePerDay
+   usePerDay,
+   vercelPeriod
 } from '../../supabase/functions/_shared/serviceRules';
 
 const NOW = Date.parse('2027-03-10T03:00:00Z'); // 10:00 in Bangkok
@@ -234,5 +237,67 @@ describe('what the status pages say', () => {
          '1 text',
          '0.0021 ETH'
       ]);
+   });
+});
+
+describe('what the bills say', () => {
+   const alchemy = (usd: unknown, usageLimit?: object) =>
+      fromAlchemy({ data: { totals: { monthToDate: { amount: '1', unit: 'X', usd } }, usageLimit } });
+   const charge = (more: object) => JSON.stringify({ ChargeCategory: 'Usage', EffectiveCost: 0, BilledCost: 0, ...more });
+
+   it('Alchemy: dollars this month, and a word before our own cap is reached', () => {
+      expect(alchemy('3.20')).toMatchObject({ used: 3.2, usedWords: '$3.20 used this month', over: false, near: false });
+      expect(alchemy('8', { unit: 'USD', limit: '10', used: '8', percentUsed: 80 })).toMatchObject({
+         usedWords: '$8.00 used this month, 80% of the limit we set',
+         near: true,
+         over: false
+      });
+      expect(alchemy('10', { unit: 'CU', limit: '500', used: '500' })).toMatchObject({ near: false, over: true });
+      expect(alchemy(undefined)).toEqual({});
+      expect(alchemy('')).toEqual({});
+      expect(fromAlchemy(null)).toEqual({});
+   });
+
+   it('Vercel: what we used, and what the plan does not cover, without the fixed price', () => {
+      const lines = [
+         charge({ EffectiveCost: 18, BilledCost: 0 }),
+         charge({ EffectiveCost: 7.5, BilledCost: 5.5 }),
+         '',
+         charge({ ChargeCategory: 'Purchase', EffectiveCost: 20, BilledCost: 20 })
+      ];
+      expect(fromVercelCharges(lines.join('\n'))).toEqual({
+         used: 25.5,
+         usedWords: '$25.50 used this month, $5.50 of it on top of the plan'
+      });
+      expect(fromVercelCharges('')).toEqual({ used: 0, usedWords: '$0.00 used this month, all inside the plan' });
+      expect(() => fromVercelCharges('<html>')).toThrow();
+      expect(vercelPeriod({ billing: { period: { start: 1, end: 2 } } })).toEqual({ start: 1, end: 2 });
+      expect(vercelPeriod({ billing: null })).toBeNull();
+   });
+
+   it('says what was used when the payment is near', () => {
+      const plan: Partial<ServiceRow> = { pays: 'plan', unit: null, price: 20, pay_every: 'month', next_on: '2027-03-12' };
+      expect(look(plan, { used: 25.5, usedWords: '$25.50 used this month' }).needs[0].words).toBe(
+         '$20 is due on 12 March. $25.50 used this month'
+      );
+      expect(look(plan, { usedWords: 'The database is 1 GB' }).needs[0].words).toBe('$20 is due on 12 March');
+   });
+
+   it('close to a limit is one soft warning, and reached is a hard one', () => {
+      expect(look({}, { near: true, usedWords: 'x' }).needs).toEqual([{ kind: 'near', level: 'soon', words: 'x' }]);
+      expect(kinds({}, { near: true, over: true })).toEqual(['over']);
+   });
+
+   it('keeps the last answer when it was not asked again, and its trouble too', () => {
+      const was = before({
+         used: 25.5,
+         used_words: '$25.50 used this month',
+         unread: 'it did not answer',
+         unread_since: '2027-03-08T00:00:00Z'
+      });
+      const kept = look({}, { keep: true }, was);
+      expect([kept.used, kept.used_words, kept.unread_since]).toEqual([25.5, '$25.50 used this month', '2027-03-08T00:00:00Z']);
+      expect(kept.needs.map((n) => n.kind)).toEqual(['unread']);
+      expect(look({}, {}, was).used).toBeNull();
    });
 });

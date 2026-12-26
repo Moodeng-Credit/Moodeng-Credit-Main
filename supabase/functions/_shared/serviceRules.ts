@@ -33,6 +33,10 @@ export type Reading = {
    usedWords?: string;
    /** The limit is reached and the service said so. */
    over?: boolean;
+   /** Close to its limit. */
+   near?: boolean;
+   /** What it used was not asked again this time: the last numbers stay. */
+   keep?: boolean;
    /** How much of the credit goes in a day, when we can count it ourselves. */
    perDay?: number;
    /** The next payment day, from the service itself (YYYY-MM-DD). */
@@ -41,7 +45,7 @@ export type Reading = {
    unread?: string;
 };
 
-export type Need = { kind: 'empty' | 'low' | 'short' | 'over' | 'down' | 'due' | 'unread'; level: 'now' | 'soon'; words: string };
+export type Need = { kind: 'empty' | 'low' | 'short' | 'over' | 'near' | 'down' | 'due' | 'unread'; level: 'now' | 'soon'; words: string };
 export type Told = Partial<Record<Need['kind'], string>>;
 
 /** What we saved last time (public.company_service_checks). */
@@ -51,6 +55,10 @@ export type Before = {
    balance: number | null;
    balance_at: string | null;
    unread_since: string | null;
+   used?: number | null;
+   used_limit?: number | null;
+   used_words?: string | null;
+   unread?: string | null;
    told: Told;
 } | null;
 
@@ -147,13 +155,18 @@ export const judge = (
    const perDay = reading.perDay ?? usePerDay(days);
    const daysLeft = balance !== null && balance > 0 && perDay ? Math.floor(balance / perDay) : null;
    const nextOn = reading.nextOn ?? comingDay(row.next_on, row.pay_every, today);
-   const unreadSince = reading.unread ? (before?.unread_since ?? at) : null;
+   const kept = reading.keep ? before : null;
+   const used = reading.used ?? kept?.used ?? null;
+   const usedWords = reading.usedWords ?? kept?.used_words ?? null;
+   const unread = reading.unread ?? kept?.unread ?? null;
+   const unreadSince = unread ? (before?.unread_since ?? at) : null;
 
    const needs: Need[] = [];
    if (row.in_use) {
       if (status === 'down' && now - Date.parse(statusSince) >= DOWN_FOR_MS)
          needs.push({ kind: 'down', level: 'now', words: reading.statusWords ?? 'Not working' });
-      if (reading.over) needs.push({ kind: 'over', level: 'now', words: reading.usedWords ?? 'The plan is full' });
+      if (reading.over) needs.push({ kind: 'over', level: 'now', words: usedWords ?? 'The plan is full' });
+      else if (reading.near) needs.push({ kind: 'near', level: 'soon', words: usedWords ?? 'Close to its limit' });
       if (balance !== null && row.unit && row.pays !== 'free') {
          const left = amountWords(balance, row.unit);
          const lasts =
@@ -172,18 +185,21 @@ export const judge = (
                level: 'now',
                words: `${priceWords(row.price!, row.price_currency)} is due on ${dayWords(nextOn)}, the account has ${amountWords(balance!, row.unit!)}`
             });
-         else if (n >= 0 && n <= DUE_DAYS)
+         else if (n >= 0 && n <= DUE_DAYS) {
+            // Billed by use, or with use on top of the plan: the price alone would not say what is coming.
+            const soFar = !row.unit && used !== null && usedWords ? `. ${usedWords}` : '';
             needs.push({
                kind: 'due',
                level: 'soon',
                words:
                   row.next_is === 'ends'
                      ? `Ends ${n <= 1 ? inDays(n) : `on ${dayWords(nextOn)}`}`
-                     : `${row.price ? `${priceWords(row.price, row.price_currency)} is` : 'Payment'} due ${n <= 1 ? inDays(n) : `on ${dayWords(nextOn)}`}`
+                     : `${row.price ? `${priceWords(row.price, row.price_currency)} is` : 'Payment'} due ${n <= 1 ? inDays(n) : `on ${dayWords(nextOn)}`}${soFar}`
             });
+         }
       }
-      if (reading.unread && unreadSince && now - Date.parse(unreadSince) >= UNREAD_FOR_MS)
-         needs.push({ kind: 'unread', level: 'soon', words: `We can't read its credit: ${reading.unread}` });
+      if (unread && unreadSince && now - Date.parse(unreadSince) >= UNREAD_FOR_MS)
+         needs.push({ kind: 'unread', level: 'soon', words: `We can't read its credit: ${unread}` });
    }
 
    return {
@@ -192,12 +208,12 @@ export const judge = (
       status_since: statusSince,
       balance: live,
       balance_at: liveAt,
-      used: reading.used ?? null,
-      used_limit: reading.usedLimit ?? null,
-      used_words: reading.usedWords ?? null,
+      used,
+      used_limit: reading.usedLimit ?? kept?.used_limit ?? null,
+      used_words: usedWords,
       days_left: daysLeft,
       next_on: nextOn,
-      unread: reading.unread ?? null,
+      unread,
       unread_since: unreadSince,
       needs
    };
@@ -236,6 +252,56 @@ export const postText = (items: ToTell[]): string | null => {
    );
    const back = items.filter((item) => item.back).map((item) => `✅ ${item.name} works again`);
    return lines.length || back.length ? ['Paid services', ...lines, ...back].join('\n') : null;
+};
+
+// ---- What the bills say ----
+
+const NEAR = 80;
+/** Alchemy's usage summary: dollars since the 1st, and how much of our own cap that is (admin-api, "Get usage summary"). */
+export const fromAlchemy = (json: unknown): Reading => {
+   const data = (
+      json as {
+         data?: { totals?: { monthToDate?: { usd?: unknown } }; usageLimit?: { limit?: unknown; used?: unknown; percentUsed?: unknown } };
+      } | null
+   )?.data;
+   const usd = data?.totals?.monthToDate?.usd;
+   const used = usd === undefined || usd === null || usd === '' ? NaN : Number(usd);
+   if (!Number.isFinite(used)) return {};
+   const cap = data?.usageLimit;
+   const share =
+      typeof cap?.percentUsed === 'number'
+         ? cap.percentUsed
+         : Number(cap?.limit) > 0
+           ? (Number(cap?.used) / Number(cap?.limit)) * 100
+           : NaN;
+   const known = Number.isFinite(share);
+   return {
+      used,
+      usedWords: `${amountWords(used, 'USD')} used this month${known ? `, ${Math.floor(share)}% of the limit we set` : ''}`,
+      over: known && share >= 100,
+      near: known && share >= NEAR && share < 100
+   };
+};
+
+/** The billing month of a Vercel team, in ms. Null when it does not say. */
+export const vercelPeriod = (team: unknown): { start: number; end: number } | null => {
+   const period = (team as { billing?: { period?: { start?: unknown; end?: unknown } | null } } | null)?.billing?.period;
+   return typeof period?.start === 'number' && typeof period.end === 'number' ? { start: period.start, end: period.end } : null;
+};
+
+/** Vercel's charges, one JSON object a line. What we used, and the part the plan's own credit did not cover. */
+export const fromVercelCharges = (lines: string): Reading => {
+   let used = 0;
+   let onTop = 0;
+   for (const line of lines.split('\n')) {
+      if (!line.trim()) continue;
+      const row = JSON.parse(line) as { ChargeCategory?: string; EffectiveCost?: unknown; BilledCost?: unknown };
+      if (row.ChargeCategory !== 'Usage') continue;
+      used += Number(row.EffectiveCost) || 0;
+      onTop += Number(row.BilledCost) || 0;
+   }
+   const extra = onTop >= 0.005 ? `, ${amountWords(onTop, 'USD')} of it on top of the plan` : ', all inside the plan';
+   return { used, usedWords: `${amountWords(used, 'USD')} used this month${extra}` };
 };
 
 // ---- What the status pages say ----
