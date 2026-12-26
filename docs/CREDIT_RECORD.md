@@ -194,8 +194,7 @@ Not changed, on purpose:
   request the borrower's wallet address (funding needs it). Making an account is open to anyone, so this
   is a door with a sign-in on it, not a wall. Closing it further means deciding what a lender may see
   before funding.
-- Limits: `get_public_credit_limit` still answers anyone who has a user id. A visitor no longer gets user
-  ids from us.
+- Limits: `get_public_credit_limit` answers signed-in people only, for any user id.
 - The home page's "Just funded" list: initials, amount and time of the last six funded loans.
 
 ## Open decisions (George)
