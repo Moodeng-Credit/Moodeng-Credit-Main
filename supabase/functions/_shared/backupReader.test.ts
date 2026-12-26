@@ -27,7 +27,7 @@ const claude = (out: unknown, stop = 'end_turn') => {
 const claudeError = (status: number, type: string, message: string) =>
    new Response(JSON.stringify({ type: 'error', error: { type, message } }), { status, headers: { 'content-type': 'application/json' } });
 
-const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; file?: Uint8Array; mime?: string; forMs?: number; backupOnly?: boolean; photoToo?: boolean }) => {
+const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; file?: Uint8Array; mime?: string; forMs?: number; backupOnly?: boolean; photoToo?: boolean; elsewhere?: string[] }) => {
    const seen = { gemini: [] as string[], claude: [] as string[] };
    const single = { select: () => single, eq: () => single, in: () => single, order: () => single, limit: () => single, maybeSingle: () => Promise.resolve({ data: null }), then: undefined };
    const costs: unknown[] = [];
@@ -53,7 +53,7 @@ const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; fi
             answers: {},
             files: [{ item: 'cf_payslips', path: 'a', name: 'a.jpg', mime: o.mime ?? 'image/jpeg', size: 10 }, ...(o.photoToo ? [{ item: 'cf_payslips', path: 'b', name: 'b.png', mime: 'image/png', size: 10 }] : [])]
          },
-         { histories: () => Promise.resolve([]), forMs: o.forMs, backupOnly: o.backupOnly }
+         { histories: () => Promise.resolve([]), forMs: o.forMs, backupOnly: o.backupOnly, ...(o.elsewhere ? { elsewhere: () => Promise.resolve(o.elsewhere as string[]) } : {}) }
       );
       return { read, costs, ...seen };
    } finally {
@@ -84,6 +84,15 @@ test('no backup key: Gemini alone, and nothing goes anywhere else', async () => 
    assertEquals([r.read?.lines, r.read?.by, r.gemini.length, r.claude.length], [READ.lines, undefined, 2, 0]);
    const off = await run({ gemini: () => new Response('', { status: 402 }) });
    assertEquals([off.read, off.claude.length], [null, 0]);
+});
+
+test('papers sent another way: the AI is told, and the team sees them in a line of our own', async () => {
+   const r = await run({ gemini: (_n, b) => gemini(answerFor(b)), elsewhere: ['GCash history 21 Oct to 21 Nov'] });
+   assertEquals(r.gemini.filter((b) => b.includes("don't judge them): GCash history 21 Oct to 21 Nov")).length, 1);
+   assertEquals(r.read?.checks, [{ tone: 'note', text: 'Also sent to us another way: GCash history 21 Oct to 21 Nov' }]);
+   assertEquals(r.read?.worry, 'none');
+   const none = await run({ gemini: (_n, b) => gemini(answerFor(b)), elsewhere: [] });
+   assertEquals([none.read?.checks, none.gemini.some((b) => b.includes("we have these, you don't get the files"))], [undefined, false]);
 });
 
 test('Gemini answers: the backup is never asked', async () => {

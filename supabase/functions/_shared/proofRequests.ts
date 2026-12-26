@@ -14,8 +14,9 @@ import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { checkProofBets } from './proofBets.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
+import { sentElsewhere } from './proofOnFile.ts';
 import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
-import { loadPayLandingInputs } from './payLanding.ts';
+import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -414,8 +415,19 @@ export const rereadProof = async (supabase: SupabaseClient, id: string) => {
  * Each read stays apart: pages are never joined here, so a gap between two never reads as covered.
  */
 export const historiesOnFile = async (supabase: Pick<SupabaseClient, 'from'>, userId: string): Promise<PayHistory[]> => {
-   const { reads } = await loadPayLandingInputs(supabase, userId);
-   return reads.flatMap((r) => [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e as Extracted | null) ?? []));
+   return historiesIn((await loadPayLandingInputs(supabase, userId)).reads);
+};
+const historiesIn = (reads: StoredRead[]): PayHistory[] =>
+   reads.flatMap((r) => [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e as Extracted | null) ?? []));
+
+/** What we hold besides this link's files, loaded once: the histories for the payday check, and the names of the papers. */
+const papersOnFile = (supabase: SupabaseClient, row: { id: string; user_id: string }) => {
+   let loading: ReturnType<typeof loadPayLandingInputs> | null = null;
+   const load = () => (loading ??= loadPayLandingInputs(supabase, row.user_id));
+   return {
+      histories: async () => historiesIn((await load()).reads),
+      elsewhere: async () => sentElsewhere((await load()).reads, row.id)
+   };
 };
 
 type Sent = {
@@ -483,7 +495,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
             locked = true;
             return `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`;
          },
-         histories: () => historiesOnFile(supabase, row.user_id),
+         ...papersOnFile(supabase, row),
          theirName: () => loadAccountHolderName(supabase, row.user_id),
          copied: (papers) => (copied = papers),
          forMs: RECHECK_MS,
@@ -643,7 +655,7 @@ const postFollowupRead = async (
                   files.map((f) => f.path)
                )}`;
             },
-            histories: () => historiesOnFile(supabase, row.user_id),
+            ...papersOnFile(supabase, row),
             theirName: () => loadAccountHolderName(supabase, row.user_id)
          }
       );
