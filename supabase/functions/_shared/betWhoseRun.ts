@@ -8,7 +8,7 @@
 // Nobody is approved, turned down or written to. `dry: true` with `ids` (users) saves nothing and gives back what it read.
 // Switch: telegram_bot_settings.bet_whose_since; no row = off.
 import type { HistoryDoc } from './agentProof.ts';
-import { type Link, type Screen, talkOf } from './betTalk.ts';
+import { type Link, type Screen, talkOf, withChoices } from './betTalk.ts';
 import type { Line } from './bettingGoal.ts';
 import {
    betFacts,
@@ -123,7 +123,7 @@ export const readWhose = async (
    const s = screen as (Screen & { graded_at: string }) | null;
    const chat = messages.filter((m) => m.text?.trim() && Date.parse(m.at) > now - CHAT_DAYS * DAY);
    const talk = withEarlier(
-      talkOf(s ?? NO_SCREEN, (links ?? []) as Link[], chat, s?.graded_at ?? new Date(now).toISOString()).slice(-MAX_LINES),
+      withChoices(talkOf(s ?? NO_SCREEN, (links ?? []) as Link[], chat, s?.graded_at ?? new Date(now).toISOString())).slice(-MAX_LINES),
       got.before?.whose
    );
    // Betting in a history that carries another person's name is not on this account.

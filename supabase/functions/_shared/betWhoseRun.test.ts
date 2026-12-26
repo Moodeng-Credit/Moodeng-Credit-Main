@@ -1,6 +1,7 @@
 // The run around betWhose.ts: what is loaded, what is saved, and that nobody is written to. Everybody here is made up.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
+import { withChoices } from './betTalk.ts';
 import { readWhose, runBetWhose, type WhoseDeps, whoseNow, withEarlier } from './betWhoseRun.ts';
 
 const NOW = Date.parse('2026-12-20T04:00:00Z');
@@ -160,4 +161,18 @@ Deno.test('what they told us before stays when the chat has moved on', () => {
       ]
    );
    assertEquals(withEarlier([{ ...line, text: 'Yes I load  accounts there' }], { said } as never).length, 1);
+});
+
+Deno.test('a number they answered with is shown with the choice it stands for, and only then', () => {
+   const line = (n: number, who: 'us' | 'them', text: string, where = 'Messenger') => ({ n, who, where, at: '2026-12-10T01:00:00Z', text });
+   const ask = 'Who made these payments?\n\n1. I did\n2. Somebody else used my account';
+   const last = (...t: Array<ReturnType<typeof line>>) => withChoices(t).at(-1)!.text;
+   assertEquals(last(line(1, 'us', ask), line(2, 'them', ' 2 ')), '2 (Somebody else used my account)');
+   assertEquals(last(line(1, 'us', ask), line(2, 'them', '3')), '3');
+   assertEquals(last(line(1, 'us', ask), line(2, 'them', '2 of them')), '2 of them');
+   // Our question came from another place, or something else was said last.
+   assertEquals(last(line(1, 'us', ask, 'their page'), line(2, 'them', '2')), '2');
+   assertEquals(last(line(1, 'us', ask), line(2, 'us', 'How many people live with you?'), line(3, 'them', '2')), '2');
+   // A list of questions is not a list of choices.
+   assertEquals(last(line(1, 'us', '1. Who did you pay?\n2. How many times?'), line(2, 'them', '2')), '2');
 });
