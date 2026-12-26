@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, beforeRequestOf, stillNeededMessage, payNotShown, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, readsInOrder, oldestRowFirst, betterRows, rowsBroken, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -288,6 +288,53 @@ Deno.test('mergeExtracted: a misread copy of an overlap row is dropped; balances
    assertEquals(m.transactions.map((t) => t.amount), [-100, -55, 1000]);
    const flags = runChecks(m, computeMetrics(m), ctx);
    assert(!flags.some((f) => f.code === 'balance_math' || f.code === 'running_balance'));
+});
+
+// 2026-12-27, made-up rows: three screenshots of a bank app, newest sent first, overlapping by a row.
+const DAYS = [
+   tx('2026-10-01', 700, 700.5, 'Transfer'), tx('2026-10-01', -700, 0.5, 'Transfer'), tx('2026-10-04', 300, 300.5, 'Transfer'),
+   tx('2026-10-04', 2500, 2800.5, 'Transfer'), tx('2026-10-04', -2800, 0.5, 'Transfer'), tx('2026-10-10', 8000, 8000.5, 'Transfer'),
+   tx('2026-10-10', 15000, 23000.5, 'Payroll'), tx('2026-10-10', -23000, 0.5, 'Transfer'), tx('2026-10-15', 900, 900.5, 'Transfer')
+];
+const shots = (cuts: Array<[number, number]>, newestOnTop: boolean) =>
+   cuts.map(([a, b], i) => {
+      const rows = DAYS.slice(a, b).map((t) => ({ ...t, page: i + 1 }));
+      return base({ doc_type: 'bank_statement', opening_balance: null, closing_balance: null, transactions: newestOnTop ? rows.reverse() : rows });
+   });
+Deno.test('mergeExtracted: screenshots sent newest first keep every row, whichever way each one lists them', () => {
+   for (const newestOnTop of [false, true])
+      for (const cuts of [[[7, 9], [4, 8], [0, 5]], [[0, 5], [4, 8], [7, 9]], [[7, 9], [3, 7], [0, 3]], [[4, 8], [7, 9], [0, 5]]] as Array<Array<[number, number]>>) {
+         const m = mergeExtracted(shots(cuts, newestOnTop));
+         assertEquals(m.transactions.map((t) => [t.amount, t.balance]), DAYS.map((t) => [t.amount, t.balance]));
+         assertEquals(balanceBreakRefs(m.transactions), []);
+         assertEquals([m.opening_balance, m.closing_balance], [0.5, 900.5]);
+      }
+});
+
+Deno.test('readsInOrder: photos of one and the same day go by their balances; unknown ones stay as sent', () => {
+   const day = [100, 100, 100, 100, 100, 100].map((n, i) => tx('2026-10-20', n, (i + 1) * 100));
+   assertEquals(readsInOrder([day.slice(4), day.slice(2, 4), day.slice(0, 2)]).flat(), day);
+   const bare = [[tx('2026-10-20', 5, null)], [tx('2026-10-20', 6, null)]];
+   assertEquals(readsInOrder(bare), bare);
+   // The rows of a day that only has out-of-order lines are not turned round.
+   const wallet = [tx('2026-10-20', -300, 50), tx('2026-10-21', 300, 350)];
+   assertEquals(oldestRowFirst(wallet), wallet);
+});
+
+Deno.test('mergeExtracted: a row no other photo has is never dropped as a copy', () => {
+   const a = base({ transactions: [tx('2026-10-20', 100, 100, 'A'), tx('2026-10-20', -40, 900, 'Only here')] });
+   const b = base({ transactions: [tx('2026-10-21', 50, 150, 'B')] });
+   assertEquals(mergeExtracted([a, b]).transactions.length, 3);
+});
+
+Deno.test('betterRows: the second look is kept only when it adds up better and lost no row', () => {
+   const good = base({ transactions: [500, 500, 500, 500].map((n, i) => tx('2026-10-20', -n, 2000 - 500 * (i + 1))) });
+   const skipped = { ...good, transactions: good.transactions.filter((_, i) => i !== 1) };
+   assertEquals([rowsBroken(good), rowsBroken(skipped)], [0, 1]);
+   assertEquals(betterRows(skipped, good), good);
+   assertEquals(betterRows(good, skipped), good);
+   const shorter = { ...good, transactions: good.transactions.slice(0, 1) };
+   assertEquals(betterRows(skipped, shorter), skipped);
 });
 
 Deno.test('LEAN LEND auto-approve: LEAN LEND or LEND, on unless switched off, never on red or resend', () => {

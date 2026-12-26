@@ -2090,6 +2090,57 @@ const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
    return own ? slips.map((s) => (s === own ? { ...s, total_deductions: p?.total_deductions as number, deduction_sections: p?.deduction_sections ?? [] } : s)) : slips;
 };
 
+// ---- Joining the photos of one history (2026-12-27) ---------------------------------------------------
+// Bank apps list the newest row first, and people send the newest screenshot first. Joined in the order they were sent,
+// a day that runs over two photos came out back to front: a good row then broke the running balance, was taken for a
+// misread copy and thrown away, and the paper was marked "our read can't be trusted" although every row had been read.
+// So before joining: every read oldest row first, and the reads in the order of their days; reads of one and the same day
+// go by their balances.
+type Rows = ExtractedTransaction[];
+const rowFollows = (before: ExtractedTransaction | undefined, t: ExtractedTransaction | undefined): boolean =>
+   before?.balance != null && t?.balance != null && Math.abs(before.balance + t.amount - t.balance) <= BALANCE_SLACK;
+
+/** One read's rows, turned round when its own balances and days say the newest row is on top. Pure. */
+export const oldestRowFirst = (tx: Rows): Rows => {
+   let down = 0;
+   let up = 0;
+   for (let i = 1; i < tx.length; i++) {
+      if (tx[i].date > tx[i - 1].date && tx[i - 1].date) return tx;
+      if (rowFollows(tx[i - 1], tx[i])) down++;
+      if (rowFollows(tx[i], tx[i - 1])) up++;
+   }
+   return up > down ? [...tx].reverse() : tx;
+};
+
+/** Does read b go on where read a stops: its first row follows a's last one, or is a later row of a (an overlap)? Pure. */
+const readFollows = (a: Rows, b: Rows): boolean =>
+   rowFollows(a[a.length - 1], b[0]) || a.slice(1).some((t) => t.date === b[0]?.date && t.balance != null && t.balance === b[0].balance && t.amount === b[0].amount);
+
+/** The reads of one history in the order things happened. Reads nothing can be said about keep the order they came in. Pure. */
+export const readsInOrder = (reads: Rows[]): Rows[] => {
+   const items = reads.map((rows) => {
+      const tx = oldestRowFirst(rows);
+      const days = tx.map((t) => t.date).filter(Boolean).sort();
+      return { tx, from: days[0] ?? '', to: days[days.length - 1] ?? '' };
+   });
+   const sorted = items.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+   const out: Rows[] = [];
+   for (let i = 0; i < sorted.length; ) {
+      let end = i + 1;
+      while (end < sorted.length && sorted[end].from === sorted[i].from && sorted[end].to === sorted[i].to) end++;
+      const same = sorted.slice(i, end).map((x) => x.tx);
+      while (same.length) {
+         const last = out[out.length - 1];
+         // What goes on from the read before it; else the one that goes on from none of the others.
+         const next = last?.length ? same.findIndex((b) => readFollows(last, b)) : -1;
+         const start = next >= 0 ? next : same.findIndex((b) => !same.some((a) => a !== b && readFollows(a, b)));
+         out.push(...same.splice(Math.max(0, start), 1));
+      }
+      i = end;
+   }
+   return out;
+};
+
 /**
  * Several reads of one send (a long history split into batches of screenshots) → one document. Rows
  * that show up twice because screenshots overlap are kept once. Pure.
@@ -2108,10 +2159,12 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    // screenshot. Twice on one page is two real rows (two identical same-day rows on one
    // statement page were once kept once, and the missing row became a red "closing balance doesn't add up").
    const kept = new Map<string, number>();
-   const transactions = read
-      .flatMap((p) => {
+   const readOf = new Map<ExtractedTransaction, number>();
+   const transactions = readsInOrder(read.map((p) => p.transactions))
+      .flatMap((rows, from) => {
          const here = new Map<string, number>();
-         return p.transactions.filter((t) => {
+         return rows.filter((t) => {
+            readOf.set(t, from);
             const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
             const onPage = `${t.page}|${key}`;
             const n = (here.get(onPage) ?? 0) + 1;
@@ -2123,14 +2176,23 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       })
       .sort((a, b) => a.date.localeCompare(b.date))
       // A row read twice from an overlap, with a wrong amount, breaks the running balance where the rows
-      // either side of it join up exactly: that row is the misread copy, so it's dropped.
+      // either side of it join up exactly: that row is the misread copy, so it's dropped. Only a row that another read
+      // has too (same day, same direction, and the same words, amount or balance) can be a copy.
       .filter((t, i, all) => {
          const prev = all[i - 1];
          const next = all[i + 1];
          if (!prev || !next || prev.balance == null || t.balance == null || next.balance == null) return true;
          const fits = Math.abs(prev.balance + t.amount - t.balance) <= 1;
          const joinsWithout = Math.abs(prev.balance + next.amount - next.balance) <= 1;
-         return fits || !joinsWithout;
+         if (fits || !joinsWithout) return true;
+         const words = (x: ExtractedTransaction) => x.description.trim().toLowerCase();
+         return !all.some(
+            (o) =>
+               readOf.get(o) !== readOf.get(t) &&
+               o.date === t.date &&
+               Math.sign(o.amount) === Math.sign(t.amount) &&
+               (words(o) === words(t) || o.amount === t.amount || o.balance === t.balance)
+         );
       });
    // Balances at the ends come from the rows themselves (which read covered which end isn't known).
    const firstRow = transactions[0];
@@ -2285,6 +2347,17 @@ const onPage = (doc: Extracted, page: number): Extracted => ({
 /** A payslip whose other half may be on the next photo. */
 const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.gross_pay == null || doc.payslip.net_pay == null);
 
+/** For the second look at a photo whose rows don't add up. */
+export const BROKEN_ROWS_NOTE = `
+
+THIS PICTURE WAS READ ONCE ALREADY and the running balance did not follow from row to row: a row was skipped or a digit was misread. Go through it again line by line from top to bottom. Rows that look the same (same name, same amount) are separate rows: list every one of them. Copy what is printed; never change a number to make it add up.`;
+/** Rows of one photo that don't follow from the row before (either direction, signs repaired from the balance first). Pure. */
+export const rowsBroken = (doc: Extracted): number =>
+   doc.readable && HISTORY_TYPES.has(doc.doc_type) ? balanceBreakRefs(signsFromBalance(oldestRowFirst(doc.transactions)).transactions).length : 0;
+/** The second read only when it adds up better and lost no row. Pure. */
+export const betterRows = (first: Extracted, again: Extracted): Extracted =>
+   again.readable && !cutOffRefused(again) && again.doc_type === first.doc_type && again.transactions.length >= first.transactions.length && rowsBroken(again) < rowsBroken(first) ? again : first;
+
 /**
  * Neighbouring picture pages, read by the photo reader: each picture alone, as tested. A payslip can run over two
  * photos, so when one comes back half (or doesn't add up: the recheck) up to three are read together. Any picture not
@@ -2326,13 +2399,22 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
          return unread(again, i) ? { ...again, photo_unread: from + i + 1 } : seen(again, i);
       })
    );
+   // One photo whose own rows don't follow from each other: a row was skipped or misread, so it is read once more, and the
+   // better of the two is kept. No answer in time: the first one stands, with its flag for the team.
+   const settled = await Promise.all(
+      alone.map(async (doc, i) => {
+         if (!rowsBroken(doc)) return doc;
+         const again = await reader.read([photos[i]], { ...opts, system: opts.system + BROKEN_ROWS_NOTE }).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(() => null);
+         return again ? betterRows(doc, again) : doc;
+      })
+   );
    // A refused page is an answer about this send: a second read of all the photos as one payslip must not lose it.
-   if (!few || alone.some((d) => cutOffRefused(d) || d.photo_unread) || !alone.some(halfPayslip)) return datesTwice(alone);
+   if (!few || alone.some((d) => cutOffRefused(d) || d.photo_unread) || !alone.some(halfPayslip)) return datesTwice(settled);
    const joined = await together();
    // Each photo read alone has said what take-home pay is printed on it: a joint read that gives another one mixed papers.
    const printed = alone.flatMap((d) => [d.payslip?.net_pay, ...(d.slips ?? []).map((s) => s.net_pay)]).filter((n): n is number => n != null);
    const net = joined[0].payslip?.net_pay;
-   return net != null && printed.length && !printed.some((n) => Math.abs(n - net) <= 1) ? alone : joined;
+   return net != null && printed.length && !printed.some((n) => Math.abs(n - net) <= 1) ? settled : joined;
 };
 
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
