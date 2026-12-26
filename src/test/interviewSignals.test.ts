@@ -45,7 +45,10 @@ describe('betting names in a history line', () => {
       ['Pay bills - PCSO Lotto', 'Lotto'],
       ['online casino deposit', 'casino'],
       ['sports bet payment', 'bet'],
-      ['taya sa lotto', 'Lotto']
+      ['taya sa lotto', 'Lotto'],
+      ['Payment to S5com', 'S5.com'],
+      ['Payment to S5.com 0000123456789', 'S5.com'],
+      ['Received GCash from S5 CASINO', 'S5 Casino']
    ])('%s', (text, name) => expect(matchGambling(text)).toBe(name));
    it.each([
       'Send Money to Elizabeth Cruz',
@@ -59,7 +62,10 @@ describe('betting names in a history line', () => {
       'Jollibee Slotenville branch',
       'Payment to Lazada',
       'Betadine Pharmacy',
-      'Transfer to Scat Terrado'
+      'Transfer to Scat Terrado',
+      'Payment to Samsung Galaxy S5 case',
+      'Unit S5 Commonwealth Ave rent',
+      'Payment to MS5 Computer Shop'
    ])('not betting: %s', (text) => expect(matchGambling(text)).toBeNull());
    it('uses the list it is given (the settings row)', () => {
       expect(matchGambling('LuckyDuck88 deposit', [...GAMBLING_SEED, 'LuckyDuck88'])).toBe('LuckyDuck88');

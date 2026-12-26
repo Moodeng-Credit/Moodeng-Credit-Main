@@ -508,6 +508,9 @@ export const GAMBLING_SEED: readonly string[] = [
    'NuStar',
    'Gamemaster',
    'Playmate',
+   // 2026-12-26 (George): S5 Casino; GCash prints "Payment to S5com". Never "S5" alone: a phone, a flat, a class.
+   'S5.com',
+   'S5 Casino',
    'Lotto',
    'PCSO',
    'Slots',
