@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+   <!-- moodeng.app/pdax: the PDAX repay steps for anyone, no sign-in. Same pictures as the Repay guide
+        (src/views/repay/AppGuideSteps.tsx). moodeng.app/pdax/16.50 fills in the pesos for a $16.50 loan. The GCash
+        twin is gcrypto-guide.html: a fix to the shared parts (language, copy, rate) belongs in both. -->
+   <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+      <title>Pay your Moodeng loan with PDAX</title>
+      <meta name="description" content="Buy USDCBASE in PDAX and pay your loan, step by step with pictures." />
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Moodeng Credit" />
+      <meta property="og:title" content="Pay your Moodeng loan with PDAX" />
+      <meta property="og:description" content="8 steps with pictures." />
+      <meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://moodeng.app/pdax" />
+      <link rel="icon" href="/favicon.ico" />
+      <style>
+         :root { color-scheme: light; }
+         * { box-sizing: border-box; }
+         html { -webkit-text-size-adjust: 100%; }
+         body { margin: 0; background: #fff9ea; color: #2a1d0e; font: 500 17px/1.45 Figtree, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+         main { max-width: 480px; margin: 0 auto; padding: 16px 16px 56px; }
+         .bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+         .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; }
+         .brand img { width: 30px; height: 30px; }
+         .lang { display: flex; border-radius: 999px; background: #f3e8c8; padding: 3px; }
+         .lang button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: #6b5432; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+         .lang button[aria-pressed='true'] { background: #fff; color: #2a1d0e; box-shadow: 0 1px 3px rgba(74, 42, 0, 0.18); }
+         h1 { margin: 0; font-size: 30px; line-height: 1.12; letter-spacing: -0.02em; font-weight: 800; }
+         .owe { margin: 8px 0 0; font-size: 19px; font-weight: 700; color: #6b5432; }
+         ol { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 14px; }
+         .card { background: #fff; border: 1px solid #f0e6c8; border-radius: 22px; padding: 16px; display: grid; gap: 12px; }
+         .head { display: flex; gap: 12px; align-items: flex-start; }
+         .n { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #ffd75a; color: #4a2a00; display: grid; place-items: center; font-weight: 800; }
+         h2 { margin: 0; font-size: 20px; line-height: 1.2; font-weight: 800; }
+         .head p { margin: 4px 0 0; color: #5c4d36; }
+         .shot { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid #f0e6c8; }
+         .tip { margin: 0; padding: 10px 12px; border: 2px dotted #b9a67c; border-radius: 14px; text-align: center; font-size: 18px; font-weight: 800; color: #3b2a12; }
+         .boxes { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: #f4f7fc; color: #0b2a5b; font-weight: 700; }
+         .boxes span { font-size: 14px; }
+         .box { margin-top: 2px; padding: 8px 12px; border: 1px solid #d5dbe6; border-radius: 8px; background: #fff; }
+         .on .box { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 2.5px solid #6010d2; }
+         .on b { font-size: 19px; }
+         .copy { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: #6010d2; color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+         .gold { display: flex; align-items: center; justify-content: center; min-height: 56px; border-radius: 18px; background: linear-gradient(#ffe27a, #ffbe1a); box-shadow: 0 4px 0 #d99a00; color: #4a2a00; font-size: 18px; font-weight: 800; text-decoration: none; }
+         .warn { margin: 0; color: #9b1c1c; font-weight: 700; text-align: center; }
+         .note { margin: 0; color: #5c4d36; font-weight: 700; text-align: center; }
+         .help { margin: 24px 0 0; text-align: center; font-weight: 700; }
+         .help a { display: inline-block; padding: 12px; color: #6010d2; }
+         @media (max-width: 374px) { .lang button { padding: 0 10px; } .brand { font-size: 15px; } }
+         button:focus-visible, a:focus-visible { outline: 3px solid #6010d2; outline-offset: 2px; }
+         [hidden] { display: none !important; }
+      </style>
+   </head>
+   <body>
+      <main>
+         <div class="bar">
+            <div class="brand"><img src="/moodenglogo.png" alt="" width="30" height="30" />Moodeng Credit</div>
+            <div class="lang">
+               <button type="button" data-lang="en" aria-pressed="true">English</button>
+               <button type="button" data-lang="fil" aria-pressed="false">Filipino</button>
+            </div>
+         </div>
+
+         <h1 data-fil="Bayaran ang loan mo gamit ang PDAX">Pay your loan with PDAX</h1>
+         <p class="owe" id="owe" hidden><span data-fil="Babayaran:">To pay:</span> <span id="owe-usd"></span></p>
+
+         <ol>
+            <li class="card">
+               <div class="head">
+                  <span class="n">1</span>
+                  <div>
+                     <h2 data-fil="Buksan ang PDAX, i-tap ang Cash in">Open PDAX, tap Cash in</h2>
+                     <p data-fil="Kopyahin ang PDAX account number mo.">Copy your PDAX account number.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step0a-cashin.webp" width="600" height="677" alt="PDAX Portfolio: the Cash in button" />
+               <p class="note" data-fil="Bago sa PDAX? Puwedeng umabot nang isang araw o higit pa ang approval. Magsimula nang maaga.">New to PDAX? Approval can take a day or more. Start early.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">2</span>
+                  <div>
+                     <h2 data-fil="Magpadala ng pesos sa PDAX">Send pesos to PDAX</h2>
+                     <p data-fil="Bangko mo o GCash → InstaPay → PDAX. I-paste ang account number mo.">Your bank or GCash → InstaPay → PDAX. Paste your account number.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step0b-instapay.webp" width="640" height="557" alt="Example: sending pesos to PDAX with InstaPay in the UnionBank app" loading="lazy" />
+               <p class="tip" id="pesos" hidden><span data-fil="Magpadala ng at least">Send at least</span> <span id="pesos-php"></span></p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">3</span>
+                  <div>
+                     <h2>Markets → USDCBASE/PHP</h2>
+                     <p data-fil="I-search ang “usdc”. Piliin ang may nakasulat na Base.">Search “usdc”. Pick the one that says Base.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step4-usdcbase.webp" width="600" height="752" alt="PDAX Markets: USDCBASE/PHP, with Base under the name" loading="lazy" />
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">4</span>
+                  <div>
+                     <h2 data-fil="I-tap ang Buy, i-type ang pesos">Tap Buy, type the pesos</h2>
+                     <p data-fil="Sa pesos (₱) i-type, hindi USDC. Tapos i-tap ang Buy USDC.">Type it in pesos (₱), not USDC. Then tap Buy USDC.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step6-amount.webp" width="600" height="760" alt="PDAX: the peso box and the Buy USDC button" loading="lazy" />
+               <div class="boxes">
+                  <div class="on">
+                     <span data-fil="I-type ito sa PDAX">Type this in PDAX</span>
+                     <div class="box">
+                        <span><b id="buy" hidden></b><b id="buy-any" data-fil="ang pesos na nasa Repay page">the pesos on your Repay page</b></span>
+                        <button class="copy" type="button" id="copy" data-fil="Kopyahin" hidden>Copy</button>
+                     </div>
+                  </div>
+               </div>
+               <p class="note" data-fil="May “Insufficient PHP Balance”? Mag-cash in muna ng pesos.">Says “Insufficient PHP Balance”? Cash in more pesos first.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">5</span>
+                  <div>
+                     <h2 data-fil="Kopyahin ang Moodeng address mo">Copy your Moodeng address</h2>
+                     <p data-fil="Piliin ang PDAX. Sundan hanggang makita ang address mo.">Choose PDAX. Follow it until you see your address.</p>
+                  </div>
+               </div>
+               <a class="gold" href="/repay" data-fil="Kunin ang address ko">Get my address</a>
+               <p class="warn" data-fil="Sa address na iyon lang magpadala. Huwag sa ibang tao.">Send only to that address. Never to a person.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">6</span>
+                  <div>
+                     <h2>Portfolio → Send → USDCBASE</h2>
+                     <p data-fil="I-search ang “usdc”, i-tap ang USDCBASE.">Search “usdc”, tap USDCBASE.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step8-coin.webp" width="480" height="680" alt="PDAX: USDCBASE picked in the list of coins to send" loading="lazy" />
+               <p class="warn" data-fil="USDCBASE lang. Puwedeng mawala ang pera sa iba.">USDCBASE only. Money sent as another one can be lost.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">7</span>
+                  <div>
+                     <h2 data-fil="I-paste ang address mo, ipadala lahat">Paste your address, send it all</h2>
+                     <p data-fil="I-slide ang halaga hanggang dulo sa kanan. Iwanang walang laman ang MEMO.">Slide the amount all the way to the right. Leave the MEMO box empty.</p>
+                  </div>
+               </div>
+               <img class="shot" src="/repay-guides/pdax/step10-max-send.webp" width="480" height="990" alt="PDAX send screen: the amount slider, the address box and the Send button" loading="lazy" />
+               <p class="note" data-fil="Puwedeng mag-email ng code ang PDAX.">PDAX may email you a code.</p>
+            </li>
+
+            <li class="card">
+               <div class="head">
+                  <span class="n">8</span>
+                  <div>
+                     <h2 data-fil="Bumalik at tingnan kung bayad na">Go back and check it is paid</h2>
+                     <p data-fil="Puwedeng umabot ng 30 minuto. Kung may “Bayaran” na button, i-tap ito.">It can take 30 minutes. If you see a Pay button, tap it.</p>
+                  </div>
+               </div>
+               <a class="gold" href="/repay" data-fil="Tingnan ang loan ko">Check my loan</a>
+               <p class="warn" data-fil="Wala pa? Huwag magpadala ulit. I-message kami.">Not there yet? Don’t send again. Message us.</p>
+            </li>
+         </ol>
+
+         <p class="help"><a href="https://m.me/61589106561061?ref=pdax_guide" data-fil="Naguguluhan? I-message kami">Stuck? Message us</a></p>
+      </main>
+
+      <script>
+         (function () {
+            var byId = function (id) { return document.getElementById(id); };
+            var lang = 'en';
+            var buy = null;
+
+            // Same sum as pdaxPesosValue in Repay.tsx: 0.50 USDC for the send fee, 3% for PDAX's price, up to the next ₱10.
+            var match = /^\/pdax\/(\d{1,4}(?:\.\d{1,2})?)\/?$/.exec(location.pathname);
+            var owed = match ? Number(match[1]) : 0;
+            if (owed > 0) {
+               byId('owe-usd').textContent = '$' + owed.toFixed(2);
+               byId('owe').hidden = false;
+               var showPesos = function (rate) {
+                  var pesos = Math.ceil(((owed + 0.5) * rate * 1.03) / 10) * 10;
+                  buy = String(pesos);
+                  byId('pesos-php').textContent = '₱' + pesos.toLocaleString('en-PH');
+                  byId('pesos').hidden = false;
+                  byId('buy').textContent = '₱' + pesos.toLocaleString('en-PH');
+                  byId('buy').hidden = false;
+                  byId('buy-any').hidden = true;
+                  byId('copy').hidden = false;
+               };
+               // The rate the app got from us in the last few days (PHP_RATE_KEY in src/lib/useUsdcRate.ts), else the live
+               // market rate. Neither = no peso amount: an old rate would tell them to buy too little.
+               var kept = null;
+               try { kept = JSON.parse(localStorage.getItem('moodeng.phpRate')); } catch (e) { kept = null; }
+               if (kept && kept.rate >= 40 && kept.rate <= 90 && Date.now() - Date.parse(kept.rateOn) < 4 * 86400000) {
+                  showPesos(kept.rate);
+               } else {
+                  fetch('https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=php')
+                     .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+                     .then(function (d) {
+                        var rate = d && d['usd-coin'] && d['usd-coin'].php;
+                        if (rate > 0) showPesos(rate);
+                     })
+                     .catch(function () {});
+               }
+            }
+
+            var lines = Array.prototype.map.call(document.querySelectorAll('[data-fil]'), function (el) {
+               return { el: el, en: el.textContent, fil: el.getAttribute('data-fil') };
+            });
+            var buttons = document.querySelectorAll('[data-lang]');
+            var setLang = function (next) {
+               lang = next;
+               document.documentElement.lang = next;
+               lines.forEach(function (l) { l.el.textContent = l[next]; });
+               buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === next)); });
+            };
+            buttons.forEach(function (b) {
+               b.addEventListener('click', function () { setLang(b.getAttribute('data-lang')); });
+            });
+            // The language they use in the app (LOCALE_STORAGE_KEY), else the phone's.
+            var saved = null;
+            try { saved = localStorage.getItem('md_locale'); } catch (e) { saved = null; }
+            if (/^(fil|tl)/i.test(saved || navigator.language || '')) setLang('fil');
+
+            // Messenger's browser can refuse the clipboard: fall back to the old copy, and only say Copied when it worked.
+            var oldCopy = function (text) {
+               var box = document.createElement('textarea');
+               box.value = text;
+               box.setAttribute('readonly', '');
+               box.style.position = 'fixed';
+               box.style.opacity = '0';
+               document.body.appendChild(box);
+               box.select();
+               box.setSelectionRange(0, text.length);
+               var ok = false;
+               try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+               box.remove();
+               return ok;
+            };
+            byId('copy').addEventListener('click', function () {
+               var button = this;
+               var say = function (ok) {
+                  if (!ok) return;
+                  button.textContent = lang === 'fil' ? 'Nakopya ✓' : 'Copied ✓';
+                  setTimeout(function () { button.textContent = lang === 'fil' ? 'Kopyahin' : 'Copy'; }, 2000);
+               };
+               if (navigator.clipboard && navigator.clipboard.writeText) {
+                  navigator.clipboard.writeText(buy).then(function () { say(true); }, function () { say(oldCopy(buy)); });
+               } else say(oldCopy(buy));
+            });
+         })();
+      </script>
+   </body>
+</html>

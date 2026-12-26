@@ -252,9 +252,12 @@ function routeMatches(route, path) {
    }
 }
 
+/** The repay steps with pictures: public like the landing pages, but outside public/landing. */
+const PICTURE_GUIDES = ['/gcrypto-guide.html', '/pdax-guide.html'];
+
 /**
  * The landing pages to list, read from vercel.json: each route that serves a public/landing/*.html file (or the
- * GCrypto guide) whose own canonical address is that route. One file often answers to several addresses
+ * GCrypto or PDAX guide) whose own canonical address is that route. One file often answers to several addresses
  * (/companies, /for-companies, /agencies): only the one the page itself calls canonical is listed, so /your-record,
  * whose canonical is /credit-record, is not. Never throws: a page that cannot be read is left out, with a warning.
  */
@@ -267,7 +270,7 @@ function readLandingPages() {
       return [];
    }
    const files = new Set(
-      routes.map((route) => route.dest).filter((dest) => /^\/landing\/[^/]+\.html$/.test(dest ?? '') || dest === '/gcrypto-guide.html')
+      routes.map((route) => route.dest).filter((dest) => /^\/landing\/[^/]+\.html$/.test(dest ?? '') || PICTURE_GUIDES.includes(dest))
    );
    const pages = [];
    for (const file of files) {
@@ -291,7 +294,7 @@ function readLandingPages() {
 }
 
 /**
- * Landing pages vercel.json serves as their own static HTML (public/landing/*.html, public/gcrypto-guide.html).
+ * Landing pages vercel.json serves as their own static HTML (public/landing/*.html and the two picture guides).
  * They are not prerendered (they are already static) but they belong in the sitemap. The app has the same list by
  * hand in src/content/links.ts (it must not read files); the article test holds the two together.
  */
@@ -305,7 +308,7 @@ export const SITEMAP_EXCLUDED_ROUTES = ['/privacy'];
 
 const LEGAL = ['/privacy-policy', '/terms', '/data-deletion'];
 const TOP_PAGES = { '/': 1.0, '/how-it-works': 0.9, '/credit-levels': 0.9, '/academy': 0.9, '/learn': 0.9, '/learn/why-we-use-usdc': 0.9 };
-const MINOR_PAGES = { '/about': 0.6, '/gcrypto': 0.7, '/support/getting-started': 0.7, '/blogs': 0.7 };
+const MINOR_PAGES = { '/about': 0.6, '/gcrypto': 0.7, '/pdax': 0.7, '/support/getting-started': 0.7, '/blogs': 0.7 };
 const WEEKLY = ['/', '/blogs', '/learn', '/stocks'];
 
 const newest = (dates) => dates.filter(isIsoDate).sort().at(-1);

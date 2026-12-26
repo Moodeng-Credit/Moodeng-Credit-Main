@@ -116,6 +116,7 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/for-lenders': 'Moodeng for lenders',
    '/companies': 'Moodeng Credit for companies',
    '/gcrypto': 'Pay your Moodeng loan with GCash',
+   '/pdax': 'Pay your Moodeng loan with PDAX',
    '/academy': 'Moodeng Academy',
    '/academy/money': 'Money and getting started',
    '/learn': 'Guides and money lessons',

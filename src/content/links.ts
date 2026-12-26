@@ -21,6 +21,7 @@ export const STATIC_LANDING_PATHS: readonly string[] = [
    '/for-lenders',
    '/companies',
    '/gcrypto',
+   '/pdax',
    '/stocks',
    '/the-loan',
    '/payday-gap',

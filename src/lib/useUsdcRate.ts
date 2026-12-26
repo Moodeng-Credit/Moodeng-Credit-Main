@@ -9,7 +9,7 @@ export const FALLBACK_RATE: Record<Currency, number> = { php: 64, usd: 1, eur: 0
 
 /* Pesos: our own daily rate (public.get_usd_php_rate). Each phone used to ask CoinGecko, and when that refused, Repay
    showed too few pesos for the loan. The last good answer stays on the phone, so a failed call shows that one, and the
-   amount doesn't jump while the page opens. public/gcrypto-guide.html reads the same key. */
+   amount doesn't jump while the page opens. public/gcrypto-guide.html and pdax-guide.html read the same key. */
 export const PHP_RATE_KEY = 'moodeng.phpRate';
 export type PhpRate = { rate: number; rateOn: string };
 const ASK_AGAIN_MS = 60 * 60_000;

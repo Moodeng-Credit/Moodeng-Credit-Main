@@ -122,7 +122,8 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
             {
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
-               text: 'Type the peso amount that Moodeng shows you, and buy USDCBASE. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours, so open it early.'
+               text: 'Type the peso amount that Moodeng shows you, and buy USDCBASE. PDAX may charge a fee, so check the screen. PDAX says checking a new account can take up to 72 hours, so open it early.',
+               href: '/pdax'
             }
          ]
       },

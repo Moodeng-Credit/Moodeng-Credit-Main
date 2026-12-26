@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCALE_STORAGE_KEY } from '@/i18n/translations';
 import { PHP_RATE_KEY } from '@/lib/useUsdcRate';
 import { suggestedBuyAmount } from '@/views/repay/gcryptoBuyAmount';
-import { gcryptoGuideHref } from '@/views/repay/RepayStory';
+import { pictureGuideHref } from '@/views/repay/RepayStory';
 
 const routes = (JSON.parse(readFileSync('vercel.json', 'utf8')) as { routes: { src?: string; dest?: string }[] }).routes;
 const servedBy = (path: string) => routes.find((r) => r.src && r.dest && new RegExp(r.src).test(path))?.dest;
@@ -39,9 +39,9 @@ describe('the public GCrypto guide (moodeng.app/gcrypto)', () => {
    });
 
    it('the repay page opens it with the amount still missing', () => {
-      expect(gcryptoGuideHref(16.5)).toBe('/gcrypto/16.50');
-      for (const missing of [null, 0]) expect(gcryptoGuideHref(missing)).toBe('/gcrypto');
-      expect(servedBy(gcryptoGuideHref(16.5))).toBe('/gcrypto-guide.html');
+      expect(pictureGuideHref('gcrypto', 16.5)).toBe('/gcrypto/16.50');
+      for (const missing of [null, 0]) expect(pictureGuideHref('gcrypto', missing)).toBe('/gcrypto');
+      expect(servedBy(pictureGuideHref('gcrypto', 16.5))).toBe('/gcrypto-guide.html');
    });
 
    it('every picture is there', () => {
