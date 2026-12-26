@@ -84,14 +84,19 @@ export const thScreen: Record<string, string> = {
    'Growing… 🌿': 'กำลังเติบโต… 🌿',
    'Almost ready ✨': 'ใกล้พร้อมแล้ว ✨',
    'Ready! ✅': 'พร้อมแล้ว! ✅',
-   'Find a quiet place': 'หาที่เงียบ ๆ',
-   'Face a light or a window': 'หันหน้าเข้าหาแสงไฟหรือหน้าต่าง',
-   'Keep your whole face on the screen': 'ให้เห็นใบหน้าทั้งหมดอยู่ในจอ',
-   'Hold the phone at eye level': 'ถือโทรศัพท์ให้อยู่ระดับสายตา',
    'A hippo recording itself on a phone with a ring light in a quiet room':
       'ฮิปโปกำลังบันทึกวิดีโอตัวเองด้วยโทรศัพท์ พร้อมไฟวงแหวน ในห้องที่เงียบ',
    'Before you record 🎥': 'ก่อนเริ่มบันทึกวิดีโอ 🎥',
    'I’m ready': 'ฉันพร้อมแล้ว',
+   // The short tips and the loan line on "Before you record" (the loan line is on Connect Messenger too).
+   'First loans are usually': 'เงินกู้ครั้งแรกมักจะเป็น',
+   'You pay back': 'คุณจ่ายคืน',
+   'Up to 45 seconds': 'ไม่เกิน 45 วินาที',
+   'Up to 15 seconds': 'ไม่เกิน 15 วินาที',
+   'Quiet place': 'ที่เงียบ ๆ',
+   'Face the light': 'หันหน้าเข้าหาแสง',
+   'Whole face on screen': 'เห็นหน้าทั้งหมดในจอ',
+   'Phone at eye level': 'โทรศัพท์อยู่ระดับสายตา',
    'Your application is waiting, not rejected. Please answer below, so the team can decide.':
       'ใบสมัครของคุณกำลังรออยู่ ไม่ได้ถูกปฏิเสธ โปรดตอบด้านล่างเพื่อให้ทีมงานตัดสินใจได้',
    'We’ll message you on Messenger, usually within a day. You don’t need to do anything until then.':

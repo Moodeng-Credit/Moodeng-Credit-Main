@@ -29,7 +29,8 @@ export function ConnectHero({
    title,
    subtitle,
    trail,
-   small = false
+   small = false,
+   below
 }: {
    image: string;
    title: ReactNode;
@@ -37,6 +38,8 @@ export function ConnectHero({
    trail?: ReactNode;
    /** A long screen: a smaller hippo, so the first thing to tap is on the screen at once. */
    small?: boolean;
+   /** One short thing under the hippo that belongs to the hello, like the first loan line. */
+   below?: ReactNode;
 }) {
    // Duolingo-style: the step trail on top as the progress bar, then the hippo "saying" the step in
    // a speech bubble — one compact header, so the step's content and its button get the screen.
@@ -66,6 +69,7 @@ export function ConnectHero({
                ) : null}
             </div>
          </div>
+         {below}
       </div>
    );
 }

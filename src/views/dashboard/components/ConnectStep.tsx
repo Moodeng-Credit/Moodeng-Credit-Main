@@ -1,11 +1,14 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { CalendarPlus, CalendarX, Check, Gift, Hourglass, IdCard, Lock, MessagesSquare, ShieldCheck, Sparkles, Unlock, Video, Wallet } from 'lucide-react';
+import posthog from 'posthog-js';
 import { useNavigate } from 'react-router-dom';
 
 import { closedText, fetchClosedAccount } from '@/app/documents/closedAccount';
+import FirstLoanLine from '@/app/screen/deal/FirstLoanLine';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
+import { type LoanLineAnswer, signupLoanDeal, useLoanLineView, useSeenOnce } from '@/lib/firstLoanLine';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { LoanAccessStatus } from '@/types/authTypes';
 import { playDing, playSuccess } from '@/lib/uiSounds';
@@ -72,6 +75,15 @@ const ERROR_COPY: Record<string, string> = {
    account_inactive: "Your account can't apply right now. Message us on Messenger for help."
 };
 
+// Counting only: it must never break the page.
+const count = (event: string, props: Record<string, unknown>) => {
+   try {
+      posthog.capture(event, props);
+   } catch {
+      // not counted
+   }
+};
+
 export type ConnectPage = 'contact' | 'about' | 'intro' | 'call';
 
 const PAGE_ORDER: Record<ConnectPage, number> = { contact: 0, about: 1, intro: 2, call: 3 };
@@ -114,7 +126,9 @@ export default function ConnectStep({
    page: controlledPage,
    onPageChange,
    onBack,
-   onSubmitted
+   onSubmitted,
+   firstLoan,
+   quiet = false
 }: {
    userId: string;
    displayName: string;
@@ -138,9 +152,22 @@ export default function ConnectStep({
    onPageChange?: (page: ConnectPage) => void;
    onBack: () => void;
    onSubmitted: (status: LoanAccessStatus) => void | Promise<void>;
+   // Sign-up: what a first loan usually is, under the hello (src/lib/firstLoanLine.ts). Left out = no line.
+   // answer: undefined = still on its way, null = nothing to show.
+   firstLoan?: { answer: LoanLineAnswer };
+   // Dev preview: nothing is counted.
+   quiet?: boolean;
 }) {
    const [localPage, setLocalPage] = useState<ConnectPage>('contact');
    const page = controlledPage ?? localPage;
+   const loanDeal = firstLoan ? signupLoanDeal({ context, missedCall, callFirst: false }, firstLoan.answer) : null;
+   const loanView = useLoanLineView(loanDeal);
+   const amountShown = loanView === 'show';
+   // Counted once: the sign-up Connect Messenger screen was seen, with or without the amount. It waits for the answer
+   // to be settled (or for them to leave or go on, if that comes first), so amount_shown is final.
+   const countSeen = useSeenOnce(!quiet && context === 'kyc' && page === 'contact', loanDeal !== undefined, () =>
+      count('connect_step_seen', { amount_shown: amountShown, missed_call: missedCall })
+   );
    const setPage = (next: ConnectPage) => (onPageChange ? onPageChange(next) : setLocalPage(next));
    const showAbout = needsAbout && Boolean(renderAbout);
    // Kept in sessionStorage so a reload on ?step=call doesn't lose what they wrote on the goal page.
@@ -278,8 +305,13 @@ export default function ConnectStep({
                // Onboarding (pre-KYC): there's no earlier card to go back to (the wallet's done), so this
                // is an explicit, low-key way out — "Get verified" on every screen brings them back here.
                backLabel={context === 'kyc' ? 'Look around first' : undefined}
-               onBack={onBack}
+               onBack={() => {
+                  countSeen();
+                  if (!quiet && context === 'kyc') count('connect_step_left', { amount_shown: amountShown });
+                  onBack();
+               }}
                onContinue={() => {
+                  countSeen();
                   setError('');
                   advance(showAbout ? 'about' : 'intro', {
                      key: 'contact',
@@ -310,6 +342,9 @@ export default function ConnectStep({
                                : "Glad you're here!"
                      }
                      trail={trail('contact')}
+                     // Room for the loan line comes from a smaller hippo, so the buttons stay on the screen.
+                     small={loanView !== 'none'}
+                     below={loanView === 'none' ? undefined : <FirstLoanLine rate={loanDeal?.rate ?? null} view={loanView} />}
                   />
                }
             />

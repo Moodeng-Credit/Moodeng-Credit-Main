@@ -23,14 +23,19 @@ export const filScreen: Record<string, string> = {
    'Growing… 🌿': 'Tumutubo… 🌿',
    'Almost ready ✨': 'Halos ready na ✨',
    'Ready! ✅': 'Ready na! ✅',
-   'Find a quiet place': 'Humanap ng tahimik na lugar',
-   'Face a light or a window': 'Humarap sa ilaw o bintana',
-   'Keep your whole face on the screen': 'Dapat kita ang buong mukha mo sa screen',
-   'Hold the phone at eye level': 'Hawakan ang phone sa tapat ng mata mo',
    'A hippo recording itself on a phone with a ring light in a quiet room':
       'Hippo na nagre-record ng sarili sa phone, may ring light, sa tahimik na kuwarto',
    'Before you record 🎥': 'Bago ka mag-record 🎥',
    'I’m ready': 'Ready na ako',
+   // The short tips and the loan line on "Before you record" (the loan line is on Connect Messenger too).
+   'First loans are usually': 'Kadalasan, ang unang loan ay',
+   'You pay back': 'Babayaran mo',
+   'Up to 45 seconds': 'Hanggang 45 segundo',
+   'Up to 15 seconds': 'Hanggang 15 segundo',
+   'Quiet place': 'Tahimik na lugar',
+   'Face the light': 'Humarap sa ilaw',
+   'Whole face on screen': 'Kita ang buong mukha',
+   'Phone at eye level': 'Phone sa tapat ng mata',
    'Your application is waiting, not rejected. Please answer below, so the team can decide.':
       'Naghihintay ang application mo, hindi ito rejected. Pakisagot sa ibaba para makapag-decide ang team.',
    'We need your answer': 'Kailangan namin ang sagot mo',

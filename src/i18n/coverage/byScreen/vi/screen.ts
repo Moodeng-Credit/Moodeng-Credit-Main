@@ -85,14 +85,19 @@ export const viScreen: Record<string, string> = {
    'Growing… 🌿': 'Đang lớn dần… 🌿',
    'Almost ready ✨': 'Sắp sẵn sàng ✨',
    'Ready! ✅': 'Sẵn sàng! ✅',
-   'Find a quiet place': 'Tìm một nơi yên tĩnh',
-   'Face a light or a window': 'Quay mặt về phía đèn hoặc cửa sổ',
-   'Keep your whole face on the screen': 'Giữ cả khuôn mặt bạn trong màn hình',
-   'Hold the phone at eye level': 'Giữ điện thoại ngang tầm mắt',
    'A hippo recording itself on a phone with a ring light in a quiet room':
       'Một cô hà mã tự quay video bằng điện thoại với đèn ring light trong căn phòng yên tĩnh',
    'Before you record 🎥': 'Trước khi quay 🎥',
    'I’m ready': 'Tôi sẵn sàng rồi',
+   // The short tips and the loan line on "Before you record" (the loan line is on Connect Messenger too).
+   'First loans are usually': 'Khoản vay đầu tiên thường là',
+   'You pay back': 'Bạn trả lại',
+   'Up to 45 seconds': 'Tối đa 45 giây',
+   'Up to 15 seconds': 'Tối đa 15 giây',
+   'Quiet place': 'Nơi yên tĩnh',
+   'Face the light': 'Quay mặt về phía sáng',
+   'Whole face on screen': 'Thấy rõ cả khuôn mặt',
+   'Phone at eye level': 'Điện thoại ngang tầm mắt',
    'Your application is waiting, not rejected. Please answer below, so the team can decide.':
       'Hồ sơ của bạn đang chờ, không phải bị từ chối. Vui lòng trả lời bên dưới để đội ngũ có thể quyết định.',
    'We’ll message you on Messenger, usually within a day. You don’t need to do anything until then.':
