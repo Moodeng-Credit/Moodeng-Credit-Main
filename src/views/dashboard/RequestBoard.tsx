@@ -23,6 +23,7 @@ import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowSte
 import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
@@ -122,9 +123,12 @@ import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestMo
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
+import { CurrentLimitProvider } from '@/views/dashboard-v2/currentLimit';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
+import { amountAfterClaim, useClaimFirst } from '@/views/dashboard/useClaimFirst';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 import RequestStatusCard from '@/views/dashboard/components/RequestStatusCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
@@ -782,6 +786,7 @@ function RequestBoard$() {
          shouldShowBorrowerTour
       ]
    );
+   const cardsV2 = useCardsV2Enabled();
    // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
    const oldLoan = useOldLoanPlan(isAuthenticated && isBorrower && !isIndo && showModal);
    // Started, but the agreement is not signed: that first, then the form (the server refuses the request without it).
@@ -789,7 +794,42 @@ function RequestBoard$() {
    // A small extra they agreed to on their next loan (src/lib/loanDeal.ts): the same, its own agreement first.
    const loanDeal = useLoanDeal(isAuthenticated && isBorrower && !isIndo && showModal);
    const signDealFirst = payFirst === null && !isSubmitting && !signFirst && Boolean(loanDeal?.contract);
-   const formOpen = showModal && payFirst === null && !signFirst && !signDealFirst;
+   // A raise that waits is claimed before the form opens (src/views/dashboard/useClaimFirst.ts), so they never ask for
+   // a loan at their old limit without knowing. Not when the request sends itself: they are done with the form then.
+   const claimFirst = useClaimFirst({
+      on:
+         isAuthenticated &&
+         isBorrower &&
+         !isIndo &&
+         !isReferralTestMode &&
+         !isLenderTourPreview &&
+         !shouldShowBorrowerTour &&
+         !autoSendLoanRequest,
+      opened: showModal && payFirst === null && !signFirst && !signDealFirst,
+      ready: hasLoadedRequestBoardLoans
+   });
+   const formOpen = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   const handleClaimedFirst = (newLimit: number) => {
+      claimFirst.onClaimed();
+      const amount = amountAfterClaim(loanAmount, availableCreditLimit, newLimit - usedCreditAmount);
+      if (amount === null) return;
+      setLoanAmount(amount);
+      // A saved request opens on the step they left, past the amount: back to the amount, so they see the new one.
+      setLoanRequestResume((resume) =>
+         resume
+            ? {
+                 ...resume,
+                 flow: {
+                    ...resume.flow,
+                    showPapersStep: false,
+                    showBorrowerContextStep: false,
+                    showContactsStep: false,
+                    showVideoCallStep: false
+                 }
+              }
+            : resume
+      );
+   };
    const oldLoanExtra = oldLoan?.extra || loanDeal?.extra || 0;
    // Their list comes first, then the form's file; asked for sooner if the form opens (or the tour is about to open it).
    // Once wanted it stays, so a refresh of the list never takes the form away with what they typed.
@@ -3132,6 +3172,14 @@ function RequestBoard$() {
          {showModal && signDealFirst && loanDeal ? (
             <OldLoanFirst onClose={handleCloseModal}>
                <LoanDealCard deal={loanDeal} locale={locale} />
+            </OldLoanFirst>
+         ) : null}
+         {showModal && claimFirst.step === 'wait' && payFirst === null && !signFirst && !signDealFirst ? <LoanFormLoading /> : null}
+         {claimFirst.step === 'claim' ? (
+            <OldLoanFirst onClose={claimFirst.claimed && cardsV2 ? null : claimFirst.done} testId="claim-first">
+               <CurrentLimitProvider value={effectiveCreditLimit > 0 ? effectiveCreditLimit : null}>
+                  <LimitClaimCard inForm onClaimed={handleClaimedFirst} onClosed={claimFirst.done} />
+               </CurrentLimitProvider>
             </OldLoanFirst>
          ) : null}
          {formOpen && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (

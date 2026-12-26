@@ -82,6 +82,7 @@ const CashoutFaceCheck = /* @__PURE__ */ lazyPage(() => import('@/views/withdraw
 const CongratulationsPage = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/congratulations/page'));
 const ConnectBeforeKycPage = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/connect/page'));
 const ConnectLinesPage = /* @__PURE__ */ lazyPage(() => import('@/app/connect/page'));
+const ClaimPage = /* @__PURE__ */ lazyPage(() => import('@/app/claim/page'));
 const ConnectLinesPreview = /* @__PURE__ */ lazyPage(() => import('@/app/connect/ConnectLinesPreview'));
 const ContinuePage = /* @__PURE__ */ lazyPage(() => import('@/views/onboarding/ContinuePage'));
 const CreatorApplyPage = /* @__PURE__ */ lazyPage(() => import('@/app/creator/page'));
@@ -719,6 +720,17 @@ export default function App() {
                   <ProtectedRoute>
                      <RoleGuard>
                         <DashboardV2 />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The link to send someone whose raise waits: straight to the claim card. */}
+            <Route
+               path="/claim"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <ClaimPage />
                      </RoleGuard>
                   </ProtectedRoute>
                }

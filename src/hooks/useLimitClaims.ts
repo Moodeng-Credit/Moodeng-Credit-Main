@@ -37,10 +37,13 @@ const limitClaimsQuery = (enabled: boolean) => ({
    staleTime: 0
 });
 
-/** `known` is false until a read has answered (or while it failed): don't say a limit moved, or didn't, on a guess. */
-export const useLimitClaims = (enabled: boolean): { claims: LimitClaims; known: boolean } => {
+/**
+ * `known` is false until a read has answered (or while it failed): don't say a limit moved, or didn't, on a guess.
+ * `settled` is true once there is nothing to wait for: it answered, it failed, or it is off.
+ */
+export const useLimitClaims = (enabled: boolean): { claims: LimitClaims; known: boolean; settled: boolean } => {
    const { data, isError } = useQuery(limitClaimsQuery(enabled));
-   return { claims: data ?? NOTHING, known: enabled && data !== undefined && !isError };
+   return { claims: data ?? NOTHING, known: enabled && data !== undefined && !isError, settled: !enabled || data !== undefined || isError };
 };
 
 /**
