@@ -12,6 +12,8 @@ import { amountAfterClaim, CLAIM_EMPTY_MS, CLAIM_WAIT_MS, type ClaimFirstStep, u
 
 const server = { claims: { total: 0, sureWaiting: false } as { total: number; sureWaiting: boolean; proof?: 'send' }, settled: true };
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('react-redux', () => ({ useSelector: () => ({ cs: 25, isDidit: 'ACTIVE' }) }));
+vi.mock('@/hooks/usePace', () => ({ usePace: () => ({ pace: { limit: 25, quest: null }, known: true }) }));
 vi.mock('@/hooks/useBorrowAgain', () => ({ useBorrowAgain: () => 30 }));
 vi.mock('@/views/shareWins/ShareWinButton', () => ({ default: () => null, ShareWinCard: () => null }));
 vi.mock('@/hooks/useLimitClaims', () => ({
@@ -149,11 +151,12 @@ describe('moodeng.app/claim', () => {
       );
    const tap = (id: string) => act(() => (box.querySelector(`[data-testid="${id}"]`) as HTMLElement).click());
 
-   it('shows the claim card without the amount, and the new limit after the tap', () => {
+   it('shows the limit they have and not the raise, then the new limit after the tap', () => {
       server.claims.total = 5;
       open();
       expect(box.textContent).toContain('You earned a limit increase');
-      expect(box.textContent).not.toMatch(/\$\d/);
+      // Only the limit they already have, never the raise or where it lands.
+      expect(box.textContent?.match(/\$\d+/g)).toEqual(['$25']);
       tap('limit-claim-button');
       expect(box.querySelector('[data-testid="claim-page"]')).not.toBeNull();
       expect(box.textContent).toContain('$30');

@@ -7,7 +7,7 @@ import Loading from '@/components/Loading';
 
 import { useLimitClaims } from '@/hooks/useLimitClaims';
 
-import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitClaimCardAlone from '@/views/dashboard-v2/components/LimitClaimCardAlone';
 import { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
 
 /**
@@ -28,7 +28,7 @@ export default function ClaimPage() {
    if (!shown && claims.total <= 0) return settled ? <Navigate to="/dashboard" replace /> : <Loading />;
    return (
       <OldLoanFirst onClose={claimed && cardsV2 ? null : leave} testId="claim-page">
-         <LimitClaimCard onClaimed={() => setClaimed(true)} onClosed={leave} />
+         <LimitClaimCardAlone onClaimed={() => setClaimed(true)} onClosed={leave} />
       </OldLoanFirst>
    );
 }
