@@ -52,13 +52,15 @@ export const answerQuestion = async (
    }
 };
 
-/** What the link's own page asks. reading = our AI is still at it. undefined = could not look. Never throws. */
-export const fetchLinkQuestions = async (token: string): Promise<{ ask: PaperAsk | null; reading: boolean } | undefined> => {
+/** What the link's own page asks. reading = our AI is still at it. canAdd = it still takes files (add_more_proof). undefined = could not look. Never throws. */
+export const fetchLinkQuestions = async (
+   token: string
+): Promise<{ ask: PaperAsk | null; reading: boolean; canAdd: boolean } | undefined> => {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('proof_link_questions' as never, { p_token: token } as never);
       if (error) return undefined;
-      const r = (data ?? {}) as { ask?: unknown; reading?: unknown };
-      return { ask: parsePaperAsk(r.ask), reading: r.reading === true };
+      const r = (data ?? {}) as { ask?: unknown; reading?: unknown; can_add?: unknown };
+      return { ask: parsePaperAsk(r.ask), reading: r.reading === true, canAdd: r.can_add === true };
    } catch {
       return undefined;
    }
@@ -67,25 +69,46 @@ export const fetchLinkQuestions = async (token: string): Promise<{ ask: PaperAsk
 const LINK_FILE = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
 export const LINK_MAX_FILES = 6;
 const LINK_MAX_BYTES = 10 * 1024 * 1024;
+type LinkFile = { path: string; name: string; mime: string; size: number };
+/** Every file up in the link's own folder, or null: the wrong kind, too many, or one did not go. */
+const uploadToLink = async (token: string, folder: string, picked: File[]): Promise<LinkFile[] | null> => {
+   if (!picked.length || picked.length > LINK_MAX_FILES || picked.some((f) => !LINK_FILE.test(f.type) || f.size > LINK_MAX_BYTES))
+      return null;
+   const files: LinkFile[] = [];
+   for (const f of picked) {
+      const path = await uploadTwice({
+         bucket: 'proof-requests',
+         file: f,
+         makePath: () => `${token}/${folder}/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file'}`,
+         contentType: f.type
+      });
+      if (!path) return null;
+      files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
+   }
+   return files;
+};
+
+/** One more paper on a link that was sent already ("submit it to the same link"). False = not saved. Never throws. */
+export const addMoreProof = async (token: string, item: string, picked: File[]): Promise<boolean> => {
+   try {
+      const files = await uploadToLink(token, 'more', picked);
+      if (!files) return false;
+      const { error } = await getSupabaseBrowserClient().rpc(
+         'add_more_proof' as never,
+         { p_token: token, p_item: item, p_files: files } as never
+      );
+      return !error;
+   } catch {
+      return false;
+   }
+};
+
 /** One answer on a proof link, in words or with more files. No sign-in: the token is the key. False = not saved. Never throws. */
 export const answerLinkQuestion = async (token: string, questionId: string, answer: string | File[]): Promise<boolean> => {
    try {
       const supabase = getSupabaseBrowserClient();
-      const files: Array<{ path: string; name: string; mime: string; size: number }> = [];
-      if (typeof answer !== 'string') {
-         if (!answer.length || answer.length > LINK_MAX_FILES || answer.some((f) => !LINK_FILE.test(f.type) || f.size > LINK_MAX_BYTES))
-            return false;
-         for (const f of answer) {
-            const path = await uploadTwice({
-               bucket: 'proof-requests',
-               file: f,
-               makePath: () => `${token}/answers/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'file'}`,
-               contentType: f.type
-            });
-            if (!path) return false;
-            files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
-         }
-      }
+      const files = typeof answer === 'string' ? [] : await uploadToLink(token, 'answers', answer);
+      if (!files) return false;
       const { data, error } = await supabase.rpc(
          'answer_proof_question' as never,
          {

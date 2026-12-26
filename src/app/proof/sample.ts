@@ -46,6 +46,18 @@ export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    }
 };
 
+// Sent, nothing to ask: the same link still takes one more paper (/proof-preview/sent).
+export const PROOF_PAGE_SENT_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_SAMPLE,
+   stage: 'submitted',
+   canAdd: true,
+   request: {
+      ...PROOF_PAGE_SAMPLE.request!,
+      stage: 'submitted',
+      items: [{ id: 'wallet', kind: 'proof', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' }]
+   }
+};
+
 // Betting we accepted before, new betting now (migration 20261223150000): /proof-preview/betting and /proof-preview/promise.
 export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
    stage: 'open',

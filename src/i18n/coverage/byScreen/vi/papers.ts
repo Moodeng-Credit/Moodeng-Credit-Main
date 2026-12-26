@@ -109,6 +109,9 @@ export const viPapers: Record<string, string> = {
    'Too small to read': 'Quá nhỏ, khó đọc',
    'Add a photo or PDF': 'Thêm ảnh hoặc PDF',
    'Add photo or PDF': 'Thêm ảnh hoặc PDF',
+   'Did we ask for one more paper?': 'Chúng tôi có xin thêm một giấy tờ nữa không?',
+   'That didn’t send. Use up to 6 photos or PDFs, 10 MB each, and try again.':
+      'Chưa gửi được. Dùng tối đa 6 ảnh hoặc PDF, mỗi tệp 10 MB, rồi thử lại.',
    'Add a new photo or PDF': 'Thêm ảnh hoặc PDF mới',
    'Can’t open your photos?': 'Không mở được ảnh?',
    'One photo is too small to read. Send the full screenshot, not a preview.':

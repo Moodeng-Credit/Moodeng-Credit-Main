@@ -84,7 +84,7 @@ const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/fun
 // Proof link, send link and interview: these calls carry its key, or the folder that holds it, under names that say nothing
 // (p_files[].path, the storage reply's Key, a bare text). Their bodies stay out whole.
 const LINK_KEY_URL =
-   /\/rpc\/(submit_proof_request|add_proof_files|answer_proof_question|my_send_link|get_send_link|submit_send_link|pre_screening_[a-z_]+)\b|\/storage\/v1\/(?:object|upload)\/[^?]*(proof-requests|pre-screenings|\/link-)/i;
+   /\/rpc\/(submit_proof_request|add_proof_files|add_more_proof|answer_proof_question|my_send_link|get_send_link|submit_send_link|pre_screening_[a-z_]+)\b|\/storage\/v1\/(?:object|upload)\/[^?]*(proof-requests|pre-screenings|\/link-)/i;
 // And a key anywhere else in a body: 24 to 64 letters a-f and digits in one piece. Ids have dashes, wallets start with 0x.
 const BARE_KEY = /(^|[^0-9A-Za-z])[0-9a-f]{24,64}(?![0-9A-Za-z])/g;
 const cleanText = (text: string): string => withoutKeys(text).replace(BARE_KEY, '$1[link]');
