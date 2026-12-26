@@ -30,6 +30,11 @@ export const AI_TITLE = 'The photo file says AI made it';
 /** The stamp without an AI maker's name: photo enhancers like Remini leave it too, so it is never red (George, 2026-12-22). */
 export const STAMP_TITLE = 'AI changed this photo, maybe an enhancer app';
 const AI = new Set(['ai_label', 'ai_generator']);
+/** The tool a saved check names: "x.png carries a OpenAI / ChatGPT tag" (incomeDocs.ts). null = none named. Pure. */
+function aiTool(detail: unknown): string | null {
+   const tool = /carries an? (\S.*?) tag\b/.exec(String(detail ?? ''))?.[1] ?? null;
+   return tool === 'OpenAI / ChatGPT' ? 'ChatGPT' : tool;
+}
 /** Red when the check itself was sure (severity red); else amber. */
 const HARD: Record<string, string> = {
    same_file_other_account: 'Another account sent the same file',
@@ -74,11 +79,12 @@ export function paperWorries(doc: WorryDoc): Worry[] {
          return name && path && ai.some((x) => String(x.detail ?? '').startsWith(`${name} `)) ? [{ path, name }] : [];
       });
       const maker = ai.some((f) => f.code === 'ai_generator');
+      const tools = [...new Set(ai.flatMap((f) => (f.code === 'ai_generator' ? (aiTool(f.detail) ?? []) : [])))].join(' and ');
       out.push({
          code: 'ai_label',
          level: maker ? 'red' : 'check',
-         title: maker ? AI_TITLE : STAMP_TITLE,
-         fact: `${stamped.length > 1 ? `${stamped.length} photos carry` : 'The photo carries'} a stamp that AI tools save inside the file. It is not a guess from how it looks.${maker ? '' : ' Photo enhancers like Remini leave the same stamp.'}`,
+         title: tools ? `Made with ${tools}, the photo file says` : maker ? AI_TITLE : STAMP_TITLE,
+         fact: `${stamped.length > 1 ? `${stamped.length} photos carry` : 'The photo carries'} a stamp that AI tools save inside the file. It is not a guess from how it looks.${tools ? ` It names ${tools}.` : ' It does not name the tool.'}${maker ? '' : ' Photo enhancers like Remini leave the same stamp.'}`,
          stamped,
          said: editAnswer(doc)
       });
