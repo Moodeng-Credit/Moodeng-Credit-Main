@@ -3,7 +3,7 @@
 // Facts: public.admin_request_pipeline (migration 20261218060000). This file is pure: it only reads those facts.
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck } from '@/app/admin/paperCheckLines';
-import { paperLine, type PaperLine, type WhyPaper } from '@/app/admin/unsentWhy';
+import { callFirst, paperLine, type PaperLine, type StuckFact, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
 
 export type PipelineFacts = {
@@ -11,6 +11,8 @@ export type PipelineFacts = {
    username: string | null;
    name: string | null;
    access: string | null;
+   /** Where they stand when they are neither approved nor rejected (app_private.request_stuck). */
+   stuck?: StuckFact | null;
    limit: number | null;
    market: string | null;
    rule_on: boolean;
@@ -71,7 +73,7 @@ export const STAGES: ReadonlyArray<{ key: Stage; label: string; hint: string }> 
    { key: 'papers', label: 'Papers missing', hint: 'The form wants a paper they haven’t sent, or our AI asked them something.' },
    { key: 'not_sent', label: 'Didn’t tap Send', hint: 'Everything is in, but they never sent it.' },
    { key: 'our_check', label: 'Our check', hint: 'They sent what we asked for, or our reader failed. A person on the team has to look.' },
-   { key: 'call', label: 'Waiting for the call', hint: 'Off the board until their video call is done.' },
+   { key: 'call', label: 'Waiting for the call', hint: 'Nothing goes on the board until their video call is done.' },
    { key: 'board', label: 'On the board', hint: 'Lenders can see it. Waiting for money.' },
    { key: 'funded', label: 'Funded', hint: 'Last 7 days.' },
    { key: 'removed', label: 'Removed', hint: 'Last 7 days: by the team, or by the guard after 24 hours with nothing sent.' },
@@ -322,6 +324,27 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
    // Can't borrow at all right now: say so before any paper talk. A request waiting for its video call is not
    // "not approved": approval comes after the call, so it shows as waiting for the call below.
    const waitingCall = req?.hold === 'awaiting_call' || req?.hold === 'no_show';
+   // A form they never sent, and the team already said yes to a call: the call is the step, not a decision.
+   const call = draft && f.access !== 'approved' && f.access !== 'rejected' ? callFirst(f.stuck) : null;
+   if (draft && call) {
+      return {
+         ...base,
+         stage: 'call',
+         whose: call.ours ? 'us' : 'borrower',
+         since: call.since ?? draft.updated_at,
+         headline: call.line,
+         steps: steps({
+            form: ['done', `Last screen: ${loanRequestStopStepLabel(draft.stopped_at)}`, draft.updated_at],
+            papers: [papersState(false), papersWords, null],
+            sent: ['todo', '', null],
+            check: ['now', call.words, call.since],
+            board: ['todo', '', null],
+            funded: ['todo', '', null]
+         }),
+         approve: null,
+         canClose: false
+      };
+   }
    const blockedWhy =
       f.access === 'rejected'
          ? 'Account rejected: they can’t borrow.'
