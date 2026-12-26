@@ -10,6 +10,7 @@ import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } 
 import { type PaperChecksLoad, withPaperChecks } from '@/app/admin/paperCheckLines';
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
+import { incomeDocBucket } from '@/app/admin/useTileLinks';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -2842,8 +2843,7 @@ export async function decideIncomeDocument(id: string, decision: 'approved' | 'd
 
 /** A 10-minute link to one uploaded file (private bucket; admins can read it). */
 export async function incomeDocumentUrl(storagePath: string): Promise<string> {
-   // A history sent at sign-up lives with the pre-screening files (a 32-hex folder), not with the income documents.
-   const bucket = /^[0-9a-f]{32}\//.test(storagePath) ? 'pre-screenings' : 'income-docs';
+   const bucket = incomeDocBucket(storagePath);
    const { data, error } = await getSupabaseBrowserClient()
       .storage.from(bucket)
       .createSignedUrl(await openPdfCopy(bucket, storagePath), 600);

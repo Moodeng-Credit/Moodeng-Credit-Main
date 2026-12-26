@@ -22,6 +22,7 @@ import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import PersonLink from '@/app/admin/trail/PersonLink';
+import { incomeDocBucket, useTileLinks } from '@/app/admin/useTileLinks';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
@@ -88,21 +89,10 @@ const QUICK_REASONS = [
 
 /** The files of one send as tappable previews: photos inline, PDFs as a tile. */
 function DocPreviews({ files, onOpen }: { files: AdminIncomeDocument['files']; onOpen: (path: string) => void }) {
-   const [urls, setUrls] = useState<Record<string, string>>({});
-   useEffect(() => {
-      let cancelled = false;
-      for (const f of files) {
-         if (!(f.mime ?? '').startsWith('image/')) continue;
-         void incomeDocumentUrl(f.path)
-            .then((url) => !cancelled && setUrls((prev) => ({ ...prev, [f.path]: url })))
-            .catch(() => undefined);
-      }
-      return () => {
-         cancelled = true;
-      };
-   }, [files]);
+   const photos = files.filter((f) => (f.mime ?? '').startsWith('image/')).map((f) => f.path);
+   const { ref, urls } = useTileLinks<HTMLDivElement>(photos, incomeDocBucket);
    return (
-      <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-3 flex gap-2 overflow-x-auto pb-1" ref={ref}>
          {files.map((f, i) => (
             <button
                key={f.path}
