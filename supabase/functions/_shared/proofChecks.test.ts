@@ -204,14 +204,16 @@ Deno.test('a pay whose day is not sure is never said to have landed on it: look,
    assertEquals(paydayChecks([one()], [h, bank({ money_in: [{ date: '2026-12-01', amount: 17000 }] })], '2026-12-15')[0].tone, 'good');
 });
 
-Deno.test('a page with no date may be the payday: never "not in their history"', () => {
+Deno.test('the same amount on a row with no date may be this pay: never "not in their history"', () => {
    const h = historyOf({
       doc_type: 'bank_statement', institution: 'MariBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-12-15',
       transactions: [{ date: '2026-11-01', amount: 50, page: 1 }, { date: '', amount: 17000, page: 2 }]
    }) as PayHistory;
    const [c] = paydayChecks([one()], [h], '2026-12-15');
    assert(!c.text.includes('is not in their'), c.text);
-   assertStringIncludes(c.text, 'no date shows on page 2: the pay may be there');
+   assertStringIncludes(c.text, 'its date does not show: look at the photo');
    assertStringIncludes(c.ask ?? '', 'the date must show on every page');
    assertStringIncludes(paydayChecks([one()], [bank()], '2026-12-15')[0].text, 'is not in their');
+   // Another amount without a date says nothing about this pay.
+   assertStringIncludes(paydayChecks([one()], [bank({ undated_in: [{ amount: 500, page: 2 }] })], '2026-12-15')[0].text, 'is not in their');
 });

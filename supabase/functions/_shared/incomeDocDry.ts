@@ -160,6 +160,7 @@ export async function incomeDocReadDry(svc: SupabaseClient, input: unknown, apiK
       would_refuse_unread: (out.doc?.photo_unread ?? null) !== null || out.doc === null,
       // Which pages show no day, or a day two looks did not agree on (historyDates.ts); and the date lines each photo shows.
       dates: dateDoubt(out.doc ? allRows(out.doc) : []),
+      row_dates: (out.doc ? allRows(out.doc) : []).slice(0, 120).map((t) => [t.page, t.date, t.date_unsure ?? 'ok']),
       date_lines: answers.filter((a) => !a.text).map((a) => (Array.isArray(a.raw.date_lines) ? a.raw.date_lines.slice(0, 40).map((x) => String(x).slice(0, 40)) : null)),
       left_out: (out.doc?.left_out ?? []).length,
       unread_switch_on: unreadPhotosOn(rows)

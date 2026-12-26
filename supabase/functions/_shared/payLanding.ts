@@ -4,7 +4,7 @@ import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { currencyOf, moneyText } from './foreignPay.ts';
 import { savePayRouteCheck } from './payRoute.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
-import { dateDoubt, doubtLine } from './historyDates.ts';
+import { undatedPay } from './historyDates.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
 
@@ -446,8 +446,8 @@ export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = ma
          // names the account it pays into, a history of that account.
          // A pay date before the period end never decides this: the period end does, as for a payslip that prints none.
          const early = atPayDate && (slip.pay_date as string) < (slip.period_end as string);
-         // A page with no date, or a day nobody could settle, may be the payday itself (historyDates.ts).
-         if ((early ? f : g)?.code === 'salary_not_landed' && !doubtLine(dateDoubt(history.transactions))) {
+         // The same amount on a row with no sure day may be this pay (historyDates.ts).
+         if ((early ? f : g)?.code === 'salary_not_landed' && !undatedPay(history.transactions, slip.payslip?.net_pay ?? 0)) {
             if (isOtherBank(slip.paid_to, history.institution)) otherBank ??= { slip, history };
             else missed ??= { slip, history, payday: paydayOf(slip) as string };
          }
