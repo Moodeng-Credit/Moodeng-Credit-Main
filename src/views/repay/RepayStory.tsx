@@ -154,26 +154,32 @@ export function RepayHelpRow({ label = 'Stuck? Ask us', source }: { label?: stri
 }
 
 /**
- * The whole GCrypto guide on one page (public/gcrypto-guide.html), with this loan's amount filled in. Same tab on
- * purpose: Messenger's browser has no tabs, and the guide's "Get my address" comes back here to the saved step.
+ * The whole GCrypto or PDAX guide on one page (public/gcrypto-guide.html, public/pdax-guide.html), with this loan's
+ * amount filled in. Same tab on purpose: Messenger's browser has no tabs, and the guide's "Get my address" comes back here to the saved step.
  */
-export const gcryptoGuideHref = (missingUsd: number | null) =>
-   missingUsd !== null && missingUsd > 0 ? `/gcrypto/${missingUsd.toFixed(2)}` : '/gcrypto';
+export type PictureGuideApp = 'gcrypto' | 'pdax';
 
-export function GcryptoGuideLink({
+export const hasPictureGuide = (app: string): app is PictureGuideApp => app === 'gcrypto' || app === 'pdax';
+
+export const pictureGuideHref = (app: PictureGuideApp, missingUsd: number | null) =>
+   missingUsd !== null && missingUsd > 0 ? `/${app}/${missingUsd.toFixed(2)}` : `/${app}`;
+
+export function PictureGuideLink({
+   app,
    missingUsd,
    onOpen,
    className = ''
 }: {
+   app: PictureGuideApp;
    missingUsd: number | null;
    onOpen: () => void;
    className?: string;
 }) {
    return (
       <a
-         href={gcryptoGuideHref(missingUsd)}
+         href={pictureGuideHref(app, missingUsd)}
          onClick={onOpen}
-         data-testid="gcrypto-guide-link"
+         data-testid={`${app}-guide-link`}
          className={`flex min-h-12 items-center gap-3 rounded-2xl bg-[#f3ebff] px-3.5 py-2.5 text-[16px] font-bold leading-5 text-[#6010D2] transition active:scale-[0.99] dark:bg-[#2a1d44] dark:text-[#d9c4ff] ${className}`}
       >
          <img src="/icons/guide.png" alt="" aria-hidden="true" className="size-6 shrink-0 dark:brightness-[2.2]" />

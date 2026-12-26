@@ -141,7 +141,16 @@ import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
 import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
 import { OpenAppHelp, useOpenSourceApp } from '@/views/repay/openSourceApp';
 import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
-import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, GcryptoGuideLink, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import {
+   BaseOnlyBox,
+   BuyAmountBox,
+   CopyAmountField,
+   GcryptoBuyBoxes,
+   hasPictureGuide,
+   PictureGuideLink,
+   RepayHelpRow,
+   RepayStoryHead
+} from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -3657,11 +3666,12 @@ export default function Repay() {
                                     </span>
                                     <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
                                  </button>
-                                 {id === 'gcrypto' ? (
-                                    <GcryptoGuideLink
+                                 {hasPictureGuide(id) ? (
+                                    <PictureGuideLink
+                                       app={id}
                                        className="mx-4 mb-3.5"
                                        missingUsd={amountShortfall}
-                                       onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'pick_app' })}
+                                       onOpen={() => trackRepay(`repay_${id}_guide_open`, { from: 'pick_app' })}
                                     />
                                  ) : null}
                               </li>
@@ -3684,8 +3694,12 @@ export default function Repay() {
                      </div>
                   </div>
                ) : null}
-               {wizardStep === 'send' && !amountFunded && activeSource.id === 'gcrypto' ? (
-                  <GcryptoGuideLink missingUsd={amountShortfall} onOpen={() => trackRepay('repay_gcrypto_guide_open', { from: 'steps' })} />
+               {wizardStep === 'send' && !amountFunded && hasPictureGuide(activeSource.id) ? (
+                  <PictureGuideLink
+                     app={activeSource.id}
+                     missingUsd={amountShortfall}
+                     onOpen={() => trackRepay(`repay_${activeSource.id}_guide_open`, { from: 'steps' })}
+                  />
                ) : null}
                {wizardStep === 'send' ? (
                   amountFunded ? (
