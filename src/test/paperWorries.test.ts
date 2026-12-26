@@ -21,6 +21,21 @@ describe('paperWorries', () => {
       expect(w).toMatchObject({ level: 'red', stamped: [{ name: 'a.jpg', path: 'u1/a.jpg' }], said: 'no' });
    });
 
+   it('names the AI tool the file names, and says so when it names none', () => {
+      const made = (tool: string) => flag('ai_generator', 'red', `a.jpg carries a ${tool} tag — made with an AI image tool.`);
+      const gpt = paperWorries({ files, flags: [stamp('a.jpg'), made('OpenAI / ChatGPT')] })[0];
+      expect(gpt).toMatchObject({ level: 'red', title: 'Made with ChatGPT, the photo file says' });
+      expect(gpt.fact).toContain('It names ChatGPT.');
+      expect(gpt.fact).not.toContain('Remini');
+      expect(paperWorries({ files, flags: [made('Google Gemini / Imagen')] })[0].title).toBe('Made with Google Gemini / Imagen, the photo file says');
+      // Two papers from the same tool are one line, with both photos.
+      const both = allWorries([{ files, flags: [made('Midjourney')] }, { files, flags: [made('Midjourney')] }]);
+      expect(both).toHaveLength(1);
+      const none = paperWorries({ files, flags: [flag('ai_generator', 'red', 'a.jpg carries a tag.')] })[0];
+      expect(none.title).toBe('The photo file says AI made it');
+      expect(none.fact).toContain('It does not name the tool.');
+   });
+
    it('a stamp with no AI maker named: amber, maybe an enhancer, the photo still shown', () => {
       const [w] = paperWorries({ files, flags: [stamp('a.jpg')] });
       expect(w).toMatchObject({ level: 'check', title: STAMP_TITLE, stamped: [{ name: 'a.jpg' }] });

@@ -266,7 +266,7 @@ function jobPapers(
 }
 
 const gapLine = (x: { p: JobPaper; gap: { why: string } | null }) =>
-   `${x.p.what}: ${(x.gap?.why ?? '').replace(/^(It|Our|No|We|The|Another|Sent|A) /, (m) => m.toLowerCase())}`;
+   `${x.p.what}: ${(x.gap?.why ?? '').replace(/^(It|Our|No|We|The|Another|Sent|Made|A) /, (m) => m.toLowerCase())}`;
 const isOld = (p: JobPaper, now: number) => p.day != null && now - Date.parse(p.day) > p.recentDays * DAY;
 /** What keeps one paper from proving the job; null = it proves it. */
 function paperGap(p: JobPaper, now: number): { state: 'no' | 'look' | 'ask'; why: string } | null {
