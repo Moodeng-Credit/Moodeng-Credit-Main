@@ -21,6 +21,7 @@ import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import Loading from '@/components/Loading';
 import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
+import LoanFormLink from '@/components/LoanFormLink';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
 import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
@@ -1013,7 +1014,14 @@ export default function App() {
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />
-            <Route path="/request-board" element={<RequestBoard />} />
+            <Route
+               path="/request-board"
+               element={
+                  <LoanFormLink>
+                     <RequestBoard />
+                  </LoanFormLink>
+               }
+            />
             <Route
                path="/repay"
                element={
