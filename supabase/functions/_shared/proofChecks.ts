@@ -158,7 +158,7 @@ export const historyOf = (doc: ReadPaper | null | undefined): PayHistory | null 
       : null;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const shortDay = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+export const shortDay = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 /** How their own papers are named to them: "your payslip for 16 Nov to 30 Nov". */
 const theirSlip = (p: CopiedPay) =>
    p.period_start && p.period_end ? `your payslip for ${shortDay(p.period_start)} to ${shortDay(p.period_end)}` : p.pay_date ? `your payslip paid ${shortDay(p.pay_date)}` : 'your payslip';
