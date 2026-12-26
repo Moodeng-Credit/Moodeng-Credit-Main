@@ -114,7 +114,9 @@ describe('what we still need from a borrower', () => {
       expect(out).toContain('Help us open your latest payslip');
       expect(out.match(/type="file"/g)).toHaveLength(1);
       expect(out.match(/ph-no-capture/g)).toHaveLength(2);
-      expect(out.match(/aria-label="GCash number or file password"/g)).toHaveLength(2);
+      // The bank file may be GCash's; a payslip never is.
+      expect(out.match(/aria-label="GCash number or file password"/g)).toHaveLength(1);
+      expect(out.match(/aria-label="File password"/g)).toHaveLength(1);
       expect(parseLockedLink(null, 'tok')).toBeNull();
       expect(parseLockedLink({ checking: true }, 'tok')).toBeNull();
       const opened = { info: { ...BOTH, lockedLink: null }, user: 'a', pdfOpened: 'link' as const };

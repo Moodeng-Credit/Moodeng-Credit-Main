@@ -10,6 +10,7 @@ import {
    infoNeededCount,
    type InfoNeededLanguage,
    type InfoNeededState,
+   isWorkPaper,
    type LockedLink,
    type PaperTitle,
    sendLinkScreenshots
@@ -117,6 +118,8 @@ export function LockedPdfBox({
    const [left, setLeft] = useState(locked.triesLeft);
    const link = 'token' in locked ? locked : null;
    const file = locked.files.length === 1 ? locked.files[0] : null;
+   const work = isWorkPaper(file);
+   const fieldName = work ? copy.workPlaceholder : copy.placeholder;
    const [sending, setSending] = useState(false);
    const [shotsFailed, setShotsFailed] = useState(false);
    const sendShots = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -191,10 +194,10 @@ export function LockedPdfBox({
             <p className={`break-words ${labelClass}`}>
                🔒 <PaperTitleText title={copy.locked(file ? paperText(file, language) : null)} />
             </p>
-            <p className={hintClass}>{copy.lockedHint}</p>
+            <p className={hintClass}>{work ? copy.workHint : copy.lockedHint}</p>
          </div>
          <input
-            aria-label={copy.placeholder}
+            aria-label={fieldName}
             autoCapitalize="none"
             autoComplete="off"
             autoCorrect="off"
@@ -202,7 +205,7 @@ export function LockedPdfBox({
             data-lpignore="true"
             name="income-file-code"
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={copy.placeholder}
+            placeholder={fieldName}
             spellCheck={false}
             type="text"
             value={password}

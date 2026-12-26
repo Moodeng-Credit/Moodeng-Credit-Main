@@ -483,4 +483,5 @@ export const thHome: Record<string, string> = {
    'Help us open your PDF': 'ช่วยเราเปิด PDF ของคุณ',
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'ไฟล์นี้ล็อกอยู่ มาจาก GCash ใช่ไหม? พิมพ์เบอร์ GCash ของคุณ ถ้าไม่ใช่ พิมพ์รหัสผ่านของไฟล์',
+   'It is locked. Type the file’s password.': 'ไฟล์นี้ล็อกอยู่ พิมพ์รหัสผ่านของไฟล์',
 };

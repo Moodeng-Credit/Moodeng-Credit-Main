@@ -490,4 +490,5 @@ export const idHome: Record<string, string> = {
    'Help us open your PDF': 'Bantu kami membuka PDF-mu',
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
+   'It is locked. Type the file’s password.': 'PDF ini terkunci. Ketik kata sandi file-nya.',
 };

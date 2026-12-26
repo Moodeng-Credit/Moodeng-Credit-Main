@@ -494,4 +494,5 @@ export const viHome: Record<string, string> = {
    'Help us open your PDF': 'Giúp chúng tôi mở PDF của bạn',
    'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'Tệp đang bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
+   'It is locked. Type the file’s password.': 'Tệp đang bị khóa. Nhập mật khẩu của tệp.',
 };
