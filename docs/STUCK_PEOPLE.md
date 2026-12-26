@@ -146,6 +146,10 @@ has to finish.
   live, because the post sends the team there. Running the migration again does not change it.
 - Another chat: `telegram_bot_settings.stuck_post_chat_id`.
 
+## Also read by the Requests page
+
+`app_private.request_stuck` gives Admin → Requests and the person page the same line for someone with a loan form who is not approved to borrow yet. A yes for a call then says "No call booked yet" on their move, never "decide on their page first".
+
 ## Tests
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.

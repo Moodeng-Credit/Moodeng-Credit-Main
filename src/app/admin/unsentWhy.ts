@@ -15,8 +15,19 @@ export type WhyPaper = {
    whose?: { who?: string | null; name?: string | null };
 };
 
+/** Where someone who is not approved yet stands (app_private.person_stage, the same words as Stuck people). */
+export type StuckFact = {
+   stage: string;
+   whose: 'us' | 'them' | 'system' | 'nobody' | string;
+   blocker: string | null;
+   since: string | null;
+   line: string | null;
+};
+
 export type UnsentWhy = {
    access: string | null;
+   /** Only for people who are neither approved nor rejected (public.admin_unsent_why). */
+   stuck?: StuckFact | null;
    limit: number | null;
    rule_on: boolean;
    park: boolean;
@@ -97,6 +108,26 @@ export function paperLine(p: WhyPaper, checks?: readonly PaperCheck[]): PaperLin
    return { label: p.label, words: p.state, tone: 'wait' };
 }
 
+/** The check step for someone whose call comes first, by person_stage's blocker. */
+const CALL_WORDS: Record<string, string> = {
+   call_not_booked: 'No call booked yet',
+   call_slot_released: 'Call not confirmed, none booked now',
+   call_booked: 'Call booked',
+   call_missed: 'Missed the call',
+   call_no_outcome: 'Call over: nobody marked how it went',
+   call_done_no_decision: 'Call done: yes or no?'
+};
+
+/**
+ * Not approved to borrow, but the team's yes for a call is in (or a call is booked): the call is what they wait for, so
+ * "decide on their page first" would be wrong. null = not that. Pure.
+ */
+export function callFirst(s: StuckFact | null | undefined): { line: string; words: string; ours: boolean; since: string | null } | null {
+   if (!s || (s.stage !== 'book_call' && s.stage !== 'call')) return null;
+   const words = CALL_WORDS[s.blocker ?? ''] ?? 'Waiting for the call';
+   return { line: s.line || `${words}.`, words, ours: s.whose === 'us', since: s.since };
+}
+
 /**
  * The whole read for one person. `draftAmount` is what the unsent form holds (null on the person page when there is
  * no draft). Pure.
@@ -110,6 +141,8 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    const base = { papers, checks, approve: null, sentId: null, turnDown: false } as const;
 
    if (why.access === 'rejected') return { ...base, headline: 'Account rejected: they can’t borrow', tone: 'bad' };
+   const call = why.access !== 'approved' && !why.sent ? callFirst(why.stuck) : null;
+   if (call) return { ...base, headline: call.line, tone: call.ours ? 'warn' : 'wait' };
    if (why.access !== 'approved') return { ...base, headline: 'Not approved to borrow yet (decide on their page first)', tone: 'warn' };
 
    // A pass lifts the papers rule for one loan; while it lasts nothing more is asked.

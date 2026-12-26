@@ -158,6 +158,25 @@ describe('groupRows + currentStep', () => {
       const draft = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
       expect(groupRows([pipelineRow({ ...draft, access: 'pending' }, FIXTURE_NOW)])[0]).toMatchObject({ key: 'us', folded: false });
    });
+   it('a yes for a call is not "decide on their page": it waits for the call, and says so', () => {
+      const ana = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
+      const line = 'Good fit since Dec 17, told to book a call, none booked.';
+      const stuck = { stage: 'book_call', whose: 'them', blocker: 'call_not_booked', since: '2026-12-17T17:00:00Z', line };
+      const r = pipelineRow({ ...ana, access: 'none', stuck }, FIXTURE_NOW);
+      expect(r).toMatchObject({ stage: 'call', whose: 'borrower', since: stuck.since, headline: line, approve: null, canClose: false });
+      expect(currentStep(r)).toMatchObject({ key: 'check', state: 'now', words: 'No call booked yet' });
+      expect(rowWords(r)).toBe('No call booked yet');
+      expect(groupRows([r])[0].key).toBe('borrower');
+      // The call is over and nobody said yes or no: that one is ours.
+      const done = pipelineRow({ ...ana, access: 'pending', stuck: { ...stuck, stage: 'call', whose: 'us', blocker: 'call_done_no_decision' } }, FIXTURE_NOW);
+      expect(done.whose).toBe('us');
+      expect(rowWords(done)).toBe('Call done: yes or no?');
+      // No yes yet, a rejected account, or the read failed: as before.
+      const old = 'Not approved to borrow yet: decide on their page first.';
+      expect(pipelineRow({ ...ana, access: 'none', stuck: { ...stuck, stage: 'decision', whose: 'us', blocker: 'team_decision' } }, FIXTURE_NOW).headline).toBe(old);
+      expect(pipelineRow({ ...ana, access: 'none', stuck: null }, FIXTURE_NOW).headline).toBe(old);
+      expect(pipelineRow({ ...ana, access: 'rejected', stuck }, FIXTURE_NOW).stage).toBe('blocked');
+   });
    it('the step a row stands on: the stuck one, an exit first, none when funded', () => {
       expect(currentStep(row('u-ana'))?.words).toBe('Missing: Electric bill');
       expect(currentStep(row('u-hana'))?.state).toBe('bad');

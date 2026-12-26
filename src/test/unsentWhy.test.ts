@@ -47,6 +47,11 @@ describe('unsentVerdict', () => {
       expect(out?.approve).toBeNull();
       expect(unsentVerdict(base, 0.1)?.headline).toContain('The amount is $0.1');
    });
+   it('a yes for a call says the call is next, not "decide on their page first"', () => {
+      const stuck = { stage: 'book_call', whose: 'them', blocker: 'call_not_booked', since: null, line: 'Good fit since Dec 17, none booked.' };
+      expect(unsentVerdict({ ...base, access: 'none', stuck }, 15)).toMatchObject({ headline: stuck.line, tone: 'wait', approve: null, turnDown: false });
+      expect(unsentVerdict({ ...base, access: 'none' }, 15)?.headline).toContain('decide on their page first');
+   });
 
    it('a pass already given: no second Approve; nothing missing: they just did not tap Send', () => {
       const v = unsentVerdict({ ...base, pass: { reason: 'cash', ends_at: '2026-12-25', by: 'Emma' }, papers: null }, 20);
