@@ -90,7 +90,7 @@ import { moneyReason, type MoneyReason, moneyReasonLine, oddMoney } from './mone
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
 import { datesOf, photoGaps, tailCut, unseenDays } from './photoGaps.ts';
-import { anyUnsure, DATE_LINES_NOTE, dateDoubt, dateLookPrompt, type DateMark, doubtLine, markDates, settleDates } from './historyDates.ts';
+import { anyUnsure, dateDoubt, dateLinesNote, dateLookPrompt, type DateMark, doubtLine, markDates, settleDates } from './historyDates.ts';
 import { type PagePhoto, PHOTO_NOTE, PHOTO_READER_KEY, type PhotoReader, photoReaderFor, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import type { Range } from './statementCoverage.ts';
 import { aiName, chatFetch, geminiOnly } from './mainAi.ts';
@@ -2292,7 +2292,7 @@ const halfPayslip = (doc: Extracted): boolean => !!doc.payslip && (doc.payslip.g
 const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean): Promise<Extracted[]> => {
    const today = manilaToday();
    const checkDates = (await reader.dates?.()) === true;
-   const opts = { system: readerSystem(extraSystem + PHOTO_NOTE + (checkDates ? DATE_LINES_NOTE : ''), open.definitions), feature: open.feature ?? 'income_read' };
+   const opts = { system: readerSystem(extraSystem + PHOTO_NOTE + (checkDates ? dateLinesNote(extraSystem) : ''), open.definitions), feature: open.feature ?? 'income_read' };
    const norm = (raw: Record<string, unknown>): Extracted => {
       open.onRaw?.(raw, false);
       const { page_accounts: _alone, ...doc } = normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE), refuseCutOff: open.refuseCutOff });

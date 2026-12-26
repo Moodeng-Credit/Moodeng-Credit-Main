@@ -38,6 +38,7 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefini
 import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
+import { NO_LINE_NO_DATE } from './historyDates.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
@@ -74,7 +75,7 @@ export const STATEMENT_NOTE = `
 
 THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.
 When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.
-Many bank apps group the rows under a date line ("NOV 23") instead of printing a date on each row: every row takes the date of the date line above it. A screenshot can start in the middle of a day, so its first rows (or all of them) have no date line above them. That is STILL such a list, never OTHER: keep its doc_type, return those rows with date "" (never guess a date), and when no row on the page can be dated start unreadable_reason with NODATE and a colon.`;
+Many bank apps group the rows under a date line ("NOV 23") instead of printing a date on each row: every row takes the date of the date line above it. A screenshot can start in the middle of a day, so its first rows (or all of them) have no date line above them. That is STILL such a list, never OTHER: keep its doc_type, ${NO_LINE_NO_DATE}, and when no row on the page can be dated start unreadable_reason with NODATE and a colon.`;
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
