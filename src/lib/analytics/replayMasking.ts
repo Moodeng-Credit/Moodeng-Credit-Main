@@ -34,9 +34,10 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 // The "How do we reach you?" card (@/lib/reach) goes with them: its calls carry their phone number, and `reach` / `reach_at`
 // travel with every `users` row. So does "Can't pay on time?" (@/lib/reminderAnswers): the number we would call, and why.
 // And the team's "Call today" page (@/lib/callQueue): names, numbers and the call notes (p_note), also on the helper's Calls tab.
+// Whose betting it is (bet_whose) carries what they told us about their family, word for word.
 // Admin → Collect saves what was said on a call in the team's log (admin_audit_logs), so that table goes with them.
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/admin_audit_logs\b|\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind)\b/.test(
+   /\/rest\/v1\/(?:admin_audit_logs|bet_whose)\b|\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|save_reach|reach_state|admin_user_reach|reminder_answer_state|answer_reminder|my_papers|my_papers_for|say_cant_get_paper|say_no_electric_bill|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier|call_queue_list|followup_call_list|call_queue_mark|call_queue_number_right|admin_team_notes|admin_team_note_add|admin_team_note_done|admin_open_team_notes|admin_team_note_remind)\b/.test(
       url
    );
 

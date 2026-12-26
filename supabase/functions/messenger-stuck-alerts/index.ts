@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/adminCards.ts';
 import { runBettingGoal } from '../_shared/bettingGoalRun.ts';
+import { runBetWhose } from '../_shared/betWhoseRun.ts';
 import { runChatAnswers } from '../_shared/chatAnswers.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { sendEmail } from '../_shared/email.ts';
@@ -60,6 +61,9 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // Also asks applicants on Messenger until every betting question is answered (body `betting_goal: true`, its own pg_cron
 // job 'betting-goal-5min'): _shared/bettingGoalRun.ts. Same `start` and `dry`; dry needs ids (pre-screenings).
 //
+// Also works out whose betting it is: their own, players' money, or somebody else's (body `bet_whose: true`, its own pg_cron
+// job 'bet-whose-5min'): _shared/betWhoseRun.ts. Same `start` and `dry`; ids = users. For the team only, nobody is written to.
+//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
@@ -81,13 +85,15 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   if (body?.chat_answers === true || body?.betting_goal === true) {
-      const work =
+   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true) {
+      const [name, work]: [string, Promise<Record<string, unknown>>] =
          body.betting_goal === true
-            ? runBettingGoal(svc, { dry: body.dry === true, ids: body.ids })
-            : runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since });
+            ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, ids: body.ids })]
+            : body.bet_whose === true
+              ? ['bet whose', runBetWhose(svc, { dry: body.dry === true, ids: body.ids })]
+              : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
-         EdgeRuntime.waitUntil(work.then((r) => console.log(body.betting_goal === true ? '[betting goal]' : '[chat answers]', JSON.stringify(r))));
+         EdgeRuntime.waitUntil(work.then((r) => console.log(`[${name}]`, JSON.stringify(r))));
          return json({ ok: true, started: true });
       }
       return json(await work);

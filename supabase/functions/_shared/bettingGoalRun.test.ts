@@ -123,7 +123,8 @@ const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true) => {
       send: (_c, t) => (sent.push(t), Promise.resolve({ ok: sentOk })),
       post: (_s, t) => (posts.push(t), Promise.resolve()),
       picks: () => Promise.resolve({ picked: null, unsure: false }),
-      askProof: () => Promise.resolve(false)
+      askProof: () => Promise.resolve(false),
+      whose: () => Promise.resolve([])
    };
    return { d, sent, posts };
 };
@@ -293,6 +294,11 @@ Deno.test('an agent who said it all and has casino money in their history: next 
    assertEquals([blurred.asked.length, blurred.posts.length, blurred.w.goal().state], [0, 1, 'done']);
    assertStringIncludes(blurred.posts[0], 'Your yes or no now');
    assertStringIncludes(blurred.posts[0], 'could not read one for sure, so we did not ask for receipts');
+
+   // Whose betting it looks like goes under the same post.
+   const whose = await run({ whose: () => Promise.resolve(['🎲 Whose betting: we can’t tell.']) });
+   assertEquals(whose.posts.length, 1);
+   assert(whose.posts[0].endsWith('\n🎲 Whose betting: we can’t tell.'));
 
    const dry = await run({}, NOW, true);
    assertEquals([dry.asked.length, dry.posts.length], [0, 0]);

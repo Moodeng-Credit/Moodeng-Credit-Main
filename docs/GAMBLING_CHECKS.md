@@ -163,6 +163,50 @@ George, 2026-12-26: an agent should be able "to explain themselves but add evide
 
 Switch: `telegram_bot_settings.agent_proof` = `on`; anything else = not asked by itself (by hand always works).
 
+## Whose betting is it
+
+George, 2026-12-26: tell apart "gambling addiction", "a gambling agent" and "someone who claims it's their partner". One answer
+per person with betting in their papers or answers, for the team only. **It decides nothing**: no yes, no no, no hold, and the
+borrower is never told or asked anything by it.
+
+`_shared/betWhose.ts` (facts, prompt, rules and words; no AI, no database), `_shared/betWhoseRun.ts` (loads, asks, saves).
+
+1. **Facts, by code**, from their peso histories of the last 120 days: how many bets and how much, bets within 15 minutes of the
+   bet before, payouts bet again within 30 minutes, bets at night, bets that empty the account, bets right after about the same
+   amount came in from a person (and from how many people), payouts that went on to a person, payments that name nobody. Money
+   from a bank account that names nobody is kept apart: it can be their own. The same history sent twice counts once.
+2. **The AI says two things only:** what they tell us (their exact words, from the sign-up, the follow-ups, the links and
+   Messenger) and what the money looks like. It also names what does not go together, and the one thing that would settle it.
+3. **Code checks and answers.** Words that are not in a message of theirs are dropped, and so is a number we did not count. Then
+   a fixed table gives the answer, so the same two readings always give the same one:
+
+| They say                  | The money looks like   | Answer                                                         |
+| ------------------------- | ---------------------- | -------------------------------------------------------------- |
+| partner, family, a friend | anything               | "they say it is ...". **We can't prove that**, nor disprove it |
+| they bet                  | anything               | they bet themselves                                            |
+| agent                     | players' money         | agent                                                          |
+| agent                     | players and own play   | an agent who also bets                                         |
+| agent                     | own play, or no answer | can't tell: not proven                                         |
+| agent and also bets       | anything               | an agent who also bets, and whether the money fits             |
+| nothing, or "no"          | one person playing     | looks like they bet themselves                                 |
+| nothing, or "no"          | anything else          | can't tell                                                     |
+
+- **A partner can never be proved:** a history does not show who held the phone. The team sees that every time, with how much more
+  went to the sites than came back, because it is still this account that has to pay us back.
+- **No cut-offs and no score.** On 2026-12-27 we had not seen one proven agent, so nobody knows yet what one looks like. Look at
+  the facts again when real agents have shown receipts.
+- **Not proof of "no agent":** players can pay in cash or on another account. Fewer than 5 bets with a time show no pattern.
+- **Screens full of tiny print can be misread** (see "The second look" above), so the page says "from what we could read".
+
+Where the team sees it: under the betting post (a proof link with betting, the answer to "who made the payments", every betting
+question answered), as one line in the note with their Messenger answers, and on the person page under Gambling. Kept in
+`public.bet_whose`, one row per person. `messenger-stuck-alerts` `{"bet_whose": true}` looks again within 10 minutes when they
+write or send something new, **also when we already said no**: people explain afterwards. A post never waits much longer than a
+minute for it, and goes out without it when the AI is down.
+
+Switch: `telegram_bot_settings.bet_whose_since` = the time to start from; no row = off everywhere. Look without saving:
+`{"bet_whose": true, "dry": true, "ids": ["<user id>"]}`.
+
 ## Receipts sent on Messenger
 
 George, 2026-12-25: "build the betting alert for messenger receipts". A photo from Messenger that is not proof of income

@@ -55,6 +55,7 @@ type Setup = {
    papers?: ChecklistItem[];
    answers?: ChecklistItem[];
    gambling?: { score: number | null; fact: string };
+   whoseBetting?: Scorecard['whoseBetting'];
    weakMusts?: string[];
    verdict?: Scorecard['verdict'];
    landed?: LandedPay[];
@@ -69,6 +70,7 @@ const view = (x: Setup = {}) => {
       name: 'Test',
       verdict: x.verdict ?? null,
       nothingYet: false,
+      whoseBetting: x.whoseBetting ?? null,
       weakMusts: x.weakMusts ?? [],
       cells: [
          {
@@ -349,6 +351,17 @@ describe('rent and bills', () => {
 describe('gambling', () => {
    const month = income({ history: { days: 35, paper: 'GCash history' } });
    const g = (score: number | null, fact: string) => view({ income: month, gambling: { score, fact } }).row('gambling');
+   it('says whose betting it looks like next to the find, and changes nothing else', () => {
+      const whose = (says: string, money: string, result: string) =>
+         ({ whose: { says, money, result, said: [], pro: [], con: [], clash: [], next: 'none' }, facts: {}, at: '' }) as never;
+      const gambling = { score: 0, fact: 'Betting in their money history' };
+      const row = (whoseBetting: never) => view({ income: month, gambling, whoseBetting }).row('gambling');
+      const partner = row(whose('family', 'own_play', 'family'));
+      expect(partner.more).toBe('Whose betting: they say it is their partner or family. We can’t prove that');
+      expect(partner).toEqual({ ...g(0, gambling.fact), more: partner.more });
+      // Nothing said and nothing to see: no line for that.
+      expect(row(whose('nothing', 'cant_tell', 'unclear')).more).toBeUndefined();
+   });
    it('found, none found, and none found yet are three different things', () => {
       expect(g(0, 'Betting: ₱900')).toMatchObject({ state: 'found', word: 'Found' });
       expect(g(100, 'None found in a month or more of money history')).toMatchObject({ state: 'covered', word: 'None found' });
