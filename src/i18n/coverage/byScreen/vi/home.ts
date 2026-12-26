@@ -9,13 +9,10 @@ export const viHome: Record<string, string> = {
    'That did not work. Tap again.': 'Chưa được. Nhấn lại nhé.',
    Spin: 'Quay',
    'Your $20 request waits until you send this.': 'Yêu cầu $20 của bạn sẽ chờ đến khi bạn gửi mục này.',
-   'Password for': 'Mật khẩu cho',
    'Screenshots of': 'Ảnh chụp màn hình',
    'Password:': 'Mật khẩu:',
    'Screenshots:': 'Ảnh chụp màn hình:',
    'your GScore': 'GScore của bạn',
-   'Your PDF password': 'Mật khẩu PDF của bạn',
-   'This PDF is locked.': 'Tệp PDF này đang bị khóa.',
    'That didn’t open it. Send screenshots instead.': 'Chưa mở được. Hãy gửi ảnh chụp màn hình.',
    'Opened. We’re reading it now.': 'Đã mở được. Chúng tôi đang đọc.',
    'Screenshots of your bank or wallet history': 'Ảnh chụp lịch sử ngân hàng hoặc ví của bạn',
@@ -491,5 +488,10 @@ export const viHome: Record<string, string> = {
    'This money is on a different wallet. Our team will help you.': 'Số tiền này ở một ví khác. Đội ngũ của chúng tôi sẽ giúp bạn.',
    'Wallet check failed. Our team will help you.': 'Kiểm tra ví chưa thành công. Đội ngũ của chúng tôi sẽ giúp bạn.',
    'We could not send it yet. Our team has been told and will help you.':
-      'Chúng tôi chưa gửi được. Đội ngũ của chúng tôi đã được báo và sẽ giúp bạn.'
+      'Chúng tôi chưa gửi được. Đội ngũ của chúng tôi đã được báo và sẽ giúp bạn.',
+   'Help us open': 'Giúp chúng tôi mở',
+   'Help us open:': 'Giúp chúng tôi mở:',
+   'Help us open your PDF': 'Giúp chúng tôi mở PDF của bạn',
+   'It is locked. From GCash? Type your GCash number. If not, type the file’s password.':
+      'Tệp đang bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
 };

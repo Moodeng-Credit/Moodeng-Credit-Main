@@ -320,6 +320,8 @@ export function useStatementStep({
    const [docWord, setDocWord] = useState('photo');
    const [lockPath, setLockPath] = useState<string | null>(null);
    const [tries, setTries] = useState(0);
+   /** A GCash file whose number did not open it: they chose to type the file's own password. */
+   const [lockByPassword, setLockByPassword] = useState(false);
    const [result, setResult] = useState<SubmitReply | null>(null);
    const [readStep, setReadStep] = useState(0);
    const [reply, setReply] = useState<string | null>(null);
@@ -565,6 +567,7 @@ export function useStatementStep({
       if (next === 'lock') {
          setLockPath(r.locked_path ?? sent[0]);
          setTries(0);
+         setLockByPassword(false);
       }
       if (next === 'wrong') setDocWord(r.doc_word ?? 'photo');
       go(next);
@@ -1221,13 +1224,19 @@ export function useStatementStep({
             card = <Card showWhileTalking>{wait}</Card>;
          } else {
             const pn = prov.routes.find((x) => x.password_note)?.password_note;
-            scene = oops([{ text: L(tries ? 'p_lock_again' : 'p_lock') }]);
+            // A GCash file: only the number is missing (the server makes the rest from their name).
+            const byNumber = !lockByPassword && prov.routes.some((x) => x.password_rule === 'gcash_surname_last4');
+            scene = oops([{ text: L(tries ? 'p_lock_again' : byNumber ? 'p_lock_num' : 'p_lock') }]);
             card = (
                <LockCard
-                  hint={(name ? `${L('pw_hint_lab', { app: name })}: ` : '') + (pn ? pn[lang] : L('pw_hint_gen'))}
-                  key={tries}
+                  byNumber={byNumber}
+                  extra={pick.el}
+                  hint={byNumber ? L('p_lock_why') : (name ? `${L('pw_hint_lab', { app: name })}: ` : '') + (pn ? pn[lang] : L('pw_hint_gen'))}
+                  key={`${tries}-${byNumber}`}
                   lang={lang}
+                  onPassword={byNumber && tries ? () => setLockByPassword(true) : undefined}
                   onSend={(pw) => void tryPassword(pw)}
+                  onShots={() => ((routeMark.current = 'screenshots'), go('upload'), pick.open())}
                />
             );
          }
@@ -1714,42 +1723,61 @@ function Stack({
    );
 }
 
-/** "What is its password?": one plain text field (not a password-manager field), used once for this file. */
+/**
+ * A locked file: "Which number is your GCash under?", or for the other banks "What is its password?". One plain text
+ * field (not a password-manager field), used once for this file. Screenshots are always the other way.
+ */
 function LockCard({
    said,
    lang,
    hint,
-   onSend
+   byNumber,
+   extra,
+   onSend,
+   onShots,
+   onPassword
 }: {
    said?: boolean;
    lang: ILang;
    hint: string;
+   byNumber: boolean;
+   /** The file picker, for the screenshots. */
+   extra?: ReactNode;
    onSend: (pw: string) => void;
+   onShots: () => void;
+   /** Their number did not open it: they may know the file's own password. */
+   onPassword?: () => void;
 }) {
    const [pw, setPw] = useState('');
    if (!said) return <Body />;
+   const label = S(byNumber ? 'p_lock_num_ph' : 'p_lock_ph', lang);
+   const ready = byNumber ? pw.replace(/\D/g, '').length >= 10 : Boolean(pw.trim());
    return (
       <form
+         // Never recorded (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+         className="ph-no-capture"
+         data-clarity-mask="true"
          onSubmit={(e) => {
             e.preventDefault();
-            if (pw.trim()) onSend(pw.trim());
+            if (ready) onSend(pw.trim());
          }}
       >
          <Body>
             <div className="note rise">
-               <i aria-hidden="true">🔑</i>
+               <i aria-hidden="true">{byNumber ? '📱' : '🔑'}</i>
                <span>{hint}</span>
             </div>
             <input
-               aria-label={S('p_lock_ph', lang)}
+               aria-label={label}
                autoCapitalize="none"
                autoComplete="off"
                autoCorrect="off"
                className="field rise"
                data-lpignore="true"
+               inputMode={byNumber ? 'tel' : undefined}
                name="statement-file-code"
                onChange={(e) => setPw(e.target.value)}
-               placeholder={S('p_lock_ph', lang)}
+               placeholder={byNumber ? '0917 123 4567' : label}
                spellCheck={false}
                type="text"
                value={pw}
@@ -1757,9 +1785,12 @@ function LockCard({
             <p className="cap rise">{S('p_lock_cap', lang)}</p>
          </Body>
          <Footer>
-            <Main disabled={!pw.trim()} type="submit">
+            <Main disabled={!ready} type="submit">
                {S('p_lock_btn', lang)}
             </Main>
+            <LinkBtn onClick={onShots}>{S('p_lock_shots', lang)}</LinkBtn>
+            {onPassword ? <LinkBtn onClick={onPassword}>{S('p_lock_pw', lang)}</LinkBtn> : null}
+            {extra}
          </Footer>
       </form>
    );

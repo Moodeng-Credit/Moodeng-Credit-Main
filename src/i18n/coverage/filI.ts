@@ -510,7 +510,6 @@ export const filipinoCoverageI: Record<string, string> = {
    'Your promise': 'Ang pangako mo',
    'Your agreement': 'Ang kasunduan mo',
    '🔒 Your PDF is locked': '🔒 Naka-lock ang PDF mo',
-   'Type its password, or send screenshots instead.': 'I-type ang password nito, o mag-send ng screenshots.',
    'Sent privately. Only the Moodeng team sees it, never lenders.': 'Pribado ito. Moodeng team lang ang makakakita, hindi ang mga lender.',
    'Send (1 left)': 'I-send (1 pa)',
    'Proof you work at your company': 'Patunay na nagtatrabaho ka sa kumpanya mo',

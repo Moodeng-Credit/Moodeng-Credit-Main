@@ -3,7 +3,6 @@ export const filHome: Record<string, string> = {
    'Couldn’t save. Try again.': 'Hindi na-save. Subukan ulit.',
    'Rookie Moodeng': 'Rookie Moodeng',
    'Pay on time': 'Magbayad on time',
-   'Your PDF password': 'Password ng PDF mo',
    'That didn’t open it. Send screenshots instead.': 'Hindi nabuksan. Screenshots na lang ang i-send.',
    'Repay 3 loans on time in a row': 'Bayaran on time ang 3 loan nang sunod-sunod',
    '3 on time in a row. Treat yourself!': '3 sunod-sunod na on time. I-treat mo ang sarili mo!',
@@ -187,5 +186,6 @@ export const filHome: Record<string, string> = {
    'This money is on a different wallet. Our team will help you.': 'Nasa ibang wallet ang pera na ito. Tutulungan ka ng team namin.',
    'Wallet check failed. Our team will help you.': 'Hindi natuloy ang pag-check sa wallet. Tutulungan ka ng team namin.',
    'We could not send it yet. Our team has been told and will help you.':
-      'Hindi pa namin ito naipadala. Alam na ito ng team namin at tutulungan ka nila.'
+      'Hindi pa namin ito naipadala. Alam na ito ng team namin at tutulungan ka nila.',
+   'Help us open your PDF': 'Tulungan kaming buksan ang PDF mo',
 };

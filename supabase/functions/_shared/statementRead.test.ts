@@ -299,6 +299,34 @@ Deno.test('a locked PDF in another surname falls to the ask; the typed password 
    assert(!JSON.stringify(state.saved).includes(pw));
 });
 
+Deno.test('a GCash PDF under another number: the number they type opens it (their surname + its last 4 digits); neither is kept', async () => {
+   const pw = 'delacruz0134';
+   const pdf = makeStatementPdf(LOCKED_LINES, pw);
+   const logs: string[] = [];
+   const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+   for (const k of ['log', 'warn', 'error', 'info'] as const) console[k] = (...a: unknown[]) => void logs.push(a.map(String).join(' '));
+   try {
+      const { deps, state } = world({ files: { [P('s.pdf')]: pdf }, reads: { 'GCash Transaction History': doc({ transactions: days(1, 30, (d) => [tx(d, 400, 'Received')]) }) }, row: { source_app: 'gcash' } });
+      const noted: Array<{ password: string | null; typed: boolean }> = [];
+      deps.locked = (n: { password: string | null; typed: boolean }) => void noted.push({ password: n.password, typed: n.typed });
+      const first = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+      assert(first.ok && first.problem === 'locked', 'our own numbers do not open it');
+      const wrong = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')], password: '0917 555 9999' });
+      assert(wrong.ok && wrong.problem === 'locked');
+      const ok = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')], password: '+63 917 555 0134' });
+      assert(ok.ok);
+      assertEquals(ok.problem, null);
+      assertEquals(state.passwordsSeen, [pw]);
+      assertEquals(state.saved[2].summary.unlock, 'typed');
+      assertEquals(state.saved[2].summary.unlock_surname_match, true);
+      assertEquals(noted[2], { password: pw, typed: true });
+      const everything = JSON.stringify({ ok, saved: state.saved, draft: state.draft, row: state.row, logs });
+      for (const secret of [pw, '0134', '5550134']) assert(!everything.includes(secret), 'the number or the password shows up somewhere it must not');
+   } finally {
+      Object.assign(console, orig);
+   }
+});
+
 Deno.test('the real reader opens a locked PDF with the password and sends only its text to the AI (fetch stubbed)', async () => {
    const pw = 'delacruz4567';
    const pdf = makeStatementPdf(LOCKED_LINES, pw);

@@ -22,12 +22,13 @@ const waiting = (over: Partial<PasswordDoc> = {}): PasswordDoc => ({
 });
 
 const setup = (doc: PasswordDoc | null, files: Record<string, Uint8Array> = { 'u/a.pdf': LOCKED }, reopens = true) => {
-   const log = { tries: [] as number[], reopened: 0, read: [] as string[], asked: [] as string[] };
+   const log = { tries: [] as number[], reopened: 0, read: [] as string[], asked: [] as string[], names: 0 };
    const deps: PasswordDeps = {
       load: async (userId) => (log.asked.push(userId), doc),
       download: async (path) => files[path] ?? null,
       isLocked,
       opens: opensWith,
+      names: async () => (log.names++, ['Juan Dela Cruz']),
       countTry: async (_id, tries) => void log.tries.push(tries),
       reopen: async () => (log.reopened++, reopens),
       read: (_id, pw) => void log.read.push(pw)
@@ -39,6 +40,16 @@ Deno.test('the right password: the document is reopened and read again with it; 
    const { deps, log } = setup(waiting());
    assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: '  delacruz4567 ' }), { ok: true, opened: true });
    assertEquals([log.tries, log.reopened, log.read, log.asked], [[], 1, ['delacruz4567'], ['user-1']]);
+});
+
+Deno.test('their GCash number instead of a password: the file is read again with the password made from it', async () => {
+   const { deps, log } = setup(waiting());
+   assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: '0917 555 4567' }), { ok: true, opened: true });
+   assertEquals([log.tries, log.reopened, log.read, log.names], [[], 1, ['delacruz4567'], 1]);
+   // Another number: one try, however many passwords it stands for.
+   const wrong = setup(waiting());
+   assertEquals(await tryIncomeDocPassword(wrong.deps, 'user-1', { doc_id: DOC_ID, password: '09175550000' }), { ok: true, opened: false, left: MAX_TRIES - 1 });
+   assertEquals([wrong.log.tries, wrong.log.read], [[1], []]);
 });
 
 Deno.test('a wrong password: one try used, tries left told, nothing reopened or read', async () => {

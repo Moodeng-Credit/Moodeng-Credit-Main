@@ -17,7 +17,6 @@ export const filPapers: Record<string, string> = {
    'Or let X use your photos': 'O payagan ang X na gamitin ang photos mo',
    'Or let Snapchat use your photos': 'O payagan ang Snapchat na gamitin ang photos mo',
    'Or let KakaoTalk use your photos': 'O payagan ang KakaoTalk na gamitin ang photos mo',
-   'Wrong password. 1 try left.': 'Mali ang password. 1 subok na lang ang natitira.',
    'Please type your name the same as on your ID.': 'Paki-type ang pangalan mo nang kapareho ng nasa ID mo.',
    'Every loan needs proof of income. Please send one recent GCash or Maya screenshot, bank statement or payslip.':
       'Sa bawat loan, kailangan ng proof of income. Mag-send ng isang bagong GCash o Maya screenshot, bank statement o payslip.',
@@ -72,5 +71,14 @@ export const filPapers: Record<string, string> = {
    'Your account on the site': 'Ang account mo sa site',
    'A screenshot of the profile page, with the name or number on it.': 'Screenshot ng profile page, na may pangalan o number.',
    'You told us you are an agent. Please show us that this money was for your players. It takes about 5 minutes.':
-      'Sinabi mo sa amin na agent ka. Ipakita sa amin na para sa mga player mo ang perang ito. Mga 5 minuto lang ito.'
+      'Sinabi mo sa amin na agent ka. Ipakita sa amin na para sa mga player mo ang perang ito. Mga 5 minuto lang ito.',
+   'GCash number or file password': 'GCash number o password ng file',
+   'Used once to open this file, never saved. Never your MPIN or login.':
+      'Isang beses lang gagamitin para buksan ang file, hindi sine-save. Hindi kailanman ang MPIN o login mo.',
+   'Help us open it.': 'Tulungan kaming buksan ito.',
+   'Type your GCash number.': 'I-type ang GCash number mo.',
+   'From a bank or your job?': 'Galing sa bangko o trabaho mo?',
+   'Type the file’s password. It is often in the email that came with it.':
+      'I-type ang password ng file. Madalas nasa email ito na kasama ng file.',
+   'Help us open it, or send screenshots instead.': 'Tulungan kaming buksan ito, o mag-send ng screenshots.',
 };

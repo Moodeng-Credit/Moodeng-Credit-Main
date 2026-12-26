@@ -823,10 +823,16 @@ function PaperRow({
                </>
             ) : null}
             {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
-               <div className="flex gap-2">
+               // Never recorded: it is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+               <div className="ph-no-capture flex gap-2" data-clarity-mask="true">
                   <input
-                     type="password"
+                     type="text"
+                     autoCapitalize="none"
                      autoComplete="off"
+                     autoCorrect="off"
+                     data-lpignore="true"
+                     name="income-file-code"
+                     spellCheck={false}
                      value={password}
                      onChange={(e) => onPassword(e.target.value)}
                      placeholder={copy.password}

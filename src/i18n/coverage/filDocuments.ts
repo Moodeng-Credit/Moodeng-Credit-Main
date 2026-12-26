@@ -202,14 +202,9 @@ export const filipinoCoverageDocuments: Record<string, string> = {
 
    // A locked PDF
    'Your PDF is locked 🔒': 'Naka-lock ang PDF mo 🔒',
-   'Type its password and we’ll open it.': 'I-type ang password nito at bubuksan namin.',
    'From GCash?': 'Galing sa GCash?',
-   'It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234':
-      'Apelyido mo sa maliliit na letra + huling 4 na numero ng number mo. Halimbawa: delacruz1234',
-   'PDF password': 'Password ng PDF',
    'That didn’t open it. 1 try left.': 'Hindi ito nabuksan. 1 subok na lang.',
    'That didn’t open it. 4 tries left.': 'Hindi ito nabuksan. 4 na subok pa.',
-   'Used once to open this file. We never save it.': 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
    'Send screenshots instead': 'Screenshots na lang ang i-send',
 
    // The closed card (closedWords.ts): kind and final, never a reason

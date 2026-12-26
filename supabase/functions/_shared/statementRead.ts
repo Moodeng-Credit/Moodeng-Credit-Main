@@ -51,7 +51,7 @@ import { photoBackup } from './gamblingBackupRead.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
-import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
+import { passwordCandidates, providerOf, typedMatchesSurname, typedTries } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
@@ -283,6 +283,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    // The provider's published rule first, then (a bank or unknown provider) the birthdate shapes, the weak Maya
    // rules last; at most MAX_TRIES, all local (statementPasswords.ts).
    const provider = providerOf(row.source_app);
+   // What they typed: the file's password, or the mobile number their GCash is under.
+   const theirs = typedTries(typed, account.names);
    let unlock: 'standard' | 'typed' | 'failed' | null = null;
    let surnameMatch: boolean | null = null;
    let pageCapped = false;
@@ -297,7 +299,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          if (base.mime === 'application/pdf') {
             if (readPdfInfo(got.bytes).encrypted) {
                // The typed one first (they were asked for it), then the provider's rule from their own data.
-               const tries = [...(typed ? [typed] : []), ...passwordCandidates(provider, account)];
+               const tries = [...theirs, ...passwordCandidates(provider, account)];
                for (const pw of tries) {
                   const o = await deps.openPdf(got.bytes, pw);
                   if (o.ok) {
@@ -307,7 +309,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                   }
                }
                try {
-                  deps.locked?.({ userId, statementId: id, bucket: buckets[i] as 'income-docs' | 'pre-screenings', path, bytes: got.bytes, password, typed: password !== null && password === typed });
+                  deps.locked?.({ userId, statementId: id, bucket: buckets[i] as 'income-docs' | 'pre-screenings', path, bytes: got.bytes, password, typed: password !== null && theirs.includes(password) });
                } catch {
                   // never fails the read
                }
@@ -315,9 +317,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                   unlock = unlock ?? 'failed';
                   return { out: { ...base, problem: 'locked' as Problem }, rows: [], docWord: null, docKind: null, read: null };
                }
-               if (password === typed) {
+               if (theirs.includes(password)) {
                   unlock = 'typed';
-                  surnameMatch = (surnameMatch ?? true) && typedMatchesSurname(typed, account.names);
+                  surnameMatch = (surnameMatch ?? true) && typedMatchesSurname(password, account.names);
                } else if (unlock !== 'typed') {
                   unlock = 'standard';
                   surnameMatch = surnameMatch ?? true;

@@ -1075,13 +1075,18 @@ export default function DocumentsPage({
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}
                      title="Your PDF is locked 🔒"
-                     subtitle="Type its password and we’ll open it."
+                     subtitle="Help us open it."
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     <b>From GCash?</b> It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234
+                     <p>
+                        <b>From GCash?</b> Type your GCash number.
+                     </p>
+                     <p className="mt-1">
+                        <b>From a bank or your job?</b> Type the file’s password. It is often in the email that came with it.
+                     </p>
                   </div>
                   <input
-                     aria-label="PDF password"
+                     aria-label="GCash number or file password"
                      autoCapitalize="none"
                      autoComplete="off"
                      autoCorrect="off"
@@ -1089,7 +1094,7 @@ export default function DocumentsPage({
                      data-lpignore="true"
                      name="income-file-code"
                      onChange={(e) => setPdfPassword(e.target.value)}
-                     placeholder="PDF password"
+                     placeholder="GCash number or file password"
                      spellCheck={false}
                      type="text"
                      value={pdfPassword}
@@ -1104,7 +1109,7 @@ export default function DocumentsPage({
                      </p>
                   ) : (
                      <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
-                        Used once to open this file. We never save it.
+                        Used once to open this file, never saved. Never your MPIN or login.
                      </p>
                   )}
                   <GoldButton busy={pdfBusy} disabled={!pdfPassword.trim()} type="submit">

@@ -353,7 +353,7 @@ describe('on the screen', () => {
       const rows = [...host.querySelectorAll('.rs-names li')].map((li) => li.textContent);
       expect(rows).toHaveLength(4);
       expect(rows[3]).toContain('2 more');
-      expect(host.textContent).not.toContain('PDF password');
+      expect(host.textContent).not.toContain('Help us open your PDF');
    });
    it('while the card is up the "Step 2 of 3" bar steps aside', async () => {
       const Bar = () => createElement('i', null, useNextStepOnScreen() ? 'aside' : 'bar');

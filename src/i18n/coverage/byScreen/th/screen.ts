@@ -1172,5 +1172,7 @@ export const thScreen: Record<string, string> = {
    'No, never': 'ไม่เคยเลย',
    'Do you also bet there yourself?': 'คุณเล่นพนันที่นั่นเองด้วยไหม?',
    'What is it, and about how much a month?': 'คืออะไร และประมาณเดือนละเท่าไหร่?',
-   'Like selling clothes, ₱2,000': 'เช่น ขายเสื้อผ้า ₱2,000'
+   'Like selling clothes, ₱2,000': 'เช่น ขายเสื้อผ้า ₱2,000',
+   'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
+      'ไฟล์นี้ล็อกอยู่ ฉันเลยเปิดไม่ได้ เพิ่มภาพหน้าจอหรือรูปถ่ายแทนนะ',
 };

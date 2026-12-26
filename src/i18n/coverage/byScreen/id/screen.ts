@@ -1175,5 +1175,7 @@ export const idScreen: Record<string, string> = {
    'No, never': 'Tidak, tidak pernah',
    'Do you also bet there yourself?': 'Apakah kamu juga ikut bertaruh di sana?',
    'What is it, and about how much a month?': 'Apa itu, dan kira-kira berapa per bulan?',
-   'Like selling clothes, ₱2,000': 'Seperti jualan baju, ₱2,000'
+   'Like selling clothes, ₱2,000': 'Seperti jualan baju, ₱2,000',
+   'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
+      'File ini terkunci, jadi aku tidak bisa membukanya. Tambahkan screenshot atau fotonya saja.',
 };

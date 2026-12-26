@@ -210,6 +210,20 @@ export const STATEMENT_STRINGS = {
    p_name_link: { en: 'It is mine. The name is different.', fil: 'Akin ito. Iba lang ang pangalan.' },
    u_unlock: { en: 'This file is locked. Let me open it…', fil: 'Naka-lock ang file. Bubuksan ko…' },
    p_lock: { en: 'This file is locked. What is its password?', fil: 'Naka-lock ang file na ito. Ano ang password nito?' },
+   // GCash locks its file with the surname + the last 4 digits of that GCash's number: the number is all we miss
+   // (George, 2026-12-26: asking for a "password" feels wrong). Never stored (statementPasswords.ts typedTries).
+   // FIL: native check
+   p_lock_num: {
+      en: 'This file is locked. Which number is your GCash under?',
+      fil: 'Naka-lock ang file na ito. Anong number ang gamit ng GCash mo?'
+   },
+   p_lock_num_ph: { en: 'Your GCash number', fil: 'GCash number mo' },
+   p_lock_why: {
+      en: 'GCash locks this file with your name and number. That is why I ask.',
+      fil: 'Nila-lock ng GCash ang file gamit ang pangalan at number mo. Kaya ako nagtatanong.'
+   },
+   p_lock_shots: { en: 'Send screenshots instead', fil: 'Screenshots na lang ang i-send' },
+   p_lock_pw: { en: 'I know the file’s password', fil: 'Alam ko ang password ng file' },
    p_lock_again: { en: 'That did not open it. Try once more?', fil: 'Hindi nabuksan. Subukan ulit?' },
    p_lock_ph: { en: 'File password', fil: 'Password ng file' },
    p_lock_btn: { en: 'Open it', fil: 'Buksan' },

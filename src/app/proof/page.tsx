@@ -446,7 +446,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             <div>
                <p className="text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">🔒 Your PDF is locked</p>
                <p className="mt-1 text-[15px] leading-[20px] text-[#6b5c7c] dark:text-[#b9abcc]">
-                  Type its password, or send screenshots instead.
+                  Help us open it, or send screenshots instead.
                </p>
             </div>
             <a

@@ -146,6 +146,14 @@ const PROOF_UNREAD = {
    fil: 'Hindi ito puwedeng proof. Maglagay ng mas malinaw, o ibang papel.'
 } as const;
 
+/** A locked bill (or history screenshot card): never its password, a picture of it is enough (George, 2026-12-26). */
+const LOCKED_FILE = {
+   en: 'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.',
+   fil: 'Naka-lock ang file na ito, hindi ko mabuksan. Screenshot o photo na lang nito ang ilagay.' // FIL: native check
+} as const;
+/** The server read nothing because the PDF needs a password (incomeDocs.ts "… is a password-protected PDF"). */
+const isLockedRead = (read: IntakeRead) => !read.readable && read.warnings.some((w) => /password-protected/i.test(w));
+
 /** Before the proof is read: one plain filling line. After: one segment per card. */
 function Progress({
    current,
@@ -629,6 +637,15 @@ export default function IntakeFlow({
       forgetFollowups(id);
       setReads((prev) => ({ ...prev, [id]: read }));
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
+      if (id !== 'proof' && isLockedRead(read)) {
+         setAnswers((prev) => {
+            const next = { ...prev };
+            delete next[id];
+            return next;
+         });
+         saveIntakeCard(token, id, null);
+         return setUpload({ state: 'error', error: LOCKED_FILE[lang] });
+      }
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
       // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.
       if (strict && id === 'proof' && read.status !== 'failed' && !(read.readable === true && read.doc_type !== 'other')) {
@@ -640,7 +657,7 @@ export default function IntakeFlow({
          saveIntakeCard(token, 'proof', null);
          setProofMisses((n) => n + 1);
          setMeterEvent('wrong');
-         return setUpload({ state: 'error', error: PROOF_UNREAD[lang] });
+         return setUpload({ state: 'error', error: (isLockedRead(read) ? LOCKED_FILE : PROOF_UNREAD)[lang] });
       }
       if (strict && id === 'proof') setMeterEvent('proof');
       setUpload({ state: 'done', error: null }, read.status === 'read');

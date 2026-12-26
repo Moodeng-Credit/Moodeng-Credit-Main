@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IntakeCard, { type EvidenceParts } from '@/app/screen/intake/IntakeCard';
 import IntakeFlow from '@/app/screen/intake/IntakeFlow';
-import type { IntakeAnswers } from '@/lib/intake/cards';
+import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.setConfig({ testTimeout: 20_000 });
@@ -336,6 +336,28 @@ describe('papers already sent stay', () => {
       await click(byText('Next'));
       expect(files.saveIntakeCard).toHaveBeenLastCalledWith(T, 'proof', { files: [expect.objectContaining({ name: 'slip.png' })] });
       expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+   it('a locked bill: asks for a screenshot or photo of it, never its password; the locked file is not kept as the bill', async () => {
+      gate.state = { ...STRICT, required: false, stale: false, proof_required: false };
+      const answers = { ...UP_TO_PROOF, proof: { files: [{ path: `${T}/intake-proof-0.png`, name: 'slip.png', mime: 'image/png', size: 1 }] } } as unknown as IntakeAnswers;
+      const reads = { proof: { ...GOOD, doc_type: 'payslip', monthly_php: 8_000 } } as unknown as IntakeReads;
+      const upToBill = { ...answers, rent: { mode: 'pay', amount: 2000 }, bills: { none: false, amount: 1000 }, late: { v: 'no', amount: null }, debts: { has: 'no', who: [], monthly: null, late: null } } as unknown as IntakeAnswers;
+      await mount(flow({ boot: { answers: upToBill, reads } }));
+      await settle(450);
+      for (let i = 0; i < 12 && !container.textContent?.includes('Add your bill'); i++) {
+         const next = byText('Next') ?? byText('Skip');
+         if (!next || (next as HTMLButtonElement).disabled) break;
+         await click(next);
+         await settle(400);
+      }
+      expect(container.textContent).toContain('Add your bill');
+      files.readIntakeCard.mockResolvedValue({ path: `${T}/intake-bill-0.png`, status: 'unreadable', readable: false, doc_type: null, monthly_php: null, period_days: null, currency: null, warnings: ['file-1.pdf is a password-protected PDF'] });
+      await pick('bill.png');
+      expect(container.textContent).toContain('This file is locked, so I can’t open it. Add a screenshot or photo of it instead.');
+      expect(container.textContent).not.toMatch(/password/i);
+      expect(container.textContent).not.toContain('Got it ✓');
+      expect(files.saveIntakeCard).toHaveBeenLastCalledWith(T, 'bill', null);
+      expect(byText('Add your bill')).toBeTruthy();
    });
    it('a first upload that fails: nothing to keep, so the skip link is there as before', async () => {
       gate.state = { ...STRICT, required: false, stale: false, proof_required: false };

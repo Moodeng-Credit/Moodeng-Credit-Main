@@ -337,7 +337,7 @@ export function waitingScreenCard(card: NextStepCard | null, ask: WaitingAsk | n
    if (ask && count) {
       if (card && (card.step === 'answer' || card.step === 'send_papers') && card.items.length) return card;
       const items: NextStepItem[] = ask.items.map((i) => ({ label: i.label, kind: i.kind ?? null, hint: i.hint }));
-      if (ask.locked || ask.lockedLink) items.push({ label: 'Your PDF password', kind: 'pdf_password', hint: null });
+      if (ask.locked || ask.lockedLink) items.push({ label: 'Help us open your PDF', kind: 'pdf_password', hint: null });
       const token = ask.token ?? ask.lockedLink?.token ?? null;
       return plainCard('answer', card?.stage ?? 'asked', 'them', items, token ? `/proof/${token}` : '/documents?again=1');
    }

@@ -131,7 +131,9 @@ describe('words', () => {
          '12 araw lang ito. I-send ang huling 30 araw, o ang buong nakaraang buwan.'
       );
       expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
-      expect(paperFixLine({ id: 'papers_history', code: 'locked_pdf', days: null }, 'en')).toBe('This PDF is locked. Type its password.');
+      expect(paperFixLine({ id: 'papers_history', code: 'locked_pdf', days: null }, 'en')).toBe(
+         'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.'
+      );
       expect(paperFixLine({ id: 'papers_history', code: 'cut_off', days: null }, 'en')).toBe(
          'The amounts are cut off. Send the PDF file itself, or the whole page.'
       );
