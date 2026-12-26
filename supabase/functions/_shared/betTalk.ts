@@ -70,3 +70,21 @@ export const talkOf = (s: Screen, links: Link[], chat: PageMessage[], gradedAt: 
       .sort((a, b) => (Date.parse(a.l.at) || 0) - (Date.parse(b.l.at) || 0) || a.i - b.i)
       .map(({ l }, i) => ({ n: i + 1, ...l }));
 };
+
+const OPTION = /^\s*(\d)[.)]\s+(.+?)\s*$/gm;
+
+/**
+ * "1" alone says nothing to the team: with the choice it stands for, "1 (Yes, that is right)". Only when the question just
+ * before it, in the same place, was a list of choices; a list of questions is left as it is. Pure.
+ */
+export const withChoices = (talk: Line[]): Line[] =>
+   talk.map((l, i) => {
+      const picked = l.who === 'them' ? /^\(?(\d)[.)]?$/.exec(l.text.trim())?.[1] : undefined;
+      if (!picked) return l;
+      const asked = talk.slice(0, i).findLast((x) => x.where === l.where);
+      if (asked?.who !== 'us') return l;
+      const choices = [...asked.text.matchAll(OPTION)];
+      if (choices.length < 2 || choices.some((c) => c[2].endsWith('?'))) return l;
+      const choice = choices.find((c) => c[1] === picked)?.[2];
+      return choice ? { ...l, text: `${picked} (${choice.slice(0, 160)})` } : l;
+   });

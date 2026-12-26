@@ -489,7 +489,7 @@ export const settleWhose = (raw: unknown, f: BetFacts, talk: readonly Line[]): W
 
 // ---- The team's words ------------------------------------------------------------------------------
 
-/** "Whose betting: they say they are an agent, but …". One line that says what is known and what is only said. Pure. */
+/** "Whose betting: they say they pay for other people, like an agent, but …". One line that says what is known and what is only said. Pure. */
 export const whoseTitle = (w: Pick<Whose, 'result' | 'says' | 'money'>): string => {
    const words = (): string => {
       const agent = w.says === 'agent' || w.says === 'agent_bets';
@@ -504,8 +504,8 @@ export const whoseTitle = (w: Pick<Whose, 'result' | 'says' | 'money'>): string 
       if (w.result === 'agent_bets') return 'looks like an agent who also bets. They only told us about the agent part';
       if (agent)
          return w.money === 'own_play'
-            ? 'they say they are an agent, but the money looks like one person playing'
-            : 'they say they are an agent. Not proven yet';
+            ? 'they say they pay for other people, like an agent, but the money looks like one person playing'
+            : 'they say they pay for other people, like an agent. Not proven yet';
       return w.money === 'players' || w.money === 'mixed'
          ? 'we can’t tell. Other people’s money goes through, and they have not said why'
          : 'we can’t tell';
