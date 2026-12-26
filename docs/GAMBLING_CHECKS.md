@@ -171,6 +171,9 @@ borrower is never told or asked anything by it.
 
 `_shared/betWhose.ts` (facts, prompt, rules and words; no AI, no database), `_shared/betWhoseRun.ts` (loads, asks, saves).
 
+Who is looked at: everybody a betting check marked, and everybody whose history lines have a name from our list
+(`gambling_merchants`), because a check that failed leaves no mark.
+
 1. **Facts, by code**, from their peso histories of the last 120 days: how many bets and how much, bets within 15 minutes of the
    bet before, payouts bet again within 30 minutes, bets at night, bets that empty the account, bets right after about the same
    amount came in from a person (and from how many people), payouts that went on to a person, payments that name nobody. Money
