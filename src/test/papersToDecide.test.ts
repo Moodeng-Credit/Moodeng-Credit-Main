@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
    incomePaperNeedsDecision,
    incomePapersToDecide,
+   incomePapersWaitingForClaude,
+   loadIncomePapers,
    loadPapersToDecide,
    loadPreScreeningsToDecide,
    loadProofsToReview,
@@ -16,6 +18,8 @@ import {
    waitingText,
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
+import { paperGroup } from '@/app/admin/home/homeData';
+import { orderGroups } from '@/app/admin/home/homeWorkModel';
 import type { LinkAnswer } from '@/app/admin/proof/linkMarks';
 import { forgetLinkAnswers, getAppLinks, loadLinkAnswers } from '@/app/admin/proof/linkMarksApi';
 
@@ -290,6 +294,113 @@ describe('whose turn it is, from Stuck people', () => {
       stuck.load = async () => ({ on: true, facts: [{ user_id: 'u2', stage: 'asked', whose: 'them', since: new Date().toISOString() }] });
       expect(await loadPreScreeningsToDecide()).toEqual([]);
       stuck.load = async () => ({ on: false });
+   });
+});
+
+describe('papers that wait for Claude', () => {
+   const error = 'read failed, our AI will try again by itself: photo reader: gemini 529: waits for Claude';
+   const waits = { ...paper, id: 'd2', risk: null, error };
+   const approved = { ...person, id: 'u9', loan_access_status: 'approved' };
+
+   it('are nobody’s work, and are counted apart', async () => {
+      reads.income_documents = { data: [paper, waits], error: null };
+      const got = await loadIncomePapers();
+      expect(got.toDecide.map((p) => p.id)).toEqual(['d1']);
+      expect(got.waitingForClaude).toBe(1);
+   });
+   it('someone who may already borrow counts too; a closed or test account, a decided paper and a broken read do not', () => {
+      expect(incomePapersWaitingForClaude([{ ...waits, user: approved }])).toBe(1);
+      expect(
+         incomePapersWaitingForClaude([
+            { ...waits, user: { ...person, loan_access_status: 'rejected' } },
+            { ...waits, user: { ...person, is_test: true } },
+            { ...waits, user: null },
+            { ...waits, decision: 'approved' },
+            { ...waits, error: 'read failed: it took too long' }
+         ])
+      ).toBe(0);
+   });
+   it('one the server stopped waiting for is the team’s again', () => {
+      const settled = { ...waits, error: 'read failed: photo reader: gemini 529: waits for Claude' };
+      expect(incomePaperNeedsDecision(settled)).toBe(true);
+      expect(incomePapersWaitingForClaude([settled])).toBe(0);
+   });
+});
+
+describe('all good: one yes', () => {
+   const ALL_GOOD = 'All good: every paper filled out correctly. One yes.';
+   const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+   // A new pair of people each time: an answer is kept for 5 minutes.
+   const people = (tag: string) => [
+      { ...screen, id: 's-long', user_id: `${tag}-long`, created_at: ago(5), score: 60 },
+      { ...screen, id: 's-clean', user_id: `${tag}-clean`, created_at: ago(1), score: 80 },
+      { ...screen, id: 's-old', user_id: `${tag}-old`, created_at: ago(20), score: 70 }
+   ];
+   beforeEach(() => rpc.mockReset());
+
+   it('goes first and says so; only this week’s people are asked about, once', async () => {
+      reads.pre_screenings = { data: people('a'), error: null };
+      rpc.mockResolvedValue({ data: ['a-clean'], error: null });
+      const list = await loadPreScreeningsToDecide();
+      expect(list.map((p) => p.id)).toEqual(['s-clean', 's-old', 's-long']);
+      expect(list[0]).toMatchObject({ first: true, why: `${ALL_GOOD} · AI score 80 of 100` });
+      expect(list[1].why).toBe('AI score 70 of 100');
+      expect(rpc.mock.calls).toEqual([['admin_clean_for_loan', { p_users: ['a-long', 'a-clean'] }]]);
+      expect((await loadPreScreeningsToDecide())[0].id).toBe('s-clean');
+      expect(rpc).toHaveBeenCalledTimes(1);
+   });
+   it('is first on Home too, where the longest wait is on top', async () => {
+      reads.pre_screenings = { data: people('h'), error: null };
+      rpc.mockResolvedValue({ data: ['h-clean'], error: null });
+      const info = { key: 'pre-screening', title: 'Pre-screenings', seeAllHref: '/admin/pre-screening' };
+      const [group] = orderGroups([paperGroup(info, await loadPreScreeningsToDecide())]);
+      expect(group.items.map((item) => item.id)).toEqual(['s-clean', 's-long']);
+      expect(group.items[0].detail).toContain(ALL_GOOD);
+   });
+   it('asks again after 5 minutes', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+         reads.pre_screenings = { data: people('t'), error: null };
+         rpc.mockResolvedValue({ data: [], error: null });
+         await loadPreScreeningsToDecide();
+         vi.setSystemTime(Date.now() + 4 * 60_000);
+         await loadPreScreeningsToDecide();
+         expect(rpc).toHaveBeenCalledTimes(1);
+         vi.setSystemTime(Date.now() + 2 * 60_000);
+         await loadPreScreeningsToDecide();
+         expect(rpc).toHaveBeenCalledTimes(2);
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+   it.each([
+      ['b', () => Promise.resolve({ data: null, error: { message: 'down' } })],
+      ['c', () => Promise.reject(new Error('no network'))],
+      [
+         'd',
+         () => {
+            throw new Error('no client');
+         }
+      ]
+   ])('a call that fails leaves the list as it was, and is not remembered (%s)', async (tag, call) => {
+      const rows = people(tag);
+      reads.pre_screenings = { data: rows, error: null };
+      rpc.mockImplementation(call);
+      const list = await loadPreScreeningsToDecide();
+      expect(list).toEqual(preScreeningsToDecide(rows));
+      expect(list.map((p) => p.id)).toEqual(['s-old', 's-long', 's-clean']);
+      rpc.mockResolvedValue({ data: [`${tag}-clean`], error: null });
+      expect((await loadPreScreeningsToDecide())[0].id).toBe('s-clean');
+   });
+   it('only the newest one of a person carries it: that card has the button', () => {
+      const rows = [
+         { ...screen, id: 'one', created_at: ago(3) },
+         { ...screen, id: 'two', created_at: ago(1) }
+      ];
+      expect(preScreeningsToDecide(rows, null, Date.now(), new Set(['u2'])).map((p) => [p.id, Boolean(p.first)])).toEqual([
+         ['two', true],
+         ['one', false]
+      ]);
    });
 });
 

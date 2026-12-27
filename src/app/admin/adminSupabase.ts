@@ -2700,9 +2700,12 @@ export async function approveCleanForLoan(screenId: string): Promise<{ ok: boole
 const CLEAN_AT_ONCE = 25;
 /**
  * Which of these people are all clean (public.admin_clean_for_loan). It only changes which yes the buttons offer, so a
- * part that did not load means nobody in it, and everyone keeps "Approve for call".
+ * part that did not load means nobody in it, and everyone keeps "Approve for call". `failed` hears who was in such a part.
  */
-export async function loadCleanForLoan(userIds: readonly string[]): Promise<ReadonlySet<string>> {
+export async function loadCleanForLoan(
+   userIds: readonly string[],
+   failed?: (userIds: readonly string[]) => void
+): Promise<ReadonlySet<string>> {
    const ids = [...new Set(userIds)];
    const parts = Array.from({ length: Math.ceil(ids.length / CLEAN_AT_ONCE) }, (_, i) =>
       ids.slice(i * CLEAN_AT_ONCE, (i + 1) * CLEAN_AT_ONCE)
@@ -2711,10 +2714,12 @@ export async function loadCleanForLoan(userIds: readonly string[]): Promise<Read
       parts.map(async (p_users) => {
          try {
             const { data } = await getSupabaseBrowserClient().rpc('admin_clean_for_loan' as never, { p_users } as never);
-            return Array.isArray(data) ? (data as string[]) : [];
+            if (Array.isArray(data)) return data as string[];
          } catch {
-            return [];
+            // Said below, like an answer that is not a list.
          }
+         failed?.(p_users);
+         return [];
       })
    );
    return new Set(got.flat());
