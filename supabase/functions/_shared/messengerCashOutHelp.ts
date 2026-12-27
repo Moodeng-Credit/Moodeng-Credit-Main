@@ -69,7 +69,7 @@ export const CASH_OUT_BUTTON = { title: '💸 How to cash out', url: CASH_OUT_UR
 /** Our own spoken video of the whole way (George, 2026-12-28), opened in their language; the page
  *  (public/cash-out-video.html) has Tagalog and English, so a wrong guess is one tap away. */
 export const cashOutVideoUrl = (app: 'gcrypto' | 'pdax', lang: CashOutLang) => `${SITE}/watch/${app}/${lang}`;
-const watchButton = (app: 'gcrypto' | 'pdax', lang: CashOutLang) => ({
+export const watchButton = (app: 'gcrypto' | 'pdax', lang: CashOutLang) => ({
    title: lang === 'fil' ? '▶️ Panoorin' : '▶️ Watch how',
    url: cashOutVideoUrl(app, lang)
 });
