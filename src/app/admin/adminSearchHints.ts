@@ -20,7 +20,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
       'What Claude suggested about the papers people sent: lend, ask or reject, with proof, next to what Gemini said; mark it right or wrong; daily batch',
    rejected: 'Everyone who was turned down, when and why; declined, closed accounts, reopen',
    'ai-rules':
-      'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down',
+      'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down; test one answer per area, rules that clash, today and by area side by side',
    collect:
       'Everyone who owes money soon or is late, by how late, with the last contact, promises, message, call, extend, refund; overdue, coming due, due today, call today, chase, collections, late payers, extensions, more days, refunds, settle, default, recovery',
    loans: 'Every loan: search, filter, status, funded, repaid, late; loan list, loan explorer',

@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { listRequestPipeline } from '@/app/admin/adminSupabase';
+import AreaTestSection from '@/app/admin/areaTest/AreaTestSection';
 import { errorMessage, FOCUS, TAP } from '@/app/admin/requestLook';
 import { pipelineRow } from '@/app/admin/requestPipeline';
 import { loadSignups } from '@/app/admin/rulesMap/mapData';
@@ -63,6 +64,8 @@ export default function AiRulesSection() {
                off. Under “Show” you can pick a person and see which rules they set off. Nothing can be changed here.
             </p>
          </div>
+
+         <AreaTestSection />
 
          <div className="flex flex-wrap gap-2" role="group" aria-label="Which rules">
             {SIDES.map((s) => (
