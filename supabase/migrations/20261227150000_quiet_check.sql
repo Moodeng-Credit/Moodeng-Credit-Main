@@ -9,7 +9,7 @@
 --                              then, and why we leave them alone. With users: those people only.
 -- 3. public.quiet_claim / quiet_sent   one message per person, also when two runs or a person of the team press at once.
 --                              Kept in person_updates too, so the person's page shows what we said and when.
--- 4. the timed job: messenger-stuck-alerts {"quiet_check": true} at :22 and :52, 09:00 to 21:00 in Manila.
+-- 4. the timed job: person-update {"quiet_check": true} at :22 and :52, 09:00 to 21:00 in Manila.
 -- Words, timing and sending: supabase/functions/_shared/quietCheck.ts and quietCheckRun.ts.
 --
 -- A pause changes nothing on the account: no rejection, no ghosted_at. It is a row here, and it ends by itself with the next
@@ -215,7 +215,7 @@ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('quiet-check-30min', '22,52 1-12 * * *', $job$
   select net.http_post(timeout_milliseconds := 10000,
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1) || '/functions/v1/messenger-stuck-alerts',
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1) || '/functions/v1/person-update',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_SECRET_KEY' limit 1)

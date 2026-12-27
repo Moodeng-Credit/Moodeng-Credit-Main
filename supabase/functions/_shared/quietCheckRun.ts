@@ -1,4 +1,4 @@
-// Runs the check on quiet applications: messenger-stuck-alerts { "quiet_check": true }, pg_cron 'quiet-check-30min', at :22
+// Runs the check on quiet applications: person-update { "quiet_check": true }, pg_cron 'quiet-check-30min', at :22
 // and :52 from 09:00 to 21:00 in Manila. When and what: quietCheck.ts. Who, and why somebody is left alone:
 // public.quiet_rows (migration 20261227150000).
 //

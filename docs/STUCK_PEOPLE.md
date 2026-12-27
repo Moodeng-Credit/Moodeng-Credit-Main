@@ -247,7 +247,7 @@ Someone who sent a paper or answers and stopped before the end often thinks they
 
 ## Quiet applications: a reminder, a warning, a pause
 
-Every 30 minutes (:22 and :52), 09:00 to 21:00 in Manila: `messenger-stuck-alerts {"quiet_check": true}`. It looks at everyone we have not
+Every 30 minutes (:22 and :52), 09:00 to 21:00 in Manila: `person-update {"quiet_check": true}`. It looks at everyone we have not
 said yes or no to and whose own Home card says the next move is theirs. It counts from the last thing they did (a message, a
 sign-in, an answer, a paper).
 
