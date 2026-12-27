@@ -99,10 +99,24 @@ const otherMoney = (a: Who, b: Who): boolean => {
    return !!ca && !!cb && ca !== cb;
 };
 
-const last4 = (doc: Extracted): string | null => {
-   const v = doc.fields.find((f) => f.key === 'account_last4')?.value.replace(/\D/g, '') ?? '';
+const last4 = (doc: Pick<Extracted, 'fields'>): string | null => {
+   const v = (doc.fields ?? []).find((f) => f.key === 'account_last4')?.value.replace(/\D/g, '') ?? '';
    return v.length >= 4 ? v.slice(-4) : null;
 };
+/**
+ * Is what is printed enough to say these two histories are two accounts? A wallet next to a bank, two banks we know by name,
+ * or two account numbers. A name the reader made up ("Bank app") says nothing. Pure.
+ */
+export const surelyTwoAccounts = (a: Extracted, b: Extracted): boolean => {
+   if (!isHistory(a) || !isHistory(b)) return false;
+   if (a.doc_type !== b.doc_type) return true;
+   const [na, nb] = [bankOf(a.institution), bankOf(b.institution)];
+   if (na && nb && na !== nb) return true;
+   const [la, lb] = [last4(a), last4(b)];
+   return !!la && !!lb && la !== lb;
+};
+/** Does this history print an account number? Pure. */
+export const printsNumber = (doc: Extracted): boolean => last4(doc) !== null;
 const rowDates = (tx: ExtractedTransaction[]) =>
    tx
       .map((t) => t.date.slice(0, 10))

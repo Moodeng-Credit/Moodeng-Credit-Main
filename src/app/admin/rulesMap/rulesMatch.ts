@@ -292,6 +292,7 @@ const DOC_RULE: Record<string, string> = {
    old_document: 'f_short',
    payslip_half_month: 'f_short',
    earnings_part_month: 'f_short',
+   spending_account_not_sent: 'i_noname',
    read_unreliable: 'f_read',
    rows_incomplete: 'f_read',
    name_mismatch: 'f_name',
@@ -343,6 +344,7 @@ const FINE = new Set([
    'name_read_again',
    'name_matched_after_id',
    'name_not_checked',
+   'rows_put_back',
    'live_call'
 ]);
 const CHECK_RULE: Record<string, [string, string]> = {

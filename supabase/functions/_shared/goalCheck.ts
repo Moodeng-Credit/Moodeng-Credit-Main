@@ -286,6 +286,8 @@ export const goalResults = (problems: RuledProblem[], judged: unknown, missing: 
 export const notProof = (goals: GoalResult[], goal: Goal[], because: string): GoalResult[] =>
    goals.map((g) => (g.result === 'proven' && goal.includes(g.goal) ? { goal: g.goal, result: 'missing', because } : g));
 export const PASSES_THROUGH = 'A lot of money passes through the account, so their own pay is not clear.';
+/** "Shows regular fund transfers out" was called proof of where the money goes, for lines that name nobody (2026-12-28). */
+export const NO_NAME_OUT = 'Most of the money leaves in transfers with no name on them, so the paper does not show where it goes.';
 export const BET_AWAY = 'Their history has betting in it, so what is left for a loan is not clear.';
 
 const AI_NAMES: Record<GoalCheck['challenger'], string> = { gemini: 'Gemini', deepseek: 'DeepSeek' };

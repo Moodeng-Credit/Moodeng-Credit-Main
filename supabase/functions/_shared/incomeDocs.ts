@@ -72,7 +72,9 @@ import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
 import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
-import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
+import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
+import { rowsToPutBack } from './rowsPutBack.ts';
+import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper, waitsForPerson } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
 import { normalPay, oneTimeLines } from './oneTimePay.ts';
 import { cameBack } from './cameBack.ts';
@@ -199,6 +201,8 @@ export type Extracted = {
    read_by?: string;
    /** Only when true: a money list with its amount / balance columns cut off (moneyCutOff). Refused only with the switch on (cutOffRefused). */
    money_cut_off?: true;
+   /** Same-looking rows first taken for copies and put back, because the balance proves they are real (rowsPutBack.ts). Absent = none. */
+   rows_put_back?: number;
    /** The page of a photo nobody could read (unreadPhotos.ts): the whole send is refused for it. Absent = none. */
    photo_unread?: number;
    /** Clear photos in the send that were not counted (not proof, or only part of a paper): said to the team. Absent = none. */
@@ -455,6 +459,29 @@ export const incomeBasis = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics): 
    return 'money in with NO pay pattern: this is turnover and may be money passing through, not what they earn';
 };
 
+// Pay that says payroll but is not the same amount every time (2026-12-28): half a month with days off next to a full one was
+// "no regular pay". Amounts within 10% are how pay WITHOUT a name is found; a line that says payroll needs the dates only.
+const PAYROLL_TOO_SOON_DAYS = 10;
+const PAYROLL_HALF_MONTH_DAYS = 20;
+const PAYROLL_MAX_GAP_DAYS = 45;
+const payrollRows = (credits: ReadonlyArray<ExtractedTransaction & { ref: string }>, monthlyIn: number): NonNullable<Metrics['pay']> | null => {
+   const at = (t: ExtractedTransaction) => Date.parse(t.date.slice(0, 10)) / 86_400_000;
+   const rows = credits.filter((t) => t.amount >= 100 && saysPay(t.description) && Number.isFinite(at(t))).sort((a, b) => at(a) - at(b));
+   // Paid twice a month or once: a payroll line days after the last one is the 13th month, a bonus or a correction. Paid
+   // every week has such gaps all the time, and stays with the rule above.
+   const paydays: typeof rows = [];
+   for (const t of rows) if (!paydays.length || at(t) - at(paydays[paydays.length - 1]) >= PAYROLL_TOO_SOON_DAYS) paydays.push(t);
+   if (paydays.length < 2 || rows.length - paydays.length > 1) return null;
+   const gaps = paydays.slice(1).map((t, i) => at(t) - at(paydays[i]));
+   const amounts = paydays.map((t) => t.amount);
+   if (Math.max(...gaps) > PAYROLL_MAX_GAP_DAYS || Math.max(...amounts) > 2 * Math.min(...amounts)) return null;
+   const amount = round2(amounts.reduce((s, a) => s + a, 0) / amounts.length);
+   // Never more than all the money that came in.
+   const monthly = Math.min(monthlyIn, round2(median(gaps)! <= PAYROLL_HALF_MONTH_DAYS ? amount * 2 : amount));
+   if (monthly < monthlyIn * PAYROLL_MIN_SHARE_OF_IN) return null;
+   return { monthly, amount, description: paydays[0].description, refs: paydays.map((t) => t.ref), payday: median(paydays.map((t) => dayOf(t.date)).filter((d): d is number => !!d)) };
+};
+
 /** Money in/out, balances and regular deposits (with their usual day of the month), from the rows. Pure. */
 export const computeMetrics = (doc: Extracted): Metrics => {
    const tx = doc.transactions;
@@ -513,6 +540,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
          .sort((a, b) => b.monthly - a.monthly)
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
+   const payroll = pay ? null : payrollRows(credits.filter((c) => !neverPay.has(c.ref)), monthlyIn);
+
    // A month of pay, so without the 13th month and one-time bonuses. The payslip itself keeps its printed numbers.
    const slip = doc.payslip ? normalPay(doc.payslip) : null;
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
@@ -529,12 +558,12 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       monthly_in: monthlyIn,
       income_in: incomeIn,
       not_income: notIncome,
-      wallet: walletRead(tx, !!pay),
+      wallet: walletRead(tx, !!(pay ?? payroll)),
       monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
       lowest_balance: balances.length ? Math.min(...balances) : null,
       regular_deposits: regular,
-      pay,
+      pay: pay ?? payroll,
       largest_in: largest && totalIn > 0 ? { amount: largest.amount, share: round2(largest.amount / totalIn), ref: largest.ref } : null,
       net_pay: slip?.net ?? null,
       gross_pay: slip?.gross ?? null,
@@ -1116,6 +1145,12 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push(sameFileFlag(ctx.duplicateOf.length));
    }
    flags.push(...balanceFlags(doc, ctx.photoRead === true));
+   if (doc.rows_put_back)
+      flags.push({
+         code: 'rows_put_back',
+         severity: 'info',
+         detail: `${doc.rows_put_back} row${doc.rows_put_back === 1 ? '' : 's'} that looked like a copy from another photo ${doc.rows_put_back === 1 ? 'is' : 'are'} counted, because the closing balance does not fit without ${doc.rows_put_back === 1 ? 'it' : 'them'}. More money may have gone out than we count.`
+      });
    const p = doc.payslip;
    if (p?.gross_pay != null && p.total_deductions != null && p.net_pay != null && Math.abs(p.gross_pay - p.total_deductions - p.net_pay) > 1) {
       flags.push({
@@ -2240,7 +2275,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    // statement page were once kept once, and the missing row became a red "closing balance doesn't add up").
    const kept = new Map<string, number>();
    const readOf = new Map<ExtractedTransaction, number>();
-   const transactions = readsInOrder(read.map((p) => p.transactions))
+   const copies: ExtractedTransaction[] = [];
+   const joined = readsInOrder(read.map((p) => p.transactions))
       .flatMap((rows, from) => {
          const here = new Map<string, number>();
          return rows.filter((t) => {
@@ -2249,7 +2285,10 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
             const onPage = `${t.page}|${key}`;
             const n = (here.get(onPage) ?? 0) + 1;
             here.set(onPage, n);
-            if (n <= (kept.get(key) ?? 0)) return false;
+            if (n <= (kept.get(key) ?? 0)) {
+               copies.push(t);
+               return false;
+            }
             kept.set(key, n);
             return true;
          });
@@ -2274,6 +2313,11 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
                (words(o) === words(t) || o.amount === t.amount || o.balance === t.balance)
          );
       });
+   // The balance printed with the newest rows. Two reads of the last day that print different ones: neither is used.
+   const lastDay = joined[joined.length - 1]?.date;
+   const ends = [...new Set(read.filter((p) => p.closing_balance != null && lastDay && p.transactions.some((t) => t.date === lastDay)).map((p) => p.closing_balance as number))];
+   const back = rowsToPutBack(joined, copies, ends.length === 1 ? ends[0] : null);
+   const transactions = back.length ? [...joined, ...back].sort((a, b) => a.date.localeCompare(b.date)) : joined;
    // Balances at the ends come from the rows themselves (which read covered which end isn't known).
    const firstRow = transactions[0];
    const lastRow = transactions[transactions.length - 1];
@@ -2304,6 +2348,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
       id_numbers: read.flatMap((p) => p.id_numbers ?? []),
       slips: slipsOnce(slips, (s) => JSON.stringify([s.period_start, s.period_end, s.gross_pay, s.net_pay])),
+      ...(back.length ? { rows_put_back: back.length } : {}),
       ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
    };
 };
@@ -2729,6 +2774,8 @@ export type IncomeProofRead = {
    wallet?: WalletRead | null;
    /** Money that does not look like pay: the most likely reason (moneyReason.ts, 2026-12-22). */
    money?: MoneyReason | null;
+   /** Most of the money out goes in transfers with no name on them (noNameTransfers.ts, 2026-12-28). Absent = not so. */
+   no_name_out?: NoNameOut;
    warnings: string[];
 };
 
@@ -2828,6 +2875,7 @@ export const readIncomeDoc = async (
    const month = several ? monthOfPay(doc, []) : null;
    const metrics = withPayMonth(computeMetrics(several ? { ...doc, ...slipPeriod(doc) } : doc), month);
    const added = month?.status === 'full' && month.count > 1 && month.gross != null && month.net != null ? month : null;
+   const noName = noNameOut(doc);
    const read: IncomeProofRead = {
       readable: true,
       problem: null,
@@ -2851,6 +2899,7 @@ export const readIncomeDoc = async (
       income_basis: incomeBasis(doc, metrics),
       wallet: walletNotable(metrics.wallet) ? metrics.wallet : null,
       money: oddMoneyReason(doc, metrics),
+      ...(noName ? { no_name_out: noName } : {}),
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
    return { read, doc };
@@ -5369,7 +5418,7 @@ export const analyseIncomeDocument = async (
          : [];
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
-      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
+      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !waitsForPerson(m) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
    const aiAsks = withoutSameAsk(missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions, loanAsk);
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow || teamOnly
