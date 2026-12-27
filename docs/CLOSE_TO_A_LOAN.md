@@ -29,8 +29,8 @@ nothing about it. A new automatic message = a line in `_shared/closeAuto.ts`, or
 
 Fewest steps left first; then our move; then who waits longest. Who is on the list at all is the rule of Stuck people
 (`_shared/stuckList.ts`): stopped in the last 7 days, nobody who looks like a no, and before the interview nobody who gave no
-answer for a day after we checked in (`quietAtBottom`). Our own rule on top (`onBoard`): somebody who asked something on
-Messenger that nobody answered keeps the card. The others come back with the next thing they do, and Stuck people names them.
+answer for a day after we checked in (`quietAtBottom`). They come back with the next thing they do, and Stuck people names them.
+Somebody who waits for our answer on Messenger stays: the database gives no `check_in_at` for them.
 
 ## The buttons
 

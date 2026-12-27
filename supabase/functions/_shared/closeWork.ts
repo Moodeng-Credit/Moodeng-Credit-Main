@@ -15,7 +15,6 @@ import { deliver, draftUpdate, lookAt, type Look, owedPapers, senders, sendUpdat
 import { reminderText, updateWays } from './personUpdate.ts';
 import type { QuietRow } from './quietCheck.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
-import { looksLikeNo, onList } from './stuckList.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -126,14 +125,13 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
    const all = must(await svc.rpc('admin_stuck_people', { p_days: LIST_JOIN_DAYS })) as StuckPerson[] | null;
    // Anything but a list is a fault: it must not read as "nobody is close".
    if (!Array.isArray(all)) throw new Error('The database sent no list.');
-   const listed = all.filter((p) => onList(p, now) && !looksLikeNo(p));
-   const extra = must(await svc.rpc('close_people_extra', { p_users: listed.map((p) => p.user_id) })) as Record<string, Extra> | null;
-   // Only then the rest: dots and words are the slow part, and most people on the list are at the very start.
-   const people = listed.filter((p) => onBoard(p, extra?.[p.user_id], now));
+   // Before the rest is read: dots and words are the slow part.
+   const people = all.filter((p) => onBoard(p, now));
    const ids = people.map((p) => p.user_id);
    const parts = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) => ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
-   const [paths, follows, before, quiet] = await Promise.all([
+   const [paths, extra, follows, before, quiet] = await Promise.all([
       Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[])),
+      svc.rpc('close_people_extra', { p_users: ids }).then((r: { data: unknown; error: { message: string } | null }) => must(r) as Record<string, Extra>),
       followsOf(svc, ids),
       // Half an hour of room: a planned look is never compared with itself.
       lastBoard(svc, { before: new Date(now - HOUR / 2).toISOString() }),

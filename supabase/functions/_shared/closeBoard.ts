@@ -280,12 +280,8 @@ export function closeCard(i: CardInput, now: number): Omit<SavedPerson, 'lane'> 
    };
 }
 
-/**
- * Who gets a card: the list of Stuck people. No answer for a day after we checked in = off it, until they do something
- * (George, 2026-12-27), but never while something they asked on Messenger waits for our answer. Pure.
- */
-export const onBoard = (p: StuckPerson, x: Extra | null | undefined, now: number): boolean =>
-   onList(p, now) && !looksLikeNo(p) && (!quietAtBottom(p, now) || x?.chat?.waits === true);
+/** Who gets a card: the same people as on Stuck people, by the same rules (stuckList.ts). Pure. */
+export const onBoard = (p: StuckPerson, now: number): boolean => onList(p, now) && !looksLikeNo(p) && !quietAtBottom(p, now);
 
 /**
  * Everyone on the list, in the order of a triage. Closest to a loan first; the same number of steps left: our own move
@@ -294,7 +290,7 @@ export const onBoard = (p: StuckPerson, x: Extra | null | undefined, now: number
  */
 export function closeBoard(people: readonly CardInput[], now: number): SavedPerson[] {
    const cards = people
-      .filter((i) => onBoard(i.person, i.extra, now))
+      .filter((i) => onBoard(i.person, now))
       .map((i) => ({ i, card: closeCard(i, now), stepsLeft: personPath(i.path, now).left }));
    const started = (x: (typeof cards)[number]) => PAST.includes(x.i.person.stage);
    const begun = (x: (typeof cards)[number]) => x.i.person.stage === 'interview_open' && x.i.person.blocker !== 'nothing_answered';

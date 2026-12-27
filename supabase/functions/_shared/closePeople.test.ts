@@ -99,21 +99,18 @@ Deno.test('triage: closest first, our move before theirs, quiet and unreachable 
    assertEquals(closeBoard(Array.from({ length: TOP + 3 }, (_, i) => one(`p${i}`)), NOW).filter((p) => p.lane === 'now').length, TOP);
 });
 
-Deno.test('no answer for a day after we checked in: no card, unless they wait for our answer', () => {
-   const low = (id: string, asked: number | null, o: Partial<StuckPerson> = {}, chat?: { problem: string; waits: boolean }): CardInput => ({
+Deno.test('no answer for a day after we checked in: no card', () => {
+   const low = (id: string, asked: number | null, o: Partial<StuckPerson> = {}): CardInput => ({
       person: person({ user_id: id, stage: 'interview_open', since: h(60), check_in_at: asked === null ? null : h(asked), ...o }),
-      path: path({ stage: 'interview_open' }),
-      extra: { chat }
+      path: path({ stage: 'interview_open' })
    });
    const all = [
       low('quiet', 30),
       low('today', 5),
       low('never', null),
-      low('asked us', 30, {}, { problem: 'question', waits: true }),
-      low('no more', 30, {}, { problem: 'no_loan', waits: false }),
       low('further', 30, { stage: 'papers' })
    ];
-   assertEquals(closeBoard(all, NOW).map((p) => p.userId).sort(), ['asked us', 'further', 'never', 'today']);
+   assertEquals(closeBoard(all, NOW).map((p) => p.userId).sort(), ['further', 'never', 'today']);
 });
 
 Deno.test('the next look is 6 AM, noon, 6 PM or midnight in Bangkok; messages go out by day in Manila', () => {
