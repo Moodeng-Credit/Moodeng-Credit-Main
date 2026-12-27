@@ -144,7 +144,7 @@ const storedDoc = () => {
 
 Deno.test('after Didit: the compared name is really saved, and the mark goes', async () => {
    const { svc, seen } = fakeDb([storedDoc()]);
-   assertEquals(await recheckIncomeNamesAfterId(svc, 'user-1', 'Juan P. Dela Cruz'), { updated: 1, mismatches: 0 });
+   assertEquals(await recheckIncomeNamesAfterId(svc, 'user-1', 'Juan P. Dela Cruz'), { updated: 1, mismatches: 0, failed: 0 });
    assertEquals(seen.refused, 0);
    assertEquals(seen.patches.length, 1);
    const codes = (seen.patches[0].flags as Array<{ code: string }>).map((f) => f.code);
@@ -153,9 +153,9 @@ Deno.test('after Didit: the compared name is really saved, and the mark goes', a
 
 Deno.test('a dry look counts and saves nothing, also when the name differs', async () => {
    const { svc, seen } = fakeDb([storedDoc()]);
-   assertEquals(await recheckIncomeNamesAfterId(svc, 'user-1', 'Maria Santos', { dry: true }), { updated: 1, mismatches: 1 });
+   assertEquals(await recheckIncomeNamesAfterId(svc, 'user-1', 'Maria Santos', { dry: true }), { updated: 1, mismatches: 1, failed: 0 });
    const word = { ...storedDoc(), extracted: doc('Lunaria') };
-   assertEquals(await recheckIncomeNamesAfterId(fakeDb([word]).svc, 'user-1', 'Maria Santos', { dry: true }), { updated: 1, mismatches: 1 });
+   assertEquals(await recheckIncomeNamesAfterId(fakeDb([word]).svc, 'user-1', 'Maria Santos', { dry: true }), { updated: 1, mismatches: 1, failed: 0 });
    assertEquals(seen.patches.length, 0);
 });
 
