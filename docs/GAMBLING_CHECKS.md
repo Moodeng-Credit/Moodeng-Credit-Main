@@ -32,31 +32,31 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 ## Where the names are checked
 
-| Where                 | What is read                                                                        | File                                                  |
-| --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
-| Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
-| Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
-| Photos that failed    | the three above again, when our AI could not read a photo the first time            | `_shared/gamblingRetry.ts`                            |
-| Backup reader         | every photo on this list that Gemini can't read                                     | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
-| Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
-| 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
-| History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed  | `_shared/statementPhotoRecheck.ts`                    |
-| Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked  | `_shared/latePaperPhotos.ts`                          |
-| Proof link            | every line of what they send back on a link after the call (since 2026-12-22)       | `_shared/proofBets.ts`                                |
+| Where                 | What is read                                                                            | File                                                        |
+| --------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots)     | `_shared/statementGambling.ts`                              |
+| Photos left out       | photos sent during the sign-up questions and then replaced or left out                  | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`        |
+| Papers sent later     | papers sent for the pre-screening after it was sent                                     | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`        |
+| Photos that failed    | the three above again, when our AI could not read a photo the first time                | `_shared/gamblingRetry.ts`                                  |
+| Backup reader         | every photo on this list that Gemini can't read                                         | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`        |
+| Proof of income       | every row of the document, and an AI read of every photo of a money history             | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts`       |
+| 30-day money history  | every row, and an AI read of every photo                                                | `_shared/statementRead.ts`                                  |
+| History photos, later | photos of a 30-day money history nobody checked: sent before 2026-12-16, or failed      | `_shared/statementPhotoRecheck.ts`                          |
+| Other photos, later   | photos of a history sent as proof of income or on a proof link that nobody checked      | `_shared/latePaperPhotos.ts`                                |
+| Proof link            | every line of what they send back on a link after the call (since 2026-12-22)           | `_shared/proofBets.ts`                                      |
 | Messenger history     | a money history sent in the chat, also while we wait for the chat their payslip came in | `_shared/messengerPhotoIntake.ts` (then as proof of income) |
-| Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app      | `_shared/receiptBets.ts`                              |
-| Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
-| Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
-| Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find     | `_shared/unnamedPays.ts`                              |
-| Their own answers     | a betting site they name when we ask about a paper                                  | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)          |
-| Sign-up questions     | what they do in their free time, and if they play games, bet or work as an agent    | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts` |
+| Messenger receipt     | a photo from Messenger that is not proof of income: one receipt, a betting app          | `_shared/receiptBets.ts`                                    |
+| Apps screen recording | app names on the phone                                                                  | `_shared/appsRead.ts`                                       |
+| Income interview      | the history lines the borrower sends                                                    | `_shared/intakeInterviewSignals.ts` (`bettingRead`)         |
+| Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find       | `_shared/unnamedPays.ts`                                    |
+| Their own answers     | a betting site they name when we ask about a paper                                      | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)                |
+| Sign-up questions     | what they do in their free time, and if they play games, bet or work as an agent        | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts`    |
 
 ## What a find does
 
 A listed name in a history they send with pre-screening, as proof of income, on a proof link, or as the 30-day
 money history before a loan request turns them down automatically
-(George, 2026-12-13), when ₱1,000 or more was bet in all. Less than that: see the next part.
+(George, 2026-12-13), when ₱1,000 or more was bet in all. Since 2026-12-27 they are held and asked first: see the next part.
 
 | Who                                 | What happens                                                                                                    |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -74,6 +74,28 @@ Where the team sees it (one set of words, `_shared/betFind.ts`): the Gambling ro
 proof link. On a proof link nothing is automatic when the history is in another person's name, when only the AI calls it
 betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
 Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
+
+## ₱1,000 or more: asked first
+
+George, 2026-12-27: "design a better way". The table above said no before anybody asked whose bets they were. Somebody who loads
+accounts for neighbours pays many betting names in small amounts, gets the money in cash, adds a few pesos and has no
+partnership with any site: in a history that looks just like a player.
+
+With `telegram_bot_settings.request_decline` → `"gambling_ask_first": true`, for the first two rows of the table:
+
+1. **Held, not turned down.** No automatic yes; a request, open or new, waits off the board (`team_check`).
+2. **Asked on Messenger**, once for a person (`public.bet_ask_start`, then the betting questions below, matter `held`), at most
+   two messages, in our own fixed words: were the payments for you, for other people, or both? If for other people, how much do
+   you add for each ₱50? All of it for themselves = the second one is not asked again.
+3. **One post** with their words, how much went to betting, their take-home pay, and whose betting it looks like. No answer in
+   2 days, or Messenger closed: the post says so.
+4. **A person decides, always.** Their word is not proof: OK only if their own pay covers the loan and the betting is small next to
+   that pay. We don't ask for a partnership with a site, and never five things at once: the first person we asked that way left.
+
+Also for somebody approved for the call or for loans. Never asked again for a later paper. Not changed: under ₱1,000, betting a
+person accepted before, a signed limit, somebody let back in, a stated agent with players' money (their own list).
+Anything but `true` = the automatic no of the table. Look at what it would ask anybody, with nothing saved or sent:
+`messenger-stuck-alerts` `{"betting_goal": true, "dry": true, "held": true, "ids": ["<user id>"]}`.
 
 ## Agents of betting sites
 
@@ -112,6 +134,7 @@ again.
 | Agent for a betting site, they say so   | what they do, which site, how much they earn, whose account the money uses, own betting |
 | Bets, by their own answers              | which site, own betting and how much                                                    |
 | Betting in their history, and we asked  | what those payments were, own betting and how much                                      |
+| Held for ₱1,000 or more of betting      | who it was for, and what they add for each ₱50 (at most 2 messages)                     |
 | Nothing found, but we asked if they bet | own betting, and how much when yes                                                      |
 
 - **Read:** their words from the sign-up, the follow-up rounds, the links and Messenger. An answer counts only when the words

@@ -59,7 +59,8 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // contactIds + since saves nothing and gives back what it would save.
 //
 // Also asks applicants on Messenger until every betting question is answered (body `betting_goal: true`, its own pg_cron
-// job 'betting-goal-5min'): _shared/bettingGoalRun.ts. Same `start` and `dry`; dry needs ids (pre-screenings).
+// job 'betting-goal-5min'): _shared/bettingGoalRun.ts. Same `start` and `dry`; dry needs ids (pre-screenings, or users
+// with `held: true`: the two questions for ₱1,000 or more of betting, shown for anybody).
 //
 // Also works out whose betting it is: their own, players' money, or somebody else's (body `bet_whose: true`, its own pg_cron
 // job 'bet-whose-5min'): _shared/betWhoseRun.ts. Same `start` and `dry`; ids = users. For the team only, nobody is written to.
@@ -88,7 +89,7 @@ serve(async (req) => {
    if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true) {
       const [name, work]: [string, Promise<Record<string, unknown>>] =
          body.betting_goal === true
-            ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, ids: body.ids })]
+            ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, held: body.held === true, ids: body.ids })]
             : body.bet_whose === true
               ? ['bet whose', runBetWhose(svc, { dry: body.dry === true, ids: body.ids })]
               : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];

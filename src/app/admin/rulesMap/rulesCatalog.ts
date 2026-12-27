@@ -368,7 +368,17 @@ export const RULES: Rule[] = [
       effect: 'no',
       then: 'The answer is no by itself. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
       mark: /gambling in their (statement|history)/,
-      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '')
+      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_ask_first !== true
+   },
+   {
+      id: 'betask',
+      group: 'gambling',
+      name: 'Betting, ₱1,000 or more: asked first',
+      when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
+      effect: 'hold',
+      then: `${HELD} We ask on Messenger, at most twice: was it for them, for other people or both, and what do they add for each ₱50. The team gets one post with their words, how much it was and their pay. A person decides.`,
+      mark: /gambling in their (statement|history)/,
+      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_ask_first === true
    },
    {
       id: 'betsmall',
@@ -723,7 +733,16 @@ export const RULES: Rule[] = [
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'no',
       then: 'This request is turned down with kind words. We never say why.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first !== true
+   },
+   {
+      id: 'd_betask',
+      group: 'decline',
+      name: 'Betting, ₱1,000 or more: asked first',
+      when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
+      effect: 'hold',
+      then: 'The request waits off the board. We ask on Messenger who the betting was for, once for a person, and a person decides.',
+      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first === true
    },
    {
       id: 'd_betsmall',

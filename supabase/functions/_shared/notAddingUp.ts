@@ -1229,7 +1229,7 @@ function gambling(input: DoubtInput): Found {
             topic: 'gambling',
             label: b.unsure ? 'May be gambling' : DOUBT_LABEL.gambling,
             text: `${b.text}.`,
-            ask: b.unsure ? 'Open it and look.' : b.big ? 'Our rule: ₱1,000 or more is a no.' : 'Under ₱1,000 that we can see, so you decide.',
+            ask: b.unsure ? 'Open it and look.' : b.big ? '₱1,000 or more: ask who it was for first, then you decide.' : 'Under ₱1,000 that we can see, so you decide.',
             file: b.paths.length ? theFile(b.paths, b.origin, 'See the paper') : null
          })
       )

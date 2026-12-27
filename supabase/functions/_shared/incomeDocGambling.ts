@@ -35,12 +35,19 @@
 //                                    with nothing coming in for players is their own betting: the rules above.
 //                                    (gamingAnswer.ts; setting betting_agents: on | off = turned down as before)
 //
+//   ₱1,000 or more, nobody        → nobody is turned down before they were asked (George 2026-12-27: "design a better way").
+//   accepted it before               Held as a little betting is: no automatic yes, a request waits off the board. Two short
+//                                    questions go out on Messenger, once: were the payments for them, for other people or both,
+//                                    and what do they add for each ₱50 (public.bet_ask_start, bettingGoal.ts "held"). Then a
+//                                    person decides. Setting request_decline.gambling_ask_first: true | anything else = the
+//                                    automatic no at the top. (migration 20261227080000_betting_ask_first)
+//
 // Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
 // 30-day money history asked before a loan request (statementCard.statementGamblingNames), and a history sent on a proof
 // link (proofBets.ts, 2026-12-22).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
-import { BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
+import { askFirst, BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
@@ -174,6 +181,21 @@ export const smallBettingLine = (
    return `⚠️ Betting in their ${where}: ${betWords(bet)}. ${smallBetNote(under)} ${next}`;
 };
 
+/** What public.bet_ask_start answers: asking = the two questions go out · closed = they go out when they write again ·
+ *  asked = asked before, never twice · no = no chat to ask in. */
+export type AskStarted = 'asking' | 'closed' | 'asked' | 'no';
+const STARTED: Record<AskStarted, string> = {
+   asking: 'We ask on Messenger if it was for them or for other people, and post what they say.',
+   closed: 'Messenger is closed for us now (24 hours without a word from them): we ask when they write again, or use “Ask them”.',
+   asked: 'They were asked about it before: the answers are in that post.',
+   no: 'We have no Messenger chat with them to ask in: use “Ask them”.'
+};
+/** The team's line for a lot of betting that is asked about before anybody says no. Pure. */
+export const askFirstLine = (bet: BetSize | null, where: GamblingWhere, started: AskStarted, request?: { amount?: number | string | null } | null): string =>
+   `🎰 Betting in their ${where}: ${betWords(bet)}. Nobody is turned down before we asked. ${
+      request ? `Their $${Number(request.amount ?? 0)} request waits off the board. ` : ''
+   }${STARTED[started]} You decide: OK only if their own pay covers the loan and the betting is small next to that pay.`;
+
 /** The team's line for an agent whose history shows betting sites. Pure. */
 export const agentHeldLine = (bet: BetSize | null, where: GamblingWhere, request?: { amount?: number | string | null } | null): string =>
    `🎰 Betting in their ${where}: ${betWords(bet)}. They told us at sign-up that they work as an agent for a betting site, and other people's money does go through their account, so nobody is turned down. ${
@@ -275,6 +297,14 @@ export const rejectForGambling = async (
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
          return { done: 'held', line: agentHeldLine(size, where, held as { amount?: number } | null) };
+      }
+      if ((plan === 'reject' || plan === 'stop') && askFirst(valueOf(BETS_SETTING_KEY))) {
+         const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
+         if (holdError) console.error('gambling: request not held', userId, holdError.message);
+         // Not asked is never a no: the team is told to ask.
+         const { data: started, error: askError } = await svc.rpc('bet_ask_start', { p_user: userId });
+         if (askError) console.error('gambling: questions not started', userId, askError.message);
+         return { done: 'held', line: askFirstLine(size, where, typeof started === 'string' && started in STARTED ? (started as AskStarted) : 'no', held as { amount?: number } | null) };
       }
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
       if (plan === 'stop') {

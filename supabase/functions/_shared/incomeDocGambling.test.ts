@@ -74,7 +74,7 @@ Deno.test('reason label and decided-by are the automatic ones', () => {
 
 // A tiny stand-in for the two reads rejectForGambling makes before deciding.
 const BIG = { php: 5000, open: 0 };
-const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null, saved: unknown = null, held: unknown = null, gate: unknown = null) => {
+const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null, saved: unknown = null, held: unknown = null, gate: unknown = null, ask: { first: boolean; started?: string | null } | null = null) => {
    const calls: string[] = [];
    const rpcs: Array<{ fn: string; args: unknown }> = [];
    const svc = {
@@ -82,7 +82,7 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
       rpcs,
       rpc(fn: string, args: unknown) {
          rpcs.push({ fn, args });
-         return Promise.resolve({ data: fn === 'betting_size' ? saved : fn === 'betting_proof_ask' ? gate : held, error: null });
+         return Promise.resolve({ data: fn === 'betting_size' ? saved : fn === 'betting_proof_ask' ? gate : fn === 'bet_ask_start' ? (ask?.started ?? null) : held, error: null });
       },
       from(table: string) {
          calls.push(table);
@@ -96,7 +96,13 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
          q.then = (resolve: (v: unknown) => unknown) =>
             resolve(
                table === 'telegram_bot_settings'
-                  ? { data: setting == null ? [] : [{ key: 'income_doc_gambling_reject', value: setting }], error: null }
+                  ? {
+                       data: [
+                          ...(setting == null ? [] : [{ key: 'income_doc_gambling_reject', value: setting }]),
+                          ...(ask ? [{ key: 'request_decline', value: JSON.stringify({ gambling_ask_first: ask.first }) }] : [])
+                       ],
+                       error: null
+                    }
                   : { count: funded, error: loansError ? { message: loansError } : null }
             );
          return q;
@@ -354,4 +360,39 @@ Deno.test('saying "agent" does not help when the history shows no players’ mon
    assertEquals(await plan(agentSvc({ answers: AGENT_ANSWER, intake_reads: null })), 'observed');
    assertEquals(await plan(agentSvc({ answers: [{ q: 'gaming', text: 'No' }], intake_reads: history(90_000, 140) })), 'observed');
    assertEquals(await plan(agentSvc(null)), 'observed');
+});
+
+Deno.test('₱1,000 or more, asked first (George 2026-12-27): held for a person, new or approved, and asked on Messenger', async () => {
+   for (const [status, funded] of [['none', 0], ['approved', 2]] as const) {
+      const svc = fakeSvc(null, funded, null, null, null, { amount: 20 }, null, { first: true, started: 'asking' });
+      const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: status }, 'proof of income', BIG);
+      assertEquals(r?.done, 'held');
+      assertEquals(closedForGambling(r), false);
+      assert(r?.line.includes('₱5,000') && r.line.includes('$20 request waits off the board') && r.line.includes('We ask on Messenger'), r?.line);
+      const fns = svc.rpcs.map((x: { fn: string }) => x.fn);
+      assert(fns.includes('hold_request_for_bets') && fns.includes('bet_ask_start'));
+      // Nothing of the reject ran: no table but the three it reads.
+      assertEquals(new Set(svc.calls), new Set(['telegram_bot_settings', 'linked_account_alerts', 'loans']));
+   }
+});
+
+Deno.test('asked first: when they can’t be asked it is still a hold, and the team is told to ask', async () => {
+   for (const [started, words] of [['no', 'use “Ask them”'], [null, 'use “Ask them”'], ['closed', 'when they write again'], ['asked', 'asked about it before']] as const) {
+      const svc = fakeSvc(null, 0, null, null, null, null, null, { first: true, started });
+      const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' }, 'money history', BIG);
+      assertEquals(r?.done, 'held');
+      assert(r?.line.includes(words), r?.line);
+   }
+});
+
+Deno.test('asked first changes nothing else: observe, let back in, a little betting, betting accepted before', async () => {
+   const on = { first: true, started: 'asking' };
+   const run = async (svc: ReturnType<typeof fakeSvc>, bet = BIG) => {
+      const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' }, 'proof of income', bet);
+      return [r?.done, svc.rpcs.some((x: { fn: string }) => x.fn === 'bet_ask_start')];
+   };
+   assertEquals(await run(fakeSvc('observe', 0, null, null, null, null, null, on)), ['observed', false]);
+   assertEquals(await run(fakeSvc(null, 0, null, '2026-12-01T00:00:00Z', null, null, null, on)), ['kept', false]);
+   assertEquals(await run(fakeSvc(null, 0, null, null, null, null, null, on), { php: 300, open: 0 }), ['held', false]);
+   assertEquals(await run(fakeSvc(null, 0, null, null, null, null, { stage: 'proof', php: 900, over: 500 }, on)), ['asked', false]);
 });
