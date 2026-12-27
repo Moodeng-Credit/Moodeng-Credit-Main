@@ -101,7 +101,7 @@ export const RULES: Rule[] = [
       name: 'Lying down',
       when: 'They are lying down in the video.',
       effect: 'note',
-      then: 'The team sees a line about it. No points come off and nobody waits for it.',
+      then: 'The team sees a line: it can be a sign of how serious they are. No points come off and nobody waits for it.',
       mark: /lying down in the video/
    },
    {

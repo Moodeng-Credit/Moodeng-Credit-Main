@@ -8,7 +8,7 @@ import { toBase64 } from './base64.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { LYING_MARK, MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, OWN_PAPER_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
+import { LYING_MARK, LYING_WORDS, MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, OWN_PAPER_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
 import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { paperAnswersForAi } from './paperAnswers.ts';
@@ -210,12 +210,12 @@ export const settingIssues = (seen: ClipCheck | null): Array<{ key: string; labe
 
 /**
  * They are lying down in a clip. Only a note for the team since 2026-12-27 (George: "more of a warning than anything
- * else"): it takes nothing off the score, holds nobody and is never asked about. `skip` = clips that don't count
- * (job video). Pure.
+ * else", "a note of seriousness"): it takes nothing off the score, holds nobody and is never asked about. `skip` =
+ * clips that don't count (job video). Pure.
  */
 export const lyingDown = (seen: Record<string, ClipCheck | null>, skip: Set<string> = new Set()) =>
    Object.entries(seen).some(([q, s]) => !skip.has(q) && s?.posture === 'lying');
-export const LYING_NOTE = `${LYING_MARK} Lying down in the video. Only a note: it does not count against them`;
+export const LYING_NOTE = `${LYING_MARK} ${LYING_WORDS}`;
 
 /** Most points the setting can take off the 0-100 score: a nudge, never a reject by itself. */
 export const SETTING_CUT_MAX = 12;

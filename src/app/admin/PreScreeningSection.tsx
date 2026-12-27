@@ -21,6 +21,7 @@ import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
+import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
@@ -452,7 +453,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      ) : null}
                      {row.grade?.flags?.length ? (
                         <ul className="mt-2 space-y-1">
-                           {row.grade.flags.map((f) => (
+                           {row.grade.flags.map(savedFlag).map((f) => (
                               <li className="text-sm font-bold text-amber-300" key={f}>
                                  ⚠️ {f}
                               </li>

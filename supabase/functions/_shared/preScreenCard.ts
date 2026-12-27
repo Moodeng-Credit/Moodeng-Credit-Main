@@ -15,6 +15,7 @@ import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
 import { type LatePapers, latePapersWords } from './latePapers.ts';
 import { type LeftOut, leftOutWords } from './leftOutPhotos.ts';
+import { LYING_WORDS } from './prescreenV2.ts';
 import { checklistFact, type PersonChecklist } from './personChecklist.ts';
 import { sameName, strongName } from './proofGaps.ts';
 import { dateRange, money, short, type TeamCard } from './teamCard.ts';
@@ -328,7 +329,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       g?.urgency?.urgent ? `Says it is urgent (“${short(g.urgency.urgent, 60)}”)` : null,
       g?.urgency?.caps ? 'Typed in CAPS' : null,
       ...(input.wallet ?? []).map((w) => short(bare(w), 170)),
-      g?.lying_down ? 'Lying down in the video. Only a note: it does not count against them.' : null
+      g?.lying_down ? `${LYING_WORDS}.` : null
    ].filter((x): x is string => Boolean(x));
    const blind = Boolean(g?.graded_by && !/^gemini/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);

@@ -61,7 +61,7 @@ Deno.test('pre-screening: pay lines are quoted from the paper, the money is for 
 
 Deno.test('pre-screening: lying down in the video is a line to know, never a red card', () => {
    const card = preScreenCard(input({ grade: { overall: 80, graded_by: 'gemini-x', flags: [LYING_NOTE], lying_down: true } }));
-   assertEquals(card.checks, ['Lying down in the video. Only a note: it does not count against them.']);
+   assertEquals(card.checks, ['Lying down in the video: can be a sign of how serious they are. Only a note, no points off.']);
    assertEquals([card.tone, card.aiNotes ?? []], ['check', []]);
 });
 

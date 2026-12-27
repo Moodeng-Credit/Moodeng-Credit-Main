@@ -535,7 +535,7 @@ Deno.test('lying down in the video: the same score as sitting, and one line for 
    const [sitting, lying] = [await grade('sitting'), await grade('lying')];
    assert(sitting.overall != null && sitting.overall > 49, `${sitting.overall}`);
    assertEquals([lying.overall, lying.verdict, lying.lying_down], [sitting.overall, sitting.verdict, true]);
-   assertEquals(lying.flags.filter((f) => !sitting.flags.includes(f)), ['🛌 Lying down in the video. Only a note: it does not count against them']);
+   assertEquals(lying.flags.filter((f) => !sitting.flags.includes(f)), ['🛌 Lying down in the video: can be a sign of how serious they are. Only a note, no points off']);
 });
 
 Deno.test('switch on: graded by goals, saved with what it found, and said on the team card', async () => {
