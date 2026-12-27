@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { onlyAiStamp, originalPhotoQuestion, pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, sourceDateFlag, sourceLine } from './incomeDocs.ts';
+import { chatDateFlag, onlyAiStamp, otherSlipInChat, originalPhotoQuestion, pairAnswers, parseSourceRead, payslipProofQuestions, photoAnswerPath, sourceDateFlag, sourceLine } from './incomeDocs.ts';
 import { awaitIdFor, docsReply, questionLine } from './messengerIncomeDocReply.ts';
 
 // Made-up borrower; no real data.
@@ -55,11 +55,12 @@ Deno.test('chat date vs pay period: a day or two before payday is normal, after 
 Deno.test('source read: cleans what the model sent', () => {
    assertEquals(parseSourceRead({ sent_date: '2026-10-15', shows_payslip: true, notes: ' Looks like recruitment. ' }), {
       sent_date: '2026-10-15',
+      shown_end: null,
       shows_payslip: true,
       notes: 'Looks like recruitment.'
    });
-   assertEquals(parseSourceRead({ sent_date: 'Oct 15', shows_payslip: 'yes' }), { sent_date: null, shows_payslip: false, notes: '' });
-   assertEquals(parseSourceRead(null), { sent_date: null, shows_payslip: false, notes: '' });
+   assertEquals(parseSourceRead({ sent_date: 'Oct 15', shows_payslip: 'yes', shown_end: '2026-13-45' }), { sent_date: null, shows_payslip: false, shown_end: null, notes: '' });
+   assertEquals(parseSourceRead(null), { sent_date: null, shows_payslip: false, shown_end: null, notes: '' });
 });
 
 Deno.test('team line: red date first, unreadable says so', () => {
@@ -105,4 +106,23 @@ Deno.test('approved by itself: the payslip questions stay open on Messenger; a t
    assert(questionsOpen({ decision: null, decided_by: null }));
    assert(questionsOpen({ decision: 'approved', decided_by: 'auto (AI lend x3, score 80)' }));
    assert(!questionsOpen({ decision: 'declined', decided_by: 'auto' }));
+});
+
+// The chat can show an older payslip than the one they sent us (their two halves of a month came on two days).
+Deno.test('a chat with another payslip in it says nothing against ours', () => {
+   const read = { sent_date: '2026-10-18', shows_payslip: true, shown_end: '2026-10-15', notes: '' };
+   assertEquals(otherSlipInChat(read, '2026-10-31'), true);
+   assertEquals(chatDateFlag(read, '2026-10-31'), null);
+   const line = sourceLine(read, chatDateFlag(read, '2026-10-31'), '2026-10-31');
+   assertEquals(line.includes('not the one they sent us'), true);
+});
+
+Deno.test('the same payslip, or a period nobody could read, is held against ours as before', () => {
+   const same = { sent_date: '2026-10-15', shows_payslip: true, shown_end: '2026-10-30', notes: '' };
+   assertEquals(chatDateFlag(same, '2026-10-30')?.severity, 'red');
+   assertEquals(chatDateFlag({ ...same, shown_end: null }, '2026-10-30')?.severity, 'red');
+});
+
+Deno.test('another payslip sent before ITS period ended is still red', () => {
+   assertEquals(chatDateFlag({ sent_date: '2026-10-01', shows_payslip: true, shown_end: '2026-10-15', notes: '' }, '2026-10-31')?.severity, 'red');
 });

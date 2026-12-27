@@ -2888,7 +2888,7 @@ You get: the loan they're asking for, what their proof-of-income document shows 
 
 Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs). An AI stamp in a photo file is not proof of a fake: photo enhancers like Remini leave it too. Never call the paper fake because of it; say the original photo is needed. A "gambling" check (casino or betting lines in their history) is a hard stop for a new loan: say decline.
 
-Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. ${OLD_LOAN_RULE} Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
+Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch. When "checks" say their pay landed in one of their accounts, that settles where they are paid: another bank or wallet than the one they named is not a mismatch. Compare what they said about loans and debts ("pay_card", "money_now") with loan lines on the payslip and payments to lenders in the history: "no loan" next to one is a mismatch. A past loan "closed by us, no repayment seen" is not a loan they repaid: never count it as repaid. ${OLD_LOAN_RULE} Small differences in wording or spelling, or a married name, are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
 
 Money left to repay with: a payslip's net pay is what's left after deductions ("pay" has gross, deductions, their share, the leftover and how much of it the repayment takes). Judge affordability on the leftover plus any side income they told us about (a store, canteen, sideline), not on gross. Big deductions on a government or company payroll are usually salary loans and contributions taken out before payday: they show existing debt, so a small loan suits them, but they are not a reason to decline on their own. People often state their gross salary: a stated income near the gross pay fits, and side income on top of a payslip fits too; neither is a mismatch.
 
@@ -3681,19 +3681,21 @@ export const photoAnswerPath = (answer: string | null | undefined, userId: strin
    return path.startsWith(`${userId}/`) && !path.includes('..') ? path : null;
 };
 
-export type PayslipSourceRead = { sent_date: string | null; shows_payslip: boolean; notes: string };
+/** `shown_end` = the last day of the pay period printed on the payslip IN the chat, which can be another one than they sent us. */
+export type PayslipSourceRead = { sent_date: string | null; shows_payslip: boolean; shown_end: string | null; notes: string };
 
 const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the chat or email where they received it. You get that screenshot and what the payslip says. Read:
 - sent_date: the date the payslip (image, file or message) was sent in that chat, as YYYY-MM-DD. Chat apps often show a date like "OCT 15 AT 9:39 AM" with no year: use the most recent such date that is not after today. Use the date shown just above or next to the payslip, not today's date or the phone's clock. null if no date is visible for it.
 - shows_payslip: true only if a payslip is actually visible in the chat.
+- shown_end: the last day of the pay period printed on the payslip you SEE in the chat, as YYYY-MM-DD. Read it from the picture ("FOR THE PERIOD OF NOVEMBER 6-20, 2026" = 2026-11-20). It can be another payslip than the one described: never copy the described period. null if you cannot read it.
 - notes: at most 2 short plain sentences on anything that doesn't fit: the payslip in the chat looks different from the one described, the chat reads like a job application or recruitment rather than payroll, it's not a chat at all. Empty string if nothing.
-Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "notes": "..."}`;
+Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "shown_end": "YYYY-MM-DD" | null, "notes": "..."}`;
 
 /** Whatever the model sent back, cleaned. Pure. */
 export const parseSourceRead = (raw: unknown): PayslipSourceRead => {
    const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-   const date = typeof r.sent_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.sent_date) ? r.sent_date : null;
-   return { sent_date: date, shows_payslip: r.shows_payslip === true, notes: strOrNull(r.notes)?.slice(0, 300) ?? '' };
+   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null);
+   return { sent_date: day(r.sent_date), shows_payslip: r.shows_payslip === true, shown_end: day(r.shown_end), notes: strOrNull(r.notes)?.slice(0, 300) ?? '' };
 };
 
 const DAY_MS_DOCS = 86_400_000;
@@ -3720,6 +3722,14 @@ export const sourceDateFlag = (sentDate: string | null, periodEnd: string | null
    }
    return null;
 };
+
+/** The chat shows another payslip than the one they sent us: its date says nothing about ours. Pure. */
+export const otherSlipInChat = (read: Pick<PayslipSourceRead, 'shown_end'>, periodEnd: string | null): boolean =>
+   !!read.shown_end && !!periodEnd && Math.abs(Date.parse(read.shown_end) - Date.parse(periodEnd)) > 3 * DAY_MS_DOCS;
+
+/** The date check against the payslip that is IN the chat. Pure. */
+export const chatDateFlag = (read: PayslipSourceRead, periodEnd: string | null): Flag | null =>
+   sourceDateFlag(read.sent_date, otherSlipInChat(read, periodEnd) ? read.shown_end : periodEnd);
 
 /** Read the chat screenshot they sent as a photo answer. Null when it can't be loaded or read. */
 const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path: string, doc: Extracted): Promise<PayslipSourceRead | null> => {
@@ -3750,13 +3760,61 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
    }
 };
 
+const CHAT_DATE = 'payslip_sent_before_period_end';
+/** A paper with its "sent before the period ended" mark taken off, once the chat turned out to show another payslip. Pure. */
+export const withoutChatDate = <D extends { flags: Flag[] | null; checks: CheckSection[] | null }>(d: D): { flags: Flag[]; checks: CheckSection[] } => {
+   const gone = new Set((d.flags ?? []).filter((f) => f.code === CHAT_DATE).map((f) => f.detail));
+   return {
+      flags: (d.flags ?? []).filter((f) => f.code !== CHAT_DATE),
+      checks: (d.checks ?? []).map((c) => {
+         if (c.key !== 'authentic' || !c.notes.some((n) => gone.has(n))) return c;
+         const notes = c.notes.filter((n) => !gone.has(n));
+         return { ...c, status: notes.length ? c.status : ('pass' as const), notes };
+      })
+   };
+};
+
+/**
+ * "Sent before its pay period ended" marks from before the chat's own payslip was read (2026-12-27): the screenshot is looked
+ * at again, once. Another payslip in it = the mark goes. Returns how many went. dry = only counts. Never throws.
+ */
+export const recheckChatDates = async (supabase: SupabaseClient, userId: string, opts: { dry?: boolean; read?: typeof readPayslipSource } = {}): Promise<number> => {
+   let gone = 0;
+   try {
+      const apiKey = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
+      const { data } = await supabase
+         .from('income_documents')
+         .select('id, user_id, flags, checks, answers, extracted')
+         .eq('user_id', userId)
+         .contains('flags', [{ code: CHAT_DATE }])
+         .order('created_at', { ascending: false })
+         .limit(3);
+      for (const d of (data ?? []) as Array<{ id: string; user_id: string; flags: Flag[]; checks: CheckSection[] | null; answers: BorrowerAnswer[] | null; extracted: Extracted | null }>) {
+         const path = photoAnswerPath((d.answers ?? []).find((a) => a.id === 'p2')?.a, d.user_id);
+         if (!path || !d.extracted || d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: boolean }).again)) continue;
+         const read = await (opts.read ?? readPayslipSource)(supabase, apiKey, path, d.extracted);
+         if (!read) continue;
+         const red = chatDateFlag(read, d.extracted.period_end)?.severity === 'red';
+         if (!red) gone++;
+         if (opts.dry) continue;
+         const patch = red ? { flags: d.flags.map((f) => (f.code === CHAT_DATE ? { ...f, again: true } : f)) } : withoutChatDate(d);
+         const { error } = await supabase.from('income_documents').update(patch).eq('id', d.id);
+         if (error) throw new Error(error.message);
+      }
+   } catch (err) {
+      console.error('payslip chat date: not looked at again', err instanceof Error ? err.message : err);
+   }
+   return gone;
+};
+
 /** The team line for the chat-screenshot check. Pure. */
-export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null) => {
+export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null, periodEnd: string | null = null) => {
    if (!read) return '📸 Chat screenshot: couldn’t read it — open it in Admin → Income docs.';
    const parts = [
       flag?.severity === 'red' ? `🔴 ${flag.detail}` : null,
       !read.shows_payslip ? '🟠 No payslip visible in the chat screenshot.' : null,
       !read.sent_date ? '🟠 No date visible next to the payslip in the chat.' : null,
+      otherSlipInChat(read, periodEnd) ? `ℹ️ The chat shows their payslip up to ${read.shown_end}, not the one they sent us (up to ${periodEnd}).` : null,
       flag?.severity === 'info' ? `✅ ${flag.detail}` : null,
       read.sent_date && !flag ? `✅ Chat shows it sent on ${read.sent_date}, after the pay period ended.` : null,
       read.notes ? `📝 ${read.notes}` : null
@@ -5444,7 +5502,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    let source: { read: PayslipSourceRead | null; flag: Flag | null } | null = null;
    if (photoPath && apiKey && doc) {
       const read = await readPayslipSource(supabase, apiKey, photoPath, doc);
-      const flag = read ? sourceDateFlag(read.sent_date, doc.period_end) : null;
+      const flag = read ? chatDateFlag(read, doc.period_end) : null;
       source = { read, flag };
       if (flag?.severity === 'red') {
          const flags = [...((claimed.flags ?? []) as Flag[]), flag];
@@ -5594,7 +5652,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
-      source ? sourceLine(source.read, source.flag) : null
+      source ? sourceLine(source.read, source.flag, doc?.period_end ?? null) : null
    ]
       .filter(Boolean)
       .join('\n\n')

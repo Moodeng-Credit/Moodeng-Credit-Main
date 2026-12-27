@@ -12,7 +12,8 @@ type Answer = { text?: string; missing?: boolean };
 /** One question. `ready` = the words our own check wrote for it (proofChecks.ts ask). `item` = the paper it is about. */
 export type ProofQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file'; item?: string | null; ready?: boolean };
 export type ProofQuestionAnswer = { id: string; a?: string; files?: number; at: string };
-type Round = { for: number; at: string; failed?: boolean; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
+/** `last` = asked by the last check (lastCheck.ts), one round per link. */
+type Round = { for: number; at: string; failed?: boolean; last?: boolean; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
 /** `for` = the submit_count it was written for: one round per send. An empty list = read, nothing to ask; with `failed`
  * the AI could not read it, and the daily re-read (checkRefresh.ts) may still ask. */
 export type ProofAsk = Round & { past?: Round[] };
@@ -161,6 +162,9 @@ export const withQuestionAnswers = <R extends { items: unknown; answers: unknown
 /** The questions of the newest round and what they answered, for the team post. Pure. */
 export const questionLines = (ask: ProofAsk): string[] =>
    ask.list.map((q) => `❓ ${q.en}\n💬 ${saidIn((ask.answers ?? []).find((a) => a.id === q.id)) || '(no answer)'}`);
+
+/** Has the last check used its one round on this link? Pure. */
+export const lastRoundUsed = (ask: ProofAsk | null | undefined): boolean => rounds(ask).some((r) => r.last === true);
 
 /** The next round: the earlier ones are kept for the team. Pure. */
 export const nextRound = (before: ProofAsk | null, sendNo: number, list: ProofQuestion[], at: string): ProofAsk => {

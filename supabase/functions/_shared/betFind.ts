@@ -92,12 +92,12 @@ export const findOf = (raw: unknown): BetFind | null => {
 
 /**
  * A person pressed "Looks good" after it was found: the rule leaves it alone, like a paper a person approved
- * (app_private.betting_finds has the same line). "Papers pass" is nobody looking at the file. Pure.
+ * (app_private.betting_finds has the same line). "Papers pass", "Papers rule" and "Papers last check" are nobody looking at the file. Pure.
  */
 export const passedByPerson = (r: LinkRow): boolean => {
    const f = findOf(r.bet_find);
    return (
-      !!f && r.review === 'ok' && (str(r.reviewed_by) ?? '') !== 'Papers pass' && Date.parse(str(r.reviewed_at) ?? '') > Date.parse(f.at)
+      !!f && r.review === 'ok' && !(str(r.reviewed_by) ?? '').startsWith('Papers ') && Date.parse(str(r.reviewed_at) ?? '') > Date.parse(f.at)
    );
 };
 
