@@ -28,7 +28,9 @@ nothing about it. A new automatic message = a line in `_shared/closeAuto.ts`, or
 | Just started, or quiet | everybody else on the list, also: paused, no way to reach them, "I don't want the loan any more" |
 
 Fewest steps left first; then our move; then who waits longest. Who is on the list at all is the rule of Stuck people
-(`_shared/stuckList.ts`): stopped in the last 7 days, and nobody who looks like a no.
+(`_shared/stuckList.ts`): stopped in the last 7 days, nobody who looks like a no, and before the interview nobody who gave no
+answer for a day after we checked in (`quietAtBottom`). Our own rule on top (`onBoard`): somebody who asked something on
+Messenger that nobody answered keeps the card. The others come back with the next thing they do, and Stuck people names them.
 
 ## The buttons
 

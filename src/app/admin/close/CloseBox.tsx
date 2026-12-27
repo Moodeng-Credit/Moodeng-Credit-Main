@@ -344,7 +344,7 @@ export default function CloseBox(props: CloseBoxProps) {
                   {newOthers > 0 ? (
                      <p className="bento-dim bento-close-line" data-testid="close-new-others">
                         {newOthers} more signed up and {newOthers === 1 ? 'is' : 'are'} not in this list: we said no, they look like a no,
-                        or there is nothing left to do.
+                        they did not answer for a day, or there is nothing left to do.
                      </p>
                   ) : null}
                </section>

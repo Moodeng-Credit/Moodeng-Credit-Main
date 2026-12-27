@@ -3,7 +3,7 @@
 // nothing is decided or sent. Pure: closeWork.ts reads the database and calls this.
 import type { ClosePerson, Doer, Lane } from './closePeople.ts';
 import { type PathFacts, type PathKey, personPath } from './personPath.ts';
-import { looksLikeNo, onList } from './stuckList.ts';
+import { looksLikeNo, onList, quietAtBottom } from './stuckList.ts';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -21,6 +21,8 @@ export type StuckPerson = {
    detail?: Record<string, unknown> | null;
    reach?: Record<string, unknown> | null;
    last_told_at?: string | null;
+   /** Before the interview is sent: when we checked in with them since the last thing they did. */
+   check_in_at?: string | null;
    request?: { amount?: number | string | null; hold?: string | null } | null;
    team_line?: string | null;
    missing?: string | null;
@@ -279,13 +281,20 @@ export function closeCard(i: CardInput, now: number): Omit<SavedPerson, 'lane'> 
 }
 
 /**
+ * Who gets a card: the list of Stuck people. No answer for a day after we checked in = off it, until they do something
+ * (George, 2026-12-27), but never while something they asked on Messenger waits for our answer. Pure.
+ */
+export const onBoard = (p: StuckPerson, x: Extra | null | undefined, now: number): boolean =>
+   onList(p, now) && !looksLikeNo(p) && (!quietAtBottom(p, now) || x?.chat?.waits === true);
+
+/**
  * Everyone on the list, in the order of a triage. Closest to a loan first; the same number of steps left: our own move
  * first, then who waits longest. Big = past the interview and not quiet, at most TOP. Then everyone who signed up yesterday
  * or today, so nobody new is missed. Pure.
  */
 export function closeBoard(people: readonly CardInput[], now: number): SavedPerson[] {
    const cards = people
-      .filter((i) => onList(i.person, now) && !looksLikeNo(i.person))
+      .filter((i) => onBoard(i.person, i.extra, now))
       .map((i) => ({ i, card: closeCard(i, now), stepsLeft: personPath(i.path, now).left }));
    const started = (x: (typeof cards)[number]) => PAST.includes(x.i.person.stage);
    const begun = (x: (typeof cards)[number]) => x.i.person.stage === 'interview_open' && x.i.person.blocker !== 'nothing_answered';

@@ -313,7 +313,7 @@ describe('Who is close to a loan: the box', () => {
       expect(rows()).toHaveLength(10);
       expect(rows()[0].textContent).toMatch(/Grace signed up (today|yesterday), \d{1,2}(:\d\d)? [AP]M\s*Next: the payslip$/);
       expect(lane.querySelector('[data-testid=close-new-others]')?.textContent).toBe(
-         '4 more signed up and are not in this list: we said no, they look like a no, or there is nothing left to do.'
+         '4 more signed up and are not in this list: we said no, they look like a no, they did not answer for a day, or there is nothing left to do.'
       );
       await tap(lane, 'Show all 13');
       expect(rows()).toHaveLength(13);
