@@ -100,8 +100,8 @@ export const RULES: Rule[] = [
       group: 'video',
       name: 'Lying down',
       when: 'They are lying down in the video.',
-      effect: 'score',
-      then: 'Score is 49 at most, and a person decides.',
+      effect: 'note',
+      then: 'The team sees a line about it. No points come off and nobody waits for it.',
       mark: /lying down in the video/
    },
    {

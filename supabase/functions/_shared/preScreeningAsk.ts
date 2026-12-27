@@ -73,6 +73,7 @@ import {
 } from './preScreenLoop.ts';
 import {
    jobRedFlags,
+   LYING_MARK,
    type MedicalRead,
    medicalRedFlag,
    permitProblem,
@@ -331,6 +332,7 @@ export const shouldAutoGood = (r: AnswerRead | null, bar: number, warnings: stri
 export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): string[] => {
    const list = Array.isArray(grade?.flags) ? (grade!.flags as unknown[]) : [];
    // 👪 sign-up card vs later story: a note for the team, never a reason to hold or ask (George 2026-11-25).
+   // 🛌 lying down in the video: the same, only a note (George 2026-12-27).
    const warnings = list.filter((f): f is string => typeof f === 'string' && !!f.trim()).map((f) => f.trim());
    // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
    // (it still stops the automatic ✅: plainRedFlags).
@@ -340,7 +342,7 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    // Nor what a sample paper prints about itself.
    const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample))];
 };
 
 async function geminiJson(

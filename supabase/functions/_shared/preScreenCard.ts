@@ -305,7 +305,6 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const red = [
       bet.found,
       edited,
-      g?.lying_down ? 'Lying down in the video. It counts as a no, but you decide.' : null,
       medical?.severity === 'high' && !medical.ungraded && medical.consistent !== false
          ? 'A big or ongoing health cost. A warning only: you decide'
          : null
@@ -328,7 +327,8 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       ...codeFlags(flags),
       g?.urgency?.urgent ? `Says it is urgent (“${short(g.urgency.urgent, 60)}”)` : null,
       g?.urgency?.caps ? 'Typed in CAPS' : null,
-      ...(input.wallet ?? []).map((w) => short(bare(w), 170))
+      ...(input.wallet ?? []).map((w) => short(bare(w), 170)),
+      g?.lying_down ? 'Lying down in the video. Only a note: it does not count against them.' : null
    ].filter((x): x is string => Boolean(x));
    const blind = Boolean(g?.graded_by && !/^gemini/i.test(g.graded_by));
    const unseen = [blind ? 'see the photo or the video' : null, bet.notChecked ? 'check for gambling' : null].filter(Boolean);

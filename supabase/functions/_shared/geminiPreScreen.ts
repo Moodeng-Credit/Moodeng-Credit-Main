@@ -8,7 +8,7 @@ import { toBase64 } from './base64.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, OWN_PAPER_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
+import { LYING_MARK, MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, OWN_PAPER_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
 import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { paperAnswersForAi } from './paperAnswers.ts';
@@ -81,7 +81,7 @@ const SYSTEM = `You help a small lender (Moodeng Credit: small first loans to pe
 
 For each video answer:
 - "transcript": write down what they said, word for word in the language they used (null if nothing can be heard).
-- "seen": what is on camera: person_visible (a face is on camera), one_person (only one person answering, nobody prompting them), live_person (a real person in front of the camera, not a photo, a screen or a recording held up), reading (reading from paper or another screen instead of talking), language (what they spoke), light ("good", "dim" or "dark": can you see their face clearly), place ("indoors", "outdoors" or "vehicle": inside a car, jeepney, bus, tricycle or on a motorbike), moving (true when they are walking or riding while recording), posture ("sitting", "standing", "lying" (in bed, on a sofa or the floor) or "walking"), sound ("clear", "ok" or "poor": poor = you struggle to hear the words over noise, wind or a bad mic), serious (false only when they plainly treat it as a joke or a chore: looking away, doing something else, eating, laughing with others, half the face out of frame the whole time; a plain room, old clothes or a simple home are NOT a reason), messy (true when the space on camera is plainly a mess they didn't bother about: clothes, trash, dirty dishes or clutter piled in view, an unmade bed right behind them, and no effort to tidy up or pick a cleaner spot. This is about care, not money: a small, bare, old or crowded home that is kept in order is NOT messy), note (one short sentence on what you saw, e.g. "Young man at home, talks to camera, sounds natural"). Use null when you cannot tell. Do not guess ethnicity, looks, how rich they or their home look, or anything not needed to screen.
+- "seen": what is on camera: person_visible (a face is on camera), one_person (only one person answering, nobody prompting them), live_person (a real person in front of the camera, not a photo, a screen or a recording held up), reading (reading from paper or another screen instead of talking), language (what they spoke), light ("good", "dim" or "dark": can you see their face clearly), place ("indoors", "outdoors" or "vehicle": inside a car, jeepney, bus, tricycle or on a motorbike), moving (true when they are walking or riding while recording), posture ("sitting", "standing", "lying" (in bed, on a sofa or the floor) or "walking"; lying down is only noted, never a reason for a lower score), sound ("clear", "ok" or "poor": poor = you struggle to hear the words over noise, wind or a bad mic), serious (false only when they plainly treat it as a joke or a chore: looking away, doing something else, eating, laughing with others, half the face out of frame the whole time; a plain room, old clothes or a simple home are NOT a reason), messy (true when the space on camera is plainly a mess they didn't bother about: clothes, trash, dirty dishes or clutter piled in view, an unmade bed right behind them, and no effort to tidy up or pick a cleaner spot. This is about care, not money: a small, bare, old or crowded home that is kept in order is NOT messy), note (one short sentence on what you saw, e.g. "Young man at home, talks to camera, sounds natural"). Use null when you cannot tell. Do not guess ethnicity, looks, how rich they or their home look, or anything not needed to screen.
 
 Score each answer 0-10 against its own description (two answers that do not fit each other go in "flags" and change neither score):
 - 8-10: specific and believable, clearly fits the description
@@ -191,7 +191,7 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | null =>
 };
 
 /**
- * How they recorded, as warnings ("" when it looks fine). George 2026-11-22: dark rooms, lying in bed,
+ * How they recorded, as warnings ("" when it looks fine). George 2026-11-22: dark rooms,
  * recording in a car, bad sound, not taking it seriously and a messy room they didn't care about
  * go with weaker borrowers. Pure.
  */
@@ -209,13 +209,13 @@ export const settingIssues = (seen: ClipCheck | null): Array<{ key: string; labe
 };
 
 /**
- * George 2026-11-22: lying down in a clip = treat as a reject, but only flag it (no auto ❌): the score
- * is held under the auto ✅ line and the team decides. `skip` = clips that don't count (job video). Pure.
+ * They are lying down in a clip. Only a note for the team since 2026-12-27 (George: "more of a warning than anything
+ * else"): it takes nothing off the score, holds nobody and is never asked about. `skip` = clips that don't count
+ * (job video). Pure.
  */
 export const lyingDown = (seen: Record<string, ClipCheck | null>, skip: Set<string> = new Set()) =>
    Object.entries(seen).some(([q, s]) => !skip.has(q) && s?.posture === 'lying');
-/** Highest score someone lying down in a clip can get (under 50 = no auto ✅). */
-export const LYING_CAP = 49;
+export const LYING_NOTE = `${LYING_MARK} Lying down in the video. Only a note: it does not count against them`;
 
 /** Most points the setting can take off the 0-100 score: a nudge, never a reject by itself. */
 export const SETTING_CUT_MAX = 12;
