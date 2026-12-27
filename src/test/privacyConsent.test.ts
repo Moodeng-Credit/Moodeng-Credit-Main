@@ -207,6 +207,12 @@ describe('the full notice', () => {
       expect(text).toContain('standard data processing terms');
       expect(text).toContain('We reply within 15 working days.');
       expect(text).not.toMatch(/NPC registration/);
+      // Some approvals and some refusals are automatic (loan_flow open, the auto decline): never promise a person decides.
+      expect(text).toContain('Some decisions, both yes and no, are made automatically, without a person looking first.');
+      expect(text).toContain('Some decisions about your account, both yes and no, are made automatically');
+      expect(text).toContain('ask for a person to review it');
+      expect(text).not.toMatch(/reviews account approvals|makes the decisions about your account/);
+      expect(text).toContain('Last updated: December 27, 2026');
    });
    it('the source carries the DRAFT banner; its version is the server’s default', () => {
       const src = readFileSync('src/views/legal/privacyNoticePh.ts', 'utf8');
