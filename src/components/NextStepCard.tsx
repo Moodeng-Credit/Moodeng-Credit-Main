@@ -10,7 +10,7 @@ import { useMarkNextStepOnScreen } from '@/hooks/useNextStep';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { trackNextStepShown, trackNextStepTap } from '@/lib/analytics/nextStepEvents';
 import { nextStepItemName, type NextStepLanguage, nextStepLocale, nextStepSince, nextStepWords } from '@/lib/nextStepCopy';
-import { isPrivateNextStepLink, type NextStepCard as NextStepCardModel } from '@/lib/nextStepModel';
+import { isCallStep, isPrivateNextStepLink, type NextStepCard as NextStepCardModel } from '@/lib/nextStepModel';
 import { paperText } from '@/lib/papersStep';
 import { REQUEST_COPY } from '@/lib/requestStatusCopy';
 import { RequestHelp } from '@/views/dashboard/components/RequestStatusCard';
@@ -154,7 +154,9 @@ export default function NextStepCard({
    const words = nextStepWords(card, language, timeZone, locale);
    useNextStepShown(card, where);
    useMarkNextStepOnScreen();
-   const aboutRequest = card.amount !== null && card.turn !== 'none';
+   // The call before any request: the amount is only from a form they never sent, so it is not "Your request".
+   const beforeRequest = isCallStep(card) && card.link === '/onboarding/connect';
+   const aboutRequest = card.amount !== null && card.turn !== 'none' && !beforeRequest;
    return (
       <section
          aria-label={words.title}

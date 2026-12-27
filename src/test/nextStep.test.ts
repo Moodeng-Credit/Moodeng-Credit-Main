@@ -15,7 +15,7 @@ import { nextStepLocale, nextStepSince, nextStepWords } from '@/lib/nextStepCopy
 import {
    boardStatusCard,
    homeStatusCard,
-   isCallBeforeRequest,
+   isCallStep,
    isNextStepSlow,
    isPrivateNextStepLink,
    NEXT_STEP_KEYS,
@@ -192,10 +192,11 @@ describe('the card', () => {
       for (const id of ['connect', 'reading', 'book_call', 'closed_applied'] as const) expect(boardStatusCard(card(id), true)?.step).toBe(card(id).step);
       expect(boardStatusCard(null, true)).toBeNull();
       // Through the gate: the board keeps its own cards, except while the call still comes first.
-      for (const id of ['book_call', 'call_released', 'call_booked'] as const) expect(boardStatusCard(card(id), false)).not.toBeNull();
+      for (const id of ['book_call', 'call_released', 'call_booked', 'call_done'] as const) expect(boardStatusCard(card(id), false)).not.toBeNull();
+      // An amount from a form they never sent changes nothing: the call still comes first.
+      expect(boardStatusCard({ ...card('book_call'), amount: 15 }, false)?.step).toBe('book_call');
       for (const id of ['request', 'reading', 'send_papers', 'team_check', 'on_board'] as const) expect(boardStatusCard(card(id), false)).toBeNull();
-      // A call that a request of theirs waits for is on the request itself.
-      expect(isCallBeforeRequest({ ...card('book_call'), amount: 15 })).toBe(false);
+      expect([isCallStep(card('call_released')), isCallStep(card('request')), isCallStep(null)]).toEqual([true, false, false]);
    });
    it('booking a call never names a step: the page asks what is missing first', () => {
       for (const step of ['book_call', 'rebook_call', 'call_again'] as const)

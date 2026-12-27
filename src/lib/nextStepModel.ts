@@ -386,17 +386,16 @@ const CALL_STEPS: ReadonlySet<NextStepKey> = new Set<NextStepKey>([
    'call_over'
 ]);
 
-/** The call before a first request (not one a request on the board waits for: that is on the request itself). Pure. */
-export const isCallBeforeRequest = (card: NextStepCard | null): boolean =>
-   card !== null && card.amount === null && CALL_STEPS.has(card.step);
+/** The step is about the call with our team. Pure. */
+export const isCallStep = (card: NextStepCard | null): boolean => card !== null && CALL_STEPS.has(card.step);
 
 /**
- * The request board: this card takes the place of the "Step 2 of 3" apply card, so the board, home and the bar say the
- * same thing in the same words. `onboarding`: not through the gate yet (verificationJourney). Someone past it (ID already
- * checked) sees it only while the call still comes first; for everyone else the board stays as it is. Pure.
+ * The request board and Repay: this card takes the place of the "Step 2 of 3" words, so every page says the same thing.
+ * `onboarding`: not through the gate yet (verificationJourney). Someone past it is only asked while the call still comes
+ * first (useNextStepInstead), and only the call shows: for everything else the page stays as it is. Pure.
  */
 export const boardStatusCard = (card: NextStepCard | null, onboarding: boolean): NextStepCard | null =>
-   card && (onboarding || isCallBeforeRequest(card)) ? card : null;
+   onboarding || isCallStep(card) ? card : null;
 
 /** What PostHog gets: where they are and whose move, never a name or an amount. Pure. */
 export const nextStepEventProps = (card: NextStepCard, where: string): Record<string, string | number | boolean | null> => ({

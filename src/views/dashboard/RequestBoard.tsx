@@ -83,6 +83,7 @@ import {
 import { ID_PATHS } from '@/lib/idTrack';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
+import { isCallStep } from '@/lib/nextStepModel';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
@@ -2837,8 +2838,9 @@ function RequestBoard$() {
                   {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode && !boardNext.card ? <ContactLinesCard next="loan" /> : null}
 
                   {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public. An unsent request takes its
-                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. */}
-                  {myDraft && myRequest.card ? (
+                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. Not while the call
+                      comes first. */}
+                  {myDraft && myRequest.card && !isCallStep(boardNext.card) ? (
                      <RequestStatusCard
                         busy={isOpeningLoanRequest}
                         card={myRequest.card}

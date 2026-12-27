@@ -38,7 +38,7 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
-import { homeStatusCard, isCallBeforeRequest, nextStepCard } from '@/lib/nextStepModel';
+import { homeStatusCard, isCallStep, nextStepCard } from '@/lib/nextStepModel';
 import { isNextStepSample, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { isPreviewHost } from '@/lib/previewHost';
@@ -331,14 +331,17 @@ export default function DashboardV2() {
       idWithDidit,
       ...(isNextStepSample(nextSample) ? { now: NEXT_STEP_SAMPLE_NOW } : {})
    });
+   // The call comes before their request: a request they never sent waits, and nothing here opens the form.
+   const callFirst = isCallStep(nextCard) && homeRequest.view.read?.request?.stage !== 'sent';
+   const shownRequest = callFirst ? { ...homeRequest, shows: false } : homeRequest;
    const statusCard = homeStatusCard(
       nextCard,
-      !isReal ? 'none' : homeRequest.shows ? 'shows' : !homeRequest.known ? undefined : homeRequest.putAway ? 'put_away' : 'none'
+      !isReal ? 'none' : shownRequest.shows ? 'shows' : !homeRequest.known ? undefined : homeRequest.putAway ? 'put_away' : 'none'
    );
    // Late: paying is the one next thing.
    const nextOnHome = statusCard === 'next' && !anyLate ? nextCard : null;
    // "Your request" has the one button too, but only this feature takes "Get verified" away: off = home as it was.
-   const requestHasTheButton = nextRead.read?.on === true && homeRequest.shows && !idWithDidit;
+   const requestHasTheButton = nextRead.read?.on === true && shownRequest.shows && !idWithDidit;
    // We can't lend to them: nothing on home about a next loan (milestone, wallet for loans, old loan agreement).
    const isClosed = (isReal && authUser?.loanAccessStatus === 'rejected') || (nextRead.read?.on === true && nextRead.read.stage === 'closed');
    const limitLine = gateClosed ? null : getLimitLine(limitGrowth, model.dues, copy.limitLine, pageLocale);
@@ -401,7 +404,7 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest && !isCallBeforeRequest(nextOnHome) && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && !callFirst && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
          // A status card already has the one button for their next step: no second one under the dial.
          onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}
@@ -539,7 +542,7 @@ export default function DashboardV2() {
                         {isReal && userId ? (
                            <HomeRequestCard
                               key={userId}
-                              home={homeRequest}
+                              home={shownRequest}
                               language={language}
                               // The card at the top already names these things and has the button to send them, or says
                               // they can't get them and it is our turn.
