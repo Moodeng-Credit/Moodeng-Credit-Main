@@ -16,7 +16,7 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefin
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
 import { walletNotable } from './businessWallet.ts';
-import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, saysPay, slipsOf } from './incomeDocs.ts';
+import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, neverPayRefs, notIncomeRows, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, saysPay, slipsOf } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -28,7 +28,6 @@ import { keptPay, PAY_LOOKBACK_DAYS, paydayPayAll, type PayRow, type SeenRange }
 import { photoGaps, unseenDays } from './photoGaps.ts';
 import { addDays, isIsoDay } from './statementCoverage.ts';
 import { hireDateOf, scanFacts } from './scanFacts.ts';
-import { cameBack } from './cameBack.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
@@ -145,7 +144,8 @@ export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>, m
  * The deposits the pay is worked out from, and the stretches of days their papers show (paydayPay.ts), from the last
  * 120 days. `given` = the statement step's: every row and every file's dates (its other numbers are the last 35 days
  * only, and pay that landed a day earlier was then counted as "no pay"). Else this paper's own dates, without the
- * days no photo shows. Their own payment coming back (cameBack) is never pay, also not on a payday. Pure.
+ * days no photo shows. A loan paid out to them and their own payment coming back are never pay, also not on a payday
+ * (incomeDocs.neverPayRefs, the same rule as the proof of income). Pure.
  */
 export const payInput = (
    doc: Pick<Extracted, 'transactions' | 'unseen'>,
@@ -155,7 +155,11 @@ export const payInput = (
    given: { rows: Extracted['transactions']; seen: SeenRange[] } | null = null
 ): { rows: PayRow[]; seen: SeenRange[] } => {
    const since = addDays(today, -(PAY_LOOKBACK_DAYS - 1));
-   const dated = (given?.rows ?? doc.transactions).filter((x) => isIsoDay(String(x.date ?? '').slice(0, 10)));
+   // Told from all the rows, before any is left out: some loans show only by the payment back to the lender.
+   const all = given?.rows ?? doc.transactions;
+   const never = neverPayRefs(notIncomeRows(all));
+   const neverPay = new Set(all.filter((_, i) => never.has(`T${i + 1}`)));
+   const dated = all.filter((x) => isIsoDay(String(x.date ?? '').slice(0, 10)));
    const days = dated.map((x) => x.date.slice(0, 10)).sort();
    const start = isIsoDay(from) ? from : days[0];
    const end = isIsoDay(to) ? to : days.at(-1);
@@ -169,7 +173,7 @@ export const payInput = (
    const fresh = seen.some((r) => r.to >= since);
    return {
       rows: dated
-         .filter((x) => (!fresh || x.date.slice(0, 10) >= since) && !cameBack(x))
+         .filter((x) => (!fresh || x.date.slice(0, 10) >= since) && !neverPay.has(x))
          .map((x) => {
             const text = `${x.description ?? ''} ${x.source_text ?? ''}`;
             return { date: x.date.slice(0, 10), amount: Number(x.amount), ...(Number(x.amount) > 0 && saysPay(text) ? { named: true } : {}) };

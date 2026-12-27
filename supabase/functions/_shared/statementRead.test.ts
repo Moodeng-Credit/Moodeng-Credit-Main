@@ -1067,6 +1067,21 @@ Deno.test('a payment that came back is not money in: not in the total, not as pa
    assertEquals(got.sum.bet_total_php, 300);
 });
 
+Deno.test('sign-up: a loan that landed on a payday is not their pay, also when it came in another photo', async () => {
+   const [one, two] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const small = days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]);
+   const go = async (loans: Tx[]) => {
+      const { deps, state } = world({ files: { [one]: img('ONE'), [two]: img('TWO') }, reads: { ONE: doc({ transactions: [...small.slice(0, 15), ...loans.slice(0, 1)] }), TWO: doc({ transactions: [...small.slice(15), ...loans.slice(1)] }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [one] })).ok);
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [two] })).ok);
+      return state.intake[1].read as { payday_php?: unknown; pay_rows?: unknown[] };
+   };
+   const got = await go([tx('2026-11-15', 6_000, 'GLoan Disbursement'), tx('2026-11-29', 6_000, 'GLoan Disbursement')]);
+   assertEquals([got.payday_php, got.pay_rows], [{}, []]);
+   const without = await go([]);
+   assertEquals([got.payday_php, got.pay_rows], [without.payday_php, without.pay_rows]);
+});
+
 Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the two, never the sum; bets on both count', async () => {
    const { deps, state } = world({
       files: { [P('1.png')]: img('WISE'), [P('2.png')]: img('BANK') },

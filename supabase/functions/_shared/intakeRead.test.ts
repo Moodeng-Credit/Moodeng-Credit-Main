@@ -352,6 +352,32 @@ Deno.test('pay: deposits before the last 35 days still count, a payday nobody ph
    ]);
    assertEquals(got.pay_seen, [{ from: '2026-10-10', to: '2026-10-31' }, { from: '2026-11-08', to: '2026-11-15' }]);
 });
+// ── 2026-12-27: a loan that landed near a payday was read as pay (same rule as the proof of income, neverPayRefs) ──
+Deno.test('pay: a loan on a payday is not pay, and is not kept as a deposit to look paydays up in', () => {
+   const small = [tx('2026-10-20', 'Received from Ana R.', 1200), tx('2026-11-05', 'Received from Ana R.', 1300)];
+   const loans = [tx('2026-10-15', 'GLoan Disbursement', 6000), tx('2026-11-14', 'GLoan Disbursement', 6000)];
+   const r = read({ doc_type: 'gcash_history', net_pay: null, period_start: '2026-10-10', period_end: '2026-11-16' });
+   const of = (rows: Extracted['transactions']) => toIntakeRead('proof', 'p', r, doc(rows, { period_start: '2026-10-10', period_end: '2026-11-16' }), { today: '2026-11-17' });
+   const got = of([...small, ...loans]);
+   assertEquals(got.payday_php, {});
+   assertEquals(got.pay_rows, [{ d: '2026-10-20', php: 1200 }, { d: '2026-11-05', php: 1300 }]);
+   assertEquals([got.payday_php, got.pay_rows], [of(small).payday_php, of(small).pay_rows]);
+});
+Deno.test('pay: a loan bigger than the pay beside it does not take its place', () => {
+   const pay = [tx('2026-10-15', 'Received from ACME Foods', 7000), tx('2026-10-30', 'Received from ACME Foods', 7000), tx('2026-11-14', 'Received from ACME Foods', 7000)];
+   const range = { period_start: '2026-10-10', period_end: '2026-11-16' };
+   const of = (rows: Extracted['transactions']) => toIntakeRead('gcash', 'p', read({ doc_type: 'gcash_history', net_pay: null, ...range }), doc(rows, range), { today: '2026-11-17' }).payday_php;
+   assertEquals(of(pay), { d1530: 14000, end: 7000 });
+   assertEquals(of([...pay, tx('2026-10-16', 'Salary loan proceeds', 20000), tx('2026-10-31', 'Cash advance', 9000)]), { d1530: 14000, end: 7000 });
+});
+Deno.test('pay: a loan known only by the payment back to the lender, also when that payment is older than the 120 days', () => {
+   const loan = tx('2026-11-14', 'Outgoing transfer for request ID 100000001', 8000);
+   const back = tx('2026-07-01', 'Xendit - ACSLIV00000000000001', -3000);
+   const rows = (list: Extracted['transactions']) => payInput(doc(list), '2026-07-01', '2026-11-15', '2026-11-16').rows.map((x) => x.amount);
+   assertEquals(rows([back, loan]), []);
+   // Without that payment it could be any payout: it stays.
+   assertEquals(rows([loan]), [8000]);
+});
 Deno.test('pay: one paper on its own leaves out the days no photo shows, and an old one keeps its dates', () => {
    const d = doc([tx('2026-11-02', 'Received', 100), tx('2026-11-14', 'Received', 9000)], { unseen: [{ from: '2026-11-05', to: '2026-11-10' }] } as Partial<Extracted>);
    assertEquals(payInput(d, '2026-11-01', '2026-11-15', '2026-11-16').seen, [{ from: '2026-11-01', to: '2026-11-04' }, { from: '2026-11-11', to: '2026-11-15' }]);
