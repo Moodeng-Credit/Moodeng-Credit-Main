@@ -6,6 +6,8 @@
 // status 'failed' as before, with read_retry_at = when to try again. Only a read made with the switch on sets that
 // column, so papers that failed before are never picked up. Switch: telegram_bot_settings.paper_retry = 'on'.
 
+import { waitsForClaude } from './claudeLine.ts';
+
 export const PAPER_RETRY_KEY = 'paper_retry';
 export const paperRetryOn = (rows: unknown): boolean =>
    String((Array.isArray(rows) ? (rows as Array<{ key?: unknown; value?: unknown }>) : []).find((r) => r?.key === PAPER_RETRY_KEY)?.value ?? '')
@@ -19,6 +21,11 @@ export const KILLED_AFTER_MS = 10 * MIN;
 export const MAX_READ_TRIES = 3;
 /** After this the team opens it by hand: nobody is waiting for the AI any more. */
 export const WAIT_DAYS = 7;
+/**
+ * A paper that waits for Claude's batch (claudeLine.ts) is woken by the batch itself, as soon as it has answered
+ * ({"claude_wake": true}). This is only for a wake-up that never came: longer than the 6 hours between two batches.
+ */
+export const CLAUDE_WAIT_MIN = 7 * 60;
 /** Starts like the other failed reads: unreadPapers.ts and the admin pages know them by "read failed" / "download failed". */
 const AGAIN = 'our AI will try again by itself';
 
@@ -32,6 +39,8 @@ export const settledError = (error: string | null): string => (error ?? '').repl
 /** What to save after a failed read. `tries` = reads already used up, this one included. Null = stop, the team opens it. Pure. */
 export const waitAfter = (o: { error: string; tries: number; createdAt: string; now: number }): { read_retry_at: string; read_tries: number } | null => {
    if (o.now - Date.parse(o.createdAt) > WAIT_DAYS * 24 * 60 * MIN) return null;
+   // Not a failed read: no try is used up.
+   if (waitsForClaude(o.error)) return { read_retry_at: new Date(o.now + CLAUDE_WAIT_MIN * MIN).toISOString(), read_tries: Math.max(0, o.tries - 1) };
    if (isOutage(o.error)) return { read_retry_at: new Date(o.now + 25 * MIN).toISOString(), read_tries: Math.max(0, o.tries - 1) };
    if (o.tries >= MAX_READ_TRIES) return null;
    // The paper itself may be the problem: a little longer each time.

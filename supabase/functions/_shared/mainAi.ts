@@ -8,6 +8,7 @@
 //
 // The extra checks by other AIs have their own switches and stay in the code: second_listener, messenger_second_look,
 // gambling_backup_reader.
+import { claudeInstead } from './claudeLine.ts';
 import { alertGeminiFailure } from './geminiAlert.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 
@@ -116,6 +117,7 @@ export const toGemini = (r: ChatRequest) => {
 };
 
 type GeminiAnswer = {
+   modelVersion?: string;
    candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 };
@@ -124,7 +126,8 @@ export const fromGemini = (a: GeminiAnswer) => {
    const c = a.candidates?.[0];
    const u = a.usageMetadata ?? {};
    return {
-      model: GEMINI_MODEL,
+      // Claude's batch signs its own answers (claudeLine.ts).
+      model: a.modelVersion?.startsWith('claude') ? a.modelVersion : GEMINI_MODEL,
       choices: [
          {
             finish_reason: c?.finishReason === 'MAX_TOKENS' ? 'length' : c?.finishReason === 'STOP' ? 'stop' : (c?.finishReason ?? 'no_answer').toLowerCase(),
@@ -148,16 +151,20 @@ export const aiName = (res: Response): string => (res.headers?.get?.(AI_HEADER) 
 /** The model that really answered, for what we save. `usual` = the name the caller asked DeepSeek for. Pure. */
 export const modelUsed = (body: unknown, usual: string): string => {
    const m = (body as { model?: unknown } | null)?.model;
-   return typeof m === 'string' && m.startsWith('gemini') ? m : usual;
+   return typeof m === 'string' && (m.startsWith('gemini') || m.startsWith('claude')) ? m : usual;
 };
 
 /** Only a person can fix these; "busy" and 429 pass by themselves. */
 const NEEDS_A_PERSON = [401, 402, 403];
 
-/** The one door for every chat question. `init` is the DeepSeek request; the answer has DeepSeek's shape either way. */
+/**
+ * The one door for every chat question. `init` is the DeepSeek request; the answer has DeepSeek's shape either way.
+ * `line` = the caller's feature, given only by calls Claude may answer when it is the paper reader (claudeLine.ts).
+ */
 export const chatFetch = async (
    init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal },
-   fetchImpl: typeof fetch = fetch
+   fetchImpl: typeof fetch = fetch,
+   line?: string
 ): Promise<Response> => {
    let ai: MainAi;
    try {
@@ -166,13 +173,11 @@ export const chatFetch = async (
       return answer(JSON.stringify({ error: String(err) }), 503);
    }
    if (!ai.gemini) return fetchImpl(DEEPSEEK_CHAT_URL, init);
-   if (!ai.key) return answer('{"error":"no Gemini key"}', 401);
-   const res = await geminiFetch(
-      ai.key,
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: init.signal, body: JSON.stringify(toGemini(JSON.parse(init.body))) },
-      GEMINI_MODEL,
-      fetchImpl
-   );
+   const body = JSON.stringify(toGemini(JSON.parse(init.body)));
+   // Before the key: Claude's answer needs no Gemini.
+   const claude = line ? await claudeInstead(line, body) : null;
+   if (!claude && !ai.key) return answer('{"error":"no Gemini key"}', 401);
+   const res = claude ?? (await geminiFetch(ai.key as string, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: init.signal, body }, GEMINI_MODEL, fetchImpl));
    if (!res.ok) {
       if (NEEDS_A_PERSON.includes(res.status)) await alertGeminiFailure('text and papers', res.status);
       return answer(await res.text().catch(() => ''), res.status);
