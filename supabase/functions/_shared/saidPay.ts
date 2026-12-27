@@ -55,7 +55,7 @@ export const saidPayCode = (monthlyIncome: unknown, signUp: unknown): string | n
 
 /** Their profile for an AI that reads it as "what they told us": the pay in words, and only when they said it. */
 export const withSaidPay = <T extends Record<string, unknown>>(profile: T | null | undefined, signUp: unknown): Record<string, unknown> => {
-   const { monthly_income, ...rest } = profile ?? {};
+   const { monthly_income, ...rest }: Record<string, unknown> = profile ?? {};
    const said = saidPay(monthly_income, signUp);
    return { ...rest, ...(said ? { monthly_income: `${said.label} a month` } : {}) };
 };
