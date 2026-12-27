@@ -46,6 +46,8 @@ export const sortPapers = (due: WaitingPaper[], sends: Array<Pick<WaitingPaper, 
 };
 
 type LaterSend = Pick<WaitingPaper, 'id' | 'user_id' | 'created_at'> & { error?: string | null; read_retry_at?: string | null };
+/** A send of theirs, as retryPapers loads it. */
+type SendRow = Pick<WaitingPaper, 'id' | 'user_id' | 'file_hashes' | 'created_at'> & { error: string | null; read_retry_at: string | null };
 /**
  * Is this read late: did they send another paper since, one we have already read and answered? Then this read is for
  * the team only. Papers that wait for the same Claude batch are not late for each other: they are read one after the
@@ -119,7 +121,8 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
       closedUsers(svc, users),
       svc.from('income_documents').select('id, user_id, file_hashes, created_at, error, read_retry_at').in('user_id', users).gte('created_at', due[0].created_at).limit(500)
    ]);
-   const todo = sortPapers(due, (sends ?? []) as WaitingPaper[], closed, now);
+   const later = (sends ?? []) as SendRow[];
+   const todo = sortPapers(due, later, closed, now);
    const out: Record<string, unknown> = { waiting: due.length, dropped: todo.drop.map(short), gave_up: todo.giveUp.map(short) };
    if (opts.dry) return { ...out, would_read: todo.read.map(short) };
 
@@ -161,7 +164,7 @@ export async function retryPapers(svc: SupabaseClient, opts: { dry?: boolean } =
    if (!claimed?.length) return { ...out, taken: short(next) };
    let status = '';
    try {
-      const newer = lateRead(next, (sends ?? []) as LaterSend[]);
+      const newer = lateRead(next, later);
       await deps.read(next.id, next.read_tries + 1, newer);
       const { data: after } = await svc.from('income_documents').select('status, read_retry_at, error').eq('id', next.id).maybeSingle();
       const a = after as { status: string; read_retry_at: string | null; error: string | null } | null;
