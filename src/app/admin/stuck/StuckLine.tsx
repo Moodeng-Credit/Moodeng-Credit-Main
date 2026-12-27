@@ -6,7 +6,7 @@ import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { PathLine } from '@/app/admin/stuck/PathLine';
-import { loadChecklist, loadPaths, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import { loadChecklist, loadPaths, loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import {
    type Checklist,
    checklistAnswer,
@@ -62,7 +62,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
          setList(null);
          setPath(null);
       }
-      loadStuckPeople(changed)
+      loadStuckPeople(changed, OLD_LIST_OK_MS)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
          .catch(() => undefined);
       loadChecklist(userId)

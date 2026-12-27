@@ -16,7 +16,7 @@ import {
 } from '@/app/admin/approvals/papersToDecide';
 
 const stuck = vi.hoisted(() => ({ load: async (): Promise<unknown> => ({ on: false }) }));
-vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load() }));
+vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load(), OLD_LIST_OK_MS: 600_000 }));
 const reads: Record<string, { data: unknown; error: unknown }> = {};
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({

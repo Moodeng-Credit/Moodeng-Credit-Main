@@ -1,5 +1,5 @@
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
-import { loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import { loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import type { StuckFacts } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -232,7 +232,7 @@ const NAMED_PERSON = `id, username, display_name, ${PAPER_PERSON_COLUMNS}`;
 /** Everyone's standing, by person. Null when it cannot be read: then nobody is left out. */
 async function readStandings(): Promise<ReadonlyMap<string, Standing> | null> {
    try {
-      const load = await loadStuckPeople();
+      const load = await loadStuckPeople(false, OLD_LIST_OK_MS);
       return load.on ? new Map(load.facts.map((facts) => [facts.user_id, facts])) : null;
    } catch {
       return null;
