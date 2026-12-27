@@ -1110,6 +1110,18 @@ export const STORY_CHECK_PROMPT = `Does their story hold together:
 - A job they describe only in general words, with no client, place or real detail, and no photo or document that shows it, is unproven: say so.
 - One thing not adding up can be a mistake. Two or more (names, job, income, a photo that isn't what was asked) mean the story may not be true: bring "repay_chance" clearly below this lender's average and say so in "reasons". Honest answers matter more than a big income.`;
 
+/**
+ * The whole situation, for the summary the team reads (George 2026-12-28). Someone with real, proven pay was judged only
+ * on the average month: a much smaller last payday, a loan taken out of the pay they had not named, and that nobody had
+ * seen their spending yet were not said. Words for the team only: no score, flag or automatic answer comes from this.
+ */
+export const SITUATION_PROMPT = `Before you write "summary", look at the whole situation. This part adds no flag and changes no score and no "repay_chance": the rules above decide those. It only says what the team should know:
+- The payday that repays the loan: look at each normal payday on the papers, without 13th month pay, bonus or other one-time money. When the newest one is clearly smaller than the others, give its amount and the reason the paper prints (late hours, unpaid leave, a loan).
+- A loan taken out of the pay that they did not name with their debts: it is already off the take-home pay, and people often forget it. Write it as something to ask, never as a lie.
+- An account that is almost empty just before payday is normal for people who live from pay to pay. Do not write it as a problem by itself.
+- A payslip shows pay and what is taken out of it, not where the rest of the money goes. When there is no e-wallet or bank history, say "spending not seen yet".
+- End with the ONE thing that would settle the most: a paper that is missing, or a question for the call. Nothing open = say so.`;
+
 // ---- Document coach (George 2026-11-21: "explain to them what they need to add") -------------------
 
 export const docCoachSystem = (
