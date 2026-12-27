@@ -53,7 +53,7 @@ export const getTransactionColumns = (isLender: boolean, userProfiles: Record<st
       header: `${isLender ? "Borrower's" : "Moo-lender's"} Name`,
       accessor: (loan) => {
          const userId = isLender ? loan.borrowerUser : loan.lenderUser;
-         return userId ? userProfiles[userId]?.username ?? userId : '';
+         return userId ? userProfiles[userId]?.username ?? 'Unknown' : '';
       },
       className: 'font-bold text-[#2a56f4]',
       mobileLabel: 'Name'

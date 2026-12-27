@@ -33,7 +33,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
    const dueDate = new Date(loan.dueDate).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
    const postedDate = formatDate(loan.createdAt);
    const badgeStyles = getLoanBadgeStyles(loan.loanStatus, loan.repaymentStatus, differenceInDays);
-   const borrowerUsername = loan.borrowerUser ? userProfiles[loan.borrowerUser]?.username ?? loan.borrowerUser : '';
+   const borrowerUsername = loan.borrowerUser ? userProfiles[loan.borrowerUser]?.username ?? 'Unknown' : '';
 
    const handleDelete = async () => {
       const id = loan.id;

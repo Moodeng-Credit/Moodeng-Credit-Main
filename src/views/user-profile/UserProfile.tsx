@@ -200,7 +200,8 @@ const UserProfile = () => {
    if (!resolvedUser || !loans) return <Loading />;
 
    const memberSince = formatDate(parseDateSafely(resolvedUser.createdAt).toISOString());
-   const resolveUsername = (userId?: string | null) => (userId ? (userProfiles[userId]?.username ?? userId) : '');
+   // The server gives a name only to whoever needs it; without one the screens say 'Unknown', never the account id.
+   const resolveUsername = (userId?: string | null) => (userId ? (userProfiles[userId]?.username ?? '') : '');
 
    // --- Computed loan data ---
 
@@ -221,8 +222,8 @@ const UserProfile = () => {
    const trustBuildingLoans = fundedLoans.filter((loan) => !loan.isTest && !creditBuildingLoans.has(loan));
 
    const countMap = fundedLoans.reduce<Record<string, number>>((acc, loan) => {
-      const name = resolveUsername(loan.lenderUser) || 'Unknown';
-      acc[name] = (acc[name] || 0) + 1;
+      const lender = loan.lenderUser || 'Unknown';
+      acc[lender] = (acc[lender] || 0) + 1;
       return acc;
    }, {});
 
@@ -296,8 +297,8 @@ const UserProfile = () => {
    const lenderActiveLoans = lentLoans.filter((l) => l.repaymentStatus !== 'Paid');
    const lenderDefaultedLoans = lentLoans.filter((l) => l.repaymentStatus !== 'Paid' && isPublicDefault(l.dueDate, l.dueTimezone));
    const borrowerCountMap = lentLoans.reduce<Record<string, number>>((acc, loan) => {
-      const name = resolveUsername(loan.borrowerUser) || 'Unknown';
-      acc[name] = (acc[name] || 0) + 1;
+      const borrower = loan.borrowerUser || 'Unknown';
+      acc[borrower] = (acc[borrower] || 0) + 1;
       return acc;
    }, {});
    const uniqueBorrowerCount = Object.keys(borrowerCountMap).length;
