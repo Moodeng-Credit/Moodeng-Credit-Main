@@ -124,6 +124,10 @@ lines:
 States of a line: `done`, `missing`, `checking` (our system reads it), `person` (somebody must look), `seen` (a person said
 yes with it in front of them; what came in after that yes is `person` again), `later`, `none`.
 
+**The betting line** says "none seen" only when a whole month is here, every paper was checked for betting and none was found.
+Betting found after a yes goes by the time, not the day. Betting our second look at their photos found is said too, and so
+is betting a person let them go on with ("found before"). Tests: `supabase/tests/betting_line.sh`.
+
 **Papers first.** Right after the AI score, before any hold can stop the check, new people get one link for the papers that
 are missing (`papersFirst` in `_shared/papersRule.ts`, switch `papers_rule`). Once per pre-screening. Not when a "no" is on
 its way by itself (big health costs, no income), not for closed or approved accounts, and not for people the team asked
