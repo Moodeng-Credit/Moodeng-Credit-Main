@@ -31,8 +31,8 @@ create table public.locked_pdfs (path text, opened_at timestamptz, bucket text d
 \i supabase/migrations/20261216093000_proof_link_pdf_password.sql
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
-\i supabase/migrations/20261227110000_locked_pdf_box_stays.sql
-\i supabase/migrations/20261227110000_locked_pdf_box_stays.sql
+\i supabase/migrations/20261227120000_locked_pdf_box_stays.sql
+\i supabase/migrations/20261227120000_locked_pdf_box_stays.sql
 insert into users values ('00000000-0000-4000-8000-000000000001','approved'),('00000000-0000-4000-8000-000000000002','rejected'),('00000000-0000-4000-8000-000000000003','approved');
 insert into loans (borrower_user_id, loan_amount, loan_status, on_hold_reason) select id, 40, 'Requested', 'awaiting_proof' from users where id::text not like '%3';
 insert into proof_requests (user_id, token, items) select id, 'tok'||right(id::text,1), '[{"id":"work","label":"Your latest payslip","hint":"or a COE"}]' from users where id::text not like '%3';
@@ -104,7 +104,7 @@ select pg_temp.ok('expired: not asked', proof_link_locked(pg_temp.tok()) is null
 select pg_temp.ok('guard: nothing arrived', not app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() - interval '1 day'));
 insert into locked_pdfs (path, bucket, user_id, opened_at, opened_how) values ('g.pdf', 'proof-requests', '00000000-0000-4000-8000-000000000003', now(), 'typed');
 select pg_temp.ok('guard: the password counts as an answer', app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() - interval '1 day') and not app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() + interval '1 day'));
--- 20261227110000: one month was asked for. A locked PDF keeps its box until later histories span a month.
+-- 20261227120000: one month was asked for. A locked PDF keeps its box until later histories span a month.
 delete from income_documents; delete from storage.objects;
 update locked_pdfs set opened_at = null, tries = 0, found_at = now() - interval '1 hour' where path = 'x/p.pdf';
 update proof_requests set status = 'submitted', items = '[{"id":"papers_history","label":"One month of GCash or bank history"}]', files = '[{"item":"papers_history","path":"x/p.pdf"}]' where token = pg_temp.tok();
