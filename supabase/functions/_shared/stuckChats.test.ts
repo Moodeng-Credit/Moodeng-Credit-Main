@@ -48,6 +48,22 @@ Deno.test('the times come from the lines, and the lines must be on the right sid
    assertEquals(saidOf({ problem: 'none', problem_line: null, asked: [] }, lines), NOTHING);
 });
 
+Deno.test('a tap on a ready-made button is no question, the same words inside a real one are', () => {
+   const tapped = (text: string) =>
+      linesOf(
+         [
+            { mid: 'a', at: at(90), fromPerson: false, text: 'Please finish the interview' },
+            { mid: 'b', at: at(60), fromPerson: true, text }
+         ],
+         NOW
+      );
+   const raw = { problem: 'question', problem_line: 2, answered_line: null, asked: ['interview'], asked_line: 1 };
+   for (const text of ['What services do you offer?', '📝 How to borrow', '✅ How do I verify?', 'Get Started'])
+      assertEquals(saidOf(raw, tapped(text)), { ...NOTHING, asked: ['interview'], asked_at: at(90) });
+   for (const text of ['how to borrow again? the button is gone', 'What services do you offer in Cebu'])
+      assertEquals(saidOf(raw, tapped(text))?.problem, 'question');
+});
+
 Deno.test('the codes are the ones the database takes and has words for', async () => {
    const sql = await Deno.readTextFile(new URL('../../migrations/20261227140000_stuck_what_is_missing.sql', import.meta.url));
    const inCheck = (text: string) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
