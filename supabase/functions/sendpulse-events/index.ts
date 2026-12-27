@@ -46,6 +46,7 @@ import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseE
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
+import { handleStillInterested } from '../_shared/stillInterestedRun.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 
@@ -435,6 +436,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await answerMenuTap(svc, menuAction, contactId);
          return;
       }
+      // A tap under "Are you still interested?" (_shared/stillInterestedRun.ts). First: only our own two buttons match.
+      if (typed && (await handleStillInterested(svc, contactId, typed, 'tap'))) return;
       // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
       // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
       // loan of theirs due within 3 days or late → it goes on below as before.
@@ -475,6 +478,8 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       if (typed) await handleMoveAsk(svc, known!.userId, contactId, typed);
       // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
       if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) return;
+      // A short yes or no by hand to the same question, when nothing above was waiting for it.
+      if (typed && (await handleStillInterested(svc, contactId, typed, 'typed'))) return;
       // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the
       // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
       // Answers, then still falls through to the ticket below.

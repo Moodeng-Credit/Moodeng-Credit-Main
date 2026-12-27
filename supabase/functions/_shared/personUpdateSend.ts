@@ -1,4 +1,5 @@
-// Looks up, shows and sends the update of personUpdate.ts. Used by the person-update function only.
+// Looks up, shows and sends the update of personUpdate.ts: the person-update function. stillInterestedRun.ts reads the same
+// card and words, and never sends from here.
 // Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
 import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';
@@ -24,19 +25,19 @@ type Look = {
 };
 export type By = { id: string; name: string | null };
 
-const look = async (svc: Svc, userId: string): Promise<Look | null> => {
+export const lookAt = async (svc: Svc, userId: string): Promise<Look | null> => {
    const { data, error } = await svc.rpc('person_update_look', { p_user: userId });
    if (error) throw new Error(error.message);
    return (data ?? null) as Look | null;
 };
 
-const wordsOf = (l: Look, now: number): UpdateText | null => {
+export const updateWords = (l: Look, now: number): UpdateText | null => {
    const done = l.path ? personPath(l.path, now).dots.filter((d) => d.state === 'done').map((d) => d.key) : [];
    return updateText(l.card, done, firstNameFor(l.person.name), l.person.locale);
 };
 
 /** The papers they still owe while the message would say "nothing to do now". Names only, for the team. */
-const owed = (l: Look, step: string): string[] =>
+export const owedPapers = (l: Look, step: string): string[] =>
    waitsWithoutPapers(step) && !l.path?.papers_pass ? (l.path?.papers ?? []).filter((p) => p.tone === 'theirs').map((p) => p.name ?? 'a paper') : [];
 
 const emailOf = (l: Look): string | null => {
@@ -46,13 +47,13 @@ const emailOf = (l: Look): string | null => {
 
 /** What the button shows before anything goes out. Sends and saves nothing. */
 export const draftUpdate = async (svc: Svc, userId: string, now = Date.now()) => {
-   const l = await look(svc, userId);
+   const l = await lookAt(svc, userId);
    if (!l) return { ok: false, reason: 'no_person' };
-   const words = wordsOf(l, now);
+   const words = updateWords(l, now);
    const ways = updateWays(l.reach, l.path?.wrote_at, now);
    const last = l.path?.update ?? null;
    if (!words) return { ok: false, reason: 'nothing_to_say', last };
-   const papers = owed(l, words.step);
+   const papers = owedPapers(l, words.step);
    if (papers.length) return { ok: false, reason: 'papers_first', papers, last };
    return {
       ok: true,
@@ -73,13 +74,13 @@ export const sendUpdate = async (svc: Svc, userId: string, input: { step: string
    if (text.length < 10 || text.length > MAX_TEXT) return { ok: false, reason: 'text_length' };
    const wrongDay = weekdayProblem(text);
    if (wrongDay) return { ok: false, reason: 'wrong_day', words: wrongDay };
-   const l = await look(svc, userId);
+   const l = await lookAt(svc, userId);
    if (!l) return { ok: false, reason: 'no_person' };
-   const words = wordsOf(l, now);
+   const words = updateWords(l, now);
    if (!words) return { ok: false, reason: 'nothing_to_say' };
    // They moved on while the window was open: the text on the screen is about a step that is over.
    if (words.step !== input.step) return { ok: false, reason: 'moved_on' };
-   const papers = owed(l, words.step);
+   const papers = owedPapers(l, words.step);
    if (papers.length) return { ok: false, reason: 'papers_first', papers };
    const plan = updateWays(l.reach, l.path?.wrote_at, now);
    const email = emailOf(l);

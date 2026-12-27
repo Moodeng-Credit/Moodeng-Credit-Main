@@ -217,3 +217,27 @@ Someone who sent a paper or answers and stopped before the end often thinks they
 
 - `/documents`, after a send: while the sign-up is open it says "not finished yet" with a button back, never "you don't need to do anything".
 - `public.unfinished_signup_due` + `_shared/unfinishedSignup.ts` (every 10 minutes, `loan-access {"unfinished_signup": true}`): 20 minutes after they went quiet, one message that names what is missing; a second one 6 hours later, by day. Never while a proof link is open. Switch `unfinished_signup_nudge` = on. Dry look: `select public.unfinished_signup_due(true);`
+
+## "Are you still interested?"
+
+George, 2026-12-26: a way to tell them where they stand and let them say they are still interested, which also keeps the
+24-hour chat open. Messenger lets us write to somebody for 24 hours after they last wrote; a tap on a button is a message
+from them.
+
+- **What**: the words of "Send an update", a link to their next step, then "Are you still interested?" with two buttons, yes
+  and no. Told in the last 12 hours, or asked before at the same step: only the question.
+- **Who**: everybody still being decided (not after our yes, a no, with a call booked, or blocked). At most three times in
+  14 days, never within 12 hours, and not again for 90 days after a no. `public.still_interested_rows(users)` says for any
+  person whether they may be asked, and why not.
+- **When**: in the last two daytime hours before the chat closes (09:00 to 21:00 in Manila). Not while one of us is in the
+  chat (2 hours), while they are answering their interview, with a betting question open, or when the card says "nothing to
+  do now" and a paper is still owed.
+- **Before the interview is sent** the second sign-up reminder asks it (`prescreenStartNudge.ts`), so nobody gets both.
+- **Yes**: thanks, and their next step with a button. **No**: thanks, and a post to the team, who decide. **No answer**:
+  nothing. No answer changes an application.
+- Saved in `public.still_interested` (service role only), with the time the chat would have closed without an answer.
+- Code: `_shared/stillInterested.ts` (words, timing), `_shared/stillInterestedRun.ts` (sending, answers), the timed job
+  `still-interested-10min` through `messenger-stuck-alerts`, answers through `sendpulse-events`. Tests:
+  `supabase/tests/still_interested.sh`.
+- Switch: `telegram_bot_settings.still_interested` = `on`. A look that sends nothing:
+  `{"still_interested": true, "dry": true, "ids": ["<user id>"]}`.
