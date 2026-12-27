@@ -62,6 +62,9 @@ select pg_temp.is('10 a yes for a call does not settle it', pg_temp.line(10, 'pa
 select pg_temp.cert(12); select pg_temp.route(12, 'matched', true, 25000, current_date - 9);
 update public.pre_screenings set intake_result = '{"holds": ["unproven"]}' where user_id = pg_temp.u(12);
 select pg_temp.is('12 another worry: "no payslip" stays in sight', pg_temp.line(12, 'pay'), 'person: a work certificate with the pay on it, no payslip; said far more income than the proof shows');
+select pg_temp.cert(13); select pg_temp.route(13, 'matched', true, 25000, current_date - 9);
+update public.pre_screenings set intake_result = '{"holds": ["no_read"]}' where user_id = pg_temp.u(13);
+select pg_temp.is('13 a proof we could not read: the certificate does not settle it', pg_temp.line(13, 'pay'), 'person: a work certificate with the pay on it, no payslip; a proof of income we could not read');
 select pg_temp.good(11);
 select pg_temp.is('11 real payslips: as before', pg_temp.line(11, 'pay'), 'done: payslips: here');
 select pg_temp.is('11 clean as before', pg_temp.look(11), 'clean');

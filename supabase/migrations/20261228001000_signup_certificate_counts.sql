@@ -164,7 +164,7 @@ declare
   v_old text[] := array[
     $a$  v_pay_read boolean;
 $a$,
-    $a$  v_pay_read := exists ($a$,
+    $a$  v_pay_read := exists (select 1 from jsonb_array_elements(v_rows) x where x ->> 'id' = 'papers_payslips' and x ->> 'tone' = 'done')$a$,
     $a$        ('pay', 'two things about their pay do not match', g ->> 'income' = 'contradicted', '-infinity'),
 $a$,
     $a$      elsif v_state = 'done' and f -> 'pay' ? 'landed' then$a$,
@@ -177,7 +177,8 @@ $a$,
     $a$  if exists (select 1 from jsonb_array_elements(v_rows) x where x ->> 'id' = 'papers_payslips' and x ->> 'tone' = 'done' and x ->> 'by' = 'letter') then
     v_letter := coalesce(app_private.letter_pay_seen(p_user), 'not_seen');
   end if;
-  v_pay_read := exists ($a$,
+  -- A certificate does not settle a proof of income we could not read.
+  v_pay_read := exists (select 1 from jsonb_array_elements(v_rows) x where x ->> 'id' = 'papers_payslips' and x ->> 'tone' = 'done' and x ->> 'by' is null)$a$,
     $a$        ('pay', 'two things about their pay do not match', g ->> 'income' = 'contradicted', '-infinity'),
         -- No earlier yes settles these: a yes for a call is not a yes for a loan.
         ('pay', 'only a work certificate shows their pay, it is not seen arriving yet', v_letter = 'not_seen', 'infinity'),
