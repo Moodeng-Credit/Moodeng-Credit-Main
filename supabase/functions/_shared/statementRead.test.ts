@@ -1082,6 +1082,23 @@ Deno.test('sign-up: a loan that landed on a payday is not their pay, also when i
    assertEquals([got.payday_php, got.pay_rows], [without.payday_php, without.pay_rows]);
 });
 
+Deno.test('sign-up, no pay found: the loan is not in their income figure; what came in on the statement stays as printed', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const small = days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]);
+   const go = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('ONE') }, reads: { ONE: doc({ transactions }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] })).ok);
+      return { inPhp: state.saved[0].summary.income_in_php, read: state.intake[0].read as { monthly_php: number | null; clean_php?: number; payday_php?: unknown; history: { money_in: number } } };
+   };
+   const got = await go([...small, tx('2026-11-15', 12_000, 'GLoan Disbursement')]);
+   assertEquals([got.read.payday_php, got.read.monthly_php, got.read.clean_php], [{}, 15_000, undefined]);
+   assertEquals([got.inPhp, got.read.history.money_in], [27_000, 27_000]);
+   assertEquals((await go(small)).read.monthly_php, 15_000);
+   // A loan known only by the payment back to the lender was out already: not taken off a second time.
+   const request = await go([...small, tx('2026-11-15', 8_000, 'Outgoing transfer for request ID 100000001'), tx('2026-11-28', -3_000, 'Xendit - ACSLIV00000000000001')]);
+   assertEquals([request.read.monthly_php, request.read.clean_php, request.inPhp], [15_000, undefined, 15_000]);
+});
+
 Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the two, never the sum; bets on both count', async () => {
    const { deps, state } = world({
       files: { [P('1.png')]: img('WISE'), [P('2.png')]: img('BANK') },

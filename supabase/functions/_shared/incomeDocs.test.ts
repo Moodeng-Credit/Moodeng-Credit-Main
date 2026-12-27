@@ -1389,6 +1389,8 @@ const acsliv = tx('2026-10-10', -4300, 100, 'Xendit - ACSLIV00000000000001');
 for (const [name, doc] of [
    ['a request-ID loan next to an ACSLIV repayment', twice('Outgoing transfer for request ID 0000001', [acsliv])],
    ['a GLoan', twice('GLoan disbursement')],
+   ['money from Maya Credit', twice('Received money from Maya Credit')],
+   ['a MoreTyme cash loan', twice('Credit: MoreTyme cash request')],
    ['their own payment coming back', twice('Refund for card payment')]
 ] as const) {
    Deno.test(`never pay: ${name}, twice, a month apart`, () => {

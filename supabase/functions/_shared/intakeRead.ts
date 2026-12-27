@@ -16,7 +16,7 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefin
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
 import { walletNotable } from './businessWallet.ts';
-import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, neverPayRefs, notIncomeRows, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, saysPay, slipsOf } from './incomeDocs.ts';
+import { type ChatPart, computeMetrics, cutOffRefused, deepseekJson, type Extracted, type IncomeProofRead, loanRows, loansMonthly, type Metrics, neverPayRefs, notIncomeRows, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, saysPay, slipsOf } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -99,7 +99,8 @@ const fieldDate = (doc: Extracted, key: string) => {
  * The monthly peso figure for the income questions. A payslip is its counted pay (gross, less heavy deductions),
  * as it shows: one half-month payslip is half a month, never doubled (George 2026-12-03: "the issue is it's only
  * half"); the card asks for the other half and adds both up (payslipCard). Anything else: the same rule as the
- * income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
+ * income ceiling (docMonthlyPhp). With no pay on it that is the money coming in, less the loans paid out to them
+ * (loans_in; George 2026-12-27); all their other money still counts. Non-peso documents give no figure. Pure.
  */
 export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
@@ -113,7 +114,7 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
       months_covered: read.months_covered,
       regular_deposits: regular,
       pay,
-      monthly_in: read.monthly_in
+      monthly_in: read.monthly_in == null ? null : Math.max(0, read.monthly_in - (read.loans_in ?? 0))
    });
 };
 
@@ -132,7 +133,7 @@ export const intakeNetMonthlyPhp = (read: Pick<IncomeProofRead, 'currency' | 'do
  * 1 = nothing taken out. The cleaned figure (clean_php) is for the team card and the question only: the tier and
  * the holds still stand on monthly_php, as before (one case is not enough to lower anyone on).
  * `moneyIn` = the money the monthly figure was made from, when some of it was left out already (the statement step's has
- * no returned payments and no proven loans: historyFacts): nothing is then taken off twice. Pure.
+ * no returned payments: historyFacts; and no paper's has loans: intakeMonthlyPhp): nothing is then taken off twice. Pure.
  */
 export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>, moneyIn: number = metrics.total_in): number => {
    if (!(metrics.total_in > 0) || !(moneyIn > 0)) return 1;
@@ -221,12 +222,15 @@ export const toIntakeRead = (
    const metrics = computeMetrics(doc);
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
-   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
+   const monthly = intakeMonthlyPhp({ ...read, loans_in: read.loans_in ?? loansMonthly(metrics, read.monthly_in ?? 0) }, metrics.regular_deposits, metrics.pay);
    const net = intakeNetMonthlyPhp(read);
    const facts = history && doc.transactions.length ? historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) : null;
-   // Only when the figure IS the money in (no pay line): what is left of it after cleaning. The statement step's (ctx.pay)
-   // is historyFacts' own money in, any other paper's is every row coming in.
-   const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics, ctx.pay && facts ? facts.money_in : undefined) : 1;
+   // Only when the figure IS the money in (no pay line): what is left of it after cleaning. The figure has no loans in it
+   // (intakeMonthlyPhp). The statement step's (ctx.pay) is historyFacts' own money in, any other paper's every row coming in.
+   const loans = history ? loanRows(doc.transactions) : new Set();
+   const earned = doc.transactions.filter((t) => !loans.has(t));
+   const madeFrom = ctx.pay && facts ? (loans.size ? historyFacts({ transactions: earned }, ctx.lists ?? DEFAULT_LISTS, null, today).money_in : facts.money_in) : earned.reduce((n, t) => (t.amount > 0 ? n + t.amount : n), 0);
+   const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics, madeFrom) : 1;
    // Days between two photos that no photo shows are not days of history (photoGaps.ts).
    const from = [base.period_start, facts?.from].filter((d): d is string => Boolean(d)).sort()[0];
    const to = [base.period_end, facts?.to].filter((d): d is string => Boolean(d)).sort().pop();

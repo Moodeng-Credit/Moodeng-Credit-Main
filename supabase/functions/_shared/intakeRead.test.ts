@@ -378,6 +378,25 @@ Deno.test('pay: a loan known only by the payment back to the lender, also when t
    // Without that payment it could be any payout: it stays.
    assertEquals(rows([loan]), [8000]);
 });
+// With no pay on the paper all the money coming in stood in for it, loans too (rule of 2026-12-13).
+Deno.test('no pay found: only the loans are taken out, all their other money still counts, and nothing is taken off twice', () => {
+   const range = { period_start: '2026-10-18', period_end: '2026-11-16' };
+   const small = [tx('2026-10-20', 'Received from Ana R.', 4000), tx('2026-11-05', 'Received from Ben S.', 5000), tx('2026-11-08', 'Refund for card payment', 1000)];
+   const loans = [tx('2026-11-14', 'GLoan Disbursement', 6000), tx('2026-11-03', 'Received money from Maya Credit', 3000), tx('2026-11-04', 'Credit: MoreTyme cash request', 1000)];
+   const of = (rows: Extracted['transactions'], over: Partial<IncomeProofRead> = {}) =>
+      toIntakeRead('proof', 'p', read({ doc_type: 'gcash_history', net_pay: null, ...range, monthly_in: rows.reduce((n, x) => n + x.amount, 0), ...over }), doc(rows, range), { today: '2026-11-17' });
+   const got = of([...small, ...loans]);
+   assertEquals([got.payday_php, got.monthly_php, got.clean_php], [{}, 10000, 9000]);
+   assertEquals([got.monthly_php, got.clean_php], [of(small).monthly_php, of(small).clean_php]);
+   // The team still sees all the money that came in.
+   assertEquals(got.monthly_in, 20000);
+   // Only loans on it: no figure (a person looks), never the loan.
+   assertEquals(of(loans).monthly_php, null);
+});
+Deno.test('the grader\'s own read of a history, used when the live read never came, has no loans in it either', () => {
+   const history = read({ doc_type: 'gcash_history', net_pay: null, monthly_in: 20000 });
+   assertEquals([intakeMonthlyPhp({ ...history, loans_in: 6000 }, null), intakeMonthlyPhp({ ...history, loans_in: 0 }, null), intakeMonthlyPhp(history, null)], [14000, 20000, 20000]);
+});
 Deno.test('pay: one paper on its own leaves out the days no photo shows, and an old one keeps its dates', () => {
    const d = doc([tx('2026-11-02', 'Received', 100), tx('2026-11-14', 'Received', 9000)], { unseen: [{ from: '2026-11-05', to: '2026-11-10' }] } as Partial<Extracted>);
    assertEquals(payInput(d, '2026-11-01', '2026-11-15', '2026-11-16').seen, [{ from: '2026-11-01', to: '2026-11-04' }, { from: '2026-11-11', to: '2026-11-15' }]);
