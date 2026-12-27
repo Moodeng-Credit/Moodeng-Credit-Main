@@ -40,12 +40,14 @@ grant select, insert, update, delete on public.ai_follow to service_role;
 
 -- ── 3 ── job, reason and amount for the cards, and how far our own reminders are (closeAuto.ts reads them, so a card only
 -- says "the AI writes" when that is so). Never health: the function that reads the reason does not name it.
+-- 25 seconds like the list itself (20261227190000): the usual 8 are too few while Home asks for 30 things at once.
 create or replace function public.close_people_extra(p_users uuid[])
 returns jsonb
 language plpgsql
 stable
 security definer
 set search_path to ''
+set statement_timeout to '25s'
 as $$
 begin
   if coalesce((select auth.role()), '') <> 'service_role' then raise exception 'Service role only' using errcode = '42501'; end if;

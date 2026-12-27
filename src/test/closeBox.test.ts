@@ -115,7 +115,7 @@ describe('Who is close to a loan: the words', () => {
       expect(kindOf(jonast)).toBe('ask');
       expect(kindOf({ ...jonast, message: { ...jonast.message!, ways: [] } })).toBe('none');
       expect(kindOf({ ...jonast, message: null })).toBe('none');
-      expect(kindOf(jonast, { at: 'started', when: null })).toBe('ai');
+      expect(kindOf(jonast, { at: 'started', when: null, pressed: 0 })).toBe('ai');
    });
 });
 
