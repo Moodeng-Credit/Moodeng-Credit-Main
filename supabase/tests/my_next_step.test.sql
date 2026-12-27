@@ -175,6 +175,61 @@ select pg_temp.is('a second tap: the same link', (select (pg_temp.open(110) = to
 select pg_temp.is('who may call it', has_function_privilege('anon', 'public.open_my_papers()', 'execute')::text || ' ' || has_function_privilege('authenticated', 'public.open_my_papers()', 'execute')::text
   || ' ' || has_function_privilege('authenticated', 'app_private.owed_papers(uuid, jsonb)', 'execute')::text, 'false true false');
 
+-- ── moodeng.app/papers with a link of our team open (20261227220000): what is missing goes on that link ──
+select pg_temp.person(n) from generate_series(130, 145) n;
+update public.users set loan_access_status = 'rejected' where id = pg_temp.u(141);
+insert into public.state_events values (pg_temp.u(141), 'loan_access', 'rejected', now() - interval '3 days');
+select pg_temp.stage(n, 'asked', 'them', 'team_question_open') from generate_series(130, 145) n;
+insert into public.test_rows select pg_temp.u(n), '[{"id": "papers_history", "label": "One month of GCash or bank history", "hint": "The last 30 days", "tone": "theirs", "state": "missing", "done": false},
+  {"id": "papers_payslips", "label": "Proof of what you earn", "tone": "done", "state": "done", "done": true},
+  {"id": "papers_bill", "label": "The bill", "hint": "A photo of it", "tone": "theirs", "state": "missing", "done": false},
+  {"id": "papers_electric", "label": "Your electric bill", "tone": "ours", "state": "waiting_team", "done": false}]' from generate_series(130, 145) n;
+-- A link of our team, as the admin page makes it, and the same person's card (my_info_needed answers with that link).
+create function pg_temp.link(n int, p_items jsonb, p_by text default 'made-up admin', p_expires interval default '10 days') returns void language sql as $$
+  insert into public.proof_requests (user_id, token, items, created_by, sent_at, expires_at) values (pg_temp.u(n), 'team-link-' || n, p_items, p_by, now() - interval '1 hour', now() + p_expires);
+  insert into public.test_info values (pg_temp.u(n), jsonb_build_object('token', 'team-link-' || n, 'items', p_items)) $$;
+create function pg_temp.asks(n int) returns text language sql as $$
+  select string_agg(i ->> 'id', ' ' order by o) from public.proof_requests k, jsonb_array_elements(k.items) with ordinality t(i, o) where k.user_id = pg_temp.u(n) $$;
+\set work '[{"id": "work", "kind": "proof", "label": "Proof you work at your company"}, {"id": "wallet", "kind": "proof", "label": "GCash or Maya history"}]'
+select pg_temp.link(130, :'work');
+select pg_temp.is('the card itself opens the link of our team', pg_temp.ask(130)->>'link', '/proof/team-link-130');
+select pg_temp.is('our team''s link: opened, not a second one', pg_temp.open(130) || ' ' || pg_temp.links(130), 'team-link-130 1');
+select pg_temp.is('the missing bill is on it, the history not twice, nothing we have or check', pg_temp.asks(130), 'work wallet papers_bill');
+select pg_temp.is('what our team asked is as it was', (select (items->0 = :'work'::jsonb->0 and items->1 = :'work'::jsonb->1)::text from public.proof_requests where user_id = pg_temp.u(130)), 'true');
+select pg_temp.is('the bill as the papers rule asks it', (select (items->2)::text from public.proof_requests where user_id = pg_temp.u(130)), '{"id": "papers_bill", "kind": "proof", "hint": "A photo of it", "label": "The bill"}'::jsonb::text);
+select pg_temp.is('still our team''s, still open, not sent again; the papers rule knows they saw it', (select created_by || ' ' || status || ' ' || (sent_at < now() - interval '59 minutes') || ' ' || array_to_string(told_papers, '+') from public.proof_requests where user_id = pg_temp.u(130)),
+  'made-up admin open true papers_bill');
+select pg_temp.is('a second tap: nothing twice', pg_temp.open(130) || ' ' || pg_temp.asks(130), 'team-link-130 work wallet papers_bill');
+select pg_temp.link(131, '[{"id": "cf_bank", "kind": "proof", "label": "Bank history"}, {"id": "cf_bills", "kind": "proof", "label": "Your bills"}]');
+select pg_temp.is('all of it is on the link under other names: as it was', pg_temp.open(131) || ' ' || pg_temp.asks(131), 'team-link-131 cf_bank cf_bills');
+select pg_temp.link(132, '[{"id": "work", "kind": "proof", "label": "Proof you work at your company"}, {"id": "q_job", "kind": "question", "label": "What is your job?"}]');
+select pg_temp.is('papers and a question: added after them', pg_temp.open(132) || ' ' || pg_temp.asks(132), 'team-link-132 work q_job papers_history papers_bill');
+insert into public.paper_cant_says values (pg_temp.u(133), 'papers_bill', 'made-up reason', now() - interval '2 days');
+select pg_temp.link(133, :'work');
+select pg_temp.is('they told us they can''t get the bill: not asked', pg_temp.open(133) || ' ' || pg_temp.asks(133), 'team-link-133 work wallet');
+-- Links read in their own way stay as they are, and still open.
+select pg_temp.link(134, '[{"id": "applicant_ask", "kind": "question", "label": "Who is this?"}]'), pg_temp.link(135, '[{"id": "bet_explain", "kind": "question", "label": "Who made these?"}]', 'Betting rule'),
+       pg_temp.link(136, '[{"id": "bet_promise", "kind": "promise", "label": "Sign your promise"}]'), pg_temp.link(137, '[{"id": "agent_page", "kind": "proof", "label": "Your agent page"}]'),
+       pg_temp.link(138, '[{"id": "applicant_ask", "kind": "proof", "label": "One screenshot"}]'), pg_temp.link(139, '[{"id": "bet_proof", "kind": "proof", "label": "Proof they paid you"}]', 'Betting rule');
+select pg_temp.is(what || ': as it was', pg_temp.open(n) || ' ' || pg_temp.asks(n), 'team-link-' || n || ' ' || want)
+  from (values (134, 'our own question', 'applicant_ask'), (135, 'about betting', 'bet_explain'), (136, 'a promise to sign', 'bet_promise'), (137, 'an agent''s proof', 'agent_page'),
+               (138, 'our own question that takes a file', 'applicant_ask'), (139, 'the betting rule''s papers', 'bet_proof')) v(n, what, want);
+select pg_temp.link(140, :'work'), pg_temp.req(140, '1 day');
+select pg_temp.is('a request of theirs waits: as it was', pg_temp.asks(140) || ' ' || coalesce(pg_temp.open(140), 'none') || ' ' || pg_temp.asks(140), 'work wallet team-link-140 work wallet');
+select pg_temp.link(141, :'work');
+select pg_temp.is('asked again after a no: only what our team asked', pg_temp.step(141) || ' ' || pg_temp.open(141) || ' ' || pg_temp.asks(141), 'answer_again team-link-141 work wallet');
+select pg_temp.link(142, :'work');
+insert into public.proof_requests (user_id, status, token, items) values (pg_temp.u(142), 'submitted', 'made-up-sent', '[]');
+select pg_temp.is('something they sent waits for our team: that first', pg_temp.open(142) || ' ' || pg_temp.asks(142), 'team-link-142 work wallet');
+select pg_temp.link(143, :'work');
+update public.test_info set answer = answer || '{"token": "team-link-145"}' where user_id = pg_temp.u(143);
+select pg_temp.link(145, :'work');
+select pg_temp.is('never on somebody else''s link', pg_temp.open(143) || ' ' || pg_temp.asks(143) || ' ' || pg_temp.asks(145), 'team-link-145 work wallet work wallet');
+select pg_temp.link(144, :'work');
+update public.test_rows set rows = '"breaks"' where user_id = pg_temp.u(144);
+select pg_temp.is('the papers check fails: their link still opens', pg_temp.open(144) || ' ' || pg_temp.asks(144), 'team-link-144 work wallet');
+select pg_temp.is('only looking at the card changes nothing', (pg_temp.ask(145)->>'step') || ' ' || pg_temp.asks(145), 'answer work wallet');
+
 -- ── Next to what is missing: what we have (20261226000000) ──
 select pg_temp.person(n) from generate_series(95, 97) n;
 insert into public.test_rows select pg_temp.u(n), '[{"label": "One month of GCash or bank history", "tone": "done"}, {"label": "Payslips for the whole month", "tone": "theirs"},
@@ -223,7 +278,8 @@ create table public.test_stage (user_id uuid primary key, answer jsonb);
 create table public.test_info (user_id uuid primary key, answer jsonb);
 create function app_private.person_stage(p uuid) returns jsonb language sql stable as $$ select answer from public.test_stage where user_id = p $$;
 create table public.test_rows (user_id uuid primary key, rows jsonb);
-create function app_private.person_papers(p uuid) returns jsonb language sql stable as $$ select jsonb_build_object('on', true, 'rows', rows) from public.test_rows where user_id = p $$;
+create function app_private.person_papers(p uuid) returns jsonb language sql stable as $$ 
+  select jsonb_build_object('on', true, 'rows', case when rows = '"breaks"' then to_jsonb(1 / (length(rows::text) - 8)) else rows end) from public.test_rows where user_id = p $$;
 create function public.my_info_needed() returns jsonb language sql stable as $$ select coalesce((select answer from public.test_info where user_id = auth.uid()), '{"items": []}') $$;
 create function app_private.old_loan_plan_sums(p uuid) returns table (attached numeric, paid numeric) language sql stable as $$
   select coalesce(sum(x.paid), 0), coalesce(sum(x.paid), 0) from public.old_loan_plan_loans x where x.plan_id = p $$;
