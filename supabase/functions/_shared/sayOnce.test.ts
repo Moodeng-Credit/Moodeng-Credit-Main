@@ -57,7 +57,7 @@ const chat = (o: { intent: TimingIntent; team?: boolean; sendOk?: boolean }) => 
       send: () => (calls.push('answer'), Promise.resolve(state.sendOk === false ? { ok: false, reason: 'send_failed' } : { ok: true })),
       link: () => Promise.resolve(null),
       adminChat: () => Promise.resolve('team'),
-      telegram: (_: string, t: string) => (calls.push(t.includes('did not answer') ? 'flag, quiet' : 'flag'), Promise.resolve({ ok: true }))
+      telegram: (_: string, t: string) => (calls.push(t.includes('stayed quiet') ? 'flag, quiet' : 'flag'), Promise.resolve({ ok: true }))
    } as unknown as TimingDeps;
    const ask = async (minutesLater = 0) => {
       clock.at += minutesLater * 60_000;
@@ -95,15 +95,33 @@ Deno.test('loan questions: quiet while the team is in the chat, and nothing is u
    }
 });
 
-Deno.test('loan questions: "pay early" is still flagged when the bot stays quiet, once a day', async () => {
-   const c = chat({ intent: 'early', team: true });
+Deno.test('loan questions: the team is flagged every time, also when the bot stays quiet', async () => {
+   const team = chat({ intent: 'early', team: true });
+   await team.ask();
+   await team.ask(5);
+   assertEquals(team.calls, ['flag, quiet', 'flag, quiet']);
+   const c = chat({ intent: 'early' });
    await c.ask();
    await c.ask(5);
+   assertEquals(c.calls, ['answer', 'flag', 'flag, quiet']);
+   assertEquals(c.svc.rows.loan_timing_flags.length, 2);
+});
+
+Deno.test('loan questions: "again" is flagged once the loan is repaid, though they got the answer before', async () => {
+   const c = chat({ intent: 'again' });
+   await c.ask();
+   assertEquals([c.calls, c.svc.rows.loan_timing_flags.length], [['answer'], 0]);
+   Object.assign(c.svc.rows.loans[0], { repayment_status: 'Paid', repaid_amount: 23, repaid_at: new Date(NOW - 60_000).toISOString() });
+   await c.ask(120);
+   assertEquals([c.calls, c.svc.rows.loan_timing_flags.length], [['answer', 'flag, quiet'], 1]);
+});
+
+Deno.test('loan questions: the check is down = no answer, the flag still goes out', async () => {
+   const c = chat({ intent: 'early' });
+   const rpc = c.svc.rpc;
+   c.svc.rpc = (fn: string, args?: unknown) => (fn === 'messenger_say_once' ? Promise.reject(new Error('down')) : rpc(fn, args));
+   await c.ask();
    assertEquals(c.calls, ['flag, quiet']);
-   const d = chat({ intent: 'early' });
-   await d.ask();
-   await d.ask(5);
-   assertEquals(d.calls, ['answer', 'flag']);
 });
 
 Deno.test('loan questions: a send that failed is not counted as said', async () => {

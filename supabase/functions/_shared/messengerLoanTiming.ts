@@ -408,10 +408,10 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
                : null
             : timingReply(asked, open ?? { funded_at: null, due_date: null, due_timezone: null, owed: 0, rule }, locale, now);
       if (!reply) return false;
-      const teamHere = await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString());
-      if (!teamHere) {
-         const key = `loan_${asked}`;
-         if (!(await sayOnce(svc, contactId, key, DAY_MIN))) return false;
+      // Quiet = no answer to them; the flag for the team below does not depend on it.
+      const key = `loan_${asked}`;
+      const answers = !(await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString())) && (await sayOnce(svc, contactId, key, DAY_MIN));
+      if (answers) {
          const res = await deps.send(contactId, {
             text: reply,
             card:
@@ -429,8 +429,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       // ⚠️ Possible limit-gaming: wants to repay well before the last week, or another loan soon after one.
       const recentRepaid = rows.filter((l) => l.repaid_at && now - Date.parse(l.repaid_at) < 30 * DAY).length;
       const gaming = (asked === 'early' && isEarly(open, now)) || (asked === 'again' && recentRepaid > 0);
-      // With the team in the chat it is still flagged, once a day.
-      if (gaming && (!teamHere || (await sayOnce(svc, contactId, `loan_${asked}_flag`, DAY_MIN)))) {
+      if (gaming) {
          const who = user?.username ? `@${user.username}` : (user?.display_name ?? userId);
          const fundedDays = open?.funded_at ? Math.floor((now - Date.parse(open.funded_at)) / DAY) : null;
          const why =
@@ -445,7 +444,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          if (chat) {
             await deps.telegram(
                chat,
-               `⚠️ ${who} ${why}. May be gaming the limit.\n${teamHere ? 'The bot did not answer: someone on the team is in the chat. Their rule' : 'The bot told them their own rule'} (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
+               `⚠️ ${who} ${why}. May be gaming the limit.\n${answers ? 'The bot told them their own rule' : 'The bot stayed quiet this time (the team is in the chat, or it told them already). Their rule'} (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
             ).catch(() => undefined);
          }
       }
