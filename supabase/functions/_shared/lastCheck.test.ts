@@ -212,3 +212,31 @@ Deno.test('one more question: saved on the round we looked at, and told once', a
    assertEquals(short(await run({}, [])), no);
    for (const n of [1, 3]) assert(!/bet|gambl|casino/i.test(JSON.stringify(onceMoreMessage(n))));
 });
+
+// With the real client: a stand-in took any filter, and live got "cs.{[object Object]}" and found nothing (2026-12-27).
+Deno.test('the marked papers are asked for in a way the database can read, and an error is not "none"', async () => {
+   const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+   const asked: URL[] = [];
+   const said: string[] = [];
+   const client = (status: number, body: unknown) =>
+      createClient('http://localhost:1', 'x', {
+         auth: { persistSession: false },
+         global: {
+            fetch: ((u: string | URL | Request) => {
+               asked.push(new URL(u instanceof Request ? u.url : String(u)));
+               return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+            }) as typeof fetch
+         }
+      });
+   const before = console.error;
+   console.error = (...a: unknown[]) => void said.push(a.join(' '));
+   try {
+      assertEquals(await recheckChatDates(client(200, []) as never, LOAN, { dry: true }), 0);
+      assertEquals(asked[0].searchParams.get('flags'), 'cs.[{"code":"payslip_sent_before_period_end"}]');
+      assertEquals(said, []);
+      assertEquals(await recheckChatDates(client(400, { message: 'invalid input syntax for type json' }) as never, LOAN, { dry: true }), 0);
+      assertEquals(said.length, 1);
+   } finally {
+      console.error = before;
+   }
+});

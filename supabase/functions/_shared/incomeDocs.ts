@@ -3782,13 +3782,14 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
    let gone = 0;
    try {
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
-      const { data } = await supabase
+      const { data, error } = await supabase
          .from('income_documents')
          .select('id, user_id, flags, checks, answers, extracted')
          .eq('user_id', userId)
-         .contains('flags', [{ code: CHAT_DATE }])
+         .contains('flags', JSON.stringify([{ code: CHAT_DATE }]))
          .order('created_at', { ascending: false })
          .limit(3);
+      if (error) throw new Error(error.message);
       for (const d of (data ?? []) as Array<{ id: string; user_id: string; flags: Flag[]; checks: CheckSection[] | null; answers: BorrowerAnswer[] | null; extracted: Extracted | null }>) {
          const path = photoAnswerPath((d.answers ?? []).find((a) => a.id === 'p2')?.a, d.user_id);
          if (!path || !d.extracted || d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: boolean }).again)) continue;
