@@ -151,6 +151,11 @@ verify_jwt = true
 [functions.admin-messenger]
 verify_jwt = true
 
+# Admin → Stuck people → "Send an update": shows the words, then sends them. Re-checks the caller is an active admin
+# inside the function; there is no server door.
+[functions.person-update]
+verify_jwt = true
+
 # Admin → users email (write once, tick people, each gets it by name). Auth is done inside the
 # function: an active admin's session, or X-Admin-Token for server-side sends (no JWT on that path).
 [functions.admin-send-email]

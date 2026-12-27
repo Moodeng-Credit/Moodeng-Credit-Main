@@ -46,9 +46,9 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
             <RepaymentPanel />
          </Suspense>
 
-         <HomeWorklist extraGroups={extraGroups} />
-
          <StuckHomePanel onOpen={() => onOpen('stuck')} />
+
+         <HomeWorklist extraGroups={extraGroups} />
 
          {moneyToday}
 

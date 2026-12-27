@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { isAdminTab } from '@/app/admin/adminNav';
 import { STAGES as REQUEST_STAGES } from '@/app/admin/requestPipeline';
-import { STUCK_FIXTURES, STUCK_NOW } from '@/app/admin/stuck/stuckFixtures';
+import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import {
    blockerWords,
    detailFacts,
    homeSummary,
+   isPathsMissing,
    isListMissing,
    LIST_DAYS,
    onList,
@@ -17,7 +18,9 @@ import {
    type StuckFacts,
    stuckRow,
    stuckRows,
+   type SortKey,
    stuckView,
+   updateSeen,
    tabCounts,
    toldWords,
    checklistAnswer,
@@ -27,7 +30,7 @@ import {
 } from '@/app/admin/stuck/stuckModel';
 
 const NOW = STUCK_NOW;
-const rows = stuckRows(STUCK_FIXTURES, NOW);
+const rows = stuckRows(STUCK_FIXTURES, NOW, STUCK_PATHS);
 // One person's row, also for someone the list no longer keeps.
 const row = (id: string) => stuckRow(STUCK_FIXTURES.find((f) => f.user_id === id)!, NOW);
 const person = (over: Partial<StuckFacts>): StuckFacts => ({
@@ -277,7 +280,7 @@ describe('stuck people: values the list may start to send', () => {
       const bare = { user_id: 'u-bare', username: null, name: null, stage: null, since: null, whose: null } as unknown as StuckFacts;
       const all = stuckView(stuckRows([bare, person({ stage: 'brand_new_step', blocker: 'brand_new_reason' })], NOW), { tab: 'all' });
       expect(all.shown).toBe(2);
-      expect(all.stages.map((s) => s.words).sort()).toEqual(['brand new step', 'not known']);
+      expect(all.groups.flatMap((g) => g.rows.map((r) => r.stageWords)).sort()).toEqual(['Not known', 'brand new step']);
       expect(stuckRow(person({ risk: { group: 'a', label: 'A', evidence: 'one line' as unknown as string[] } }), NOW).risk).toEqual({
          label: 'A',
          evidence: []
@@ -304,15 +307,35 @@ describe('stuck people: the lists', () => {
       expect(row('u-bea').joined).toBe('2026-11-28T06:00:00Z');
    });
 
-   it('each list has the newest on top', () => {
+   it('ranked by who is closest to a loan; the same number of dots left: who waits longest', () => {
       const us = stuckView(rows, { tab: 'us' });
       expect(us.groups).toHaveLength(1);
       expect(us.groups[0].title).toBe('Needs you');
-      expect(us.groups[0].rows.map((r) => r.name)).toEqual(['Carlo Mendoza', 'Ana Reyes', 'Bea Cruz']);
-      const them = stuckView(rows, { tab: 'them' }).groups[0].rows.map((r) => r.name);
-      expect(them[0]).toBe('Leo Garcia');
-      expect(them[them.length - 1]).toBe('Elmer Dela Cruz');
+      expect(us.groups[0].rows.map((r) => `${r.name} ${r.path?.left}`)).toEqual(['Bea Cruz 3', 'Carlo Mendoza 5', 'Ana Reyes 7']);
+      const them = stuckView(rows, { tab: 'them' }).groups[0].rows.map((r) => `${r.name} ${r.path?.left ?? '?'}`);
+      expect(them).toEqual([
+         'Faye Villanueva 4',
+         'Elmer Dela Cruz 5',
+         'Jun Bautista 7',
+         'Gino Ramos 9',
+         'Leo Garcia 9',
+         '@borrower-h 10',
+         // Nobody can say how far: after the ones we know.
+         'Mara Lim ?'
+      ]);
       expect(stuckView(rows, { tab: 'system' }).groups[0].rows.map((r) => r.name)).toEqual(['Dina Santos']);
+   });
+
+   it('or by who waits longest, or by who stopped most lately', () => {
+      const order = (sort: SortKey) => stuckView(rows, { tab: 'us', sort }).groups[0].rows.map((r) => r.name);
+      expect(order('longest')).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
+      expect(order('newest')).toEqual(['Carlo Mendoza', 'Ana Reyes', 'Bea Cruz']);
+      // Without the dots the list still has an order.
+      expect(stuckView(stuckRows(STUCK_FIXTURES, NOW), { tab: 'us' }).groups[0].rows.map((r) => r.name)).toEqual([
+         'Bea Cruz',
+         'Ana Reyes',
+         'Carlo Mendoza'
+      ]);
    });
 
    it('"All" keeps the lists apart, ours first', () => {
@@ -334,30 +357,46 @@ describe('stuck people: the lists', () => {
       expect(noDate.map((r) => r.name)).toEqual(['Bb', 'Aa']);
    });
 
-   it('counts each step in the order a person moves; a tap on a step shows that many', () => {
-      const them = stuckView(rows, { tab: 'them' });
-      expect(them.stages.map((s) => `${s.words} ${s.count}`)).toEqual([
-         'Not connected yet 1',
-         'Interview not started 1',
-         'Started, not finished 1',
-         'We asked them 1',
-         'Waiting to book 1',
-         'Papers missing 1',
-         'wallet setup 1'
-      ]);
-      const papers = stuckView(rows, { tab: 'them', stage: 'papers' });
-      expect(papers.shown).toBe(1);
-      expect(papers.groups[0].rows[0].name).toBe('Faye Villanueva');
-      // The steps stay on screen while one is picked.
-      expect(papers.stages).toHaveLength(7);
-      const us = stuckView(rows, { tab: 'us' });
-      expect(us.stages.map((s) => s.words)).toEqual(['Your yes or no', 'Call', 'Our check']);
+   const standing = (steps: Record<string, number> | null) =>
+      Object.entries(steps ?? {})
+         .filter(([, n]) => n)
+         .map(([key, n]) => `${key} ${n}`)
+         .join(', ');
+   it('counts who stands on each dot, everybody once; a tap on a dot shows that many', () => {
+      const all = stuckView(rows, { tab: 'all' });
+      expect(standing(all.steps)).toBe('messenger 1, interview 3, payslip 1, history 1, yes 1, call 2, request 1, other 1');
+      const payslip = stuckView(rows, { tab: 'all', step: 'payslip' });
+      expect(payslip.groups.flatMap((g) => g.rows.map((r) => r.name))).toEqual(['Faye Villanueva']);
+      // The numbers stay on screen while a dot is picked.
+      expect(payslip.steps).toEqual(all.steps);
+      expect(standing(stuckView(rows, { tab: 'us' }).steps)).toBe('yes 1, call 1, request 1');
+      expect(stuckView(rows, { tab: 'all', step: 'other' }).groups[0].rows[0].name).toBe('Mara Lim');
    });
 
-   it('a step picked on another list that nobody here stands at shows everyone, not an empty page', () => {
-      const us = stuckView(rows, { tab: 'us', stage: 'papers' });
-      expect(us.stage).toBeNull();
+   it('a dot picked on another list that nobody here stands on shows everyone, not an empty page', () => {
+      const us = stuckView(rows, { tab: 'us', step: 'payslip' });
+      expect(us.step).toBeNull();
       expect(us.shown).toBe(3);
+   });
+
+   it('no dots at all: no numbers, never a row of zeros', () => {
+      expect(stuckView(stuckRows(STUCK_FIXTURES, NOW), { tab: 'all' }).steps).toBeNull();
+      expect(standing(stuckView([], { tab: 'all' }).steps)).toBe('');
+   });
+
+   it('what the team told them last with the button; 12 hours later the next one may go', () => {
+      expect(rows.find((r) => r.userId === 'u-elmer')?.update).toEqual({ words: 'Update sent 3 h ago by Rosa', fresh: true });
+      const at = '2026-12-24T12:00:00Z';
+      expect(updateSeen({ at, by: null, ways: ['email'] }, NOW)).toEqual({ words: 'Update sent 17 h ago', fresh: false });
+      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({ words: 'Update sent 3 h ago, it reached nobody', fresh: false });
+      expect(updateSeen(null, NOW)).toBeNull();
+   });
+
+   it('the dots’ function not there yet is told apart from a real fault', () => {
+      expect(isPathsMissing({ code: 'PGRST202', message: 'Could not find the function' })).toBe(true);
+      expect(isPathsMissing({ code: '42883', message: 'function public.admin_people_paths(uuid[]) does not exist' })).toBe(true);
+      expect(isPathsMissing({ code: '42883', message: 'function app_private.person_stage(uuid) does not exist' })).toBe(false);
+      expect(isPathsMissing({ code: 'P0001', message: 'Admins only' })).toBe(false);
    });
 
    it('finds a person by name or username', () => {
@@ -370,17 +409,24 @@ describe('stuck people: the lists', () => {
 
    it('"Joined this week" leaves out the old sign-ups', () => {
       const week = stuckView(rows, { tab: 'them', joinedDays: 7, now: NOW });
-      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Leo Garcia', 'Jun Bautista', '@borrower-h', 'Mara Lim', 'Gino Ramos']);
+      expect(week.groups[0].rows.map((r) => r.name)).toEqual(['Jun Bautista', 'Gino Ramos', 'Leo Garcia', '@borrower-h', 'Mara Lim']);
    });
 });
 
 describe('stuck people: Home, the person page, and where a row leads', () => {
-   it('Home: the three numbers and the three newest who wait for us', () => {
+   it('Home: the three numbers and the five closest to a loan', () => {
       const home = homeSummary(rows);
       expect(home.line).toBe('3 need you · 7 waiting on them · 1 our system');
-      expect(home.newest.map((r) => `${r.name} ${r.waiting}`)).toEqual(['Carlo Mendoza 22 h', 'Ana Reyes 2 days', 'Bea Cruz 5 days']);
+      expect(home.top.map((r) => `${r.name} ${r.path?.here} ${r.waiting}`)).toEqual([
+         'Bea Cruz request 5 days',
+         'Faye Villanueva payslip 3 days',
+         'Elmer Dela Cruz call 7 days',
+         'Carlo Mendoza call 22 h',
+         'Ana Reyes yes 2 days'
+      ]);
+      expect(home.steps).toEqual(stuckView(rows, { tab: 'all' }).steps);
       expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW)).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([]).newest).toEqual([]);
+      expect(homeSummary([]).top).toEqual([]);
    });
 
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
