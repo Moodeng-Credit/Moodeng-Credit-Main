@@ -111,7 +111,7 @@ export const ladderForMonthlyPhp = (php: number) => {
 export const incomeLadderLine = (signUpBand: string | null | undefined, monthlyPhp: number | null): string => {
    const band = signUpBand ? BANDS[signUpBand] : undefined;
    const said = `Said: ${band?.label ?? 'nothing'}`;
-   if (monthlyPhp == null) return `🪜 ${said} · Shows: no monthly amount → their ladder stays on what they said`;
+   if (monthlyPhp == null) return `🪜 ${said} · Shows: no monthly amount → their ladder stays as it is`;
    const shows = `Shows: about ₱${monthlyPhp.toLocaleString('en-US')}/month`;
    const mismatch = band
       ? monthlyPhp >= band.high

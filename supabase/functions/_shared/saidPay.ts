@@ -22,14 +22,8 @@ const PLACED: Record<string, PayBand> = {
    '20_25k': { lo: 20_000, hi: 25_000, label: '₱20k–25k' },
    '25k_plus': { lo: 25_000, hi: null, label: '₱25k+' }
 };
-/** pre_screenings.intake.band (intakeCards.ts BANDS) → the same band. */
-const ANSWERED: Record<string, PayBand> = {
-   u10: PLACED.under_10k,
-   b10: PLACED['10_14k'],
-   b14: PLACED['14_20k'],
-   b20: PLACED['20_25k'],
-   b25: PLACED['25k_plus']
-};
+/** pre_screenings.intake.band (intakeCards.ts BANDS) → the same band's code. */
+const ANSWERED: Record<string, string> = { u10: 'under_10k', b10: '10_14k', b14: '14_20k', b20: '20_25k', b25: '25k_plus' };
 
 const own = <T>(table: Record<string, T>, key: unknown): T | null =>
    typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
@@ -47,9 +41,23 @@ export const isPlacedBand = (code: unknown): boolean => own(PLACED, code) != nul
 export const saidPay = (monthlyIncome: unknown, signUp: unknown): SaidPay | null => {
    const answers = signUp && typeof signUp === 'object' && !Array.isArray(signUp) ? (signUp as Record<string, unknown>) : {};
    const answered = own(ANSWERED, answers.band);
-   if (answered) return { ...answered, from: 'sign_up' };
+   if (answered) return { ...PLACED[answered], from: 'sign_up' };
    const picked = own(PICKED, monthlyIncome);
    return picked ? { ...picked, from: 'profile' } : null;
+};
+
+/** The same as the code incomeLadder.ts knows ("25k_plus"), for a line that starts from what they said. */
+export const saidPayCode = (monthlyIncome: unknown, signUp: unknown): string | null => {
+   const said = saidPay(monthlyIncome, signUp);
+   if (!said) return null;
+   return said.from === 'profile' ? (monthlyIncome as string) : (own(ANSWERED, (signUp as Record<string, unknown>).band) as string);
+};
+
+/** Their profile for an AI that reads it as "what they told us": the pay in words, and only when they said it. */
+export const withSaidPay = <T extends Record<string, unknown>>(profile: T | null | undefined, signUp: unknown): Record<string, unknown> => {
+   const { monthly_income, ...rest } = profile ?? {};
+   const said = saidPay(monthly_income, signUp);
+   return { ...rest, ...(said ? { monthly_income: `${said.label} a month` } : {}) };
 };
 
 /** The same in words for a row: "₱12k–23k a month", or our own band said as ours. Null when it is no band at all. */

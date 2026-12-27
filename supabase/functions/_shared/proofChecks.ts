@@ -1,5 +1,6 @@
 import { type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 import { type DateMark, undatedPay } from './historyDates.ts';
+import { bankOf } from './bankNames.ts';
 import { unseenDays } from './photoGaps.ts';
 
 // Sums and payday for papers sent on a proof link (2026-12-15).
@@ -33,6 +34,8 @@ export type PayHistory = {
    /** Money in with no day on it at all (historyDates.ts). */
    undated_in?: Array<{ amount: number; page: number }>;
 };
+/** The bank they name themselves (theirBank.ts). `answered`: in an answer to one of our questions. `card`: picked on the "How do you get paid?" card. */
+export type TheirBank = { answered: string | null; card: string | null };
 /** A bill or other proof of address: whose name is printed on it, and which file it is (1 = the first). */
 export type CopiedBill = { kind: string; name: string; file: number | null };
 export type CopiedPapers = { payslips: CopiedPay[]; histories: PayHistory[]; bills: CopiedBill[] };
@@ -54,7 +57,8 @@ payslips: one entry for EVERY separate payslip (a different pay period is a diff
 - net_pay: the printed net / take-home pay
 
 histories: one entry per bank or e-wallet account (several photos of one account's history are one entry).
-- institution, currency
+- institution: the bank's or app's own name, only when the name or its logo can be read in the file. null when it can't: never from the colours, the layout or the words in the rows
+- currency
 - period_start, period_end: the printed statement period; if none is printed, the first and last date listed
 - money_in: every row where money comes IN, {"date":"YYYY-MM-DD","amount":0}. Never money going out.
 
@@ -235,12 +239,17 @@ export const MAYBE_UNREAD = "It may be in a file that wasn't read";
  * payslip names covers payday; otherwise says which statement is missing. A payslip that names no account goes where another
  * pay of the same job was seen landing, and once a newer pay was seen landing the older ones are not asked for (2026-12-26: the
  * pay was on a statement from sign-up, and they were asked for it anyway). unread = files they sent that were not read:
- * the missing statement may be one of them, so nothing is asked for. Pure.
+ * the missing statement may be one of them, so nothing is asked for. theirs = the bank they named themselves: an answer to
+ * our question goes before what a history says, the card they filled in only counts when nothing else names a bank. Pure.
  */
-export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string, unread: string[] = []): ProofCheck[] => {
+export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string, unread: string[] = [], theirs: TheirBank | null = null): ProofCheck[] => {
    const out: ProofCheck[] = [];
    const missing: Array<{ p: CopiedPay; payday: string; bank: string | null }> = [];
    const older: Array<{ p: CopiedPay; payday: string }> = [];
+   const unnamed = new Set<PayHistory>();
+   // "Rizal Commercial Banking" on the paper is the RCBC they named.
+   const isBank = (h: PayHistory, bank: string | null) =>
+      !bank || sameBank(h.institution, bank) || unnamed.has(h) || (bankOf(bank) != null && bankOf(h.institution) === bankOf(bank));
    const landing = (p: CopiedPay, payday: string) => {
       const net = p.slip.net_pay as number;
       const from = p.period_start && p.period_start < addDays(payday, -3) ? p.period_start : addDays(payday, -3);
@@ -278,11 +287,14 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
       const seen = dated
          .filter((d) => d.hit && !d.hit.date_unsure && d.p.currency === p.currency && (!d.p.employer || !p.employer || sameBank(d.p.employer, p.employer)))
          .sort((a, b) => b.payday.localeCompare(a.payday))[0];
-      const bank = p.paid_to ?? seen?.hit?.h.institution ?? null;
+      const paidIn = seen?.hit?.h ?? null;
+      const bank = p.paid_to ?? theirs?.answered ?? paidIn?.institution ?? theirs?.card ?? null;
+      // A history that prints no bank is that account when their pay was seen landing in it.
+      if (!p.paid_to && bank && paidIn && !paidIn.institution) unnamed.add(paidIn);
       const covering = histories.find(
          (h) =>
             h.currency === p.currency &&
-            (!bank || sameBank(h.institution, bank)) &&
+            isBank(h, bank) &&
             h.period_start &&
             h.period_end &&
             h.period_start <= payday &&
@@ -313,13 +325,13 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
    for (const bank of [...new Set(missing.map((m) => m.bank))]) {
       const group = missing.filter((m) => m.bank === bank).sort((a, b) => a.payday.localeCompare(b.payday));
       const stops = histories
-         .filter((h) => bank && sameBank(h.institution, bank) && h.period_end)
+         .filter((h) => bank && isBank(h, bank) && h.period_end)
          .map((h) => h.period_end as string)
          .sort()
          .pop();
       const pays = paysOf(group);
       const doubt = histories
-         .filter((h) => h.currency === group[0].p.currency && (!bank || sameBank(h.institution, bank)))
+         .filter((h) => h.currency === group[0].p.currency && isBank(h, bank))
          .find((h) => group.some((m) => undatedPay([...h.money_in, ...(h.undated_in ?? [])], m.p.slip.net_pay as number)));
       const doubtText = doubt ? ` The same amount came into their ${doubt.institution ?? 'account'}, but its date does not show: look at the photo.` : '';
       // Said by name: "account statement" got one more payslip back, not the history (2026-12-26).

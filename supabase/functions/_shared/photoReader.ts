@@ -38,7 +38,7 @@ export type PhotoReader = {
 /** The tested words, said to be for a history only: payslips, bills and letters come through the same reader. */
 export const PHOTO_NOTE = `
 
-The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE}`;
+The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.`;
 
 const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
 
