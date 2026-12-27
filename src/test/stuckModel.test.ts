@@ -26,6 +26,7 @@ import {
    checklistAnswer,
    isChecklistMissing,
    parseChecklist,
+   quietRows,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
 
@@ -516,5 +517,35 @@ describe('the one checklist', () => {
       expect(isChecklistMissing({ code: '42883', message: 'function public.admin_person_checklist(uuid) does not exist' })).toBe(true);
       expect(isChecklistMissing({ code: '42883', message: 'function app_private.paper_tone(jsonb) does not exist' })).toBe(false);
       expect(isChecklistMissing(null)).toBe(false);
+   });
+});
+
+describe('the bottom of the ranking', () => {
+   const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+   const low = (id: string, hours: number | null, over: Partial<StuckFacts> = {}) =>
+      person({ user_id: id, name: id, stage: 'interview_open', since: ago(60), check_in_at: hours === null ? null : ago(hours), ...over });
+   const all = [
+      low('Quiet', 30),
+      low('Longer', 50),
+      low('Asked today', 5),
+      low('Never asked', null),
+      low('Further', 30, { stage: 'papers' })
+   ];
+
+   it('no answer for a day after we checked in = off the ranking and the counts', () => {
+      expect(
+         stuckRows(all, NOW)
+            .map((r) => r.name)
+            .sort()
+      ).toEqual(['Asked today', 'Further', 'Never asked']);
+      expect(tabCounts(stuckRows(all, NOW)).all).toBe(3);
+   });
+
+   it('they are named apart, the last asked first; a no and somebody old are not', () => {
+      expect(quietRows(all, NOW).map((r) => `${r.name}: ${r.line}`)).toEqual([
+         'Quiet: Started, not finished, we asked 30 h ago',
+         'Longer: Started, not finished, we asked 2 days ago'
+      ]);
+      expect(quietRows([low('Old', 100, { since: ago(24 * 9) })], NOW)).toEqual([]);
    });
 });

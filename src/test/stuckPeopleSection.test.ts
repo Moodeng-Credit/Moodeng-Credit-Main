@@ -173,7 +173,8 @@ describe('Stuck people page', () => {
          ways: ['Messenger', 'push'],
          messenger_closed_hours: null
       };
-      const tell = (name: string) => act(async () => (host.querySelector(`[aria-label="Send ${name} an update"]`) as HTMLButtonElement).click());
+      const tell = (name: string) =>
+         act(async () => (host.querySelector(`[aria-label="Send ${name} an update"]`) as HTMLButtonElement).click());
       const box = () => host.querySelector('[data-testid=update-box]')!;
 
       it('shows the words first; nothing goes out before "Send it"', async () => {
@@ -633,5 +634,35 @@ describe('The person page line', () => {
       loadChecklist.mockResolvedValue({ answer: 'no', line: 'Closed.', lines: [] });
       await render(createElement(StuckLine, { userId: 'u-not-stuck', key: 'closed' }), '/admin/user/u-not-stuck');
       expect(host.textContent).toBe('');
+   });
+});
+
+describe('stuck people: no answer for a day', () => {
+   const ago = (hours: number) => new Date(STUCK_NOW - hours * 3_600_000).toISOString();
+   const quiet: StuckFacts = {
+      ...STUCK_FIXTURES[0],
+      user_id: 'u-quiet',
+      name: 'Quiet Santos',
+      stage: 'interview_start',
+      whose: 'them',
+      since: ago(50),
+      check_in_at: ago(30)
+   };
+   beforeEach(() => {
+      loadStuckPeople.mockResolvedValue({ on: true, facts: [...STUCK_FIXTURES, quiet], at: STUCK_NOW });
+   });
+
+   it('is not in the ranking, but in the folded list under it, with a link to the person', async () => {
+      await show();
+      expect(names()).not.toContain('Quiet Santos');
+      const box = host.querySelector('[data-testid=stuck-quiet]')!;
+      expect(box.querySelector('summary')?.textContent).toContain('No answer for over a day (1)');
+      expect(box.textContent).toContain('Quiet Santos: Interview not started, we asked 30 h ago');
+      expect(box.querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-quiet');
+   });
+
+   it('a link to that person says why they are not there', async () => {
+      await show('/admin/stuck?person=u-quiet');
+      expect(host.textContent).toContain('did not answer for over a day');
    });
 });
