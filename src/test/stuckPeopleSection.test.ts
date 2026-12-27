@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StuckAll, StuckLoad, UpdateDraft, UpdateSent } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
-import type { Checklist, Paths } from '@/app/admin/stuck/stuckModel';
+import type { Checklist, Paths, StuckFacts } from '@/app/admin/stuck/stuckModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
