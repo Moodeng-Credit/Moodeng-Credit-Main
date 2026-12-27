@@ -56,6 +56,8 @@ import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/co
 import { DoneRow, GoldButton, Card as GoldCard, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
+import CashOutVideo from '@/views/withdraw/CashOutVideo';
+import type { VideoApp } from '@/views/withdraw/cashOutVideos';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
 
 import './withdraw-theme.css';
@@ -365,8 +367,8 @@ function AmountCard({ receive, payout }: { receive: React.ReactNode; payout: Rea
    );
 }
 
-/** tall: the video is a YouTube Short (9:16). */
-type Guide = { title: string; steps: string[]; video?: string; tall?: boolean; link?: { label: string; url: string } };
+/** video: a YouTube id. spoken: our own video with a voice, Tagalog or English (CashOutVideo). */
+type Guide = { title: string; steps: string[]; video?: string; spoken?: { app: VideoApp; fromCashOut?: boolean }; link?: { label: string; url: string } };
 type FlowStep = {
    icon?: React.ReactNode;
    title: string;
@@ -414,10 +416,10 @@ function HowToModal({ guide, onClose }: { guide: Guide; onClose: () => void }) {
                   <X className="w-5 h-5 text-[var(--ink)]" />
                </button>
             </div>
-            {guide.video ? (
-               <div
-                  className={`rounded-[16px] overflow-hidden bg-black ${guide.tall ? 'mx-auto aspect-[9/16] h-[min(60vh,560px)] max-w-full' : 'aspect-video'}`}
-               >
+            {guide.spoken ? (
+               <CashOutVideo {...guide.spoken} title={guide.title} />
+            ) : guide.video ? (
+               <div className="rounded-[16px] overflow-hidden bg-black aspect-video">
                   <iframe
                      className="w-full h-full"
                      src={`https://www.youtube-nocookie.com/embed/${guide.video}`}
@@ -1385,8 +1387,8 @@ type AppFlowConfig = {
    cashOutTitle: string;
    cashOutIntro: string;
    cashOutVideo?: string;
-   /** cashOutVideo is a YouTube Short (9:16). */
-   cashOutVideoTall?: boolean;
+   /** Our own spoken video of the whole cash-out, Tagalog or English. */
+   spokenVideo?: VideoApp;
    /** img: a screenshot under the step (public/cashout-guides/<app>/). */
    cashOutSteps: { title: React.ReactNode; helper?: React.ReactNode; danger?: React.ReactNode; img?: string }[];
    topWarning?: React.ReactNode;
@@ -1667,7 +1669,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
             text: s.desc,
             img: s.img,
             open: i === 0,
-            content: s.guide && !s.img ? <HowToButton guide={s.guide} /> : undefined
+            content: s.guide && !s.img && !cfg.spokenVideo ? <HowToButton guide={s.guide} /> : undefined
          })),
       {
          key: 'paste',
@@ -1707,6 +1709,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          {wiz === 'address' ? (
             <>
                <StepHead image={CONNECT_HIPPOS.codeCopied} title={`Your ${cfg.short} address`} />
+               {cfg.spokenVideo ? <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], spoken: { app: cfg.spokenVideo } }} /> : null}
                <GuideCards
                   appName={cfg.short}
                   cards={addressCards}
@@ -1810,8 +1813,10 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
                )}
                <StepHead image={CONNECT_HIPPOS.cashout} title={`Get your ${money}`} />
                {/* Above the steps: many people would rather watch than read (owner, 2026-12-28). */}
-               {cfg.cashOutVideo ? (
-                  <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], video: cfg.cashOutVideo, tall: cfg.cashOutVideoTall }} />
+               {cfg.spokenVideo ? (
+                  <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], spoken: { app: cfg.spokenVideo, fromCashOut: true } }} />
+               ) : cfg.cashOutVideo ? (
+                  <HowToButton big guide={{ title: cfg.cashOutTitle, steps: [], video: cfg.cashOutVideo }} />
                ) : null}
                <GuideCards
                   appName={cfg.short}
@@ -1892,6 +1897,7 @@ const GCASH_FLOW: AppFlowConfig = {
       }
    ],
    cashOutTitle: 'Cash out to pesos in GCash',
+   spokenVideo: 'gcrypto',
    cashOutIntro: 'Sell the USDC for pesos, then move them to GCash.',
    // Pictures: real GCrypto screenshots (same as the Repay GCrypto guide), re-boxed.
    cashOutSteps: [
@@ -1956,8 +1962,7 @@ const PDAX_FLOW: AppFlowConfig = {
    ],
    cashOutTitle: 'Cash out to pesos with PDAX',
    cashOutIntro: 'PDAX often turns it into pesos for you. Check Portfolio first.',
-   cashOutVideo: 'IyObBHW3Sbg',
-   cashOutVideoTall: true,
+   spokenVideo: 'pdax',
    // Pictures: frames from Moodeng's own PDAX Short (youtube.com/shorts/IyObBHW3Sbg), captions removed.
    cashOutSteps: [
       {
