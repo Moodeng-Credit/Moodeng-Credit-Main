@@ -414,6 +414,15 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
    });
    return [...out.values()];
 };
+/**
+ * The rows that can never be pay: a loan paid out to them, or their own payment coming back (2026-12-27: the same loan
+ * taken twice, a month apart, was "Not counted as income" and "Looks like pay" on one paper). Same two kinds as
+ * payRoute.moneyIn. The other kinds stay in: pay cashed out the same day is still pay (tried on saved papers), and money
+ * from their own account or a number they also pay is often only partly taken out. Pure.
+ */
+const NEVER_PAY: ReadonlySet<NotIncome['kind']> = new Set(['loan', 'reversal']);
+export const neverPayRefs = (notIncome: readonly NotIncome[]): Set<string> =>
+   new Set(notIncome.filter((x) => NEVER_PAY.has(x.kind)).flatMap((x) => x.refs));
 const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
    own_account: 'went round with their own accounts',
    loan: 'loans paid out to them',
@@ -448,12 +457,14 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    const totalIn = credits.reduce((s, t) => s + t.amount, 0);
    const totalOut = tx.filter((t) => t.amount < 0).reduce((s, t) => s - t.amount, 0);
    const balances = tx.map((t) => t.balance).filter((b): b is number => typeof b === 'number');
+   const notIncome = notIncomeRows(tx);
+   const neverPay = neverPayRefs(notIncome);
 
-   // Regular deposits: credits within 10% of each other landing in 2+ different months.
+   // Regular deposits: credits within 10% of each other landing in 2+ different months. Never a loan or a payment back.
    const groups: Array<{ amount: number; months: Set<string>; description: string; refs: string[]; days: number[]; times: number[] }> = [];
    for (const c of credits) {
       const m = monthKey(c.date);
-      if (!m || c.amount < 100) continue;
+      if (!m || c.amount < 100 || neverPay.has(c.ref)) continue;
       const day = dayOf(c.date);
       const time = Date.parse(c.date.slice(0, 10));
       const g = groups.find((x) => Math.abs(x.amount - c.amount) <= x.amount * 0.1);
@@ -490,7 +501,6 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    // A month of pay, so without the 13th month and one-time bonuses. The payslip itself keeps its printed numbers.
    const slip = doc.payslip ? normalPay(doc.payslip) : null;
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
-   const notIncome = notIncomeRows(tx);
    const incomeIn = round2(Math.max(0, totalIn - notIncome.reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
 
    return {
