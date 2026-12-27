@@ -2,9 +2,9 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { approveCleanForLoan, cleanForLoan, loanChoiceRows, loanConfirmRows, loanOfferText, postLoanOffer } from './cleanLoan.ts';
 import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { AI_CHECK_FAILED, heldDue } from './heldAsk.ts';
 import { withoutTheCall } from './loanAccess.ts';
 import { runLoanOffer, startLoanOffers } from './loanOffer.ts';
-import { AI_CHECK_FAILED, heldDue } from './heldAsk.ts';
 import { autoGoodForTests, warningsForLoan } from './preScreeningAsk.ts';
 import { handlePreScreeningCallback, parsePreScreeningCallback } from './preScreeningDecision.ts';
 
@@ -27,7 +27,13 @@ const ps = (more: Ps = {}): Ps => ({
 });
 const db = (look: unknown, more: Ps = {}, user: Ps = {}) =>
    fakeSvc(
-      { pre_screenings: [ps(more)], users: [{ id: 'u1', loan_access_status: 'none', ...user }], telegram_bot_settings: [], admin_message_refs: [], loans: [] },
+      {
+         pre_screenings: [ps(more)],
+         users: [{ id: 'u1', loan_access_status: 'none', ...user }],
+         telegram_bot_settings: [],
+         admin_message_refs: [],
+         loans: []
+      },
       { clean_for_loan: look }
    );
 const rowOf = (svc: ReturnType<typeof db>) => svc.rows.pre_screenings[0] as Ps;
@@ -41,7 +47,9 @@ const telegram = async <T>(run: () => Promise<T>, down = false): Promise<{ out: 
    Deno.env.set('TELEGRAM_API_URL', 'http://127.0.0.1:9/telegram');
    globalThis.fetch = ((url: string | URL, init?: RequestInit) => {
       sent.push({ method: String(url).split('/').pop() ?? '', body: JSON.parse(String(init?.body ?? '{}')) });
-      return down ? Promise.reject(new Error('offline')) : Promise.resolve(new Response(JSON.stringify({ ok: true, result: { message_id: 10 } })));
+      return down
+         ? Promise.reject(new Error('offline'))
+         : Promise.resolve(new Response(JSON.stringify({ ok: true, result: { message_id: 10 } })));
    }) as typeof fetch;
    try {
       return { out: await run(), sent };
@@ -70,7 +78,12 @@ Deno.test('the buttons: never a plain "Approve", and every tap is one the card u
       if (/approve/i.test(b.text) && !/for (loan|call)/.test(b.text)) throw new Error(b.text);
    }
    // With a yes for a call already, a second yes for a call makes no sense.
-   assertEquals(loanChoiceRows(ID, false).flat().map((b) => b.text), ['🔓 Approve for loan']);
+   assertEquals(
+      loanChoiceRows(ID, false)
+         .flat()
+         .map((b) => b.text),
+      ['🔓 Approve for loan']
+   );
    assertEquals(loanOfferText('Test Person', false).includes('no time booked'), true);
 });
 
@@ -96,18 +109,50 @@ Deno.test('something came up since the button was drawn: nothing is approved and
    assertEquals([got.ok, got.summary.includes('nothing left after rent'), odd.writes.length], [false, true, 0]);
    // Linked to a bad account since, or that could not be read.
    const linked = db(CLEAN);
-   const no = await approveCleanForLoan(linked as never, ID, 'Rosa', { ...never, linked: () => Promise.resolve('linked to a bad account: same phone') });
+   const no = await approveCleanForLoan(linked as never, ID, 'Rosa', {
+      ...never,
+      linked: () => Promise.resolve('linked to a bad account: same phone')
+   });
    assertEquals([no.ok, no.summary.includes('same phone'), linked.writes.length], [false, true, 0]);
    assertEquals((await approveCleanForLoan(db(CLEAN) as never, 'nope', 'Rosa', never)).ok, false);
 });
 
+Deno.test('the real look for linked accounts: a bad one stops it, a good one does not, no answer stops it too', async () => {
+   const link = (bad: boolean) => ({ user_id: 'u2-other', username: 'sample.two', bad, why: bad ? 'overdue' : '', via: ['same phone'] });
+   const press = async (links: unknown, broken = false) => {
+      const svc = db(CLEAN);
+      const rpc = svc.rpc.bind(svc) as (name: string, args?: unknown) => unknown;
+      const with2 = Object.assign(Object.create(svc), {
+         rpc: (name: string, args?: unknown) =>
+            name === 'linked_accounts'
+               ? Promise.resolve(broken ? { data: null, error: { message: 'down' } } : { data: links, error: null })
+               : rpc(name, args)
+      });
+      let let_in = 0;
+      const got = await approveCleanForLoan(with2 as never, ID, 'Rosa', {
+         approve: () => (let_in++, Promise.resolve({ ok: true, summary: 'Approved' }))
+      });
+      return [got.ok, let_in, got.summary.includes('@sample.two'), got.summary.includes('could not check')];
+   };
+   assertEquals(await press([link(true)]), [false, 0, true, false]);
+   assertEquals(await press([], true), [false, 0, false, true]);
+   assertEquals(await press([link(false)]), [true, 1, false, false]);
+});
+
 Deno.test('an approval that does not go through leaves nothing behind', async () => {
    const refused = db(CLEAN);
-   assertEquals((await approveCleanForLoan(refused as never, ID, 'Rosa', { ...fine, approve: () => Promise.resolve({ ok: false, summary: 'no' }) })).summary, 'no');
+   assertEquals(
+      (await approveCleanForLoan(refused as never, ID, 'Rosa', { ...fine, approve: () => Promise.resolve({ ok: false, summary: 'no' }) }))
+         .summary,
+      'no'
+   );
    assertEquals([rowOf(refused).team_decision, rowOf(refused).loan_no_call_at], [null, null]);
    // They had a yes for a call before: that stays.
    const broke = db(CLEAN, { team_decision: 'good', team_decided_by: 'Ana' });
-   assertEquals((await approveCleanForLoan(broke as never, ID, 'Rosa', { ...fine, approve: () => Promise.reject(new Error('down')) })).ok, false);
+   assertEquals(
+      (await approveCleanForLoan(broke as never, ID, 'Rosa', { ...fine, approve: () => Promise.reject(new Error('down')) })).ok,
+      false
+   );
    assertEquals([rowOf(broke).team_decision, rowOf(broke).team_decided_by, rowOf(broke).loan_no_call_at], ['good', 'Ana', null]);
    // It broke after they were let in: that is said, not taken back.
    const late = db(CLEAN);
@@ -142,7 +187,11 @@ Deno.test('one person of the 30-minute run: our check first, then the note; a wa
 
    looks = 0;
    const bad = db(null);
-   bad.rpc = () => Promise.resolve({ data: looks++ ? { clean: false, why: 'a warning' } : { clean: false, why: 'not run', needs_check: true }, error: null });
+   bad.rpc = () =>
+      Promise.resolve({
+         data: looks++ ? { clean: false, why: 'a warning' } : { clean: false, why: 'not run', needs_check: true },
+         error: null
+      });
    const odd = await telegram(() => runLoanOffer(bad as never, ID, { warnings: () => Promise.resolve(['name mismatch']) }));
    assertEquals([(odd.out as Ps).told, odd.sent.length, rowOf(bad).loan_offer_at], [false, 0, null]);
 
@@ -150,13 +199,24 @@ Deno.test('one person of the 30-minute run: our check first, then the note; a wa
    const down = db({ clean: false, why: 'not run', needs_check: true });
    const none = await telegram(() => runLoanOffer(down as never, ID, { warnings: () => Promise.resolve(null) }));
    assertEquals([(none.out as Ps).ok, none.sent.length], [false, 0]);
-   const dry = await telegram(() => runLoanOffer(down as never, ID, { dry: true, warnings: () => Promise.reject(new Error('must not run')) }));
+   const dry = await telegram(() =>
+      runLoanOffer(down as never, ID, { dry: true, warnings: () => Promise.reject(new Error('must not run')) })
+   );
    // The one write is the time of the try that failed, so the next one waits.
-   assertEquals([(dry.out as Ps).needsCheck, dry.sent.length, down.writes.map((w) => Object.keys(w.values as Ps).join())], [true, 0, ['loan_check_at']]);
+   assertEquals(
+      [(dry.out as Ps).needsCheck, dry.sent.length, down.writes.map((w) => Object.keys(w.values as Ps).join())],
+      [true, 0, ['loan_check_at']]
+   );
 });
 
 Deno.test('a warning found by the late check is saved for a person, and nothing asks them by itself', async () => {
-   const svc = db(null, { status: 'graded', score: 91, graded_at: new Date(Date.now() - 86_400_000).toISOString(), followup_answers: [], auto_check: null });
+   const svc = db(null, {
+      status: 'graded',
+      score: 91,
+      graded_at: new Date(Date.now() - 86_400_000).toISOString(),
+      followup_answers: [],
+      auto_check: null
+   });
    const debt = 'borrowing to repay other loans (another app)';
    assertEquals(await warningsForLoan(svc as never, ID, () => Promise.resolve([debt])), [debt]);
    const saved = rowOf(svc) as Ps & { auto_check: Ps };
@@ -171,7 +231,12 @@ Deno.test('a warning found by the late check is saved for a person, and nothing 
 });
 
 Deno.test('the 30-minute run starts a few, and only those that need no AI while ours is down', async () => {
-   const due = [{ id: 'a', name: 'A', needs_check: true }, { id: 'b', name: 'B', needs_check: false }, { id: 'c', name: 'C', needs_check: true }, { id: 'd', name: 'D', needs_check: true }];
+   const due = [
+      { id: 'a', name: 'A', needs_check: true },
+      { id: 'b', name: 'B', needs_check: false },
+      { id: 'c', name: 'C', needs_check: true },
+      { id: 'd', name: 'D', needs_check: true }
+   ];
    const svc = fakeSvc({}, { clean_for_loan_due: due });
    const run = async (up: boolean, dry = false) => {
       const started: string[] = [];
@@ -197,7 +262,12 @@ const tap = (svc: unknown, data: string) =>
    telegram(() =>
       handlePreScreeningCallback(
          svc as never,
-         { id: 'q', data, from: { id: 1, first_name: 'Rosa' }, message: { message_id: 9, chat: { id: -1 }, text: 'card', reply_markup: { inline_keyboard: [] } } } as never,
+         {
+            id: 'q',
+            data,
+            from: { id: 1, first_name: 'Rosa' },
+            message: { message_id: 9, chat: { id: -1 }, text: 'card', reply_markup: { inline_keyboard: [] } }
+         } as never,
          ['-1']
       )
    );
@@ -214,7 +284,10 @@ Deno.test('the card: ✅ on someone all clean asks which yes; "loan" asks once m
    // Not clean any more: the last tap says why and the usual buttons come back.
    const odd = db(ODD);
    const no = await tap(odd, `ps:loan_yes:${ID}`);
-   assertEquals([JSON.stringify(no.sent).includes('nothing left after rent'), JSON.stringify(no.sent).includes(`ps:good:${ID}`), odd.writes.length], [true, true, 0]);
+   assertEquals(
+      [JSON.stringify(no.sent).includes('nothing left after rent'), JSON.stringify(no.sent).includes(`ps:good:${ID}`), odd.writes.length],
+      [true, true, 0]
+   );
 });
 
 Deno.test('the approved message does not thank them for a call they never had', async () => {

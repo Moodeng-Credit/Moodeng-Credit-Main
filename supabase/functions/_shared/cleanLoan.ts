@@ -7,7 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { stampDecisionCards } from './adminCards.ts';
-import { linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
+import { loadCountedLinks } from './linkedRead.ts';
 import { approveUser } from './loanAccess.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -64,7 +64,12 @@ export const loanOfferText = (name: string, undecided: boolean) =>
 type Card = { chat: number | string; msg: number };
 
 /** Tells the team once per person. True = it is under the card now. Never throws. */
-export async function postLoanOffer(svc: SupabaseClient, row: { id: string; name: string | null }, card: Card, undecided: boolean): Promise<boolean> {
+export async function postLoanOffer(
+   svc: SupabaseClient,
+   row: { id: string; name: string | null },
+   card: Card,
+   undecided: boolean
+): Promise<boolean> {
    try {
       const { data: mine } = await svc
          .from('pre_screenings')
@@ -101,7 +106,14 @@ type Decided = {
 /** Linked to an account that did not pay or was turned down, read now: that can change with no new paper. Unreadable = stop. */
 const linkedNow = async (svc: SupabaseClient, userId: string): Promise<string | null> => {
    try {
-      return linkedRedFlag(await loadCountedLinks(svc, userId));
+      // The words of linkedRedFlag, without its file: linkedAccounts.ts pulls the whole pre-screening into the admin function.
+      const bad = (await loadCountedLinks(svc, userId)).filter((a) => a.bad);
+      return bad.length
+         ? `linked to ${bad.length === 1 ? 'a bad account' : `${bad.length} bad accounts`}: ${bad
+              .slice(0, 3)
+              .map((a) => (a.username ? `@${a.username}` : a.user_id.slice(0, 8)))
+              .join(', ')}`
+         : null;
    } catch (err) {
       console.error('clean for loan: linked accounts failed', err instanceof Error ? err.message : err);
       return 'we could not check for linked accounts just now, try again';
