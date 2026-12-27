@@ -196,7 +196,8 @@ Not changed, on purpose:
   before funding.
 - Limits: `get_public_credit_limit` still answers anyone who has a user id. A visitor no longer gets user
   ids from us.
-- The home page's "Just funded" list: initials, amount and time of the last six funded loans.
+- The home page's "Just funded" list: amount, group, day and rounded wait of the last six funded loans (no
+  initials and no clock time since 28 December 2026).
 
 ## Open decisions (George)
 
