@@ -1,9 +1,9 @@
-// Looks up, shows and sends the update of personUpdate.ts: the person-update function. The automatic messages that read the
-// same card and words (quietCheckRun.ts) never send from here: this goes out as a person's own reply.
+// Looks up, shows and sends the update of personUpdate.ts: person-update, and close-people (closeWork.ts). quietCheckRun.ts
+// reads the same card and words and never sends from here. A person's own press goes out as their reply (`humanAgent`); a timer's never.
 // Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
 import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';
-import { type UpdateCard, type UpdateText, updateText, updateWays, waitsWithoutPapers } from './personUpdate.ts';
+import { CONTINUE_PATH, type UpdateCard, type UpdateText, updateText, updateWays, waitsWithoutPapers } from './personUpdate.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { emailHtml, senders as proofSenders } from './proofGuard.ts';
 import { firstNameFor } from './signupNoPapers.ts';
@@ -17,7 +17,7 @@ export type UpdateSenders = typeof senders;
 
 export const MAX_TEXT = 1500;
 
-type Look = {
+export type Look = {
    card: UpdateCard | null;
    path: PathFacts | null;
    reach: Record<string, unknown> | null;
@@ -40,7 +40,7 @@ export const updateWords = (l: Look, now: number): UpdateText | null => {
 export const owedPapers = (l: Look, step: string): string[] =>
    waitsWithoutPapers(step) && !l.path?.papers_pass ? (l.path?.papers ?? []).filter((p) => p.tone === 'theirs').map((p) => p.name ?? 'a paper') : [];
 
-const emailOf = (l: Look): string | null => {
+export const emailOf = (l: Look): string | null => {
    const email = l.person.email?.trim() ?? '';
    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !isPlaceholderEmail(email) ? email : null;
 };
@@ -68,6 +68,60 @@ export const draftUpdate = async (svc: Svc, userId: string, now = Date.now()) =>
    };
 };
 
+type Say = Pick<UpdateText, 'lang' | 'title' | 'short' | 'button'> & { /** Our own words, not changed: a notification gets the short ones. */ whole: boolean };
+/**
+ * One message out, on every way of `plan`; the whole text by email when Messenger did not take it. `humanAgent` = a person
+ * wrote or pressed it, so Messenger takes it up to 7 days after they last wrote; never true from a timer. Returns the ways that took it.
+ */
+export const deliver = async (
+   svc: Svc,
+   userId: string,
+   l: Look,
+   words: Say,
+   text: string,
+   how: { plan: { messenger: boolean; push: boolean }; humanAgent: boolean },
+   out: UpdateSenders = senders
+): Promise<string[]> => {
+   const { plan, humanAgent } = how;
+   const email = emailOf(l);
+   const url = `${SITE_URL}${words.button?.path ?? CONTINUE_PATH}`;
+   const ways: string[] = [];
+   const attempt = async (name: string, run: () => Promise<boolean>) => {
+      try {
+         if (await run()) ways.push(name);
+      } catch (err) {
+         console.error(`person update: ${name} failed`, err instanceof Error ? err.message : err);
+      }
+   };
+   if (plan.messenger && l.person.psid) {
+      await attempt('Messenger', async () => {
+         // A person wrote and pressed it, so it goes as their reply: up to 7 days after they last wrote.
+         const r = await out.messenger(l.person.psid as string, {
+            text,
+            humanAgent,
+            ...(words.button ? { card: { title: words.title, button: { title: words.button.title, url } } } : {})
+         });
+         return r.ok;
+      });
+   }
+   if (plan.push) {
+      // Room for the one thing only; words the team changed go in as they are.
+      await attempt('push', async () => {
+         const r = await out.push(svc, userId, () => ({ type: 'loan_access_decision', title: words.title, body: words.whole ? words.short : text.slice(0, 300), url, tag: 'person-update' }));
+         return r.sent > 0;
+      });
+   }
+   // The whole text by email when Messenger did not take it.
+   if (!ways.includes('Messenger') && email && l.reach?.email === true) {
+      await attempt('email', async () => {
+         const button = words.button?.title ?? (words.lang === 'fil' ? 'Buksan ang Moodeng' : 'Open Moodeng');
+         await out.email(email, words.title, `${text}\n\n${button}: ${url}\n\nThe Moodeng Credit team`, emailHtml(words.title, text, url, button));
+         return true;
+      });
+   }
+   return ways;
+};
+
 /** `text` = what the person of the team saw and may have changed. `step` = the step it was written for. */
 export const sendUpdate = async (svc: Svc, userId: string, input: { step: string; text: string }, by: By, out: UpdateSenders = senders, now = Date.now()) => {
    const text = input.text.trim();
@@ -91,41 +145,7 @@ export const sendUpdate = async (svc: Svc, userId: string, input: { step: string
    if (error) throw new Error(error.message);
    if (!id) return { ok: false, reason: 'already_told', last: l.path?.update ?? null };
 
-   const url = `${SITE_URL}${words.button?.path ?? '/continue?via=update'}`;
-   const ways: string[] = [];
-   const attempt = async (name: string, run: () => Promise<boolean>) => {
-      try {
-         if (await run()) ways.push(name);
-      } catch (err) {
-         console.error(`person update: ${name} failed`, err instanceof Error ? err.message : err);
-      }
-   };
-   if (plan.messenger && l.person.psid) {
-      await attempt('Messenger', async () => {
-         // A person wrote and pressed it, so it goes as their reply: up to 7 days after they last wrote.
-         const r = await out.messenger(l.person.psid as string, {
-            text,
-            humanAgent: true,
-            ...(words.button ? { card: { title: words.title, button: { title: words.button.title, url } } } : {})
-         });
-         return r.ok;
-      });
-   }
-   if (plan.push) {
-      // Room for the one thing only; words the team changed go in as they are.
-      await attempt('push', async () => {
-         const r = await out.push(svc, userId, () => ({ type: 'loan_access_decision', title: words.title, body: text === words.text ? words.short : text.slice(0, 300), url, tag: 'person-update' }));
-         return r.sent > 0;
-      });
-   }
-   // The whole text by email when Messenger did not take it.
-   if (!ways.includes('Messenger') && email && l.reach?.email === true) {
-      await attempt('email', async () => {
-         const button = words.button?.title ?? (words.lang === 'fil' ? 'Buksan ang Moodeng' : 'Open Moodeng');
-         await out.email(email, words.title, `${text}\n\n${button}: ${url}\n\nThe Moodeng Credit team`, emailHtml(words.title, text, url, button));
-         return true;
-      });
-   }
+   const ways = await deliver(svc, userId, l, { ...words, whole: text === words.text }, text, { plan, humanAgent: true }, out);
    const { error: unsaved } = await svc.rpc('person_update_sent', { p_id: id, p_ways: ways });
    if (unsaved) console.error('person update: ways not saved', unsaved.message);
    return ways.length ? { ok: true, ways } : { ok: false, reason: 'not_delivered' };

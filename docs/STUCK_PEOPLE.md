@@ -53,7 +53,7 @@ or sending anything: `{"stuck_people": "read", "dry": true, "ids": ["<user id>"]
 
 George, 2026-12-27: "a line with dots on it, and each dot's a different color, and each dot is labeled". Eleven dots, one
 for each part of the way to a loan: Signed up, Messenger, Interview, Payslip, GCash or bank, Bills, Our yes, Call, ID,
-Request, Funded. On Admin → Stuck people, in the box "How far people are" on Home, and on the person page.
+Request, Funded. On Admin → Stuck people and on the person page.
 
 | Piece | Where |
 |---|---|
@@ -205,10 +205,8 @@ is "Who comes first" above). It goes by when they stopped ("Waiting 4 h"), not b
 The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
 older than 7 days is off this page but not lost.
 
-**The box on Home** has two lists (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
-"New since yesterday" = everyone on the list who signed up yesterday or today (Bangkok), the furthest along first, 10 and
-then "Show all". "Closest to a loan" = the first five of the page. New people have the most dots left, so without a list of
-their own they would never show there. A small line says how many more signed up in those two days and are not on the list.
+**The box on Home**, "Who is close to a loan", has its own page: `docs/CLOSE_TO_A_LOAN.md`. It keeps the list "New since
+yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
 **Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
 same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the

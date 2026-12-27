@@ -7,7 +7,6 @@ import {
    blockerWords,
    checklistAnswer,
    detailFacts,
-   homeSummary,
    isChecklistMissing,
    isListMissing,
    isPathsMissing,
@@ -417,20 +416,7 @@ describe('stuck people: the lists', () => {
    });
 });
 
-describe('stuck people: Home, the person page, and where a row leads', () => {
-   it('Home: the three numbers and the three closest to a loan', () => {
-      const home = homeSummary(rows, NOW);
-      expect(home.line).toBe('3 need you · 7 waiting on them · 1 our system');
-      expect(home.top.map((r) => `${r.name} ${r.path?.here} ${r.waiting}`)).toEqual([
-         'Bea Cruz request 5 days',
-         'Faye Villanueva payslip 3 days',
-         'Elmer Dela Cruz call 7 days'
-      ]);
-      expect(home.steps).toEqual(stuckView(rows, { tab: 'all' }).steps);
-      expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW), NOW).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([], NOW).top).toEqual([]);
-   });
-
+describe('stuck people: the person page, and where a row leads', () => {
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
       expect(whereNow(STUCK_FIXTURES, 'u-gino', NOW)?.words).toBe(
          `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line}`

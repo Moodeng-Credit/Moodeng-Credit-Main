@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router-dom';
 import '@/app/admin/adminFigmaLook.css';
 import { AdminHomeLayout, type DailyCheck, DailyCheckNote } from '@/app/admin/AdminHome';
 import { applyAdminLook } from '@/app/admin/adminLook';
+import { CloseSample } from '@/app/admin/close/ClosePreview';
 import type { Contact } from '@/app/admin/collect/contactModel';
 import { type BookRow, collectCounts, type LateBook, rowsInBand } from '@/app/admin/collect/lateBook';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
@@ -17,8 +18,6 @@ import { LatePeopleView } from '@/app/admin/home/LatePeople';
 import { type LateContact, lateToContact } from '@/app/admin/home/lateToContact';
 import { type RepayLoanRow, repaymentPicture } from '@/app/admin/repaymentModel';
 import { RepaymentCharts } from '@/app/admin/RepaymentPanel';
-import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
-import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
 import type { OpenTeamNote } from '@/app/admin/teamNotesApi';
 
 // Every person, amount and date below is made up (the first names are fruit and food). The counts are like a real
@@ -227,13 +226,13 @@ const CHATS = new Map<string, LateChat>([
    ['late-1', { typedAt: ago(3), wroteAt: ago(9) }]
 ]);
 
-const STATES = ['full', 'contacted', 'notes', 'namesoff', 'empty', 'loading', 'failed', 'nohistory'] as const;
+const STATES = ['full', 'contacted', 'notes', 'names', 'empty', 'loading', 'failed', 'nohistory'] as const;
 type State = (typeof STATES)[number];
 
 /**
  * Dev only: Admin → Home with made-up people, no account and no calls to the database.
  * ?state=full (default: 13 late, nobody contacted yet) | contacted (promises and nudges saved) | notes (team notes on
- * two people) | namesoff (decisions as numbers only) | empty (nobody late, nothing waiting) | loading | failed (reads
+ * two people) | names (decisions with their names) | empty (nobody late, nothing waiting) | loading | failed (reads
  * failed, the data check found something) | nohistory (what we already did could not be read). &folds=open opens the
  * shut parts. The shell's side menu is left out; its room is kept free on a wide screen.
  */
@@ -278,7 +277,7 @@ export default function AdminHomePreview() {
             changes={stand('Since you last looked')}
             charts={stand('Loans over time')}
             check={<DailyCheckNote check={state === 'failed' ? FOUND : PASSED} loaded onOpen={() => undefined} />}
-            close={<StuckHomePanel onOpen={() => undefined} preview={{ facts: STUCK_FIXTURES, now: STUCK_NOW, paths: STUCK_PATHS }} />}
+            close={<CloseSample />}
             foldsOpen={params.get('folds') === 'open' ? true : undefined}
             late={
                <LatePeopleView
@@ -303,7 +302,7 @@ export default function AdminHomePreview() {
                   <RepaymentCharts picture={repaymentPicture(REPAY_ROWS, [], NOW)} />
                </Panel>
             }
-            work={<HomeWorklistView decisionNames={state !== 'namesoff'} groups={groups} now={NOW} />}
+            work={<HomeWorklistView decisionNames={state === 'names'} groups={groups} now={NOW} />}
          />
          {talking ? (
             <TalkSheet

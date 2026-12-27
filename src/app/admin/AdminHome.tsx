@@ -5,6 +5,7 @@ import { lazy, type ReactNode, Suspense } from 'react';
 import type { DailyCheckLine } from '@/app/admin/adminHomeModel';
 import type { AdminTab } from '@/app/admin/adminNav';
 import '@/app/admin/bento/home.css';
+import CloseHome from '@/app/admin/close/CloseHome';
 import { Panel } from '@/app/admin/creditLineUi';
 import HomeFold from '@/app/admin/home/HomeFold';
 import HomeWorklist from '@/app/admin/home/HomeWorklist';
@@ -13,13 +14,13 @@ import LatePeople from '@/app/admin/home/LatePeople';
 import RecentPeopleStrip from '@/app/admin/home/RecentPeopleStrip';
 import SinceLastLooked from '@/app/admin/home/SinceLastLooked';
 import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
-import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
 
 // Admin → Home: the first screen, for today's work. "Are people paying us back?" on top, as George asked; then the late
-// people to write to; then who is close to a loan; then what waits for our yes or no (this week only). Money and charts,
+// people to write to; then who is close to a loan, a card each; then what waits for our yes or no (this week only), as
+// numbers: the cards name the people. Money and charts,
 // and what changed since the last look, stay shut until somebody opens them, so the page is short and reads the database
 // only for what is on it. The daily data check is one line.
 
@@ -134,7 +135,7 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
          changes={<SinceLastLooked />}
          charts={charts}
          check={<DailyCheckNote check={dailyCheck} loaded={loaded} onOpen={onOpen} />}
-         close={<StuckHomePanel onOpen={() => onOpen('stuck')} />}
+         close={<CloseHome onOpenList={() => onOpen('stuck')} />}
          late={<LatePeople menuFailed={lateInMenu?.state === 'failed'} onRetryMenu={lateInMenu?.retry} />}
          money={
             <>
@@ -154,7 +155,7 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
                <RepaymentPanel />
             </Suspense>
          }
-         work={<HomeWorklist extraGroups={extraGroups} />}
+         work={<HomeWorklist decisionNames={false} extraGroups={extraGroups} />}
       />
    );
 }

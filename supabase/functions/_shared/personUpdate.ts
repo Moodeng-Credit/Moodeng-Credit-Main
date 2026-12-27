@@ -259,6 +259,25 @@ export function updateText(card: UpdateCard | null | undefined, done: readonly s
    };
 }
 
+/**
+ * The same message when the AI writes again ("Let the AI do it", closeWork.ts): only its first line is another one, so nobody
+ * gets the same words twice. `count` = which message it is: 2, 3. Pure.
+ */
+export function reminderText(words: Pick<UpdateText, 'lang' | 'text'>, count: number): string {
+   if (count < 2) return words.text;
+   const [first, ...rest] = words.text.split('\n\n');
+   const hi = /^Hi[^!]*!/.exec(first)?.[0] ?? 'Hi!';
+   const again =
+      words.lang === 'fil'
+         ? count === 2
+            ? 'Bukas pa ang Moodeng application mo.'
+            : 'Huling paalala namin ito. Bukas pa ang Moodeng application mo.'
+         : count === 2
+           ? 'Your Moodeng application is still open.'
+           : 'This is our last reminder. Your Moodeng application is still open.';
+   return [`${hi} ${again}`, ...rest].join('\n\n');
+}
+
 // ── how it goes out ──
 
 const HOUR = 3600_000;

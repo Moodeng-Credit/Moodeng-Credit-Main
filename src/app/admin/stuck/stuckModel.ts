@@ -546,47 +546,6 @@ export function stuckView(
    return { groups, steps, step, shown: shown.length };
 }
 
-/**
- * How many people the box on Home names as closest to a loan, and how many new ones, before "Show all". Three each (George,
- * 2026-12-27): with 5 and 10 this box alone was more than half of Home.
- */
-export const HOME_TOP = 3;
-export const HOME_NEW = 3;
-/** 00:00 yesterday, Bangkok: "new" on Home = signed up yesterday or today. Pure. */
-export const newFrom = (now: number): number => Math.floor((now + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 31 * HOUR;
-/** "Signed up today, 8:23 AM" (Bangkok). Pure. */
-export function joinedWords(joined: string, now: number): string {
-   const at = new Date(joined).getTime();
-   const time = new Date(joined).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
-   return `Signed up ${at >= newFrom(now) + 24 * HOUR ? 'today' : 'yesterday'}, ${time}`;
-}
-/**
- * Admin Home: the same numbers as the page, everyone who signed up yesterday or today, and the people closest to a loan.
- * The new ones have their own list: they have the most dots left, so they never come near the top of the other one.
- * Takes `stuckRows`. Pure.
- */
-export function homeSummary(
-   rows: readonly StuckRow[],
-   now: number
-): {
-   line: string;
-   counts: Record<TabKey, number>;
-   steps: Record<StepKey, number> | null;
-   fresh: StuckRow[];
-   top: StuckRow[];
-} {
-   const counts = tabCounts(rows);
-   const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
-   const close = ranked(rows, 'close');
-   return {
-      line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
-      counts,
-      steps: stepCounts(rows),
-      fresh: close.filter((r) => r.joined && new Date(r.joined).getTime() >= newFrom(now)),
-      top: close.slice(0, HOME_TOP)
-   };
-}
-
 /** The person page's line: "Interview not finished · <the team's sentence> · 3 days". null = they are not stuck. Pure. */
 export function whereNow(facts: readonly StuckFacts[], userId: string, now: number): { row: StuckRow; words: string } | null {
    const f = facts.find((x) => x.user_id === userId);
