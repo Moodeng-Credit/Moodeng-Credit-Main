@@ -16,6 +16,7 @@ import { getSendPulseBalance, getSendPulsePlan } from './sendpulse.ts';
 import {
    bangkokDay,
    fromAlchemy,
+   fromAlchemyAlerts,
    fromGoogle,
    fromIncidentPage,
    fromMeta,
@@ -174,6 +175,19 @@ const alchemy: Reader = async ({ facts }) => {
    return key ? await account('https://admin-api.alchemy.com/v1/usage/summary', { Authorization: `Bearer ${key}` }, fromAlchemy) : {};
 };
 
+/** The alert that tells our `webhook` function about a repayment within seconds. The answer also holds its signing key: never log it. */
+const repayAlert: Reader = async ({ svc }) => {
+   const [id, token] = await Promise.all([
+      svc.from('telegram_bot_settings').select('value').eq('key', 'alchemy_webhook_id').maybeSingle(),
+      svc.rpc('read_chain_secret', { secret_name: 'ALCHEMY_NOTIFY_TOKEN' })
+   ]);
+   if (id.error || token.error || !id.data?.value || !token.data) return {};
+   const res = await get('https://dashboard.alchemy.com/api/team-webhooks', { 'X-Alchemy-Token': String(token.data) });
+   if (res.ok) return fromAlchemyAlerts(await res.json(), String(id.data.value).trim());
+   await res.body?.cancel();
+   return {};
+};
+
 /** Two calls that only read: the billing month, then its charges. Vercel limits how often we may ask, so the page's own looks keep the last answer. */
 const vercel: Reader = async ({ facts, now, scheduled }) => {
    const token = facts.vercel_token?.trim();
@@ -294,7 +308,7 @@ export const READERS: Record<string, Reader[]> = {
    sendpulse: [sendpulse],
    unisms: [webPage('https://unismsapi.com/status'), unisms],
    didit: [statusPage('status.didit.me'), didit],
-   alchemy: [statusPart('status.alchemy.com', 'Base'), alchemy],
+   alchemy: [statusPart('status.alchemy.com', 'Base'), alchemy, repayAlert],
    openfort: [openfort],
    'gas-wallet': [gasWallet],
    base: [statusPage('status.base.org')],

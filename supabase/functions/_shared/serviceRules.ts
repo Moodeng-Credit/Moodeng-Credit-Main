@@ -43,9 +43,15 @@ export type Reading = {
    nextOn?: string;
    /** Its credit could not be read, in plain words. */
    unread?: string;
+   /** Something we switched on there is off, in plain words. Null = we looked and it is on; left out = not known now. */
+   off?: string | null;
 };
 
-export type Need = { kind: 'empty' | 'low' | 'short' | 'over' | 'near' | 'down' | 'due' | 'unread'; level: 'now' | 'soon'; words: string };
+export type Need = {
+   kind: 'empty' | 'low' | 'short' | 'over' | 'near' | 'down' | 'off' | 'due' | 'unread';
+   level: 'now' | 'soon';
+   words: string;
+};
 export type Told = Partial<Record<Need['kind'], string>>;
 
 /** What we saved last time (public.company_service_checks). */
@@ -59,6 +65,7 @@ export type Before = {
    used_limit?: number | null;
    used_words?: string | null;
    unread?: string | null;
+   needs?: Need[];
    told: Told;
 } | null;
 
@@ -165,6 +172,9 @@ export const judge = (
    if (row.in_use) {
       if (status === 'down' && now - Date.parse(statusSince) >= DOWN_FOR_MS)
          needs.push({ kind: 'down', level: 'now', words: reading.statusWords ?? 'Not working' });
+      // Could not look just now: what we knew stays, so the same thing is not told twice.
+      const off = reading.off === undefined ? before?.needs?.find((need) => need.kind === 'off')?.words : reading.off;
+      if (off) needs.push({ kind: 'off', level: 'soon', words: off });
       if (reading.over) needs.push({ kind: 'over', level: 'now', words: usedWords ?? 'The plan is full' });
       else if (reading.near) needs.push({ kind: 'near', level: 'soon', words: usedWords ?? 'Close to its limit' });
       if (balance !== null && row.unit && row.pays !== 'free') {
@@ -281,6 +291,16 @@ export const fromAlchemy = (json: unknown): Reading => {
       over: known && share >= 100,
       near: known && share >= NEAR && share < 100
    };
+};
+
+/** Alchemy's list of alerts ("List team webhooks"): is the one that tells us about repayments on? It pauses them at a limit. */
+export const fromAlchemyAlerts = (json: unknown, id: string): Reading => {
+   const list = (json as { data?: Array<{ id?: unknown; is_active?: unknown }> } | null)?.data;
+   if (!Array.isArray(list)) return {};
+   const ours = list.find((alert) => alert.id === id);
+   if (ours && typeof ours.is_active !== 'boolean') return {};
+   if (ours?.is_active) return { off: null };
+   return { off: `The repayment alert is ${ours ? 'paused' : 'gone'}: repayments show up minutes later, not in seconds` };
 };
 
 /** The billing month of a Vercel team, in ms. Null when it does not say. */
