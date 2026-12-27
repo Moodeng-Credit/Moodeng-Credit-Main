@@ -3,8 +3,8 @@
 // papers, whether a person called it right, and what the team decided since.
 
 export type Outcome = 'lend' | 'ask' | 'reject';
-/** history = the 30-day GCash, Maya or bank history. */
-export type SendKind = 'sign_up' | 'income' | 'proof' | 'history';
+/** history = the 30-day GCash, Maya or bank history. chat = a photo from the Messenger chat that did not become a paper. */
+export type SendKind = 'sign_up' | 'income' | 'proof' | 'history' | 'chat';
 
 export interface Sign {
    sign: string;

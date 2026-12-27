@@ -66,14 +66,15 @@ export const logMessengerContact = async (
    payload: Record<string, unknown> | null = null
 ): Promise<{ userId: string; facebookName: string | null } | null> => {
    // Someone who signed up twice can have two accounts on one Messenger line: use the one with a call
-   // coming up, else the newest (an old empty account must not swallow their call replies).
+   // coming up, else the approved one (the loans are there: found 2026-12-28, 39 photos went to an empty second
+   // account), else the newest (an old empty account must not swallow their call replies).
    const { data: users } = await svc
       .from('users')
-      .select('id, facebook_name, video_call_starts_at')
+      .select('id, facebook_name, video_call_starts_at, loan_access_status')
       .eq('messenger_psid', contactId)
       .order('created_at', { ascending: false })
       .limit(5);
-   let list = (users as Array<{ id: string; facebook_name: string | null; video_call_starts_at: string | null }> | null) ?? [];
+   let list = (users as Array<{ id: string; facebook_name: string | null; video_call_starts_at: string | null; loan_access_status?: string | null }> | null) ?? [];
    // Nobody on this SendPulse contact yet, but the same Facebook person was confirmed through our own app
    // (their PSID is the id on file): this is them, and from now on their SendPulse contact id is on file.
    const senderId = (payload as { info?: { message?: { channel_data?: { sender_id?: unknown } } } } | null)?.info?.message?.channel_data?.sender_id;
@@ -87,7 +88,8 @@ export const logMessengerContact = async (
       list = (adopted as typeof list | null) ?? [];
       if (list.length) console.log(`messengerContactLog: ${list.length} account(s) confirmed through our app now carry their SendPulse contact id`);
    }
-   const user = list.find((u) => u.video_call_starts_at && Date.parse(u.video_call_starts_at) > at - 2 * 3600_000) ?? list[0] ?? null;
+   const user = list.find((u) => u.video_call_starts_at && Date.parse(u.video_call_starts_at) > at - 2 * 3600_000) ??
+      list.find((u) => u.loan_access_status === 'approved') ?? list[0] ?? null;
    const { error } = await svc.from('messenger_contact_events').insert({
       user_id: user?.id ?? null,
       contact_id: contactId,
