@@ -16,7 +16,7 @@ import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoRead
 import { checkProofBets } from './proofBets.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { sentElsewhere } from './proofOnFile.ts';
-import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
+import { lastRoundUsed, nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -340,7 +340,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    const work = Promise.all([
       postFollowupRead(supabase, row, who, chat?.value ?? null, scans, null, photosOn(settingRows)),
       checkProofBets(supabase, id)
-   ]);
+   ]).finally(() => startLastCheck(supabase, row.user_id));
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
@@ -408,7 +408,7 @@ export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    await Promise.all([
       postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows), null, photosOn(settingRows)),
       checkProofBets(supabase, id)
-   ]);
+   ]).finally(() => startLastCheck(supabase, row.user_id));
 };
 
 /**
@@ -528,6 +528,25 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    return { ok: true, dry: opts.dry, read, copied };
 };
 
+/** A request of theirs waits on this: the last check looks now, in a call of its own (lastCheck.ts). Never throws. */
+const startLastCheck = async (supabase: SupabaseClient, userId: string) => {
+   try {
+      const { data } = await supabase
+         .from('loans')
+         .select('id')
+         .eq('borrower_user_id', userId)
+         .eq('loan_status', 'Requested')
+         .eq('on_hold_reason', 'awaiting_proof')
+         .is('funded_at', null)
+         .limit(3);
+      if (!data?.length) return;
+      const { callSelf } = await import('./videoRetry.ts');
+      for (const l of data) callSelf({ last_check: l.id });
+   } catch (err) {
+      console.error('last check: not started', err instanceof Error ? err.message : err);
+   }
+};
+
 /** The AI's questions about this send, once, right after its read (read null = it could not be read: nothing to ask). */
 const askAboutProof = async (supabase: SupabaseClient, id: string, read: FollowupRead | null) => {
    const load = async () =>
@@ -568,6 +587,37 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
    if (error) console.error('proof questions not saved', error.message);
 };
 
+/**
+ * The last check (lastCheck.ts) found something only they can settle: one more round on the same send, once per link.
+ * True = the questions are on their screen now.
+ */
+export const askOnceMore = async (supabase: SupabaseClient, id: string, open: string[]): Promise<boolean> => {
+   const { data: row } = await supabase
+      .from('proof_requests')
+      .select('items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .eq('id', id)
+      .maybeSingle();
+   const before = (row?.ai_ask ?? null) as ProofAsk | null;
+   if (!row || row.status !== 'submitted' || !open.length || lastRoundUsed(before) || (before?.list?.length && !before.done_at)) return false;
+   const list = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
+      items: readable(row.items),
+      answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      read: { worry: 'some', lines: open } as FollowupRead,
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+   });
+   if (!list.length) return false;
+   const sendNo = Number(row.submit_count) || 1;
+   const { data: saved, error } = await supabase
+      .from('proof_requests')
+      .update({ ai_ask: { ...nextRound(before, sendNo, list, new Date().toISOString()), last: true } })
+      .eq('id', id)
+      .eq('status', 'submitted')
+      .eq('submit_count', sendNo)
+      .select('id');
+   if (error) console.error('last check: questions not saved', error.message);
+   return !error && !!saved?.length;
+};
+
 /** What we would ask about a link, from the read it already has (`asks` = ready questions to try with it: reads from
  * before 2026-12-15 have none). Writes nothing, tells nobody. */
 export const tryProofQuestions = async (supabase: SupabaseClient, id: string, asks: string[] = []) => {
@@ -599,7 +649,9 @@ export const readProofAnswers = async (supabase: SupabaseClient, id: string) => 
    const ask = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || !ask?.done_at || !ask.list?.length) return { ok: false, error: 'no answers' };
    const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
-   const work = postFollowupRead(supabase, row, personOf(user, row.user_id), setting?.value ?? null, false, questionLines(ask));
+   const work = postFollowupRead(supabase, row, personOf(user, row.user_id), setting?.value ?? null, false, questionLines(ask)).finally(() =>
+      startLastCheck(supabase, row.user_id)
+   );
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
