@@ -38,6 +38,7 @@ export const NEXT_STEP_KEYS = [
    'answers_in',
    'book_call',
    'rebook_call',
+   'call_released',
    'call_again',
    'call_booked',
    'call_done',
@@ -170,6 +171,7 @@ const TURN: Record<NextStepKey, NextStepTurn> = {
    answers_in: 'us',
    book_call: 'you',
    rebook_call: 'you',
+   call_released: 'you',
    call_again: 'you',
    call_booked: 'you',
    call_done: 'us',
@@ -197,6 +199,7 @@ const FALLBACK_LINK: Partial<Record<NextStepKey, string>> = {
    // No step named: the page first asks what is still missing, and opens the calendar when nothing is.
    book_call: '/onboarding/connect',
    rebook_call: '/onboarding/connect',
+   call_released: '/onboarding/connect',
    call_again: '/onboarding/connect',
    call_booked: '/onboarding/connect',
    request: '/request-board?applyLoan=1',
@@ -259,6 +262,8 @@ export function nextStepCard(
    if (step === 'request' && opts.verified) return null;
    const toTheForm = step === 'request' || step === 'request_ended' || step === 'finish_request';
    if (toTheForm && (opts.canRequest === false || opts.idWithDidit)) return null;
+   // They had a time and did not say "I'll be there", so it was given back (never one our team cancelled): say so.
+   if (step === 'book_call' && read.blocker === 'call_slot_released') step = 'call_released';
    const callMs = read.callAt ? Date.parse(read.callAt) : Number.NaN;
    let callNow = false;
    if (step === 'call_booked') {
@@ -370,6 +375,28 @@ export function homeStatusCard(next: NextStepCard | null, request: 'shows' | 'pu
       return null;
    return 'next';
 }
+
+const CALL_STEPS: ReadonlySet<NextStepKey> = new Set<NextStepKey>([
+   'book_call',
+   'rebook_call',
+   'call_released',
+   'call_again',
+   'call_booked',
+   'call_done',
+   'call_over'
+]);
+
+/** The call before a first request (not one a request on the board waits for: that is on the request itself). Pure. */
+export const isCallBeforeRequest = (card: NextStepCard | null): boolean =>
+   card !== null && card.amount === null && CALL_STEPS.has(card.step);
+
+/**
+ * The request board: this card takes the place of the "Step 2 of 3" apply card, so the board, home and the bar say the
+ * same thing in the same words. `onboarding`: not through the gate yet (verificationJourney). Someone past it (ID already
+ * checked) sees it only while the call still comes first; for everyone else the board stays as it is. Pure.
+ */
+export const boardStatusCard = (card: NextStepCard | null, onboarding: boolean): NextStepCard | null =>
+   card && (onboarding || isCallBeforeRequest(card)) ? card : null;
 
 /** What PostHog gets: where they are and whose move, never a name or an amount. Pure. */
 export const nextStepEventProps = (card: NextStepCard, where: string): Record<string, string | number | boolean | null> => ({

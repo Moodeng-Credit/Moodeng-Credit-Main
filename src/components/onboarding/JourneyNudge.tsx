@@ -1,18 +1,24 @@
-import { type PointerEvent, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 
 import { ChevronRight, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { useNextStepShown } from '@/components/NextStepCard';
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
-import { useNextStepOnScreen } from '@/hooks/useNextStep';
+import { useNextStep, useNextStepOnScreen } from '@/hooks/useNextStep';
 import { PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { trackNextStepTap } from '@/lib/analytics/nextStepEvents';
 import { takeFocusRefresh } from '@/lib/focusRefresh';
 import { ID_PATHS } from '@/lib/idTrack';
+import { nextStepLocale, nextStepWords } from '@/lib/nextStepCopy';
+import { nextStepCard } from '@/lib/nextStepModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -20,8 +26,9 @@ import type { AppDispatch, RootState } from '@/store/store';
 // Keeps an unfinished borrower on track (onboarding: wallet → Messenger → bio → book call → ✅,
 // src/lib/verificationJourney.ts). Real users were leaving onboarding within seconds and wandering
 // the app with nothing pulling them back. Two things:
-//   1. A slim "Step 2 of 3 · Connect Messenger ›" bar above the bottom menu, on every screen that
-//      has it (except the request board, whose own card says the same thing, and home while the "next step" card is up).
+//   1. A slim bar above the bottom menu with their next step, in the words of the "next step" card ("Your turn · Pick a time
+//      for your call ›"), on every screen that has the menu (except the request board and Repay, whose own card says the same
+//      thing, and home while that card is up). Nothing for a closed account. The older "Step 2 of 3" words only when the card is off.
 //   2. Once a day, opening the app on the dashboard / request board takes them to their next step.
 //      They can still leave from there ("Look around first"); it just doesn't happen by accident.
 //   3. While they wait on the team's ✅ after the call, it watches for the approval on every screen
@@ -179,6 +186,18 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
          markResumed(user.id);
    }, [location.pathname, user?.id]);
 
+   const barHere =
+      active && !hidden && !nextStepOnScreen && bottomNavVisible && location.pathname !== '/request-board' && Boolean(journey.step || isIdTrack);
+   const next = useNextStep(barHere && !isIdTrack ? userId : null);
+   const card = nextStepCard(next.read);
+   const appLocale = useOptionalLocalization()?.locale;
+   const language = appLocale === 'fil' ? 'fil' : 'en';
+   const words = card ? nextStepWords(card, language, undefined, nextStepLocale(language, appLocale)) : null;
+   // Closed: there is no next step, so no bar. Still being asked: no older words that change a moment later.
+   // Repay draws the card itself, from the same answer.
+   const barShown = barHere && next.settled && card?.turn !== 'none' && !(card && location.pathname === '/repay');
+   useNextStepShown(barShown ? card : null, 'bar');
+
    const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
       dragRef.current = { startY: e.clientY, startOffset: offset, moved: false };
       suppressClickRef.current = false;
@@ -204,9 +223,21 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
          return current;
       });
    };
-   const onClick = () => {
+   const onClick = (e: MouseEvent<HTMLButtonElement>) => {
       if (suppressClickRef.current) {
          suppressClickRef.current = false;
+         return;
+      }
+      if (card) trackNextStepTap(card, 'bar');
+      // Their turn: where the card's own button goes. Our turn: the screen that says where they are.
+      if (card?.link === 'messenger') {
+         const chat = messengerSupportLinkProps(`next_step_${card.step}`);
+         chat.onClick(e as unknown as MouseEvent<HTMLAnchorElement>);
+         if (!e.defaultPrevented) window.location.assign(chat.href);
+         return;
+      }
+      if (card?.link) {
+         window.location.assign(card.link);
          return;
       }
       journey.go();
@@ -232,7 +263,7 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
       }
    };
 
-   if (hidden || nextStepOnScreen || !active || !bottomNavVisible || location.pathname === '/request-board' || (!journey.step && !isIdTrack)) return null;
+   if (!barShown) return null;
 
    return (
       <div
@@ -255,10 +286,13 @@ export function JourneyNudge({ bottomNavVisible }: { bottomNavVisible: boolean }
                   className="text-[12px] font-semibold uppercase tracking-wide text-white/80"
                   data-i18n-skip={isIdTrack ? true : undefined}
                >
-                  {isIdTrack ? journey.body : `Step ${journey.step} of 3 to your first loan`}
+                  {isIdTrack ? journey.body : words ? words.turn : `Step ${journey.step} of 3 to your first loan`}
                </span>
-               <span className="truncate text-[16px] font-bold" data-i18n-skip={isIdTrack ? true : undefined}>
-                  {journey.cta}
+               <span
+                  className={words ? 'line-clamp-2 text-[16px] font-bold leading-5' : 'truncate text-[16px] font-bold'}
+                  data-i18n-skip={isIdTrack ? true : undefined}
+               >
+                  {words ? words.title : journey.cta}
                </span>
             </span>
             <ChevronRight aria-hidden="true" className="size-5 shrink-0" />

@@ -38,7 +38,7 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
-import { homeStatusCard, nextStepCard } from '@/lib/nextStepModel';
+import { homeStatusCard, isCallBeforeRequest, nextStepCard } from '@/lib/nextStepModel';
 import { isNextStepSample, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { isPreviewHost } from '@/lib/previewHost';
@@ -401,7 +401,7 @@ export default function DashboardV2() {
          pesos={pesos}
          nothingToPay={!model.dues.length}
          // A full load: the board opens the loan form with fresh numbers.
-         onRequest={canRequest && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
+         onRequest={canRequest && !isCallBeforeRequest(nextOnHome) && nextOnHome?.step !== 'finish_request' && nextOnHome?.step !== 'request_ended' ? () => window.location.assign('/request-board?applyLoan=1') : null}
          // Sample states have no account to send anywhere, so they open the verify chooser instead.
          // A status card already has the one button for their next step: no second one under the dial.
          onVerify={nextOnHome || requestHasTheButton ? null : handleVerifyStep}
