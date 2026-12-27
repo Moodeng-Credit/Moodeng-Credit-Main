@@ -258,10 +258,6 @@ Deno.test(
       await none(world({ row: { last_out: iso(NOW - 20 * 60_000) } }));
       await none(world({ card: { step: 'call_booked' } }));
       await none(world({ card: { on: false } }));
-      // "Nothing to do now" while a paper is owed
-      await none(
-         world({ card: { step: 'reading' }, path: { papers_pass: false, papers: [{ tone: 'theirs', name: 'Your latest payslip' }] } })
-      );
    }
 );
 
@@ -277,6 +273,16 @@ Deno.test('run: told already about this step = only the question', async () => {
       await run(w);
       assert(w.sent[0].text.startsWith('Hi Ana! About your Moodeng application: are you still interested?'), w.sent[0].text);
    }
+});
+
+Deno.test('a paper is still owed while their card says it is our turn: the question only, never "nothing to do now"', async () => {
+   const owes = { card: { step: 'reading' }, path: { papers_pass: false, papers: [{ tone: 'theirs', name: 'Your latest payslip' }] } };
+   const w = world(owes);
+   assertEquals((await run(w)).asked, 1);
+   assert(w.sent[0].text.startsWith('Hi Ana! About your Moodeng application') && !/nothing to do/i.test(w.sent[0].text), w.sent[0].text);
+   const a = world({ ...owes, asked: asked({ step: 'reading' }) });
+   await handleStillInterested(a.svc, 'c1', '✅ Yes, interested', 'tap', NOW, a.out);
+   assertEquals(a.sent[0].text, 'Thank you! Noted, you are still interested. 💛');
 });
 
 Deno.test('dry: shows the words and why not, sends and saves nothing', async () => {

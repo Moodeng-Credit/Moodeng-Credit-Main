@@ -225,13 +225,13 @@ George, 2026-12-26: a way to tell them where they stand and let them say they ar
 from them.
 
 - **What**: the words of "Send an update", a link to their next step, then "Are you still interested?" with two buttons, yes
-  and no. Told in the last 12 hours, or asked before at the same step: only the question.
+  and no. Only the question when they were told in the last 12 hours, when they were asked before at the same step, or when
+  a paper is owed while the card says "nothing to do now".
 - **Who**: everybody still being decided (not after our yes, a no, with a call booked, or blocked). At most three times in
   14 days, never within 12 hours, and not again for 90 days after a no. `public.still_interested_rows(users)` says for any
   person whether they may be asked, and why not.
 - **When**: in the last two daytime hours before the chat closes (09:00 to 21:00 in Manila). Not while one of us is in the
-  chat (2 hours), while they are answering their interview, with a betting question open, or when the card says "nothing to
-  do now" and a paper is still owed.
+  chat (2 hours), while they are answering their interview, or with a betting question open.
 - **Before the interview is sent** the second sign-up reminder asks it (`prescreenStartNudge.ts`), so nobody gets both.
 - **Yes**: thanks, and their next step with a button. **No**: thanks, and a post to the team, who decide. **No answer**:
   nothing. No answer changes an application.

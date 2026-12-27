@@ -7,8 +7,8 @@
 //                        `dry: true` sends and saves nothing; with `ids` (users) it shows the words for those people, or why not.
 //   handleStillInterested   sendpulse-events: their tap, or a short yes / no typed by hand.
 //
-// Quiet while a person of the team is in the chat (2 hours), for accounts that are settled, and for a paper they still owe
-// while their card says "nothing to do now". Nothing here changes an application: a no goes to the team, who decide.
+// Quiet while a person of the team is in the chat (2 hours) and for accounts that are settled. Somebody who still owes a
+// paper is never told "nothing to do now". Nothing here changes an application: a no goes to the team, who decide.
 //
 // Switch: telegram_bot_settings.still_interested = 'on'. Anything else = off: nobody is asked, a tap on an old button is
 // still answered.
@@ -91,10 +91,11 @@ const askRow = async (svc: Svc, row: Row, now: number, dry: boolean, out: Deps):
    const words = l ? updateWords(l, now) : null;
    if (!l || !words) return no('nothing_to_say');
    if (!asksAt(words.step)) return no('step', { step: words.step });
-   if (owedPapers(l, words.step).length) return no('papers_first', { step: words.step });
 
-   // They know where they stand: told by us less than half a day ago, or asked before about the same step.
-   const short = row.last_step === words.step || (!!row.told_at && now - Date.parse(row.told_at) < TOLD_MS);
+   // Only the question, when they know where they stand (told by us less than half a day ago, or asked before about the same
+   // step), or when "nothing to do now" would be wrong because a paper is still missing.
+   const short =
+      owedPapers(l, words.step).length > 0 || row.last_step === words.step || (!!row.told_at && now - Date.parse(row.told_at) < TOLD_MS);
    const next = words.button
       ? { title: words.button.title, url: `${SITE_URL}${words.button.path}`, hint: words.button.path === CONTINUE_PATH }
       : null;
