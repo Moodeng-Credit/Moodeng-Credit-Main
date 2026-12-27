@@ -4,7 +4,7 @@
 //   - an iPhone gets the Safari guide at once; a real browser gets the send page and its link,
 //   - no send link (switch off / signed out): this very page, and no "no sign-in" promise,
 //   - the send page: choose → Send → "I'm reading it" → the answer by itself; unknown / old link; password; blocked photos.
-import { act, createElement as h, type FunctionComponent, type ReactElement } from 'react';
+import { act, type FunctionComponent, createElement as h, type ReactElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -12,11 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SendInBrowser } from '@/components/SendInBrowser';
 
-import { PickerHelp } from '@/app/screen/PickerHelp';
 import ProofRequestPage, { type ProofPagePreview } from '@/app/proof/page';
 import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import { PickerHelp } from '@/app/screen/PickerHelp';
 import SendPage from '@/app/send/page';
 import { parseSendLink } from '@/lib/sendLink';
+import { closeWaitGame, openWaitGame, waitGameNow } from '@/lib/waiting/waitGame';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -236,26 +237,60 @@ describe('moodeng.app/send/<token>', () => {
          expect(text()).toContain('Add a clearer photo, or a different paper.');
       }
    });
-   it('while it is read: "stay about 1 minute" (our questions come after); still reading after 2.5 minutes: they may leave', async () => {
+   it('while it is read: "stay about 1 minute" (our questions come after); no answer after 2.5 minutes: the waiting words', async () => {
       api.fetchSendLink.mockResolvedValue(open({ stage: 'checking', files: 1, sent_at: new Date().toISOString() }));
       await mount(page());
       await settle(20);
       expect(text()).toContain('Stay here about 1 minute. I may have a question for you.');
+      expect(text()).toContain('I’m reading it now');
       expect(text()).not.toContain('You can close this page');
+      expect(text()).not.toContain('a few times a day');
       await act(async () => root.unmount());
       root = createRoot(container);
       api.fetchSendLink.mockResolvedValue(open({ stage: 'checking', files: 1, sent_at: new Date(Date.now() - 151_000).toISOString() }));
       await mount(page());
       await settle(20);
-      expect(text()).toContain('You can close this page and go back.');
-      expect(text()).not.toContain('Stay here');
+      expect(text()).toContain('Got it, thank you! 💜');
+      expect(text()).toContain(
+         'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'
+      );
+      expect(text()).not.toMatch(/Stay here|reading it now/);
+   });
+   it('a paper that waits to be read ("got", nothing asked): the waiting words, and the game never says it is ready', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+         api.fetchSendLink.mockResolvedValue(open({ stage: 'checking', files: 1, sent_at: new Date().toISOString() }));
+         await mount(page());
+         openWaitGame('en');
+         expect(waitGameNow().stage).toBe('reading');
+         api.fetchSendLink.mockResolvedValue(open({ stage: 'got', files: 1, sent_at: '' }));
+         await act(async () => vi.advanceTimersByTime(6000));
+         await settle();
+         expect(text()).toContain('Got it, thank you! 💜');
+         expect(text()).toContain(
+            'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'
+         );
+         expect(text()).not.toMatch(/Stay here|reading it now|Claude/);
+         expect(waitGameNow().stage).toBe('back');
+      } finally {
+         closeWaitGame();
+         vi.useRealTimers();
+      }
    });
    it('an unknown link, an old link, and no internet are three different things', async () => {
       for (const [answer, says] of [
          [null, 'This link doesn’t work'],
          [parseSendLink({ stage: 'expired', folder: null, paper: null, last: null }), 'This link is closed'],
          // Turned down after a read we couldn't use: no "add it again" for a link that takes nothing.
-         [parseSendLink({ stage: 'expired', folder: null, paper: null, last: { sent_at: '2026-12-16T00:00:00Z', files: 1, stage: 'unclear' } }), 'This link is closed'],
+         [
+            parseSendLink({
+               stage: 'expired',
+               folder: null,
+               paper: null,
+               last: { sent_at: '2026-12-16T00:00:00Z', files: 1, stage: 'unclear' }
+            }),
+            'This link is closed'
+         ],
          ['error', 'I can’t open this page']
       ] as const) {
          api.fetchSendLink.mockResolvedValue(answer);
@@ -272,7 +307,9 @@ describe('moodeng.app/proof/<token> in Facebook’s browser', () => {
       vi.spyOn(document, 'hasFocus').mockReturnValue(true);
       env.info = ANDROID;
       const proof = h(ProofRequestPage as FunctionComponent<{ preview: ProofPagePreview }>, { preview: PROOF_PAGE_SAMPLE });
-      await mount(h(MemoryRouter, { initialEntries: ['/proof/tok'] }, h(Routes, null, h(Route, { path: '/proof/:token', element: proof }))));
+      await mount(
+         h(MemoryRouter, { initialEntries: ['/proof/tok'] }, h(Routes, null, h(Route, { path: '/proof/:token', element: proof })))
+      );
       const adds = Array.from(container.querySelectorAll('button')).filter((b) => /Add photo or PDF|Add more/.test(b.textContent ?? ''));
       expect(adds.length).toBeGreaterThan(0);
       expect(container.querySelector('[data-testid=send-in-browser]')).toBeNull();

@@ -199,7 +199,6 @@ export const filipinoCoverageH: Record<string, string> = {
    'Add another paper': 'Magdagdag ng ibang papel',
    'Got it! I’m reading it now 👀': 'Natanggap ko na! Binabasa ko na 👀',
    'Got it, thank you! 💜': 'Natanggap ko na, salamat! 💜',
-   'You can close this page and go back.': 'Puwede mo nang isara ito at bumalik.',
    // FIL: native check
    'Stay here about 1 minute. I may have a question for you.': 'Dito ka muna, mga 1 minuto. Baka may tanong ako sa iyo.',
    // FIL: native check
