@@ -51,7 +51,9 @@ export const correctedPayFlag = (
    // Two accounts in one send (docAccounts.ts): the pay may be in the second one.
    const papers = [
       ...otherAccounts(doc.extracted),
-      ...others.flatMap((o) => [o.extracted, ...otherAccounts(o.extracted)]).filter((e): e is Extracted => !!e && Array.isArray(e.transactions))
+      ...others
+         .flatMap((o) => [o.extracted, ...otherAccounts(o.extracted)])
+         .filter((e): e is Extracted => !!e && Array.isArray(e.transactions))
    ];
    const now = salaryFlags(doc.extracted, papers);
    if (now.some((f) => f.code === NOT_LANDED)) return null;
@@ -64,20 +66,30 @@ export const correctedPayFlag = (
    // "Doesn't fit across their answers" keeps its other points; only this one goes, and only when the pay was found.
    const fits = (f: Flag): Flag[] => {
       if (!landed || f.code !== 'story_mismatch' || !f.detail.startsWith(STORY)) return [f];
-      const left = f.detail.slice(STORY.length).split(' · ').filter((s) => !STALE_STORY.test(s));
+      const left = f.detail
+         .slice(STORY.length)
+         .split(' · ')
+         .filter((s) => !STALE_STORY.test(s));
       return left.length ? [{ ...f, detail: STORY + left.join(' · ') }] : [];
    };
    const flags = [flag, ...saved.filter((f) => f.code !== NOT_LANDED && f.code !== flag.code).flatMap(fits)];
    const icon = landed ? '✅' : 'ℹ️';
    const line = `${icon} ${flag.detail.replace(/ ✅$/, '')}`;
    let put = false;
-   const memo = doc.memo?.split('\n').flatMap((l) => (!STALE.test(l) ? [l] : put ? [] : ((put = true), [line]))).join('\n');
+   const memo = doc.memo
+      ?.split('\n')
+      .flatMap((l) => (!STALE.test(l) ? [l] : put ? [] : ((put = true), [line])))
+      .join('\n');
    const fresh = buildSections(flags, { ok: true }).find((c) => c.key === 'income');
    const checks = Array.isArray(doc.checks)
       ? doc.checks.map((c): CheckSection => {
            if (c.key === 'income' && c.notes.some((n) => STALE.test(n))) {
               const rest = c.notes.filter((n) => !STALE.test(n));
-              return { ...c, status: c.status === 'warn' && !rest.length && fresh ? fresh.status : c.status, notes: [...rest, flag.detail] };
+              return {
+                 ...c,
+                 status: c.status === 'warn' && !rest.length && fresh ? fresh.status : c.status,
+                 notes: [...rest, flag.detail]
+              };
            }
            if (landed && c.key === 'consistent' && c.notes.some((n) => STALE_STORY.test(n))) {
               const rest = c.notes.filter((n) => !STALE_STORY.test(n));
@@ -96,15 +108,33 @@ export const correctedPayFlag = (
 
 const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
 
-type SentLink = { id: string; user_id: string; files: unknown; submitted_at: string; ai_read: { at?: string; worry?: string; unchecked?: boolean } | null };
+type SentLink = {
+   id: string;
+   user_id: string;
+   files: unknown;
+   submitted_at: string;
+   ai_read: { at?: string; worry?: string; unchecked?: boolean; marks?: unknown } | null;
+};
+/** From then on a read gives each thing we asked for its own mark (callFollowups.ts ItemMark). */
+const MARKS_SINCE = Date.parse('2026-12-28T00:00:00Z');
 /** Until then a bill in somebody else's name alone made a read red. */
 const OLD_BILL_RULE = Date.parse('2026-12-15T15:00:00Z');
-/** Not read at all, or not since they sent it again, or read without our sums, or red under the old bill rule. Without files there is nothing to read (the papers came another way). Pure. */
+/**
+ * Not read at all, or not since they sent it again, or read without our sums, or red under the old bill rule, or read
+ * before each paper got its own mark (once: a link without marks can never close by itself). Without files there is
+ * nothing to read (the papers came another way). Pure.
+ */
 export const unreadLinks = (rows: SentLink[]): SentLink[] =>
    rows.filter(
-      (r) => Array.isArray(r.files) && r.files.length > 0 && (!r.ai_read || r.ai_read.unchecked === true ||
+      (r) =>
+         Array.isArray(r.files) &&
+         r.files.length > 0 &&
+         (!r.ai_read ||
+            r.ai_read.unchecked === true ||
             (!!r.ai_read.at &&
-               (Date.parse(r.ai_read.at) < Date.parse(r.submitted_at) || (r.ai_read.worry === 'serious' && Date.parse(r.ai_read.at) < OLD_BILL_RULE))))
+               (Date.parse(r.ai_read.at) < Date.parse(r.submitted_at) ||
+                  (r.ai_read.worry === 'serious' && Date.parse(r.ai_read.at) < OLD_BILL_RULE) ||
+                  (!Array.isArray(r.ai_read.marks) && Date.parse(r.ai_read.at) < MARKS_SINCE))))
    );
 
 /**
@@ -146,7 +176,14 @@ const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{
       if (out.length >= 3 || Date.now() > late) break;
       if (out.some((o) => o.id === row.id)) continue;
       if (!row.ai_read?.at) continue;
-      const { data: newer } = await svc.from('income_documents').select('id').eq('user_id', row.user_id).eq('status', 'done').in('doc_type', HISTORIES).gt('analyzed_at', row.ai_read.at).limit(1);
+      const { data: newer } = await svc
+         .from('income_documents')
+         .select('id')
+         .eq('user_id', row.user_id)
+         .eq('status', 'done')
+         .in('doc_type', HISTORIES)
+         .gt('analyzed_at', row.ai_read.at)
+         .limit(1);
       if (!newer?.length) continue;
       out.push({ id: row.id, user_id: row.user_id, ok: dry ? true : (await recheckProof(svc, row.id, { dry: false })).ok });
    }
@@ -160,14 +197,26 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
    const saved = () => svc.from('income_documents').select(cols).eq('status', 'done').gte('created_at', since);
    // The flag, or only its sentence left on the card.
    const [flagged, worded] = await Promise.all([
-      saved().contains('flags', JSON.stringify([{ code: NOT_LANDED }])).limit(40),
+      saved()
+         .contains('flags', JSON.stringify([{ code: NOT_LANDED }]))
+         .limit(40),
       saved().like('memo', "%Payslip net pay %doesn't show up in %").limit(40)
    ]);
    const error = flagged.error ?? worded.error;
    if (error) return { ok: false, error: error.message };
-   const wrong = [...new Map([...(flagged.data ?? []), ...(worded.data ?? [])].map((d) => [(d as RefreshDoc).id, d as RefreshDoc])).values()];
+   const wrong = [
+      ...new Map([...(flagged.data ?? []), ...(worded.data ?? [])].map((d) => [(d as RefreshDoc).id, d as RefreshDoc])).values()
+   ];
    const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-   const changed: Array<{ id: string; user_id: string; before: string[]; after: string[]; note: string | null; memo: string | null; checks: CheckSection[] | null }> = [];
+   const changed: Array<{
+      id: string;
+      user_id: string;
+      before: string[];
+      after: string[];
+      note: string | null;
+      memo: string | null;
+      checks: CheckSection[] | null;
+   }> = [];
    const failed: string[] = [];
    for (const doc of wrong) {
       const { data: others, error: othersError } = await svc
@@ -192,12 +241,22 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
             continue;
          }
       }
-      changed.push({ id: doc.id, user_id: doc.user_id, before: (doc.flags ?? []).map((f) => f.code), after: fixed.flags.map((f) => f.code), note: fixed.ai_note, memo: fixed.memo?.split('\n').find((l) => l.includes('landed on')) ?? null, checks: fixed.checks?.filter((c) => c.key === 'income' || c.key === 'consistent') ?? null });
+      changed.push({
+         id: doc.id,
+         user_id: doc.user_id,
+         before: (doc.flags ?? []).map((f) => f.code),
+         after: fixed.flags.map((f) => f.code),
+         note: fixed.ai_note,
+         memo: fixed.memo?.split('\n').find((l) => l.includes('landed on')) ?? null,
+         checks: fixed.checks?.filter((c) => c.key === 'income' || c.key === 'consistent') ?? null
+      });
    }
    const proofs = await recheckProofs(svc, opts.dry);
    // Only people who can borrow have a Fund review to put right.
    const ids = [...new Set([...changed.map((c) => c.user_id), ...proofs.filter((p) => p.ok).map((p) => p.user_id), ...opts.users])];
-   const { data: active } = ids.length ? await svc.from('users').select('id').in('id', ids).eq('loan_access_status', 'approved') : { data: [] };
+   const { data: active } = ids.length
+      ? await svc.from('users').select('id').in('id', ids).eq('loan_access_status', 'approved')
+      : { data: [] };
    const people = ((active ?? []) as Array<{ id: string }>).map((u) => u.id).slice(0, 12);
    const reviews: Array<{ user_id: string; ok: boolean; summary?: string; error?: string }> = [];
    if (!opts.dry) {
