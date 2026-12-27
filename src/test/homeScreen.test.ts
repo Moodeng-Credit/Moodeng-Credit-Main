@@ -224,6 +224,17 @@ describe('Home: what waits for our answer', () => {
       expect(text()).toContain('Database bill');
    });
 
+   it('says how many proof links the app is on, with a link to them, and nothing when it is on none', async () => {
+      const line = () => host.querySelector('[data-testid="home-app-links"]');
+      const view = (total: number) =>
+         draw(h(HomeWorklistView, { groups: [lateNow, screens([1])], now: NOW, appLinks: { total, asks: 4, closes: 1 } }));
+      await view(5);
+      expect(line()?.textContent).toContain('The app is on 5 more: it asks 4 again, it closes 1.');
+      expect(line()?.querySelector('a')?.getAttribute('href')).toBe('/admin/proof-requests?show=app');
+      await view(0);
+      expect(line()).toBeNull();
+   });
+
    it('says "nothing" only when it is true', async () => {
       await show([lateNow, info('bills', { state: 'loading' })]);
       expect(text()).not.toMatch(/Nothing/);

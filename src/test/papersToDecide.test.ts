@@ -5,21 +5,27 @@ import {
    incomePapersToDecide,
    loadPapersToDecide,
    loadPreScreeningsToDecide,
+   loadProofsToReview,
    personUndecided,
    preScreeningNeedsDecision,
    preScreeningsToDecide,
    proofNeedsReview,
+   proofQueues,
    proofsToReview,
    rowsInQueue,
    waitingText,
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
+import type { LinkAnswer } from '@/app/admin/proof/linkMarks';
+import { forgetLinkAnswers, getAppLinks, loadLinkAnswers } from '@/app/admin/proof/linkMarksApi';
 
 const stuck = vi.hoisted(() => ({ load: async (): Promise<unknown> => ({ on: false }) }));
 vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load(), OLD_LIST_OK_MS: 600_000 }));
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 const reads: Record<string, { data: unknown; error: unknown }> = {};
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
+      rpc,
       from: (table: string) => {
          const chain: Record<string, unknown> = {};
          for (const m of ['select', 'is', 'eq', 'neq', 'order']) chain[m] = () => chain;
@@ -131,6 +137,79 @@ describe('who is held up comes first', () => {
          ['old', false, undefined],
          ['asks', false, undefined]
       ]);
+   });
+});
+
+describe('proof links the app deals with by itself', () => {
+   const now = Date.parse('2026-12-28T06:00:00Z');
+   const row = (rowId: string, sent = '2026-12-28T03:00:00Z') => ({
+      id: rowId,
+      status: 'submitted',
+      created_at: '2026-12-27T00:00:00Z',
+      submitted_at: sent,
+      items: [{ id: 'papers_bill' }],
+      user: person
+   });
+   const says = (linkId: string, more: Partial<LinkAnswer>): LinkAnswer => ({
+      id: linkId,
+      mark: 'person',
+      why: null,
+      code: null,
+      app_asks: 0,
+      asks: false,
+      closes: false,
+      ...more
+   });
+   const rows = ['clean', 'asks', 'asked-twice', 'problem', 'person', 'unknown'].map((x) => row(x));
+   const list = [
+      says('clean', { mark: 'clean', closes: true }),
+      says('asks', { mark: 'missing', asks: true }),
+      says('asked-twice', { mark: 'missing', app_asks: 2 }),
+      says('problem', { mark: 'problem' }),
+      says('person', {})
+   ];
+   const answers = new Map(list.map((answer) => [answer.id, answer]));
+   const ids = (papers: Array<{ id: string }>) => papers.map((p) => p.id).sort();
+
+   it('are not counted: only the links a person has to look at are', () => {
+      expect(ids(proofsToReview(rows, null, answers, now))).toEqual(['asked-twice', 'person', 'problem', 'unknown']);
+      expect(ids(proofQueues(rows, null, answers, now).app)).toEqual(['asks', 'clean']);
+   });
+   it('are all counted when the database did not answer', () => {
+      expect(proofsToReview(rows, null, null, now)).toHaveLength(rows.length);
+   });
+
+   describe('read for Home', () => {
+      const sent = new Date(Date.now() - 2 * 3_600_000).toISOString();
+      beforeEach(() => {
+         forgetLinkAnswers();
+         rpc.mockReset();
+         reads.loans = { data: [], error: null };
+         reads.proof_requests = { data: rows.map((r) => ({ ...r, submitted_at: sent })), error: null };
+      });
+      it('the count and the quiet line come from one read, and the answer is kept for 5 minutes', async () => {
+         rpc.mockResolvedValue({ data: list, error: null });
+         expect(ids(await loadProofsToReview())).toEqual(['asked-twice', 'person', 'problem', 'unknown']);
+         expect(getAppLinks()).toEqual({ total: 2, asks: 1, closes: 1 });
+         await loadProofsToReview();
+         expect(rpc).toHaveBeenCalledExactlyOnceWith('admin_link_marks');
+         await loadLinkAnswers(sent, Date.now() + 5 * 60_000);
+         expect(rpc).toHaveBeenCalledTimes(2);
+      });
+      it('an answer from before the newest send is not used', async () => {
+         rpc.mockResolvedValue({ data: list, error: null });
+         await loadLinkAnswers(sent);
+         await loadLinkAnswers(new Date(Date.now() + 1000).toISOString());
+         expect(rpc).toHaveBeenCalledTimes(2);
+      });
+      it.each([
+         ['an error', () => Promise.resolve({ data: null, error: { message: 'no such function' } })],
+         ['a broken connection', () => Promise.reject(new Error('down'))]
+      ])('%s: everything is counted and no quiet line is said', async (_what, answer) => {
+         rpc.mockImplementation(answer);
+         expect(await loadProofsToReview()).toHaveLength(rows.length);
+         expect(getAppLinks().total).toBe(0);
+      });
    });
 });
 

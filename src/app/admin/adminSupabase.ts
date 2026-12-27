@@ -8,6 +8,7 @@ import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messen
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
 import { type PaperChecksLoad, withPaperChecks } from '@/app/admin/paperCheckLines';
+import type { PaperMark } from '@/app/admin/proof/linkMarks';
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
@@ -2553,8 +2554,7 @@ export interface AdminCallApprovalRow {
 }
 
 export type AdminCallDecision =
-   | { userId: string; decision: 'attended' | 'no_show' }
-   | { requestId: string; decision: 'approved' | 'rejected' };
+   { userId: string; decision: 'attended' | 'no_show' } | { requestId: string; decision: 'approved' | 'rejected' };
 
 // The list is shown in up to three places at once (Calls tab, the "waiting" card on Requests, the tab
 // badge), and each reloads on the same live change. One request serves them all: callers share the
@@ -2991,7 +2991,7 @@ export async function adminRequestApprove(userId: string, reason: string, seenAt
 }
 
 // Proof requests: after a call, ask a new applicant to back up what they said with one link
-// (moodeng.app/proof/<token>). No automatic checks — the team reads the answers and files here.
+// (moodeng.app/proof/<token>). The app closes the clean ones and asks again for what is missing (proof/linkMarks.ts).
 export interface AdminProofRequest {
    id: string;
    token: string;
@@ -3021,7 +3021,13 @@ export interface AdminProofRequest {
       by?: string;
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
       checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
+      /** One mark for each thing we asked for (edge callFollowups.ts toItemMarks). Not set = an older read. */
+      marks?: PaperMark[];
+      /** The AI's reasons for its worry, from a fixed list. */
+      reasons?: string[];
    } | null;
+   /** How many times the app itself asked again for something missing: at most 2, then a person. */
+   app_asks?: number;
    /** Betting found in the files (edge proofBets.ts); read it with _shared/betFind.ts. */
    bet_find?: unknown;
    /** The AI's questions about what they sent, and their answers (edge proofQuestions.ts). `past` = earlier sends. */
@@ -3046,7 +3052,7 @@ export type ProofAskRound = {
 };
 
 export const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name, loan_access_status, account_status, blocked_for_good_at, is_test)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, app_asks, ai_read, bet_find, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name, loan_access_status, account_status, blocked_for_good_at, is_test)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

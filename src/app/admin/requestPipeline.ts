@@ -206,6 +206,15 @@ const isLookedAt = (l: PipelineFacts['link']) =>
 const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !isLookedAt(l));
 const isAsked = (l: PipelineFacts['link']) => Boolean(l && l.status === 'open');
 
+/** The names the app closes a link with. None of them is a person who looked. */
+const APP_CLOSERS = new Set(['Papers pass', 'Papers rule', 'Papers last check']);
+/** What the app did with the link by itself, or null: a person did it. Pure. */
+export function appReview(l: PipelineFacts['link']): string | null {
+   if (l?.reviewed_by === 'Papers read clean') return 'Filled out correctly, closed by the app';
+   if (l?.reviewed_by === 'Papers ask again') return 'Something missing, the app asked again';
+   return l && APP_CLOSERS.has(l.reviewed_by ?? '') ? 'Closed by the app' : null;
+}
+
 /** The proof link's story, one line per thing that happened. Pure. */
 export function linkLines(l: PipelineFacts['link']): string[] {
    if (!l) return [];
@@ -218,7 +227,9 @@ export function linkLines(l: PipelineFacts['link']): string[] {
    if (!again) out.push(...sentBack);
    if (l.declined_at) out.push(`Said they can't ${bkk(l.declined_at)}`);
    if (l.reviewed_at)
-      out.push(`${l.review === 'ok' ? 'Looked at, good' : 'Asked again'}: ${l.reviewed_by ?? 'team'} ${bkk(l.reviewed_at)}`);
+      out.push(
+         `${appReview(l) ?? `${l.review === 'ok' ? 'Looked at, good' : 'Asked again'}: ${l.reviewed_by ?? 'team'}`} ${bkk(l.reviewed_at)}`
+      );
    if (again) out.push(...sentBack);
    if (l.removed_at) out.push(`Request removed ${bkk(l.removed_at)}`);
    return out;
@@ -618,7 +629,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             papers: [papersRaw.length ? (papersDone ? 'done' : 'todo') : 'skip', papersWords, null],
             sent,
             check: isLookedAt(f.link)
-               ? ['done', `Looked at ${bkkDay(f.link?.reviewed_at)}`, f.link?.reviewed_at ?? null]
+               ? ['done', `${appReview(f.link) ?? 'Looked at'} ${bkkDay(f.link?.reviewed_at)}`, f.link?.reviewed_at ?? null]
                : f.link?.reviewed_at
                  ? ['done', `Sent again ${bkkDay(f.link.submitted_at)}: nobody has looked`, f.link.submitted_at]
                  : ['done', 'Not needed', null],

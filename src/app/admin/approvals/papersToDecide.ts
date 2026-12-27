@@ -1,4 +1,6 @@
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { countAppLinks, type LinkAnswers, type LinkMove, linkMove, type MarkedLink } from '@/app/admin/proof/linkMarks';
+import { loadLinkAnswers, newestSent, setAppLinks } from '@/app/admin/proof/linkMarksApi';
 import { loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import type { StuckFacts } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -131,6 +133,7 @@ export interface ProofLight {
    status: string;
    created_at: string;
    submitted_at: string | null;
+   items?: MarkedLink['items'];
    user: NamedPerson | null;
 }
 
@@ -207,10 +210,9 @@ export const incomePapersToDecide = (rows: IncomePaperLight[]): PaperToDecide[] 
       }))
    );
 
-/** `asking` = who has a loan request open now; null = that read failed, so nobody is put under the others. Pure. */
-export const proofsToReview = (rows: ProofLight[], asking: ReadonlySet<string> | null = null): PaperToDecide[] =>
+const proofPapers = (rows: ProofLight[], asking: ReadonlySet<string> | null): PaperToDecide[] =>
    mostHeldUpFirst(
-      rows.filter(proofNeedsReview).map((r) => {
+      rows.map((r) => {
          const asks = Boolean(r.user && asking?.has(r.user.id));
          const undecided = personUndecided(r.user);
          const later = Boolean(asking) && !asks && !undecided;
@@ -226,6 +228,36 @@ export const proofsToReview = (rows: ProofLight[], asking: ReadonlySet<string> |
          };
       })
    );
+
+export interface ProofQueues {
+   /** A person has to look. */
+   needsYou: PaperToDecide[];
+   /** The app closes it, asks them again or reads it by itself: nothing to do. */
+   app: PaperToDecide[];
+   /** Whose move each link is, and what the app does with its own. */
+   moves: LinkMove[];
+}
+/**
+ * The sent-in links, by whose move it is (proof/linkMarks.ts). `asking` = who has a loan request open now; null = that
+ * read failed, so nobody is put under the others. `answers` = null: the database did not say, so all are the team's. Pure.
+ */
+export function proofQueues(
+   rows: ProofLight[],
+   asking: ReadonlySet<string> | null = null,
+   answers: LinkAnswers = null,
+   now: number = Date.now()
+): ProofQueues {
+   const sentIn = rows.filter(proofNeedsReview).map((row) => ({ row, move: linkMove(row, answers?.get(row.id), now) }));
+   const papers = (whose: LinkMove['whose']) =>
+      proofPapers(
+         sentIn.filter(({ move }) => move.whose === whose).map(({ row }) => row),
+         asking
+      );
+   return { needsYou: papers('team'), app: papers('app'), moves: sentIn.map(({ move }) => move) };
+}
+
+/** Only the ones a person has to look at. Pure. */
+export const proofsToReview = (...args: Parameters<typeof proofQueues>): PaperToDecide[] => proofQueues(...args).needsYou;
 
 const NAMED_PERSON = `id, username, display_name, ${PAPER_PERSON_COLUMNS}`;
 
@@ -280,19 +312,25 @@ async function peopleAsking(): Promise<ReadonlySet<string> | null> {
    }
 }
 
-export async function loadProofsToReview(): Promise<PaperToDecide[]> {
+/** Every sent-in link by whose move it is. Also tells Home's quiet line how many the app is on. */
+export async function loadProofQueues(): Promise<ProofQueues> {
    const [{ data, error }, asking] = await Promise.all([
       getSupabaseBrowserClient()
          .from('proof_requests')
-         .select(`id, status, created_at, submitted_at, user:users!proof_requests_user_id_fkey(${NAMED_PERSON})`)
+         .select(`id, status, created_at, submitted_at, items, user:users!proof_requests_user_id_fkey(${NAMED_PERSON})`)
          .eq('status', 'submitted')
          .order('created_at', { ascending: true })
          .limit(1000),
       peopleAsking()
    ]);
    if (error) throw error;
-   return proofsToReview((data ?? []) as unknown as ProofLight[], asking);
+   const rows = (data ?? []) as unknown as ProofLight[];
+   const queues = proofQueues(rows, asking, rows.length ? await loadLinkAnswers(newestSent(rows)) : null);
+   setAppLinks(countAppLinks(queues.moves));
+   return queues;
 }
+
+export const loadProofsToReview = async (): Promise<PaperToDecide[]> => (await loadProofQueues()).needsYou;
 
 /** Everything waiting on a person, for Admin → Home. Never throws: a read that failed is named in `failed`. */
 export async function loadPapersToDecide(): Promise<PapersToDecide> {
