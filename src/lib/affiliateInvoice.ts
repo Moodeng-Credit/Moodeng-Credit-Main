@@ -7,8 +7,10 @@ export interface InvoiceLine {
    amount: number;
    label: string;
    at: string;
-   /** Your own page only: "Friend 3", the same number as in the list there. No number = a bonus. Names never leave the team's pages. */
+   /** Your own page only. No number = a bonus. Names never leave the team's pages. */
    n?: number;
+   /** Your own page only: the transaction ID, the same as in the list there. */
+   tx?: string;
 }
 
 export interface SentInvoice {

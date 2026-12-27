@@ -105,6 +105,12 @@ const PILL: Record<PartnerLine['status'], { text: string; className: string }> =
    waiting: { text: 'Not claimed', className: 'bg-[#f6b73c] text-[#5a3b00]' }
 };
 
+/** "ID 3F9A2C1B", or "Bonus". Never a name, not even a first name: whoever invited them knows who it is. */
+export function RewardName({ n, tx }: { n?: number | null; tx?: string | null }) {
+   if (!n) return 'Bonus';
+   return tx ? <span data-i18n-skip>{`ID ${tx}`}</span> : `Friend ${n}`;
+}
+
 /** Rows shown before "Show all". */
 const FIRST_ROWS = 8;
 
@@ -145,7 +151,7 @@ export function PartnerLines({
                      >
                         <div className="flex items-center justify-between gap-3">
                            <p className="whitespace-nowrap text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">
-                              {line.n ? `Friend ${line.n}` : 'Bonus'}
+                              <RewardName n={line.n} tx={line.tx} />
                            </p>
                            <div className="flex shrink-0 items-center gap-2.5">
                               <span className="text-[16px] font-bold text-[#6b55f7] dark:text-[#b3a6ff]">

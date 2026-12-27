@@ -62,13 +62,19 @@ export type PaydayPartner = {
    owed: number | string;
    ahead: number | string;
    amount: number | string;
-   items: { amount: number | string; label: string }[] | null;
+   items: { id?: string; amount: number | string; label: string }[] | null;
    rules_missing: boolean | null;
 };
 
 const usd = (value: number | string) => `$${Number(value).toFixed(2)}`;
 
-/** "💸 Payday Dec 30: pay Ana $15.00 USDC": the wallet, each line, money sent ahead, and unsigned rules. Pure. */
+/** The ID the partner sees for this reward (app_private.affiliate_tx_id). */
+export const payoutTxId = (rewardId: string): string => rewardId.slice(0, 8).toUpperCase();
+
+/**
+ * "💸 Payday Dec 30: pay Ana $15.00 USDC": the wallet, each line, money sent ahead, and unsigned rules. Pure.
+ * It goes to the partner payday group, so each line is a transaction ID. Never i.label: it names the borrower.
+ */
 export const paydayCard = (p: PaydayPartner, dayName: string, prefix = ''): string => {
    const items = Array.isArray(p.items) ? p.items : [];
    return [
@@ -78,12 +84,12 @@ export const paydayCard = (p: PaydayPartner, dayName: string, prefix = ''): stri
       `To (USDC on Base): ${p.wallet_address || 'NO WALLET ON FILE — message them first'}`,
       `Who: ${name(p)}${p.username ? ` (@${p.username})` : ''}${p.email ? ` · ${p.email}` : ''}`,
       '',
-      ...items.slice(0, 30).map((i) => `• ${usd(i.amount)} — ${i.label}`),
+      ...items.slice(0, 30).map((i) => `• ${usd(i.amount)} — ${i.id ? `ID ${payoutTxId(i.id)}` : 'reward'}`),
       ...(items.length > 30 ? [`• …and ${items.length - 30} more`] : []),
       ...(Number(p.ahead) > 0 ? [`Already paid ahead: −${usd(p.ahead)} (total owed ${usd(p.owed)})`] : []),
       '',
       'Pay it in Admin → Affiliate payouts (one tap sends USDC and marks every line paid).',
-      'Names are for the team only. The partner sees the total, never who.'
+      'Who each ID is: only in Admin. Never tell a partner.'
    ].join('\n');
 };
 

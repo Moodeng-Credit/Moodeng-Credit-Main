@@ -24,7 +24,8 @@ import { SharkFighterCard, SharkFighterRow, StampGrid } from '@/views/referral/s
 // byte-for-byte what origin/staging rendered. The fixtures were captured from the untouched tree
 // (CAPTURE=1 vitest run src/test/inviteShareOff.test.ts, before any edit) and must never be re-captured.
 // One exception: the three affiliate-page fixtures were captured again on 2026-12-25, when the page stopped showing people
-// (totals and "Friend 3" instead of names, 20261226040000). Same rule from there on.
+// (totals and "Friend 3" instead of names, 20261226040000). On 2026-12-28 only those words were edited by hand, to a
+// transaction ID (20261228020000). Same rule from there on.
 
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
 
