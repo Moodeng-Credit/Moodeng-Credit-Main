@@ -5,6 +5,8 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { saidPay } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -199,6 +201,16 @@ const loadProofPapers = async (svc: SupabaseClient, userId: string): Promise<Pro
    return ((data ?? []) as Array<{ submitted_at: string | null; ai_read: unknown }>).flatMap((r) => proofPapersOf(r) ?? []);
 };
 
+/**
+ * borrower_review_input calls users.monthly_income their sign-up answer, but it is often the band we placed them in
+ * (saidPay.ts). The AI gets what they said, in pesos, or nothing; our own band is already in `tier`. Pure.
+ */
+export const withSaidPayInput = (input: unknown, signUp: unknown): Record<string, unknown> => {
+   const { signup_income_band_usd, ...rest } = (input ?? {}) as Record<string, unknown>;
+   const said = saidPay(signup_income_band_usd, signUp);
+   return { ...rest, ...(said ? { said_pay_at_sign_up: `${said.label} a month` } : {}) };
+};
+
 export const reviewBorrower = async (
    svc: SupabaseClient,
    userId: string,
@@ -206,7 +218,7 @@ export const reviewBorrower = async (
 ): Promise<{ ok: true; review: BorrowerReview & { tier_now: string | null; at: string } } | { ok: false; error: string }> => {
    // The income_definitions setting (incomeDefinitions.ts): given, else read (cached) next to the input.
    const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
-   const { data: stored, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
+   const [{ data: stored, error }, signUp] = await Promise.all([svc.rpc('borrower_review_input_for', { p_user: userId }), loadSignUpPay(svc, userId)]);
    if (error) return { ok: false, error: error.message };
    if (!stored) return { ok: false, error: 'not_found' };
    // Documents keep the flags they were graded with: their sums are checked again with today's rules (savedDocMath.ts).
@@ -222,7 +234,7 @@ export const reviewBorrower = async (
    const papers = await loadProofPapers(svc, userId);
    let review: BorrowerReview;
    try {
-      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), deepWithoutPasswords(papers.length ? { ...(input as object), proof_papers: papers } : input));
+      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), deepWithoutPasswords({ ...withSaidPayInput(input, signUp), ...(papers.length ? { proof_papers: papers } : {}) }));
       review = withProofWarnings(toReview(raw), papers);
    } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'ai_failed' };

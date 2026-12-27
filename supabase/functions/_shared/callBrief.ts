@@ -2,6 +2,8 @@ import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { aiName, chatFetch, modelUsed } from './mainAi.ts';
+import { withSaidPay } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
 // first minute of the call ("So you're an admin assistant, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
@@ -127,7 +129,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (!apiKey) throw new Error('DEEPSEEK_API_KEY is not set');
 
-   const [userRes, screenRes, botRes, docsRes, requestRes, sheetRes, loansRes, definitions] = await Promise.all([
+   const [userRes, screenRes, botRes, docsRes, requestRes, sheetRes, loansRes, definitions, signUp] = await Promise.all([
       svc
          .from('users')
          .select(
@@ -153,7 +155,8 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
       svc.from('call_screenings').select('answers, notes, red_flags, call_starts_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('loans').select('loan_amount, loan_status, repayment_status, reason, created_at').eq('borrower_user_id', userId).order('created_at', { ascending: false }).limit(5),
       // The income_definitions setting (incomeDefinitions.ts).
-      loadIncomeDefinitions(svc)
+      loadIncomeDefinitions(svc),
+      loadSignUpPay(svc, userId)
    ]);
    if (!userRes.data) throw new Error('No account with this id');
    // A source that failed to load must never read as "they told us nothing".
@@ -169,7 +172,9 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
       if (error) throw new Error(`saving brief: ${error.message}`);
       return { brief: empty, createdAt };
    }
-   const missing = missingProfileFacts(userRes.data as BriefUser);
+   // The host says this back to them, so the pay is the one they gave, never the band we placed them in (saidPay.ts).
+   const profile = withSaidPay(userRes.data as BriefUser, signUp);
+   const missing = missingProfileFacts(profile);
    // Their own first-loan amount, from their ladder group (app_private.limit_ceiling `start`): $10 or $15. Left
    // out when it can't be read (or for members from before the groups), so the brief never guesses one.
    const { data: ladder, error: ladderError } = await svc.rpc('limit_ceiling_for', { p_user: userId });
@@ -210,7 +215,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
       : null;
    const sections = [
       ['INCOME QUESTIONS (their tap answers; say the read-back lines back to them, keep the flags in mind)', intakeSection],
-      ['PROFILE THEY FILLED IN', userRes.data],
+      ['PROFILE THEY FILLED IN', profile],
       ['NOT IN THE PROFILE (unless another section below states it, never say it back; ask about it instead)', missing],
       ['PRE-SCREENING (their recorded answers, transcribed and graded)', screenLean],
       ['BOOKING BOT CHAT ANSWERS', botRes.data],

@@ -44,6 +44,8 @@ import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedKind, type ClosedLoan } from './closedWords.ts';
 import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
+import { saidPayText } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -223,8 +225,10 @@ export const notifyAdminsOfRequest = async (svc: SupabaseClient, request: Reques
       .eq('id', borrower.id)
       .maybeSingle();
    const work = [bio?.profession, bio?.income_type, bio?.income_description].filter(Boolean).join(' · ');
+   // The pay they said, or our own band said as ours (saidPay.ts).
+   const pay = bio?.monthly_income ? (saidPayText(bio.monthly_income, await loadSignUpPay(svc, borrower.id)) ?? bio.monthly_income) : null;
    const money = [
-      bio?.monthly_income ? `income ${bio.monthly_income}` : null,
+      pay ? `income ${pay}` : null,
       bio?.monthly_expenses ? `expenses ${bio.monthly_expenses}` : null,
       bio?.payday_type ? `payday ${bio.payday_type}` : null
    ]

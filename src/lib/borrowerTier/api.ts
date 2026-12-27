@@ -32,6 +32,7 @@ export interface TierPanelInput {
    on_tiers?: boolean;
    limit_usd?: number;
    job?: string;
+   /** users.monthly_income: what they tapped, or the band we placed them in (saidPay.ts tells which). */
    signup_income_band_usd?: string;
    payday?: string;
    tier?: { group?: TierId | null; name?: string; ceiling?: number; source?: string; tier?: number } | null;
