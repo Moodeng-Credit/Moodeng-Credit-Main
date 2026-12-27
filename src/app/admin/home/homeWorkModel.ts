@@ -24,8 +24,12 @@ export interface HomeWorkGroup {
    /** "Loan requests to decide". */
    title: string;
    items: HomeWorkItem[];
-   /** All of them, when `items` is only the first few. */
+   /** All of them, when `items` is only the first few. Only what came in this week: the rest is in `older`. */
    total: number;
+   /** Still undecided, but it came in more than a week ago (splitByAge in freshRequest.ts): one line, never in a count. */
+   older?: HomeWorkItem[];
+   /** All of the older ones (papers, where `older` is people). Left out = none. */
+   olderTotal?: number;
    seeAllHref: string;
    state: 'ready' | 'loading' | 'failed';
    /** How pressing: money and time-critical first. 'plain' = when there is a minute: one quiet line, never counted. */
@@ -75,7 +79,7 @@ export function oldestFirst(items: readonly HomeWorkItem[]): HomeWorkItem[] {
 export function orderGroups(groups: readonly HomeWorkGroup[]): HomeWorkGroup[] {
    const byKey = new Map(groups.map((group) => [group.key, group]));
    return [...byKey.values()]
-      .map((group) => ({ ...group, items: oldestFirst(group.items) }))
+      .map((group) => ({ ...group, items: oldestFirst(group.items), ...(group.older ? { older: oldestFirst(group.older) } : {}) }))
       .sort((a, b) => TONE_RANK[toneOf(a)] - TONE_RANK[toneOf(b)] || placeOf(a) - placeOf(b));
 }
 
@@ -167,12 +171,12 @@ export interface PersonWork {
    href: string;
 }
 
-/** What waits for the team about one person, most pressing first: only what Home counts. Pure. */
+/** What waits for the team about one person, most pressing first, older than a week too: on their own page it is not old news. Pure. */
 export const waitingFor = (groups: readonly HomeWorkGroup[], userId: string, now: number = Date.now()): PersonWork[] =>
    orderGroups(groups)
       .filter((group) => !isQuiet(group) && !group.planned)
       .flatMap((group) => {
-         const item = group.items.find((entry) => entry.userId === userId);
+         const item = [...group.items, ...(group.older ?? [])].find((entry) => entry.userId === userId);
          if (!item) return [];
          return {
             key: group.key,
@@ -193,8 +197,29 @@ export function workStatus(groups: readonly HomeWorkGroup[]): WorkStatus {
    if (groups.some((group) => group.total > 0 && !isQuiet(group))) return 'work';
    if (!groups.length || groups.some((group) => group.state === 'loading')) return 'loading';
    if (groups.some((group) => group.state === 'failed')) return 'unsure';
-   return groups.some((group) => group.total > 0) ? 'quiet-only' : 'empty';
+   return groups.some((group) => group.total > 0 || group.olderTotal) ? 'quiet-only' : 'empty';
 }
+
+export interface OlderWork {
+   key: string;
+   /** "Pre-screenings", "Income papers". */
+   label: string;
+   total: number;
+   items: HomeWorkItem[];
+   href: string;
+}
+
+/** What came in more than a week ago and nobody decided yet, by kind, in the same order as the rest. Pure. */
+export const olderWork = (groups: readonly HomeWorkGroup[]): OlderWork[] =>
+   orderGroups(groups)
+      .filter((group) => (group.olderTotal ?? 0) > 0)
+      .map((group) => ({
+         key: group.key,
+         label: group.short ?? group.title,
+         total: group.olderTotal ?? 0,
+         items: group.older ?? [],
+         href: group.seeAllHref
+      }));
 
 export interface HomeChipCounts {
    /** Ready for AdminShell's `decisions`. */
