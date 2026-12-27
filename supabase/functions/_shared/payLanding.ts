@@ -2,11 +2,14 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { currencyOf, moneyText } from './foreignPay.ts';
+import { bankOf, NO_BANK, paidBankOf, plainName } from './bankNames.ts';
 import { savePayRouteCheck } from './payRoute.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { undatedPay } from './historyDates.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
+
+export { BANK_ALIASES, bankOf, paidBankOf } from './bankNames.ts';
 
 // Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
 // EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryFlags → salaryCheck: the payslip's net pay
@@ -38,69 +41,6 @@ import type { Slip } from './payslipMonth.ts';
 // bank we know and they differ: an unknown name, "None" or "Cash" is never another bank (then the history counts as
 // theirs). The days a history must cover: coversPayday, the same rule as app_private.pay_history_covers (20261215250000).
 
-/** Each bank or wallet and the names it goes by (lower case, letters and digits only). */
-export const BANK_ALIASES: Record<string, readonly string[]> = {
-   BPI: ['bpi', 'bankofthephilippineislands', 'bankofthephilislands', 'bpifamily', 'bpidirect'],
-   BDO: ['bdo', 'bancodeoro', 'bdounibank', 'bdonetworkbank'],
-   Metrobank: ['metrobank', 'metropolitanbank', 'metropolitanbankandtrust', 'mbtc'],
-   PNB: ['pnb', 'philippinenationalbank'],
-   RCBC: ['rcbc', 'rizalcommercialbanking', 'rizalcommercial', 'diskartech'],
-   Landbank: ['landbank', 'lbp', 'landbankofthephilippines'],
-   UnionBank: ['unionbank', 'unionbankofthephilippines', 'ubp'],
-   'Security Bank': ['securitybank', 'secbank'],
-   EastWest: ['eastwest', 'eastwestbank', 'ewb', 'komo'],
-   Chinabank: ['chinabank', 'chinabankingcorporation', 'chinabankingcorp', 'cbc'],
-   GCash: ['gcash', 'gxi', 'gxchange', 'globefintech', 'gsave'],
-   Maya: ['maya', 'paymaya', 'mayabank', 'mayawallet', 'mayasavings']
-};
-const NO_BANK = new Set(['none', 'na', 'nil', 'null', 'unknown', 'cash', 'notprinted', 'notstated', 'wala']);
-const plainName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** The bank a name means, or null when unknown, empty, "None", "N/A" or "Cash". Pure. */
-export const bankOf = (name: string | null | undefined): string | null => {
-   const raw = String(name ?? '').toLowerCase();
-   const n = plainName(raw);
-   if (n.length < 2 || NO_BANK.has(n)) return null;
-   // A short name only as a word of its own ("BPI Savings", "BDO Unibank"); a long one anywhere ("Banco de Oro Inc").
-   const words = new Set(raw.split(/[^a-z0-9]+/).filter(Boolean));
-   for (const [bank, names] of Object.entries(BANK_ALIASES))
-      if (names.some((a) => n === a || words.has(a) || (a.length >= 6 && n.includes(a)))) return bank;
-   return null;
-};
-/** Words that go with a bank's name and name nobody else. */
-const BANK_FILLER = new Set(
-   `bank banks banking unibank universal commercial savings saving current payroll account accounts acct atm card sa ca no number
-   corp corporation inc incorporated co company trust and the of philippines philippine phils phil ph islands network digital
-   mobile wallet ewallet e app mynt xchange fintech globe smart by via to thru through transfer deposit credit credited direct online`.split(
-      /\s+/
-   )
-);
-/**
- * The bank a payslip's "paid to" names: only when the whole text is one bank or wallet we know, give or take the words that
- * go with it ("BDO Unibank, Inc.", "GCash (Mynt)", "BPI Makati Branch"). "Maya Santos", "Maya's Kitchen" and "CBC Manpower
- * Services" are a person and employers; "BDO / GCash" names two: null, as for a bank we do not know. Pure.
- */
-export const paidBankOf = (name: string | null | undefined): string | null => {
-   const words = String(name ?? '')
-      .toLowerCase()
-      .replace(/\b[a-z]+\s+branch\b/g, ' ')
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w && !/\d/.test(w) && !/^x+$/.test(w));
-   const found = new Set<string>();
-   for (let i = 0; i < words.length; ) {
-      let took = 0;
-      for (let n = Math.min(6, words.length - i); n > 0 && !took; n--) {
-         const run = words.slice(i, i + n).join('');
-         const bank = Object.entries(BANK_ALIASES).find(([, names]) => names.includes(run))?.[0];
-         if (bank) {
-            found.add(bank);
-            took = n;
-         }
-      }
-      if (!took && !BANK_FILLER.has(words[i])) return null;
-      i += took || 1;
-   }
-   return found.size === 1 ? [...found][0] : null;
-};
 /** Paid into another bank: the payslip names one bank we know, the history is of one we know, and they differ. Pure. */
 export const isOtherBank = (paidTo: string | null | undefined, institution: string | null | undefined): boolean => {
    const [a, b] = [paidBankOf(paidTo), bankOf(institution)];
@@ -344,7 +284,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
    for (const r of each) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
-      const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
+      const key = `${r.source}|${r.group}|${norm(e.institution ?? e.institution_guess)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
       buckets.set(key, [...(buckets.get(key) ?? []), { e: r.beside ? { ...e, beside_payslip: true } : e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null, send: r.send ?? null }]);
    }
    const out: SalaryDoc[] = [];

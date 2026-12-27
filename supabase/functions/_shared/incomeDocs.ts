@@ -40,6 +40,8 @@ import {
    withPayAccountGap
 } from './incomeCard.ts';
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
+import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 import { nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
@@ -157,6 +159,11 @@ export type Extracted = {
    doc_type: 'gcash_history' | 'maya_history' | 'bank_statement' | 'payslip' | 'remittance' | 'business_permit' | 'gig_earnings' | 'seller_payout' | 'freelance_earnings' | 'sss_contributions' | 'other';
    holder_name: Nullable<string>;
    institution: Nullable<string>;
+   /**
+    * The bank a photo looks like, when no page prints its name (`institution` is null then). Only keeps the pages of two
+    * banks apart: never said to anyone, and never the bank we ask for. Absent = printed, or an older read.
+    */
+   institution_guess?: string;
    currency: Nullable<string>;
    period_start: Nullable<string>;
    period_end: Nullable<string>;
@@ -178,7 +185,7 @@ export type Extracted = {
    /** Other bank or wallet accounts in the same send (docAccounts.ts). Absent with one account. */
    accounts?: AccountRead[];
    /** A payslip with a history in the same send: the history's own name and dates (the rows above are its rows). */
-   history_in?: Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end'>;
+   history_in?: Pick<Extracted, 'doc_type' | 'institution' | 'institution_guess' | 'currency' | 'period_start' | 'period_end'>;
    /** The stretches between two photos that no photo shows (photoGaps.ts): not days of history. Absent = none. */
    unseen?: Range[];
    /** Only next to `accounts`: the rows above were read from photos. */
@@ -414,6 +421,15 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
    });
    return [...out.values()];
 };
+/**
+ * The rows that can never be pay: a loan paid out to them, or their own payment coming back (2026-12-27: the same loan
+ * taken twice, a month apart, was "Not counted as income" and "Looks like pay" on one paper). Same two kinds as
+ * payRoute.moneyIn. The other kinds stay in: pay cashed out the same day is still pay (tried on saved papers), and money
+ * from their own account or a number they also pay is often only partly taken out. Pure.
+ */
+const NEVER_PAY: ReadonlySet<NotIncome['kind']> = new Set(['loan', 'reversal']);
+export const neverPayRefs = (notIncome: readonly NotIncome[]): Set<string> =>
+   new Set(notIncome.filter((x) => NEVER_PAY.has(x.kind)).flatMap((x) => x.refs));
 const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
    own_account: 'went round with their own accounts',
    loan: 'loans paid out to them',
@@ -448,12 +464,14 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    const totalIn = credits.reduce((s, t) => s + t.amount, 0);
    const totalOut = tx.filter((t) => t.amount < 0).reduce((s, t) => s - t.amount, 0);
    const balances = tx.map((t) => t.balance).filter((b): b is number => typeof b === 'number');
+   const notIncome = notIncomeRows(tx);
+   const neverPay = neverPayRefs(notIncome);
 
-   // Regular deposits: credits within 10% of each other landing in 2+ different months.
+   // Regular deposits: credits within 10% of each other landing in 2+ different months. Never a loan or a payment back.
    const groups: Array<{ amount: number; months: Set<string>; description: string; refs: string[]; days: number[]; times: number[] }> = [];
    for (const c of credits) {
       const m = monthKey(c.date);
-      if (!m || c.amount < 100) continue;
+      if (!m || c.amount < 100 || neverPay.has(c.ref)) continue;
       const day = dayOf(c.date);
       const time = Date.parse(c.date.slice(0, 10));
       const g = groups.find((x) => Math.abs(x.amount - c.amount) <= x.amount * 0.1);
@@ -490,7 +508,6 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    // A month of pay, so without the 13th month and one-time bonuses. The payslip itself keeps its printed numbers.
    const slip = doc.payslip ? normalPay(doc.payslip) : null;
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
-   const notIncome = notIncomeRows(tx);
    const incomeIn = round2(Math.max(0, totalIn - notIncome.reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
 
    return {
@@ -1958,6 +1975,16 @@ export const requestIdIn = (t: Pick<ExtractedTransaction, 'amount' | 'source_tex
    t.amount < 0 && REQUEST_ID_IN.test(t.source_text) && PRINTS_AMOUNT.test(t.source_text) && !PRINTS_MINUS.test(t.source_text);
 
 /**
+ * The bank of a page. A bank history whose name does not show (photoReader.ts PHOTO_NOTE) can only be named from its look,
+ * and then we ask the person for the history of a bank that is not theirs. Pure.
+ */
+const bankOnPage = (raw: Record<string, unknown>): Pick<Extracted, 'institution' | 'institution_guess'> => {
+   const institution = strOrNull(raw.institution);
+   const guessed = !!institution && raw.doc_type === 'bank_statement' && String(raw.institution_shown ?? '').trim().toLowerCase() === 'no';
+   return guessed ? { institution: null, institution_guess: institution } : { institution };
+};
+
+/**
  * Make whatever came back match Extracted exactly (JSON mode has no schema). `text`: read from PDF text, where every
  * column is there, so it is never marked as cut off. Pure.
  */
@@ -1970,7 +1997,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
       unreadable_reason: strOrNull(raw.unreadable_reason),
       doc_type: (DOC_TYPES.has(String(raw.doc_type)) ? raw.doc_type : 'other') as Extracted['doc_type'],
       holder_name: strOrNull(raw.holder_name),
-      institution: strOrNull(raw.institution),
+      ...bankOnPage(raw),
       currency: strOrNull(raw.currency),
       period_start: strOrNull(raw.period_start),
       period_end: strOrNull(raw.period_end),
@@ -2239,12 +2266,15 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const payslip = (whole[0] ?? withPayslip[0])?.payslip ?? null;
    // A page whose payslip the AI did not list still counts as one, with its own days. Photographed twice, it is one.
    const slips = read.flatMap((p) => withTotals(p, p.slips?.length || halfPayslip(p) ? (p.slips ?? []) : slipsOf(p)));
+   const institution = first('institution') as string | null;
+   const guess = first('institution_guess') as string | null;
    return {
       readable: true,
       unreadable_reason: null,
       doc_type: typed[0] ?? 'other',
       holder_name: first('holder_name') as string | null,
-      institution: first('institution') as string | null,
+      institution,
+      ...(!institution && guess ? { institution_guess: guess } : {}),
       currency: first('currency') as string | null,
       period_start: dates[0] ?? null,
       period_end: dates[dates.length - 1] ?? null,
@@ -2917,7 +2947,7 @@ export const payCardForAi = (raw: unknown): Record<string, unknown> | null => {
 
 /** What we know about the borrower, for the opinion: their own answers, loans with us, and the call summary. No names. */
 export const borrowerContext = async (supabase: SupabaseClient, userId: string) => {
-   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }, { data: oldPlans, error: oldPlansError }] = await Promise.all([
+   const [{ data: u }, { data: loans }, { data: call }, { data: ps }, { data: kyc }, { data: form }, { data: oldPlans, error: oldPlansError }, signUp] = await Promise.all([
       supabase
          .from('users')
          .select(
@@ -2957,8 +2987,10 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .maybeSingle(),
       supabase.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
       // The old loan we closed for them on purpose (one active plan a person at most).
-      supabase.from('old_loan_plans').select('old_loan_id').eq('user_id', userId).eq('status', 'active')
+      supabase.from('old_loan_plans').select('old_loan_id').eq('user_id', userId).eq('status', 'active'),
+      loadSignUpPay(supabase, userId)
    ]);
+   const said = saidPay(u?.monthly_income, signUp);
    const oldLoanId = ((oldPlans ?? []) as Array<{ old_loan_id: string }>)[0]?.old_loan_id ?? null;
    const oldPlan = oldPlansError ? ('unread' as const) : oldLoanId ? { old_loan_id: oldLoanId, left: await oldLoanLeft(supabase, userId) } : null;
    const now = new Date().toISOString();
@@ -2988,7 +3020,8 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
               work: u.profession,
               income_type: u.income_type,
               income: u.income_description,
-              monthly_income: u.monthly_income,
+              // Only what they said: our own band went to the AI as "their answer", and it told them "you mentioned" it.
+              monthly_income: said ? `${said.label} a month` : null,
               monthly_expenses: u.monthly_expenses,
               other_income: u.other_income,
               payday: [u.payday_type, u.payday_start, u.payday_end].filter(Boolean).join(' '),
@@ -4231,7 +4264,10 @@ export const analyseIncomeDocument = async (
    const resendLink = `${DOCUMENTS_URL}${askedAmount != null ? `?back=loan&amount=${askedAmount}${askedRepay ? `&repay=${askedRepay}` : ''}` : ''}`;
    const resendRow: TelegramInlineKeyboard[number] = [{ text: '📋 Copy resend link for them', copy_text: { text: resendLink } }];
    const idName = kyc?.full_name?.trim();
-   const whoLine = [user?.username ? `@${user.username}` : null, idName && idName !== who ? `ID name: ${idName}` : null, saidIncome(user?.monthly_income) ? `says they earn ${saidIncome(user?.monthly_income)} a month` : null]
+   // What they said, never the band we placed them in (saidPay.ts).
+   const signUp = await loadSignUpPay(supabase, row.user_id);
+   const said = saidPayCode(user?.monthly_income, signUp);
+   const whoLine = [user?.username ? `@${user.username}` : null, idName && idName !== who ? `ID name: ${idName}` : null, saidIncome(said) ? `says they earn ${saidIncome(said)} a month` : null]
       .filter(Boolean)
       .join(' · ');
    // Affiliate link + pre-screening (journey v2: this send is their AI check before onboarding).
@@ -4941,7 +4977,8 @@ export const analyseIncomeDocument = async (
       idMatches: new Set((sameIds ?? []).map((r: { user_id: string }) => r.user_id).filter((u: string) => strangers.has(u))).size,
       otherDocs,
       kycName: kyc?.full_name ?? null,
-      statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
+      // Our own band is not something they said: "10_14k" was read as "said 10 a month".
+      statedMonthlyIncome: isPlacedBand(user?.monthly_income) ? null : parseStatedIncome(user?.monthly_income),
       loan: loanCtx,
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
       phones: [user?.whatsapp_number, user?.viber_number]
@@ -5276,7 +5313,7 @@ export const analyseIncomeDocument = async (
          noPayShown && !rejectedNow && (stepAuto || aiAuto) ? PAY_NOT_SHOWN_LINE : null,
          // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
          halfHold ? '🪜 No tier from this yet: half a month of pay is not counted.' : incomeLadderLine(
-            user?.monthly_income ?? null,
+            said,
             docMonthlyPhp({
                currency: doc.currency,
                doc_type: doc.doc_type,

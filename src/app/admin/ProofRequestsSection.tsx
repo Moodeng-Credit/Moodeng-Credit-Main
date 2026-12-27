@@ -28,6 +28,7 @@ import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { PaperWarnings, usePaperWarnings, type Warnings } from '@/app/admin/PaperWarnings';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { usePictureLinks } from '@/app/admin/usePictureLinks';
 import UserPicker from '@/app/admin/UserPicker';
 import { askAgainNote, proofLink } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -54,19 +55,11 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
 ];
 
 function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
-   const [urls, setUrls] = useState<Record<string, string>>({});
-   useEffect(() => {
-      let cancelled = false;
-      for (const f of files) {
-         if (!(f.mime ?? '').startsWith('image/') || /hei[cf]/.test(f.mime ?? '')) continue;
-         void proofFileUrl(f.path)
-            .then((url) => !cancelled && setUrls((prev) => ({ ...prev, [f.path]: url })))
-            .catch(() => undefined);
-      }
-      return () => {
-         cancelled = true;
-      };
-   }, [files]);
+   const urls = usePictureLinks(
+      'proof-requests',
+      files.filter((f) => !/hei[cf]/.test(f.mime ?? '')),
+      proofFileUrl
+   );
    const open = async (path: string) => {
       try {
          window.open(await proofFileUrl(path), '_blank', 'noopener');
