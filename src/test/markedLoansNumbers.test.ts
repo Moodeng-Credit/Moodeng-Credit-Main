@@ -24,6 +24,8 @@ import { COUNTED_DOLLARS, db, draw, NOW, scene } from './lateLoansScene';
 // "not counted" (lateLoansScene.ts). It is 12, it follows a new mark, and when something cannot be read it is never
 // quietly 15 or "nobody".
 
+// The second try of a failed read comes at once here, not after 4 seconds.
+vi.mock('@/app/admin/home/tryTwice', () => ({ tryTwice: (read: () => Promise<unknown>) => read().catch(read) }));
 vi.mock('@/lib/supabase/client', async () => (await import('./lateLoansScene')).client);
 // Each page's live updates: which tables it follows, and what it does when one of them changes.
 const live = vi.hoisted(() => ({ tables: [] as string[][], reload: () => undefined as unknown }));
@@ -126,15 +128,12 @@ describe('the late number in the menu, on the chips and in Home’s list', () =>
       expect(workStatus([others, lateGroup(counts({}), [])])).toBe('loading');
       expect(workStatus([others, lateGroup(counts({ state: 'failed' }), [])])).toBe('unsure');
       expect(homeChipCounts([others, lateGroup(counts({ state: 'failed' }), [])]).ready).toBe(false);
-      const page = await draw(h(HomeWorklistView, { groups: [others, lateGroup(counts({ state: 'failed' }), [])], now: NOW }));
-      expect(page.text()).toContain("Couldn't load “People late on a loan”. Try again");
-      expect(page.text()).not.toContain('Nothing needs you');
-      await page.end();
-      // With numbers from before: they stay, and the line says that they may be old.
-      const known = { latePeople: 12, lateRows: [] } as unknown as LateCounts['late'];
-      const old = await draw(h(HomeWorklistView, { groups: [others, lateGroup(counts({ late: known, state: 'failed' }), [])], now: NOW }));
-      expect(old.text()).toMatch(/People late on a loan ?12.*Couldn't load “People late on a loan”\. This list may be old\. Try again/);
-      await old.end();
+      // The late people have their own box on Home; this one must not say "nothing" while they are not known.
+      for (const state of ['loading', 'failed'] as const) {
+         const page = await draw(h(HomeWorklistView, { groups: [others, lateGroup(counts({ state }), [])], now: NOW }));
+         expect(page.text()).not.toMatch(/Nothing needs you|Nothing urgent/);
+         await page.end();
+      }
    });
 
    it('Home lists the 12 with their number; with nobody late there is no line', async () => {
