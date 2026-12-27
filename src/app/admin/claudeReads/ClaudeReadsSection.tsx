@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { judgeClaudeRead, type Judgement, loadClaudeReads } from '@/app/admin/claudeReads/claudeReadsApi';
 import {
+   betLooks,
    type ClaudeRead,
    decidePath,
    geminiSaid,
@@ -158,6 +159,7 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
    const bad = papers.filter((p) => p.problem || !p.readable);
    const bets = read.betting?.found ? read.betting : null;
    const missed = missedBet(row);
+   const looks = betLooks(read.betting);
    return (
       <li className="bento-box" data-testid="claude-read" data-tone={row.judged ? 'white' : undefined}>
          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -190,6 +192,13 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
                   Betting: {bets.names.join(', ') || 'name not shown'}
                   {bets.total_out ? `, ${peso(bets.total_out)} paid` : ''}
                </BentoState>
+            </p>
+         ) : null}
+         {looks ? (
+            <p className="mt-2 break-words" data-testid="claude-bet-looks">
+               <b>From the money, this looks like: {looks.looks}.</b> {looks.numbers}. {looks.says}
+               {looks.clash ? <b> The money does not fit what they say.</b> : null}
+               {looks.why ? <span className="bento-dim"> {looks.why}</span> : null}
             </p>
          ) : null}
          {missed ? (
