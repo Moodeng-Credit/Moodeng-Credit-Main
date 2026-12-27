@@ -14,6 +14,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { runLoanOffer } from '../_shared/loanOffer.ts';
 import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
@@ -465,6 +466,7 @@ serve(async (req) => {
       /** With one of these two and an id: start it and answer at once. */
       start?: boolean;
       prescreen_held?: string;
+      clean_for_loan?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
       backup_reader?: boolean;
       proof_gaps?: string;
@@ -677,6 +679,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.prescreen_held)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await runHeldAgain(svc, body.prescreen_held, { dry: body.dry === true }));
+   }
+   // Everything is in and nothing is odd: the team is told once, with "Approve for loan" (_shared/loanOffer.ts; the sweep
+   // starts it). {"dry": true} = what the rule says about them; nothing is checked, saved or posted.
+   if (typeof body.clean_for_loan === 'string') {
+      if (!UUID_RE.test(body.clean_for_loan)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runLoanOffer(svc, body.clean_for_loan, { dry: body.dry === true }));
    }
    // "Ask them" on New applicants → Approve or reject (_shared/applicantAsk.ts). loan-weekly-digest checked who is asking.
    // {"applicant_ask": "draft", "id"} = the question we would ask; saves and sends nothing.

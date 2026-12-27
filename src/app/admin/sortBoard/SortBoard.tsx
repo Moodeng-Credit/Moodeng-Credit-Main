@@ -28,16 +28,19 @@ import {
    boxOf,
    canAsk,
    canSort,
+   type Clean,
+   LOAN_MEANS,
    mergeBox,
    movesOf,
    neighbour,
    NO_MEANS,
+   NOBODY,
    people as peopleWord,
    type Reasons,
    settle,
    type Side,
-   SIDE_NAME,
    SIDE_ORDER,
+   sideName,
    sideOf,
    type Sides,
    YES_MEANS
@@ -73,6 +76,8 @@ type Phase = 'sort' | 'review' | 'sending' | 'done';
 type Props = {
    people: Applicant[];
    faces: Record<string, AdminCallFace>;
+   /** All clean: their yes is for a loan, without a call. */
+   clean?: Clean;
    onConfirm: (moves: SortMove[], onResult: (r: SortResult) => void) => Promise<SortResult[]>;
    /** The question we would ask them. Sends nothing. */
    onDraft: (screenId: string) => Promise<AskDraft>;
@@ -146,6 +151,7 @@ function ReasonPicker({
 function Person({
    a,
    face,
+   loan,
    side,
    open,
    lifted,
@@ -159,6 +165,8 @@ function Person({
 }: {
    a: Applicant;
    face?: AdminCallFace;
+   /** All clean: no call needed. */
+   loan: boolean;
    side: Side;
    open: boolean;
    lifted: boolean;
@@ -181,6 +189,7 @@ function Person({
    const facts = (
       <div className="sb-facts">
          {waiting ? null : standing}
+         {loan ? <BentoState tone="good">All papers in, nothing odd: no call needed</BentoState> : null}
          <p className="break-words">{a.job ?? <span className="bento-dim">No job given</span>}</p>
          {a.earns ? <p className="bento-dim break-words">{a.earns.charAt(0).toUpperCase() + a.earns.slice(1)}</p> : null}
          <BentoState className="sb-applied" tone={applied.long ? 'warn' : 'plain'}>
@@ -234,6 +243,7 @@ function Person({
                <b>Asked on Messenger:</b> {a.asked}
             </p>
          ) : null}
+         {loan ? <p>You want a call with them anyway? Open the person and approve them for a call there.</p> : null}
          <div className="flex flex-wrap gap-x-5">
             {a.screenId ? (
                <a className="bento-link" href={`/admin/pre-screening?screen=${a.screenId}`} rel="noreferrer" target="_blank">
@@ -307,14 +317,14 @@ function Person({
                         <MessageCircleQuestion aria-hidden="true" /> Ask them
                      </button>
                      <button
-                        aria-label={`Approve for call: ${a.name}`}
+                        aria-label={`Approve for ${loan ? 'loan' : 'call'}: ${a.name}`}
                         className="bento-btn sb-act"
                         data-act="yes"
                         data-testid="sort-approve"
                         onClick={() => onMove('yes')}
                         type="button"
                      >
-                        <Check aria-hidden="true" /> Approve for call
+                        <Check aria-hidden="true" /> Approve for {loan ? 'loan' : 'call'}
                      </button>
                   </div>
                ) : (
@@ -415,7 +425,7 @@ function SummaryList({
    );
 }
 
-export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }: Props) {
+export default function SortBoard({ people, faces, clean = NOBODY, onConfirm, onDraft, onDone }: Props) {
    const [sides, setSides] = useState<Sides>({});
    const [reasons, setReasons] = useState<Reasons>({});
    const [boxes, setBoxes] = useState<AskBoxes>({});
@@ -440,7 +450,10 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
       for (const a of people) by[canSort(a) ? sideOf(sides, a.userId) : 'wait'].push(a);
       return by;
    }, [people, sides]);
-   const moves = useMemo(() => movesOf(people, sides, reasons, boxes), [people, sides, reasons, boxes]);
+   const moves = useMemo(() => movesOf(people, sides, reasons, boxes, clean), [people, sides, reasons, boxes, clean]);
+   const loanN = lists.yes.filter((a) => clean.has(a.userId)).length;
+   const callN = lists.yes.length - loanN;
+   const anyLoan = people.some((a) => canSort(a) && clean.has(a.userId));
    const writing = lists.ask.filter((a) => (boxes[a.userId]?.state ?? 'writing') === 'writing').length;
    const cannot = lists.ask.length - writing - lists.ask.filter((a) => canAsk(boxes[a.userId])).length;
    const setBox = useCallback((id: string, box: AskBox) => setBoxes((old) => ({ ...old, [id]: box })), []);
@@ -487,10 +500,12 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
          const n = lists[to].length + 1;
          setLanded((old) => ({ side: to, n: (old?.n ?? 0) + 1 }));
          setSaid(
-            to === 'wait' ? `${nameOf(id)} is back in Waiting.` : `${nameOf(id)} moved to ${SIDE_NAME[to]}. ${n} in ${SIDE_NAME[to]}.`
+            to === 'wait'
+               ? `${nameOf(id)} is back in Waiting.`
+               : `${nameOf(id)} moved to ${sideName(to, anyLoan)}. ${n} in ${sideName(to, anyLoan)}.`
          );
       },
-      [lists, nameOf, people, boxes, setBox, draftFor]
+      [lists, nameOf, people, boxes, setBox, draftFor, anyLoan]
    );
 
    // A name moved by a button leaves its list: the keyboard goes on with the next name there.
@@ -551,10 +566,11 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
          </div>
       ) : null;
 
-   // A question that arrives while the summary is open gets the same moment to be read.
+   // A question that arrives while the summary is open gets the same moment to be read, and so does a yes that turns into
+   // one for a loan.
    useEffect(() => {
       if (!writing) openedAt.current = Date.now();
-   }, [writing]);
+   }, [writing, loanN]);
    const openReview = () => {
       if (!moves.length && !lists.ask.length) return;
       setTrouble(null);
@@ -635,7 +651,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
             const Icon = ICON[side];
             return (
                <button
-                  aria-label={`${SIDE_NAME[side]}: ${peopleWord(lists[side].length)}. Show this list`}
+                  aria-label={`${sideName(side, anyLoan)}: ${peopleWord(lists[side].length)}. Show this list`}
                   aria-pressed={tab === side}
                   className="sb-bin"
                   data-drop={wide ? undefined : side}
@@ -648,7 +664,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                   type="button"
                >
                   <Icon aria-hidden="true" className="sb-bin-icon" />
-                  <span className="sb-bin-name">{drag && drag.from === side ? 'From here' : SIDE_NAME[side]}</span>
+                  <span className="sb-bin-name">{drag && drag.from === side ? 'From here' : sideName(side, anyLoan)}</span>
                   <span
                      className="sb-count"
                      data-pop={landed?.side === side ? landed.n : undefined}
@@ -681,9 +697,13 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
             <header className="sb-area-head">
                <h2 id={`sb-title-${side}`} tabIndex={-1}>
                   <Icon aria-hidden="true" className="sb-area-icon" />
-                  {SIDE_NAME[side]} <span className="sb-count">{list.length}</span>
+                  {sideName(side, anyLoan)} <span className="sb-count">{list.length}</span>
                </h2>
-               <p className="bento-dim">{SIDE_ABOUT[side]}</p>
+               <p className="bento-dim">
+                  {side === 'yes' && anyLoan
+                     ? 'They get a message to book their call. People with everything in and nothing odd can borrow now, no call.'
+                     : SIDE_ABOUT[side]}
+               </p>
             </header>
             {side === 'no' ? forAll : null}
             {list.length ? (
@@ -695,6 +715,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                            a={a}
                            face={faces[a.userId]}
                            key={a.userId}
+                           loan={clean.has(a.userId)}
                            lifted={drag?.id === a.userId}
                            box={boxes[a.userId]}
                            onBox={(box) => setBox(a.userId, box)}
@@ -719,8 +740,8 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
    return (
       <div className="bento sb" data-dragging={drag ? '' : undefined} data-testid="sort-board" data-wide={wide ? '' : undefined} ref={root}>
          <p className="sb-how">
-            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>Approve for call</b>. The buttons do the same.
-            Nothing is sent until you confirm.
+            Press and hold a name, then drag it to <b>Reject</b>, <b>Ask them</b> or <b>{sideName('yes', anyLoan)}</b>. The buttons do the
+            same. Nothing is sent until you confirm.
          </p>
          <p aria-live="polite" className="sr-only" data-testid="sort-said" role="status">
             {said}
@@ -741,7 +762,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
             <div className="sb-dock-go">
                <p className="sb-dock-line">
                   {moves.length || lists.ask.length
-                     ? `${lists.yes.length} to approve for call, ${lists.ask.length} to ask, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
+                     ? `${loanN ? `${loanN} to approve for loan, ` : ''}${callN} to approve for call, ${lists.ask.length} to ask, ${lists.no.length} to reject, ${lists.wait.length} still waiting.`
                      : 'Nobody is moved yet.'}
                </p>
                <button
@@ -800,9 +821,18 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                   ) : null}
                   <div aria-live="polite" className="sb-sums">
                      <SummaryList
+                        about={LOAN_MEANS}
+                        faces={faces}
+                        moves={shown.filter((m) => m.loan)}
+                        results={results}
+                        sending={phase === 'sending'}
+                        title="Approve for loan"
+                        tone="good"
+                     />
+                     <SummaryList
                         about={YES_MEANS}
                         faces={faces}
-                        moves={shown.filter((m) => m.side === 'yes')}
+                        moves={shown.filter((m) => m.side === 'yes' && !m.loan)}
                         results={results}
                         sending={phase === 'sending'}
                         title="Approve for call"
@@ -878,7 +908,8 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                                  : !moves.length
                                    ? 'Nothing to send'
                                    : `Confirm: ${[
-                                        lists.yes.length ? `approve ${lists.yes.length} for call` : null,
+                                        loanN ? `approve ${loanN} for loan` : null,
+                                        callN ? `${loanN ? '' : 'approve '}${callN} for call` : null,
                                         askN ? `ask ${askN}` : null,
                                         lists.no.length ? `reject ${lists.no.length}` : null
                                      ]
@@ -909,7 +940,7 @@ export default function SortBoard({ people, faces, onConfirm, onDraft, onDone }:
                           <span className="sb-ghost-name">{dragged.name}</span>
                           <span className="sb-ghost-to">
                              {drag.over && drag.over !== drag.from
-                                ? `Let go: ${SIDE_NAME[drag.over]}`
+                                ? `Let go: ${sideName(drag.over, anyLoan)}`
                                 : wide
                                   ? 'Drag to a side'
                                   : 'Drag down to a side'}

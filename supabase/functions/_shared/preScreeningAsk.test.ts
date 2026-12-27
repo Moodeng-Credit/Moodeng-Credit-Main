@@ -256,13 +256,13 @@ const papersCase = (switchValue: string | null, decided: string | null, papers: 
 const row = { id: PS, user_id: 'u1' } as never;
 const card = { chat: -1, msg: 9 };
 
-Deno.test('papers rule off (missing / off / odd): no papers call, the ✅ step runs exactly as before', async () => {
+Deno.test('papers rule off (missing / off / odd): no papers call, only the look at "all clean", then the ✅ step as before', async () => {
    for (const value of [null, 'off', 'yes']) {
       // Someone already decided, so the ✅ step stops at its own "only if nobody decided first" write, as today.
       const c = papersCase(value, 'good', { on: true, missing: ['The bill'], asked: true });
       const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
       c.restore();
-      assertEquals([r, c.rpcs, c.sent.length], [false, [], 0]);
+      assertEquals([r, c.rpcs, c.sent.length], [false, ['clean_for_loan'], 0]);
       assertEquals(
          c.svc.writes.map((w) => `${w.table}:${w.op}`),
          ['pre_screenings:update']
@@ -286,7 +286,7 @@ Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', 
    const c = papersCase('on', 'good', { on: true, missing: [] });
    const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
-   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen'], 0]);
+   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen', 'clean_for_loan'], 0]);
    assertEquals(
       c.svc.writes.map((w) => `${w.table}:${w.op}`),
       ['pre_screenings:update']
