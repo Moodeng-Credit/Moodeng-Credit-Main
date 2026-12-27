@@ -297,9 +297,9 @@ Deno.test('switch on test: only a test account leaves SendPulse', async () => {
 
 // ---- the Confirm-Facebook link ----
 Deno.test('the link: the old one carries the SendPulse flow id, the new one is the code alone', async () => {
-   assertEquals(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123$/.test(buildMessengerVerifyLink('MDNG-ABC123')), true);
+   assertEquals(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123&text=MDNG-ABC123$/.test(buildMessengerVerifyLink('MDNG-ABC123')), true);
    assertEquals(buildMessengerVerifyLink('MDNG-ABC123', 'sendpulse'), buildMessengerVerifyLink('MDNG-ABC123'));
-   assertEquals(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/.test(buildMessengerVerifyLink('MDNG-ABC123', 'own')), true);
+   assertEquals(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123&text=MDNG-ABC123$/.test(buildMessengerVerifyLink('MDNG-ABC123', 'own')), true);
    try {
       setOwnOnlyDepsForTest(world('off', null).deps);
       assertEquals([await messengerLinkStyleFor(false), await messengerLinkStyleFor(true)], ['sendpulse', 'sendpulse']);

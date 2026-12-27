@@ -94,9 +94,9 @@ export default function MessengerHandoff() {
       }
    };
 
-   // Android: like the in-app Android button — copy the code and stamp the tap time, so the bot can
-   // connect them by timing when they only say hi (sendpulse-events). Best-effort: the code still works.
-   const openAndroidChat = () => {
+   // Like the button in the app: copy the code and stamp the tap time, so the bot can connect them by
+   // timing when they only say hi (sendpulse-events). Best-effort: the code still works.
+   const openChat = () => {
       track('messenger_handoff_open_tapped', { phone });
       void copy();
       void getSupabaseBrowserClient()
@@ -144,7 +144,7 @@ export default function MessengerHandoff() {
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
                            href={MESSENGER_APP_CHAT_LINK}
-                           onClick={openAndroidChat}
+                           onClick={openChat}
                         >
                            <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
                            Open Messenger
@@ -172,16 +172,17 @@ export default function MessengerHandoff() {
                   ) : (
                      <>
                         <p className="text-[16px] leading-[22px] text-[#594d65]">
-                           Tap the button. Messenger opens and connects you — tap <b data-i18n-skip>Get Started</b> if it asks.
+                           Tap the button. Our chat opens with your code in it. Tap Send.
                         </p>
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
                            href={buildMessengerVerifyLink(code, linkStyle)}
-                           onClick={() => track('messenger_handoff_open_tapped', { phone })}
+                           onClick={openChat}
                         >
                            <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />
                            Open Messenger
                         </a>
+                        <p className="text-[15px] font-semibold leading-[20px] text-[#594d65]">Is the box empty? Paste the code first.</p>
                         <p className="text-[14px] leading-[19px] text-[#877897]">
                            Didn&apos;t work? Send this code to <b data-i18n-skip>Moodeng Credit</b> on Messenger:{' '}
                            <button

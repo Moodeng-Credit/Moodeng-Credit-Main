@@ -31,3 +31,9 @@ Deno.test('never lets a wildcard or a non-code through', () => {
 Deno.test('several codes in one message, de-duplicated', () => {
    assertEquals(extractMessengerCodes('MDNG-7E22BE or mdng-7e22be or MDNG-84AE0C'), ['MDNG-7E22BE', 'MDNG-84AE0C']);
 });
+
+// iPhone: our link writes the code in the message box, and some will paste it too.
+Deno.test('the ready-typed code with the same code pasted behind it is still one code', () => {
+   assertEquals(extractMessengerCodes('MDNG-7E22BEMDNG-7E22BE'), ['MDNG-7E22BE']);
+   assertEquals(extractMessengerCodes('MDNG-7E22BE MDNG-7E22BE'), ['MDNG-7E22BE']);
+});

@@ -235,9 +235,10 @@ const CONFIRM_FB_FLOW_ID = Deno.env.get('SENDPULSE_CONFIRM_FB_FLOW_ID')?.trim() 
 export const MESSENGER_PAGE_URL = `https://www.facebook.com/${MESSENGER_PAGE_ID}`;
 // style 'own' (switch messenger_no_sendpulse): no flow id, the ref is the code itself and our own app reads it
 // (metaInbound.ts). Our app reads the code out of the old form too, so both keep working.
+// `text` writes the code in the message box, so they only tap Send: an iPhone's ref often never reaches us.
 export type MessengerLinkStyle = 'sendpulse' | 'own';
 export const buildMessengerVerifyLink = (code: string, style: MessengerLinkStyle = 'sendpulse') =>
-   style === 'own' ? `https://m.me/${MESSENGER_PAGE_ID}?ref=${code}` : `https://m.me/${MESSENGER_PAGE_ID}?ref=${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`;
+   `https://m.me/${MESSENGER_PAGE_ID}?ref=${style === 'own' ? code : `${CONFIRM_FB_FLOW_ID}__mdng_code=${code}`}&text=${code}`;
 /** Which link to send this person: 'own' when the switch covers them (a test account in 'test'). */
 export const messengerLinkStyleFor = async (isTestAccount: boolean): Promise<MessengerLinkStyle> => {
    const mode = (await (await ownOnly())?.currentNoSendPulseMode()) ?? 'off';

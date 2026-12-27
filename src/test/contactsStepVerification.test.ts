@@ -609,7 +609,7 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
          expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
          expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
          expect(container.textContent).toContain('📋 Code copied: MDNG-ABC123');
-         expect(container.textContent).toContain('Paste it in our chat, then Send.');
+         expect(container.textContent).toContain('Tap Send in our chat.');
          // Opening it again uses the same coded link, not the Android app link.
          const again = linkByText('Open Messenger');
          expect(again?.getAttribute('href')).toContain('m.me');
@@ -1240,15 +1240,15 @@ describe('contact verification link builders', () => {
       expect(decodeURIComponent(link)).toContain('MDNG-ABC123');
    });
 
-   it('builds an m.me link that launches the SendPulse flow with the code as mdng_code', () => {
+   it('builds an m.me link that launches the SendPulse flow, with the code already in the message box', () => {
       const link = buildMessengerVerifyLink('MDNG-ABC123');
       // SendPulse's format: ref={flow_id}__{variable}={value}, unencoded.
-      expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123$/);
+      expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123&text=MDNG-ABC123$/);
    });
 
    it('keeps the SendPulse link unless told otherwise, and builds the link with no flow id for our own app', () => {
       expect(buildMessengerVerifyLink('MDNG-ABC123', 'sendpulse')).toBe(buildMessengerVerifyLink('MDNG-ABC123'));
       // Switch messenger_no_sendpulse: the ref is the code alone; our own Meta app reads it.
-      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123&text=MDNG-ABC123$/);
    });
 });

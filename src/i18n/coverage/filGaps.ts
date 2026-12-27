@@ -139,7 +139,6 @@ export const filipinoCoverageGaps: Record<string, string> = {
       'Hindi pa green pagkalipas ng isang minuto? I-paste ang code na ito sa chat (na-copy na namin) at i-send:',
    'No Messenger app? Open Facebook, search': 'Walang Messenger app? Buksan ang Facebook, i-search ang',
    ', tap Message, and send the code there.': ', i-tap ang Message, at i-send ang code doon.',
-   'Tap the button. Messenger opens and connects you — tap': 'I-tap ang button. Bubukas ang Messenger at ico-connect ka. I-tap ang',
    'if it asks.': 'kung lumabas ito.',
    "Didn't work? Send this code to": 'Hindi gumana? I-send ang code na ito kay',
    'on Messenger:': 'sa Messenger:',
