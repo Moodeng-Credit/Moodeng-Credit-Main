@@ -2,14 +2,28 @@
 // days removed", then "sort those who are no good and remove"). One rule for Admin → Stuck people, its box on Home and
 // the 09:10 Telegram post, so they always show the same people. Pure, no imports: the browser uses this file too.
 
-/** Only people who stopped in the last 7 days are on the list (when they stopped, not when they joined). */
+/** Only people who stopped in the last 7 days are on the list (when they stopped, not when they joined), and who waits for our yes or no. */
 export const LIST_DAYS = 7;
 const DAY = 86_400_000;
 
-type Facts = { since: string | null; stage?: string | null; detail?: Record<string, unknown> | null };
+type Facts = {
+   since: string | null;
+   stage?: string | null;
+   whose?: string | null;
+   blocker?: string | null;
+   detail?: Record<string, unknown> | null;
+};
 
-/** On the list: stopped in the last 7 days. No day known = kept, so nobody is lost. */
-export const onList = (r: Pick<Facts, 'since'>, now: number): boolean => {
+/**
+ * Graded, and nobody of the team said yes or no yet (person_stage: 'decision' + 'team_decision', always our move). Somebody
+ * rejected, blocked or closed has another stage or blocker, so they never count here.
+ */
+export const waitsForYesNo = (r: Pick<Facts, 'stage' | 'whose' | 'blocker'>): boolean =>
+   r.stage === 'decision' && r.blocker === 'team_decision' && (r.whose ?? 'us') === 'us';
+
+/** On the list: stopped in the last 7 days, or waiting for our yes or no however long. No day known = kept, so nobody is lost. */
+export const onList = (r: Pick<Facts, 'since' | 'stage' | 'whose' | 'blocker'>, now: number): boolean => {
+   if (waitsForYesNo(r)) return true;
    const at = r.since ? Date.parse(r.since) : NaN;
    return !Number.isFinite(at) || now - at <= LIST_DAYS * DAY;
 };

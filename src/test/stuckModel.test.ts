@@ -303,6 +303,10 @@ describe('stuck people: the lists', () => {
       expect(onList(at(week + 1), NOW)).toBe(false);
       expect(onList({ since: null }, NOW)).toBe(true);
       for (const whose of ['us', 'them', 'system']) expect(stuckRows([person({ whose, ...at(week + 1) })], NOW)).toEqual([]);
+      // Graded and without our yes or no: stays, however long.
+      const undecided = { ...at(5 * week), stage: 'decision', blocker: 'team_decision', whose: 'us' };
+      expect(stuckRows([person(undecided)], NOW)).toHaveLength(1);
+      expect(stuckRows([person({ ...undecided, blocker: 'answer_not_read' })], NOW)).toEqual([]);
       // By when they stopped, not by when they joined.
       expect(row('u-bea').joined).toBe('2026-11-28T06:00:00Z');
    });

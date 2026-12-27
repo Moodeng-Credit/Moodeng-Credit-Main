@@ -113,6 +113,28 @@ Deno.test('no answer for a day after we checked in: no card', () => {
    assertEquals(closeBoard(all, NOW).map((p) => p.userId).sort(), ['further', 'never', 'today']);
 });
 
+Deno.test('graded and no yes or no from us: on the board however long, as ours, the oldest first; never who is closed', () => {
+   const waits = (id: string, days: number, o: Partial<StuckPerson> = {}, p: Partial<PathFacts> = {}): CardInput => {
+      const at = { stage: 'decision', blocker: 'team_decision', whose: 'us', ...o };
+      return { person: person({ user_id: id, name: id, since: h(24 * days), ...at }), path: path({ user_id: id, ...at, yes: false, call_outcome: null, id_ok: false, request: false, papers: [], ...p }) };
+   };
+   const board = closeBoard(
+      [
+         waits('day1', 1, {}, { papers: path().papers }),
+         waits('day12', 12, {}, { papers: [{ id: 'papers_history', tone: 'theirs', name: 'x' }, { id: 'papers_payslips', tone: 'theirs', name: 'y' }] }),
+         waits('day38', 38),
+         waits('rejected', 12, { stage: 'closed', blocker: 'rejected', whose: 'nobody' }),
+         waits('blocked', 12, { stage: 'closed', blocker: 'blocked', whose: 'nobody' }),
+         // A no from before, and an answer to a later link: not a missing yes or no.
+         waits('after a no', 12, { blocker: 'answer_not_read' }),
+         waits('theirs', 12, { stage: 'asked', blocker: 'team_question_open', whose: 'them' }),
+         waits('like a no', 12, { detail: { flags: ['Small betting in their statement: x', 'borrowing to repay other loans (x)'] } })
+      ],
+      NOW
+   );
+   assertEquals(board.map((p) => [p.userId, p.plan.doer, p.todo?.label]), [['day38', 'you', 'Say yes or no'], ['day12', 'you', 'Say yes or no'], ['day1', 'you', 'Say yes or no']]);
+});
+
 Deno.test('the next look is 6 AM, noon, 6 PM or midnight in Bangkok; messages go out by day in Manila', () => {
    assertEquals(nextLook(Date.parse('2026-12-27T04:59:00Z')), '2026-12-27T05:00:00.000Z');
    assertEquals(nextLook(Date.parse('2026-12-27T05:00:00Z')), '2026-12-27T11:00:00.000Z');
