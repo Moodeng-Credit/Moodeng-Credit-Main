@@ -125,7 +125,11 @@ function ApplicationCard({ app, onDone }: { app: AdminCreatorApplication; onDone
       setBusy(decision);
       setMsg(null);
       try {
-         await decideCreatorApplication(app.id, decision, decision === 'approved' && payout !== null ? { code, payout } : undefined);
+         await decideCreatorApplication(
+            app.id,
+            decision,
+            decision === 'approved' && payout !== null ? { code, payout, label: app.full_name } : undefined
+         );
          onDone();
       } catch (err) {
          setMsg((err as Error)?.message || 'Failed.');
