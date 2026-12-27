@@ -287,6 +287,7 @@ outright rejection". Real people had been turned down over ₱10 and ₱80.
 
 - "In all" is the biggest total any one of their papers shows, never the sum: the same history is often sent twice. Money
   won back is not counted (`_shared/betSize.ts`, `app_private.betting_finds`).
+- When some photos could not be read, the line says that it can be more. Only names on our list are added up.
 - A request that waits has `on_hold_reason = 'team_check'`. Admin → Requests says how much was bet: Approve puts it on the
   board, or remove it. After Approve the same find does not hold them again; a new one does. The borrower only sees that
   our team is checking it.
@@ -434,10 +435,17 @@ betting. Since 2026-12-25 the same 30-minute sweep reads them
   read yet, the post says so.
 - "Could not be read" is never "no betting". A photo counts as read only when Gemini copied lines from it. What Gemini can't
   read goes to the backup reader: a name it saw is for the team, and the photo still says "not checked".
+- **The amount, too (2026-12-27).** A history sent as screenshots could be counted as a little betting where the photos show
+  many times that: the first reader had garbled the names or left photos out, and this late read skipped it because some
+  betting had been found. So betting found in the rows no longer means "read", only a read of the photos does. The late
+  read now keeps each photo's betting rows (names on our list only) and adds them up over the paper, the same row on two
+  screenshots once (`_shared/lateBets.ts`). From ₱500 more than the paper says, that amount is a find: the post, the
+  Approve card and the note written on an approval say it. The paper's own amount does not change, so no rule sees it.
 - Which papers: `app_private.late_photo_papers`. Proof of income: a money history, or a paper with money rows on it, whose
   gambling check does not say the photos were checked. Proof link: a money history we asked for, never read or read in part.
-- Left alone: closed accounts, papers that were turned down or sent back, links not sent yet, a paper sent again in a newer
-  one, a paper our reader still has, and betting that was found already. Approved papers are read. A PDF is left to a person.
+- Left alone: closed accounts, papers that a person turned down or that were sent back, links not sent yet, a paper sent
+  again in a newer one, and a paper our reader still has. Approved papers are read, and so are papers our own betting rule
+  turned down when the account is open again. A PDF is left to a person.
 - People with a loan request or a loan form open go first, then the fewest tries, then the newest.
 - Tries as above: 4, after 0, 2, 8 and 24 hours, the last 60 days. One try is one go at all its open photos. It is given back
   only when our AI did not answer at all. Every photo is saved as soon as it is read.

@@ -14,9 +14,12 @@
  *   ok    = every line was read (false: the AI was down, the reply was empty, the file could not be read);
  *   names = names on the team's list, printed on the photo;
  *   ai    = names only the AI calls betting (not on the list): for the team to look at, never an automatic reject.
+ *   bets  = the betting rows on it (late reads only, lateBets.ts).
  * No mark on an image = a read from before this check, or a file nobody's AI read.
  */
-export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[] };
+export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[]; bets?: PhotoBet[] };
+/** One betting row: the name on our list, the pesos (null = not read), money back from it, the time printed for it. */
+export type PhotoBet = { n: string; a: number | null; in?: true; w?: string };
 export type MarkedFile = { path?: string; mime?: string | null; problem?: string | null; gambling?: PhotoMark | null };
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
