@@ -89,7 +89,7 @@ describe('what each one said', () => {
       const team = (answer: string, by: string | null) => teamSaid(row('1', { team: [{ kind: 'income', answer, by }] }));
       expect(team('declined', 'George')).toBe('reject');
       expect(team('ask_again', 'team')).toBe('ask');
-      for (const by of ['auto (AI lend)', 'AI (auto ❌: betting)', 'Papers pass']) expect(team('approved', by), by).toBeNull();
+      for (const by of ['auto (AI lend)', 'AI (auto ❌: betting)', 'Papers pass', 'Papers last check']) expect(team('approved', by), by).toBeNull();
    });
    it('who was right: only answers a person marked, and Gemini only where it had answered', () => {
       const rows = [

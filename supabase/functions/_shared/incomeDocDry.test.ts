@@ -2,7 +2,7 @@
 // The always-dry read (incomeDocDry.ts): a made-up paper, a fake database that refuses every write, a mocked reader.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { DRY_MAX_BYTES, dryFiles, incomeDocReadDry } from './incomeDocDry.ts';
+import { DRY_MAX_BYTES, dryAnswer, dryFiles, incomeDocReadDry } from './incomeDocDry.ts';
 import { normalizeExtracted } from './incomeDocs.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 
@@ -83,4 +83,13 @@ Deno.test('signup: the same send, read with the sign-up rules', async () => {
    assertEquals((await incomeDocReadDry(svc, { id: ID, signup: true }, 'ds', read)).status, 200);
    assertEquals([calls[0].opts.note, await calls[0].opts.photoReader.dates()], [STATEMENT_NOTE, true]);
    assertEquals((await incomeDocReadDry(svc, { id: 'x', signup: true }, 'ds', read)).status, 400);
+});
+
+Deno.test('the bank: said when its name shows, only a guess when it does not', () => {
+   const page = (more: Any) => dryAnswer({ raw: { readable: true, doc_type: 'bank_statement', institution: 'Sample Bank', transactions: [row(1, 500)], ...more }, text: false });
+   const said = (a: Any) => [a.bank, a.bank_guess];
+   assertEquals(said(page({ institution_shown: 'yes' })), ['Sample Bank', null]);
+   assertEquals(said(page({ institution_shown: 'no' })), [null, 'Sample Bank']);
+   assertEquals(said(page({})), ['Sample Bank', null]);
+   assertEquals(said(page({ doc_type: 'gcash_history', institution: 'GCash', institution_shown: 'no' })), ['GCash', null]);
 });

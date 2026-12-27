@@ -11,6 +11,9 @@ export type Doer = 'ai' | 'you' | 'them';
  */
 export type Lane = 'now' | 'new' | 'soon' | 'later';
 
+/** yes = gets the message. lately = heard from us a moment ago. card = only from their own card: paused, said later, or Messenger is closed. */
+export type ForAll = 'yes' | 'lately' | 'card';
+
 export type ClosePerson = {
    userId: string;
    name: string;
@@ -43,7 +46,15 @@ export type ClosePerson = {
    /** Somebody pressed "Let the AI do it". */
    follow: { by: string | null; since: string; sent: number; max: number } | null;
    /** The words the AI would send, and how. null = nothing to send, or no way to reach them. */
-   message: { text: string; button: string | null; ways: string[]; /** Reminders follow by themselves after it. */ goesOn: boolean } | null;
+   message: {
+      text: string;
+      button: string | null;
+      ways: string[];
+      /** Reminders follow by themselves after it. */
+      goesOn: boolean;
+      /** What "Write to everyone" does with them. Missing = a look from before that button: not in it. */
+      all?: ForAll;
+   } | null;
    /** Our move: where to press. "Say yes or no", "Look at the bill". */
    todo: { label: string; to: string } | null;
 };

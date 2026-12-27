@@ -1,4 +1,4 @@
--- Tests for 20261227231000_jobs_share_a_connection.sql. Run: supabase/tests/jobs_share_a_connection.sh
+-- Tests for 20261227234500_jobs_share_a_connection.sql. Run: supabase/tests/jobs_share_a_connection.sh
 -- Stand-in for pg_cron: the job list of 27 December 2026 (names and times), with commands that only write down that they ran.
 \if :{?run_tests}
 \else

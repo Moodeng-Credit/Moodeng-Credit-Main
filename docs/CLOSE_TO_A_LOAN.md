@@ -32,6 +32,28 @@ Fewest steps left first; then our move; then who waits longest. Who is on the li
 answer for a day after we checked in (`quietAtBottom`). They come back with the next thing they do, and Stuck people names them.
 Somebody who waits for our answer on Messenger stays: the database gives no `check_in_at` for them.
 
+## The button for everybody
+
+George, 2026-12-27: "an overall button on that page so AI can contact all of them and get them to finish". On top of the shelves:
+**Write to all N who have to finish**. It looks at everybody again when the list is older than 30 minutes, then names who gets a
+message, how many do not and why, and says it when it is night in the Philippines. Nothing goes out before a second press:
+
+- **Yes, send to N**: the words on each card, four at a time, and then the same follow-up as "Let the AI do it".
+- **Let Claude write them**: only for an admin with a folder in `claude_folders`. Opens Claude on that computer with
+  `.claude/skills/finish-everyone/SKILL.md` (only on that computer, never in this repository). Claude reads each person, writes its
+  own words, shows them all, and sends after a yes, through `{"run": "send", "userId", "text"}` (`"dry": true` sends nothing).
+
+One press for many people is not a reply to one person, so it keeps to the rules of a timer (`forAll` in `_shared/closeWork.ts`):
+
+| In it | Not in it |
+|---|---|
+| their turn, nothing planned | heard from us in the last 20 hours, whoever of us wrote (`app_private.our_reminders`, or the team in the chat) |
+| Messenger open (24 hours), or a notification, or an email | anybody wrote in the chat in the last 2 hours |
+| | waits for our answer, wants no loan, paused, "not now", another question of ours is open |
+
+The server asks all of it again right before each message (`forAllNow`, `public.close_people_heard`): an old list on somebody's screen
+sends nothing twice. `message.all` on a card: `yes`, `lately` or `card` (only from their own card).
+
 ## The buttons
 
 - **Let the AI do it**: sends the words on the card at once, as the reply of the person who pressed (Messenger takes that for 7
@@ -59,7 +81,8 @@ look before.
 | Ask, and sending a draft | `_shared/closeAsk.ts` |
 | The function | `supabase/functions/close-people` |
 | Tables, timers, `public.close_people_extra` | migration `20261227180000_close_people.sql` |
-| The cards | `src/app/admin/close/`, look: `/preview/stuck?state=close` |
+| When we last wrote, `public.close_people_heard` | migration `20261227231000_close_people_everyone.sql` |
+| The cards | `src/app/admin/close/`, look: `/stuck-preview?state=close` (dev only) |
 
-Dry look, saves and sends nothing: `{"run": "board", "dry": true}` and `{"run": "follow", "dry": true}` with `X-Admin-Token`.
+Dry look, saves and sends nothing: `{"run": "board", "dry": true}`, `{"run": "follow", "dry": true}` and `{"run": "send", …, "dry": true}` with `X-Admin-Token`.
 Tests: `_shared/closePeople.test.ts`, `supabase/tests/close_people.sh`, `src/test/closeBox.test.ts`.

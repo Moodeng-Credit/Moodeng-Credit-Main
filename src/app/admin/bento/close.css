@@ -80,12 +80,37 @@
    font-size: 16px;
    vertical-align: 1px;
 }
-.bento-close-sure {
+/* The one button for everybody. */
+.bento-close-tray > .bento-close-all {
+   margin: 0 6px 16px;
+   padding: 0;
+}
+.bento-close-tray > .bento-close-all[data-open] {
+   display: grid;
+   gap: 12px;
+   margin: 0 0 18px;
+   padding: 18px;
+   border-radius: 22px;
+   background: #f3ebff;
+}
+.bento-close-all p {
+   margin: 0;
+   max-width: 76ch;
+}
+.bento-close-all-who {
+   font-weight: 600;
+}
+.bento-close-all-night {
+   justify-self: start;
+   padding: 6px 12px;
+   border-radius: 12px;
+   background: #fff;
+   font-weight: 700;
+}
+.bento-close-all-ways {
    display: flex;
    flex-wrap: wrap;
-   align-items: center;
    gap: 8px;
-   font-weight: 700;
 }
 .bento-close-grid {
    display: grid;

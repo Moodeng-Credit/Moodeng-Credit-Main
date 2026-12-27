@@ -39,8 +39,9 @@ const told = (r: Said): Did =>
         ? { ok: false, words: 'They did something in the meantime. Press "Check now" to see what is left.' }
         : { ok: false, words: refusedWords({ ...r, reason: r.reason ?? '' }) };
 
-/** Sends the words they saw on the card, and the AI follows up. */
-export const startAi = async (userId: string, text: string) => told(await call<Said>({ action: 'start', userId, text }));
+/** Sends the words they saw on the card, and the AI follows up. `everyone` = one press for many: the server leaves out who heard from us lately. */
+export const startAi = async (userId: string, text: string, everyone = false) =>
+   told(await call<Said>({ action: 'start', userId, text, ...(everyone ? { everyone } : {}) }));
 export const stopAi = (userId: string) => call<Did>({ action: 'stop', userId });
 /** Sends nothing to the person. */
 export const askAi = (userId: string, turns: AskTurn[]) => call<AskAnswer>({ action: 'ask', userId, turns });
@@ -58,4 +59,13 @@ export const claudeLink = (folder: string, userId: string) =>
       `Look at this person on our admin: https://moodeng.app/admin/user/${userId} (user id ${userId}). ` +
          'Read their papers, their chat and our notes in the database. Tell me in simple words what is left before they get a loan, ' +
          'and what you can do yourself to get it done faster. Send nothing to them before I say yes.'
+   )}`;
+
+/** The same for everybody. How to do it stands in a file on that computer, so the link holds no name and no number of a person. */
+export const claudeAllLink = (folder: string) =>
+   `claude://code/new?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(
+      'Get everyone on our list "Who is close to a loan" to finish. ' +
+         `Follow ${folder}/.claude/skills/finish-everyone/SKILL.md step by step. ` +
+         'Read each person first, write to each one in your own words, and show me all the messages in one list. ' +
+         'Send nothing before I say yes.'
    )}`;

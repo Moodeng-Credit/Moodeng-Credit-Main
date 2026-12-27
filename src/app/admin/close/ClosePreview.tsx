@@ -12,7 +12,9 @@ const firstOf = (userId: string) => CLOSE_BOARD.people.find((p) => p.userId === 
 /** The box alone, for a page that draws more around it. */
 export function CloseSample({ state = 'close', aiName = 'our AI' }: { state?: string; aiName?: string }) {
    const [checking, setChecking] = useState(false);
-   const board = state === 'close-loading' || state === 'close-failed' ? null : state === 'close-empty' ? CLOSE_EMPTY : CLOSE_BOARD;
+   const [readAt, setReadAt] = useState(CLOSE_BOARD.readAt);
+   const board =
+      state === 'close-loading' || state === 'close-failed' ? null : state === 'close-empty' ? CLOSE_EMPTY : { ...CLOSE_BOARD, readAt };
    return (
       <CloseBox
          aiName={aiName}
@@ -28,7 +30,10 @@ export function CloseSample({ state = 'close', aiName = 'our AI' }: { state?: st
          onOpenList={() => undefined}
          onCheckNow={() => {
             setChecking(true);
-            window.setTimeout(() => setChecking(false), 1200);
+            window.setTimeout(() => {
+               setChecking(false);
+               setReadAt(new Date(CLOSE_NOW).toISOString());
+            }, 1200);
          }}
          onSendDraft={async () => {
             await wait(600);
@@ -45,6 +50,7 @@ export function CloseSample({ state = 'close', aiName = 'our AI' }: { state?: st
             await wait(400);
             return { ok: true };
          }}
+         allInClaude="claude://new?q=Everyone"
          openInClaude={(userId) => `claude://new?q=${encodeURIComponent(`Tell me about ${firstOf(userId)}`)}`}
       />
    );

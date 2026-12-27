@@ -860,6 +860,15 @@ export const RULES: Rule[] = [
       on: (s) => json(s.proof_guard).on === true
    },
    {
+      id: 'w_last',
+      group: 'wait',
+      name: 'Last check by itself',
+      when: 'Someone we approved asked for a loan, and their papers came back and are read.',
+      effect: 'note',
+      then: 'All in and nothing open: the request goes up by itself, and a person still funds. Betting under ₱1,000: the app asks them about it first. Something only they can answer: the app asks once more. Anything else: the team is told once, with exactly what is open. It never says no.',
+      on: isOn('last_check')
+   },
+   {
       id: 'w_pass',
       group: 'wait',
       name: 'Pass from the team',

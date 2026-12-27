@@ -1339,6 +1339,8 @@ export async function listReferralCodes(): Promise<AdminReferralCode[]> {
 
 export async function createReferralCode(input: {
    code: string;
+   /** Pay per friend, always chosen by the team (0 = pays nobody). */
+   payout_amount: number;
    max_uses?: number | null;
    expires_at?: string | null;
 }): Promise<AdminReferralCode> {
@@ -1348,6 +1350,7 @@ export async function createReferralCode(input: {
          .from('referral_codes')
          .insert({
             code: input.code.trim().toUpperCase(),
+            payout_amount: input.payout_amount,
             max_uses: input.max_uses ?? null,
             expires_at: input.expires_at ?? null
          })

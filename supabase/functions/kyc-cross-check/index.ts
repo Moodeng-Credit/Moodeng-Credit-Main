@@ -14,6 +14,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { runLastCheck, startLastChecks } from '../_shared/lastCheck.ts';
 import { runLoanOffer } from '../_shared/loanOffer.ts';
 import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
@@ -422,6 +423,8 @@ serve(async (req) => {
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
+      /** A loan id: the last check of a request that waits on papers they sent back (lastCheck.ts). */
+      last_check?: string;
       paper_nudge?: boolean;
       paper_questions_tell?: boolean;
       more_asks_try?: number;
@@ -888,7 +891,21 @@ serve(async (req) => {
       const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
       // Same job: papers asked for with no request held for them (paperNudge.ts, switch paper_nudge off = nothing).
       const papers = body.dry === true ? undefined : await runPaperNudge(svc, { dry: false });
-      return jsonResponse({ ...guard, questions, papers });
+      // Same job: requests that wait on papers they sent back, when no call of their own came (lastCheck.ts, switch last_check).
+      const lastChecks = body.dry === true ? undefined : await startLastChecks(svc);
+      return jsonResponse({ ...guard, questions, papers, lastChecks });
+   }
+   // {"last_check": loan id}: is anything still open on this request? ({"dry": true} only shows it.) It answers at once and
+   // works on: the database's own calls wait only 30 seconds.
+   if (typeof body.last_check === 'string') {
+      if (!UUID_RE.test(body.last_check)) return jsonResponse({ error: 'bad loan id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const work = runLastCheck(svc, body.last_check, { dry: body.dry === true })
+         .then((r) => (console.log('[lastCheck]', JSON.stringify(r).slice(0, 1500)), r))
+         .catch((err) => (console.error('last check failed', err instanceof Error ? err.message : err), { ok: false }));
+      if (body.dry === true && body.start !== true) return jsonResponse(await work);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      return jsonResponse({ ok: true, started: true });
    }
    // {"paper_nudge": true} = who would get a paper reminder now, with the words. Dry unless "dry": false.
    if (body.paper_nudge === true) {
