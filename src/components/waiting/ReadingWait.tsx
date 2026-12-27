@@ -87,6 +87,9 @@ export default function ReadingWait({
                </>
             )}
          </p>
+         <p className="m-0 text-left text-[14px] font-medium leading-[19px]" data-testid="wait-ai">
+            {WAIT_COPY.ai[lang]}
+         </p>
          {game ? (
             <button
                className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border-2 border-[#7661f9] bg-white px-4 text-[16px] font-bold text-[#6b55f7] ${

@@ -10,6 +10,8 @@ export const WAIT_COPY = {
    sendingVideo: { en: 'Sending your video…', fil: 'Ipinapadala ang video mo…' },
    long: { en: 'This can take a minute or two.', fil: 'Puwedeng umabot ng isa o dalawang minuto.' },
    again: { en: 'No need to send again.', fil: 'Hindi na kailangang i-send ulit.' },
+   // They must always be told that AI helps with their papers (George 2026-12-27).
+   ai: { en: 'We use AI to help check what you send.', fil: 'Gumagamit kami ng AI para tulungan kaming i-check ang ipinapadala mo.' },
    play: { en: 'Play while you wait', fil: 'Maglaro habang naghihintay' },
    ready: { en: 'Your papers are ready', fil: 'Nabasa na ang mga papel mo' },
    back: { en: 'Go back to your papers', fil: 'Bumalik sa mga papel mo' },

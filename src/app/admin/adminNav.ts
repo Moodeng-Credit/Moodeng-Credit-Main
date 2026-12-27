@@ -46,6 +46,7 @@ export type AdminTab =
    | 'self-lending'
    | 'risk'
    | 'income-checks'
+   | 'claude-reads'
    | 'ai-brain'
    | 'test-lab'
    | 'audience'
@@ -119,6 +120,7 @@ export const navGroups: NavGroup[] = [
          { id: 'self-lending', label: 'Fraud alerts', section: 'Checks', hidden: true },
          { id: 'risk', label: 'Risk profiles', section: 'Checks', hidden: true },
          { id: 'income-checks', label: 'Income check', section: 'Checks', hidden: true },
+         { id: 'claude-reads', label: 'Claude’s answers', section: 'Checks', hidden: true },
          { id: 'ai-brain', label: 'AI lessons', section: 'Checks', hidden: true },
          { id: 'test-lab', label: 'Test lab', section: 'Checks', hidden: true },
          { id: 'audience', label: 'Who signs up', section: 'Reports', hidden: true },

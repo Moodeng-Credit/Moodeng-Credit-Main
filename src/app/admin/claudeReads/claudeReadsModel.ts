@@ -1,0 +1,192 @@
+// What Admin → All tools → Claude's answers shows, worked out from the saved rows. Pure, so tests can check it.
+// A row is one person in one batch (public.claude_reads): Claude's suggestion, what our main AI said about the same
+// papers, whether a person called it right, and what the team decided since.
+
+export type Outcome = 'lend' | 'ask' | 'reject';
+/** history = the 30-day GCash, Maya or bank history. */
+export type SendKind = 'sign_up' | 'income' | 'proof' | 'history';
+
+export interface Sign {
+   sign: string;
+   proof: string;
+}
+
+export interface ClaudePaper {
+   sent_as: SendKind;
+   type: string;
+   from_who: string | null;
+   name: string | null;
+   from: string | null;
+   to: string | null;
+   readable: boolean;
+   problem: string | null;
+}
+
+export interface MainAiSaid {
+   kind: SendKind;
+   id: string;
+   /** When they sent it. */
+   at?: string | null;
+   /** Pesos of betting our app found in it. */
+   bet_php?: number | null;
+   says: string | null;
+   score?: number | null;
+   auto?: string | null;
+}
+
+export interface ClaudeRead {
+   id: string;
+   batch_at: string;
+   user_id: string | null;
+   pre_screening_id: string | null;
+   name: string;
+   covers: Array<{ kind: SendKind; id: string; at: string }>;
+   outcome: Outcome;
+   repay_chance: number | null;
+   read: {
+      papers?: ClaudePaper[];
+      monthly_income?: number | null;
+      income_note?: string | null;
+      betting?: { found: boolean; names: string[]; total_out: number | null };
+      good?: Sign[];
+      bad?: Sign[];
+      why?: string | null;
+      questions?: string[];
+      not_opened?: number;
+      left_out?: number;
+   };
+   main_ai: MainAiSaid[];
+   judged: 'right' | 'wrong' | null;
+   right_outcome: Outcome | null;
+   judged_note: string | null;
+   judged_by: string | null;
+   judged_at: string | null;
+   team: Array<{ kind: SendKind; answer: string; by: string | null }>;
+}
+
+export const OUTCOME: Record<Outcome, { word: string; tone: 'good' | 'warn' | 'bad' }> = {
+   lend: { word: 'Lend', tone: 'good' },
+   ask: { word: 'Ask first', tone: 'warn' },
+   reject: { word: 'Reject', tone: 'bad' }
+};
+export const OUTCOMES: readonly Outcome[] = ['lend', 'ask', 'reject'];
+
+const RANK: Record<Outcome, number> = { lend: 0, ask: 1, reject: 2 };
+const AUTO: Record<string, Outcome> = { approved: 'lend', declined: 'reject' };
+/** Our main AI has its own words for each kind of paper: sign-ups good/ok/weak, income papers, worry on proof links. */
+const SAYS: Record<string, Outcome> = {
+   good: 'lend',
+   looks_good: 'lend',
+   none: 'lend',
+   ok: 'ask',
+   needs_review: 'ask',
+   resend: 'ask',
+   some: 'ask',
+   weak: 'reject',
+   serious: 'reject'
+};
+
+const careful = (answers: Array<Outcome | undefined>): Outcome | null =>
+   answers.reduce<Outcome | null>((worst, a) => (a && (!worst || RANK[a] > RANK[worst]) ? a : worst), null);
+
+/** Betting our app found and Claude did not, in pesos: Claude missed it, or never got that paper. 0 = nothing missed. */
+export const missedBet = (r: Pick<ClaudeRead, 'main_ai' | 'read'>): number =>
+   r.read.betting?.found ? 0 : Math.max(0, ...r.main_ai.map((a) => Number(a.bet_php) || 0));
+
+/**
+ * What Gemini said about this person: people send again until a paper is good, so its newest answer for each kind of paper,
+ * then the most careful of those. A no stays a no. Null = it had not answered yet.
+ */
+export const geminiSaid = (r: Pick<ClaudeRead, 'main_ai'>): Outcome | null => {
+   const newest = new Map<SendKind, Outcome>();
+   for (const a of [...r.main_ai].sort((x, y) => (x.at ?? '').localeCompare(y.at ?? ''))) {
+      const answer = AUTO[a.auto ?? ''] ?? SAYS[a.says ?? ''];
+      if (answer && newest.get(a.kind) !== 'reject') newest.set(a.kind, answer);
+   }
+   return careful([...newest.values()]);
+};
+
+const TEAM: Record<string, Outcome> = {
+   good: 'lend',
+   not_fit: 'reject',
+   approved: 'lend',
+   declined: 'reject',
+   ok: 'lend',
+   ask_again: 'ask'
+};
+/** Decided by a rule or an AI, not by a person: it says nothing about who was right. */
+const byMachine = (by: string | null) => /^(auto\b|AI\b|Papers pass|Signed by them)/i.test((by ?? '').trim());
+/** What a person on the team decided about the same papers. */
+export const teamSaid = (r: Pick<ClaudeRead, 'team'>): Outcome | null =>
+   careful(r.team.filter((t) => !byMachine(t.by)).map((t) => TEAM[t.answer]));
+
+export interface Tally {
+   toCheck: number;
+   judged: number;
+   claudeRight: number;
+   /** Of the judged ones where Gemini had answered too. */
+   geminiJudged: number;
+   geminiRight: number;
+   both: number;
+   same: number;
+}
+
+/** Who was right how often. Only answers a person marked count; "the same" is over every person both have read. */
+export const tally = (rows: ClaudeRead[]): Tally => {
+   const judged = rows.filter((r) => r.judged && r.right_outcome);
+   const withGemini = judged.filter((r) => geminiSaid(r));
+   const both = rows.filter((r) => geminiSaid(r));
+   return {
+      toCheck: rows.filter((r) => !r.judged).length,
+      judged: judged.length,
+      claudeRight: judged.filter((r) => r.judged === 'right').length,
+      geminiJudged: withGemini.length,
+      geminiRight: withGemini.filter((r) => geminiSaid(r) === r.right_outcome).length,
+      both: both.length,
+      same: both.filter((r) => geminiSaid(r) === r.outcome).length
+   };
+};
+
+const PAPER: Record<string, string> = {
+   gcash_history: 'GCash history',
+   maya_history: 'Maya history',
+   bank_statement: 'Bank statement',
+   payslip: 'Payslip',
+   remittance: 'Remittance',
+   business_permit: 'Business permit',
+   gig_earnings: 'Gig earnings',
+   seller_payout: 'Seller payout',
+   freelance_earnings: 'Freelance earnings',
+   sss_contributions: 'SSS contributions',
+   check: 'Check',
+   salary_letter: 'Salary letter',
+   other: 'Other'
+};
+export const paperName = (type: string): string => PAPER[type] ?? type.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** "3 GCash history, 2 Payslip": what was read, in one line. */
+export const papersLine = (papers: ClaudePaper[]): string => {
+   const count = new Map<string, number>();
+   for (const p of papers) count.set(paperName(p.type), (count.get(paperName(p.type)) ?? 0) + 1);
+   return [...count].map(([name, n]) => (n > 1 ? `${name} (${n} files)` : name)).join(', ');
+};
+
+export const peso = (n: number): string => `₱${Math.round(n).toLocaleString('en-US')}`;
+
+/** Where the team decides about these papers. Nothing on this page approves or turns anyone down. */
+export const decidePath = (r: Pick<ClaudeRead, 'covers' | 'user_id'>): string => {
+   const of = (kind: SendKind) => r.covers.find((c) => c.kind === kind)?.id;
+   if (of('sign_up')) return `/admin/pre-screening?screen=${of('sign_up')}`;
+   if (r.user_id) return `/admin/user/${r.user_id}`;
+   return '/admin/pre-screening';
+};
+
+/** Not marked yet first; inside that, where Claude and Gemini differ first, then newest. */
+export const inOrder = (rows: ClaudeRead[]): ClaudeRead[] =>
+   [...rows].sort(
+      (a, b) =>
+         Number(Boolean(a.judged)) - Number(Boolean(b.judged)) ||
+         Number(geminiSaid(a) === a.outcome) - Number(geminiSaid(b) === b.outcome) ||
+         Date.parse(b.batch_at) - Date.parse(a.batch_at) ||
+         a.id.localeCompare(b.id)
+   );
