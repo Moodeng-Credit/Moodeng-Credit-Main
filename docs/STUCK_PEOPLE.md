@@ -366,7 +366,8 @@ sign-in, an answer, a paper).
   history is here, and one or two papers are missing. They get the booking page, and with it a yes for a call only
   (`team_decided_by` = `auto: call offered, papers still missing`), never for a loan: the papers are still needed after the call.
   Telegram names what is missing, so whoever takes the call can say it. Anything a person must look at first (who they are, their
-  job, betting, their loans, weak answers) = no offer by itself. The booking reminder then waits a day. Code: `_shared/quietCall.ts`,
+  job, betting, their loans, weak answers) = no offer by itself. No booking reminder after it (that one says "you passed"), and a message that reached nobody
+  takes the yes back. Code: `_shared/quietCall.ts`,
   migration `20261228030000_quiet_call_offer.sql`. Its own switch: `telegram_bot_settings.quiet_call_offer` = `on`.
 - **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
   they do. The team gets a post when it starts and when it ends.
