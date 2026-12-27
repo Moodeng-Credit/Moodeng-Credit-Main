@@ -53,7 +53,7 @@ describe('team card line: said vs shows → ladder', () => {
       );
    });
    it('nothing readable', () => {
-      expect(incomeLadderLine(null, null)).toBe('🪜 Said: nothing · Shows: no monthly amount → their ladder stays on what they said');
+      expect(incomeLadderLine(null, null)).toBe('🪜 Said: nothing · Shows: no monthly amount → their ladder stays as it is');
    });
    it("every tier, in the team's words, straight from the tier table (upper edges inclusive)", () => {
       const line = (php: number) => incomeLadderLine(null, php).split('→ if approved: ')[1];

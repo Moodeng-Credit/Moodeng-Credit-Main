@@ -82,6 +82,7 @@ const STEP_WORDS_BY_BLOCKER: Record<string, string> = {
    answer_not_read: 'Answered, nobody has looked',
    paper_reading: 'Our AI is reading their papers',
    paper_cannot_get: 'They can’t get a paper',
+   wrong_paper: 'They sent another paper',
    call_slot_released: 'Waiting to book'
 };
 // One step can be two different things to do: what stops them says which.
@@ -116,6 +117,7 @@ const BLOCKER_WORDS: Record<string, string> = {
    answer_not_read: 'They answered, nobody has looked',
    ai_question_open: 'Our AI asked, no answer yet',
    team_question_open: 'We asked, no answer yet',
+   wrong_paper: 'They sent another paper than we asked for',
    call_not_booked: 'No call booked',
    call_booked: 'Call is booked',
    call_slot_released: 'Their call time was given up, no new one booked',

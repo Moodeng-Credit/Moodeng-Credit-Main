@@ -1,7 +1,7 @@
 // What they SAID they earn, never the band we placed them in. Invented answers only.
 import { describe, expect, it } from 'vitest';
 
-import { claimedIncome, isPlacedBand, saidPay, saidPayText } from '../../supabase/functions/_shared/saidPay';
+import { claimedIncome, isPlacedBand, saidPay, saidPayCode, saidPayText, withSaidPay } from '../../supabase/functions/_shared/saidPay';
 
 describe('claimedIncome', () => {
    it('reads both the dollar bands and the peso bands', () => {
@@ -26,5 +26,15 @@ describe('what they said they earn', () => {
       expect(saidPay('10_14k', null)).toBeNull();
       expect(saidPayText('10_14k', null)).toBe('₱10k–14k a month (the band we placed them in)');
       for (const none of [null, '', 25_000, 'x']) expect(saidPayText(none, null)).toBeNull();
+   });
+   it('the same as the code the ladder line starts from', () => {
+      expect(saidPayCode('under_10k', { band: 'b20' })).toBe('20_25k');
+      expect(saidPayCode('200_400', null)).toBe('200_400');
+      for (const none of [null, {}, { band: 'x' }]) expect(saidPayCode('under_10k', none)).toBeNull();
+   });
+   it('a profile an AI reads as "what they told us" holds their pay in words, or none', () => {
+      expect(withSaidPay({ profession: 'Cook', monthly_income: 'under_10k' }, { band: 'b20' })).toEqual({ profession: 'Cook', monthly_income: '₱20k–25k a month' });
+      expect(withSaidPay({ profession: 'Cook', monthly_income: 'under_10k' }, null)).toEqual({ profession: 'Cook' });
+      expect(withSaidPay(null, null)).toEqual({});
    });
 });

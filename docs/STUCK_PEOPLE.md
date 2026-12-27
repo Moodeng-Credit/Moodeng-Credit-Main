@@ -105,6 +105,11 @@ Since `20261227110000_card_owed_papers.sql`, `my_next_step` turns `reading`, `ca
   (`20261227220000_papers_page_asks_all.sql`), never a second link. What the team asked stays first. Left as they are: links
   about betting, a promise, an agent's proof or only our own question, someone we said no to, and someone whose request waits.
   A link opened straight from the chat asks only what the team picked.
+- Another paper than we asked for (payslips where we asked for the history): still missing, their turn, also while the rest of
+  that link waits for our team (`20261227230000_wrong_paper_still_missing.sql`, blocker `wrong_paper`). Only when the AI's own
+  copy of every file says so (`app_private.link_paper_is_another`, on `document_scans.doc_type`, never on the words of a
+  read). A file nobody read, one that can't be read, or a note they wrote with it: it stays with the team. They are told by
+  the card and by the check on quiet applications. Tests: `supabase/tests/wrong_paper.sh`.
 - PostHog: `next_step_shown` / `next_step_tap` with blocker `paper_missing`.
 
 ## One checklist per person

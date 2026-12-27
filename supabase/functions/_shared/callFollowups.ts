@@ -1,10 +1,13 @@
 import { toBase64 } from './base64.ts';
+import { withSaidPay } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
+import { theirBankFrom } from './theirBank.ts';
 import { withToday } from './aiToday.ts';
 import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
-import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, MAYBE_UNREAD, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
+import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, MAYBE_UNREAD, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, type TheirBank, toCopiedPapers } from './proofChecks.ts';
 
 // Call follow-ups (George + Emma, 2026-11-30): after a call the host presses Done and we ask the
 // borrower for what is still missing, with one proof link (proof_requests), instead of the host asking,
@@ -308,7 +311,7 @@ export const pickCallFollowups = async (
    notes: string,
    redFlags: string
 ): Promise<{ suggestions: Suggestion[]; unknownSkips: string[]; ai: boolean }> => {
-   const [userRes, screenRes, docsRes, requestRes, botRes, loansRes, definitions] = await Promise.all([
+   const [userRes, screenRes, docsRes, requestRes, botRes, loansRes, definitions, signUp] = await Promise.all([
       svc
          .from('users')
          .select('profession, income_type, monthly_income, other_income, income_description, gap_reasons')
@@ -331,13 +334,14 @@ export const pickCallFollowups = async (
       svc.from('booking_bot_answers').select('kind, items').eq('user_id', userId).order('created_at', { ascending: false }).limit(2),
       svc.from('loans').select('loan_amount, loan_status, reason').eq('borrower_user_id', userId).limit(3),
       // The income_definitions setting (incomeDefinitions.ts).
-      loadIncomeDefinitions(svc)
+      loadIncomeDefinitions(svc),
+      loadSignUpPay(svc, userId)
    ]);
 
    const sections = [
       ["HOST'S NOTES FROM THE CALL", plainNotes(notes) || '(none)'],
       ['HOST’S RED FLAGS', withoutPasswords(redFlags.trim()) || '(none)'],
-      ['PROFILE', userRes.data],
+      ['PROFILE', userRes.data && withSaidPay(userRes.data, signUp)],
       ['WHY THEY ASKED TO BORROW', requestRes.data],
       ['PROOF OF INCOME WE ALREADY HAVE', docsRes.data],
       ['PRE-SCREENING (recorded answers, graded)', screenRes.data],
@@ -452,6 +456,7 @@ Look for, item by item:
 - E-wallet or bank app screenshot, proof of address: whose name, the numbers or address shown, and whether it fits what they told us.
 - Any file: signs of editing (mismatched fonts, numbers that don't add up, cropped totals), a screenshot of a screenshot, or a different person's name.
 - Typed answers: do they answer the question, and do they fit the documents?
+- Name a bank or wallet only when its name or logo can be read in the file, or when they told us: never from the colours or the layout. Otherwise write "bank history".
 
 Write at most 6 short lines in plain English, most important first, each with the fact you saw ("Statement: 9 Casino Plus cash-ins in Oct, ₱2,350 total"). If a document is missing or unreadable, say so. A paper listed under ALREADY SENT TO US ANOTHER WAY is not missing: never write that it was not sent or not provided, also when they skipped it on this link. "worry": "serious" for gambling more than once, editing signs, or a different person's name on a payslip, statement or ID. A bill in the name of family or a landlord is normal in the Philippines: say whose name it is, and it is never "serious" by itself. "some" for anything else the officer should check (game top-ups are not one of them); "none" if it all fits.
 
@@ -502,6 +507,8 @@ const checkPapers = async (
       saidOn?: (item: string) => string | null;
       /** Files they sent that the AI doesn't get (locked, too big). */
       unread: string[];
+      /** The bank they say their pay goes into. */
+      theirs?: TheirBank;
    }
 ): Promise<{ checks: ProofCheck[]; unchecked?: true }> => {
    if (!files.length || !opts.histories) return { checks: [] };
@@ -542,7 +549,7 @@ const checkPapers = async (
       if (!first.payslips.length) return done(notes);
       const onFile = await opts.histories().catch(() => [] as PayHistory[]);
       const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-      return done([...sumChecks(first.payslips, again?.payslips ?? null), ...paydayChecks(first.payslips, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread]), ...notes]);
+      return done([...sumChecks(first.payslips, again?.payslips ?? null), ...paydayChecks(first.payslips, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread], opts.theirs ?? null), ...notes]);
    } catch (err) {
       console.error('call followups: sums not checked', err instanceof Error ? err.message : err);
       return { checks: [{ tone: 'warn', text: NOT_ADDED_UP }], unchecked: true };
@@ -582,13 +589,15 @@ export const readCallFollowupAnswers = async (
    // The function is stopped at about 400 s: give up before that, so the team is told it couldn't be read.
    const forMs = opts.forMs ?? 300_000;
    const until = Date.now() + forMs;
-   const [{ data: sheet }, { data: user }, definitions, ai] = await Promise.all([
+   const [{ data: sheet }, { data: person }, definitions, ai, signUp] = await Promise.all([
       svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-      svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle(),
+      svc.from('users').select('display_name, profession, monthly_income, income_description, pay_route').eq('id', row.user_id).maybeSingle(),
       // The income_definitions setting (incomeDefinitions.ts).
       loadIncomeDefinitions(svc),
-      readersFor(svc, opts.backupOnly)
+      readersFor(svc, opts.backupOnly),
+      loadSignUpPay(svc, row.user_id)
    ]);
+   const { pay_route, ...profile } = (person ?? {}) as Record<string, unknown>;
    const readSystem = followupReadSystem(definitions);
    const answers = row.answers ?? {};
    const labelOf = (id: string) => row.items.find((it) => it.id === id)?.label ?? id;
@@ -639,7 +648,9 @@ export const readCallFollowupAnswers = async (
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
    const elsewhere = opts.elsewhere ? await opts.elsewhere().catch(() => [] as string[]) : [];
-   const { checks, unchecked } = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null, unread: notSent });
+   // The bank they named themselves, in an answer to one of our questions or on the "How do you get paid?" card.
+   const theirs = theirBankFrom(row.items.filter((it) => it.kind === 'question').map((it) => answers[it.id]?.text), pay_route);
+   const { checks, unchecked } = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null, unread: notSent, theirs });
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
@@ -652,7 +663,7 @@ export const readCallFollowupAnswers = async (
    const partsFor = (sent: typeof files, alsoNotSent: string[]): AiPart[] => [
       {
          text: [
-            `WHAT THEY TOLD US: ${JSON.stringify(deepWithoutPasswords(lean(user ?? {})))}`,
+            `WHAT THEY TOLD US: ${JSON.stringify(deepWithoutPasswords(lean(withSaidPay(profile, signUp))))}`,
             `CALL NOTES: ${plainNotes(sheet?.notes) || '(none)'}`,
             `LOAN FOR: ${(sheet?.answers as { loanUse?: string } | null)?.loanUse ?? '(not written)'}`,
             'WHAT WE ASKED FOR AND WHAT THEY SENT:',
