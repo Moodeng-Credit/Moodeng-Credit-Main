@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronDown, RotateCw, Search, Send } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -12,6 +12,7 @@ import '@/app/admin/bento/path.css';
 import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
+import MissingItems from '@/app/admin/stuck/MissingItems';
 import { dotWords, PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
 import { loadStuckAll } from '@/app/admin/stuck/stuckApi';
 import {
@@ -38,7 +39,8 @@ import { saveTrail } from '@/app/admin/trail/adminTrail';
 
 // Approvals → Stuck people (/admin/stuck): everyone who started, is not finished and stopped in the last 7 days. Each has
 // a line of dots, one for every part of the way to a loan: what is done, what is missing, and the dot they stand on
-// (PathLine.tsx). Ranked by how far they are. A tap on a person drops their details down under their row, with "Send an
+// (PathLine.tsx). What is missing is red, and a button: it says what came, what counts and what to do (MissingItems.tsx).
+// Ranked by how far they are. A tap on a person drops their details down under their row, with "Send an
 // update" (UpdateBox.tsx): the only thing here that messages a borrower, and only after a person read the words.
 // "Get unstuck with Claude" (UnstickLink.tsx) opens Claude on this admin's computer for that one person.
 // Nothing here decides anything. Links: ?list=them, ?step=payslip (a dot), ?person=<user id>.
@@ -195,7 +197,8 @@ export default function StuckPeopleSection({ preview }: Props) {
          </div>
          <p className="bento-stuck-about">
             How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days.
-            Somebody who has not sent the interview leaves the list when they do not answer us for a day. Tap a person to see more.
+            Somebody who has not sent the interview leaves the list when they do not answer us for a day. Red is missing: tap it to see
+            why and what counts. Tap a person to see more.
          </p>
 
          <div role="group" aria-label="Whose move" className="bento-chips">
@@ -451,12 +454,19 @@ type RowProps = {
    onSent: () => void;
 };
 
-/** One person: who, what stops them, how we can reach them and what we told them; and beside it their line of dots. */
+/** One person: who, what stops them, what is missing, how we can reach them and what we told them; and beside it their line of dots. */
 function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, onSent }: RowProps) {
    const panelId = `stuck-panel-${row.userId}`;
    const { path, update } = row;
    // Not for somebody told a moment ago, or whom nothing reaches. Claude is for exactly those too.
    const canTell = !update?.fresh && row.reach.tone !== 'warn';
+   const [item, setItem] = useState<string | null>(null);
+   const opens = useMemo(() => new Set(row.items.map((i) => i.dot)), [row.items]);
+   const [, work] = rowLinks(row);
+   // The whole card opens, as before; what is a button or a text on its own does its own thing.
+   const onCard = (e: MouseEvent) => {
+      if (!(e.target as Element).closest('button, a, .bento-miss')) onToggle();
+   };
    return (
       <li
          className="bento-sr"
@@ -466,7 +476,8 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
          data-open={open ? '' : undefined}
          data-testid="stuck-row"
       >
-         <button type="button" className="bento-sr-line" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+         {/* The keyboard has the button around the name. */}
+         <div className="bento-sr-line" onClick={onCard}>
             <span className="bento-sr-face">
                <BentoPhoto className="bento-sr-photo" face={face} name={row.name.replace(/^@/, '')} />
                <span className="bento-sr-rank">
@@ -474,14 +485,14 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                   {rank}
                </span>
             </span>
-            <span className="bento-sr-who">
+            <button type="button" className="bento-sr-who" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
                <b>{row.name}</b>
                <span>
                   {row.stageWords}
                   {row.amount ? ` · ${row.amount}` : ''}
                   {path ? ` · ${path.done} of ${path.total} done` : ''}
                </span>
-            </span>
+            </button>
             {/* On the line it stands under their dot. */}
             {path?.here ? null : (
                <span
@@ -505,9 +516,40 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                   </span>
                ))}
             </span>
+            <div className="bento-sr-miss">
+               <MissingItems
+                  renderActions={(i) =>
+                     i.who === 'them' ? (
+                        canTell ? (
+                           <button className="bento-btn" onClick={onTell} type="button">
+                              <Send aria-hidden className="size-[18px]" strokeWidth={2.4} />
+                              Send an update
+                           </button>
+                        ) : null
+                     ) : i.who === 'us' ? (
+                        <Link className="bento-btn" to={(work ?? rowLinks(row)[0]).to}>
+                           {(work ?? rowLinks(row)[0]).label}
+                        </Link>
+                     ) : null
+                  }
+                  canTell={canTell}
+                  items={row.items}
+                  onPick={setItem}
+                  picked={item}
+               />
+            </div>
             {path ? (
                <span className="bento-sr-path">
-                  <PathLine late={row.late} path={path} waiting={row.waiting} />
+                  <PathLine
+                     late={row.late}
+                     onDot={(dot) => {
+                        const key = row.items.find((i) => i.dot === dot)?.key ?? null;
+                        setItem((was) => (was === key ? null : key));
+                     }}
+                     opens={opens}
+                     path={path}
+                     waiting={row.waiting}
+                  />
                </span>
             ) : null}
             <span className="bento-sr-foot">
@@ -520,7 +562,7 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                </span>
             </span>
             <ChevronDown aria-hidden className="bento-sr-fold" strokeWidth={2.6} />
-         </button>
+         </div>
          {open || !(canTell || folder) ? null : (
             <div className="bento-sr-do">
                <UnstickLink folder={folder} name={row.name} userId={row.userId} />

@@ -69,7 +69,8 @@ sends nothing twice. `message.all` on a card: `yes`, `lately` or `card` (only fr
 
 ## When
 
-Every 6 hours: 6 AM, 12 PM, 6 PM and 12 AM in Bangkok (cron `close-people-6h`), and with "Check now". Opening Home shows the last look at
+Every 6 hours: 6 AM, 12 PM, 6 PM and 12 AM in Bangkok (cron `close-people-6h`), and with "Check now". The planned ones also post the queue on
+Telegram first (docs/STUCK_PEOPLE.md). Opening Home shows the last look at
 once; when it is older than that, a new one runs behind it. Kept for 3 days in `close_boards`, to say what moved since the
 look before.
 
