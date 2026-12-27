@@ -131,7 +131,6 @@ const MoneyGuide = /* @__PURE__ */ lazyPage(() => import('@/views/academy/MoneyG
 const MoneyGuideTopic = /* @__PURE__ */ lazyPage(() => import('@/views/academy/MoneyGuideTopic'));
 const MoneyQuizPage = /* @__PURE__ */ lazyPage(() => import('@/app/money-quiz/page'));
 const NextLoanPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/NextLoanPreview'));
-const AreaTestPreview = /* @__PURE__ */ lazyPage(() => import('@/app/admin/areaTest/AreaTestPreview'));
 const OnboardingWelcome = /* @__PURE__ */ lazyPage(() => import('@/app/onboarding/welcome/page'));
 const PapersStepPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/PapersStepPreview'));
 const PartnerInvitePage = /* @__PURE__ */ lazyPage(() => import('@/app/partner/page'));
@@ -637,7 +636,6 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
-            {import.meta.env.DEV ? <Route path="/area-test-preview" element={<AreaTestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/video-answers-preview" element={<VideoAnswersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}

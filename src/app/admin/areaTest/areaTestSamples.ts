@@ -1,6 +1,6 @@
 import { type AreaPerson, parseAreaTest } from '@/app/admin/areaTest/areaTestModel';
 
-// Made-up people in the shape public.admin_area_test returns: for the tests and the DEV preview (/area-test-preview).
+// Made-up people in the shape public.admin_area_test returns, for the tests.
 const fine = (key: string, label: string, why = 'here') => ({ key, label, answer: 'fine', why });
 export const AREA_TEST_SAMPLE_ROWS: unknown[] = [
    {
