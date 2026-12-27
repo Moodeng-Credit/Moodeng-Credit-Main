@@ -115,11 +115,12 @@ const ai =
    };
 const lineOf = (talk: string, words: string) =>
    Number(/^\[(\d+)\]/.exec(talk.split('\n').find((l) => l.includes(words) && l.includes('THEM')) ?? '')?.[1] ?? 0);
-const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true) => {
+const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true, typed: number | null = null) => {
    const sent: string[] = [];
    const posts: string[] = [];
    const d: GoalDeps = {
       read: () => Promise.resolve(chat),
+      typed: () => Promise.resolve(typed),
       ai: ask,
       send: (_c, t) => (sent.push(t), Promise.resolve({ ok: sentOk })),
       post: (_s, t) => (posts.push(t), Promise.resolve()),
@@ -559,6 +560,25 @@ Deno.test('near our yes or no with open questions: asked in one message, saved o
    assertStringIncludes(sent[0], '2. Are you a tailor or a cashier now?');
    assertEquals([w.goal().matter, w.goal().state, w.goal().rounds, !!w.goal().more_at], ['more', 'asked', 1, true]);
    assertEquals(posts, []);
+});
+
+Deno.test('somebody of the team wrote last, on a phone or a computer: their message goes first', async () => {
+   const [phone, computer] = [say(200, false, 'Is the link working for you?', 'mobile'), say(200, false, 'Is the link working for you?')];
+   for (const [asked, typed] of [
+      [phone, null],
+      [computer, Date.parse(ago(200))]
+   ] as const) {
+      const w = world({ ...ON });
+      w.due.last_wrote = ago(300);
+      const { d, sent, posts } = deps([say(300, true, 'Hi, I finished the questions'), asked], ai(none), true, typed);
+      assertEquals((await runBettingGoal(w.svc, { now: NOW }, d)).moves, ['wait']);
+      assertEquals([sent, posts, w.goal().retry_at], [[], [], new Date(NOW + 2 * 3_600_000).toISOString()]);
+      // They wrote back: now it is ours to ask.
+      const back = deps([say(300, true, 'Hi, I finished the questions'), asked, say(100, true, 'Yes it works')], ai(none), true, typed);
+      w.due.last_wrote = w.due.news_at = ago(100);
+      assertEquals((await runBettingGoal(w.svc, { now: NOW }, back.d)).moves, ['ask']);
+      assertEquals(back.sent.length, 1);
+   }
 });
 
 Deno.test('switched off, or graded before the switch: nothing is asked', async () => {
