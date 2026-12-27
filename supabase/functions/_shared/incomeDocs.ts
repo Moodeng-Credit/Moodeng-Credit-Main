@@ -42,7 +42,7 @@ import {
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
-import { nameLevel } from './nameLevel.ts';
+import { isName, nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import {
@@ -1208,6 +1208,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({ code: 'number_matches_account', severity: 'info', detail: `The number this history belongs to (…${ownNumber!.slice(-4)}) is a phone number on their account.` });
    } else if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
       flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
+   } else if (ctx.kycName?.trim() && nameLevel(doc.holder_name, ctx.kycName) === null) {
+      // One word that is not theirs (a nickname they gave the account?), or only a form's own label: no ✅ for that either.
+      flags.push({ code: 'name_not_on_document', severity: 'info', detail: `The only name on it is “${doc.holder_name!.trim()}”, so it could not be compared with their ID.` });
    }
    flags.push(...nameFlags(doc, ctx.kycName));
 
@@ -3876,7 +3879,8 @@ export const pairAnswers = (questions: BorrowerQuestion[], answers: BorrowerAnsw
 /**
  * A send whose name couldn't be checked (no Didit yet), now that Didit has their name: the new checks
  * and flags, or null when there's nothing to do (already checked, no name on the document). A mismatch
- * found this late only flags the team (FLAG_ONLY): they may already be through onboarding. Pure.
+ * found this late only flags the team (FLAG_ONLY): they may already be through onboarding. A name that
+ * can't be compared (one word that is not theirs, nameLevel null) is no match: a person looks. Pure.
  */
 export const nameRecheck = (
    doc: {
@@ -3885,12 +3889,29 @@ export const nameRecheck = (
       extracted: { holder_name?: string | null; doc_type?: string | null; name_read?: NameRead } | null;
    },
    kycName: string
-): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string } | null => {
+): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string; unsure: boolean; tell: boolean } | null => {
    const flags = doc.flags ?? [];
    const holder = doc.extracted?.holder_name?.trim() ?? '';
    if (!holder || !kycName.trim() || !flags.some((f) => f.code === 'name_not_checked')) return null;
-   const unsure = nameFlags({ ...doc.extracted, holder_name: holder }, kycName).find((f) => f.code === 'name_unsure');
-   const matched = !unsure && namesMatch(holder, kycName);
+   // Only a form's own label ("Name of customer"): no name on it at all, nobody has to look.
+   const noName: Flag | null = isName(holder)
+      ? null
+      : { code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' };
+   // One word that is not theirs ("Lunaria") can be a nickname they gave the account or somebody else. We can't tell, so
+   // a person looks (paperChecks.ts has the same rule). Until 2026-12-27 it was written down as a match.
+   // A business permit keeps its own note: the name on it is the business's.
+   const cantTell = !noName && nameLevel(holder, kycName) === null;
+   const permit = doc.extracted?.doc_type === 'business_permit';
+   const oneWord: Flag | null =
+      cantTell && !permit
+         ? {
+              code: 'name_unsure',
+              severity: 'orange',
+              detail: `The only name on it is “${holder}”, their ID says “${kycName}”. One word is not enough to tell if it is theirs. Look at the paper.`
+           }
+         : null;
+   const unsure = noName ?? oneWord ?? nameFlags({ ...doc.extracted, holder_name: holder }, kycName).find((f) => f.code === 'name_unsure');
+   const matched = !unsure && !cantTell && namesMatch(holder, kycName);
    const flag: Flag = unsure
       ? unsure
       : matched
@@ -3898,50 +3919,70 @@ export const nameRecheck = (
       : nameMismatchFlag(doc.extracted?.doc_type, holder, kycName, ' (checked after Didit)');
    const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked' && f.code !== flag.code), flag];
    const checks = (doc.checks ?? []).map((c) =>
-      c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] } : c
+      c.key === 'identity'
+         ? { ...c, status: matched ? ('pass' as const) : noName ? ('skip' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] }
+         : c
    );
-   return { flags: nextFlags, checks, matched, holder };
+   return { flags: nextFlags, checks, matched, holder, unsure: !!unsure, tell: !matched && !noName };
 };
+
+/**
+ * How old a paper may be for the borrower to be asked whose name is on it, once their ID is checked. The question reaches them on
+ * Messenger too (paper_questions_to_tell goes by when it was asked, not by when the paper was sent), so an older paper goes to
+ * the team only. The same 14 days as the questions in the app (my_income_doc_questions).
+ */
+export const ASK_NAME_DAYS = 14;
 
 /**
  * kyc-cross-check, right after it stores Didit results: their proof-of-income sends from the last 120
  * days that said "name not checked yet" get compared with the ID name now. Matches update quietly; a
- * mismatch is posted to the KYC Telegram group + Discord. Never changes risk, score or a decision.
+ * mismatch is posted to the KYC Telegram group + Discord, once: whoever saves the result posts it. The borrower is asked
+ * about a recent paper only (ASK_NAME_DAYS). Never changes risk, score or a decision.
  * dry = only counts: nothing saved, nobody told.
  */
 export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId: string, kycName: string, opts: { dry?: boolean } = {}) => {
-   const { data: docs } = await supabase
+   const { data: docs, error } = await supabase
       .from('income_documents')
-      .select('id, flags, checks, extracted')
+      .select('id, created_at, flags, checks, extracted')
       .eq('user_id', userId)
       .eq('status', 'done')
       .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString());
-   const mismatches: string[] = [];
+   if (error) throw new Error(`papers not read: ${error.message}`);
+   const mismatches: Array<{ id: string; holder: string; old: boolean; unsure: boolean }> = [];
    let updated = 0;
-   for (const d of (docs ?? []) as Array<{ id: string; flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null }>) {
+   let failed = 0;
+   for (const d of (docs ?? []) as Array<{ id: string; created_at: string; flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null }>) {
       const next = nameRecheck(d, kycName);
       if (!next) continue;
+      const old = !(Date.parse(d.created_at) > Date.now() - ASK_NAME_DAYS * 86_400_000);
       if (opts.dry) {
          updated += 1;
-         if (!next.matched) mismatches.push(`${d.id}|${next.holder}`);
+         if (next.tell) mismatches.push({ id: d.id, holder: next.holder, old, unsure: next.unsure });
          continue;
       }
       // Only if it still says "not checked" (two runs at once don't both post). As JSON text: a plain list goes out as
       // {[object Object]}, the database refuses it, and until 2026-12-27 nothing was ever saved here.
-      const { data: saved, error } = await supabase
+      const { data: saved, error: saveError } = await supabase
          .from('income_documents')
          .update({ flags: next.flags, checks: next.checks })
          .eq('id', d.id)
          .contains('flags', JSON.stringify([{ code: 'name_not_checked' }]))
          .select('id')
          .maybeSingle();
-      if (error) console.error('income name recheck not saved', d.id, error.message);
+      // One that failed never keeps the others, or their post, from going on.
+      if (saveError) {
+         failed += 1;
+         console.error('income name recheck not saved', d.id, saveError.message);
+         continue;
+      }
       if (!saved) continue;
       updated += 1;
-      if (!next.matched) {
-         mismatches.push(`${d.id}|${next.holder}`);
-         await askWhosePaper(supabase, d.id, false).catch((err) => console.error('whose paper not asked', err));
-      }
+      if (!next.tell) continue;
+      mismatches.push({ id: d.id, holder: next.holder, old, unsure: next.unsure });
+      // Can't tell = a person looks first (nobody is asked about our own doubt).
+      if (old || next.unsure) continue;
+      const asked = await askWhosePaper(supabase, d.id, false).catch((err) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+      if (!asked.ok) console.error('whose paper not asked', d.id, 'error' in asked ? asked.error : '');
    }
    if (mismatches.length && !opts.dry) {
       const [{ data: user }, { data: chat }] = await Promise.all([
@@ -3949,14 +3990,14 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
       ]);
       const who = personOf(user, userId);
-      for (const m of mismatches) {
-         const [docId, holder] = m.split('|');
-         const text = `🪪 ${who}: name on their proof of income reads “${holder}”. That is not their ID name “${kycName}”.
-Checked now that Didit is done. Nothing was blocked — look before funding.`;
+      for (const { id: docId, holder, old, unsure } of mismatches) {
+         const notAsked = old || unsure ? (unsure ? 'They were not asked about it.' : `They were not asked about it: the paper is more than ${ASK_NAME_DAYS} days old.`) : '';
+         const text = `🪪 ${who}: name on their proof of income reads “${holder}”. ${unsure ? `We can't tell if that is their ID name` : 'That is not their ID name'} “${kycName}”.
+Checked now that Didit is done. Nothing was blocked — look before funding.${notAsked ? `\n${notAsked}` : ''}`;
          if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
             toDiscord({
-               title: `🪪 Name doesn't match their ID: ${who}`,
+               title: unsure ? `🪪 Can't tell if the name matches their ID: ${who}` : `🪪 Name doesn't match their ID: ${who}`,
                url: incomeDocUrl(docId),
                tone: 'bad',
                facts: [
@@ -3964,14 +4005,14 @@ Checked now that Didit is done. Nothing was blocked — look before funding.`;
                   { label: 'On their ID', value: kycName }
                ],
                checks: [],
-               footer: 'Nothing was blocked. Look before funding.',
+               footer: `Nothing was blocked. Look before funding.${notAsked ? ` ${notAsked}` : ''}`,
                buttons: incomePostButtons(docId, userId, false)
             }),
             { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
          ).catch(() => undefined);
       }
    }
-   return { updated, mismatches: mismatches.length };
+   return { updated, mismatches: mismatches.length, failed };
 };
 
 /**
@@ -3979,9 +4020,9 @@ Checked now that Didit is done. Nothing was blocked — look before funding.`;
  * the name on their newest approved ID. dry = only counts.
  */
 export const recheckIncomeNamesFor = async (supabase: SupabaseClient, userIds: string[], dry = true) => {
-   const people: Array<{ user: string; updated: number; mismatches: number } | { user: string; skipped: string }> = [];
+   const people: Array<{ user: string; updated: number; mismatches: number; failed: number } | { user: string; skipped: string }> = [];
    for (const user of userIds) {
-      const { data: id } = await supabase
+      const { data: id, error } = await supabase
          .from('kyc_identities')
          .select('full_name')
          .eq('user_id', user)
@@ -3990,6 +4031,7 @@ export const recheckIncomeNamesFor = async (supabase: SupabaseClient, userIds: s
          .order('session_created_at', { ascending: false })
          .limit(1)
          .maybeSingle();
+      if (error) throw new Error(`ID not read: ${error.message}`);
       const name = (id as { full_name?: string | null } | null)?.full_name?.trim();
       people.push(name ? { user, ...(await recheckIncomeNamesAfterId(supabase, user, name, { dry })) } : { user, skipped: 'no approved ID' });
    }
@@ -5418,8 +5460,9 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
 
 /**
  * "Whose paper is this?" for a send read before the question existed (kyc-cross-check {"income_whose_paper": id}), or before
- * their ID was checked (recheckIncomeNamesAfterId). Saves the question only: no message goes out, the app asks next time they
- * open it. dry = say what would be asked.
+ * their ID was checked (recheckIncomeNamesAfterId). Only saves the question, but that is not silent: the app asks it, and the
+ * same day a Messenger message says there is a question (questionsNudge.ts), however old the paper is. dry = say what would
+ * be asked.
  */
 export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = true) => {
    const { data: row } = await supabase

@@ -1103,6 +1103,8 @@ serve(async (req) => {
          await checkPapersOnFile(supabase, { userId: uid, dry: false, ms: 35_000 }).catch((err) =>
             console.error('paper checks after the ID failed', err instanceof Error ? err.message : err)
          );
+         // An ID that was turned down can be another person's or misread, and a name is compared only once: wait for the good one.
+         if (f.session_status !== 'Approved') continue;
          await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) =>
             console.error('income name recheck failed', err instanceof Error ? err.message : err)
          );
