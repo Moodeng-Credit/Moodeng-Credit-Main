@@ -23,6 +23,7 @@ import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import PersonLink from '@/app/admin/trail/PersonLink';
+import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -106,6 +107,9 @@ type PreScreening = {
    videos_watched: number | null;
    questions: Question[];
    answers: Answer[];
+   /** Saved so far by someone who has not pressed Send (unfinishedAnswers.ts). */
+   draft_answers?: Record<string, Partial<Answer> | null> | null;
+   draft_at?: string | null;
    income_files: IncomeFile[] | null;
    grade: {
       summary?: string;
@@ -139,7 +143,7 @@ type PreScreening = {
    user: (PaperPerson & { username: string | null; email: string | null }) | null;
 };
 
-const SELECT = `id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email, ${PAPER_PERSON_COLUMNS})`;
+const SELECT = `id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, draft_answers, draft_at, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email, ${PAPER_PERSON_COLUMNS})`;
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -362,6 +366,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
          <ul className="space-y-3">
             {shown.map((row) => {
                const verdict = row.verdict ? VERDICT[row.verdict] : null;
+               const given = answersToShow<Answer>(row);
                return (
                   <li
                      className={`rounded-2xl border-2 p-4 transition-opacity ${row.id === focusId ? 'border-[#7661f9] bg-[#1d1233]' : 'border-[#2b1d45] bg-[#150c26]'} ${row.team_decision && row.id !== focusId && !userId ? 'opacity-50 hover:opacity-100' : ''}`}
@@ -423,7 +428,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      <p className="mt-1 text-sm text-[#a89bb8]">
                         {bkk(row.created_at)} · {row.ref_code ? `affiliate ${row.ref_code}` : 'no affiliate code'}
                         {row.videos_watched === 0 && row.video_watched ? '' : ' · '}
-                        {row.videos_watched === 0 && row.video_watched
+                        {row.status === 'open'
+                           ? row.draft_at
+                              ? `last answer saved ${bkk(row.draft_at)}`
+                              : 'no answer saved yet'
+                           : row.videos_watched === 0 && row.video_watched
                            ? null
                            : row.videos_watched != null
                              ? row.video_watched
@@ -454,12 +463,13 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
                      <ol className="mt-3 space-y-3">
                         {row.questions.map((q, i) => {
-                           const answer = row.answers.find((a) => a.q === q.id);
+                           const answer = given.find((a) => a.q === q.id);
                            const graded = row.grade?.answers?.find((a) => a.q === q.id);
                            const path = answer?.video ?? answer?.audio ?? answer?.photo ?? answer?.doc ?? null;
                            const isFile = Boolean(answer?.photo || answer?.doc);
                            const second = secondListenView(row.second_listen, q.id, answer?.audio);
                            const sound = hearCheckView(row.hear_checks, q.id, answer?.audio);
+                           const words = unsentWords(row, answer?.audio);
                            return (
                               <li className="rounded-xl bg-[#1b1030] p-3" key={q.id}>
                                  <p className="text-sm font-black text-[#cfc6dd]">
@@ -482,6 +492,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                        </>
                                     ) : graded?.transcript ? (
                                        `“${graded.transcript}”`
+                                    ) : words ? (
+                                       `“${words}”`
                                     ) : answer?.photo ? (
                                        <span className="text-[#cfc6dd]">📸 {photoTiming(answer)}</span>
                                     ) : answer?.skip ? (
@@ -491,7 +503,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                     ) : answer?.doc ? (
                                        <span className="text-[#cfc6dd]">📄 Sent</span>
                                     ) : (
-                                       <span className="text-[#a89bb8]">Not heard.</span>
+                                       <span className="text-[#a89bb8]">{row.status === 'open' && !path ? 'Not answered yet.' : 'Not heard.'}</span>
                                     )}
                                  </p>
                                  {second ? (
@@ -563,7 +575,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                           ? 'Clip removed (older than 30 days, never signed up).'
                                           : answer?.text
                                             ? 'Typed answer.'
-                                            : 'No clip for this answer.'}
+                                            : row.status === 'open'
+                                              ? null
+                                              : 'No clip for this answer.'}
                                     </p>
                                  )}
                               </li>
