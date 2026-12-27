@@ -410,7 +410,7 @@ export default function StuckPeopleSection({ preview }: Props) {
          ) : null}
 
          {quiet.length && loaded && !error ? (
-            <details className="bento-notice mt-4" data-testid="stuck-quiet">
+            <details className="bento-notice mt-4 !block" data-testid="stuck-quiet">
                <summary className="cursor-pointer font-bold">
                   No answer for over a day ({quiet.length}): off the ranking until they do something
                </summary>

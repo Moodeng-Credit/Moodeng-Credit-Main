@@ -245,13 +245,15 @@ what our own check left open is now asked too, on Messenger, until it is answere
   most 3 messages. How it reads and asks: `docs/GAMBLING_CHECKS.md`, "The goal".
 - What they already told us, in the interview or in the chat, counts. Then nothing is asked.
 - Only people graded in the last 7 days who wait for our yes or no. The automatic follow-up goes first (3 hours), a papers link
-  goes first (12 hours), and it waits while the team is in the chat. Not somebody who looks like a no, not somebody held for
+  goes first (12 hours), and it waits while the team is in the chat. When somebody of the team wrote last and has no answer
+  yet, their message goes first: we ask only after the person wrote back. Not somebody who looks like a no, not somebody held for
   betting, not while a question of the team waits for them.
 - A made-up paper, a paper in another name and anything about health are never asked by the AI. A person looks.
 - It never says yes or no. The team gets one post when all is said, or when we stop asking.
 
 Switch: `telegram_bot_settings.goal_questions_since` = a time; only people graded after it. No row = off. Look without doing
-anything: `messenger-stuck-alerts {"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}`. Migration:
+anything: `messenger-stuck-alerts {"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}` (with the switch off it
+finds only people who also have a betting question). Migration:
 `20261227191000_ranking_focus.sql`. Tests: `supabase/tests/ranking_focus.sh`, `_shared/moreQuestions.test.ts`.
 
 What the database returns:

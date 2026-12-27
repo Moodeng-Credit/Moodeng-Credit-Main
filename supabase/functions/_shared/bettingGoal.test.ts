@@ -234,6 +234,8 @@ Deno.test('when to ask, wait, stop', () => {
    assertEquals(nextMove({ ...day, lastWrote: null }), { do: 'person', why: 'closed' });
    assertEquals(nextMove({ ...day, teamTypedAt: now - H / 2 }), { do: 'wait', until: now + H / 2 });
    assertEquals(nextMove({ ...day, putOffAt: now - H }), { do: 'wait', until: now + 2 * H });
+   assertEquals(nextMove({ ...day, teamTypedAt: now - 5 * H, teamFirst: true }), { do: 'wait', until: now + 2 * H });
+   assertEquals(nextMove({ ...day, lastWrote: now - 24 * H, teamFirst: true }), { do: 'person', why: 'closed' });
    assertEquals(nextMove({ ...day, waitingSince: now - 47 * H, lastWrote: now - 50 * H }), { do: 'wait', until: now + H });
    assertEquals(nextMove({ ...day, waitingSince: now - 48 * H }), { do: 'person', why: 'no_answer' });
    const night = nextMove({ ...day, daytime: (t) => t >= now + 5 * H });

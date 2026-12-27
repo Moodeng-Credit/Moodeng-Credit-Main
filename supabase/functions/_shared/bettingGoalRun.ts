@@ -118,6 +118,8 @@ const teamTyped = (chat: PageMessage[]): number | null => {
 
 export type GoalDeps = {
    read: (svc: Svc, contactId: string) => Promise<PageMessage[] | null>;
+   /** When the team last typed to them, also from a computer (messenger_contacts.team_typed_at). */
+   typed: (svc: Svc, contactId: string) => Promise<number | null>;
    ai: (feature: string, system: string, user: string) => Promise<unknown>;
    send: (contactId: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
    post: (svc: Svc, text: string, userId: string, username: string | null, approved: boolean) => Promise<void>;
@@ -131,6 +133,10 @@ export type GoalDeps = {
 };
 const real: GoalDeps = {
    read: readChat,
+   typed: async (svc, contactId) => {
+      const { data } = await svc.from('messenger_contacts').select('team_typed_at').eq('contact_id', contactId).maybeSingle();
+      return data?.team_typed_at ? Date.parse(data.team_typed_at) : null;
+   },
    ai: (feature, system, user) => askTwice(feature, system, user),
    send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
    picks: agentPicks,
@@ -406,14 +412,16 @@ export const runOne = async (
    // "I am an agent" is an answer too, also when nothing on the new list is settled by it.
    const progress = (before?.matter === 'held' && matter === 'agent') || goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
    const asks = goalAsks(matter, goals, parts, covered, u.market, more);
+   const typed = Math.max(teamTyped(recent) ?? 0, (contact && (await deps.typed(svc, contact))) || 0) || null;
    const move = nextMove({
       goals,
       nothingToAsk: !asks.length,
+      teamFirst: !!typed && typed > (lastWrote ?? 0) && openGoals(goals).every((g) => isMore(g.key)),
       ...(matter === 'held' ? { maxRounds: HELD_ROUNDS } : {}),
       rounds: saved?.rounds ?? 0,
       now,
       lastWrote,
-      teamTypedAt: teamTyped(recent),
+      teamTypedAt: typed,
       daytime: isDaytime,
       waitingSince: askedAt && (!lastWrote || lastWrote <= askedAt) && !progress ? askedAt : null,
       putOffAt: progress ? null : lastAsked(recent.filter((m) => !lastWrote || Date.parse(m.at) <= lastWrote))
