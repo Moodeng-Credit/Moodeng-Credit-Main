@@ -19,6 +19,7 @@ import { sentElsewhere } from './proofOnFile.ts';
 import { lastRoundUsed, nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
+import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -591,7 +592,13 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
  * The last check (lastCheck.ts) found something only they can settle: one more round on the same send, once per link.
  * True = the questions are on their screen now.
  */
-export const askOnceMore = async (supabase: SupabaseClient, id: string, open: string[]): Promise<boolean> => {
+export const askOnceMore = async (
+   supabase: SupabaseClient,
+   id: string,
+   open: string[],
+   write: typeof writeProofQuestions = writeProofQuestions,
+   tell: (supabase: SupabaseClient, id: string, count: number) => Promise<unknown> = tellOnceMore
+): Promise<boolean> => {
    const { data: row } = await supabase
       .from('proof_requests')
       .select('items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
@@ -599,7 +606,7 @@ export const askOnceMore = async (supabase: SupabaseClient, id: string, open: st
       .maybeSingle();
    const before = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || row.status !== 'submitted' || !open.length || lastRoundUsed(before) || (before?.list?.length && !before.done_at)) return false;
-   const list = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
+   const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read: { worry: 'some', lines: open } as FollowupRead,
@@ -616,7 +623,53 @@ export const askOnceMore = async (supabase: SupabaseClient, id: string, open: st
    // Only on the round we looked at: two last checks at the same moment ask once.
    const { data: saved, error } = await (before ? save.eq('ai_ask->>at', before.at) : save.is('ai_ask', null)).select('id');
    if (error) console.error('last check: questions not saved', error.message);
-   return !error && !!saved?.length;
+   if (error || !saved?.length) return false;
+   await tell(supabase, id, list.length);
+   return true;
+};
+
+/** What they are told about it. It shows on a locked phone, so it never says what the question is about. Pure. */
+export const onceMoreMessage = (count: number) => ({
+   title: count === 1 ? 'One question about your loan 💬' : `${count} questions about your loan 💬`,
+   body: `Your request is waiting, not rejected. We have ${count === 1 ? 'one short question' : `${count} short questions`} about what you sent. It takes 1 minute, no sign-in needed.`
+});
+/** On every channel they have, once per link. Not on Messenger while somebody of the team writes with them. Never throws. */
+export const tellOnceMore = async (supabase: SupabaseClient, id: string, count: number): Promise<string[]> => {
+   const sent: string[] = [];
+   try {
+      const { data: row } = await supabase
+         .from('proof_requests')
+         .select('token, user_id, user:users!proof_requests_user_id_fkey(chat_id, notif_account_activity, messenger_psid)')
+         .eq('id', id)
+         .maybeSingle();
+      if (!row) return sent;
+      const user = row.user as unknown as { chat_id?: string | null; notif_account_activity?: boolean | null; messenger_psid?: string | null } | null;
+      const msg = onceMoreMessage(count);
+      const url = proofLink(row.token);
+      const push = await sendPushToUser(supabase, row.user_id, () => ({ type: 'proof_request', title: msg.title, body: msg.body, url, tag: `proof-${id}` }), {
+         urgency: 'high'
+      }).catch(() => null);
+      if (push?.sent) sent.push('push');
+      if (user?.messenger_psid) {
+         const { teamStepIn } = await import('./messengerIncomeDocReply.ts');
+         const key = `last_check:${id}`;
+         if (
+            !(await teamStepIn(supabase, user.messenger_psid, new Date(Date.now() - 2 * 3_600_000).toISOString())) &&
+            (await sayOnce(supabase, user.messenger_psid, key, 7 * 24 * 60))
+         ) {
+            const res = await sendMessengerMessage(user.messenger_psid, { text: `${msg.title}\n${msg.body}`, card: { title: msg.title, button: { title: 'Answer', url } } });
+            if (res.ok) sent.push('Messenger');
+            else await unsay(supabase, user.messenger_psid, key);
+         }
+      }
+      if (user?.chat_id && user.notif_account_activity !== false) {
+         await sendTelegramMessage(user.chat_id, `${msg.title}\n\n${msg.body}`, { inlineKeyboard: [[{ text: 'Answer', url }]] }).then(() => sent.push('Telegram'));
+      }
+   } catch (err) {
+      console.error('last check: question not told', err instanceof Error ? err.message : err);
+   }
+   console.log(`[lastCheck] ${id} asked once more, ${count} → ${sent.join(', ') || 'nobody reached'}`);
+   return sent;
 };
 
 /** What we would ask about a link, from the read it already has (`asks` = ready questions to try with it: reads from

@@ -361,6 +361,20 @@ begin
 end;
 $do$;
 
+-- ── 6 ── The extra question of the last check is a message of ours too (the 30-minute look at quiet applications counts from it).
+do $do$
+declare
+  d text := coalesce((select pg_get_functiondef(p.oid) from pg_proc p where p.oid = to_regprocedure('app_private.our_reminders(uuid)')), '');
+  c_old constant text := 'union all select g.asked_at from public.betting_goals g';
+begin
+  if d <> '' and position('''last'' = ''true''' in d) = 0 then
+    if position(c_old in d) = 0 then raise exception 'our_reminders changed: add the last check by hand'; end if;
+    execute replace(d, c_old, 'union all select app_private.stage_ts(k.ai_ask ->> ''at'') from public.proof_requests k where k.user_id = p_user and k.ai_ask ->> ''last'' = ''true''
+    ' || c_old);
+  end if;
+end;
+$do$;
+
 revoke all on function app_private.last_check_on() from public, anon, authenticated;
 revoke all on function app_private.last_check(uuid) from public, anon, authenticated;
 revoke all on function app_private.last_check_on_hold() from public, anon, authenticated;

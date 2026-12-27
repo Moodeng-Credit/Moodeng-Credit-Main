@@ -3,6 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { recheckChatDates, withoutChatDate } from './incomeDocs.ts';
 import { bothLooks, lookAtWords, parseWordsLook, runLastCheck, teamText, type Verdict, wordsInput } from './lastCheck.ts';
 import { lastRoundUsed, nextRound } from './proofQuestions.ts';
+import { askOnceMore, onceMoreMessage } from './proofRequests.ts';
 
 // Made-up borrower; no real data.
 const LOAN = '11111111-2222-3333-4444-555555555555';
@@ -187,4 +188,27 @@ Deno.test('the payslip mark: looked at again once, and only another payslip in t
    assertEquals((await run({ ...DOC, flags: [{ ...RED, again: true }] }, other)).reads, 0);
    const unread = await run(DOC, null);
    assert(unread.gone === 0 && unread.saved.length === 0);
+});
+
+Deno.test('one more question: saved on the round we looked at, and told once', async () => {
+   const run = async (row: Record<string, unknown>, saved = [{ id: 'link' }]) => {
+      const told: number[] = [];
+      const filters: unknown[] = [];
+      const upd = { eq: (...a: unknown[]) => (filters.push(a), upd), is: (...a: unknown[]) => (filters.push(a), upd), select: () => Promise.resolve({ data: saved, error: null }) };
+      const patches: Array<{ ai_ask: { last?: boolean } }> = [];
+      const q = { select: () => q, eq: () => q, maybeSingle: () => Promise.resolve({ data: { items: ITEMS, answers: {}, files: [], status: 'submitted', submit_count: 1, ai_ask: null, ...row } }), update: (p: never) => (patches.push(p), upd) };
+      const ok = await askOnceMore({ from: () => q } as never, 'link', ['a gap'], () => Promise.resolve([{ id: 'ai1', q: 'Which bank?' }] as never), (_s, _i, n) => (told.push(n), Promise.resolve()));
+      return { ok, told, patches, filters };
+   };
+   const first = await run({});
+   assertEquals([first.ok, first.told, first.patches[0].ai_ask.last, first.filters.at(-1)], [true, [1], true, ['ai_ask', null]]);
+   const answered = { for: 1, at: 'T1', list: [{ id: 'ai1', q: 'x' }], answers: [], done_at: 'T2' };
+   assertEquals((await run({ ai_ask: answered })).filters.at(-1), ['ai_ask->>at', 'T1']);
+   const no = { ok: false, told: [] };
+   const short = (r: Awaited<ReturnType<typeof run>>) => ({ ok: r.ok, told: r.told });
+   assertEquals(short(await run({ ai_ask: { ...answered, last: true } })), no);
+   assertEquals(short(await run({ ai_ask: { ...answered, done_at: undefined } })), no);
+   assertEquals(short(await run({ status: 'reviewed' })), no);
+   assertEquals(short(await run({}, [])), no);
+   for (const n of [1, 3]) assert(!/bet|gambl|casino/i.test(JSON.stringify(onceMoreMessage(n))));
 });
