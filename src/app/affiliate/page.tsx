@@ -1477,7 +1477,7 @@ function AdminViewBanner({ viewing, who }: { viewing: AffiliateDashboardData['vi
             {viewing?.username && viewing.display_name ? <span className="text-[#cfc6dd]"> · @{viewing.username}</span> : null}
             <span className="text-[#cfc6dd]"> · pay out below</span>
          </span>
-         <Link to="/admin" className="shrink-0 font-semibold underline underline-offset-2">
+         <Link to="/admin/home" className="shrink-0 font-semibold underline underline-offset-2">
             Admin
          </Link>
       </div>

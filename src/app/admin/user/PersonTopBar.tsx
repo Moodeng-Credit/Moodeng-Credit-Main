@@ -14,7 +14,7 @@ const SURFACE = 'border-b border-[#2a1453] bg-[#120429]';
 const LINK_BUTTON =
    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[#3d1f6e] px-3 text-[13px] font-semibold text-white no-underline hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#6b55f7]';
 const PLACES = [
-   ['/admin', 'Home'],
+   ['/admin/home', 'Home'],
    ['/admin/calls', 'Calls'],
    ['/admin/collect', 'Collect']
 ] as const;

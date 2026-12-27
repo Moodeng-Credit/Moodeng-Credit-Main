@@ -8,7 +8,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 
 import AdminHome from '@/app/admin/AdminHome';
-import { bareAdminTab, dailyCheckResult, type MoneyLoan } from '@/app/admin/adminHomeModel';
+import { bareAdminTab, bareAdminTarget, dailyCheckResult, type MoneyLoan } from '@/app/admin/adminHomeModel';
 import { type AdminTab, adminTabPath, isAdminTab, navGroups, retiredTabTarget } from '@/app/admin/adminNav';
 import { forget, openPageCache, recall, remember } from '@/app/admin/adminPageCache';
 import AdminSearch from '@/app/admin/AdminSearch';
@@ -148,14 +148,14 @@ function AdminPanel() {
    const location = useLocation();
    const { tab: tabParam } = useParams<{ tab?: string }>();
    // The URL is the source of truth for the active tab: /admin/calls, /admin/collect, …
-   // Bare /admin is Home (see bareTab for the old links that still open the directory there).
+   // Bare /admin forwards to the page it stands for: /admin/home, or Users for an old ?q= / ?user= link.
    const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : bareTab();
    const setActiveTab = (tab: AdminTab) => navigate(adminTabPath(tab));
    // A page that was merged or removed: its old link goes to where the work lives now (adminNav.ts RETIRED_TABS).
-   const retiredTarget = retiredTabTarget(tabParam, location.search);
+   const forwardTo = tabParam ? retiredTabTarget(tabParam, location.search) : bareAdminTarget(location.search, location.hash);
    useEffect(() => {
-      if (retiredTarget) navigate(retiredTarget, { replace: true });
-   }, [retiredTarget, navigate]);
+      if (forwardTo) navigate(forwardTo, { replace: true });
+   }, [forwardTo, navigate]);
    const [homeLoans, setHomeLoans] = useState<MoneyLoan[] | null>(() => recall<MoneyLoan[]>('homeLoans') ?? null);
    // Each open loan's labels: whose money it is, and the team's "not counted" mark (loanLabels.ts).
    const [loanLabels, setLoanLabels] = useState<LoanLabels>(() => recall<LoanLabels>('loanLabels') ?? NO_LABELS);
@@ -514,7 +514,8 @@ function AdminPanel() {
       return <main className="min-h-screen bg-[#120429] p-8 text-xl font-black text-white">Checking admin access...</main>;
    }
    // On its way to the page that replaced it: draw nothing for that one moment.
-   if (retiredTarget) return null;
+   // Bare /admin already shows the right page while its address changes, so that one stays on screen.
+   if (tabParam && forwardTo) return null;
 
    if (!admin) {
       return (
