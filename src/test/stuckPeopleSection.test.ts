@@ -115,7 +115,7 @@ describe('Stuck people page', () => {
       await show();
       const faye = rowOf('Faye Villanueva');
       expect(dotsOf(faye)).toBe(
-         'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:missing funded:later'
+         'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:later funded:later'
       );
       expect([...faye.querySelectorAll('.bento-path-name')].map((n) => n.textContent)).toEqual([
          'Signed up',
@@ -134,7 +134,7 @@ describe('Stuck people page', () => {
       // Said once: under the dot, not in the corner as well.
       expect(faye.querySelector('.bento-sr-wait')).toBeNull();
       expect(faye.querySelector('[data-testid=path-line] .sr-only')?.textContent).toBe(
-         '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet; Loan request sent: missing, not sent.'
+         '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet.'
       );
       // A step we do not know: no dots, and the days stay in the corner.
       expect(dotsOf(rowOf('Mara Lim'))).toBe('');
@@ -149,6 +149,84 @@ describe('Stuck people page', () => {
          'They asked us something (Dec 24, 6:20 PM), nobody answered yet.'
       ]);
       expect(gaps('Bea Cruz')).toEqual([]);
+   });
+
+   describe('what is missing, as red buttons', () => {
+      const items = (name: string) =>
+         [...rowOf(name).querySelectorAll('.bento-miss-item')].map((b) => `${b.getAttribute('data-who')}: ${b.querySelector('b')?.textContent}`);
+      const more = () => host.querySelector('[data-testid=missing-more]');
+      const press = (name: string, item: string) =>
+         act(async () => ([...rowOf(name).querySelectorAll('.bento-miss-item')].find((b) => b.textContent?.includes(item)) as HTMLButtonElement).click());
+
+      it('one button for each thing, how many on top, and the sentence is not said twice', async () => {
+         await show();
+         expect(items('Faye Villanueva')).toEqual(['them: Payslips for the whole month', 'them: Electric bill']);
+         expect(rowOf('Faye Villanueva').querySelector('.bento-miss-count')?.textContent).toBe('2 things missing');
+         expect(rowOf('Faye Villanueva').querySelector('[data-testid=stuck-gap]')).toBeNull();
+         // Steps that are no paper have one too; ours are not counted as missing.
+         expect(items('Gino')).toEqual(['them: The interview']);
+         expect(items('Bea Cruz')).toEqual(['us: Your check of the request', 'us: Other papers']);
+         expect(rowOf('Bea Cruz').querySelector('.bento-miss-count')).toBeNull();
+         // A sentence without the data behind it stays a sentence.
+         expect(items('Ana Reyes')).toEqual([]);
+      });
+
+      it('a tap says what came, what counts and what to do; the row itself stays closed', async () => {
+         await show();
+         await press('Jun', 'history');
+         expect(more()?.textContent).toContain('Missing from them: One month of GCash or bank history');
+         expect(more()?.textContent).toContain('What came covers only 12 days.');
+         expect(more()?.textContent).toContain('What counts: One month of the account they are paid in');
+         expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
+         // One at a time; what nobody asked for is never called missing.
+         await press('Jun', 'Electric bill');
+         expect(host.querySelectorAll('[data-testid=missing-more]')).toHaveLength(1);
+         expect(more()?.textContent).toContain('Not asked yet: Electric bill');
+         expect(more()?.querySelector('button')).toBeNull();
+         await press('Jun', 'Electric bill');
+         expect(more()).toBeNull();
+         expect(draftUpdate).not.toHaveBeenCalled();
+      });
+
+      it('“Send an update” in it opens the words, and sends nothing', async () => {
+         draftUpdate.mockResolvedValue({ ok: false, reason: 'nothing_to_say' });
+         await show();
+         await press('Faye Villanueva', 'Payslips');
+         await act(async () => (more()?.querySelector('button') as HTMLButtonElement).click());
+         expect(draftUpdate).toHaveBeenCalledWith('u-faye');
+         expect(sendUpdate).not.toHaveBeenCalled();
+      });
+
+      it('ours lead to where the work is', async () => {
+         await show();
+         await press('Bea Cruz', 'Your check');
+         expect(more()?.textContent).toContain('Lenders do not see it yet.');
+         expect(more()?.querySelector('a')?.getAttribute('href')).toBe('/admin/requests?person=u-bea');
+      });
+
+      it('the red dot itself opens it too; a finished dot is no button', async () => {
+         await show();
+         const dots = [...rowOf('Faye Villanueva').querySelectorAll('[data-testid=path-line] .bento-path-stop')];
+         expect(dots.filter((d) => d.tagName === 'BUTTON').map((d) => d.textContent)).toEqual(['Payslip3 days', 'Bills']);
+         await act(async () => (dots[5] as HTMLButtonElement).click());
+         expect(more()?.textContent).toContain('Electric bill');
+         expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
+      });
+
+      it('a tap anywhere else on the card still opens the person', async () => {
+         await show();
+         await act(async () => (rowOf('Faye Villanueva').querySelector('.bento-sr-foot') as HTMLElement).click());
+         expect(host.querySelector('[data-testid=stuck-opened]')).not.toBeNull();
+      });
+
+      it('the person page has the same buttons', async () => {
+         await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+         const all = [...host.querySelectorAll<HTMLButtonElement>('.bento-miss-item')];
+         expect(all.map((b) => b.querySelector('b')?.textContent)).toEqual(['Payslips for the whole month', 'Electric bill']);
+         expect(host.querySelector('[data-testid=where-gap]')).toBeNull();
+         await act(async () => all[1].click());
+         expect(more()?.textContent).toContain('We asked for it, and nothing has come yet.');
+      });
    });
 
    it('who comes first can be changed', async () => {
@@ -448,7 +526,7 @@ describe('Stuck people page', () => {
    it('a link to one person opens their list with their row open', async () => {
       await show('/admin/stuck?person=u-faye');
       expect(button('Waiting on them').getAttribute('aria-pressed')).toBe('true');
-      expect(host.querySelector('[data-open] .bento-sr-words')?.textContent).toBe(
+      expect(host.querySelector('[data-open] .bento-sr-words')?.firstChild?.textContent).toBe(
          'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
       );
       expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papersElectric bill, Payslip');

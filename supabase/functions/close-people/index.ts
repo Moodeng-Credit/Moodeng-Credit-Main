@@ -2,7 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { askAbout, sendDraft, turnsOf } from '../_shared/closeAsk.ts';
-import { lookAtAll, runFollows, savedBoard, startFollow, stopFollow } from '../_shared/closeWork.ts';
+import { lookAtAll, queueOnly, runFollows, savedBoard, startFollow, stopFollow } from '../_shared/closeWork.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Admin → Home, "Who is close to a loan". Two doors:
@@ -16,6 +16,7 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 //     {"action": "start", …, "everyone": true}  "Write to everyone": the same, but never to somebody who heard from us lately
 //   our own timers (X-Admin-Token):
 //     {"run": "board"} every 6 hours, {"run": "follow"} the next messages. "dry": true saves and sends nothing.
+//     The 6-hour one also posts the queue of the last 48 hours on Telegram (_shared/queuePost.ts). {"run": "queue"} = only that.
 //     {"run": "send", "userId", "text"}       Claude on George's Mac, after his yes to the words. The rules of "Write to everyone".
 // The rules: _shared/closeBoard.ts, closeWork.ts, closeAsk.ts. Docs: docs/CLOSE_TO_A_LOAN.md.
 
@@ -48,6 +49,7 @@ serve(async (req) => {
             const board = await lookAtAll(svc, { planned: true, save: body.dry !== true });
             return json(body.dry ? board : { people: board.people.length });
          }
+         if (body.run === 'queue') return json({ queue: await queueOnly(svc, body.dry === true) });
          if (body.run === 'follow') return json({ did: await runFollows(svc, { dry: body.dry === true }) });
          if (body.run === 'send') {
             const id = idOf(body);

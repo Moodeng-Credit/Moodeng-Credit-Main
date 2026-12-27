@@ -11,6 +11,7 @@ import { type CardInput, closeBoard, type Extra, firstOf, type Follow, type Mess
 import type { CloseBoard, ClosePerson, ForAll } from './closePeople.ts';
 import { teamStepIn } from './messengerIncomeDocReply.ts';
 import type { PathFacts } from './personPath.ts';
+import { postQueue, type QueuePost, queuePost } from './queuePost.ts';
 import { type By, deliver, draftUpdate, lookAt, type Look, OPEN_MS, owedPapers, senders, sendUpdate, timerWays, type UpdateSenders, updateWords } from './personUpdateSend.ts';
 import { reminderText } from './personUpdate.ts';
 import type { QuietRow } from './quietCheck.ts';
@@ -146,17 +147,35 @@ const newOthersOf = async (svc: Svc, listed: readonly string[], now: number): Pr
 /** One of ours told them in the last 12 hours: the button would send nothing (person_update_claim). */
 const LATELY_MS = 12 * HOUR;
 
-/** Reads everybody again. `planned` = one of the four a day: what moved is always told since the planned one before. */
-export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean } = {}, now = Date.now()): Promise<CloseBoard> {
+async function everybody(svc: Svc, now: number): Promise<{ all: StuckPerson[]; people: StuckPerson[] }> {
    const all = must(await svc.rpc('admin_stuck_people', { p_days: LIST_JOIN_DAYS })) as StuckPerson[] | null;
    // Anything but a list is a fault: it must not read as "nobody is close".
    if (!Array.isArray(all)) throw new Error('The database sent no list.');
-   // Before the rest is read: dots and words are the slow part.
-   const people = all.filter((p) => onBoard(p, now));
-   const ids = people.map((p) => p.user_id);
+   return { all, people: all.filter((p) => onBoard(p, now)) };
+}
+async function pathsOf(svc: Svc, ids: string[]): Promise<Map<string, PathFacts>> {
    const parts = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) => ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
-   const [paths, extra, follows, before, quiet, heard] = await Promise.all([
-      Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[])),
+   const paths = await Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[]));
+   return new Map(paths.flat().map((f) => [f.user_id, f]));
+}
+/** The Telegram post about the queue (queuePost.ts), without the cards. Dry = only its text. */
+export async function queueOnly(svc: Svc, dry: boolean, now = Date.now()): Promise<QueuePost | string | null> {
+   const { all, people } = await everybody(svc, now);
+   const pathBy = await pathsOf(svc, people.map((p) => p.user_id));
+   return dry ? queuePost(all, pathBy, now) : await postQueue(svc, all, pathBy, now);
+}
+
+/** Reads everybody again. `planned` = one of the four a day: what moved is always told since the planned one before. */
+export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean } = {}, now = Date.now()): Promise<CloseBoard> {
+   // Before the rest is read: dots and words are the slow part.
+   const { all, people } = await everybody(svc, now);
+   const ids = people.map((p) => p.user_id);
+   const [pathBy, extra, follows, before, quiet, heard] = await Promise.all([
+      // The queue goes to Telegram with the same read, before the cards: a card that fails does not take it along.
+      pathsOf(svc, ids).then(async (found) => {
+         if (o.planned && o.save !== false) console.log('queue post:', await postQueue(svc, all, found, now));
+         return found;
+      }),
       svc.rpc('close_people_extra', { p_users: ids }).then((r: { data: unknown; error: { message: string } | null }) => must(r) as Record<string, Extra>),
       followsOf(svc, ids),
       // Half an hour of room: a planned look is never compared with itself.
@@ -164,7 +183,6 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
       quietOf(svc, people.filter((p) => QUIET_STAGES.has(p.stage)).map((p) => p.user_id)),
       heardOf(svc, ids)
    ]);
-   const pathBy = new Map(paths.flat().map((f) => [f.user_id, f]));
    const was = new Map((before?.people ?? []).map((p) => [p.userId, p.doneKeys]));
    const inputs = await inTurn(people.filter((p) => pathBy.has(p.user_id)), SIDE_BY_SIDE, async (person): Promise<CardInput> => {
       const path = pathBy.get(person.user_id) as PathFacts;

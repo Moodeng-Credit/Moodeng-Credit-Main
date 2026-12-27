@@ -154,7 +154,15 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-22T13:05:00Z',
       last_told_at: '2026-12-23T01:00:00Z',
       last_told_via: 'push',
-      team_line: 'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
+      team_line: 'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.',
+      missing: 'Missing from them: payslips for the whole month and electric bill.',
+      gaps: {
+         them: ['payslips for the whole month', 'electric bill'],
+         items: [
+            { id: 'papers_payslips', who: 'them', words: 'payslips for the whole month' },
+            { id: 'papers_electric', who: 'them', words: 'electric bill' }
+         ]
+      }
    },
    // Started the interview, recorded two videos, never sent.
    {
@@ -221,7 +229,15 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_told_at: '2026-12-24T02:00:00Z',
       last_told_via: 'messenger',
       team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.',
-      missing: 'Missing from them: one month of GCash or bank history (only 9 days came).'
+      missing: 'Missing from them: one month of GCash or bank history (only 12 days came). Not asked for yet: electric bill.',
+      gaps: {
+         them: ['one month of GCash or bank history (only 12 days came)'],
+         later: ['electric bill'],
+         items: [
+            { id: 'papers_history', who: 'them', words: 'one month of GCash or bank history (only 12 days came)' },
+            { id: 'papers_electric', who: 'later', words: 'electric bill' }
+         ]
+      }
    },
    // Approved, never opened the loan form.
    {

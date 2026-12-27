@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import MissingItems from '@/app/admin/stuck/MissingItems';
 import { PathLine } from '@/app/admin/stuck/PathLine';
 import { loadChecklist, loadPaths, loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import {
@@ -14,6 +15,7 @@ import {
    type PathFacts,
    personPath,
    type StuckFacts,
+   stuckRow,
    stuckRows,
    updateSeen,
    whereNow
@@ -53,6 +55,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
 
    const folder = useClaudeFolder(preview);
    const readFor = useRef(status);
+   const [item, setItem] = useState<string | null>(null);
 
    useEffect(() => {
       if (preview) return undefined;
@@ -85,6 +88,10 @@ export default function StuckLine({ userId, status, preview }: Props) {
    if (!words) return null;
    const now = got?.now ?? Date.now();
    const listed = Boolean(got && stuckRows(got.facts, got.now).some((r) => r.userId === userId));
+   // With the dots: a step that is no paper (the interview, the call) is a button too.
+   const facts = got?.facts.find((f) => f.user_id === userId);
+   const row = facts && where ? stuckRow(facts, now, path) : null;
+   const line = row?.path ?? (path ? personPath(path, now) : null);
    const whose = checklistAnswer(list) || (where ? WHOSE[where.row.list] : '');
    return (
       <div className="ph-no-capture mt-2.5 text-sm text-[#a89bb8]" data-clarity-mask="true">
@@ -103,14 +110,33 @@ export default function StuckLine({ userId, status, preview }: Props) {
                </>
             ) : null}
          </p>
-         {where?.row.gaps.map((gap) => (
+         {row?.gaps.map((gap) => (
             <p className="mt-1 break-words font-semibold text-white" data-testid="where-gap" key={gap}>
                {gap}
             </p>
          ))}
-         {path ? (
+         {row && row.items.length > 0 ? (
+            <div className="bento">
+               <MissingItems
+                  canTell={Boolean(path && listed) && !row.update?.fresh && row.reach.tone !== 'warn'}
+                  items={row.items}
+                  onPick={setItem}
+                  picked={item}
+               />
+            </div>
+         ) : null}
+         {line ? (
             <div className="mt-3 max-w-[760px]" data-testid="person-path">
-               <PathLine late={where?.row.late} path={personPath(path, now)} waiting={where?.row.waiting} />
+               <PathLine
+                  late={where?.row.late}
+                  onDot={(dot) => {
+                     const key = row?.items.find((i) => i.dot === dot)?.key ?? null;
+                     setItem((was) => (was === key ? null : key));
+                  }}
+                  opens={new Set(row?.items.map((i) => i.dot))}
+                  path={line}
+                  waiting={where?.row.waiting}
+               />
             </div>
          ) : null}
          {path && where && listed ? (

@@ -12,10 +12,11 @@ import {
    personPath,
    type PersonPath
 } from '../../../../supabase/functions/_shared/personPath';
+import { type Gaps, type OpenItem, openItems, pathWithItems } from '../../../../supabase/functions/_shared/stuckItems';
 import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
 
 export { personPath };
-export type { PathFacts, PathKey, PersonPath };
+export type { OpenItem, PathFacts, PathKey, PersonPath };
 
 const HOUR = 3600 * 1000;
 
@@ -41,6 +42,8 @@ export type StuckFacts = {
    team_line?: string | null;
    /** What is missing from them, what waits for us and what nobody asked for yet; and what their Messenger chat says. Also written in the database. */
    missing?: string | null;
+   /** The same as data: the buttons (stuckItems.ts). null = the step says it all, or an older database. */
+   gaps?: Gaps | null;
    chat?: string | null;
    /** Before the interview is sent: when we checked in with them since the last thing they did. */
    check_in_at?: string | null;
@@ -278,8 +281,10 @@ export type StuckRow = {
    line: string;
    /** false = `line` is our fallback, not the database's sentence. */
    lineGiven: boolean;
-   /** Under the sentence: what is missing, and what their Messenger chat says. */
+   /** Under the sentence: what is missing (only when it did not come as data), and what their Messenger chat says. */
    gaps: string[];
+   /** Everything open for them, one button each: theirs first, then ours, then what comes later. */
+   items: OpenItem[];
    blocker: string | null;
    /** They signed up outside the interview path: the pages about interviews do not have them. */
    oldPath: boolean;
@@ -336,9 +341,11 @@ const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them:
 /** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
 const FORM_DAYS = 7;
 
-/** What is missing, then what their chat says: only the ones the database sent. Pure. */
-export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>): string[] =>
-   [f.missing, f.chat].map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
+/** What is missing, then what their chat says: only the ones the database sent. With buttons it is not said twice. Pure. */
+export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>, buttons = false): string[] =>
+   [buttons && f.missing?.trim() !== 'No paper is missing.' ? null : f.missing, f.chat]
+      .map((t) => (typeof t === 'string' ? t.trim() : ''))
+      .filter(Boolean);
 
 /** One person's row. Pure. */
 export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): StuckRow {
@@ -352,6 +359,9 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
    // For a paper our AI is reading the list sends the day of the request, not the minute the reading began.
    const since = isDate(f.since) && f.blocker !== 'paper_reading' ? f.since : null;
    const hold = f.request?.hold ? holdWords(f.request.hold)?.badge : null;
+   const line = path ? personPath(path, now) : null;
+   // A sentence without the data behind it: the sentence stays, the dots alone would count something else.
+   const items = f.missing && !f.gaps ? [] : openItems(f.gaps, line);
    return {
       userId: f.user_id,
       name: f.name?.trim() || (f.username ? `@${f.username}` : 'No name'),
@@ -361,7 +371,8 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
       list,
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
-      gaps: gapLines(f),
+      gaps: gapLines(f, items.length > 0),
+      items,
       blocker: f.blocker ?? null,
       oldPath: f.detail?.old_path === true,
       since,
@@ -387,7 +398,7 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
            }
          : null,
       facts: detailFacts(f.detail),
-      path: path ? personPath(path, now) : null,
+      path: line && f.gaps ? pathWithItems(line, items) : line,
       update: updateSeen(path?.update, now)
    };
 }
