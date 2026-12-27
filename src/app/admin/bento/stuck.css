@@ -405,7 +405,7 @@
       flex: 0 0 auto;
       min-height: 38px;
    }
-   /* Two buttons: a line of their own until there is room beside the words. */
+   /* Two buttons: a line of their own until there is room. */
    .bento-sr[data-claude] .bento-sr-foot {
       padding-right: 0;
    }
@@ -419,6 +419,17 @@
    }
    .bento-sr-dots {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+
+/* Two buttons beside the words, as one button is. */
+@container stuck (min-width: 900px) and (max-width: 1039.98px) {
+   .bento-sr[data-claude] .bento-sr-foot {
+      padding-right: 420px;
+   }
+   .bento-sr[data-claude] .bento-sr-do {
+      position: absolute;
+      margin: 0;
    }
 }
 
@@ -452,14 +463,12 @@
    .bento-sr-told {
       display: block;
    }
-}
-
-@container stuck (min-width: 940px) {
-   .bento-sr[data-claude] .bento-sr-foot {
-      padding-right: 430px;
-   }
+   /* Both buttons under the dots. */
    .bento-sr[data-claude] .bento-sr-do {
       position: absolute;
       margin: 0;
+   }
+   .bento-sr[data-claude]:not([data-open]) .bento-sr-path {
+      padding-bottom: 42px;
    }
 }
