@@ -8,11 +8,15 @@ create schema app_private;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 create table public.users (id uuid primary key, loan_access_status text, blocked_for_good_at timestamptz);
 create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, status text, doc_type text, flags jsonb, verdict text,
-  decision text, decided_by text, file_hashes text[], read_retry_at timestamptz, files jsonb, checks jsonb, extracted jsonb, created_at timestamptz not null default now());
+  decision text, decided_by text, decided_at timestamptz, file_hashes text[], read_retry_at timestamptz, files jsonb, checks jsonb, extracted jsonb, created_at timestamptz not null default now());
 create table public.proof_requests (id uuid primary key default gen_random_uuid(), token text, user_id uuid, items jsonb, files jsonb, bet_find jsonb, status text,
   submitted_at timestamptz, created_at timestamptz not null default now(), review text, reviewed_by text, reviewed_at timestamptz);
 create table public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid, loan_status text, funded_at timestamptz, created_at timestamptz not null default now());
 create table public.loan_request_drafts (user_id uuid primary key, sent_at timestamptz, updated_at timestamptz);
+-- Stand-ins for the two functions 20261227150000 changes: only the pieces it looks for. What they say is tested in betting_counted_again.sh.
+create function app_private.paper_not_checked(p uuid) returns jsonb language plpgsql as $$ begin /* then nullif(coalesce(l.found -> 'names', '[]'::jsonb) || coalesce(l.found -> 'ai', '[]'::jsonb), '[]'::jsonb) end as names */ /* select 'gambling_maybe', 'May be betting, please look: ' || (select string_agg(n.name, ', ') from jsonb_array_elements_text(l.names) n(name)) || '.', 1000
+         where l.names is not null */ return null; end $$;
+create function app_private.open_issues(p uuid, l boolean) returns jsonb language plpgsql as $$ begin /* from app_private.betting_finds(p_user, v_since) x left join */ return null; end $$;
 \endif
 \if :{?run_tests}
 create temp table results (name text, ok boolean, detail text);
@@ -58,7 +62,9 @@ begin
   d := pg_temp.doc('{"checks": [{"key": "gambling", "photos": "not_checked"}], "flags": [{"code": "gambling_not_checked", "detail": "Please look."}]}');
   perform pg_temp.check('a check that failed', pg_temp.one(d, 'open', 'auto'), '{"open": 2, "auto": true}');
   d := pg_temp.doc('{"flags": [{"code": "gambling", "detail": "Lucky Reels 4"}]}');
-  perform pg_temp.check('betting already found: nothing to do', pg_temp.one(d, 'open'), null);
+  perform pg_temp.check('betting found in the rows, photos not read: it can be a part of it', pg_temp.one(d, 'open', 'auto'), '{"open": 2, "auto": true}');
+  d := pg_temp.doc('{"flags": [{"code": "gambling", "detail": "Lucky Reels 4"}], "checks": [{"key": "gambling", "photos": "checked"}]}');
+  perform pg_temp.check('...the photos were read too: nothing to do', pg_temp.one(d, 'open'), null);
   d := pg_temp.doc('{"doc_type": "payslip"}');
   perform pg_temp.check('a payslip is no money history', pg_temp.one(d, 'open'), null);
   d := pg_temp.doc('{"doc_type": "remittance", "extracted": {"transactions": [{"a": 1}]}}');
@@ -70,6 +76,8 @@ begin
 
   -- 2) left alone
   perform pg_temp.check('declined', pg_temp.one(pg_temp.doc('{"decision": "declined", "decided_by": "Team"}'), 'skip', 'auto'), '{"skip": "turned down", "auto": false}');
+  perform pg_temp.check('turned down by the betting rule, the account is open: read', pg_temp.one(pg_temp.doc('{"decision": "declined", "decided_by": "auto (gambling)"}'), 'skip', 'auto'), '{"skip": null, "auto": true}');
+  perform pg_temp.check('...and the account is closed', pg_temp.one(pg_temp.doc(jsonb_build_object('decision', 'declined', 'decided_by', 'auto (gambling)', 'user_id', pg_temp.u(2))), 'skip', 'auto'), '{"skip": "account closed", "auto": false}');
   perform pg_temp.check('sent back', pg_temp.one(pg_temp.doc('{"verdict": "resend"}'), 'skip', 'auto'), '{"skip": "sent back", "auto": false}');
   perform pg_temp.check('still being read', pg_temp.one(pg_temp.doc('{"status": "pending"}'), 'skip'), '{"skip": "our reader still has it"}');
   perform pg_temp.check('waits for another read of the whole paper', pg_temp.one(pg_temp.doc(jsonb_build_object('read_retry_at', now())), 'skip'), '{"skip": "our reader still has it"}');
@@ -155,6 +163,26 @@ begin
   perform pg_temp.read('income', d, ok1);
   perform pg_temp.check('an old paper with a PDF next to the photo: read, and not clean', pg_temp.one(d, 'open', 'others', 'clean'), '{"open": 0, "others": 1, "clean": false}');
 
+  -- 6b) the amount: news from 500 pesos more than the paper says, told once, and again only when it is 500 more than that
+  d := pg_temp.doc('{"flags": [{"code": "gambling", "detail": "1 line (Lucky Reels 8). PHP 1,200 out."}]}');
+  perform pg_temp.read('income', d, ok1 || jsonb_build_object(pg_temp.u(1) || '/p2.jpg', '{"ok": true, "names": ["Lucky Reels"], "bets": [{"n": "Lucky Reels", "a": 9000}]}'::jsonb));
+  perform pg_temp.check('the betting rows stay on the mark', pg_temp.one(d, 'photos') -> 'photos' -> 1 -> 'gambling' -> 'bets', '[{"a": 9000, "n": "Lucky Reels"}]');
+  perform public.late_photo_told('income', d, true, '{Lucky Reels}');
+  perform pg_temp.check('what the paper says', pg_temp.one(d, 'counted', 'bet', 'bet_news', 'auto'), '{"counted": 1200, "bet": null, "bet_news": false, "auto": false}');
+  perform pg_temp.check('no amount is no amount', to_jsonb(public.late_photo_bet('income', d, '{"open": 2}')), null);
+  perform public.late_photo_bet('income', d, '{"php": 1650, "open": 0, "names": ["Lucky Reels"]}');
+  perform pg_temp.check('450 more is no news', pg_temp.one(d, 'bet', 'bet_news', 'auto'), '{"bet": null, "bet_news": false, "auto": false}');
+  perform public.late_photo_bet('income', d, '{"php": 9000, "open": 0, "names": ["Lucky Reels"]}');
+  perform pg_temp.check('much more is, also after the names were told', jsonb_build_array(pg_temp.one(d, 'bet_news', 'found', 'open'), pg_temp.queued(d)), '[{"bet_news": true, "found": null, "open": 0}, true]');
+  perform pg_temp.check('one caller may post it', jsonb_build_array(public.late_photo_told('income', d, true, '{}', 9000), public.late_photo_told('income', d, true, '{}', 9000), public.late_photo_told('income', d, true, '{Lucky Reels}')), '[true, null, null]');
+  perform pg_temp.check('...then it is out of the queue, and the amount stays', jsonb_build_array(pg_temp.queued(d), pg_temp.one(d, 'bet') -> 'bet' -> 'php'), '[false, 9000]');
+  perform public.late_photo_told('income', d, false, '{}', 9000);
+  perform pg_temp.check('the post did not go out: put back', pg_temp.queued(d), 'true');
+  perform public.late_photo_told('income', d, true, '{}', 9000);
+  perform public.late_photo_bet('income', d, '{"php": 9400, "open": 0, "names": ["Lucky Reels"]}');
+  perform pg_temp.check('400 more than they were told: no second post', pg_temp.one(d, 'bet_news'), '{"bet_news": false}');
+  perform pg_temp.check('a flag with the amount as a number', pg_temp.one(pg_temp.doc('{"flags": [{"code": "gambling", "detail": "PHP 5 out", "bet": {"php": 720.5, "open": 0}}]}'), 'counted'), '{"counted": 720.5}');
+
   -- 7) the paper itself never changes
   d := pg_temp.doc('{"decision": "approved", "decided_by": "Team"}');
   l := pg_temp.link(); insert into public.loans (borrower_user_id, loan_status) values (pg_temp.u(1), 'Requested');
@@ -168,7 +196,7 @@ begin
 end $t$;
 
 -- 8) who may call what
-select pg_temp.check('only the service role', jsonb_agg(f.p order by f.p), '["late_photo_claim service_role", "late_photo_done service_role", "late_photo_marks service_role", "late_photo_papers service_role", "late_photo_told service_role"]')
+select pg_temp.check('only the service role', jsonb_agg(f.p order by f.p), '["late_photo_bet service_role", "late_photo_claim service_role", "late_photo_done service_role", "late_photo_marks service_role", "late_photo_papers service_role", "late_photo_told service_role"]')
   from (select p.proname || ' ' || r.r as p from pg_proc p cross join unnest(array['anon', 'authenticated', 'service_role']) r(r)
          where p.pronamespace in ('public'::regnamespace, 'app_private'::regnamespace) and p.proname like 'late_photo%' and has_function_privilege(r.r, p.oid, 'execute')) f;
 select pg_temp.check('nobody may touch the table itself', to_jsonb(bool_or(has_table_privilege(r.r, 'app_private.late_photo_checks', 'select,insert,update,delete'))), 'false') from unnest(array['anon', 'authenticated', 'service_role']) r(r);

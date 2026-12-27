@@ -12,7 +12,7 @@ import {
    personPath,
    type PersonPath
 } from '../../../../supabase/functions/_shared/personPath';
-import { LIST_DAYS, looksLikeNo, onList, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
+import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
 
 export { personPath };
 export type { PathFacts, PathKey, PersonPath };
@@ -39,6 +39,11 @@ export type StuckFacts = {
    last_told_via?: string | null;
    /** One sentence for the team, written in the database so the Telegram post says the same words. Never re-worded here. */
    team_line?: string | null;
+   /** What is missing from them, what waits for us and what nobody asked for yet; and what their Messenger chat says. Also written in the database. */
+   missing?: string | null;
+   chat?: string | null;
+   /** Before the interview is sent: when we checked in with them since the last thing they did. */
+   check_in_at?: string | null;
    request?: { amount?: number | string | null; hold?: string | null } | null;
    /** A group with its evidence, never a number. */
    risk?: { group?: string | null; label?: string | null; evidence?: string[] | null } | null;
@@ -271,6 +276,8 @@ export type StuckRow = {
    line: string;
    /** false = `line` is our fallback, not the database's sentence. */
    lineGiven: boolean;
+   /** Under the sentence: what is missing, and what their Messenger chat says. */
+   gaps: string[];
    blocker: string | null;
    /** They signed up outside the interview path: the pages about interviews do not have them. */
    oldPath: boolean;
@@ -327,6 +334,10 @@ const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them:
 /** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
 const FORM_DAYS = 7;
 
+/** What is missing, then what their chat says: only the ones the database sent. Pure. */
+export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>): string[] =>
+   [f.missing, f.chat].map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
+
 /** One person's row. Pure. */
 export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): StuckRow {
    const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
@@ -348,6 +359,7 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
       list,
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
+      gaps: gapLines(f),
       blocker: f.blocker ?? null,
       oldPath: f.detail?.old_path === true,
       since,
@@ -410,13 +422,24 @@ const newestFirst = (a: StuckRow, b: StuckRow) =>
 /** The facts of the dots, by user id (public.admin_people_paths). */
 export type Paths = Readonly<Record<string, PathFacts>>;
 
-/** Everyone who stopped in the last 7 days and does not look like a no, the newest first. Pure. */
+/** Everyone who stopped in the last 7 days, does not look like a no and is not quiet at the bottom, the newest first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}): StuckRow[] {
    return facts
-      .filter((f) => !looksLikeNo(f))
+      .filter((f) => !looksLikeNo(f) && !quietAtBottom(f, now))
       .map((f) => stuckRow(f, now, paths[f.user_id]))
       .filter((r) => onList(r, now))
       .sort(newestFirst);
+}
+
+export type QuietRow = { userId: string; name: string; line: string };
+/** Off the ranking: we checked in, no answer for over a day (quietAtBottom). They come back with the next thing they do. Asked last first. Pure. */
+export function quietRows(facts: readonly StuckFacts[], now: number): QuietRow[] {
+   return facts
+      .filter((f) => !looksLikeNo(f) && quietAtBottom(f, now))
+      .map((f) => ({ at: f.check_in_at as string, row: stuckRow(f, now) }))
+      .filter(({ row }) => onList(row, now))
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.row.name.localeCompare(b.row.name))
+      .map(({ at, row }) => ({ userId: row.userId, name: row.name, line: `${row.stageWords}, we asked ${howLong(at, now)} ago` }));
 }
 
 export type LeftOut = { userId: string; name: string; why: string };
@@ -523,22 +546,41 @@ export function stuckView(
    return { groups, steps, step, shown: shown.length };
 }
 
-/** How many people the box on Home names. */
+/** How many people the box on Home names as closest to a loan, and how many new ones before "Show all". */
 export const HOME_TOP = 5;
-/** Admin Home: the same numbers as the page, and the people closest to a loan. Takes `stuckRows`. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): {
+export const HOME_NEW = 10;
+/** 00:00 yesterday, Bangkok: "new" on Home = signed up yesterday or today. Pure. */
+export const newFrom = (now: number): number => Math.floor((now + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 31 * HOUR;
+/** "Signed up today, 8:23 AM" (Bangkok). Pure. */
+export function joinedWords(joined: string, now: number): string {
+   const at = new Date(joined).getTime();
+   const time = new Date(joined).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
+   return `Signed up ${at >= newFrom(now) + 24 * HOUR ? 'today' : 'yesterday'}, ${time}`;
+}
+/**
+ * Admin Home: the same numbers as the page, everyone who signed up yesterday or today, and the people closest to a loan.
+ * The new ones have their own list: they have the most dots left, so they never come near the top of the other one.
+ * Takes `stuckRows`. Pure.
+ */
+export function homeSummary(
+   rows: readonly StuckRow[],
+   now: number
+): {
    line: string;
    counts: Record<TabKey, number>;
    steps: Record<StepKey, number> | null;
+   fresh: StuckRow[];
    top: StuckRow[];
 } {
    const counts = tabCounts(rows);
    const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
+   const close = ranked(rows, 'close');
    return {
       line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
       counts,
       steps: stepCounts(rows),
-      top: ranked(rows, 'close').slice(0, HOME_TOP)
+      fresh: close.filter((r) => r.joined && new Date(r.joined).getTime() >= newFrom(now)),
+      top: close.slice(0, HOME_TOP)
    };
 }
 
@@ -570,7 +612,10 @@ export const isListMissing = (error: unknown): boolean => {
 export const isPathsMissing = (error: unknown): boolean => {
    const e = (error ?? {}) as { code?: string; message?: string };
    if (e.code === 'PGRST202') return true;
-   return /admin_people_paths/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
+   return (
+      /admin_people_paths/.test(e.message ?? '') &&
+      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
+   );
 };
 
 // ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────

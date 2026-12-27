@@ -1,6 +1,6 @@
 import { act, createElement as h, type ReactNode, useEffect } from 'react';
 
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { forget } from '@/app/admin/adminPageCache';
@@ -55,6 +55,29 @@ afterEach(() => {
 });
 
 describe('the admin page', () => {
+   it.each([
+      ['/admin', '/admin/home'],
+      ['/admin/home', '/admin/home'],
+      ['/admin?q=Zelda&user=u1', '/admin/users?q=Zelda&user=u1'],
+      ['/admin/people?q=ana', '/admin/users?q=ana']
+   ])('%s shows %s in the address bar', async (from, to) => {
+      const at = { path: '', how: '' };
+      const Address = () => {
+         const { pathname, search } = useLocation();
+         at.path = `${pathname}${search}`;
+         at.how = useNavigationType();
+         return null;
+      };
+      const page = await draw(
+         h('div', null, h(Address), h(Routes, null, h(Route, { path: '/admin/:tab?', element: h(AdminPanelPage) }))),
+         from
+      );
+      expect(at.path).toBe(to);
+      // Replaced, not added: the Back button must not bounce between the two addresses.
+      if (from !== to) expect(at.how).toBe('REPLACE');
+      await page.end();
+   });
+
    it('says 12 in the menu, on the chip and in the box, and goes to 11 when somebody else marks a loan', async () => {
       const page = await open('/admin/users');
       expect(await page.shows(/Money ?12.*12 People late.*Late right now ?\$186 ?12 people/)).toBe(true);

@@ -63,8 +63,8 @@ describe('admin navigation', () => {
       expect(retiredTabTarget(undefined)).toBeNull();
    });
 
-   it('gives Home the bare /admin path', () => {
-      expect(adminTabPath('home')).toBe('/admin');
+   it('gives every page its own address, Home too', () => {
+      expect(adminTabPath('home')).toBe('/admin/home');
       expect(adminTabPath('collect')).toBe('/admin/collect');
    });
 });

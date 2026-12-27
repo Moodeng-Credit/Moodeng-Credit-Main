@@ -20,7 +20,7 @@ create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create table public.users (id uuid primary key, display_name text, facebook_name text, username text, market text, loan_access_status text,
    is_didit text, walt_address text, walt_ready_at timestamptz, telegram_username text, loan_requests_blocked boolean, cs integer);
 create table public.borrower_loan_caps (user_id uuid primary key, cap_usd numeric, soft boolean);
-create table public.admin_audit_logs (actor_user_id uuid, action text, target_table text, target_user_id uuid, metadata jsonb);
+create table public.admin_audit_logs (actor_user_id uuid, action text, target_table text, target_id uuid, target_user_id uuid, metadata jsonb);
 create or replace function app_private.effective_limit(p_cs numeric) returns numeric language sql immutable set search_path to ''
 as $$ select case when p_cs is null or p_cs <= 0 then 15::numeric else least(greatest(p_cs, 10), 135) end $$;
 create or replace function app_private.paced_limit_at(p_user uuid, p_now timestamptz, p_requesting boolean default false) returns numeric language sql stable
@@ -344,6 +344,25 @@ set role authenticated;
 select pg_temp.ok('the team reads both', (select count(*) = 2 from public.old_loan_contracts) and (select count(*) >= 3 from public.borrower_categories));
 reset role;
 select pg_temp.ok('the list: who signed', public.admin_old_loan_plans(pg_temp.u(21)) -> 0 -> 'contract' ->> 'name' = 'ana cruz' and public.admin_old_loan_plans(pg_temp.u(22)) -> 0 -> 'contract' = 'null'::jsonb);
+
+-- Got scammed, not in the program (20261227163100)
+reset role;
+select pg_temp.me(24);
+set role authenticated;
+select pg_temp.raises('a borrower marks nobody', $q$ select public.admin_set_scammed(auth.uid(), true) $q$, 'not authorized');
+reset role;
+select pg_temp.me(9);
+set role authenticated;
+select public.admin_set_scammed(pg_temp.u(24), true);
+select public.admin_set_scammed(pg_temp.u(24), true);
+select public.admin_set_scammed(pg_temp.u(21), true);
+select pg_temp.raises('nobody by that id', $q$ select public.admin_set_scammed(gen_random_uuid(), true) $q$, 'Person not found');
+select pg_temp.ok('the team marks people, in the program or not', (select count(*) = 2 from public.borrower_categories where category = 'scammed') and (select count(*) = 2 from public.borrower_categories where user_id = pg_temp.u(21)));
+select public.admin_set_scammed(pg_temp.u(21), false);
+select public.admin_set_scammed(pg_temp.u(21), false);
+reset role;
+select pg_temp.ok('taken off: the program group stays', (select string_agg(category, ',') = 'mahjid_program' from public.borrower_categories where user_id = pg_temp.u(21)));
+select pg_temp.ok('each change is in the log once', (select count(*) = 3 from public.admin_audit_logs where action = 'borrower_scammed'));
 
 -- Closed, not refunded (20261225160000). 31 follows the note through, 32 is undone, 33's note is marked done by hand, 34 real refund
 create or replace function pg_temp.note(n int) returns text language sql as $$ select string_agg(lines -> 0 ->> 'text', ' | ') from public.team_notes where user_id = pg_temp.u(n) and source = 'old_loan' and done_at is null $$;

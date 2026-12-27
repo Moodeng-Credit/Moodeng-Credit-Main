@@ -1,4 +1,4 @@
--- Who may be asked "are you still interested?" (20261227120000_still_interested.sql). Run with still_interested.sh.
+-- Who may be asked "are you still interested?" (20261228060000_still_interested.sql). Run with still_interested.sh.
 \if :{?stand_ins}
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -12,8 +12,17 @@ create table public.messenger_contacts (contact_id text primary key, last_seen_a
 create table public.person_updates (id uuid default gen_random_uuid(), user_id uuid, ways text[], created_at timestamptz default now());
 create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, status text, team_decision text, draft_at timestamptz);
 create table public.intake_interviews (pre_screening_id uuid, updated_at timestamptz, not_now_until date, help jsonb);
-create table public.betting_goals (pre_screening_id uuid, user_id uuid, state text);
+create table public.betting_goals (pre_screening_id uuid, user_id uuid, state text, asked_at timestamptz);
 create table public.telegram_bot_settings (key text primary key, value text);
+-- Our reminders as 20261227191000 left them, with a line somebody else added since.
+create schema app_private;
+create function app_private.our_reminders(p_user uuid) returns table (at timestamptz) language sql stable security definer set search_path to '' as $f$
+  select x.at from (
+    select n.created_at as at from public.person_updates n where n.user_id = p_user and cardinality(n.ways) > 0
+    union all select g.asked_at from public.betting_goals g where g.user_id = p_user
+    union all select p.draft_at from public.pre_screenings p where p.user_id = p_user and p.status = 'somebody else'
+  ) x where x.at is not null and x.at <= now();
+$f$;
 \endif
 \if :{?run_tests}
 begin;
@@ -66,6 +75,9 @@ begin
   perform pg_temp.want('said yes yesterday', (select coalesce(skip, 'ask') || asked || last_step from public.still_interested_rows(array[v])), 'ask1reading');
   v := pg_temp.person('three'); insert into public.still_interested (user_id, contact_id, step, asked_at) select v, 'three', 'reading', now() - i * interval '1 day' from generate_series(1, 3) i;
   perform pg_temp.want('three times already', pg_temp.skip('three') || pg_temp.due('three'), 'asked_enoughfalse');
+  perform pg_temp.want('counts as our reminder, once each', (select count(*)::text from app_private.our_reminders(v)), '3');
+  insert into public.pre_screenings (user_id, status, draft_at) values (v, 'somebody else', now() - interval '1 day');
+  perform pg_temp.want('the line of somebody else is still there', (select count(*)::text from app_private.our_reminders(v)), '4');
   v := pg_temp.person('no'); insert into public.still_interested (user_id, contact_id, step, asked_at, answer) values (v, 'no', 'reading', now() - interval '40 days', 'no');
   perform pg_temp.want('said no 40 days ago', pg_temp.skip('no'), 'said_no');
 

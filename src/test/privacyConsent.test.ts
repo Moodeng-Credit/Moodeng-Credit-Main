@@ -198,6 +198,8 @@ describe('the full notice', () => {
       expect(text).toContain('National Privacy Commission');
       expect(text).toContain('support@moodeng.app');
       expect(text).toContain('Didit');
+      // the daily Claude batch reads borrowers' papers (claude_reads)
+      expect(text).toContain('DeepSeek, Google Gemini and Claude (made by Anthropic) read your income proof');
       // the owner's answers are in; nothing a visitor sees is a blank
       expect(text).not.toContain('TO CONFIRM');
       expect(text).toContain('Our Data Protection Officer is our founder.');

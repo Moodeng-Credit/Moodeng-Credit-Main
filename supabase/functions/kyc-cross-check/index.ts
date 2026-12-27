@@ -14,6 +14,7 @@ import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { runHeldAgain } from '../_shared/heldAgain.ts';
+import { runLoanOffer } from '../_shared/loanOffer.ts';
 import { tryInterview } from '../_shared/intakeInterviewTry.ts';
 import { hearGateTry } from '../_shared/hearGate.ts';
 import { incomeDocReadDry } from '../_shared/incomeDocDry.ts';
@@ -63,6 +64,7 @@ import { gamblingBench } from '../_shared/statementGambling.ts';
 import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { runStuckChats } from '../_shared/stuckChats.ts';
 import { postStuckPeople } from '../_shared/stuckPeople.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
@@ -464,6 +466,7 @@ serve(async (req) => {
       /** With one of these two and an id: start it and answer at once. */
       start?: boolean;
       prescreen_held?: string;
+      clean_for_loan?: string;
       /** With prescreen_gambling_retry: read by the backup reader instead of Gemini. */
       backup_reader?: boolean;
       proof_gaps?: string;
@@ -545,8 +548,19 @@ serve(async (req) => {
    // 09:10 Bangkok (cron stuck-people-daily): who is stuck, on what and whose move, to the team's Telegram group
    // (_shared/stuckPeople.ts, docs/STUCK_PEOPLE.md). {"dry": true} = return the text, send nothing. Messages no borrower.
    if (body.stuck_people !== undefined) {
-      if (body.stuck_people !== 'post') return jsonResponse({ error: 'stuck_people must be "post"' }, 400);
+      if (body.stuck_people !== 'post' && body.stuck_people !== 'read')
+         return jsonResponse({ error: 'stuck_people must be "post" or "read"' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // Every 10 minutes (cron stuck-chats-10min): read the chats with something new, say what is missing (stuckChats.ts).
+      if (body.stuck_people === 'read') {
+         const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string' && UUID_RE.test(x)) : undefined;
+         const run = runStuckChats(svc, { dry: body.dry === true, ids });
+         if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+            EdgeRuntime.waitUntil(run.then((r) => console.log(`[stuck chats] ${JSON.stringify({ ...r, people: undefined })}`)));
+            return jsonResponse({ ok: true, started: true });
+         }
+         return jsonResponse(await run);
+      }
       return jsonResponse(await postStuckPeople(svc, { dry: body.dry === true, daily: body.daily === true }));
    }
    // ~75 s after a follow-up reply on Messenger (sendpulse-events): read the round (preScreenLoop.ts).
@@ -665,6 +679,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.prescreen_held)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await runHeldAgain(svc, body.prescreen_held, { dry: body.dry === true }));
+   }
+   // Everything is in and nothing is odd: the team is told once, with "Approve for loan" (_shared/loanOffer.ts; the sweep
+   // starts it). {"dry": true} = what the rule says about them; nothing is checked, saved or posted.
+   if (typeof body.clean_for_loan === 'string') {
+      if (!UUID_RE.test(body.clean_for_loan)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runLoanOffer(svc, body.clean_for_loan, { dry: body.dry === true }));
    }
    // "Ask them" on New applicants → Approve or reject (_shared/applicantAsk.ts). loan-weekly-digest checked who is asking.
    // {"applicant_ask": "draft", "id"} = the question we would ask; saves and sends nothing.

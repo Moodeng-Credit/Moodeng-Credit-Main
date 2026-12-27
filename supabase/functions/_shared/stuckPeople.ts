@@ -5,7 +5,7 @@
 // and Admin → Stuck people always say the same. Nobody is messaged, held, approved or turned down.
 //
 // The same people as the page (stuckList.ts): stopped in the last 7 days, the newest first, and the ones who look like
-// a no named apart in one line.
+// a no named apart in one line. Who has not sent the interview and did not answer us for a day is only counted.
 //
 // Switch: telegram_bot_settings.stuck_post. The migration sets it 'off': it goes 'on' once Admin → Stuck people is live,
 // because the post sends the team there. Chat: stuck_post_chat_id, else the
@@ -14,7 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { preScreeningChat } from './preScreening.ts';
-import { LIST_DAYS, looksLikeNo, onList, warningsOf } from './stuckList.ts';
+import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -31,8 +31,13 @@ export type StuckRow = {
    whose: string;
    blocker?: string | null;
    team_line: string | null;
+   /** What is missing from them, what waits for us, what nobody asked for yet; and what their chat says (20261227140000). */
+   missing?: string | null;
+   chat?: string | null;
    /** An open link, and none of the ways our reminders use: a person has to write to them. */
    write_by_hand?: boolean;
+   /** Before the interview is sent: when we checked in with them since the last thing they did (20261227191000). */
+   check_in_at?: string | null;
    detail?: Record<string, unknown> | null;
 };
 
@@ -80,6 +85,8 @@ const NEWEST = 3;
 const LEFT_OUT_MAX = 5;
 const BY_HAND = 4;
 const LINE_MAX = 180;
+const GAP_MAX = 260;
+const THEIRS_MAX = 14;
 const TEXT_MAX = 3600;
 
 /** "@name" would file the whole post under that one account (telegram.ts), and an email could too. */
@@ -112,8 +119,15 @@ const person = (r: StuckRow, now: number, mark: string) => {
    const line = short(noHandle(r.team_line ?? ''), LINE_MAX) || 'Open the person to see why.';
    // Some sentences carry the day themselves ("held since Oct 2 (84 days)"): not twice.
    const since = /\bsince [A-Z][a-z]{2} \d/i.test(line) ? null : sinceWords(r, now);
-   return `${mark} ${[nameOf(r), since].filter(Boolean).join(', ')}\n   ${line}`;
+   return `${mark} ${[nameOf(r), since].filter(Boolean).join(', ')}\n   ${line}${gapLines(r)}`;
 };
+/** What is missing and what the chat says, each on its own line; nothing when neither is known. */
+const gapLines = (r: StuckRow) =>
+   [r.missing, r.chat]
+      .map((t) => short(noHandle(t ?? ''), GAP_MAX))
+      .filter(Boolean)
+      .map((t) => `\n   ${t}`)
+      .join('');
 /** "+9 more: 5 yes or no, 1 held request": what the people who did not fit wait for. */
 const more = (rest: StuckRow[]) => {
    if (!rest.length) return [];
@@ -123,6 +137,25 @@ const more = (rest: StuckRow[]) => {
    return [`+${rest.length} more in the full list: ${what.join(', ')}`];
 };
 
+// Past the interview: what is missing is one or two papers or a call, so each person is named (George, 2026-12-27).
+const PAST_INTERVIEW = new Set(['asked', 'book_call', 'call', 'papers', 'form']);
+/** The second post: everyone past the interview whose move it is, with what is missing. Null = nobody. Pure. */
+export const waitingPost = (all: StuckRow[], now: number): string | null => {
+   const rows = newestFirst(all.filter((r) => onList(r, now) && !looksLikeNo(r) && r.whose === 'them' && PAST_INTERVIEW.has(r.stage)));
+   if (!rows.length) return null;
+   const build = (max: number) =>
+      [
+         `🧩 Waiting for them, past the interview (${rows.length}): what is missing`,
+         ...rows.slice(0, max).map((r, i) => person(r, now, `${i + 1}.`)),
+         rows.length > max ? `+${rows.length - max} more in the full list` : ''
+      ]
+         .filter(Boolean)
+         .join('\n\n');
+   let max = THEIRS_MAX;
+   while (build(max).length > TEXT_MAX && max > 1) max--;
+   return build(max).slice(0, 4000);
+};
+
 export type StuckPost = { text: string; keyboard: TelegramInlineKeyboard; people: number; yours: number; system: number; theirs: number };
 
 /** The post; null = nobody got stuck in the last 7 days. Pure. */
@@ -130,7 +163,9 @@ export const stuckPost = (all: StuckRow[], now: number): StuckPost | null => {
    const recent = all.filter((r) => onList(r, now));
    if (!recent.length) return null;
    const leftOut = newestFirst(recent.filter(looksLikeNo));
-   const rows = recent.filter((r) => !looksLikeNo(r));
+   const listed = recent.filter((r) => !looksLikeNo(r));
+   const quiet = listed.filter((r) => quietAtBottom(r, now)).length;
+   const rows = listed.filter((r) => !quietAtBottom(r, now));
    const of = (whose: string) => newestFirst(rows.filter((r) => r.whose === whose));
    const yours = of('us');
    const system = of('system');
@@ -183,6 +218,7 @@ export const stuckPost = (all: StuckRow[], now: number): StuckPost | null => {
               ].join('\n')
             : '👉 Your move: nobody waits for you.',
          waiting.length ? [`⏳ Waiting for them (${theirs.length})`, ...waiting].join('\n') : '',
+         quiet ? `💤 No answer for over a day (${quiet}), before the interview was sent: off the list until they do something` : '',
          system.length
             ? [
                  `⚙️ Our system has to finish (${system.length})`,
@@ -248,19 +284,30 @@ export async function postStuckPeople(
 
    const { data, error } = await svc.rpc('admin_stuck_people', { p_days: DAYS });
    if (error) return { ok: false, error: `admin_stuck_people: ${error.message}` };
-   const post = stuckPost((Array.isArray(data) ? data : []) as StuckRow[], now);
+   const rows = (Array.isArray(data) ? data : []) as StuckRow[];
+   const post = stuckPost(rows, now);
    if (!post) return { ok: true, people: 0, skipped: 'nobody is stuck' };
    const counts = { people: post.people, your_move: post.yours, our_system: post.system, their_move: post.theirs };
-   if (opts.dry) return { ok: true, dry: true, ...counts, text: post.text, buttons: post.keyboard };
+   const waiting = waitingPost(rows, now);
+   if (opts.dry) return { ok: true, dry: true, ...counts, text: post.text, buttons: post.keyboard, waiting };
 
    const chat = setting('stuck_post_chat_id') || (await preScreeningChat(svc));
    if (!chat) return { ok: false, error: 'no chat: stuck_post_chat_id / prescreen_chat_id / kyc_alert_chat_id not set' };
-   await (opts.send ?? sendTelegramMessage)(chat, post.text, { inlineKeyboard: post.keyboard });
+   const send = opts.send ?? sendTelegramMessage;
+   await send(chat, post.text, { inlineKeyboard: post.keyboard });
    if (opts.daily) {
       const { error: markError } = await svc
          .from('telegram_bot_settings')
          .upsert({ key: 'stuck_post_last_day', value: today }, { onConflict: 'key' });
       if (markError) console.error('stuck people: the day was not saved', markError.message);
+   }
+   // After the day is saved: a second post that fails never brings the first one back.
+   if (waiting) {
+      try {
+         await send(chat, waiting, { inlineKeyboard: [[{ text: 'Open the full list', url: STUCK_URL }]] });
+      } catch (err) {
+         console.error('stuck people: the second post did not go out', err instanceof Error ? err.message : err);
+      }
    }
    return { ok: true, sent: true, ...counts };
 }

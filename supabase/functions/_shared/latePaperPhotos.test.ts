@@ -71,6 +71,7 @@ type Log = {
    told: boolean[];
    posts: string[];
    again: number;
+   bets: unknown[];
    reads: string[];
    order: string[];
 };
@@ -80,10 +81,11 @@ const fake = (
    read: (path: string) => PhotoCheck | null,
    o: { aiUp?: boolean; postFails?: boolean; missing?: boolean } = {}
 ) => {
-   const log: Log = { claims: [], done: [], saves: [], told: [], posts: [], again: 0, reads: [], order: [] };
+   const log: Log = { claims: [], done: [], saves: [], told: [], posts: [], again: 0, bets: [], reads: [], order: [] };
    let p = start;
    let busy = false;
    let at = NOW;
+   let toldBet = -500;
    const deps: LatePaperDeps = {
       now: () => at++,
       load: () => Promise.resolve(p && structuredClone(p)),
@@ -109,10 +111,15 @@ const fake = (
          if (p) p.open = p.photos.filter((f) => f.gambling?.ok !== true).length;
          return Promise.resolve(Object.keys(marks).length);
       },
-      told: (_p, told, names) => {
+      bet: (_p, bet) => {
+         log.bets.push([bet.php, bet.open]);
+         return Promise.resolve();
+      },
+      told: (_p, told, names, bet) => {
          log.told.push(told);
          const had = p?.told_names ?? [];
-         if (told && names.every((n) => had.includes(n))) return Promise.resolve(false);
+         if (told && names.every((n) => had.includes(n)) && !(bet != null && bet >= toldBet + 500)) return Promise.resolve(false);
+         toldBet = told ? Math.max(toldBet, bet ?? -500) : -500;
          if (p) p = { ...p, told, told_names: told ? [...had, ...names] : had.filter((n) => !names.includes(n)) };
          return Promise.resolve(true);
       },
@@ -460,4 +467,42 @@ Deno.test('sent again after the post: only a new name is posted, the old one is 
    // Only a PDF came with it: nothing to read, nothing to say, no place in the sweep.
    const told = paper({ photos: [old], found: { names: ['Lucky Reels'] }, told_names: ['Lucky Reels'], told: true, tried_at: ago(HOUR) });
    assertEquals(latePapersNow([told], NOW), { read: [], tell: [] });
+});
+
+// ── the amount (2026-12-27) ──────────────────────────────────────────────────────────────────────────────────
+const spent = (...rows: Array<[string, number | null, string]>): PhotoCheck => ({
+   ...bets(...new Set(rows.map(([n]) => n))),
+   hits: rows.map(([name, amount, when]) => ({ name, line: `Payment to ${name}`, from: 'ai_read' as const, amount, dir: 'out', when }))
+});
+
+Deno.test('much more on the photos than the paper says: one post with both amounts, also without a new name', async () => {
+   const known = ['🎰 Gambling in the history: 8 lines (Lucky Reels 8). PHP 1,200 out.'];
+   const { deps, log } = fake(paper({ counted: 1200, known }), (path) =>
+      path.endsWith('p1.jpg') ? spent(['Lucky Reels', 1500, 'Dec 3, 2026 9:10 PM'], ['Lucky Reels', 700, 'Dec 4, 2026 8:00 AM']) : spent(['Lucky Reels', 700, 'Dec 4, 2026 8:00 AM'], ['Lucky Reels', 2000, 'Dec 5, 2026 1:00 PM'])
+   );
+   assertEquals((await readLatePaper(deps, D)).posted, true);
+   // The row that is on both screenshots counts once.
+   assertEquals([log.bets.at(-1), log.posts.length], [[4200, 0], 1]);
+   assert(log.posts[0].includes('₱4,200 went to betting on these photos. Our first read said ₱1,200. Most of it: Lucky Reels.'), log.posts[0]);
+   assert(log.posts[0].includes('Nobody was turned down, held or messaged.'), log.posts[0]);
+   assertEquals((await readLatePaper(deps, D)).error, 'nothing to do');
+   assertEquals(log.posts.length, 1);
+});
+
+Deno.test('about the same amount as the paper says is no news', async () => {
+   const { deps, log } = fake(paper({ counted: 1200, known: ['Lucky Reels 8'] }), (path) => (path.endsWith('p1.jpg') ? spent(['Lucky Reels', 1500, 'Dec 3, 2026 9:10 PM']) : clean));
+   await readLatePaper(deps, D);
+   assertEquals([log.bets, log.posts], [[[1500, 0]], []]);
+});
+
+Deno.test('some photos still not read: "or more"', () => {
+   const bet = { php: 4200, open: 0, names: ['Lucky Reels'] };
+   assert(latePaperText('Ana Reyes', { ...paper(), counted: 1200 }, { listed: [], ai: [] }, 1, bet)!.includes('₱4,200 or more went to betting on these photos. Our first read said ₱1,200.'));
+   assert(latePaperText('Ana Reyes', paper(), { listed: ['Spin Hall'], ai: [] }, 0, bet)!.includes('₱4,200 went to betting on these photos. Found on our list: Spin Hall.'));
+});
+
+Deno.test('dry says both amounts and saves nothing', async () => {
+   const { deps, log } = fake(paper({ counted: 1200 }), () => spent(['Lucky Reels', 3000, 'Dec 3, 2026 9:10 PM']));
+   const out = await readLatePaper(deps, D, { dry: true });
+   assertEquals([out.bet?.php, out.counted, log.bets, log.saves, log.posts], [3000, 1200, [], [], []]);
 });

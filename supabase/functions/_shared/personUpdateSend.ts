@@ -1,5 +1,5 @@
-// Looks up, shows and sends the update of personUpdate.ts: the person-update function. stillInterestedRun.ts reads the same
-// card and words, and never sends from here.
+// Looks up, shows and sends the update of personUpdate.ts: the person-update function. The automatic messages that read the
+// same card and words (quietCheckRun.ts, stillInterestedRun.ts) never send from here: this goes out as a person's own reply.
 // Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
 import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';

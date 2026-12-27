@@ -1,6 +1,6 @@
 // Admin → Home: the money totals from the loans, the daily data check in plain words, and where bare /admin lands.
 // Pure helpers. What needs somebody now is in home/homeWorkModel.ts.
-import type { AdminTab } from '@/app/admin/adminNav';
+import { type AdminTab, adminTabPath } from '@/app/admin/adminNav';
 import type { AdminIntegrityRun } from '@/app/admin/adminSupabase';
 import { isLoanLate, lateOwed } from '@/app/admin/lateRule';
 
@@ -120,3 +120,6 @@ export function bareAdminTab(search: string): AdminTab {
    if (params.get('q') || params.get('user')) return 'users';
    return 'home';
 }
+
+/** The full address bare /admin forwards to (/admin/home, or Users for a linked search), keeping what came after it. */
+export const bareAdminTarget = (search: string, hash: string = ''): string => `${adminTabPath(bareAdminTab(search))}${search}${hash}`;

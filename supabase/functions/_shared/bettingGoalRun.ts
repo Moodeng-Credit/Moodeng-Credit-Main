@@ -10,7 +10,11 @@
 // short questions, at most twice, also for somebody already approved. `dry: true, held: true` with ids = users shows what it
 // would do for anybody, decided or not.
 //
-// Switch: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL).
+// The same list also holds what our check left open about somebody near a yes or no: which loans they pay, where the extra
+// money comes from, why they need the loan (moreQuestions.ts, George 2026-12-27). One limit and one message for all of it.
+//
+// Switches: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL). goal_questions_since =
+// the same for the other questions, for people graded after it.
 import { adminUserUrl } from './adminCards.ts';
 import { askedWords, type Picked, UNSURE_WORDS } from './agentProof.ts';
 import { agentPicks, type AgentPicks, askAgent } from './agentProofAsk.ts';
@@ -54,6 +58,7 @@ import { askTwice, readChat } from './chatAnswers.ts';
 import { postDiscord } from './discord.ts';
 import { isAgentOpen, moneySeen } from './gamingAnswer.ts';
 import type { PageMessage } from './metaConversation.ts';
+import { isMore, type More, moreNow } from './moreQuestions.ts';
 import { daytimeBetween } from './preScreenLoop.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -95,6 +100,8 @@ export type Saved = {
    told_at: string | null;
    /** Since when a lot of betting in their history waits for these answers (public.bet_ask_start). */
    held_at?: string | null;
+   /** When we last looked if something else is open (moreQuestions.ts). Null = never. */
+   more_at?: string | null;
    updated_at: string;
 };
 
@@ -111,6 +118,8 @@ const teamTyped = (chat: PageMessage[]): number | null => {
 
 export type GoalDeps = {
    read: (svc: Svc, contactId: string) => Promise<PageMessage[] | null>;
+   /** When the team last typed to them, also from a computer (messenger_contacts.team_typed_at). */
+   typed: (svc: Svc, contactId: string) => Promise<number | null>;
    ai: (feature: string, system: string, user: string) => Promise<unknown>;
    send: (contactId: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
    post: (svc: Svc, text: string, userId: string, username: string | null, approved: boolean) => Promise<void>;
@@ -124,6 +133,10 @@ export type GoalDeps = {
 };
 const real: GoalDeps = {
    read: readChat,
+   typed: async (svc, contactId) => {
+      const { data } = await svc.from('messenger_contacts').select('team_typed_at').eq('contact_id', contactId).maybeSingle();
+      return data?.team_typed_at ? Date.parse(data.team_typed_at) : null;
+   },
    ai: (feature, system, user) => askTwice(feature, system, user),
    send: (contactId, text) => sendMessengerMessage(contactId, { text }) as Promise<{ ok: boolean; reason?: string }>,
    picks: agentPicks,
@@ -230,7 +243,12 @@ export type GoalRun = {
 };
 
 /** One person. dry = nothing saved, sent or posted. Throws when the chat or the AI can't be read. */
-export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean; held?: boolean }, deps: GoalDeps): Promise<GoalRun> => {
+export const runOne = async (
+   svc: Svc,
+   due: Due,
+   o: { now: number; dry?: boolean; held?: boolean; moreSince?: number | null },
+   deps: GoalDeps
+): Promise<GoalRun> => {
    const { now } = o;
    const { screen: s, links, user: u, saved: before } = await load(svc, due, now);
    const who = u?.display_name?.trim() || (u?.username ? `@${u.username}` : due.user_id.slice(0, 8));
@@ -254,8 +272,19 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    let matter = matterOf({ answers: s.grade?.answers as never, flags, asked, linkOpen: !!link });
    // Known to work for a betting site from an earlier read: that does not go away.
    if (saved?.matter === 'agent') matter = 'agent';
-   // A stated agent has their own list; everybody else who is held gets the two short questions and nothing more.
+   // A stated agent has their own list; everybody else who is held gets the two short questions first. Who then says they work
+   // for a site (George 2026-12-27) goes on with the agent's list, and shows their agent page and receipts.
    if (held && matter !== 'agent') matter = 'held';
+   // What else is open about them. Their papers link goes first, and somebody held for betting gets nothing on top.
+   const papers = links.filter((l) => l.status === 'open' && Date.parse(l.expires_at) > now && !isApplicantAsk(l.items)).at(-1);
+   const open = held
+      ? { do: 'none' as const }
+      : moreNow(
+           { ...s, market: u.market },
+           { since: o.moreSince ?? null, now, teamAsks: !!link, papersFrom: papers ? Date.parse(linkAt(papers)) : null }
+        );
+   const more: More[] = open.do === 'ask' ? open.more : [];
+   if (!matter && more.length) matter = 'more';
 
    // An agent who has not said it all is asked by the automatic follow-up first (heldAsk.ts): never the same question twice.
    const loop = s.asks?._loop as { stopped?: string | null } | undefined;
@@ -281,6 +310,32 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
          .filter((x): x is string => !!x)
          .sort((a, b) => Date.parse(a) - Date.parse(b))
          .at(-1) ?? iso(now);
+   // Looked at for what else is open: when that was. "later" keeps the old time, so they come back (betting_goal_due).
+   const moreAt = open.do === 'later' ? (saved?.more_at ?? null) : iso(now);
+   if (!matter && open.do === 'later') return { who, matter: 'none', goals: [], move: 'nothing', why: open.why };
+   // Their list is settled and the team asked nothing since: only looked at again for the other questions, and there are none.
+   const newest = links.length ? Math.max(...links.map((l) => Date.parse(linkAt(l)))) : 0;
+   if (saved?.state === 'done' && !more.length && !(newest > Date.parse(saved.ended_at ?? iso(now)))) {
+      if (!o.dry && open.do === 'none')
+         await one(
+            svc
+               .from('betting_goals')
+               .update({ more_at: moreAt, updated_at: iso(now) })
+               .eq('pre_screening_id', s.id)
+         );
+      return { who, matter: saved.matter, goals: saved.goals, move: 'nothing', why: open.do === 'later' ? open.why : 'nothing is open' };
+   }
+   // They were asked, and it is too long ago now or our check does not say it any more: the list stays as it is, and ends.
+   if (!matter && saved?.matter === 'more') {
+      if (!o.dry)
+         await one(
+            svc
+               .from('betting_goals')
+               .update({ state: 'person', read_to: readTo, tries: 0, retry_at: null, ended_at: iso(now), updated_at: iso(now) })
+               .eq('pre_screening_id', s.id)
+         );
+      return { who, matter: 'none', goals: saved.goals, move: 'nothing', why: 'nothing is open any more' };
+   }
    if (!matter) {
       if (!o.dry)
          await one(
@@ -289,17 +344,20 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
                matter: 'none',
                goals: [],
                state: 'done',
+               more_at: moreAt,
                read_to: readTo,
                tries: 0,
                retry_at: null,
                updated_at: iso(now)
             })
          );
-      return { who, matter: 'none', goals: [], move: 'nothing', why: 'nothing about betting' };
+      return { who, matter: 'none', goals: [], move: 'nothing', why: 'nothing is open' };
    }
 
    // Parts belong to one link: a newer link has its own.
-   const known = (before?.goals ?? []).filter((g) => g.state !== 'open' && (g.key in LABEL || before?.link_id === link?.id));
+   const known = (before?.goals ?? []).filter(
+      (g) => g.state !== 'open' && (g.key in LABEL || isMore(g.key) || before?.link_id === link?.id)
+   );
    const contact = due.contact_id ?? u.messenger_psid;
    const chat = contact ? await deps.read(svc, contact) : [];
    if (!chat) throw new Error('chat not readable');
@@ -311,38 +369,39 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
 
    // Read only when there is something new: a list that waits for the morning is not read twice.
    const fresh = !saved?.read_to || saved.tries > 0 || (!!due.news_at && Date.parse(due.news_at) > Date.parse(saved.read_to));
-   let goals = goalList(matter, parts, known);
+   let goals = goalList(matter, parts, known, more);
    const first = goals;
    let covered: Same = new Map();
    let found: Goal[] = [];
    if (openGoals(goals).length) {
       // A part that only repeats our points is told again on every read, so it is never asked twice.
-      if (fresh || parts.length) {
+      if (fresh || parts.length || more.some((m) => !(saved?.goals ?? []).some((g) => g.key === m.key))) {
          const files = links.flatMap((l) => l.ai_read?.lines ?? []);
-         const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files));
+         const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files, more));
          const got = foundIn(raw, goals, lines);
          covered = got.covered;
-         if (got.agent && matter !== 'agent' && matter !== 'held') {
+         if (got.agent && matter !== 'agent') {
             matter = 'agent';
-            goals = goalList(matter, parts, known);
+            goals = goalList(matter, parts, known, more);
          }
          if (got.goals.length)
-            found = keepChecked(got.goals, await deps.ai('betting_goal_check', CHECK_PROMPT, checkInput(got.goals, parts, lines)));
+            found = keepChecked(got.goals, await deps.ai('betting_goal_check', CHECK_PROMPT, checkInput(got.goals, parts, lines, more)));
       }
-      goals = settleGoals(matter, parts, known, found, covered);
+      goals = settleGoals(matter, parts, known, found, covered, more);
       // New points that this read opened (they turn out to be an agent, or say they bet): their words may hold them already.
       const fresher = openGoals(goals).filter((g) => !first.some((b) => b.key === g.key));
       if (found.length && fresher.length) {
-         const again = foundIn(await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, [], lines, [])), goals, lines);
+         const again = foundIn(await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, [], lines, [], more)), goals, lines);
          const kept = again.goals.length
-            ? keepChecked(again.goals, await deps.ai('betting_goal_check', CHECK_PROMPT, checkInput(again.goals, parts, lines)))
+            ? keepChecked(again.goals, await deps.ai('betting_goal_check', CHECK_PROMPT, checkInput(again.goals, parts, lines, more)))
             : [];
          goals = settleGoals(
             matter,
             parts,
             goals.filter((g) => g.state !== 'open'),
             kept,
-            covered
+            covered,
+            more
          );
       }
    }
@@ -350,16 +409,19 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const theirs = recent.filter((m) => m.fromPerson).map((m) => Date.parse(m.at));
    const lastWrote = Math.max(0, ...theirs, due.last_wrote ? Date.parse(due.last_wrote) : 0) || null;
    const askedAt = saved?.state === 'asked' && saved.asked_at ? Date.parse(saved.asked_at) : null;
-   const progress = goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
-   const asks = goalAsks(matter, goals, parts, covered, u.market);
+   // "I am an agent" is an answer too, also when nothing on the new list is settled by it.
+   const progress = (before?.matter === 'held' && matter === 'agent') || goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
+   const asks = goalAsks(matter, goals, parts, covered, u.market, more);
+   const typed = Math.max(teamTyped(recent) ?? 0, (contact && (await deps.typed(svc, contact))) || 0) || null;
    const move = nextMove({
       goals,
       nothingToAsk: !asks.length,
+      teamFirst: !!typed && typed > (lastWrote ?? 0) && openGoals(goals).every((g) => isMore(g.key)),
       ...(matter === 'held' ? { maxRounds: HELD_ROUNDS } : {}),
       rounds: saved?.rounds ?? 0,
       now,
       lastWrote,
-      teamTypedAt: teamTyped(recent),
+      teamTypedAt: typed,
       daytime: isDaytime,
       waitingSince: askedAt && (!lastWrote || lastWrote <= askedAt) && !progress ? askedAt : null,
       putOffAt: progress ? null : lastAsked(recent.filter((m) => !lastWrote || Date.parse(m.at) <= lastWrote))
@@ -380,7 +442,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       tries: 0,
       retry_at: null as string | null,
       ended_at: null as string | null,
-      told_at: saved?.told_at ?? null
+      told_at: saved?.told_at ?? null,
+      more_at: moreAt
    };
    // Saved only when nobody else changed it since we read it: two runs at once can never ask twice.
    let mark = saved?.updated_at ?? null;
@@ -464,7 +527,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             ...(o.dry ? { talk: lines, proof: picked } : {})
          };
       }
-      const facts = matter === 'held' ? heldFacts(await deps.facts(svc, due.user_id).catch(() => null)) : null;
+      const facts = held ? heldFacts(await deps.facts(svc, due.user_id).catch(() => null)) : null;
       const newFlags = flagsAfter(flags, matter as Matter, goals, moneySeen(s!.intake_reads));
       const postWith = (proof: Picked | null) =>
          teamPost({
@@ -478,7 +541,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             note: look?.unsure ? UNSURE_WORDS : null,
             facts
          });
-      const whose = () => (matter === 'link' ? Promise.resolve([]) : deps.whose(svc, due.user_id, !!o.dry));
+      const whose = () => (matter === 'link' || matter === 'more' ? Promise.resolve([]) : deps.whose(svc, due.user_id, !!o.dry));
       const why = ended.how === 'person' ? ended.why : undefined;
       if (o.dry)
          return {
@@ -524,14 +587,24 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             return false;
          }));
       let post = postWith(wentOut ? picked : null);
+      // All of it was in what they had told us before, and nothing new was asked: nothing to tell the team.
+      const askedNothing =
+         ended.how === 'done' && !closes && more.length > 0 && (matter === 'more' ? asksSent === 0 : saved?.state === 'done');
       // One post when it is settled; when we stop, one post, and one more only if they said something new since.
-      if (ended.how === 'done' || !saved?.told_at || progress) {
+      if (!askedNothing && (ended.how === 'done' || !saved?.told_at || progress)) {
          post = [post, ...(await whose())].join('\n');
          await deps.post(svc, post, due.user_id, u!.username, u!.loan_access_status === 'approved');
          await take({ state: ended.how === 'done' ? 'done' : 'person', rounds: asksSent, ended_at: iso(now), told_at: iso(now) });
       }
       return { ...result, move: ended.how, why, post, closesLink: closes, flags: newFlags };
    }
+};
+
+/** telegram_bot_settings.goal_questions_since: people graded after it. No row, or not readable = off. */
+const moreFrom = async (svc: Svc): Promise<number | null> => {
+   const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', 'goal_questions_since').maybeSingle();
+   const at = error ? NaN : Date.parse(data?.value ?? '');
+   return Number.isFinite(at) ? at : null;
 };
 
 export type GoalOptions = { dry?: boolean; held?: boolean; ids?: string[]; limit?: number; now?: number };
@@ -544,9 +617,11 @@ export const runBettingGoal = async (svc: Svc, o: GoalOptions = {}, deps: GoalDe
       : await svc.rpc('betting_goal_due', { p_limit: o.limit ?? 5 });
    if (error) return { ok: false, reason: error.message };
    const people: Array<Partial<GoalRun> & { id: string; failed?: string }> = [];
+   // A dry look shows it also while the switch is off.
+   const moreSince = o.dry ? 0 : (data ?? []).length ? await moreFrom(svc) : null;
    for (const due of (data ?? []) as Due[]) {
       try {
-         people.push({ id: due.pre_screening_id, ...(await runOne(svc, due, { now, dry: o.dry, held: o.held }, deps)) });
+         people.push({ id: due.pre_screening_id, ...(await runOne(svc, due, { now, dry: o.dry, held: o.held, moreSince }, deps)) });
       } catch (err) {
          const why = (err instanceof Error ? err.message : String(err)).slice(0, 160);
          // Never their words in a log.

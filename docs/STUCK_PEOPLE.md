@@ -9,6 +9,8 @@ update", after somebody on the team has read the words.
 |---|---|
 | `app_private.person_stage(user)` | The answer for one person. |
 | `app_private.stage_team_line(answer)` | The same answer as one sentence for the team. Pages and posts show it as it is. |
+| `app_private.stuck_missing_line(user, answer)` | What is missing from them, what waits for us and what nobody asked for yet, as one sentence. |
+| `app_private.stuck_chat_line(user)` | What their Messenger chat says, as one sentence. |
 | `app_private.stuck_people_rows(days)` | Everyone who is not `active` and not `closed`. |
 | `public.admin_stuck_people(days)` | The same rows, for admins and the service role. |
 | `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
@@ -23,6 +25,29 @@ The rules it uses are not written again: papers come from the loan form's own ch
 Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
 move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
 this list cannot be read, everyone undecided is shown.
+
+## What is missing, and what their chat says
+
+Every row that stopped in the last 8 days also carries two sentences, made in the database (20261227140000):
+
+- `missing`, from the loan form's own papers check. Three kinds, because they mean different work: **Missing from them** (we asked,
+  it is not here, or what came does not work: locked, a different paper, too short), **For us to look at** (it is here), and
+  **Not asked for yet** (the loan form will want it, nobody asked). A person who did not confirm or has not booked a call also misses
+  "a time for the video call". Nothing for a step whose sentence already names the papers.
+- `chat`, from their Messenger chat. Every 10 minutes (cron `stuck-chats-10min`, kyc-cross-check `{"stuck_people": "read"}`,
+  `_shared/stuckChats.ts`) the chats with something new are read from both sides, once they are quiet for 10 minutes. The AI only picks
+  one problem and what we last asked for from closed lists of codes, and points at the line; code checks that the line is there and who
+  wrote it. The sentence is made from the codes: no quote, no health, no warning can get into it. A new code = the lists in
+  `stuckChats.ts`, the checks on `public.stuck_chats` and the words in `app_private.stuck_chat_words`.
+
+Neither changes the step, whose move it is, or who is listed, and nobody is messaged.
+
+Telegram: the 09:10 post shows both lines under each person who waits for us, and a second post names everyone past the interview
+who has to do something, with what is missing. From 8 AM to 10 PM Bangkok a short notice also goes out when somebody waits 30 minutes
+for an answer in the chat, or sent a file that does not work: once for each message and each time they sent files.
+
+Switches (`telegram_bot_settings`): `stuck_chats` (reading), `stuck_chats_notice` (the notice). To try it on some people without saving
+or sending anything: `{"stuck_people": "read", "dry": true, "ids": ["<user id>"]}`.
 
 ## The line of dots
 
@@ -171,6 +196,7 @@ kind of warning gets a line there.
 While our AI asks an applicant about betting (`docs/GAMBLING_CHECKS.md`, "The goal"), `person_stage` gives `detail.betting`
 (`state`, `total`, `answered`, `open`) and the line says how many are answered and which are open. Asked and no answer yet =
 their move (`ai_question_open`). When we stopped asking = our move (`team_decision`). A newer "Ask them" link goes first.
+Where the list also holds other questions ("The top of the ranking" below), the line says "questions", not "betting questions".
 
 ## Who is on the list
 
@@ -178,6 +204,57 @@ their move (`ai_question_open`). When we stopped asking = our move (`team_decisi
 is "Who comes first" above). It goes by when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
 The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
 older than 7 days is off this page but not lost.
+
+**The box on Home** has two lists (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
+"New since yesterday" = everyone on the list who signed up yesterday or today (Bangkok), the furthest along first, 10 and
+then "Show all". "Closest to a loan" = the first five of the page. New people have the most dots left, so without a list of
+their own they would never show there. A small line says how many more signed up in those two days and are not on the list.
+
+**Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
+same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the
+function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
+the live database: it slows everything down, borrowers too.
+
+**The bottom of the ranking** (George, 2026-12-27: "remove people who are on the bottom if no answer after 1 day from them if we
+offer a check in"). Somebody who has not sent the interview leaves the list, the counts, Home and the daily post when we checked
+in and they did nothing for 24 hours (`quietAtBottom` in `_shared/stuckList.ts`).
+
+- Checked in = a reminder or a question of ours that reached them, or somebody of the team who wrote in their chat, after the
+  last thing they did. The database gives the time as `check_in_at` (`app_private.check_in_at`). When the team writes, the day
+  starts again. Nobody checked in = they stay.
+- They are not lost: "No answer for over a day" under the list names them, the daily post says how many, and a link to one
+  of them says why they are not there.
+- Nothing is decided and nobody gets a message because of it. The next thing they do puts them back by itself.
+- Past the interview nobody drops off this way: there a paper or a call is missing, and that is ours to chase.
+- All our reminders are in one place, `app_private.our_reminders`: a new automatic reminder needs a line there. The check on
+  quiet applications counts with the same list.
+
+**The top of the ranking** (same day: "for people on the top, have the AI work harder to see if they satisfy our goal ...
+otherwise keep asking and waiting for answers and documentation"). Enough = every question about betting is answered, the
+other open questions are answered, and the papers are here. The betting questions and the papers were asked for before. New:
+what our own check left open is now asked too, on Messenger, until it is answered (`_shared/moreQuestions.ts`):
+
+| Our check wrote | We ask |
+| --- | --- |
+| pays other lending apps now, or borrowing to repay other loans | which loans, how much is left, when is the last payment |
+| money doesn't fit them (and it is not about betting) | where the extra money comes from |
+| doesn't need a small loan | what they need this loan for |
+| not clear yet, ask: ... | that question, when it is plain and says nothing we suspect |
+
+- One list with the betting questions (`public.betting_goals`, matter `more`), so one limit: at most 3 questions in a message, at
+  most 3 messages. How it reads and asks: `docs/GAMBLING_CHECKS.md`, "The goal".
+- What they already told us, in the interview or in the chat, counts. Then nothing is asked.
+- Only people graded in the last 7 days who wait for our yes or no. The automatic follow-up goes first (3 hours), a papers link
+  goes first (12 hours), and it waits while the team is in the chat. When somebody of the team wrote last and has no answer
+  yet, their message goes first: we ask only after the person wrote back. Not somebody who looks like a no, not somebody held for
+  betting, not while a question of the team waits for them.
+- A made-up paper, a paper in another name and anything about health are never asked by the AI. A person looks.
+- It never says yes or no. The team gets one post when all is said, or when we stop asking.
+
+Switch: `telegram_bot_settings.goal_questions_since` = a time; only people graded after it. No row = off. Look without doing
+anything: `messenger-stuck-alerts {"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}` (with the switch off it
+finds only people who also have a betting question). Migration:
+`20261227191000_ranking_focus.sql`. Tests: `supabase/tests/ranking_focus.sh`, `_shared/moreQuestions.test.ts`.
 
 What the database returns:
 
@@ -206,6 +283,8 @@ has to finish.
 `app_private.request_stuck` gives Admin → Requests and the person page the same line for someone with a loan form who is not approved to borrow yet. A yes for a call then says "No call booked yet" on their move, never "decide on their page first".
 
 ## Tests
+
+`supabase/tests/stuck_what_is_missing.sh` for what is missing and the chat lines; `_shared/stuckChats.test.ts` for the reader.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
@@ -241,3 +320,34 @@ from them.
   `supabase/tests/still_interested.sh`.
 - Switch: `telegram_bot_settings.still_interested` = `on`. A look that sends nothing:
   `{"still_interested": true, "dry": true, "ids": ["<user id>"]}`.
+
+## Quiet applications: a reminder, a warning, a pause
+
+Every 30 minutes (:22 and :52), 09:00 to 21:00 in Manila: `person-update {"quiet_check": true}`. It looks at everyone we have not
+said yes or no to and whose own Home card says the next move is theirs. It counts from the last thing they did (a message, a
+sign-in, an answer, a paper).
+
+| Quiet for | What happens |
+| --- | --- |
+| 3 hours | A reminder: the words of "Send an update", so what is done, what is missing, one button. Once more a day later. |
+| 5 days, and 4 days after the first reminder | A warning: "we will pause your application on Friday, January 1". |
+| About 7 days, on the day we named, at least 2 days after the warning | Paused. They are told it is not a no. |
+
+- **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
+  they do. The team gets a post when it starts and when it ends.
+- **Messenger while the chat is open** (23 hours after they last wrote). After that a notification, with WhatsApp or an email
+  beside it. Never as a person's reply (`humanAgent`): that is for the team only.
+- **Nobody can be reached** (chat closed, no email, no notifications): no warning and no pause. The team is told once, with
+  how long "Send an update" still works on Messenger.
+- **At most one reminder in 20 hours**, whoever sent it: `quiet_rows.told_at` counts the sign-up reminders, the paper reminders,
+  proof links, the AI's questions and the team's button. A new kind of reminder gets a line in `app_private.our_reminders`. At most 4 in 14 days.
+- **Left alone** (`quiet_rows.skip`): decided, blocked, test accounts, lenders, Indonesia, went on with another account, wrote STOP,
+  said they do not want the loan, asked something nobody answered (`stuck_chats`), a person of the team wrote in the last 2
+  hours, told to come back on a later day, a betting question is open, a sign-up reminder still to come, quiet for over 14 days
+  before this started.
+- A warning or a pause waits until our reader has seen their last message in the chat.
+- Their page shows what went out: it is kept in `person_updates` too, "by the quiet check".
+
+Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migration `20261227160000_quiet_check.sql`.
+Switch: `telegram_bot_settings.quiet_check` = `on`. Dry look, sends nothing: `{"quiet_check": true, "dry": true}`, with `"ids"` for some
+people only. Tests: `_shared/quietCheck.test.ts`, `supabase/tests/quiet_check.sh`.

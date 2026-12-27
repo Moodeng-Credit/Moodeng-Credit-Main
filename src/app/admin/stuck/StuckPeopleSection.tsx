@@ -19,6 +19,7 @@ import {
    leftOutRows,
    LIST_DAYS,
    type Paths,
+   quietRows,
    rowLinks,
    type SortKey,
    SORTS,
@@ -66,7 +67,7 @@ export default function StuckPeopleSection({ preview }: Props) {
    // Opened by the row's own "Send an update": the words are asked for at once.
    const [tellId, setTellId] = useState<string | null>(null);
    // Someone a link asked for who is not on the list: said once, above the list. old = they stopped over 7 days ago.
-   const [gone, setGone] = useState<{ id: string; old: boolean; no: boolean } | null>(null);
+   const [gone, setGone] = useState<{ id: string; old: boolean; no: boolean; quiet: boolean } | null>(null);
    const asked = useRef(params.get('person'));
 
    const listParam = params.get('list');
@@ -109,6 +110,7 @@ export default function StuckPeopleSection({ preview }: Props) {
 
    const rows = useMemo(() => stuckRows(facts, now, paths ?? {}), [facts, now, paths]);
    const leftOut = useMemo(() => leftOutRows(facts, now), [facts, now]);
+   const quiet = useMemo(() => quietRows(facts, now), [facts, now]);
    const counts = useMemo(() => tabCounts(rows), [rows]);
    const view = useMemo(
       () => stuckView(rows, { tab, step, sort, search, joinedDays: week ? 7 : null, now }),
@@ -123,7 +125,12 @@ export default function StuckPeopleSection({ preview }: Props) {
       asked.current = null;
       const hit = rows.find((r) => r.userId === id);
       if (!hit) {
-         setGone({ id, old: facts.some((f) => f.user_id === id), no: leftOut.some((r) => r.userId === id) });
+         setGone({
+            id,
+            old: facts.some((f) => f.user_id === id),
+            no: leftOut.some((r) => r.userId === id),
+            quiet: quiet.some((r) => r.userId === id)
+         });
          setParams({}, { replace: true });
          return;
       }
@@ -131,7 +138,7 @@ export default function StuckPeopleSection({ preview }: Props) {
       setLimit(Number.MAX_SAFE_INTEGER);
       setOpenId(id);
       requestAnimationFrame(() => document.getElementById(`stuck-${id}`)?.scrollIntoView({ block: 'center' }));
-   }, [facts, rows, leftOut, loading, error, off, setParams]);
+   }, [facts, rows, leftOut, quiet, loading, error, off, setParams]);
 
    // Only the people drawn: the first page of the list.
    let room = limit;
@@ -185,7 +192,7 @@ export default function StuckPeopleSection({ preview }: Props) {
          </div>
          <p className="bento-stuck-about">
             How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days.
-            Tap a person to see more.
+            Somebody who has not sent the interview leaves the list when they do not answer us for a day. Tap a person to see more.
          </p>
 
          <div role="group" aria-label="Whose move" className="bento-chips">
@@ -269,7 +276,9 @@ export default function StuckPeopleSection({ preview }: Props) {
                   <>
                      {gone.no
                         ? 'That person looks like a no, so they are not on this list.'
-                        : `That person stopped more than ${LIST_DAYS} days ago, so they are not on this list.`}{' '}
+                        : gone.quiet
+                          ? 'We asked that person, and they did not answer for over a day. They come back on this list with the next thing they do.'
+                          : `That person stopped more than ${LIST_DAYS} days ago, so they are not on this list.`}{' '}
                      <Link className="bento-link" to={`/admin/user/${gone.id}`}>
                         Open their page
                      </Link>
@@ -399,6 +408,24 @@ export default function StuckPeopleSection({ preview }: Props) {
                ) : null}
             </div>
          ) : null}
+
+         {quiet.length && loaded && !error ? (
+            <details className="bento-notice mt-4 !block" data-testid="stuck-quiet">
+               <summary className="cursor-pointer font-bold">
+                  No answer for over a day ({quiet.length}): off the ranking until they do something
+               </summary>
+               <ul className="mt-2">
+                  {quiet.map((r) => (
+                     <li key={r.userId}>
+                        <Link className="bento-link" to={`/admin/user/${r.userId}`}>
+                           {r.name}
+                        </Link>
+                        : {r.line}
+                     </li>
+                  ))}
+               </ul>
+            </details>
+         ) : null}
       </section>
    );
 }
@@ -463,6 +490,11 @@ function Row({ row, rank, face, open, tell, listed, onToggle, onTell, onSent }: 
             )}
             <span className="bento-sr-words" data-ours={row.lineGiven ? undefined : ''}>
                {row.line}
+               {row.gaps.map((gap) => (
+                  <span className="bento-sr-gap" data-testid="stuck-gap" key={gap}>
+                     {gap}
+                  </span>
+               ))}
             </span>
             {path ? (
                <span className="bento-sr-path">

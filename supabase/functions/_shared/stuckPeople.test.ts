@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { postStuckPeople, sinceWords, stuckPost, type StuckRow } from './stuckPeople.ts';
+import { postStuckPeople, sinceWords, stuckPost, type StuckRow, waitingPost } from './stuckPeople.ts';
 
 const NOW = Date.parse('2026-12-25T02:10:00Z');
 const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
@@ -262,4 +262,54 @@ Deno.test('two different warnings = off the list, named apart; one warning or on
    assertEquals([post.people, post.yours], [4, 4]);
    assert(post.text.endsWith('🚫 Look like a no (1), not on the list. They still need your no in Pre-screenings\n• Ana No: betting in their history, borrowing to repay loans'));
    assert(!JSON.stringify(post.keyboard).includes('id-No'));
+});
+
+Deno.test('what is missing and what the chat says stand under the sentence, each on its own line', () => {
+   const post = stuckPost(
+      [row('A', { missing: 'Missing from them: payslips.', chat: 'They asked us something, nobody answered yet.' })],
+      NOW
+   )!;
+   assert(
+      post.text.includes(
+         '   Graded 3 days ago, waiting for your yes or no.\n   Missing from them: payslips.\n   They asked us something, nobody answered yet.'
+      )
+   );
+});
+
+Deno.test('second post: everyone past the interview who has to do something, by name, with what is missing', async () => {
+   const them = (id: string, stage: string, more: Partial<StuckRow> = {}) =>
+      row(id, { whose: 'them', stage, missing: `Missing from them: ${id}.`, ...more });
+   const rows = [
+      row('Us'),
+      them('A', 'asked'),
+      them('B', 'book_call'),
+      them('C', 'interview_open'),
+      them('Old', 'papers', { since: ago(9) })
+   ];
+   const text = waitingPost(rows, NOW)!;
+   assert(text.startsWith('🧩 Waiting for them, past the interview (2): what is missing'));
+   assert(text.includes('Missing from them: A.') && text.includes('Missing from them: B.'));
+   assert(!/Ana (C|Old|Us)/.test(text));
+   assertEquals(waitingPost([row('Us'), them('C', 'interview_open')], NOW), null);
+   assert(
+      waitingPost(
+         Array.from({ length: 60 }, (_, i) => them(`N${i}`, 'asked', { chat: 'x'.repeat(400) })),
+         NOW
+      )!.length <= 4000
+   );
+
+   const f = fake([CHAT], rows);
+   await postStuckPeople(f.svc, { daily: true, now: NOW, send: f.send });
+   assertEquals([f.sent.length, f.saved.length], [2, 1]);
+});
+
+Deno.test('before the interview is sent and no answer for a day: only counted, not on the list', () => {
+   const quiet = row('Quiet', { whose: 'them', stage: 'interview_open', since: ago(3), check_in_at: ago(2) });
+   const post = stuckPost(
+      [row('Cruz', { since: ago(1) }), quiet, row('Open', { whose: 'them', stage: 'interview_open', since: ago(3) })],
+      NOW
+   )!;
+   assert(post.text.includes('2 people · your move 1 · their move 1'));
+   assert(post.text.includes('💤 No answer for over a day (1)'));
+   assert(!post.text.includes('Ana Quiet'));
 });

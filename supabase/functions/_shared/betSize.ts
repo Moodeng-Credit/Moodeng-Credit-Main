@@ -70,9 +70,13 @@ export const smallBetsUnder = (setting: string | null | undefined): number => {
 };
 
 /** The same setting: betting over the line is held and asked about before anybody says no. Only a clear true is on. Pure. */
-export const askFirst = (setting: string | null | undefined): boolean => {
+export const askFirst = (setting: string | null | undefined): boolean => isOn(setting, 'gambling_ask_first');
+/** The same setting: over the line is a no again, unless they look like an agent of a betting site (agentLook.ts, George
+ *  2026-12-27). Goes before askFirst. Only a clear true is on. Pure. */
+export const unlessAgent = (setting: string | null | undefined): boolean => isOn(setting, 'gambling_unless_agent');
+const isOn = (setting: string | null | undefined, key: string): boolean => {
    try {
-      return (JSON.parse(setting ?? '') as { gambling_ask_first?: unknown } | null)?.gambling_ask_first === true;
+      return (JSON.parse(setting ?? '') as Record<string, unknown> | null)?.[key] === true;
    } catch {
       return false;
    }

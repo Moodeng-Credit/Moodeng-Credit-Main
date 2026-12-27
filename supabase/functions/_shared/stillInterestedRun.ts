@@ -1,5 +1,5 @@
 // Asks "are you still interested?" on Messenger and takes the answer. Words and timing: stillInterested.ts. Who may be
-// asked: public.still_interested_rows (migration 20261227120000).
+// asked: public.still_interested_rows (migration 20261228060000).
 //
 //   askStillInterested   one person. Used by the timed job below and by the 2nd sign-up reminder (prescreenStartNudge.ts),
 //                        so nobody gets both.

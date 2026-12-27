@@ -29,7 +29,7 @@ import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos, mimeOf } from './leftOutRead.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
 import { loadPasswordAccount, unlockLockedPdfs } from './pdfUnlock.ts';
-import { gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { CAN_BE_MORE, gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { type BackupRow, callSelf, closedUsers, mainAiUp, wantsMainGrade } from './videoRetry.ts';
 
@@ -144,7 +144,9 @@ const linesOf = (g: GamblingBits) => {
 export const withGamblingFlags = (before: GamblingBits, now: GamblingBits): string[] => {
    const is = linesOf(now).filter((f): f is string => Boolean(f));
    // Also its lines as they were before the backup reader: an old "couldn’t read" is never left standing next to the new one.
-   const old = new Set([...linesOf(before), ...linesOf({ ...before, gambling_backup: null }), ...is]);
+   // The same for one from before it said that it can be more.
+   const were = [...linesOf(before), ...linesOf({ ...before, gambling_backup: null })];
+   const old = new Set([...were, ...were.map((l) => l?.replace(CAN_BE_MORE, '')), ...is]);
    return [...is, ...(before.flags ?? []).filter((f) => !old.has(f))].slice(0, 12);
 };
 

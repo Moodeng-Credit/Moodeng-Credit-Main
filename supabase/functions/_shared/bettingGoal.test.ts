@@ -10,6 +10,7 @@ import {
    goalList,
    HELD_ROUNDS,
    heldFacts,
+   LABEL,
    keepChecked,
    type Line,
    linkAnswerText,
@@ -233,6 +234,8 @@ Deno.test('when to ask, wait, stop', () => {
    assertEquals(nextMove({ ...day, lastWrote: null }), { do: 'person', why: 'closed' });
    assertEquals(nextMove({ ...day, teamTypedAt: now - H / 2 }), { do: 'wait', until: now + H / 2 });
    assertEquals(nextMove({ ...day, putOffAt: now - H }), { do: 'wait', until: now + 2 * H });
+   assertEquals(nextMove({ ...day, teamTypedAt: now - 5 * H, teamFirst: true }), { do: 'wait', until: now + 2 * H });
+   assertEquals(nextMove({ ...day, lastWrote: now - 24 * H, teamFirst: true }), { do: 'person', why: 'closed' });
    assertEquals(nextMove({ ...day, waitingSince: now - 47 * H, lastWrote: now - 50 * H }), { do: 'wait', until: now + H });
    assertEquals(nextMove({ ...day, waitingSince: now - 48 * H }), { do: 'person', why: 'no_answer' });
    const night = nextMove({ ...day, daytime: (t) => t >= now + 5 * H });
@@ -367,4 +370,18 @@ Deno.test('held: the flag says they bet only when they said so; the post has the
    assertStringIncludes(post, 'i put 5 on top of every 50');
    assertStringIncludes(post, facts!);
    assertStringIncludes(post, 'Their word is not proof');
+});
+
+Deno.test('held: "it was all me" = the post says reject, everybody else is weighed against their pay (George 2026-12-27)', () => {
+   const post = (value: string) =>
+      teamPost({
+         who: 'Ana',
+         matter: 'held',
+         goals: [{ key: 'whose', label: LABEL.whose, state: 'answered', said: 'akin po', value }],
+         ended: { how: 'done' },
+         rounds: 1,
+         papersOpen: false
+      });
+   assertStringIncludes(post('me'), 'their own betting: reject');
+   assertStringIncludes(post('others'), 'OK only if their own pay covers the loan');
 });

@@ -7,11 +7,13 @@
 -- 1. public.still_interested                 who was asked, about which step, when their chat would have closed, the answer.
 -- 2. public.still_interested_rows(users)     who may be asked now. With users: those people, and why not.
 -- 3. the timed job, every 10 minutes from 09:00 to 21:00 in Manila: messenger-stuck-alerts {"still_interested": true}.
+-- 4. app_private.our_reminders            one more line: this question counts as a reminder of ours (20261227191000), so the
+--                                        check on quiet applications does not write the same day too.
 -- Words, timing and sending: supabase/functions/_shared/stillInterested.ts and stillInterestedRun.ts. Nobody is approved,
 -- turned down, paused or closed here, whatever they answer.
 --
 -- Switch: telegram_bot_settings.still_interested = 'on'. No row = off, and this file does not turn it on.
--- ROLLBACK: select cron.unschedule('still-interested-10min'); drop function public.still_interested_rows(uuid[]);
+-- ROLLBACK: take the still_interested line out of app_private.our_reminders first; select cron.unschedule('still-interested-10min'); drop function public.still_interested_rows(uuid[]);
 --   drop table public.still_interested; delete from public.telegram_bot_settings where key = 'still_interested';
 
 create table if not exists public.still_interested (
@@ -88,6 +90,22 @@ $function$;
 revoke all on function public.still_interested_rows(uuid[]) from public, anon, authenticated;
 grant execute on function public.still_interested_rows(uuid[]) to service_role;
 comment on function public.still_interested_rows(uuid[]) is 'Who may be asked "are you still interested?" now (skip = null). With users: those people, and why not. Service role only.';
+
+-- The text that is live, plus one line: a line another change added stays.
+do $list$
+declare
+  v_old text := pg_get_functiondef('app_private.our_reminders(uuid)'::regprocedure);
+  v_new text;
+begin
+  if position('public.still_interested' in v_old) = 0 then
+    v_new := replace(v_old, '    union all select g.asked_at from public.betting_goals g where g.user_id = p_user',
+      '    union all select i.asked_at from public.still_interested i where i.user_id = p_user' || chr(10) ||
+      '    union all select g.asked_at from public.betting_goals g where g.user_id = p_user');
+    if v_new = v_old then raise exception 'our_reminders is not as expected: add the line by hand'; end if;
+    execute v_new;
+  end if;
+end;
+$list$;
 
 do $cron$
 begin

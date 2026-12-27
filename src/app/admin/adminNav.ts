@@ -136,8 +136,8 @@ export function isAdminTab(value: string): value is AdminTab {
    return (ALL_ADMIN_TABS as readonly string[]).includes(value);
 }
 
-/** The path of a page. Home is bare /admin. */
-export const adminTabPath = (tab: AdminTab): string => (tab === 'home' ? '/admin' : `/admin/${tab}`);
+/** The path of a page. Home has one like every other page: bare /admin only forwards there (bareAdminTarget). */
+export const adminTabPath = (tab: AdminTab): string => `/admin/${tab}`;
 
 // Pages that are gone, and where their work lives now. An old link (a bookmark, a Telegram post, a browser's
 // memory) lands on the new place instead of silently showing Home. The last lines were never pages; people type them.

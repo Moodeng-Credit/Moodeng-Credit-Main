@@ -368,7 +368,20 @@ export const RULES: Rule[] = [
       effect: 'no',
       then: 'The answer is no by itself. If a person approved their betting before, they are asked for proof instead (see When they ask for a loan).',
       mark: /gambling in their (statement|history)/,
-      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_ask_first !== true
+      on: (s) =>
+         !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') &&
+         json(s.request_decline).gambling_ask_first !== true &&
+         json(s.request_decline).gambling_unless_agent !== true
+   },
+   {
+      id: 'betagent',
+      group: 'gambling',
+      name: 'Betting, ₱1,000 or more: no, unless they look like an agent',
+      when: 'Names on our betting list are in their money history, also one sent on a proof link, and ₱1,000 or more went to them in all.',
+      effect: 'no',
+      then: `The answer is no by itself. Only who looks like an agent of a betting site is held: a lot of money comes in from other people, and nothing comes back from the sites or most of it is from one person. If they say they are an agent, one of these is enough. Also held: we can't read enough to tell. They are asked who it was for. Who says they are an agent then shows their agent page and receipts, and a person decides.`,
+      mark: /gambling in their (statement|history)/,
+      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_unless_agent === true
    },
    {
       id: 'betask',
@@ -378,7 +391,10 @@ export const RULES: Rule[] = [
       effect: 'hold',
       then: `${HELD} We ask on Messenger, at most twice: was it for them, for other people or both, and what do they add for each ₱50. The team gets one post with their words, how much it was and their pay. A person decides.`,
       mark: /gambling in their (statement|history)/,
-      on: (s) => !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') && json(s.request_decline).gambling_ask_first === true
+      on: (s) =>
+         !['off', 'observe'].includes(s.income_doc_gambling_reject ?? '') &&
+         json(s.request_decline).gambling_ask_first === true &&
+         json(s.request_decline).gambling_unless_agent !== true
    },
    {
       id: 'betsmall',

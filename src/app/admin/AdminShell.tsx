@@ -28,8 +28,8 @@ const AREA_ICONS: Record<string, LucideIcon> = {
    other: Wrench
 };
 
-/** A page's own address. Home is bare /admin. */
-const hrefOf = (tab: string) => (tab === 'home' ? '/admin' : `/admin/${tab}`);
+/** A page's own address, Home included: /admin/home. */
+const hrefOf = (tab: string) => `/admin/${tab}`;
 /** A plain click is ours (no page load); with Cmd, Ctrl, Shift or the middle button the browser opens a new tab. */
 const plainClick = (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) =>
    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

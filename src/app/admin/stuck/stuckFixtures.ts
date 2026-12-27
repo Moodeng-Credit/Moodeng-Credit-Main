@@ -43,6 +43,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       reach: reach({ messenger: true, push: true, email: true }),
       last_seen_at: '2026-12-24T11:20:00Z',
       team_line: 'Waiting 2 days for your yes or no. To look at: their pay is not clear from the papers.',
+      missing: 'Missing from them: payslips for the whole month (they sent a different paper). Not asked for yet: the bill.',
+      chat: 'They asked us something (Dec 24, 6:20 PM), nobody answered yet.',
       risk: {
          group: 'new_pay_proven',
          label: 'New, pay proven',
@@ -218,7 +220,8 @@ export const STUCK_FIXTURES: StuckFacts[] = [
       last_seen_at: '2026-12-24T01:00:00Z',
       last_told_at: '2026-12-24T02:00:00Z',
       last_told_via: 'messenger',
-      team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.'
+      team_line: 'Emma asked them for 1 thing 27 hours ago: opened, no answer.',
+      missing: 'Missing from them: one month of GCash or bank history (only 9 days came).'
    },
    // Approved, never opened the loan form.
    {
