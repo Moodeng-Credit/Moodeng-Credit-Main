@@ -21,6 +21,7 @@ create table public.borrower_statements (user_id uuid, submitted_at timestamptz,
 create table public.proof_requests (id uuid default gen_random_uuid(), files jsonb not null default '[]', user_id uuid, token text, status text default 'open', items jsonb, review text, review_note text, sent_at timestamptz, opened_at timestamptz, created_at timestamptz default now(), expires_at timestamptz default now() + interval '1 day', submitted_at timestamptz, submit_count int default 1, ai_read jsonb);
 create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, files jsonb, decision text, verdict text, resend_reason text, password_tries int default 0, status text default 'done', doc_type text, extracted jsonb, created_at timestamptz default now());
 create table public.locked_pdfs (path text, opened_at timestamptz, bucket text default 'income-docs', source_id uuid, tries int default 0, found_at timestamptz default now(), user_id uuid, opened_how text);
+create table public.document_scans (user_id uuid, paths text[], doc_type text, extracted jsonb, created_at timestamptz default now());
 \i supabase/migrations/20261216090000_my_info_needed.sql
 \i supabase/migrations/20261216090000_my_info_needed.sql
 \i supabase/migrations/20261216091000_proof_link_pdf_locked.sql
@@ -33,6 +34,8 @@ create table public.locked_pdfs (path text, opened_at timestamptz, bucket text d
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
 \i supabase/migrations/20261227130000_locked_pdf_box_stays.sql
 \i supabase/migrations/20261227130000_locked_pdf_box_stays.sql
+\i supabase/migrations/20261227160000_locked_pdf_box_needs_dates.sql
+\i supabase/migrations/20261227160000_locked_pdf_box_needs_dates.sql
 insert into users values ('00000000-0000-4000-8000-000000000001','approved'),('00000000-0000-4000-8000-000000000002','rejected'),('00000000-0000-4000-8000-000000000003','approved');
 insert into loans (borrower_user_id, loan_amount, loan_status, on_hold_reason) select id, 40, 'Requested', 'awaiting_proof' from users where id::text not like '%3';
 insert into proof_requests (user_id, token, items) select id, 'tok'||right(id::text,1), '[{"id":"work","label":"Your latest payslip","hint":"or a COE"}]' from users where id::text not like '%3';
@@ -124,4 +127,49 @@ update proof_requests set items = '[{"id":"wallet","label":"GCash or Maya histor
 select pg_temp.ok('the call sheet''s history ask: the same', proof_link_locked(pg_temp.tok())->>'tries_left' = '10');
 update proof_requests set items = '[{"id":"q1","label":"Your GCash history"}]', files = '[{"item":"q1","path":"x/p.pdf"}]' where token = pg_temp.tok();
 select pg_temp.ok('another ask: any later history replaces it, as before', proof_link_locked(pg_temp.tok()) is null);
+-- 20261227160000: later files under the same question are looked at too, and asks written by hand that name a first day.
+select pg_temp.ok('days: from the day the ask names, with 3 to spare', app_private.ask_history_days('q1', 'Your GCash history, Nov 27 to today', '2026-12-27 04:00+00') = 27 and app_private.ask_history_days('q1', 'The account your pay goes into, Dec 5 to today', '2026-12-27 04:00+00') = 19 and app_private.ask_history_days('papers_history', 'Your GoTyme history, December 20 to today', '2026-12-27 04:00+00') = 4);
+select pg_temp.ok('days: last year''s December, seen in January', app_private.ask_history_days('q1', 'Your Maya history, Dec 20 to today', '2027-01-08 04:00+00') = 16);
+select pg_temp.ok('days: today is the day in Manila', app_private.ask_history_days('q1', 'Your Maya history, Dec 7 to today', '2026-12-26 17:00+00') = 17);
+select pg_temp.ok('days: the fixed asks want a month', app_private.ask_history_days('papers_history', 'One month of GCash or bank history', now()) = 27 and app_private.ask_history_days('wallet', 'GCash or Maya history', now()) = 27);
+select pg_temp.ok('days: none named, not a history, a day that does not exist', app_private.ask_history_days('q1', 'Your Metrobank history', now()) is null and app_private.ask_history_days('work', 'Your payslips, Nov 1 to today', now()) is null and app_private.ask_history_days('q1', 'Your GCash history, Feb 31 to today', now()) is null and app_private.ask_history_days(null, null, now()) is null);
+select pg_temp.ok('days: nobody outside may ask', not has_function_privilege('anon', 'app_private.ask_history_days(text,text,timestamptz)', 'execute') and not has_function_privilege('anon', 'app_private.link_pdf_waits(uuid)', 'execute'));
+-- A made-up copy of the real case: a locked PDF, then screenshots under the same question.
+delete from income_documents; delete from document_scans; delete from storage.objects;
+update locked_pdfs set opened_at = null, tries = 0, found_at = now() - interval '1 hour' where path = 'x/p.pdf';
+create function pg_temp.shot(n text, a text, b text) returns void language sql as $$
+  insert into storage.objects (name) values ('x/' || n);
+  update proof_requests set files = files || jsonb_build_array(jsonb_build_object('item', files->0->>'item', 'path', 'x/' || n)) where token = pg_temp.tok();
+  insert into document_scans (user_id, paths, doc_type, extracted) select '00000000-0000-4000-8000-000000000001', array['x/' || n], 'gcash_history', jsonb_build_object('period_start', a, 'period_end', b) where a <> 'not read' $$;
+create function pg_temp.asks(i text, l text) returns void language sql as $$
+  update proof_requests set items = jsonb_build_array(jsonb_build_object('id', i, 'label', l)), files = jsonb_build_array(jsonb_build_object('item', i, 'path', 'x/p.pdf')) where token = pg_temp.tok();
+  delete from storage.objects; delete from document_scans; delete from income_documents $$;
+create function pg_temp.day(back int) returns text language sql as $$ select to_char((now() at time zone 'Asia/Manila')::date - back, 'YYYY-MM-DD') $$;
+create function pg_temp.since(back int) returns text language sql as $$ select to_char((now() at time zone 'Asia/Manila')::date - back, 'FMMon FMDD') || ' to today' $$;
+create function pg_temp.box() returns boolean language sql as $$ select coalesce(proof_link_locked(pg_temp.tok())->>'tries_left' = '10', false) $$;
+select pg_temp.asks('p_gcash', 'Your GCash history, ' || pg_temp.since(30));
+select pg_temp.ok('by hand: the box is there', pg_temp.box());
+select pg_temp.shot('1.jpg', pg_temp.day(30), pg_temp.day(29));
+select pg_temp.ok('by hand: two days of screenshots leave the box', pg_temp.box() and my_info_needed()->'locked_link'->>'tries_left' = '10' and app_private.proof_request_open(pg_temp.tok()));
+select pg_temp.shot('2.jpg', 'not read', null);
+select pg_temp.ok('by hand: a screenshot not read yet: no box while we look', not pg_temp.box());
+insert into document_scans (user_id, paths, extracted) values ('00000000-0000-4000-8000-000000000001', array['x/2.jpg'], jsonb_build_object('period_start', pg_temp.day(28), 'period_end', pg_temp.day(12)));
+select pg_temp.ok('by hand: read, and still short: the box is back', pg_temp.box());
+select pg_temp.shot('3.jpg', pg_temp.day(12), pg_temp.day(0));
+select pg_temp.ok('by hand: together they are all the days: no box', not pg_temp.box());
+select pg_temp.asks('p_gcash', 'Your GCash history, ' || pg_temp.since(30)); select pg_temp.shot('1.jpg', pg_temp.day(30), pg_temp.day(14));
+insert into income_documents (user_id, verdict, doc_type, extracted) values ('00000000-0000-4000-8000-000000000001', 'looks_good', 'gcash_history', jsonb_build_object('period_start', pg_temp.day(15), 'period_end', pg_temp.day(1)));
+select pg_temp.ok('by hand: half on the link and half on Documents are counted together', not pg_temp.box());
+select pg_temp.asks('p_gcash', 'Your GCash history, ' || pg_temp.since(10)); select pg_temp.shot('1.jpg', pg_temp.day(9), pg_temp.day(1));
+select pg_temp.ok('by hand: a short ask needs only its own days', not pg_temp.box());
+select pg_temp.asks('papers_history', 'One month of GCash or bank history'); select pg_temp.shot('1.jpg', pg_temp.day(30), pg_temp.day(22));
+select pg_temp.ok('one month: 8 days under the same question leave the box', pg_temp.box());
+select pg_temp.shot('2.jpg', pg_temp.day(22), pg_temp.day(1));
+select pg_temp.ok('one month: a month does not', not pg_temp.box());
+select pg_temp.asks('wallet', 'GCash or Maya history'); select pg_temp.shot('1.jpg', null, null);
+select pg_temp.ok('dates nobody can read: a person looks', not pg_temp.box());
+select pg_temp.asks('q1', 'Your Metrobank history'); select pg_temp.shot('1.jpg', pg_temp.day(3), pg_temp.day(1));
+select pg_temp.ok('no days named: any later file replaces it, as before', not pg_temp.box());
+select pg_temp.asks('work', 'Your latest payslip'); select pg_temp.shot('1.jpg', pg_temp.day(20), pg_temp.day(6));
+select pg_temp.ok('a payslip: the same', not pg_temp.box());
 select 'all passed';
