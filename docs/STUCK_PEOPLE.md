@@ -209,6 +209,11 @@ older than 7 days is off this page but not lost.
 then "Show all". "Closest to a loan" = the first five of the page. New people have the most dots left, so without a list of
 their own they would never show there. A small line says how many more signed up in those two days and are not on the list.
 
+**Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
+same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the
+function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
+the live database: it slows everything down, borrowers too.
+
 What the database returns:
 
 - Everyone who joined in the last 45 days.
