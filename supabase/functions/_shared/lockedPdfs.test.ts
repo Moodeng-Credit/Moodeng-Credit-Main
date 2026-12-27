@@ -205,3 +205,36 @@ Deno.test('only printing is locked: opens with no password, so nobody is asked f
    const open = await openedPdf(svc, { bucket: 'proof-requests', path: PATH, userId: U, source: 'proof_request', sourceId: P, bytes });
    assert(open && !isLocked(open));
 });
+
+Deno.test('a proof link: sent to their own page, never "reply with the password"; a second locked file in the hour is quiet', async () => {
+   const token = 'd'.repeat(32);
+   const row = (path: string) => ({ bucket: 'proof-requests', path, user_id: U, source: 'proof_request', source_id: P, asked_at: null, opened_at: null, tries: 0, found_at: new Date().toISOString() });
+   for (const locale of ['en', 'fil', 'id']) {
+      const tables = { users: [{ ...person, preferred_locale: locale, market: locale === 'id' ? 'ID' : 'PH' }], proof_requests: [{ id: P, user_id: U, status: 'submitted', token }], locked_pdfs: [row('a.pdf'), row('b.pdf')] } as Record<string, Any[]>;
+      const { svc } = fake(tables, {});
+      const sent = await withFetch(async () => {
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['a.pdf'])).startsWith('We asked'));
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['b.pdf'])).startsWith('We already'));
+      });
+      const chatOut = sent.filter((s) => s.includes('/proof/'));
+      assertEquals(chatOut.length, 1, sent.join('\n'));
+      assert(chatOut[0].includes(`https://moodeng.app/proof/${token}`));
+      assert(!/reply here|i-reply|balas di sini/i.test(chatOut[0]), chatOut[0]);
+      // The first one opened: a new locked file is asked about again.
+      tables.locked_pdfs[0].opened_at = new Date().toISOString();
+      tables.locked_pdfs.push(row('c.pdf'));
+      tables.locked_pdfs[1].opened_at = new Date().toISOString();
+      await withFetch(async () => {
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['c.pdf'])).startsWith('We asked'));
+      });
+   }
+});
+
+Deno.test('a pre-screening file has no page with a box: the chat still takes its password', async () => {
+   const tables = { users: [person], locked_pdfs: [{ bucket: 'pre-screenings', path: 'p.pdf', user_id: U, source: 'pre_screening', source_id: P, asked_at: null, opened_at: null, tries: 0, found_at: new Date().toISOString() }] } as Record<string, Any[]>;
+   const { svc } = fake(tables, {});
+   const sent = await withFetch(async () => {
+      assert((await askPdfPassword(svc, U, 'pre-screenings', ['p.pdf'])).startsWith('We asked'));
+   });
+   assert(sent.some((s) => s.includes('Reply here with the password')), sent.join('\n'));
+});

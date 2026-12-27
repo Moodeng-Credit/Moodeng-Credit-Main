@@ -19,7 +19,7 @@ create or replace function app_private.proof_request_call(p_key text, p_id uuid)
 create table public.messenger_attachments (user_id uuid, sent_at timestamptz, created_at timestamptz, kind text, skipped text);
 create table public.borrower_statements (user_id uuid, submitted_at timestamptz, context text);
 create table public.proof_requests (id uuid default gen_random_uuid(), files jsonb not null default '[]', user_id uuid, token text, status text default 'open', items jsonb, review text, review_note text, sent_at timestamptz, opened_at timestamptz, created_at timestamptz default now(), expires_at timestamptz default now() + interval '1 day', submitted_at timestamptz, submit_count int default 1, ai_read jsonb);
-create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, files jsonb, decision text, verdict text, resend_reason text, password_tries int default 0, status text default 'done', doc_type text, created_at timestamptz default now());
+create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, files jsonb, decision text, verdict text, resend_reason text, password_tries int default 0, status text default 'done', doc_type text, extracted jsonb, created_at timestamptz default now());
 create table public.locked_pdfs (path text, opened_at timestamptz, bucket text default 'income-docs', source_id uuid, tries int default 0, found_at timestamptz default now(), user_id uuid, opened_how text);
 \i supabase/migrations/20261216090000_my_info_needed.sql
 \i supabase/migrations/20261216090000_my_info_needed.sql
@@ -31,6 +31,8 @@ create table public.locked_pdfs (path text, opened_at timestamptz, bucket text d
 \i supabase/migrations/20261216093000_proof_link_pdf_password.sql
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
+\i supabase/migrations/20261227110000_locked_pdf_box_stays.sql
+\i supabase/migrations/20261227110000_locked_pdf_box_stays.sql
 insert into users values ('00000000-0000-4000-8000-000000000001','approved'),('00000000-0000-4000-8000-000000000002','rejected'),('00000000-0000-4000-8000-000000000003','approved');
 insert into loans (borrower_user_id, loan_amount, loan_status, on_hold_reason) select id, 40, 'Requested', 'awaiting_proof' from users where id::text not like '%3';
 insert into proof_requests (user_id, token, items) select id, 'tok'||right(id::text,1), '[{"id":"work","label":"Your latest payslip","hint":"or a COE"}]' from users where id::text not like '%3';
@@ -102,4 +104,22 @@ select pg_temp.ok('expired: not asked', proof_link_locked(pg_temp.tok()) is null
 select pg_temp.ok('guard: nothing arrived', not app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() - interval '1 day'));
 insert into locked_pdfs (path, bucket, user_id, opened_at, opened_how) values ('g.pdf', 'proof-requests', '00000000-0000-4000-8000-000000000003', now(), 'typed');
 select pg_temp.ok('guard: the password counts as an answer', app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() - interval '1 day') and not app_private.proof_sent_elsewhere('00000000-0000-4000-8000-000000000003', now() + interval '1 day'));
+-- 20261227110000: one month was asked for. A locked PDF keeps its box until later histories span a month.
+delete from income_documents; delete from storage.objects;
+update locked_pdfs set opened_at = null, tries = 0, found_at = now() - interval '1 hour' where path = 'x/p.pdf';
+update proof_requests set status = 'submitted', items = '[{"id":"papers_history","label":"One month of GCash or bank history"}]', files = '[{"item":"papers_history","path":"x/p.pdf"}]' where token = pg_temp.tok();
+create function pg_temp.hist(a text, b text) returns void language sql as $$
+  insert into income_documents (user_id, verdict, doc_type, extracted) values ('00000000-0000-4000-8000-000000000001', 'needs_review', 'bank_statement', jsonb_build_object('period_start', a, 'period_end', b)) $$;
+select pg_temp.ok('month: the box is there', proof_link_locked(pg_temp.tok())->>'tries_left' = '10');
+select pg_temp.hist('2026-12-10', '2026-12-17');
+select pg_temp.ok('month: 8 days of screenshots do not replace the PDF', proof_link_locked(pg_temp.tok())->>'tries_left' = '10');
+select pg_temp.hist('2026-11-18', '2026-12-09');
+select pg_temp.ok('month: together they span one, so they do', proof_link_locked(pg_temp.tok()) is null);
+delete from income_documents; select pg_temp.hist('2026-02-01', '2026-02-28');
+select pg_temp.ok('month: all of February is a month', proof_link_locked(pg_temp.tok()) is null);
+delete from income_documents; select pg_temp.hist('2026-13-45', null);
+select pg_temp.ok('month: a date nobody can read is for a person to look at, and never an error', proof_link_locked(pg_temp.tok()) is null);
+delete from income_documents; select pg_temp.hist('2026-12-10', '2026-12-17');
+update proof_requests set items = '[{"id":"q1","label":"Your GCash history"}]', files = '[{"item":"q1","path":"x/p.pdf"}]' where token = pg_temp.tok();
+select pg_temp.ok('another ask: any later history replaces it, as before', proof_link_locked(pg_temp.tok()) is null);
 select 'all passed';
