@@ -48,6 +48,7 @@ import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, papersLook, papersStopAutoGood, papersToAsk, proofAskOnLink } from './papersRule.ts';
 import { noPapersToday } from './noPapersToday.ts';
+import { isSettled, notSettled } from './settledAccount.ts';
 import { madeWithTool } from './paperChecks.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
@@ -68,6 +69,7 @@ import {
    rejectLine,
    roundExpired,
    type RoundRead,
+   teamQuietSince,
    toRoundRead,
    worse
 } from './preScreenLoop.ts';
@@ -310,6 +312,8 @@ Reply with only json: {"read": "...", "answered_all": true | false, "quality": "
 export const draftSystem = (definitions = false): string => withIncomeDefinitions(DRAFT_SYSTEM, definitions === true);
 /** The reply round reader's system prompt; income_definitions on adds the definitions. Off = ROUND_SYSTEM. Pure. */
 export const roundSystem = (definitions = false): string => withScoringIncomeDefinitions(ROUND_SYSTEM, definitions === true);
+/** Added to it only when a person on the team wrote with them during the round. */
+export const TEAM_WROTE_RULE = `A person on our team also wrote with them in this chat after the questions went out. "we_wrote" (when it is there) is what we sent them since, with times. Some of their replies may answer that person and not the questions: use "we_wrote" to tell which. An answer they gave to that person counts as an answer. Never lower the score, and never call it a dodge, for a reply that was meant for that person or for questions left open while they were talking.`;
 
 export type AnswerRead = { read: string | null; answered_all: boolean; score: number | null; cleared?: boolean };
 /** Gemini's read of their replies, cleaned. Pure. */
@@ -628,7 +632,7 @@ async function sendFollowup(
    const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round, await sendLinkFor(svc, row.user_id));
    const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
-   // The team asking again restarts the loop on this row (it may have stopped: team stepped in, red flag…).
+   // The team asking again restarts the loop on this row (it may have stopped: out of rounds, red flag…).
    const teamAsk = !/^AI\b/.test(by);
    const loop = loopOf(row.asks, row.score);
    await svc
@@ -1523,7 +1527,10 @@ export const handlePreScreeningAskReply = async (svc: SupabaseClient, message: R
 export const isWaitingForReply = (row: Pick<Row, 'followup_sent_at' | 'team_decision' | 'followup_card'> | null, now: number) =>
    !!row?.followup_sent_at && !!row.followup_card && !row.team_decision && now - Date.parse(row.followup_sent_at) < ANSWER_WINDOW_MS;
 
-/** Their latest pre-screening that is waiting for a Messenger reply right now, or null. */
+/**
+ * Their latest pre-screening that is waiting for a Messenger reply right now, or null. Nobody waits for one once the
+ * account is approved to borrow or closed: what they write then is normal support.
+ */
 async function waitingRow(svc: SupabaseClient, userId: string): Promise<Row | null> {
    const { data } = await svc
       .from('pre_screenings')
@@ -1534,8 +1541,23 @@ async function waitingRow(svc: SupabaseClient, userId: string): Promise<Row | nu
       .limit(1)
       .maybeSingle();
    const row = data as Row | null;
-   return row && isWaitingForReply(row, Date.now()) && !loopOf(row.asks, row.score).stopped ? row : null;
+   if (!row || !isWaitingForReply(row, Date.now()) || loopOf(row.asks, row.score).stopped) return null;
+   return (await isSettled(svc, userId)) ? null : row;
 }
+
+/** A person on the team is talking with them: wrote in the last 2 hours (after our question), or we can't tell. */
+const teamTalking = (svc: SupabaseClient, contactId: string, sentAt: string, now = Date.now()) => teamStepIn(svc, contactId, teamQuietSince(sentAt, now));
+
+/** What we sent them since the questions (a person or a bot), so a "yes" to a person's question is read as that. */
+const weWrote = async (svc: SupabaseClient, contactId: string, sentAt: string) => {
+   const { readChat } = await import('./chatAnswers.ts');
+   const messages = await readChat(svc, contactId).catch(() => null);
+   return (messages ?? [])
+      .filter((m) => !m.fromPerson && m.text?.trim() && Date.parse(m.at) > Date.parse(sentAt) + 60_000)
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .slice(-15)
+      .map((m) => ({ at: m.at, text: m.text!.trim().slice(0, 300) }));
+};
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
@@ -1562,17 +1584,18 @@ const scheduleRead = (id: string) => {
 /**
  * sendpulse-events: a typed Messenger message from someone the team / AI asked follow-up questions.
  * Saved and posted under the card as it comes; the AI reads the whole round (text + photos) once the
- * chat goes quiet. Not also a support ticket. Never throws.
+ * chat goes quiet. Not also a support ticket. While a person on the team is talking with them it is only kept for
+ * the AI, which reads it once the team has been quiet for 2 hours (evaluateFollowup): the message itself goes on to the
+ * team (false). Never throws.
  */
 export const handlePreScreeningAnswer = async (svc: SupabaseClient, userId: string, contactId: string, text: string): Promise<boolean> => {
    try {
       const row = await waitingRow(svc, userId);
       if (!row) return false;
-      // The team took over the chat (typed in the Page inbox / Discord ticket): their conversation now.
-      if (await teamStepIn(svc, contactId, row.followup_sent_at!)) return false;
-
+      const talking = await teamTalking(svc, contactId, row.followup_sent_at!);
       const item: FollowupAnswer = { text: text.slice(0, 2000), at: new Date().toISOString() };
       await svc.rpc('append_followup_answers', { p_id: row.id, p_items: [item] });
+      if (talking) return false;
       const card = row.followup_card!;
       await sendTelegramMessage(card.chat, [`💬 ${row.name} replied on Messenger:`, `“${text.slice(0, 1500)}”`].join('\n'), {
          replyToMessageId: card.msg
@@ -1599,7 +1622,8 @@ const MAX_ROUND_PHOTOS = 30;
  * sendpulse-events: photos from someone we're waiting on for follow-up answers (a payslip screenshot, a
  * live workspace photo…). Saved as replies of this round (not a new proof-of-income document, which
  * would call a desk photo "not proof of income"), read with the text by evaluateFollowup. Never throws;
- * false = not ours, the normal photo handling goes on.
+ * false = not ours, or a person on the team is talking with them (kept for the AI, no "got it" from us): the
+ * normal photo handling goes on.
  */
 export const handlePreScreeningPhotos = async (
    svc: SupabaseClient,
@@ -1611,7 +1635,7 @@ export const handlePreScreeningPhotos = async (
    try {
       const row = await waitingRow(svc, userId);
       if (!row) return false;
-      if (await teamStepIn(svc, contactId, row.followup_sent_at!)) return false;
+      const talking = await teamTalking(svc, contactId, row.followup_sent_at!);
       const already = answerPhotos(row.followup_answers).length;
       const kept = await inGroups(urls.slice(0, Math.max(0, MAX_ROUND_PHOTOS - already)), 5, async (url): Promise<FollowupAnswer | null> => {
          const img = await download(url);
@@ -1626,9 +1650,10 @@ export const handlePreScreeningPhotos = async (
          return { photo: path, at: new Date().toISOString() };
       });
       const saved = kept.filter((a) => a !== null);
-      if (!saved.length) return already >= MAX_ROUND_PHOTOS; // over the cap: still ours, just not kept
+      if (!saved.length) return !talking && already >= MAX_ROUND_PHOTOS; // over the cap: still ours, just not kept
       // Appended in SQL: photos arriving seconds apart never overwrite each other.
       const { data: appended } = await svc.rpc('append_followup_answers', { p_id: row.id, p_items: saved });
+      if (talking) return false;
       const all = Array.isArray(appended) ? (appended as FollowupAnswer[]) : [...(row.followup_answers ?? []), ...saved];
       const before = all.slice(0, all.length - saved.length);
       // One "got it" and one card line per batch (photos sent together arrive as separate messages).
@@ -1731,7 +1756,9 @@ const thankOnce = async (
  * The follow-up loop (preScreenLoop.ts). Reads this round's replies (text + photos + other messages)
  * once, then: AI-made photo → ❌; auto ✅ when it reaches the bar with no red flags; a finished round
  * (all answered, or `closing` = its daytime wait ran out) → next round / ❌ / the team. Called ~75 s
- * after a reply and by the sweep. Never throws.
+ * after a reply and by the sweep. While a person on the team talks with them it does nothing ('team_wait'); the sweep
+ * looks again every half hour and carries on once they have been quiet for 2 hours. Such a round never counts against
+ * them and never ends in ❌ by itself. Over for good once the account is approved to borrow or closed. Never throws.
  */
 export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { closing?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
@@ -1740,6 +1767,10 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (!row || row.team_decision || !row.followup_sent_at || !row.followup_card || !row.user_id) return { done: 'skip' };
       const loop = loopOf(row.asks, row.score);
       if (loop.stopped) return { done: 'stopped' };
+      if (await isSettled(svc, row.user_id)) {
+         await saveLoop(svc, row, { ...loop, stopped: 'already approved to borrow, or closed' });
+         return { done: 'settled' };
+      }
       const answers = row.followup_answers ?? [];
       if (!opts.closing && !readyToRead(answers, loop.evaluated_through, now)) return { done: 'not_ready' };
       // Still typing / uploading photos: don't close the round on them.
@@ -1750,10 +1781,9 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       const definitions = loadIncomeDefinitions(svc);
       const { data: u } = await svc.from('users').select('messenger_psid').eq('id', row.user_id).maybeSingle();
       const contactId = (u as { messenger_psid?: string | null } | null)?.messenger_psid ?? null;
-      if (contactId && (await teamStepIn(svc, contactId, row.followup_sent_at))) {
-         await saveLoop(svc, row, { ...loop, stopped: 'team stepped in' });
-         return { done: 'team' };
-      }
+      if (contactId && (await teamTalking(svc, contactId, row.followup_sent_at, now))) return { done: 'team_wait' };
+      // Quiet for 2 hours, but a person did write with them since the questions.
+      const teamWrote = !!contactId && (await teamStepIn(svc, contactId, row.followup_sent_at));
 
       const round = earlierRounds(row.asks).length + 1;
       // ⚠️ warnings on the card and what held them (heldAsk.ts): the answers must clear every one.
@@ -1769,8 +1799,9 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          try {
             const { files, locked } = await photosInline(svc, photos);
             notOpened = locked;
-            const system = roundSystem(await definitions);
+            const system = roundSystem(await definitions) + (teamWrote ? `\n${TEAM_WROTE_RULE}` : '');
             const others = await otherMessages(svc, row.user_id, since, texts);
+            const ours = teamWrote ? await weWrote(svc, contactId!, row.followup_sent_at) : [];
             const ask = (send: typeof files) =>
                geminiJson(
                   svc,
@@ -1786,6 +1817,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
                      their_replies: texts,
                      photos_sent: photos.length,
                      ...(notOpened ? { files_not_opened: notOpened } : {}),
+                     ...(ours.length ? { we_wrote: ours } : {}),
                      other_messages: others
                   },
                   photos.length > 10 ? 75_000 : 45_000,
@@ -1870,7 +1902,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       }
 
       // The round is over: score it, then ❌ / another round / the team.
-      const closed = closeRound(seenLoop, read);
+      const closed = closeRound(seenLoop, read, teamWrote);
       const step = loopNext(closed, round, {
          rejectAt: rejectLine(await setting(svc, 'prescreen_auto_reject_at')),
          // A good application with one open question, and not one word back: a person decides, no automatic ❌.
@@ -1882,6 +1914,12 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          await sendTelegramMessage(card.chat, `👤 ${step.why}. But they sent the papers we asked for on the link: look at them first. Your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(() => undefined);
          return { done: 'team' };
       }
+      // Somebody on the team wrote with them during these questions: that person decides, no ❌ by itself.
+      if (step.next === 'reject' && teamWrote) {
+         await saveLoop(svc, row, { ...closed, stopped: 'the team wrote with them, look before a no' });
+         await sendTelegramMessage(card.chat, `👤 ${step.why}. But someone on the team wrote with them during these questions, so no automatic no. Your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(() => undefined);
+         return { done: 'team' };
+      }
       if (step.next === 'reject' && rejectMode !== 'off') {
          await saveLoop(svc, row, closed);
          if (await autoRejectPreScreening(svc, row, card, step.why, rejectMode)) return { done: 'rejected' };
@@ -1889,7 +1927,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          // dry run: carry on as if it was the team's call.
       }
       if (step.next === 'ask' || (step.next === 'reject' && rejectMode !== 'on' && round < LOOP_MAX_ROUNDS)) {
-         return { done: (await askAgain(svc, row, answers, read, card, goodBar, closed)) ? 'asked' : 'ask_failed' };
+         return { done: await askAgain(svc, row, answers, read, card, goodBar, closed) };
       }
       const handedOver = read ? await thankOnce(svc, row, contactId, closed, read.answered_all) : closed;
       await saveLoop(svc, row, { ...handedOver, stopped: step.why });
@@ -1904,7 +1942,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
 /**
  * Next round: keeps this round (questions, replies, read) in asks._followups, writes questions about
  * what is still missing and sends them, saying plainly that we need them to continue. Only one caller
- * wins (conditional on this round's followup_sent_at). True when it sent.
+ * wins (conditional on this round's followup_sent_at). 'asked' when it sent.
  */
 async function askAgain(
    svc: SupabaseClient,
@@ -1932,6 +1970,9 @@ async function askAgain(
    const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
    // Questions first, then claim the round and send right away (no window with replies cleared but nothing sent).
    const qs = await draftQuestions(svc, next, null, missing);
+   // Reading and writing took up to a minute: a person who started typing since goes first, the next run looks again.
+   const contactId = (await messengerOf(svc, row.user_id))?.messenger_psid;
+   if (contactId && (await teamTalking(svc, contactId, row.followup_sent_at!))) return 'team_wait';
    const { data: claimed } = await svc
       .from('pre_screenings')
       .update({ asks, followup_answers: [] })
@@ -1940,7 +1981,7 @@ async function askAgain(
       .is('team_decision', null)
       .select('id')
       .maybeSingle();
-   if (!claimed) return false;
+   if (!claimed) return 'ask_failed';
    const why = `${read ? `${read.quality === 'none' ? 'no real reply' : read.answered_all ? 'answered' : 'not everything answered'}` : 'no reply'} → ${loop.score}/100 (auto ✅ needs ${bar}; ${loop.failed} round${loop.failed === 1 ? '' : 's'} without good answers)`;
    if (!qs.length) {
       const onLink = !!(await paperLinkOf(svc, row.id))?.labels.length;
@@ -1948,7 +1989,7 @@ async function askAgain(
       await sendTelegramMessage(card.chat, onLink ? `🤖 ${why}: ${NOTHING_TO_ASK} Your call, or tap 💬 Ask more.` : `🤖 ${why} — the AI couldn’t write round ${n}. Your call, or tap 💬 Ask more.`, {
          replyToMessageId: card.msg
       }).catch(() => undefined);
-      return true;
+      return 'asked';
    }
    const result = await sendFollowup(svc, next, qs, card, `AI (auto, round ${n})`, n);
    if (!result.ok) await saveLoop(svc, next, { ...loop, stopped: `round ${n} send failed` });
@@ -1960,7 +2001,7 @@ async function askAgain(
          : [`⚠️ ${why} — round ${n} didn’t go through on Messenger (${result.why}), so it’s your call now. Their message would have been:`, '', result.text].join('\n'),
       { replyToMessageId: card.msg }
    ).catch(() => undefined);
-   return true;
+   return 'asked';
 }
 
 // ---- Sweep: nudge them, remind the team (cron prescreen-sweep, every 30 min) -------------------
@@ -2094,7 +2135,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
 
    // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
-      const due = rows.filter((x) => needsNudge(x, now));
+      const due = await notSettled(svc, rows.filter((x) => needsNudge(x, now)));
       const noPapers = await noPapersToday(
          svc,
          due.map((x) => x.user_id).filter((v): v is string => Boolean(v)),
@@ -2105,11 +2146,13 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
             out.nudged.push(r.name);
             continue;
          }
+         const m = await messengerOf(svc, r.user_id);
+         // A person on the team is talking with them: not now, the next run looks again.
+         if (m?.messenger_psid && (await teamTalking(svc, m.messenger_psid, r.followup_sent_at!, now))) continue;
          await svc
             .from('pre_screenings')
             .update({ followup_nudged_at: new Date(now).toISOString() })
             .eq('id', r.id);
-         const m = await messengerOf(svc, r.user_id);
          const sent = await sendMessengerMessage(m?.messenger_psid, {
             text: NUDGE[langOf(m?.preferred_locale, m?.market)](firstName(r.name))
          }).catch(() => ({ ok: false, reason: 'error' }));
@@ -2152,8 +2195,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
          out.loop.push(`${r.name}: ${closing ? 'close round' : 'read replies'}`);
          continue;
       }
-      reads++;
       const res = await evaluateFollowup(svc, r.id, { closing, now });
+      if (res.done !== 'team_wait') reads++; // waiting for the team costs no AI read
       out.loop.push(`${r.name}: ${res.done}`);
    }
 
