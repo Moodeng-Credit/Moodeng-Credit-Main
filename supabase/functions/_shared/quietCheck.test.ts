@@ -168,6 +168,7 @@ type World = {
    cardOf?: Record<string, unknown>;
    settled?: boolean;
    team?: boolean;
+   typedAt?: string;
    claim?: boolean;
    reach?: { push?: boolean; email?: boolean };
    wa?: string | null;
@@ -241,7 +242,8 @@ const world = (w: World = {}) => {
       email: (...a: string[]) => (log.push('email'), mails.push(a), Promise.resolve()),
       telegram: (_c: string, text: string) => (log.push(`team:${text}`), Promise.resolve()),
       adminChat: () => Promise.resolve('1'),
-      teamStepIn: () => Promise.resolve(w.team ?? false),
+      teamStepIn: (_s: unknown, _c: string, since: string) =>
+         Promise.resolve(w.team ?? (w.typedAt ? Date.parse(w.typedAt) > Date.parse(since) : false)),
       unsubscribe: () => Promise.resolve('https://x.test/stop?u=1&t=2')
    } as unknown as Deps;
    return { svc, out, log, claims, mails };
@@ -288,6 +290,16 @@ Deno.test('nobody can be reached: no message, the team is told; someone who told
    const b = world({ rows: [row(CLOSED)], reach: { email: true }, status: 2 });
    await runQuietCheck(b.svc, {}, NOW, b.out);
    assertEquals(b.log[0], 'claim:lost');
+});
+
+Deno.test('a message the team wrote by hand holds the reminder for 20 hours', async () => {
+   const run = async (hours: number) => {
+      const a = world({ typedAt: new Date(NOW - hours * 3600_000).toISOString() });
+      await runQuietCheck(a.svc, {}, NOW, a.out);
+      return a.log.length;
+   };
+   assertEquals([await run(1), await run(3), await run(19.9)], [0, 0, 0]);
+   assert((await run(20.1)) > 0);
 });
 
 Deno.test('our turn, settled, the team is in the chat, or somebody was faster: nothing goes out', async () => {

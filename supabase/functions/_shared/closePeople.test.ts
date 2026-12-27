@@ -301,7 +301,9 @@ Deno.test('the check on quiet applications: the card says what it does next, by 
       return n && [n.kind, new Date(n.at).toISOString()];
    };
    assertEquals(iso(quiet()), ['ask', '2026-12-27T05:22:00.000Z']); // 3 hours quiet at 1 PM
-   assertEquals(iso(quiet({ skip: 'team_in_chat' })), ['ask', '2026-12-27T06:22:00.000Z']);
+   // The team wrote by hand: 20 hours from that message, by day.
+   assertEquals(iso(quiet({ skip: 'team_in_chat', act_at: h(9), out_at: h(1) })), ['ask', '2026-12-28T01:22:00.000Z']);
+   assertEquals(iso(quiet({ skip: 'team_in_chat', act_at: h(20), out_at: h(18) })), ['ask', '2026-12-27T06:22:00.000Z']);
    assertEquals(iso(quiet({ act_at: h(30), told_at: h(10), asks: 1, asked_first: h(10) })), ['ask', '2026-12-28T01:22:00.000Z']);
    assertEquals(iso(quiet({ act_at: h(24 * 6), told_at: h(24 * 4 + 1), asks: 2, asked_first: h(24 * 5) }))?.[0], undefined); // four runs went by: held back
    assertEquals(iso(quiet({ act_at: h(24 * 4), told_at: h(24 * 2), asks: 2, asked_first: h(24 * 3) }))?.[0], 'warn');
