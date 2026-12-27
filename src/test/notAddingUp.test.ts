@@ -433,7 +433,10 @@ describe('"no debts"', () => {
       expect(keys({ ...base, loanForm: none, docs: other })).toEqual(['paper_name']);
    });
    it('says when far more goes to lenders in a month than they told us', () => {
-      const owes = (monthly?: number) => ({ at: '2026-12-01T02:00:00Z', answers: { debts: { has: 'yes', who: ['p56'], ...(monthly == null ? {} : { monthly }) } } });
+      const owes = (monthly?: number) => ({
+         at: '2026-12-01T02:00:00Z',
+         answers: { debts: { has: 'yes', who: ['p56'], ...(monthly == null ? {} : { monthly }) } }
+      });
       const paid = [
          history([
             ['2026-11-20', -2000, 'Bills Payment to Dragon Loans'],
@@ -458,7 +461,12 @@ describe('"no debts"', () => {
       expect(keys({ ...base, loanForm: owes(), signUp: owes(), docs: paid })).toEqual([]);
       expect(keys({ ...base, loanForm: owes(5000), signUp: owes(2000), docs: paid })).toEqual([]);
       // Two months of the same payment is not one month of double.
-      const steady = [history([['2026-11-04', -2000, 'Bills Payment to Dragon Loans'], ['2026-12-05', -2000, 'Bills Payment to Dragon Loans']])];
+      const steady = [
+         history([
+            ['2026-11-04', -2000, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -2000, 'Bills Payment to Dragon Loans']
+         ])
+      ];
       expect(keys({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: steady })).toEqual([]);
    });
    it('looks in the second account of one send too', () => {
