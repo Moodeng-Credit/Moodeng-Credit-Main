@@ -24,3 +24,27 @@ export async function judgeClaudeRead(id: string, j: Judgement): Promise<void> {
    );
    if (error) throw new Error((error as { message: string }).message);
 }
+
+// The strip on top of the page: who reads the papers (Claude in batches, or Gemini at once) and what waits for the
+// next batch (admin_claude_line). The switch is admin_set_paper_reader: it changes telegram_bot_settings.paper_reader.
+export type PaperReader = 'claude' | 'gemini';
+export interface ClaudeLine {
+   reader: PaperReader;
+   questions_waiting: number;
+   oldest_waiting: string | null;
+   last_answer_at: string | null;
+   answered_last_day: number;
+   given_to_gemini_last_day: number;
+   papers_waiting: Array<{ id: string; user_id: string; name: string; sent_at: string }>;
+}
+
+export async function loadClaudeLine(): Promise<ClaudeLine> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_claude_line' as never);
+   if (error) throw new Error((error as { message: string }).message);
+   return data as ClaudeLine;
+}
+
+export async function setPaperReader(reader: PaperReader): Promise<void> {
+   const { error } = await getSupabaseBrowserClient().rpc('admin_set_paper_reader' as never, { p_reader: reader } as never);
+   if (error) throw new Error((error as { message: string }).message);
+}

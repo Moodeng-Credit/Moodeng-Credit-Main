@@ -26,6 +26,7 @@ import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, 
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
+import { CLAUDE_MODEL, waitsForClaude } from './claudeLine.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, readerKeepsItsPrompt, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import {
    type CardEvidence,
@@ -1836,6 +1837,12 @@ export type PdfOpen = {
    wholePdf?: boolean;
    /** Every answer as the reader gave it, and whether it read PDF text (incomeDocDry.ts). Absent = nobody looks. */
    onRaw?: (raw: Record<string, unknown>, text: boolean) => void;
+   /**
+    * Claude may read this send when it is the paper reader (claudeLine.ts): the read then fails with "waits for Claude"
+    * until the batch has answered. Only for a flow where a paper can wait (paperWait.ts). The photo reader has its own
+    * `line`. Absent = Gemini, exactly as before.
+    */
+   line?: boolean;
 };
 
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1846,7 +1853,7 @@ export const deepseekJson = async <T>(
    system: string,
    content: string | ChatPart[],
    maxTokens: number,
-   opts: { model?: string; thinking?: boolean; timeoutMs?: number; feature?: string } = {}
+   opts: { model?: string; thinking?: boolean; timeoutMs?: number; feature?: string; line?: boolean; onModel?: (model: string) => void } = {}
 ): Promise<T> => {
    for (let attempt = 0; attempt < 2; attempt++) {
       const res = await chatFetch({
@@ -1863,9 +1870,10 @@ export const deepseekJson = async <T>(
                { role: 'user', content }
             ]
          })
-      });
+      }, undefined, opts.line ? (opts.feature ?? 'income_doc') : undefined);
       if (!res.ok) throw new Error(`${aiName(res)} ${res.status}: ${(await res.text()).slice(0, 200)}`);
-      const body = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
+      const body = (await res.json()) as { model?: string; choices?: Array<{ message?: { content?: string }; finish_reason?: string }> };
+      if (typeof body.model === 'string') opts.onModel?.(body.model);
       logAiUsage(opts.feature ?? 'income_doc', opts.model ?? MODEL, chatTokens(body));
       const choice = body.choices?.[0];
       if (choice?.finish_reason === 'length') throw new Error(TOO_LONG);
@@ -2434,6 +2442,8 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
    if (doc.doc_type !== 'payslip' || !doc.payslip || !off.length) return doc;
    // Doesn't add up: one more read of the payslip alone before the team sees "edited?" (~1¢, rare).
    const again = await extractOnce(apiKey, files, extraSystem + PAYSLIP_RECHECK_NOTE, open).catch((err) => {
+      // Waiting for Claude's batch is not a failed second look: the whole read waits for it (claudeLine.ts).
+      if (waitsForClaude(err instanceof Error ? err.message : String(err))) throw err;
       console.error('payslip recheck failed', err instanceof Error ? err.message : err);
       return null;
    });
@@ -2493,6 +2503,12 @@ export const betterRows = (first: Extracted, again: Extracted): Extracted =>
  * read = the whole read throws; half a history is never handed on.
  */
 const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number, extraSystem: string, open: PdfOpen, pdfPage: (page: number) => boolean): Promise<Extracted[]> => {
+   // A second look that got no answer is given up, and the first read stands. Not when it waits for Claude's batch
+   // (claudeLine.ts): then the whole read waits, so Claude's papers get the same second looks Gemini's do.
+   const noAnswer = <T,>(instead: T) => (err: unknown): T => {
+      if (waitsForClaude(err instanceof Error ? err.message : String(err))) throw err;
+      return instead;
+   };
    const today = manilaToday();
    const checkDates = (await reader.dates?.()) === true;
    const opts = { system: readerSystem(extraSystem + PHOTO_NOTE + (checkDates ? dateLinesNote(extraSystem) : ''), open.definitions), feature: open.feature ?? 'income_read' };
@@ -2507,7 +2523,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
       Promise.all(
          docs.map(async (doc, i) => {
             if (!anyUnsure(doc.transactions)) return doc;
-            const look = await reader.read([photos[i]], { system: dateLookPrompt, feature: 'history_dates' }).then((r) => r[0]).catch(() => null);
+            const look = await reader.read([photos[i]], { system: dateLookPrompt, feature: 'history_dates' }).then((r) => r[0]).catch(noAnswer(null));
             return { ...doc, transactions: settleDates(doc.transactions, look) };
          })
       );
@@ -2524,7 +2540,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const alone = await Promise.all(
       first.map(async (doc, i) => {
          if (!unread(doc, i)) return seen(doc, i);
-         const again = await reader.read([photos[i]], opts).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(() => doc);
+         const again = await reader.read([photos[i]], opts).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(noAnswer(doc));
          return unread(again, i) ? { ...again, photo_unread: from + i + 1 } : seen(again, i);
       })
    );
@@ -2533,7 +2549,7 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    const settled = await Promise.all(
       alone.map(async (doc, i) => {
          if (!rowsBroken(doc)) return doc;
-         const again = await reader.read([photos[i]], { ...opts, system: opts.system + BROKEN_ROWS_NOTE }).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(() => null);
+         const again = await reader.read([photos[i]], { ...opts, system: opts.system + BROKEN_ROWS_NOTE }).then((raws) => onPage(norm(raws[0]), from + i + 1)).catch(noAnswer(null));
          return again ? betterRows(doc, again) : doc;
       })
    );
@@ -2603,13 +2619,19 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // does: a file we can't read is asked for again, never left out.
    if (!pages.length || (open.refuseUnread && unreadable.length)) throw new Error(`${unreadable.join(', ')} is a scanned PDF with no text — ask for screenshots`);
 
+   // Did Claude's batch read any page of this send (claudeLine.ts)?
+   let claudeRead = false;
    const read = (batch: ChatPart[][], of: string, system: string) =>
       deepseekJson<Record<string, unknown>>(
          apiKey,
          readerSystem(system, open.definitions),
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
-         { feature: open.feature ?? 'income_read', ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}) }
+         {
+            feature: open.feature ?? 'income_read',
+            ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}),
+            ...(open.line ? { line: true, onModel: (model: string) => void (model === CLAUDE_MODEL && (claudeRead = true)) } : {})
+         }
       ).then((raw) => {
          const text = !batch.flat().some((p) => p.type === 'image_url');
          open.onRaw?.(raw, text);
@@ -2660,7 +2682,13 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    /** The send with the photo reader's name on it, when it read any of it. */
    const gemini = await geminiOnly();
    const signed = (doc: Extracted): Extracted =>
-      gemini ? { ...doc, read_by: GEMINI_MODEL } : open.photoReader && photoPages.some(Boolean) ? { ...doc, read_by: open.photoReader.model } : doc;
+      claudeRead || open.photoReader?.model === CLAUDE_MODEL
+         ? { ...doc, read_by: CLAUDE_MODEL }
+         : gemini
+           ? { ...doc, read_by: GEMINI_MODEL }
+           : open.photoReader && photoPages.some(Boolean)
+             ? { ...doc, read_by: open.photoReader.model }
+             : doc;
    /** Pictures and PDF text in one send have different readers: each stretch of neighbours goes to its own. */
    const readAll = async (): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const starts = photoPages.flatMap((photo, i) => (i === 0 || photo !== photoPages[i - 1] ? [i] : []));
@@ -4640,7 +4668,8 @@ export const analyseIncomeDocument = async (
    const ourFault = (patch: Record<string, unknown> & { error: string }, teamText: string, warnings = '') => {
       const wait = waits ? waitAfter({ error: patch.error, tries: retry, createdAt: row.created_at, now: Date.now() }) : null;
       const base = { ...patch, verdict: 'needs_review' };
-      if (wait) return finish({ ...base, ...wait, error: waitingError(patch.error) }, retry ? undefined : `${WAIT_LINE}${warnings}`);
+      // Waiting for Claude's batch (claudeLine.ts) is the normal way now, not news: the team gets one post, with the result.
+      if (wait) return finish({ ...base, ...wait, error: waitingError(patch.error) }, retry || waitsForClaude(patch.error) ? undefined : `${WAIT_LINE}${warnings}`);
       return finish(base, `${VERDICT_LINE.needs_review}: ${retry ? GAVE_UP_LINE : teamText}${warnings}`);
    };
 
@@ -4883,7 +4912,9 @@ export const analyseIncomeDocument = async (
       full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
          passwords,
          splitAccounts: true,
-         ...photoReaderIf(photosOn, supabase),
+         // A paper here can wait (ourFault below), so Claude may read it when it is the paper reader.
+         line: true,
+         ...photoReaderIf(photosOn, supabase, { line: true }),
          ...(paperCutOffOn(chatRows) ? { refuseCutOff: true } : {}),
          ...(unreadPhotosOn(chatRows) ? { refuseUnread: true } : {}),
          ...(definitions ? { definitions: true } : {})

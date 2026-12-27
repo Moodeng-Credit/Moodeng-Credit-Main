@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -248,9 +248,11 @@ function Numbers({ rows }: { rows: ClaudeRead[] }) {
 type Props = {
    /** For tests and the look check: skip the database. */
    preview?: { rows: ClaudeRead[] };
+   /** Shown under the first lines: who reads the papers, and what waits (ReaderStrip). */
+   top?: ReactNode;
 };
 
-export default function ClaudeReadsSection({ preview }: Props) {
+export default function ClaudeReadsSection({ preview, top }: Props) {
    const [rows, setRows] = useState<ClaudeRead[] | null>(preview?.rows ?? null);
    const [error, setError] = useState<string | null>(null);
    const [view, setView] = useState<View>('check');
@@ -286,6 +288,7 @@ export default function ClaudeReadsSection({ preview }: Props) {
             Claude read these papers in the batch George runs, next to Gemini. Say if each answer is right. Nothing here approves, turns
             down or messages anyone.
          </p>
+         {top}
          {error ? (
             <p className="mt-4 flex flex-wrap items-center gap-3" role="alert">
                <BentoState tone="bad">Couldn’t load the answers. ({error})</BentoState>
