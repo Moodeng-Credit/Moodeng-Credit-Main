@@ -581,7 +581,7 @@ export const RULES: Rule[] = [
    ...(
       [
          ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
-         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
+         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
          ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
