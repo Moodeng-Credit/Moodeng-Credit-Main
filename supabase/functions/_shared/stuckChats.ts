@@ -53,6 +53,20 @@ export const ASKS = {
 } as const;
 export type Ask = keyof typeof ASKS;
 
+/**
+ * The buttons Facebook and our own menu show in a new chat. A tap sends these words, so they look like a question, but
+ * nobody waits for an answer: the menu answers them. First seen 2026-12-27 (a notice about "What services do you offer?").
+ */
+const READY_MADE = ['what services do you offer', 'how to borrow', 'how do i verify', 'get started'];
+const readyMade = (text: string) =>
+   READY_MADE.includes(
+      text
+         .toLowerCase()
+         .replace(/[^a-z ]/g, '')
+         .replace(/ +/g, ' ')
+         .trim()
+   );
+
 const DAY = 86_400_000;
 /** A chat from last month is not what stops them now. */
 const LOOK_BACK_MS = 14 * DAY;
@@ -98,6 +112,7 @@ ${listed(PROBLEMS)}
 - A polite word at the end ("ok", "thank you", a sticker) does not close a problem that nobody solved.
 - A question we answered, after which they went on or said ok, is "none".
 - "no_loan" only when they clearly say so themselves.
+- A tap on a ready-made button ("What services do you offer?", "📝 How to borrow", "✅ How do I verify?", "Get Started") is not a problem.
 - Do not guess from what is missing: only what they wrote counts. When you are not sure there is a problem, "none".
 2. "problem_line": the number of THEIR line that shows it. null for "none".
 3. "answered_line": the number of the first line of US after it that really answers it: it solves it, answers the question or says clearly what happens next. A reminder, an automatic or general text that does not say what THEY asked for, a greeting, "thank you" or "we will check" is not an answer. null when there is none.
@@ -122,6 +137,7 @@ export const saidOf = (raw: unknown, lines: Line[]): Said | null => {
    const theirs = line(x.problem_line, 'them');
    // A problem nobody can point at is not one.
    if (problem !== 'none' && !theirs) return null;
+   if (theirs && readyMade(theirs.text)) return saidOf({ ...x, problem: 'none', problem_line: null }, lines);
    const answer = line(x.answered_line, 'us');
    const ours = line(x.asked_line, 'us');
    const asked = [...new Set(Array.isArray(x.asked) ? x.asked : [])]
