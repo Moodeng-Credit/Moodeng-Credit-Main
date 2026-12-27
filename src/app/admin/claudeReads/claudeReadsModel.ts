@@ -115,7 +115,7 @@ const TEAM: Record<string, Outcome> = {
    ask_again: 'ask'
 };
 /** Decided by a rule or an AI, not by a person: it says nothing about who was right. */
-const byMachine = (by: string | null) => /^(auto\b|AI\b|Papers pass|Signed by them)/i.test((by ?? '').trim());
+const byMachine = (by: string | null) => /^(auto\b|AI\b|Papers (?:pass|rule|last check)|Signed by them)/i.test((by ?? '').trim());
 /** What a person on the team decided about the same papers. */
 export const teamSaid = (r: Pick<ClaudeRead, 'team'>): Outcome | null =>
    careful(r.team.filter((t) => !byMachine(t.by)).map((t) => TEAM[t.answer]));

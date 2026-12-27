@@ -194,6 +194,8 @@ insert into public.test_bets values (pg_temp.u(91), now() - interval '1 hour', 1
 create function pg_temp.finds(n int) returns text language sql as $$ select count(*)::text from app_private.betting_finds(pg_temp.u(n), now() - interval '9 days') $$;
 update public.proof_requests set status = 'reviewed', review = 'ok', reviewed_at = now(), reviewed_by = 'Papers last check' where user_id = pg_temp.u(91);
 select pg_temp.is('91 closed by the last check: the betting still counts', pg_temp.finds(91), '1');
+insert into public.test_late values (pg_temp.u(91), 'link', pg_temp.u(3091), 190);
+select pg_temp.is('91 also what a later look finds', (select count(*)::text from app_private.late_bets(pg_temp.u(91))), '1');
 update public.proof_requests set reviewed_by = 'Rosa' where user_id = pg_temp.u(91);
 select pg_temp.is('91 a person looked', pg_temp.finds(91), '0');
 
@@ -215,6 +217,12 @@ language plpgsql stable as $$ begin
   if exists (select 1 from public.test_left l where l.user_id = p_user and l.words = 'break') then raise exception 'broken'; end if;
   return query select 'proof link'::text, b.at, b.php, 0, '{}'::text[] from public.test_bets b where b.user_id = p_user and b.at >= p_since
      and not exists (select 1 from public.proof_requests q where q.user_id = p_user and q.review = 'ok' and coalesce(q.reviewed_by, '') <> 'Papers pass' and q.reviewed_at > b.at); end $$;
+create or replace function app_private.late_bets(p_user uuid) returns table(paper text, paper_id uuid, php numeric, counted numeric, names text[])
+language sql stable as $$ select l.paper, l.paper_id, l.php, null::numeric, '{}'::text[] from public.test_late l where l.user_id = p_user
+  and not exists (select 1 from public.proof_requests r where l.paper = 'link' and r.id = l.paper_id and r.review = 'ok' and coalesce(r.reviewed_by, '') <> 'Papers pass') $$;
+create or replace function app_private.betting_left_out(p_user uuid) returns text
+language sql stable as $$ select l.words from public.test_left l where l.user_id = p_user and l.words <> 'break'
+  and not exists (select 1 from public.proof_requests q where false and coalesce(q.reviewed_by, '') <> 'Papers pass') limit 1 $$;
 -- As live: a link that is OK lifts the hold.
 create function public.test_lift() returns trigger language plpgsql as $$ begin
   update public.loans set on_hold_since = null, on_hold_reason = null where borrower_user_id = new.user_id and on_hold_reason = 'awaiting_proof'; return null; end $$;

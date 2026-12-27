@@ -14,8 +14,8 @@
 -- It stands on person_checklist, person_papers, open_issues and paper_not_checked: no second list of rules. The words of our
 -- AI never clear anything here; _shared/lastCheck.ts looks at them after this says clean, and can only stop it.
 --
--- "Papers …" as reviewer is never a person accepting betting (bet_ok_at, bet_gate_state). betting_finds left only "Papers
--- pass" out; now every "Papers …".
+-- "Papers …" as reviewer is never a person accepting betting (bet_ok_at, bet_gate_state). Three functions left only "Papers
+-- pass" out; now every "Papers …" (part 2).
 --
 -- SETTING telegram_bot_settings.last_check: 'on' = it runs. Missing or anything else = off, everything as before.
 -- RELEASE ORDER: this, the function kyc-cross-check, then the setting. ROLLBACK: the setting to 'off'.
@@ -59,15 +59,22 @@ begin
 end;
 $do$;
 
--- ── 2 ── "Papers …" is never a person's look at betting on a proof link.
+-- ── 2 ── "Papers …" is never a person's look at betting on a proof link: what was found still counts (betting_finds), also by
+-- a later look at the photos (late_bets), and the checklist does not say a person let them go on (betting_left_out).
 do $do$
 declare
-  d text := pg_get_functiondef('app_private.betting_finds(uuid, timestamptz)'::regprocedure);
-  c_old constant text := $x$coalesce(q.reviewed_by, '') <> 'Papers pass'$x$;
+  fn text;
+  d text;
+  c_old constant text := $x$.reviewed_by, '') <> 'Papers pass'$x$;
+  c_new constant text := $x$.reviewed_by, '') not like 'Papers %'$x$;
 begin
-  if position($x$coalesce(q.reviewed_by, '') not like 'Papers %'$x$ in d) > 0 then return; end if;
-  if position(c_old in d) = 0 then raise exception 'betting_finds is not the version this was written for'; end if;
-  execute replace(d, c_old, $x$coalesce(q.reviewed_by, '') not like 'Papers %'$x$);
+  foreach fn in array array['betting_finds(uuid, timestamptz)', 'late_bets(uuid)', 'betting_left_out(uuid)'] loop
+    d := pg_get_functiondef(('app_private.' || fn)::regprocedure);
+    if position(c_old in d) > 0 then execute replace(d, c_old, c_new);
+    elsif position(c_new in d) = 0 then
+      raise exception '% is not the version this was written for', fn;
+    end if;
+  end loop;
 end;
 $do$;
 

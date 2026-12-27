@@ -66,6 +66,7 @@ describe('what a proof link shows', () => {
       const ok = { review: 'ok', reviewed_at: '2026-12-22T11:00:00Z' };
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Mia' }))).toBe(true);
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Papers pass' }))).toBe(false);
+      expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Papers last check' }))).toBe(false);
       expect(passedByPerson(link({}, { ...ok, reviewed_by: 'Mia', reviewed_at: '2026-12-22T09:00:00Z' }))).toBe(false);
       expect(passedByPerson(link())).toBe(false);
    });
