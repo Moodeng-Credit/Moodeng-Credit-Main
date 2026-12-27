@@ -23,7 +23,7 @@ import {
 } from '@/app/admin/claudeReads/claudeReadsModel';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
-// All tools → Claude's answers (/admin/claude-reads): what Claude suggested in the batches George runs by hand, next to
+// All tools → Claude's answers (/admin/claude-reads): what Claude suggested in the batches on George's computer, next to
 // what Gemini said about the same papers. A person marks each one right or wrong, and decides on the page that already
 // exists for it: nothing here approves, turns down or messages anyone. Never recorded: names, pay and papers.
 
