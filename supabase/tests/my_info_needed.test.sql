@@ -34,8 +34,8 @@ create table public.document_scans (user_id uuid, paths text[], doc_type text, e
 \i supabase/migrations/20261216094000_proof_link_pdf_fixes.sql
 \i supabase/migrations/20261227130000_locked_pdf_box_stays.sql
 \i supabase/migrations/20261227130000_locked_pdf_box_stays.sql
-\i supabase/migrations/20261227160000_locked_pdf_box_needs_dates.sql
-\i supabase/migrations/20261227160000_locked_pdf_box_needs_dates.sql
+\i supabase/migrations/20261227170000_locked_pdf_box_needs_dates.sql
+\i supabase/migrations/20261227170000_locked_pdf_box_needs_dates.sql
 insert into users values ('00000000-0000-4000-8000-000000000001','approved'),('00000000-0000-4000-8000-000000000002','rejected'),('00000000-0000-4000-8000-000000000003','approved');
 insert into loans (borrower_user_id, loan_amount, loan_status, on_hold_reason) select id, 40, 'Requested', 'awaiting_proof' from users where id::text not like '%3';
 insert into proof_requests (user_id, token, items) select id, 'tok'||right(id::text,1), '[{"id":"work","label":"Your latest payslip","hint":"or a COE"}]' from users where id::text not like '%3';
@@ -127,7 +127,7 @@ update proof_requests set items = '[{"id":"wallet","label":"GCash or Maya histor
 select pg_temp.ok('the call sheet''s history ask: the same', proof_link_locked(pg_temp.tok())->>'tries_left' = '10');
 update proof_requests set items = '[{"id":"q1","label":"Your GCash history"}]', files = '[{"item":"q1","path":"x/p.pdf"}]' where token = pg_temp.tok();
 select pg_temp.ok('another ask: any later history replaces it, as before', proof_link_locked(pg_temp.tok()) is null);
--- 20261227160000: later files under the same question are looked at too, and asks written by hand that name a first day.
+-- 20261227170000: later files under the same question are looked at too, and asks written by hand that name a first day.
 select pg_temp.ok('days: from the day the ask names, with 3 to spare', app_private.ask_history_days('q1', 'Your GCash history, Nov 27 to today', '2026-12-27 04:00+00') = 27 and app_private.ask_history_days('q1', 'The account your pay goes into, Dec 5 to today', '2026-12-27 04:00+00') = 19 and app_private.ask_history_days('papers_history', 'Your GoTyme history, December 20 to today', '2026-12-27 04:00+00') = 4);
 select pg_temp.ok('days: last year''s December, seen in January', app_private.ask_history_days('q1', 'Your Maya history, Dec 20 to today', '2027-01-08 04:00+00') = 16);
 select pg_temp.ok('days: today is the day in Manila', app_private.ask_history_days('q1', 'Your Maya history, Dec 7 to today', '2026-12-26 17:00+00') = 17);
