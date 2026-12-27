@@ -3786,7 +3786,8 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
          .from('income_documents')
          .select('id, user_id, flags, checks, answers, extracted')
          .eq('user_id', userId)
-         .contains('flags', [{ code: CHAT_DATE }])
+         // As JSON text: supabase-js turns a plain list into {[object Object]}, which the database refuses.
+         .contains('flags', JSON.stringify([{ code: CHAT_DATE }]))
          .order('created_at', { ascending: false })
          .limit(3);
       for (const d of (data ?? []) as Array<{ id: string; user_id: string; flags: Flag[]; checks: CheckSection[] | null; answers: BorrowerAnswer[] | null; extracted: Extracted | null }>) {
@@ -3892,8 +3893,9 @@ export const nameRecheck = (
  * kyc-cross-check, right after it stores Didit results: their proof-of-income sends from the last 120
  * days that said "name not checked yet" get compared with the ID name now. Matches update quietly; a
  * mismatch is posted to the KYC Telegram group + Discord. Never changes risk, score or a decision.
+ * dry = only counts: nothing saved, nobody told.
  */
-export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId: string, kycName: string) => {
+export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId: string, kycName: string, opts: { dry?: boolean } = {}) => {
    const { data: docs } = await supabase
       .from('income_documents')
       .select('id, flags, checks, extracted')
@@ -3905,14 +3907,21 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
    for (const d of (docs ?? []) as Array<{ id: string; flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null }>) {
       const next = nameRecheck(d, kycName);
       if (!next) continue;
-      // Only if it still says "not checked" (two runs at once don't both post).
-      const { data: saved } = await supabase
+      if (opts.dry) {
+         updated += 1;
+         if (!next.matched) mismatches.push(`${d.id}|${next.holder}`);
+         continue;
+      }
+      // Only if it still says "not checked" (two runs at once don't both post). As JSON text: a plain list goes out as
+      // {[object Object]}, the database refuses it, and until 2026-12-27 nothing was ever saved here.
+      const { data: saved, error } = await supabase
          .from('income_documents')
          .update({ flags: next.flags, checks: next.checks })
          .eq('id', d.id)
-         .contains('flags', [{ code: 'name_not_checked' }])
+         .contains('flags', JSON.stringify([{ code: 'name_not_checked' }]))
          .select('id')
          .maybeSingle();
+      if (error) console.error('income name recheck not saved', d.id, error.message);
       if (!saved) continue;
       updated += 1;
       if (!next.matched) {
@@ -3920,7 +3929,7 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          await askWhosePaper(supabase, d.id, false).catch((err) => console.error('whose paper not asked', err));
       }
    }
-   if (mismatches.length) {
+   if (mismatches.length && !opts.dry) {
       const [{ data: user }, { data: chat }] = await Promise.all([
          supabase.from('users').select('username, display_name').eq('id', userId).maybeSingle(),
          supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
@@ -3949,6 +3958,28 @@ Checked now that Didit is done. Nothing was blocked — look before funding.`;
       }
    }
    return { updated, mismatches: mismatches.length };
+};
+
+/**
+ * The same check for people whose ID was done before it could save (kyc-cross-check {"income_names": [user ids]}), against
+ * the name on their newest approved ID. dry = only counts.
+ */
+export const recheckIncomeNamesFor = async (supabase: SupabaseClient, userIds: string[], dry = true) => {
+   const people: Array<{ user: string; updated: number; mismatches: number } | { user: string; skipped: string }> = [];
+   for (const user of userIds) {
+      const { data: id } = await supabase
+         .from('kyc_identities')
+         .select('full_name')
+         .eq('user_id', user)
+         .ilike('session_status', 'approved')
+         .not('full_name', 'is', null)
+         .order('session_created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const name = (id as { full_name?: string | null } | null)?.full_name?.trim();
+      people.push(name ? { user, ...(await recheckIncomeNamesAfterId(supabase, user, name, { dry })) } : { user, skipped: 'no approved ID' });
+   }
+   return { ok: true, dry, people };
 };
 
 /** The Discord posts' buttons: each opens a page. Pure. */

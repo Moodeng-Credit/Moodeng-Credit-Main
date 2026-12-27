@@ -29,6 +29,7 @@ import {
    payslipAskDry,
    payslipMonthDry,
    recheckIncomeNamesAfterId,
+   recheckIncomeNamesFor,
    reviewWithAnswers
 } from '../_shared/incomeDocs.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
@@ -405,6 +406,7 @@ serve(async (req) => {
       income_answers?: string;
       income_questions?: string;
       income_whose_paper?: string;
+      income_names?: unknown;
       sample_papers?: { ids?: unknown };
       paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
@@ -954,6 +956,14 @@ serve(async (req) => {
       if (!UUID_RE.test(body.income_whose_paper)) return jsonResponse({ error: 'bad income_whose_paper id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await askWhosePaper(svc, body.income_whose_paper, body.dry !== false));
+   }
+   // Names on papers sent before their ID was checked: {"income_names": [user ids, max 20], "dry": false} compares and saves
+   // them (dry by default). Only the team is told, and only about a name that differs.
+   if (body.income_names) {
+      const ids = Array.isArray(body.income_names) ? body.income_names.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)) : [];
+      if (!ids.length || ids.length > 20) return jsonResponse({ error: 'bad income_names' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await recheckIncomeNamesFor(svc, [...new Set(ids)], body.dry !== false));
    }
    // The paper checks (_shared/paperChecks.ts) for papers already on file: {"paper_checks": {"user": id}, "dry": false} saves
    // them (dry by default; a second look at a name is paid for either way). Nobody is messaged.
