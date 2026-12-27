@@ -124,7 +124,7 @@ export type DoubtInput = {
 };
 
 // ── what comes out ─────────────────────────────────────────────────────────────────────────────────────────
-export type DoubtTopic = 'gambling' | 'unnamed' | 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
+export type DoubtTopic = 'gambling' | 'unnamed' | 'name' | 'pay' | 'payslip' | 'debts' | 'help' | 'job' | 'video' | 'rent' | 'bill';
 export const DOUBT_LABEL: Record<DoubtTopic, string> = {
    gambling: 'Gambling',
    unnamed: 'Payments with no name',
@@ -132,6 +132,7 @@ export const DOUBT_LABEL: Record<DoubtTopic, string> = {
    pay: 'Pay',
    payslip: 'Payslip',
    debts: 'Debts',
+   help: 'Other money',
    job: 'Time at work',
    video: 'Video answer',
    rent: 'Rent',
@@ -145,6 +146,7 @@ export const COMPARED_LABEL: Record<DoubtTopic, string> = {
    pay: 'pay',
    payslip: 'payslip deductions',
    debts: 'debts',
+   help: 'other money when pay is low',
    job: 'time at work',
    video: 'video answers',
    rent: 'rent',
@@ -960,6 +962,198 @@ function debts(input: DoubtInput): Found {
    return lines.length || seen || slip ? done(...lines) : nothing;
 }
 
+// ── 3b. other money when pay is low ────────────────────────────────────────────────────────────────────────
+/** Take-home pay a month under this is low: the first two tiers of the income ladder (incomeLadder.ts). */
+export const LOW_PAY_PHP = 14_000;
+/** Paydays in a month, from the pay card. How often is not known: one pay that landed is then no month. */
+const PAYDAYS: Record<string, number> = { once: 1, twice: 2, weekly: 52 / 12 };
+/** Take-home pay a month that their papers show; null = not proven. */
+const provenMonth = (input: DoubtInput): { php: number; from: string } | null => {
+   const month = monthOfPayslips(input.payslipMonth?.month, input.payslipMonth?.at, input.now);
+   if (month) return { php: month.net, from: 'payslips' };
+   const route = obj(input.payRoute);
+   const times = route.who === 'employer' ? PAYDAYS[String(route.when)] : undefined;
+   const one = payLandedOf(input.landing)?.php;
+   return times && one != null ? { php: one * times, from: 'the pay seen landing' } : null;
+};
+/** RELATIVE, and more words people use for who helps them pay. */
+const HELPER = new RegExp(`${RELATIVE.source}|\\b(pamilya|magulang|anak|boyfriend|girlfriend|fianc[eé]e?|jowa|live-?in)\\b`, 'i');
+const SIDE_WORDS =
+   /\b(side ?-?line|side (income|job|hustle|gig)|raket|extra (income|work)|online (selling|seller|shop)|(sari-?sari|small) store|nagbebenta|tinda(han)?)\b/i;
+const SIDE_FROM: Record<string, string> = {
+   sell: 'selling things',
+   ride: 'delivery or rides',
+   family: 'money from family',
+   other: 'something else'
+};
+const SAYS_NO = /\b(no|not|none|never|without|nobody|no ?one|cannot|wala\w*|hindi)\b|n['’]t\b/i;
+/** Do they name this, and not say there is none? "My partner has no job" and "wala akong sideline" name nobody and nothing. */
+const mentions = (said: string | null, what: RegExp): boolean =>
+   (said ?? '')
+      .split(/[.,;!?\n]+|\b(?:but|pero|because|since|kasi|dahil|so|kaya)\b/i)
+      .some((part) => what.test(part) && !SAYS_NO.test(part));
+const ONLY_ME = /\b(only me|just me|me only|ako lang|mag-?isa|(?:only|just) my (?:pay|salary|job)|sahod ko lang)\b/i;
+const NOT_SURE = /\b(not (so |very )?sure|don['’]?t know|hindi (ko |pa |po )*(alam|sigurado|sure))\b/i;
+/** "Only me", "none", "he has no job": nobody helps. An amount, a person, or "not sure how much" is an answer. */
+const saysNobody = (said: string): boolean =>
+   !mentions(said, HELPER) && (ONLY_ME.test(said) || (SAYS_NO.test(said) && !NOT_SURE.test(said) && !/[1-9]/.test(said)));
+
+/**
+ * Low pay, or they said others will repay: what other money there is (2026-12-27). It is asked, and shown to the team as
+ * what they said. It is never their own pay: nothing here goes into a limit, a tier or a yes, and the AI that can approve a
+ * paper does not hear it (askMore.ts aboutHelp). "You told us" only for what they picked on a form; a relative or a side job
+ * that only comes up in a video or a typed answer is asked in neutral words.
+ */
+function otherMoney(input: DoubtInput): Found {
+   if ([input.loanForm, input.signUp, input.video, input.docs, input.landing, input.payslipMonth].includes(null)) return unread;
+   const form = obj(input.loanForm?.answers);
+   const then = obj(input.signUp?.answers);
+   // No tiers in Indonesia; and sign-up already asked who sends the money, how often and when.
+   if (input.market === 'ID' || form.work === 'family' || then.work === 'family') return nothing;
+   const proven = provenMonth(input);
+   const low = proven != null && proven.php < LOW_PAY_PHP;
+   const payback = str(form.payback) ?? str(then.payback);
+   const side = obj(form.side).has ? obj(form.side) : obj(then.side);
+   const picked = { help: payback === 'family', side: payback === 'side' || side.has === 'yes' };
+   if (proven ? !low : !picked.help && !picked.side) return nothing;
+   const heard = low ? (videoOn(input, 'payback')?.said ?? null) : null;
+   const any = askedOf(input, 'help_any');
+   const inAny = { help: mentions(any.said, HELPER), side: mentions(any.said, SIDE_WORDS) };
+   const inVideo = { help: mentions(heard, HELPER), side: mentions(heard, SIDE_WORDS) };
+   const head = low ? `Proven pay ${peso(proven.php)} a month (${proven.from}).` : 'Pay not proven yet.';
+   const came = (what: string, x: 'help' | 'side'): string =>
+      inVideo[x] ? `On video they mentioned ${what}: ${quoted(heard ?? '', 110)}.` : `Asked about other money, ${any.reply}.`;
+   const lines: Doubt[] = [];
+   const add = (key: string, q: { asked: boolean }, text: string, ask: string, borrower?: { en: string; local: string }) =>
+      lines.push({
+         key,
+         topic: 'help',
+         label: DOUBT_LABEL.help,
+         text,
+         ask,
+         // Two at a time: a request asks three things in all.
+         ...(borrower && !q.asked && lines.filter((l) => l.borrower).length < 2 ? { borrower } : {}),
+         file: null
+      });
+
+   if (picked.help || inVideo.help || inAny.help) {
+      const who = askedOf(input, 'help_partner');
+      const nobody = who.said != null && saysNobody(who.said);
+      add(
+         'help_partner',
+         who,
+         `${head} ${picked.help ? 'They picked “family will help” for paying it back.' : came('a partner or family', 'help')}${who.reply ? ` Asked how much that person earns and how often, ${who.reply}.` : ''}`,
+         nobody
+            ? 'It reads as no help. You decide.'
+            : who.reply
+              ? 'Said only: not their own pay, not counted. You decide.'
+              : who.asked
+                ? NO_ANSWER_YET
+                : 'Ask how much that person brings home and how often.',
+         picked.help
+            ? {
+                 en: 'You told us a partner or family member will help you pay. About how much do they earn, and how often are they paid: daily, weekly or monthly?',
+                 // FIL: native check
+                 local: 'Sinabi mo na tutulong sa pagbabayad ang partner o kapamilya mo. Mga magkano ang kinikita nila, at gaano kadalas sila sumasahod: araw-araw, lingguhan o buwanan?'
+              }
+            : {
+                 en: 'Will a partner or family member help you pay this loan? If yes, about how much do they earn, and how often are they paid?',
+                 // FIL: native check
+                 local: 'May partner o kapamilya ba na tutulong sa iyong magbayad ng loan na ito? Kung oo, mga magkano ang kinikita nila, at gaano kadalas sila sumasahod?'
+              }
+      );
+      if (who.reply && !nobody) {
+         const agree = askedOf(input, 'help_agree');
+         add(
+            'help_agree',
+            agree,
+            agree.reply
+               ? `Asked if that person knows about the loan and is OK with helping, ${agree.reply}.`
+               : 'Not known yet if that person knows about the loan.',
+            `${agree.asked && !agree.reply ? `${NO_ANSWER_YET} ` : ''}We never contact them. They owe nothing.`,
+            {
+               en: 'Do they know about this loan, and are they OK with helping?',
+               // FIL: native check
+               local: 'Alam ba nila ang loan na ito, at OK lang ba sa kanilang tumulong?'
+            }
+         );
+      }
+   }
+   if (picked.side || inVideo.side || inAny.side) {
+      const asked = askedOf(input, 'help_side');
+      const php = num(side.amount);
+      const from = list(side.from)
+         .map((f) => SIDE_FROM[String(f)])
+         .filter(Boolean)
+         .join(', ');
+      const told =
+         side.has === 'yes'
+            ? `They say they have side income${php ? ` of ${peso(php)} a month` : ''}${from ? ` (${from})` : ''}.`
+            : picked.side
+              ? 'They picked “side income” for paying it back.'
+              : came('side income', 'side');
+      add(
+         'help_side',
+         asked,
+         `${head} ${told}${asked.reply ? ` Asked when it last came in, ${asked.reply}.` : ''}`,
+         asked.said && saysNobody(asked.said)
+            ? 'It reads as no side income.'
+            : asked.reply
+              ? 'Look for it in their histories. Said only until you see it.'
+              : asked.asked
+                ? NO_ANSWER_YET
+                : 'Ask when it last came in, and into which account.',
+         picked.side && php
+            ? {
+                 en: `You told us about side income of about ${peso(php)} a month. When did it last come in, and into which GCash, Maya or bank?`,
+                 // FIL: native check
+                 local: `Sinabi mo na may sideline ka na mga ${peso(php)} kada buwan. Kailan ito huling pumasok, at saang GCash, Maya o bangko?`
+              }
+            : picked.side
+              ? {
+                   en: 'You told us about side income. What is it, about how much a month, and when did it last come in?',
+                   // FIL: native check
+                   local: 'Sinabi mo na may sideline ka. Ano ito, mga magkano kada buwan, at kailan huling pumasok?'
+                }
+              : inAny.side
+                ? {
+                     // They just told us what it is: only what is still missing.
+                     en: 'If you have side income that will help you pay, when did it last come in, and into which GCash, Maya or bank?',
+                     // FIL: native check
+                     local: 'Kung may sideline ka na makakatulong sa pagbabayad, kailan ito huling pumasok, at saang GCash, Maya o bangko?'
+                  }
+                : {
+                     en: 'Do you have side income that will help you pay? If yes, what is it, about how much a month, and when did it last come in?',
+                     // FIL: native check
+                     local: 'May sideline ka ba na makakatulong sa pagbabayad? Kung oo, ano ito, mga magkano kada buwan, at kailan ito huling pumasok?'
+                  }
+      );
+   }
+   // Nothing named at all: asked once, openly. Who told us on a form that there is no side income is not asked again.
+   if (!lines.length) {
+      if (!any.asked && side.has === 'no') add('help_none', any, `${head} They said they have no side income.`, 'Nothing to ask.');
+      else
+         add(
+            'help_any',
+            any,
+            `${head} ${any.reply ? `Asked about other money, ${any.reply}.` : 'Nobody asked about other money.'}`,
+            any.said && saysNobody(any.said)
+               ? 'No other money, they say.'
+               : any.reply
+                 ? 'Said only: not counted.'
+                 : any.asked
+                   ? NO_ANSWER_YET
+                   : 'Ask if a side job, a partner or family helps.',
+            {
+               en: 'Does any other money come in besides your pay, like a side job or help from a partner or family? Tell us where it comes from and about how much a month. If there is none, type “only me”.',
+               // FIL: native check
+               local: 'May iba ka pa bang pinagkukunan ng pera bukod sa sahod mo, tulad ng sideline o tulong ng partner o pamilya? Sabihin kung saan galing at mga magkano kada buwan. Kung wala, i-type ang “ako lang”.'
+            }
+         );
+   }
+   return done(...lines);
+}
+
 // ── 4. how long in the job ─────────────────────────────────────────────────────────────────────────────────
 type Range = { min: number; max: number };
 const BAND: Record<string, Range & { words: string }> = {
@@ -1485,6 +1679,7 @@ const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
    ['pay', pay],
    ['payslip', payslip],
    ['debts', debts],
+   ['help', otherMoney],
    ['job', job],
    ['video', video],
    ['rent', rent],
@@ -1508,7 +1703,7 @@ export function notAddingUp(input: DoubtInput): Doubts {
       else if (found.state === 'done' && !found.lines.length) out.clear.push(topic);
    }
    // Not a difference, only something nobody could check or a plain note: after the real ones.
-   const last = (l: Doubt) => (NOTES.has(l.key) ? 1 : 0);
+   const last = (l: Doubt) => (NOTES.has(l.key) || l.topic === 'help' ? 1 : 0);
    out.lines.sort((a, b) => last(a) - last(b));
    // The same deductions seen twice: the payslip line already says it.
    if (out.lines.some((l) => l.topic === 'payslip')) {

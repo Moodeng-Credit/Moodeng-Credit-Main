@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
-import { askOnRequest, askRounds, type AskQuestion, freshQuestions, mayAsk, nextRound, openForQuestions, requestAskLines, requestQuestions, requestQuestionsOn, roundOf, sameAsk, shownDocs, toAskBorrower } from './askMore.ts';
+import { aboutHelp, askOnRequest, askRounds, type AskQuestion, followUps, freshQuestions, mayAsk, nextRound, openForQuestions, requestAskLines, requestQuestions, requestQuestionsOn, roundOf, sameAsk, shownDocs, toAskBorrower } from './askMore.ts';
 import type { Doubts } from './notAddingUp.ts';
 
 // Invented people and papers only.
@@ -110,4 +110,17 @@ Deno.test('nobody is told it was asked when it was not', async () => {
    const dry = svc([open]);
    assertEquals((await askOnRequest(dry.client, { userId: 'u', doubts: doubts(), ai: [], dry: true, now })).asked.length, 1);
    assertEquals(dry.writes, []);
+});
+
+Deno.test('about help with paying: the next question only on a paper that asked one, and it keeps its name', () => {
+   const line = (key: string, en: string) => doubts({ key, topic: 'help', text: key, borrower: { en, local: 'x' } }).lines[0];
+   const agree = line('help_agree', 'Do they know about this loan, and are they OK with helping?');
+   const found: Doubts = { lines: [line('help_any', 'Any other money?'), agree, ...doubts().lines], clear: [], unread: [] };
+   const partner = q('About how much do they earn, and how often are they paid?', { id: 'd_help_partner' });
+   assertEquals(followUps(found, [partner]).map((l) => l.key), ['help_agree']);
+   assertEquals([followUps(found, [loan]), followUps(null, [partner])], [[], []]);
+   const next = nextRound([partner], requestQuestions({ ...found, lines: [agree] }, [], []), 3)!;
+   assertEquals(next.added.map((x) => x.id), ['r2_d_help_agree']);
+   assertEquals([roundOf(next.questions), nextRound(next.questions, next.added, 3)], [2, null]);
+   assertEquals(['d_help_side', 'r3_d_help_agree', 'd_debts_more', 'q1', 'r2_q1'].map((id) => aboutHelp({ id })), [true, true, false, false, false]);
 });
