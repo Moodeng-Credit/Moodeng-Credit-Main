@@ -65,15 +65,33 @@ Deno.test('a reminder after 3 quiet hours, not on top of a message of ours, and 
 
 Deno.test('the warning: 5 days quiet, and 4 days after our first reminder', () => {
    assertEquals(due(quiet(5.1, 4.8, 60, { asks: 2 })), 'warn');
-   assertEquals(due(quiet(4.9, 4.8, 60, { asks: 2 })), 'asked');
-   // They waited 9 days for us and were asked yesterday: a reminder, no warning.
-   assertEquals(due(quiet(9, 1, 24)), 'ask');
+   assertEquals(due(quiet(4.9, 4.8, 40, { asks: 2 })), 'asked');
+   // They waited 9 days for us and were asked yesterday: no warning yet, and not asked again.
+   assertEquals(due(quiet(9, 1, 24)), 'asked');
    assertEquals(due(quiet(9, 1.5, 24, { asks: 2 })), 'asked');
-   // Quiet for days and never reminded: the reminder first.
-   assertEquals(due({ act_at: ago(8 * DAY), wrote_at: ago(8 * DAY), out_at: null }), 'ask');
+   // Quiet for days and never reminded: what stopped them comes first.
+   assertEquals(due({ act_at: ago(8 * DAY), wrote_at: ago(8 * DAY), out_at: null }), 'help');
    assertEquals(due(quiet(6, 5, 30, { asks: 2 })), 'told_lately');
    // Maybe they asked us something: nobody is warned before their chat was read.
    assertEquals(due(quiet(6, 5, 60, { chat_read: false })), 'chat_not_read');
+});
+
+Deno.test('3 quiet days: what stopped you, once, also after two reminders', () => {
+   assertEquals(due(quiet(2.9, 2.7, 40, { asks: 2 })), 'asked');
+   assertEquals(due(quiet(3.1, 2.9, 40, { asks: 2 })), 'help');
+   assertEquals(due(quiet(3.1, 1, 25)), 'help');
+   // Sent: nothing more until the warning, and the warning still comes.
+   assertEquals(due(quiet(4.2, 4, 22, { asks: 3 })), 'asked');
+   assertEquals(due(quiet(5.2, 5, 46, { asks: 3 })), 'warn');
+   assertEquals(due(quiet(3.1, 2.9, 10, { asks: 2 })), 'told_lately');
+   assertEquals(due(quiet(3.1, 2.9, 40, { asks: 2, own_asks: 4 })), 'asked_enough');
+   // They wrote something nobody has read: maybe they told us already.
+   assertEquals(due(quiet(3.1, 2.9, 40, { asks: 2, chat_read: false })), 'chat_not_read');
+   for (const lang of ['en', 'fil'] as const) {
+      const t = quietText('help', words(lang), 'Maria', null);
+      assert(!/•|pause|reject|loan|utang/i.test(t.text), t.text);
+      assert(t.text.startsWith('Hi Maria!') && t.button?.path === words(lang).button?.path);
+   }
 });
 
 Deno.test('the pause: on the day we named, never sooner than two days after the warning', () => {
@@ -271,6 +289,14 @@ Deno.test('an open chat: Messenger only, claimed before it goes out, no post for
    assertEquals(r.asked, 1);
    assertEquals(a.log, ['claim:ask', 'messenger:Hi Maria! An update ', 'sent:Messenger']);
    assertEquals(a.claims[0].p_act, row().act_at);
+});
+
+Deno.test('what stopped you: an ask for the database, counted apart, no post for the team', async () => {
+   const a = world({ rows: [row(quiet(3.2, 3, 40, { asks: 2 }))], reach: { email: true } });
+   const r = await runQuietCheck(a.svc, {}, NOW, a.out);
+   assertEquals([r.asked, r.asked_what_stopped], [0, 1]);
+   assertEquals(a.log, ['claim:ask', 'email', 'sent:email']);
+   assertEquals(a.mails[0][1], 'What stopped you?');
 });
 
 Deno.test('a closed chat: a notification with an email; WhatsApp instead of the email', async () => {

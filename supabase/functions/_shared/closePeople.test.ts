@@ -306,7 +306,8 @@ Deno.test('the check on quiet applications: the card says what it does next, by 
    assertEquals(iso(quiet({ skip: 'team_in_chat', act_at: h(20), out_at: h(18) })), ['ask', '2026-12-27T06:22:00.000Z']);
    assertEquals(iso(quiet({ act_at: h(30), told_at: h(10), asks: 1, asked_first: h(10) })), ['ask', '2026-12-28T01:22:00.000Z']);
    assertEquals(iso(quiet({ act_at: h(24 * 6), told_at: h(24 * 4 + 1), asks: 2, asked_first: h(24 * 5) }))?.[0], undefined); // four runs went by: held back
-   assertEquals(iso(quiet({ act_at: h(24 * 4), told_at: h(24 * 2), asks: 2, asked_first: h(24 * 3) }))?.[0], 'warn');
+   assertEquals(iso(quiet({ act_at: h(70), told_at: h(40), asks: 2, asked_first: h(60) }))?.[0], 'help'); // 3 days: what stopped them
+   assertEquals(iso(quiet({ act_at: h(24 * 4), told_at: h(20), asks: 3, asked_first: h(24 * 3) }))?.[0], 'warn');
    assertEquals(iso(quiet({ act_at: h(24 * 6), told_at: h(30), warned_at: h(30), pause_on: '2026-12-29', asks: 3, asked_first: h(24 * 5) })), ['pause', '2026-12-29T01:22:00.000Z']);
    assertEquals([iso(quiet({ skip: 'said_no_loan' })), iso(quiet({ paused_id: ID })), iso(null)], [null, null, null]);
 
