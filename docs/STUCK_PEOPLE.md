@@ -89,6 +89,20 @@ scheduled ever calls it.
   Every one is kept in `person_updates`: the words, who pressed, which way took it. If they moved on while the window was
   open, nothing is sent and the new words are shown.
 
+## "Get unstuck with Claude"
+
+George, 2026-12-27: "a button that connects back to Claude, adds a prompt and pushes Claude to figure things out to get them
+unstuck, tell the user what's going on, ask about the documents, check over the documents". On every row, in the opened row and
+on the person page (`stuck/UnstickLink.tsx`). Only for an admin whose folder is in `telegram_bot_settings.claude_folders`, and
+not on a phone: it opens Claude on that computer.
+
+- The link (`claudeLink` in `close/closeApi.ts`) holds the person's id and what to do, never a name. The Claude app fills it in and
+  the admin presses send. No timer and no script opens it. The link in "Ask" on the Home cards is the same one.
+- How Claude works stands in `.claude/skills/get-unstuck/SKILL.md` on that computer, never in this repository. It looks first at whose
+  move it is, uses what the Claude batch already read (`claude_reads`) before it opens a paper again, and ends with one message to
+  the person or one decision for the team.
+- It decides nothing, and a message goes out only after a yes to the exact words.
+
 ## Their Home card when a paper is missing
 
 While our team decides, the borrower's card said "Nothing to do now", also to people whose payslip or history never came.

@@ -157,9 +157,19 @@
    margin: 0 -8px;
    padding: 6px 0 4px;
 }
-.bento-btn.bento-sr-tell {
+/* What we can do for them: Claude, and the update. */
+.bento-sr-do {
+   display: flex;
+   flex-wrap: wrap;
    gap: 8px;
    margin: 0 12px 12px;
+}
+.bento-sr-do > .bento-btn,
+.bento-btn.bento-unstick {
+   gap: 8px;
+}
+.bento-sr-do > .bento-btn {
+   flex: 1 1 auto;
 }
 .bento-sr-who {
    grid-area: who;
@@ -385,12 +395,24 @@
       min-height: 30px;
       align-items: center;
    }
-   .bento-btn.bento-sr-tell {
+   .bento-sr-do {
       position: absolute;
       right: 14px;
       bottom: 10px;
-      min-height: 38px;
       margin: 0;
+   }
+   .bento-sr-do > .bento-btn {
+      flex: 0 0 auto;
+      min-height: 38px;
+   }
+   /* Two buttons: a line of their own until there is room beside the words. */
+   .bento-sr[data-claude] .bento-sr-foot {
+      padding-right: 0;
+   }
+   .bento-sr[data-claude] .bento-sr-do {
+      position: static;
+      justify-content: flex-end;
+      margin: 0 14px 12px;
    }
    .bento-sr-panel {
       margin: 0 12px 4px;
@@ -429,5 +451,15 @@
    .bento-sr-reach,
    .bento-sr-told {
       display: block;
+   }
+}
+
+@container stuck (min-width: 940px) {
+   .bento-sr[data-claude] .bento-sr-foot {
+      padding-right: 430px;
+   }
+   .bento-sr[data-claude] .bento-sr-do {
+      position: absolute;
+      margin: 0;
    }
 }
