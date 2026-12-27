@@ -8,12 +8,12 @@ export type Screen = {
    name: string | null;
    user_id: string;
    team_decision: string | null;
-   grade: { answers?: unknown } | null;
+   grade: { answers?: unknown; flags?: unknown } | null;
    asks: Record<string, unknown> | null;
    followup_questions: Array<{ en?: string }> | null;
    followup_answers: Array<{ text?: string; at: string }> | null;
    followup_sent_at: string | null;
-   auto_check: { flags?: unknown } | null;
+   auto_check: { flags?: unknown; stage?: string; result?: string; runs?: number } | null;
    intake_reads: unknown;
 };
 export type Link = {

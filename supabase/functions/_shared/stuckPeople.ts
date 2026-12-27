@@ -5,7 +5,7 @@
 // and Admin → Stuck people always say the same. Nobody is messaged, held, approved or turned down.
 //
 // The same people as the page (stuckList.ts): stopped in the last 7 days, the newest first, and the ones who look like
-// a no named apart in one line.
+// a no named apart in one line. Who has not sent the interview and did not answer us for a day is only counted.
 //
 // Switch: telegram_bot_settings.stuck_post. The migration sets it 'off': it goes 'on' once Admin → Stuck people is live,
 // because the post sends the team there. Chat: stuck_post_chat_id, else the
@@ -14,7 +14,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { preScreeningChat } from './preScreening.ts';
-import { LIST_DAYS, looksLikeNo, onList, warningsOf } from './stuckList.ts';
+import { LIST_DAYS, looksLikeNo, onList, quietAtBottom, warningsOf } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -36,6 +36,8 @@ export type StuckRow = {
    chat?: string | null;
    /** An open link, and none of the ways our reminders use: a person has to write to them. */
    write_by_hand?: boolean;
+   /** Before the interview is sent: when we checked in with them since the last thing they did (20261227191000). */
+   check_in_at?: string | null;
    detail?: Record<string, unknown> | null;
 };
 
@@ -161,7 +163,9 @@ export const stuckPost = (all: StuckRow[], now: number): StuckPost | null => {
    const recent = all.filter((r) => onList(r, now));
    if (!recent.length) return null;
    const leftOut = newestFirst(recent.filter(looksLikeNo));
-   const rows = recent.filter((r) => !looksLikeNo(r));
+   const listed = recent.filter((r) => !looksLikeNo(r));
+   const quiet = listed.filter((r) => quietAtBottom(r, now)).length;
+   const rows = listed.filter((r) => !quietAtBottom(r, now));
    const of = (whose: string) => newestFirst(rows.filter((r) => r.whose === whose));
    const yours = of('us');
    const system = of('system');
@@ -214,6 +218,7 @@ export const stuckPost = (all: StuckRow[], now: number): StuckPost | null => {
               ].join('\n')
             : '👉 Your move: nobody waits for you.',
          waiting.length ? [`⏳ Waiting for them (${theirs.length})`, ...waiting].join('\n') : '',
+         quiet ? `💤 No answer for over a day (${quiet}), before the interview was sent: off the list until they do something` : '',
          system.length
             ? [
                  `⚙️ Our system has to finish (${system.length})`,

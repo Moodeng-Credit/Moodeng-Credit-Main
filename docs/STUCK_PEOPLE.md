@@ -196,6 +196,7 @@ kind of warning gets a line there.
 While our AI asks an applicant about betting (`docs/GAMBLING_CHECKS.md`, "The goal"), `person_stage` gives `detail.betting`
 (`state`, `total`, `answered`, `open`) and the line says how many are answered and which are open. Asked and no answer yet =
 their move (`ai_question_open`). When we stopped asking = our move (`team_decision`). A newer "Ask them" link goes first.
+Where the list also holds other questions ("The top of the ranking" below), the line says "questions", not "betting questions".
 
 ## Who is on the list
 
@@ -211,6 +212,45 @@ yesterday" (George, 2026-12-27: "quite a lot of new people from today and yester
 same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the
 function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
 the live database: it slows everything down, borrowers too.
+
+**The bottom of the ranking** (George, 2026-12-27: "remove people who are on the bottom if no answer after 1 day from them if we
+offer a check in"). Somebody who has not sent the interview leaves the list, the counts, Home and the daily post when we checked
+in and they did nothing for 24 hours (`quietAtBottom` in `_shared/stuckList.ts`).
+
+- Checked in = a reminder or a question of ours that reached them, or somebody of the team who wrote in their chat, after the
+  last thing they did. The database gives the time as `check_in_at` (`app_private.check_in_at`). When the team writes, the day
+  starts again. Nobody checked in = they stay.
+- They are not lost: "No answer for over a day" under the list names them, the daily post says how many, and a link to one
+  of them says why they are not there.
+- Nothing is decided and nobody gets a message because of it. The next thing they do puts them back by itself.
+- Past the interview nobody drops off this way: there a paper or a call is missing, and that is ours to chase.
+- All our reminders are in one place, `app_private.our_reminders`: a new automatic reminder needs a line there. The check on
+  quiet applications counts with the same list.
+
+**The top of the ranking** (same day: "for people on the top, have the AI work harder to see if they satisfy our goal ...
+otherwise keep asking and waiting for answers and documentation"). Enough = every question about betting is answered, the
+other open questions are answered, and the papers are here. The betting questions and the papers were asked for before. New:
+what our own check left open is now asked too, on Messenger, until it is answered (`_shared/moreQuestions.ts`):
+
+| Our check wrote | We ask |
+| --- | --- |
+| pays other lending apps now, or borrowing to repay other loans | which loans, how much is left, when is the last payment |
+| money doesn't fit them (and it is not about betting) | where the extra money comes from |
+| doesn't need a small loan | what they need this loan for |
+| not clear yet, ask: ... | that question, when it is plain and says nothing we suspect |
+
+- One list with the betting questions (`public.betting_goals`, matter `more`), so one limit: at most 3 questions in a message, at
+  most 3 messages. How it reads and asks: `docs/GAMBLING_CHECKS.md`, "The goal".
+- What they already told us, in the interview or in the chat, counts. Then nothing is asked.
+- Only people graded in the last 7 days who wait for our yes or no. The automatic follow-up goes first (3 hours), a papers link
+  goes first (12 hours), and it waits while the team is in the chat. Not somebody who looks like a no, not somebody held for
+  betting, not while a question of the team waits for them.
+- A made-up paper, a paper in another name and anything about health are never asked by the AI. A person looks.
+- It never says yes or no. The team gets one post when all is said, or when we stop asking.
+
+Switch: `telegram_bot_settings.goal_questions_since` = a time; only people graded after it. No row = off. Look without doing
+anything: `messenger-stuck-alerts {"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}`. Migration:
+`20261227191000_ranking_focus.sql`. Tests: `supabase/tests/ranking_focus.sh`, `_shared/moreQuestions.test.ts`.
 
 What the database returns:
 
@@ -272,7 +312,7 @@ sign-in, an answer, a paper).
 - **Nobody can be reached** (chat closed, no email, no notifications): no warning and no pause. The team is told once, with
   how long "Send an update" still works on Messenger.
 - **At most one reminder in 20 hours**, whoever sent it: `quiet_rows.told_at` counts the sign-up reminders, the paper reminders,
-  proof links, the AI's questions and the team's button. A new kind of reminder gets a line there. At most 4 in 14 days.
+  proof links, the AI's questions and the team's button. A new kind of reminder gets a line in `app_private.our_reminders`. At most 4 in 14 days.
 - **Left alone** (`quiet_rows.skip`): decided, blocked, test accounts, lenders, Indonesia, went on with another account, wrote STOP,
   said they do not want the loan, asked something nobody answered (`stuck_chats`), a person of the team wrote in the last 2
   hours, told to come back on a later day, a betting question is open, a sign-up reminder still to come, quiet for over 14 days
