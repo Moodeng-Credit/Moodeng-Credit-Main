@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
-import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/path.css';
+import '@/app/admin/bento/requests.css';
 import { Panel } from '@/app/admin/creditLineUi';
 import { PathCounts, PathKeyLine, PathLine } from '@/app/admin/stuck/PathLine';
 import { loadJoinedSince, loadStuckAll } from '@/app/admin/stuck/stuckApi';
@@ -164,6 +164,12 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                      <HomeRow ids={summary.top.map((r) => r.userId)} key={row.userId} row={row} />
                   ))}
                </ol>
+               {/* The page opens on everyone, in this same order. */}
+               {summary.counts.all > summary.top.length ? (
+                  <button className="mt-3 text-sm font-bold text-[#b99cff] underline" onClick={onOpen} type="button">
+                     Show all {summary.counts.all} in the list
+                  </button>
+               ) : null}
             </div>
          )}
       </Panel>

@@ -477,31 +477,26 @@ describe('Stuck people page', () => {
 });
 
 describe('Stuck people on Home', () => {
-   it('shows how many stand on each dot, and the five closest to a loan with their dots', async () => {
+   it('shows how many stand on each dot, and the three closest to a loan with their dots', async () => {
       const onOpen = vi.fn();
       await render(createElement(StuckHomePanel, { onOpen }), '/admin');
       expect(host.querySelector('h3')?.textContent).toBe('How far people are');
       const body = host.querySelector('[data-testid=stuck-home]')!;
       expect(body.querySelector('p')?.textContent).toBe('3 need you · 7 waiting on them · 1 our system');
       const list = [...body.querySelectorAll('[data-testid=stuck-home-top] li')];
-      expect(list.map((li) => li.querySelector('a')?.textContent)).toEqual([
-         'Bea Cruz',
-         'Faye Villanueva',
-         'Elmer Dela Cruz',
-         'Carlo Mendoza',
-         'Ana Reyes'
-      ]);
+      expect(list.map((li) => li.querySelector('a')?.textContent)).toEqual(['Bea Cruz', 'Faye Villanueva', 'Elmer Dela Cruz']);
       expect(list.map((li) => li.querySelector('.bento-path-stop[data-here]')?.textContent)).toEqual([
          'Request5 days',
          'Payslip3 days',
-         'Call7 days',
-         'Call22 h',
-         'Our yes2 days'
+         'Call7 days'
       ]);
       expect(body.querySelectorAll('[data-testid=path-counts] button')).toHaveLength(11);
       expect(list[0].querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-bea');
       await act(async () => (host.querySelector('[data-testid=stuck-home-open]') as HTMLButtonElement).click());
       expect(onOpen).toHaveBeenCalledTimes(1);
+      // The rest of them are one tap away: the page opens on everyone, closest to a loan first.
+      await tap('Show all 11 in the list');
+      expect(onOpen).toHaveBeenCalledTimes(2);
    });
 
    it('everyone who signed up yesterday or today has a row of their own, however far they are from a loan', async () => {
@@ -526,7 +521,7 @@ describe('Stuck people on Home', () => {
       const box = host.querySelector('[data-testid=stuck-home-new]')!;
       expect(box.querySelector('p')?.textContent).toBe('New since yesterday 12');
       const rows = () => [...box.querySelectorAll('li')].map((li) => li.textContent ?? '');
-      expect(rows()).toHaveLength(10);
+      expect(rows()).toHaveLength(3);
       expect(rows()[0]).toContain('New Person01Signed up yesterday, 12:00 AM');
       expect(rows()[1]).toContain('New Person02Signed up today, 8:10 AM');
       await tap('Show all 12');
@@ -534,7 +529,7 @@ describe('Stuck people on Home', () => {
       expect(box.textContent).not.toContain('New Person00');
       expect(box.textContent).toContain('2 more signed up and are not in this list: we said no');
       await tap('Show fewer');
-      expect(rows()).toHaveLength(10);
+      expect(rows()).toHaveLength(3);
    });
 
    it('the sign-ups could not be counted: the new people are there, and nothing is said about the others', async () => {

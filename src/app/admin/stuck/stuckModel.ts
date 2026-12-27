@@ -546,9 +546,12 @@ export function stuckView(
    return { groups, steps, step, shown: shown.length };
 }
 
-/** How many people the box on Home names as closest to a loan, and how many new ones before "Show all". */
-export const HOME_TOP = 5;
-export const HOME_NEW = 10;
+/**
+ * How many people the box on Home names as closest to a loan, and how many new ones, before "Show all". Three each (George,
+ * 2026-12-27): with 5 and 10 this box alone was more than half of Home.
+ */
+export const HOME_TOP = 3;
+export const HOME_NEW = 3;
 /** 00:00 yesterday, Bangkok: "new" on Home = signed up yesterday or today. Pure. */
 export const newFrom = (now: number): number => Math.floor((now + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 31 * HOUR;
 /** "Signed up today, 8:23 AM" (Bangkok). Pure. */
