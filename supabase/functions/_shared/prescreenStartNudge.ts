@@ -15,9 +15,10 @@
 //
 // BY EMAIL when none of those took it (2026-12-27: the 2nd always came after the chat had closed, and 32 of 50
 // reached nobody; 25 of the 32 have an email). A 2nd reminder that reached nobody is tried by email on a later
-// day, until one goes out or the 7 days are over. Never to a made-up address or someone who unsubscribed, nor when
-// the same email has another account with Messenger connected.
+// day; the email itself refused = again a day later, until the 7 days are over. Never to a made-up address or someone
+// who unsubscribed, nor when they carried on with another account that has the same email.
 //
+// Nobody whose interview said "not now" and gave them a day to come back, before that day.
 // Waits for the next run while they are answering right now (30 min); the early 2nd one also while a person on our team is
 // in the chat (2h).
 //
@@ -46,7 +47,7 @@ export const GIVE_UP_AFTER_MS = 7 * 86400000;
 export const MAX_NUDGES = 2;
 /** Our own cut-off for Messenger's 24 hours, the same hour of margin as sendpulse.ts and messengerDirect.ts. */
 export const CHAT_OPEN_MS = 23 * 3600000;
-/** The 2nd reminder goes out in this last part of the open chat. More than one hourly run, so one that fails is not the end. */
+/** The 2nd reminder goes out in this last part of the open chat: two hourly runs, so one that is skipped is not the end. */
 export const BEFORE_CLOSE_MS = 2 * 3600000;
 export const MIN_GAP_MS = 4 * 3600000;
 /** A 2nd reminder that reached nobody is tried again by email after this long. */
@@ -73,15 +74,15 @@ export const connectedAt = (u: Pick<StartNudgeUser, 'messenger_verified_at' | 'w
 };
 
 /**
- * The last daytime moment we can still write to them on Messenger. When the chat closes at night, or before 10:00
- * (too few runs that morning), that is 21:00 the evening before. Pure.
+ * The last daytime moment we can still write to them on Messenger. When the chat closes at night, or before 10:45
+ * (fewer than two runs that morning, at 09:40 and 10:40), that is 21:00 the evening before. Pure.
  */
 export const lastChatMoment = (lastWroteAt: number): number => {
    const closes = lastWroteAt + CHAT_OPEN_MS;
    const manila = closes + MANILA_OFFSET_MS;
    const midnight = Math.floor(manila / DAY_MS) * DAY_MS;
    const hour = (manila - midnight) / 3600000;
-   if (hour >= 10 && hour < 21) return closes;
+   if (hour >= 10.75 && hour < 21) return closes;
    return midnight - MANILA_OFFSET_MS + (hour >= 21 ? 21 : -3) * 3600000;
 };
 
@@ -214,14 +215,38 @@ type Candidate = StartNudgeUser & EmailFields & {
 
 type Sent = { userId: string; username: string | null; nudge: 1 | 2; ways: string[]; note: string };
 
-/** Never throws. False = no email went out. */
-const emailOne = async (svc: SupabaseClient, u: Candidate, out: Senders): Promise<boolean> => {
+/**
+ * May this reminder go by email? Not when they carried on with another account that has the same email: it connected
+ * Messenger after this one did, or it has sent its sign-up. (An older one that stopped too is no reason: the made-up
+ * address of a sign-up in Facebook's browser cannot get an email at all.) Could not check = no. Never throws.
+ */
+const mayEmail = async (svc: SupabaseClient, u: Candidate): Promise<boolean> => {
    if (!canEmail(u)) return false;
    try {
-      // The same email on another account that has Messenger connected: they carried on there. Could not check = no email.
-      const { data: twins, error } = await svc.rpc('same_email_accounts', { p_user_id: u.id });
+      const { data, error } = await svc.rpc('same_email_accounts', { p_user_id: u.id });
       if (error) throw new Error(error.message);
-      if (((twins ?? []) as Array<{ messenger_verified_at: string | null }>).some((t) => t.messenger_verified_at)) return false;
+      const twins = (data ?? []) as Array<{ id: string; messenger_verified_at: string | null }>;
+      if (!twins.length) return true;
+      const mine = connectedAt(u);
+      if (twins.some((t) => Date.parse(t.messenger_verified_at ?? '') > mine)) return false;
+      const { data: rows, error: rowsError } = await svc
+         .from('pre_screenings')
+         .select('user_id, status, team_decision')
+         .in(
+            'user_id',
+            twins.map((t) => t.id)
+         );
+      if (rowsError) throw new Error(rowsError.message);
+      return !((rows ?? []) as Array<{ status: string | null; team_decision: string | null }>).some((r) => (r.status && r.status !== 'open') || r.team_decision);
+   } catch (err) {
+      console.error('prescreenStartNudge: email check failed', u.id, err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+/** Never throws. False = the email did not go out. */
+const emailOne = async (u: Candidate, out: Senders): Promise<boolean> => {
+   try {
       const unsubscribe = await unsubscribeUrl(u.id);
       const mail = startNudgeEmail(toBotLocale(u.preferred_locale), firstNameFor(u.display_name), unsubscribe);
       await out.email((u.email as string).trim(), mail.subject, mail.text, mail.html, undefined, { 'List-Unsubscribe': `<${unsubscribe}>` });
@@ -276,7 +301,7 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2, out: Sen
    const ways = [messenger ? 'Messenger' : null, whatsapp ? 'WhatsApp' : null, pushed ? 'push' : null, texted ? 'text' : null].filter(
       Boolean
    ) as string[];
-   if (!ways.length && (await emailOne(svc, u, out))) ways.push('email');
+   if (!ways.length && (await mayEmail(svc, u)) && (await emailOne(u, out))) ways.push('email');
    const note =
       sms === 'rejected_network' ? 'no text: Smart/TNT/Sun' : sms === 'no_number' ? 'no number to text' : sms === 'off' ? 'texts off' : '';
    return { ways, note };
@@ -306,7 +331,8 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
       .neq('user_role', 'lender')
       .is('ghosted_at', null)
       .is('blocked_for_good_at', null)
-      .or(`messenger_verified_at.gte.${since},whatsapp_verified_at.gte.${since}`);
+      .or(`messenger_verified_at.gte.${since},whatsapp_verified_at.gte.${since}`)
+      .or(`prescreen_start_nudges.lt.${MAX_NUDGES},prescreen_start_nudge_result.eq.unreached`);
    if (error) throw new Error(error.message);
    const people = (data ?? []) as Candidate[];
    if (!people.length)
@@ -315,7 +341,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    // Sent = any pre-screening past 'open' (sent / graded / failed), or one the team already decided.
    const { data: rows, error: rowsError } = await svc
       .from('pre_screenings')
-      .select('user_id, status, team_decision, draft_at')
+      .select('id, user_id, status, team_decision, draft_at')
       .in(
          'user_id',
          people.map((p) => p.id)
@@ -324,10 +350,31 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    const submitted = new Set<string>();
    const started = new Set<string>();
    const answering = new Set<string>();
-   for (const r of (rows ?? []) as Array<{ user_id: string; status: string | null; team_decision: string | null; draft_at?: string | null }>) {
+   const screenings = (rows ?? []) as Array<{ id: string; user_id: string; status: string | null; team_decision: string | null; draft_at?: string | null }>;
+   for (const r of screenings) {
       started.add(r.user_id);
       if (now - Date.parse(r.draft_at ?? '') < ANSWERING_MS) answering.add(r.user_id);
       if ((r.status && r.status !== 'open') || r.team_decision) submitted.add(r.user_id);
+   }
+
+   // The money questions save here, not in draft_at. Could not read it = nobody this hour.
+   const notNow = new Set<string>();
+   const open = new Map(screenings.filter((r) => !submitted.has(r.user_id)).map((r) => [r.id, r.user_id]));
+   if (open.size) {
+      const { data: talks, error: talksError } = await svc
+         .from('intake_interviews')
+         .select('pre_screening_id, updated_at, not_now_until')
+         .in('pre_screening_id', [...open.keys()]);
+      if (talksError) {
+         console.error('prescreenStartNudge: interviews not read', talksError.message);
+         return { ok: false, error: talksError.message, sent: 0 };
+      }
+      const today = new Date(now + MANILA_OFFSET_MS).toISOString().slice(0, 10);
+      for (const t of (talks ?? []) as Array<{ pre_screening_id: string; updated_at: string | null; not_now_until: string | null }>) {
+         const who = open.get(t.pre_screening_id) as string;
+         if (now - Date.parse(t.updated_at ?? '') < ANSWERING_MS) answering.add(who);
+         if (t.not_now_until && t.not_now_until > today) notNow.add(who);
+      }
    }
 
    const sent: Sent[] = [];
@@ -346,7 +393,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    if (chatsError) console.error('prescreenStartNudge: last chat times not read', chatsError.message);
    const lastWrote = new Map(((chats ?? []) as Array<{ contact_id: string; last_seen_at: string }>).map((c) => [c.contact_id, Date.parse(c.last_seen_at)]));
    for (const u of people) {
-      if (noPapers.has(u.id) || answering.has(u.id)) continue;
+      if (noPapers.has(u.id) || answering.has(u.id) || notNow.has(u.id)) continue;
       const nudge = startNudgeDue(u, submitted.has(u.id), now, lastWrote.get(u.messenger_psid ?? '') ?? null);
       const retry = !nudge && emailRetryDue(u, submitted.has(u.id), now);
       if (!nudge && !retry) continue;
@@ -354,22 +401,28 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
       const early = nudge === 2 && now - Date.parse(u.prescreen_start_nudged_at ?? '') < SECOND_AFTER_MS;
       if (early && u.messenger_psid && (await out.teamStepIn(svc, u.messenger_psid, new Date(now - TEAM_QUIET_MS).toISOString()))) continue;
       if (retry) {
+         if (!(await mayEmail(svc, u))) continue;
          if (opts.dry) {
             would.push({ user_id: u.id, username: u.username, nudge: 2, email_retry: true, started: started.has(u.id) });
             continue;
          }
-         // Claimed by its time (conditional on the one we read), so two runs never send the same one twice.
+         // Claimed by its time (conditional on the one we read), so two runs never send the same one twice. The result is
+         // emptied with it: a run that dies half-way leaves nothing that would send it again.
          const { data: claimed } = await svc
             .from('users')
-            .update({ prescreen_start_nudged_at: new Date(now).toISOString() })
+            .update({ prescreen_start_nudged_at: new Date(now).toISOString(), prescreen_start_nudge_result: null })
             .eq('id', u.id)
             .eq('prescreen_start_nudge_result', 'unreached')
             .eq('prescreen_start_nudged_at', u.prescreen_start_nudged_at)
             .select('id')
             .maybeSingle();
-         if (!claimed || !(await emailOne(svc, u, out))) continue;
-         await svc.from('users').update({ prescreen_start_nudge_result: 'email' }).eq('id', u.id);
-         sent.push({ userId: u.id, username: u.username, nudge: 2, ways: ['email'], note: 'the first try reached nobody' });
+         if (!claimed) continue;
+         const mailed = await emailOne(u, out);
+         await svc
+            .from('users')
+            .update({ prescreen_start_nudge_result: mailed ? 'email' : 'unreached' })
+            .eq('id', u.id);
+         if (mailed) sent.push({ userId: u.id, username: u.username, nudge: 2, ways: ['email'], note: 'the first try reached nobody' });
          continue;
       }
       if (!nudge) continue;
@@ -388,7 +441,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
       // Claim it first (conditional on the count we read), so two runs never send the same one twice.
       const { data: claimed } = await svc
          .from('users')
-         .update({ prescreen_start_nudges: nudge, prescreen_start_nudged_at: new Date(now).toISOString() })
+         .update({ prescreen_start_nudges: nudge, prescreen_start_nudged_at: new Date(now).toISOString(), prescreen_start_nudge_result: null })
          .eq('id', u.id)
          .eq('prescreen_start_nudges', nudge - 1)
          .select('id')

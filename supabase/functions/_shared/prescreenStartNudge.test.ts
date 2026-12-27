@@ -91,7 +91,7 @@ Deno.test('run: nobody who got a "no papers" message today (Manila) is nudged ag
          return b;
       }
    };
-   const res = (await runPrescreenStartNudges(svc, now, { dry: true })) as { would: Array<{ user_id: string }> };
+   const res = (await runPrescreenStartNudges(svc, now, { dry: true })) as unknown as { would: Array<{ user_id: string }> };
    assertEquals(
       res.would.map((w) => w.user_id),
       ['u2']
@@ -103,9 +103,10 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 Deno.test('lastChatMoment: an hour before the 24 hours end, or 21:00 the evening before when that is at night or early', () => {
    assertEquals(lastChatMoment(manila('2026-12-20T14:00')), manila('2026-12-21T13:00'));
-   assertEquals(lastChatMoment(manila('2026-12-20T11:00')), manila('2026-12-21T10:00'));
-   // closes 09:30: only one run that morning, so the evening before
+   assertEquals(lastChatMoment(manila('2026-12-20T11:45')), manila('2026-12-21T10:45'));
+   // closes 09:30 or 10:30: at most one run that morning, so the evening before
    assertEquals(lastChatMoment(manila('2026-12-20T10:30')), manila('2026-12-20T21:00'));
+   assertEquals(lastChatMoment(manila('2026-12-20T11:30')), manila('2026-12-20T21:00'));
    // closes 22:30
    assertEquals(lastChatMoment(manila('2026-12-20T23:30')), manila('2026-12-21T21:00'));
    // closes 02:00 at night
@@ -114,13 +115,20 @@ Deno.test('lastChatMoment: an hour before the 24 hours end, or 21:00 the evening
 });
 
 Deno.test('startNudgeDue: whatever the hour they connected, the hourly runs send the 2nd while the chat is still open', () => {
-   for (let minute = 0; minute < 24 * 60; minute += 10) {
+   for (let minute = 0; minute < 24 * 60; minute += 5) {
       const wrote = manila('2026-12-20T00:00') + minute * 60000;
       const u = { id: 'u', messenger_verified_at: iso(wrote), whatsapp_verified_at: null, prescreen_start_nudges: 0, prescreen_start_nudged_at: null as string | null };
       const at: number[] = [];
+      let secondRuns = 0;
       for (let run = manila('2026-12-20T00:40'); run < manila('2026-12-24T00:00'); run += H) {
          const hour = new Date(run + 8 * H).getUTCHours();
          if (run < wrote || hour < 9 || hour >= 21) continue;
+         if (u.prescreen_start_nudges === 1 && run < wrote + 23 * H && startNudgeDue(u, false, run, wrote) === 2) {
+            for (let r = run; r < wrote + 23 * H; r += H) {
+               const h = new Date(r + 8 * H).getUTCHours();
+               if (h >= 9 && h < 21) secondRuns++;
+            }
+         }
          const due = startNudgeDue(u, false, run, wrote);
          if (!due) continue;
          assertEquals(due, u.prescreen_start_nudges + 1);
@@ -129,6 +137,7 @@ Deno.test('startNudgeDue: whatever the hour they connected, the hourly runs send
          at.push(run);
       }
       assertEquals(at.length, 2);
+      assert(secondRuns >= 2, `connected at minute ${minute}: only one run to send the 2nd`);
       assert(at[1] < wrote + 23 * H, `connected at minute ${minute}: the 2nd came after the chat closed`);
       assert(at[1] - at[0] >= 4 * H, `connected at minute ${minute}: the two are too close`);
    }
@@ -208,14 +217,27 @@ Deno.test('run: nothing took it = an email; not to who unsubscribed, not to a se
    assertEquals(a.u.prescreen_start_nudge_result, 'email');
    const b = await runWith({ email_unsubscribed_at: iso(DAY - 90 * H) });
    assertEquals([b.calls.includes('email ana@example.com'), b.u.prescreen_start_nudge_result], [false, 'unreached']);
-   const c = await runWith({}, { twins: [{ messenger_verified_at: iso(DAY) }] });
+   const c = await runWith({}, { twins: [{ id: 'u2', messenger_verified_at: iso(DAY) }] });
    assertEquals([c.calls.includes('email ana@example.com'), c.u.prescreen_start_nudge_result], [false, 'unreached']);
+   // An older account that stopped as well is no reason to skip them; one that sent its sign-up is.
+   const older = [{ id: 'u2', messenger_verified_at: iso(DAY - 50 * H) }];
+   assertEquals((await runWith({}, { twins: older })).calls.includes('email ana@example.com'), true);
+   const done = await runWith({}, { twins: older, rows: { pre_screenings: [{ id: 'p2', user_id: 'u2', status: 'sent', team_decision: null }] } });
+   assertEquals(done.calls.includes('email ana@example.com'), false);
 });
 
 Deno.test('run: the team is in the chat, or they are answering now = wait; the 24-hour one never waits for the team check', async () => {
    assertEquals((await runWith({}, { team: true, messenger: true })).calls, ['team?']);
    const draft = [{ user_id: 'u1', status: 'open', team_decision: null, draft_at: iso(DAY - 10 * 60000) }];
    assertEquals((await runWith({}, { messenger: true, rows: { pre_screenings: draft } })).calls, []);
+   // In the money questions: those save in intake_interviews.
+   const open = [{ id: 's1', user_id: 'u1', status: 'open', team_decision: null, draft_at: iso(DAY - 5 * H) }];
+   const talk = (o: Record<string, unknown>) => ({ pre_screenings: open, intake_interviews: [{ pre_screening_id: 's1', updated_at: iso(DAY - 5 * H), not_now_until: null, ...o }] });
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ updated_at: iso(DAY - 20 * 60000) }) })).calls, []);
+   assertEquals((await runWith({}, { messenger: true, rows: talk({}) })).calls, ['team?', 'messenger', 'team post']);
+   // Told "not now", with a day to come back.
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ not_now_until: '2027-01-15' }) })).calls, []);
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ not_now_until: '2026-12-21' }) })).calls, ['team?', 'messenger', 'team post']);
    const late = await runWith({ prescreen_start_nudged_at: iso(DAY - 24 * H), messenger_verified_at: iso(DAY - 30 * H) }, { team: true, wrote: DAY - 30 * H });
    assertEquals(late.calls, ['messenger', 'email ana@example.com', 'team post']);
 });
@@ -226,6 +248,8 @@ Deno.test('run: an old 2nd reminder that reached nobody goes by email once', asy
    assertEquals([a.u.prescreen_start_nudge_result, a.u.prescreen_start_nudged_at], ['email', iso(DAY)]);
    const failed = await runWith(OLD, { emailFails: true });
    assertEquals([failed.calls, failed.u.prescreen_start_nudge_result, failed.u.prescreen_start_nudged_at], [['email ana@example.com'], 'unreached', iso(DAY)]);
+   const elsewhere = await runWith(OLD, { twins: [{ id: 'u2', messenger_verified_at: iso(DAY) }] });
+   assertEquals([elsewhere.calls, elsewhere.writes.length], [[], 0]);
    const sent = await runWith(OLD, { rows: { pre_screenings: [{ user_id: 'u1', status: 'sent', team_decision: null }] } });
    assertEquals(sent.calls, []);
 });
