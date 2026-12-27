@@ -15,5 +15,5 @@ if ! psql -qXAt -d "$db" -c "select prosrc from pg_proc where proname = 'open_is
    quiet -c "$def"
 fi
 quiet -1 -f supabase/migrations/20261228002000_pay_seen_elsewhere.sql
-for _ in 1 2; do quiet -1 -f supabase/migrations/20261228010000_spending_account_open.sql; done
+for _ in 1 2; do quiet -1 -f supabase/migrations/20261228013500_spending_account_open.sql; done
 psql -qXAt -d "$db" -f supabase/tests/spending_account_open.test.sql 2>&1 | grep -v '^$' | tail -20

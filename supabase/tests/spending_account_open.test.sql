@@ -1,4 +1,4 @@
--- Tests for 20261228010000_spending_account_open.sql. Run with supabase/tests/spending_account_open.sh. Expected last line
+-- Tests for 20261228013500_spending_account_open.sql. Run with supabase/tests/spending_account_open.sh. Expected last line
 -- "N/N passed". Made-up people only.
 \set ON_ERROR_STOP 1
 create temp table results (n serial, name text, ok boolean, detail text);
