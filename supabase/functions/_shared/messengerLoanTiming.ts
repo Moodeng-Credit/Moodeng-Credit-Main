@@ -22,6 +22,9 @@
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
+//
+// The same answer once a day, and none at all while the team is in the chat (George, 2026-12-27: one borrower got the
+// limit answer four times in 17 minutes, in between George's own replies). The team still gets the ticket and the flag.
 import { countsFromAt, fullRaiseFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
@@ -31,6 +34,7 @@ import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
+import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -313,15 +317,25 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
    }
 }
 
+/** A person on the team wrote in the chat this recently: they are answering, the bot is not. */
+const TEAM_QUIET_MS = 2 * 60 * 60 * 1000;
+
+/** Loaded only when asked: that file brings the whole papers reader with it. */
+const teamStepIn = async (svc: Svc, contactId: string, since: string): Promise<boolean> =>
+   (await import('./messengerIncomeDocReply.ts')).teamStepIn(svc, contactId, since);
+
+const real = { classify: askGemini, teamStepIn, send: sendMessengerMessage, link: sendLinkFor, adminChat: getAdminChatId, telegram: sendTelegramMessage };
+export type TimingDeps = typeof real;
+
 /** Answers loan-timing questions. Always false, so the message still becomes a support ticket for the team. */
-export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> => {
+export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactId: string, text: string, deps: TimingDeps = real): Promise<boolean> => {
    try {
       if (text.trim().length < 6 || !mentionsLoanTiming(text)) return false;
       const { data: switchRow } = await svc.from('telegram_bot_settings').select('value').eq('key', 'bot_loan_timing').maybeSingle();
       if (String((switchRow as { value?: string } | null)?.value ?? 'on').toLowerCase() === 'off') return false;
 
       // No AI answer → leave it to a person (the word check alone would swallow real support questions).
-      const intent = await askGemini(svc, text);
+      const intent = await deps.classify(svc, text);
       if (!intent || intent === 'other') return false;
 
       const now = Date.now();
@@ -349,13 +363,18 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          const limitRule = await loanRuleFor(svc, userId, openRow?.funded_at ?? null, now);
          if (!limitRule) return false;
          const limitLocale: Locale = ((contact as { locale?: string } | null)?.locale ?? user?.preferred_locale) === 'fil' ? 'fil' : 'en';
+         if (await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString())) return false;
+         if (!(await sayOnce(svc, contactId, 'loan_limit', DAY_MIN))) return false;
          // Their photos for the next 2 days are proof: straight to the AI read with "got it ✅" (opted_in).
          await svc
             .from('users')
             .update({ messenger_photo_intake_until: new Date(now + 2 * DAY).toISOString() })
             .eq('id', userId);
-         const sent = await sendMessengerMessage(contactId, { text: limitReply(limitRule, limitLocale, await sendLinkFor(svc, userId)) });
-         if (!sent.ok) console.error('messenger-loan-timing: limit reply failed', sent.reason);
+         const sent = await deps.send(contactId, { text: limitReply(limitRule, limitLocale, await deps.link(svc, userId)) });
+         if (!sent.ok) {
+            console.error('messenger-loan-timing: limit reply failed', sent.reason);
+            await unsay(svc, contactId, 'loan_limit');
+         }
          return false; // still a ticket
       }
       // "How do I repay?": only with something to pay, and never for Indonesia (other apps; Telegram + Bahasa).
@@ -389,16 +408,22 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
                : null
             : timingReply(asked, open ?? { funded_at: null, due_date: null, due_timezone: null, owed: 0, rule }, locale, now);
       if (!reply) return false;
-      const res = await sendMessengerMessage(contactId, {
-         text: reply,
-         card:
-            asked === 'how' || (asked === 'early' && open && !isEarly(open, now))
-               ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay', url: 'https://moodeng.app/repay' } }
-               : undefined
-      });
-      if (!res.ok) {
-         console.error('messenger-loan-timing: send failed', res.reason);
-         return false; // let it become a ticket so a person answers
+      // Quiet = no answer to them; the flag for the team below does not depend on it.
+      const key = `loan_${asked}`;
+      const answers = !(await deps.teamStepIn(svc, contactId, new Date(now - TEAM_QUIET_MS).toISOString())) && (await sayOnce(svc, contactId, key, DAY_MIN));
+      if (answers) {
+         const res = await deps.send(contactId, {
+            text: reply,
+            card:
+               asked === 'how' || (asked === 'early' && open && !isEarly(open, now))
+                  ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay', url: 'https://moodeng.app/repay' } }
+                  : undefined
+         });
+         if (!res.ok) {
+            console.error('messenger-loan-timing: send failed', res.reason);
+            await unsay(svc, contactId, key);
+            return false; // let it become a ticket so a person answers
+         }
       }
 
       // ⚠️ Possible limit-gaming: wants to repay well before the last week, or another loan soon after one.
@@ -415,11 +440,11 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          await Promise.resolve(svc.from('loan_timing_flags').insert({ user_id: userId, kind: asked, detail: why.slice(0, 300) }))
             .then((r: { error?: { message: string } | null }) => r?.error && console.error('messenger-loan-timing: flag not stored', r.error.message))
             .catch(() => undefined);
-         const chat = await getAdminChatId(svc);
+         const chat = await deps.adminChat(svc);
          if (chat) {
-            await sendTelegramMessage(
+            await deps.telegram(
                chat,
-               `⚠️ ${who} ${why}. May be gaming the limit.\nThe bot told them their own rule (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
+               `⚠️ ${who} ${why}. May be gaming the limit.\n${answers ? 'The bot told them their own rule' : 'The bot stayed quiet this time (the team is in the chat, or it told them already). Their rule'} (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
             ).catch(() => undefined);
          }
       }
