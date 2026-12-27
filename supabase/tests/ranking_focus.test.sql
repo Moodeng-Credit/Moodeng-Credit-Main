@@ -2,6 +2,7 @@
 \if :{?stand_ins}
 alter table public.users add column blocked_note text, add column notif_account_activity boolean, add column video_call_starts_at timestamptz, add column video_call_outcome text;
 alter table public.messenger_contacts add column user_id uuid;
+alter table public.stuck_chats add column contact_id text;
 alter table public.pre_screenings add column name text, add column graded_at timestamptz, add column sent_at timestamptz, add column team_decided_at timestamptz,
   add column auto_check jsonb, add column grade jsonb, add column asks jsonb, add column followup_questions jsonb, add constraint ps_id unique (id);
 alter table public.proof_requests add column id uuid default gen_random_uuid(), add column status text default 'open', add column items jsonb default '[]', add column ai_ask jsonb,
@@ -59,6 +60,14 @@ select pg_temp.want('a reminder that reached nobody is not a check-in', pg_temp.
 select pg_temp.person('team', 60), pg_temp.remind('team', 40);
 update public.messenger_contacts set team_typed_at = now() - interval '3 hours' where contact_id = 'team';
 select pg_temp.want('the team wrote: the day starts again', pg_temp.asked_ago('team'), '3');
+select pg_temp.person('question', 60), pg_temp.remind('question', 40);
+insert into public.stuck_chats (user_id, problem, problem_at, answered) values (pg_temp.id('question'), 'question', now() - interval '60 hours', false);
+select pg_temp.want('they asked us something and nobody answered: our turn, not theirs', pg_temp.asked_ago('question'), '-');
+update public.messenger_contacts set team_typed_at = now() - interval '30 hours' where contact_id = 'question';
+select pg_temp.want('the team answered: it counts from there', pg_temp.asked_ago('question'), '30');
+select pg_temp.person('later', 60), pg_temp.remind('later', 40);
+insert into public.stuck_chats (user_id, problem, problem_at, answered) values (pg_temp.id('later'), 'none', now() - interval '60 hours', false);
+select pg_temp.want('they wrote, but asked nothing: the reminder counts', pg_temp.asked_ago('later'), '40');
 select pg_temp.person('mail', 60);
 insert into public.signup_email_nudges values (pg_temp.id('mail'), 1, now() - interval '30 hours', 'sent');
 select pg_temp.want('the sign-up email counts', pg_temp.asked_ago('mail'), '30');
