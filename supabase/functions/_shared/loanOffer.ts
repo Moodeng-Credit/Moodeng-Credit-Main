@@ -1,7 +1,8 @@
 // "Everything is in and nothing looks odd: approve for a loan, no call" (cleanLoan.ts), found while time passes. The AI
 // grades somebody within a minute of their interview, and most papers come days later, so the moment they are all clean is
 // almost never the moment the card was posted. The 30-min sweep looks (public.clean_for_loan_due):
-//   - our check for warnings has not run since their newest paper → it runs now, in its own call ({"clean_for_loan": id});
+//   - our check for warnings has not run since their newest paper → it runs now, in its own call ({"clean_for_loan": id}).
+//     One that fails waits 3 hours. What it finds shows on their checklist, for a person; it asks them nothing by itself;
 //   - all clean and the team was not told yet → one note under their card, with the button. Also for people with a yes for a
 //     call who have not picked a time.
 // It tells the team only. Nothing is decided and nothing is sent to the borrower.
@@ -50,6 +51,7 @@ export async function runLoanOffer(svc: SupabaseClient, id: string, opts: { dry?
    let look = await cleanForLoan(svc, row.user_id);
    if (opts.dry) return { ok: true, ...look };
    if (look.needsCheck) {
+      await svc.from('pre_screenings').update({ loan_check_at: new Date().toISOString() }).eq('id', id);
       const flags = await (opts.warnings ?? warningsForLoan)(svc, id);
       if (!flags) return { ok: false, why: 'our check for warnings did not run' };
       look = await cleanForLoan(svc, row.user_id);

@@ -16,9 +16,9 @@ create function pg_temp.line(n int, k text) returns text language sql as $$
 create function pg_temp.good(n int, p_papers text[] default array['history=done', 'payslips=done']) returns void language sql as $$
   insert into public.users (id, username, loan_access_status, messenger_verified_at, about_you_at, household_pledge_at, created_at, prescreen_path)
   values (pg_temp.u(n), 'sample' || n, 'none', now() - interval '9 days', now() - interval '9 days', now() - interval '9 days', now() - interval '9 days', true);
-  insert into public.pre_screenings (id, user_id, name, status, sent_at, graded_at, created_at, grade, score, intake, intake_result, auto_check)
+  insert into public.pre_screenings (id, user_id, name, status, sent_at, graded_at, created_at, grade, score, intake, intake_result, auto_check, team_card)
   values (pg_temp.u(1000 + n), pg_temp.u(n), 'Sample ' || n, 'graded', now() - interval '2 days', now() - interval '2 days', now() - interval '3 days', '{}', 90,
-          '{"purpose": {"v": "school"}}', '{"holds": []}', jsonb_build_object('flags', '[]'::jsonb, 'at', now() - interval '1 hour'));
+          '{"purpose": {"v": "school"}}', '{"holds": []}', jsonb_build_object('flags', '[]'::jsonb, 'at', now() - interval '1 hour'), '{"chat": 1, "msg": 2}');
   insert into public.test_papers (user_id, papers)
   select pg_temp.u(n), jsonb_agg(jsonb_build_object('id', 'papers_' || split_part(p, '=', 1), 'state', split_part(p, '=', 2), 'label', split_part(p, '=', 1)) order by o)
     from unnest(p_papers) with ordinality t(p, o);
@@ -139,6 +139,13 @@ select pg_temp.is('61 told once', (select string_agg(name, ', ' order by name) f
 update public.pre_screenings set loan_no_call_at = now() where user_id = pg_temp.u(5);
 select pg_temp.is('61 approved: gone', (select count(*)::text from due where name = 'Sample 5'), '0');
 
+update public.pre_screenings set loan_check_at = now() - interval '1 hour' where user_id = pg_temp.u(20);
+update public.pre_screenings set loan_check_at = now() - interval '4 hours' where user_id = pg_temp.u(21);
+select pg_temp.is('61 a check that failed waits, then goes again', (select string_agg(name, ', ' order by name) from due where chk), 'Sample 21');
+update public.pre_screenings set team_card = null where user_id in (pg_temp.u(15), pg_temp.u(21));
+update public.pre_screenings set team_card = null, followup_card = '{"chat": 1, "msg": 3}' where user_id = pg_temp.u(50);
+select pg_temp.is('61 no card to say it under', (select string_agg(name, ', ' order by name) from due), 'Sample 50');
+
 -- ── Who may read it ──
 select pg_temp.is('70 grants', (select string_agg(r || ':' || f || '=' || has_function_privilege(r, f, 'execute')::text, ' ' order by o, r)
   from unnest(array['anon', 'authenticated']) r, unnest(array['public.admin_clean_for_loan(uuid[])', 'public.clean_for_loan_due()', 'public.clean_for_loan(uuid)']) with ordinality t(f, o)),
@@ -155,7 +162,7 @@ select name || '  ' || detail from results where not ok order by n;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
 -- ── Stand-ins, on top of those of stuck_people.test.sql and person_checklist.test.sql ──
-alter table public.pre_screenings add column if not exists name text;
+alter table public.pre_screenings add column if not exists team_card jsonb, add column if not exists followup_card jsonb;
 create table public.linked_account_alerts (user_id uuid, hold_at timestamptz, hold_released_at timestamptz);
 create table public.borrower_statements (user_id uuid, submitted_at timestamptz, created_at timestamptz);
 create table public.test_issues (user_id uuid, j jsonb);

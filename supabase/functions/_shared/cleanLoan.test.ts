@@ -4,7 +4,8 @@ import { approveCleanForLoan, cleanForLoan, loanChoiceRows, loanConfirmRows, loa
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { withoutTheCall } from './loanAccess.ts';
 import { runLoanOffer, startLoanOffers } from './loanOffer.ts';
-import { autoGoodForTests } from './preScreeningAsk.ts';
+import { AI_CHECK_FAILED, heldDue } from './heldAsk.ts';
+import { autoGoodForTests, warningsForLoan } from './preScreeningAsk.ts';
 import { handlePreScreeningCallback, parsePreScreeningCallback } from './preScreeningDecision.ts';
 
 // Made-up people.
@@ -150,7 +151,23 @@ Deno.test('one person of the 30-minute run: our check first, then the note; a wa
    const none = await telegram(() => runLoanOffer(down as never, ID, { warnings: () => Promise.resolve(null) }));
    assertEquals([(none.out as Ps).ok, none.sent.length], [false, 0]);
    const dry = await telegram(() => runLoanOffer(down as never, ID, { dry: true, warnings: () => Promise.reject(new Error('must not run')) }));
-   assertEquals([(dry.out as Ps).needsCheck, dry.sent.length, down.writes.length], [true, 0, 0]);
+   // The one write is the time of the try that failed, so the next one waits.
+   assertEquals([(dry.out as Ps).needsCheck, dry.sent.length, down.writes.map((w) => Object.keys(w.values as Ps).join())], [true, 0, ['loan_check_at']]);
+});
+
+Deno.test('a warning found by the late check is saved for a person, and nothing asks them by itself', async () => {
+   const svc = db(null, { status: 'graded', score: 91, graded_at: new Date(Date.now() - 86_400_000).toISOString(), followup_answers: [], auto_check: null });
+   const debt = 'borrowing to repay other loans (another app)';
+   assertEquals(await warningsForLoan(svc as never, ID, () => Promise.resolve([debt])), [debt]);
+   const saved = rowOf(svc) as Ps & { auto_check: Ps };
+   assertEquals([saved.auto_check.stage, saved.auto_check.flags], ['loan', [debt]]);
+   const later = Date.now() + 5 * 86_400_000;
+   assertEquals(heldDue(saved as never, [], later), false);
+   // The same warning from the usual check is one it asks about: this test would notice if that changed.
+   assertEquals(heldDue({ ...saved, auto_check: { ...saved.auto_check, stage: 'grade' } } as never, [], later), true);
+   // Our AI is down: nothing is saved.
+   const down = db(null, { auto_check: null });
+   assertEquals([await warningsForLoan(down as never, ID, () => Promise.resolve([AI_CHECK_FAILED])), down.writes.length], [null, 0]);
 });
 
 Deno.test('the 30-minute run starts a few, and only those that need no AI while ours is down', async () => {

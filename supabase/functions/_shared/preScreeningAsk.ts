@@ -1017,8 +1017,9 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
 }
 
 /**
- * Our check for warnings, run now for someone who has everything else (loanOffer.ts) and saved like every other run, so the
- * checklist shows what it finds. Null = it did not run (our AI is down): nothing is saved, the next sweep tries again.
+ * Our check for warnings, run now for someone who has everything else (loanOffer.ts), and saved so the checklist shows what
+ * it finds. Stage 'loan', not 'grade': a warning found this late is for a person, and the re-check that asks people by itself
+ * (heldDue) leaves it alone. Null = it did not run (our AI is down): nothing is saved, a later sweep tries again.
  */
 export async function warningsForLoan(svc: SupabaseClient, id: string, look: typeof redFlags = redFlags): Promise<string[] | null> {
    const row = await loadRow(svc, id);
@@ -1027,7 +1028,7 @@ export async function warningsForLoan(svc: SupabaseClient, id: string, look: typ
    const flags = await look(svc, row, texts);
    if (flags.includes(AI_CHECK_FAILED)) return null;
    const bar = autoAskThreshold(await setting(svc, 'prescreen_auto_ask_below')) ?? 50;
-   await saveAutoCheck(svc, row, { stage: texts.length ? 'answers' : 'grade', score: row.score ?? 0, bar, flags });
+   await saveAutoCheck(svc, row, { stage: 'loan', score: row.score ?? 0, bar, flags });
    return flags;
 }
 
@@ -1046,7 +1047,7 @@ export const rowFieldsForTests = ROW_FIELDS;
 async function saveAutoCheck(
    svc: SupabaseClient,
    row: Pick<Row, 'id' | 'auto_check'>,
-   check: { stage: 'grade' | 'answers'; score: number; bar: number; flags: string[] }
+   check: { stage: 'grade' | 'answers' | 'loan'; score: number; bar: number; flags: string[] }
 ) {
    const { error } = await svc
       .from('pre_screenings')

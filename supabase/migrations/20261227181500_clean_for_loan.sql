@@ -11,9 +11,11 @@
 -- It decides nothing: a person of the team presses the button.
 
 alter table public.pre_screenings
+  add column if not exists loan_check_at timestamptz,
   add column if not exists loan_offer_at timestamptz,
   add column if not exists loan_no_call_at timestamptz,
   add column if not exists loan_no_call_by text;
+comment on column public.pre_screenings.loan_check_at is 'Our check for warnings was last started for the loan without a call. One that failed waits 3 hours.';
 comment on column public.pre_screenings.loan_offer_at is 'The team was told once: everything is in and nothing is odd, they can approve for a loan without a call.';
 comment on column public.pre_screenings.loan_no_call_at is 'Approved for a loan without a call.';
 comment on column public.pre_screenings.loan_no_call_by is 'Who approved them for a loan without a call.';
@@ -307,17 +309,20 @@ begin
 end;
 $$;
 
--- The 30-minute run: who to tell the team about once, and whose check for warnings has to run first.
+-- The 30-minute run: who to tell the team about once, and whose check for warnings has to run first. Only people with a card
+-- to tell it under, and a check that failed waits 3 hours, so nobody can hold one of its few places for ever.
 create or replace function public.clean_for_loan_due() returns jsonb
 language sql stable security definer set search_path to '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'needs_check', x.look ? 'needs_check') order by x.sent_at), '[]'::jsonb)
-    from (select distinct on (s.user_id) s.id, s.name, s.sent_at, s.loan_offer_at, app_private.clean_for_loan(s.user_id) as look
+    from (select distinct on (s.user_id) s.id, s.name, s.sent_at, s.loan_offer_at, s.loan_check_at, coalesce(s.team_card, s.followup_card) as card, app_private.clean_for_loan(s.user_id) as look
             from public.pre_screenings s
             join public.users u on u.id = s.user_id
            where s.graded_at is not null and s.sent_at > now() - interval '45 days' and s.team_decision is distinct from 'not_fit'
              and s.loan_no_call_at is null and coalesce(u.loan_access_status::text, 'none') not in ('approved', 'rejected') and u.ghosted_at is null
            order by s.user_id, s.sent_at desc nulls last, s.created_at desc) x
-   where x.look ? 'needs_check' or ((x.look ->> 'clean')::boolean and x.loan_offer_at is null);
+   where jsonb_typeof(x.card) = 'object'
+     and case when x.look ? 'needs_check' then x.loan_check_at is null or x.loan_check_at < now() - interval '3 hours'
+              else (x.look ->> 'clean')::boolean and x.loan_offer_at is null end;
 $$;
 
 revoke all on function app_private.clean_for_loan(uuid) from public, anon, authenticated;
