@@ -63,7 +63,8 @@ sends nothing twice. `message.all` on a card: `yes`, `lately` or `card` (only fr
   something, or when nothing reaches them, and then the card is yours again.
 - **Ask**: a question about this one person. It reads the facts of the card, the last messages and their Messenger chat, and
   answers with our own AI (Gemini). It can write a message for you to send. It sends nothing by itself.
-- **Open in Claude**: opens Claude on your own computer with the question typed in. The link holds the person's id and nothing else.
+- **Open in Claude**: opens Claude on your own computer with the job typed in, the same as "Get unstuck with Claude" on Stuck people
+  (`docs/STUCK_PEOPLE.md`). The link holds the person's id and nothing else about them.
   Only for an admin whose folder is in `telegram_bot_settings.claude_folders` (`{"<admin user id>": "/path"}`); nobody else gets it.
 
 ## When

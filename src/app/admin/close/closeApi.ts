@@ -47,18 +47,33 @@ export const stopAi = (userId: string) => call<Did>({ action: 'stop', userId });
 export const askAi = (userId: string, turns: AskTurn[]) => call<AskAnswer>({ action: 'ask', userId, turns });
 export const sendWords = async (userId: string, text: string) => told(await call<Said>({ action: 'send', userId, text }));
 
+/** The same folder for the pages that do not show the list. Asked once while the admin is open; a failed ask is not kept. */
+let folderAsked: Promise<string | null> | null = null;
+export function claudeFolder(): Promise<string | null> {
+   folderAsked ??= loadBoard().then(
+      (got) => got.folder,
+      () => {
+         folderAsked = null;
+         return null;
+      }
+   );
+   return folderAsked;
+}
+
 /** The next look is due: ask for it instead of showing an old list. */
 export const isOld = (board: CloseBoard, now: number) => !(Date.parse(board.nextAt) + 10 * 60_000 > now);
 
 /**
- * Opens Claude on this admin's own computer with the question typed in; they press send. The link carries the person's
- * number in our database and nothing else about them: a link can end up in a history.
+ * Opens Claude on this admin's own computer with the job typed in; they press send. The link carries the person's
+ * number in our database and nothing else about them: a link can end up in a history. How to do it stands in a file on
+ * that computer.
  */
 export const claudeLink = (folder: string, userId: string) =>
    `claude://code/new?folder=${encodeURIComponent(folder)}&q=${encodeURIComponent(
-      `Look at this person on our admin: https://moodeng.app/admin/user/${userId} (user id ${userId}). ` +
-         'Read their papers, their chat and our notes in the database. Tell me in simple words what is left before they get a loan, ' +
-         'and what you can do yourself to get it done faster. Send nothing to them before I say yes.'
+      `Get this person unstuck: https://moodeng.app/admin/user/${userId} (user id ${userId}). ` +
+         `Follow ${folder}/.claude/skills/get-unstuck/SKILL.md step by step. ` +
+         'Find out what holds them up, check their papers, and write the message that tells them what is going on and asks for what is missing. ' +
+         'Do all of it without asking me on the way. Only show me the message before it goes out, and send it when I say yes.'
    )}`;
 
 /** The same for everybody. How to do it stands in a file on that computer, so the link holds no name and no number of a person. */

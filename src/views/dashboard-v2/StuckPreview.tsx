@@ -44,13 +44,14 @@ const FAYE: Checklist = {
  * ?state=rows (default) | empty | off (the database does not have the list yet) | person (the person
  * page's line) | nodots (the dots could not be read) | close, close-loading, close-empty, close-failed, close-old (the last
  * check failed, the list from before stays): the new "Who is close to a loan" box, &ai=our AI for the other name. The page's own links work here too: &list=them | system | us,
- * &step=payslip, &person=u-bea.
+ * &step=payslip, &person=u-bea. &claude=1: as an admin with Claude on the computer.
  */
 export default function StuckPreview() {
    const [params] = useSearchParams();
    useEffect(() => applyAdminLook(), []);
    const state = params.get('state');
-   const preview = { facts: STUCK_FIXTURES, now: STUCK_NOW, paths: STUCK_PATHS };
+   const claude = params.get('claude') ? '/made/up' : undefined;
+   const preview = { facts: STUCK_FIXTURES, now: STUCK_NOW, paths: STUCK_PATHS, claude };
    if (state?.startsWith('close')) return <ClosePreview aiName={params.get('ai') ?? 'our AI'} state={state} />;
    return (
       <main className="min-h-screen bg-[#120429] px-4 py-6 text-white">
@@ -72,7 +73,8 @@ export default function StuckPreview() {
                preview={{
                   facts: state === 'off' ? null : state === 'empty' ? [] : STUCK_FIXTURES,
                   now: STUCK_NOW,
-                  paths: state === 'nodots' ? null : STUCK_PATHS
+                  paths: state === 'nodots' ? null : STUCK_PATHS,
+                  claude
                }}
             />
          )}

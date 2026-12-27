@@ -29,6 +29,12 @@ vi.mock('@/app/admin/stuck/stuckApi', () => ({
 const getAdminCallFaces = vi.fn<(ids: string[]) => Promise<object>>(async () => ({}));
 vi.mock('@/app/admin/adminSupabase', () => ({ getAdminCallFaces: (ids: string[]) => getAdminCallFaces(ids) }));
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseBrowserConfigured: false, getSupabaseBrowserClient: () => ({}) }));
+// Where Claude works on this admin's computer: nobody has it unless a test says so. The link itself is the real one.
+const claudeFolder = vi.fn<() => Promise<string | null>>();
+vi.mock('@/app/admin/close/closeApi', async (real) => ({
+   ...(await real<typeof import('@/app/admin/close/closeApi')>()),
+   claudeFolder: () => claudeFolder()
+}));
 
 const { default: StuckPeopleSection } = await import('@/app/admin/stuck/StuckPeopleSection');
 const { default: StuckLine } = await import('@/app/admin/stuck/StuckLine');
@@ -72,8 +78,10 @@ beforeEach(() => {
    draftUpdate.mockReset();
    sendUpdate.mockReset();
    getAdminCallFaces.mockClear();
+   claudeFolder.mockReset().mockResolvedValue(null);
 });
 afterEach(() => {
+   vi.unstubAllGlobals();
    act(() => root.unmount());
    host.remove();
    vi.useRealTimers();
@@ -158,6 +166,62 @@ describe('Stuck people page', () => {
       expect(host.querySelector('[role=status]')?.textContent).toContain('The dots could not be loaded. The list itself is right.');
       expect(host.querySelector('[data-testid=path-counts]')).toBeNull();
       expect(rowOf('Bea Cruz').querySelector('.bento-sr-wait')?.textContent).toBe('Waiting 5 days');
+   });
+
+   describe('"Get unstuck with Claude"', () => {
+      const claudeOf = (el: Element) => el.querySelector<HTMLAnchorElement>('a.bento-unstick');
+
+      it('nobody sees it without Claude on their computer', async () => {
+         await show();
+         expect(names()).toHaveLength(11);
+         expect(host.querySelector('.bento-unstick')).toBeNull();
+         expect(host.querySelector('[data-claude]')).toBeNull();
+      });
+
+      it('stands on every row, also where "Send an update" cannot help, and in the opened row', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await show();
+         const rows = [...host.querySelectorAll('[data-testid=stuck-row]')];
+         expect(rows).toHaveLength(11);
+         expect(rows.every((r) => claudeOf(r))).toBe(true);
+         // Some have only Claude: told a moment ago, or no way to reach them.
+         expect(rows.filter((r) => !r.textContent?.includes('Send an update')).length).toBeGreaterThan(0);
+         await tap('Ana Reyes');
+         expect(host.querySelectorAll('[data-testid=stuck-opened] a.bento-unstick')).toHaveLength(1);
+         expect(rowOf('Ana Reyes').querySelectorAll('a.bento-unstick')).toHaveLength(1);
+      });
+
+      it('the link says who by number only, and how; nothing goes out before a yes', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await show();
+         const link = claudeOf(rowOf('Ana Reyes'))!;
+         expect(link.textContent).toBe('Get unstuck with Claude');
+         expect(link.getAttribute('aria-label')).toBe('Get Ana Reyes unstuck with Claude');
+         expect(link.href.startsWith('claude://code/new?')).toBe(true);
+         const asked = new URL(link.href).searchParams;
+         expect(asked.get('folder')).toBe('/made/up');
+         expect(asked.get('q')).toContain('https://moodeng.app/admin/user/u-ana (user id u-ana)');
+         expect(asked.get('q')).toContain('/made/up/.claude/skills/get-unstuck/SKILL.md');
+         expect(asked.get('q')).toContain('Only show me the message before it goes out, and send it when I say yes.');
+         expect(link.href).not.toMatch(/Ana|Reyes|borrower/);
+      });
+
+      it('not on a phone: there is no Claude to open there', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+         await show();
+         expect(host.querySelector('.bento-unstick')).toBeNull();
+         expect(claudeFolder).not.toHaveBeenCalled();
+      });
+
+      it('on the person page, only for somebody on the list', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+         expect(claudeOf(host)?.href).toContain('u-faye');
+         await render(createElement(StuckLine, { userId: 'u-ivy', key: 'ivy' }), '/admin/user/u-ivy');
+         expect(host.querySelector('[data-testid=where-now]')).not.toBeNull();
+         expect(claudeOf(host)).toBeNull();
+      });
    });
 
    describe('"Send an update"', () => {

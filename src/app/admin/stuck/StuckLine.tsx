@@ -18,10 +18,11 @@ import {
    updateSeen,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
+import UnstickLink, { useClaudeFolder } from '@/app/admin/stuck/UnstickLink';
 import UpdateBox from '@/app/admin/stuck/UpdateBox';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
-// as the Stuck people list and the team's Telegram post, their line of dots, "Send an update" for someone on that list,
+// as the Stuck people list and the team's Telegram post, their line of dots, "Send an update" and "Get unstuck with Claude" for someone on that list,
 // and the one checklist (ID, job, pay, money history, betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
 // have it yet, or when it could not be read.
 
@@ -30,7 +31,7 @@ type Props = {
    /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
    status?: string | null;
    /** For tests and the look check: skip the database. */
-   preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null; path?: PathFacts | null };
+   preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null; path?: PathFacts | null; claude?: string };
 };
 
 const WHOSE = { us: 'Needs you', them: 'Waiting on them', system: 'Our system', other: '' } as const;
@@ -50,6 +51,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
    const [list, setList] = useState<Checklist | null>(preview?.checklist ?? null);
    const [path, setPath] = useState<PathFacts | null>(preview?.path ?? null);
 
+   const folder = useClaudeFolder(preview);
    const readFor = useRef(status);
 
    useEffect(() => {
@@ -114,6 +116,11 @@ export default function StuckLine({ userId, status, preview }: Props) {
          {path && where && listed ? (
             <div className="mb-3 mt-3">
                <UpdateBox name={where.row.name} seen={updateSeen(path.update, now)} userId={userId} />
+            </div>
+         ) : null}
+         {where && listed && folder ? (
+            <div className="mb-3 mt-3">
+               <UnstickLink folder={folder} name={where.row.name} userId={userId} />
             </div>
          ) : null}
          {lines.length ? (
