@@ -1,6 +1,6 @@
 // /funded: the latest real loans as paper tickets in a rack (2026-12-25).
 // Asks the same public, anonymous landing_activity() function as the home page (see live-section.js):
-// two initials, amount, broad group, minutes to fund, time. If it fails, the page keeps the one saved
+// amount, broad group, rounded wait, the day; never initials or a clock time. If it fails, the page keeps the one saved
 // day written in funded.html, with its date. No totals and no repayment rate here (George, 2026-12-25).
 // Nothing from the feed goes into innerHTML: text only.
 // Nothing here checks prefers-reduced-motion, on purpose.
@@ -56,9 +56,6 @@
    var time = function (ms) {
       return clock(ms, { hour: 'numeric', minute: '2-digit' });
    };
-   var dayTime = function (ms) {
-      return clock(ms, { weekday: 'short' }) + ' ' + time(ms);
-   };
    var many = function (n, word) {
       return n + ' ' + word + (n === 1 ? '' : 's');
    };
@@ -67,20 +64,22 @@
       if (minutes < 36 * 60) return many(Math.round(minutes / 60), 'hour');
       return many(Math.round(minutes / 1440), 'day');
    };
-   var ago = function (ms) {
-      var minutes = Math.max(1, Math.round((Date.now() - ms) / 60000));
-      if (minutes < 60) return minutes + ' min ago';
-      if (minutes < 23.5 * 60) return many(Math.round(minutes / 60), 'hour') + ' ago';
-      return many(Math.max(1, Math.round(minutes / 1440)), 'day') + ' ago';
+   // The feed gives a day (2026-12-28), Philippine date. Manila is 8 hours ahead all year.
+   var ago = function (day) {
+      var days = Math.floor((Date.now() + 8 * 3600000) / 86400000) - Math.round(Date.parse(day) / 86400000);
+      return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
+   };
+   var dayWord = function (row, live) {
+      return live ? ago(row.day) : '28 Nov';
    };
 
    // ---- Rows, from the page or from the feed, in one shape.
    var clean = function (row) {
       var amount = Number(row.amount);
       var minutes = Math.round(Number(row.minutes));
-      var at = new Date(row.at).getTime();
-      if (!(amount > 0) || !(minutes >= 0) || !isFinite(at)) return null;
-      return { amount: amount, minutes: Math.max(1, minutes), at: at, kind: String(row.kind || 'Personal need'), initials: row.initials ? String(row.initials) : '' };
+      var day = String(row.day || '');
+      if (!(amount > 0) || !(minutes >= 0) || !isFinite(Date.parse(day))) return null;
+      return { amount: amount, minutes: Math.max(1, minutes), day: day, kind: String(row.kind || 'Personal need') };
    };
    var keep = function (row) {
       return row;
@@ -88,7 +87,7 @@
    var saved = Array.prototype.slice
       .call(list.children)
       .map(function (li) {
-         return clean({ amount: li.getAttribute('data-amount'), kind: li.getAttribute('data-kind'), minutes: li.getAttribute('data-min'), at: li.getAttribute('data-at') });
+         return clean({ amount: li.getAttribute('data-amount'), kind: li.getAttribute('data-kind'), minutes: li.getAttribute('data-min'), day: li.getAttribute('data-day') });
       })
       .filter(keep);
    var money = function (row) {
@@ -106,19 +105,17 @@
       what.appendChild(el('b', '', 'for ' + row.kind.toLowerCase()));
       stub.appendChild(what);
       var meta = el('span', 'fd-meta');
-      if (row.initials) meta.appendChild(el('span', 'fd-who', row.initials));
-      meta.appendChild(el('span', 'fd-when', live ? ago(row.at) : time(row.at)));
+      meta.appendChild(el('span', 'fd-when', dayWord(row, live)));
       stub.appendChild(meta);
       var stamp = el('span', 'fd-stamp');
       stamp.appendChild(el('span', '', 'Funded'));
       stamp.appendChild(document.createTextNode(' '));
       stamp.appendChild(el('span', '', 'in ' + waited(row.minutes)));
       stub.appendChild(stamp);
-      var say = live ? dayTime : time;
       var more = el('span', 'fd-more');
-      more.appendChild(el('span', '', 'Asked ' + say(row.at - row.minutes * 60000)));
+      more.appendChild(el('span', '', 'Asked'));
       more.appendChild(el('i'));
-      more.appendChild(el('span', '', 'Funded ' + say(row.at)));
+      more.appendChild(el('span', '', 'Funded ' + waited(row.minutes) + ' later'));
       stub.appendChild(more);
       var pocket = el('div', 'fd-pocket');
       var shift = el('div', 'fd-shift');
@@ -193,11 +190,10 @@
    // ---- The rest of the page, from the same rows
    var fillExample = function (row, live) {
       var words = {
-         initials: row.initials || 'A. B.',
          amount: money(row),
          kind: row.kind,
          wait: waited(row.minutes),
-         time: live ? ago(row.at) : time(row.at)
+         day: dayWord(row, live)
       };
       Array.prototype.forEach.call(document.querySelectorAll('[data-fd-eg]'), function (node) {
          node.textContent = words[node.getAttribute('data-fd-eg')];
@@ -205,11 +201,22 @@
    };
 
    // ---- Show a set of rows
-   var newest = 0;
+   // The rows come newest first and carry no clock time: the new ones are those above the rows we already had.
+   var had = [];
+   var same = function (a, b) {
+      return a.amount === b.amount && a.kind === b.kind && a.minutes === b.minutes && a.day === b.day;
+   };
+   var countNew = function (rows) {
+      for (var k = 0; had.length && k < rows.length; k++) {
+         var rest = rows.slice(k).every(function (row, i) {
+            return i < had.length && same(row, had[i]);
+         });
+         if (rest) return k;
+      }
+      return rows.length;
+   };
    var show = function (rows, live) {
-      var fresh = rows.filter(function (row) {
-         return !live || row.at > newest;
-      }).length;
+      var fresh = live ? countNew(rows) : rows.length;
       settle();
       list.textContent = '';
       rows.forEach(function (row) {
@@ -220,7 +227,7 @@
       if (dayLabel) dayLabel.textContent = live ? 'Live, read at ' + time(Date.now()) : 'Saturday, 28 November';
       if (tip) tip.hidden = false;
       fillExample(rows[0], live);
-      if (live) newest = rows[0].at;
+      if (live) had = rows;
       if (fresh && live) arrive(fresh);
    };
    var showSaved = function () {
@@ -251,9 +258,9 @@
             return response.json();
          })
          .then(function (data) {
-            var rows = ((data && data.recent) || [])
+            var rows = ((data && data.latest) || [])
                .map(function (row) {
-                  return clean({ amount: row.amount, kind: row.kind, minutes: row.minutes_to_fund, at: row.funded_at, initials: row.initials });
+                  return clean({ amount: row.amount, kind: row.kind, minutes: row.about_minutes, day: row.funded_on });
                })
                .filter(keep)
                .slice(0, MAX_ROWS);

@@ -1,6 +1,6 @@
 // "Just funded on Moodeng": fills the list with the latest real loans from the public, anonymous
-// landing_activity() function (two initials, amount, broad category, minutes to fund, time; no full
-// names, no reasons). If the request fails, the rows already in the page stay: one saved day,
+// landing_activity() function (amount, broad category, rounded wait, the day; no names or initials, no
+// clock time, no reasons). If the request fails, the rows already in the page stay: one saved day,
 // labelled with its date.
 // The rows show one at a time, rolling up like a slot reel.
 // Loaded by both home pages.
@@ -17,13 +17,10 @@
       'Food and fare': '<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" /><path d="M9 20.5h6M9.5 8c0-1.2 1-1.4 1-2.6M13.5 8c0-1.2 1-1.4 1-2.6" />',
       'Personal need': '<circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />'
    };
-   var ago = function (iso) {
-      var minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-      if (minutes < 60) return minutes + ' min ago';
-      var hours = Math.round(minutes / 60);
-      if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
-      var days = Math.round(hours / 24);
-      return days + (days === 1 ? ' day ago' : ' days ago');
+   // The feed gives a day (2026-12-28), Philippine date. Manila is 8 hours ahead all year.
+   var ago = function (day) {
+      var days = Math.floor((Date.now() + 8 * 3600000) / 86400000) - Math.round(Date.parse(day) / 86400000);
+      return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago';
    };
    var speed = function (minutes) {
       if (minutes <= 90) return 'funded in ' + minutes + ' min';
@@ -85,7 +82,7 @@
          return response.json();
       })
       .then(function (data) {
-         var rows = (data && data.recent) || [];
+         var rows = (data && data.latest) || [];
          if (!rows.length) throw new Error('empty feed');
          list.textContent = '';
          if (day) day.remove();
@@ -102,10 +99,10 @@
             var main = el('div', 'live-main');
             var amount = '$' + Number(row.amount).toFixed(0);
             var kind = String(row.kind).toLowerCase();
-            main.appendChild(el('b', '', row.initials ? row.initials + ' got ' + amount + ' for ' + kind : amount + ' for ' + kind));
-            main.appendChild(el('span', '', speed(Number(row.minutes_to_fund))));
+            main.appendChild(el('b', '', amount + ' for ' + kind));
+            main.appendChild(el('span', '', speed(Number(row.about_minutes))));
             item.appendChild(main);
-            item.appendChild(el('span', 'live-when', ago(row.funded_at)));
+            item.appendChild(el('span', 'live-when', ago(row.funded_on)));
             list.appendChild(item);
          });
          startReel();
