@@ -1,4 +1,4 @@
--- Quiet applications (20261227150000_quiet_check.sql). Run with quiet_check.sh.
+-- Quiet applications (20261227160000_quiet_check.sql). Run with quiet_check.sh.
 \if :{?stand_ins}
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;

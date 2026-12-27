@@ -1,6 +1,6 @@
 // Runs the check on quiet applications: person-update { "quiet_check": true }, pg_cron 'quiet-check-30min', at :22
 // and :52 from 09:00 to 21:00 in Manila. When and what: quietCheck.ts. Who, and why somebody is left alone:
-// public.quiet_rows (migration 20261227150000).
+// public.quiet_rows (migration 20261227160000).
 //
 // Order: end the pauses of people who came back → who is due → their Home card says it is their move → nobody of the team is
 // in the chat → claimed (one of two runs wins, and the team's own button counts too) → sent → one post for the team.

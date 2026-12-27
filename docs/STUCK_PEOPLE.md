@@ -272,6 +272,6 @@ sign-in, an answer, a paper).
 - A warning or a pause waits until our reader has seen their last message in the chat.
 - Their page shows what went out: it is kept in `person_updates` too, "by the quiet check".
 
-Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migration `20261227150000_quiet_check.sql`.
+Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migration `20261227160000_quiet_check.sql`.
 Switch: `telegram_bot_settings.quiet_check` = `on`. Dry look, sends nothing: `{"quiet_check": true, "dry": true}`, with `"ids"` for some
 people only. Tests: `_shared/quietCheck.test.ts`, `supabase/tests/quiet_check.sh`.
