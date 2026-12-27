@@ -1,6 +1,11 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { connectedAt, startNudgeDue, startNudgeText, startNudgeWhatsAppText } from './prescreenStartNudge.ts';
+Deno.env.set('TELEGRAM_BOT_TOKEN', Deno.env.get('TELEGRAM_BOT_TOKEN') ?? 'test');
+Deno.env.set('UNSUBSCRIBE_SECRET', 'test-secret');
+const { connectedAt, emailRetryDue, lastChatMoment, runPrescreenStartNudges, startNudgeDue, startNudgeEmail, startNudgeText, startNudgeWhatsAppText } = await import(
+   './prescreenStartNudge.ts'
+);
+type Senders = import('./prescreenStartNudge.ts').Senders;
 
 const H = 3600000;
 const now = Date.parse('2026-11-24T02:00:00Z'); // 10:00 Manila
@@ -51,7 +56,6 @@ Deno.test('texts: Messenger has the continue link + sign-in hint; WhatsApp is on
 
 Deno.test('run: nobody who got a "no papers" message today (Manila) is nudged again that day', async () => {
    const { fakeSvc } = await import('./fakeSvc.test-helper.ts');
-   const { runPrescreenStartNudges } = await import('./prescreenStartNudge.ts');
    const now = Date.parse('2026-12-15T06:00:00Z'); // 14:00 Manila
    const connected = new Date(now - 2 * 3600_000).toISOString();
    const person = (id: string) => ({
@@ -78,12 +82,11 @@ Deno.test('run: nobody who got a "no papers" message today (Manila) is nudged ag
       pre_screenings: [],
       signup_no_papers_steps: [{ user_id: 'u1', step: 'day2', claimed_at: new Date(now - 3600_000).toISOString() }]
    });
-   // The real query also uses lt / or; the stand-in lets them through (both people match them).
+   // The real query also uses or; the stand-in lets it through (both people match them).
    const svc = {
       ...base,
       from: (t: string) => {
          const b = base.from(t) as Record<string, unknown>;
-         b.lt = () => b;
          b.or = () => b;
          return b;
       }
@@ -93,4 +96,143 @@ Deno.test('run: nobody who got a "no papers" message today (Manila) is nudged ag
       res.would.map((w) => w.user_id),
       ['u2']
    );
+});
+
+const manila = (t: string) => Date.parse(`${t}:00+08:00`);
+const iso = (ms: number) => new Date(ms).toISOString();
+
+Deno.test('lastChatMoment: an hour before the 24 hours end, or 21:00 the evening before when that is at night or early', () => {
+   assertEquals(lastChatMoment(manila('2026-12-20T14:00')), manila('2026-12-21T13:00'));
+   assertEquals(lastChatMoment(manila('2026-12-20T11:00')), manila('2026-12-21T10:00'));
+   // closes 09:30: only one run that morning, so the evening before
+   assertEquals(lastChatMoment(manila('2026-12-20T10:30')), manila('2026-12-20T21:00'));
+   // closes 22:30
+   assertEquals(lastChatMoment(manila('2026-12-20T23:30')), manila('2026-12-21T21:00'));
+   // closes 02:00 at night
+   assertEquals(lastChatMoment(manila('2026-12-20T03:00')), manila('2026-12-20T21:00'));
+   assertEquals(lastChatMoment(manila('2026-12-20T22:00')), manila('2026-12-21T21:00'));
+});
+
+Deno.test('startNudgeDue: whatever the hour they connected, the hourly runs send the 2nd while the chat is still open', () => {
+   for (let minute = 0; minute < 24 * 60; minute += 10) {
+      const wrote = manila('2026-12-20T00:00') + minute * 60000;
+      const u = { id: 'u', messenger_verified_at: iso(wrote), whatsapp_verified_at: null, prescreen_start_nudges: 0, prescreen_start_nudged_at: null as string | null };
+      const at: number[] = [];
+      for (let run = manila('2026-12-20T00:40'); run < manila('2026-12-24T00:00'); run += H) {
+         const hour = new Date(run + 8 * H).getUTCHours();
+         if (run < wrote || hour < 9 || hour >= 21) continue;
+         const due = startNudgeDue(u, false, run, wrote);
+         if (!due) continue;
+         assertEquals(due, u.prescreen_start_nudges + 1);
+         u.prescreen_start_nudges = due;
+         u.prescreen_start_nudged_at = iso(run);
+         at.push(run);
+      }
+      assertEquals(at.length, 2);
+      assert(at[1] < wrote + 23 * H, `connected at minute ${minute}: the 2nd came after the chat closed`);
+      assert(at[1] - at[0] >= 4 * H, `connected at minute ${minute}: the two are too close`);
+   }
+});
+
+Deno.test('startNudgeDue: chat closed or not known = the 24 hours, as before', () => {
+   const wrote = now - 30 * H;
+   assertEquals(startNudgeDue(user({ fbHoursAgo: 30, nudges: 1, lastHoursAgo: 20 }), false, now, wrote), null);
+   assertEquals(startNudgeDue(user({ fbHoursAgo: 30, nudges: 1, lastHoursAgo: 20 }), false, now, null), null);
+   assertEquals(startNudgeDue(user({ fbHoursAgo: 30, nudges: 1, lastHoursAgo: 24 }), false, now, wrote), 2);
+});
+
+Deno.test('emailRetryDue: only a 2nd reminder that reached nobody, a day later, with a real email', () => {
+   const base = { ...user({ fbHoursAgo: 60, nudges: 2, lastHoursAgo: 21 }), prescreen_start_nudge_result: 'unreached', email: 'ana@example.com', email_unsubscribed_at: null };
+   assertEquals(emailRetryDue(base, false, now), true);
+   assertEquals(emailRetryDue(base, true, now), false);
+   assertEquals(emailRetryDue({ ...base, prescreen_start_nudge_result: 'email' }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, prescreen_start_nudge_result: 'Messenger' }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, prescreen_start_nudge_result: null }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, prescreen_start_nudges: 1 }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, email: 'phone_63900@moodeng.app' }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, email_unsubscribed_at: iso(now) }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, prescreen_start_nudged_at: iso(now - 19 * H) }, false, now), false);
+   assertEquals(emailRetryDue({ ...base, messenger_verified_at: iso(now - 169 * H) }, false, now), false);
+});
+
+Deno.test('email: both languages have the link, the way to stop and no code from a name', () => {
+   for (const lang of ['en', 'fil'] as const) {
+      const m = startNudgeEmail(lang, '<b>Ana</b>', 'https://example.com/unsub?u=1&t=2');
+      assert(m.text.includes(`/continue?via=nudge_email&lang=${lang}`));
+      assert(m.text.includes('https://example.com/unsub?u=1&t=2'));
+      assert(m.html.includes('unsub?u=1&amp;t=2'));
+      assert(!m.html.includes('<b>Ana'));
+   }
+   assert(startNudgeEmail('en', null, 'x').text.startsWith('Hi there,'));
+   assert(startNudgeEmail('fil', null, 'x').text.startsWith('Hi,'));
+});
+
+const DAY = manila('2026-12-21T12:40');
+const runWith = async (person: Record<string, unknown>, o: { rows?: Record<string, Record<string, unknown>[]>; twins?: unknown; messenger?: boolean; emailFails?: boolean; team?: boolean; dry?: boolean; wrote?: number } = {}) => {
+   const { fakeSvc } = await import('./fakeSvc.test-helper.ts');
+   const u: Record<string, unknown> = {
+      id: 'u1', username: 'ana', display_name: 'Ana Test', messenger_psid: 'p1', preferred_locale: 'en',
+      messenger_verified_at: iso(DAY - 22 * H), whatsapp_verified_at: null, prescreen_start_nudges: 1, prescreen_start_nudged_at: iso(DAY - 16 * H),
+      prescreen_start_nudge_result: 'Messenger', email: 'ana@example.com', email_unsubscribed_at: null, prescreen_path: true, is_test: false,
+      loan_access_status: 'none', account_status: 'active', user_role: 'borrower', ghosted_at: null, blocked_for_good_at: null, ...person
+   };
+   const base = fakeSvc(
+      { telegram_bot_settings: [], users: [u], pre_screenings: [], messenger_contacts: [{ contact_id: 'p1', last_seen_at: iso(o.wrote ?? DAY - 22 * H) }], ...o.rows },
+      { same_email_accounts: o.twins ?? [], prescreen_start_sms: 'no_number' }
+   );
+   const svc = { ...base, from: (t: string) => { const b = base.from(t) as Record<string, unknown>; b.or = () => b; return b; } };
+   const calls: string[] = [];
+   const out = {
+      messenger: () => (calls.push('messenger'), Promise.resolve(o.messenger ? { ok: true } : { ok: false, reason: 'send_failed' })),
+      push: () => Promise.resolve({ sent: 0 }),
+      whatsapp: () => (calls.push('whatsapp'), Promise.resolve({ ok: false, reason: 'x' })),
+      email: (to: string) => (calls.push(`email ${to}`), o.emailFails ? Promise.reject(new Error('refused')) : Promise.resolve({})),
+      telegram: () => (calls.push('team post'), Promise.resolve({})),
+      adminChat: () => Promise.resolve('chat'),
+      teamStepIn: () => (calls.push('team?'), Promise.resolve(o.team === true))
+   } as unknown as Senders;
+   const res = (await runPrescreenStartNudges(svc, DAY, { dry: o.dry }, out)) as Record<string, unknown>;
+   return { res, calls, u, writes: base.writes };
+};
+const OLD = { messenger_verified_at: iso(DAY - 60 * H), prescreen_start_nudges: 2, prescreen_start_nudged_at: iso(DAY - 30 * H), prescreen_start_nudge_result: 'unreached' };
+
+Deno.test('run: Messenger took the 2nd one = no email', async () => {
+   const { calls, u } = await runWith({}, { messenger: true });
+   assertEquals(calls, ['team?', 'messenger', 'team post']);
+   assertEquals([u.prescreen_start_nudges, u.prescreen_start_nudge_result], [2, 'Messenger']);
+});
+
+Deno.test('run: nothing took it = an email; not to who unsubscribed, not to a second account', async () => {
+   const a = await runWith({});
+   assertEquals(a.calls, ['team?', 'messenger', 'email ana@example.com', 'team post']);
+   assertEquals(a.u.prescreen_start_nudge_result, 'email');
+   const b = await runWith({ email_unsubscribed_at: iso(DAY - 90 * H) });
+   assertEquals([b.calls.includes('email ana@example.com'), b.u.prescreen_start_nudge_result], [false, 'unreached']);
+   const c = await runWith({}, { twins: [{ messenger_verified_at: iso(DAY) }] });
+   assertEquals([c.calls.includes('email ana@example.com'), c.u.prescreen_start_nudge_result], [false, 'unreached']);
+});
+
+Deno.test('run: the team is in the chat, or they are answering now = wait; the 24-hour one never waits for the team check', async () => {
+   assertEquals((await runWith({}, { team: true, messenger: true })).calls, ['team?']);
+   const draft = [{ user_id: 'u1', status: 'open', team_decision: null, draft_at: iso(DAY - 10 * 60000) }];
+   assertEquals((await runWith({}, { messenger: true, rows: { pre_screenings: draft } })).calls, []);
+   const late = await runWith({ prescreen_start_nudged_at: iso(DAY - 24 * H), messenger_verified_at: iso(DAY - 30 * H) }, { team: true, wrote: DAY - 30 * H });
+   assertEquals(late.calls, ['messenger', 'email ana@example.com', 'team post']);
+});
+
+Deno.test('run: an old 2nd reminder that reached nobody goes by email once', async () => {
+   const a = await runWith(OLD);
+   assertEquals(a.calls, ['email ana@example.com', 'team post']);
+   assertEquals([a.u.prescreen_start_nudge_result, a.u.prescreen_start_nudged_at], ['email', iso(DAY)]);
+   const failed = await runWith(OLD, { emailFails: true });
+   assertEquals([failed.calls, failed.u.prescreen_start_nudge_result, failed.u.prescreen_start_nudged_at], [['email ana@example.com'], 'unreached', iso(DAY)]);
+   const sent = await runWith(OLD, { rows: { pre_screenings: [{ user_id: 'u1', status: 'sent', team_decision: null }] } });
+   assertEquals(sent.calls, []);
+});
+
+Deno.test('run: a dry look sends and saves nothing', async () => {
+   const a = await runWith(OLD, { dry: true });
+   assertEquals([a.calls, a.writes.length], [[], 0]);
+   assertEquals((a.res.would as Array<Record<string, unknown>>).map((w) => [w.nudge, w.email_retry]), [[2, true]]);
+   assertEquals((await runWith({}, { dry: true })).writes.length, 0);
 });

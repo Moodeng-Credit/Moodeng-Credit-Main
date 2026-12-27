@@ -6,22 +6,36 @@
 //
 // loan-access action=start_nudge (pg_cron, hourly) sends at most two reminders per person:
 //   1st  ≥ 1h after they connected Facebook (or WhatsApp)
-//   2nd  ≥ 24h after the 1st
+//   2nd  in the last 2 daytime hours before their Messenger chat closes to us (23h after they last wrote),
+//        4h or more after the 1st; at the latest 24h after the 1st
 // only 09:00–21:00 Manila, only within 7 days of connecting, and only while they haven't sent the
 // pre-screening (no row, or a row still 'open'). Each goes out on Messenger (link to /continue, which
 // signs them in if needed and sends them on to /screen), as a push, as a text (no links, UniSMS) and
 // on WhatsApp (follow-up template) when they have it. One Telegram line per run tells the team.
 //
+// BY EMAIL when none of those took it (2026-12-27: the 2nd always came after the chat had closed, and 32 of 50
+// reached nobody; 25 of the 32 have an email). A 2nd reminder that reached nobody is tried by email on a later
+// day, until one goes out or the 7 days are over. Never to a made-up address or someone who unsubscribed, nor when
+// the same email has another account with Messenger connected.
+//
+// Waits for the next run while they are answering right now (30 min); the early 2nd one also while a person on our team is
+// in the chat (2h).
+//
 // Switch: telegram_bot_settings.prescreen_start_nudge = 'off' stops it (anything else = on).
 // Dry run: {"action":"start_nudge","dry":true} lists who would get which, sends nothing.
 import { firstNameOf, WA_PERSON_COLUMNS, type WaPerson, whatsAppTarget } from './bookCallLink.ts';
 import { isDaytimeManila } from './bookCallNudge.ts';
+import { sendEmail } from './email.ts';
 import { getAdminChatId, SITE_URL } from './loanAccess.ts';
+import { teamStepIn } from './messengerIncomeDocReply.ts';
+import { isEmailable } from './messengerStuckAlert.ts';
 import { toBotLocale } from './messengerSupport.ts';
 import { noPapersToday } from './noPapersToday.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { FOLLOW_UP_TEMPLATE, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
+import { firstNameFor } from './signupNoPapers.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { unsubscribeUrl } from './unsubscribe.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -30,8 +44,19 @@ export const FIRST_AFTER_MS = 3600000;
 export const SECOND_AFTER_MS = 24 * 3600000;
 export const GIVE_UP_AFTER_MS = 7 * 86400000;
 export const MAX_NUDGES = 2;
+/** Our own cut-off for Messenger's 24 hours, the same hour of margin as sendpulse.ts and messengerDirect.ts. */
+export const CHAT_OPEN_MS = 23 * 3600000;
+/** The 2nd reminder goes out in this last part of the open chat. More than one hourly run, so one that fails is not the end. */
+export const BEFORE_CLOSE_MS = 2 * 3600000;
+export const MIN_GAP_MS = 4 * 3600000;
+/** A 2nd reminder that reached nobody is tried again by email after this long. */
+export const EMAIL_RETRY_AFTER_MS = 20 * 3600000;
+const TEAM_QUIET_MS = 2 * 3600000;
+const ANSWERING_MS = 30 * 60000;
+const MANILA_OFFSET_MS = 8 * 3600000;
+const DAY_MS = 86400000;
 
-export const continueUrl = (via: 'nudge' | 'push' | 'whatsapp') => `${SITE_URL}/continue?via=${via}`;
+export const continueUrl = (via: 'nudge' | 'push' | 'whatsapp' | 'nudge_email') => `${SITE_URL}/continue?via=${via}`;
 
 export type StartNudgeUser = {
    id: string;
@@ -47,8 +72,24 @@ export const connectedAt = (u: Pick<StartNudgeUser, 'messenger_verified_at' | 'w
    return times.length ? Math.min(...times) : NaN;
 };
 
-/** Which reminder (1 or 2) is due now, or null. `submitted` = they sent a pre-screening. Pure. */
-export const startNudgeDue = (u: StartNudgeUser, submitted: boolean, now: number): 1 | 2 | null => {
+/**
+ * The last daytime moment we can still write to them on Messenger. When the chat closes at night, or before 10:00
+ * (too few runs that morning), that is 21:00 the evening before. Pure.
+ */
+export const lastChatMoment = (lastWroteAt: number): number => {
+   const closes = lastWroteAt + CHAT_OPEN_MS;
+   const manila = closes + MANILA_OFFSET_MS;
+   const midnight = Math.floor(manila / DAY_MS) * DAY_MS;
+   const hour = (manila - midnight) / 3600000;
+   if (hour >= 10 && hour < 21) return closes;
+   return midnight - MANILA_OFFSET_MS + (hour >= 21 ? 21 : -3) * 3600000;
+};
+
+/**
+ * Which reminder (1 or 2) is due now, or null. `submitted` = they sent a pre-screening; `lastWroteAt` = when they
+ * last wrote to us on Messenger, null when not known (then the 2nd waits its 24 hours). Pure.
+ */
+export const startNudgeDue = (u: StartNudgeUser, submitted: boolean, now: number, lastWroteAt: number | null = null): 1 | 2 | null => {
    if (submitted) return null;
    const connected = connectedAt(u);
    if (Number.isNaN(connected) || now - connected > GIVE_UP_AFTER_MS) return null;
@@ -56,7 +97,26 @@ export const startNudgeDue = (u: StartNudgeUser, submitted: boolean, now: number
    if (sent >= MAX_NUDGES) return null;
    if (sent === 0) return now - connected >= FIRST_AFTER_MS ? 1 : null;
    const last = Date.parse(u.prescreen_start_nudged_at ?? '');
-   return !Number.isNaN(last) && now - last >= SECOND_AFTER_MS ? 2 : null;
+   if (Number.isNaN(last)) return null;
+   if (now - last >= SECOND_AFTER_MS) return 2;
+   if (lastWroteAt === null || Number.isNaN(lastWroteAt) || now >= lastWroteAt + CHAT_OPEN_MS) return null;
+   return now - last >= MIN_GAP_MS && now >= lastChatMoment(lastWroteAt) - BEFORE_CLOSE_MS ? 2 : null;
+};
+
+type EmailFields = { email: string | null; email_unsubscribed_at: string | null };
+const canEmail = (u: EmailFields) => !u.email_unsubscribed_at && isEmailable(u.email);
+
+/** The 2nd reminder went out and reached nobody: is it time to try it by email? Pure. */
+export const emailRetryDue = (
+   u: StartNudgeUser & EmailFields & { prescreen_start_nudge_result: string | null },
+   submitted: boolean,
+   now: number
+): boolean => {
+   if (submitted || u.prescreen_start_nudge_result !== 'unreached' || (u.prescreen_start_nudges ?? 0) < MAX_NUDGES || !canEmail(u)) return false;
+   const connected = connectedAt(u);
+   if (Number.isNaN(connected) || now - connected > GIVE_UP_AFTER_MS) return false;
+   const last = Date.parse(u.prescreen_start_nudged_at ?? '');
+   return !Number.isNaN(last) && now - last >= EMAIL_RETRY_AFTER_MS;
 };
 
 const LEAD: Record<1 | 2, { en: string; fil: string }> = {
@@ -86,7 +146,66 @@ export const startNudgeWhatsAppText = (nudge: 1 | 2) =>
       : 'Your spot is still open! Finish the short questions about your work and income, then you can book your call. ') +
    `Open ${continueUrl('whatsapp')} and sign in with the number or email you signed up with.`;
 
-type Candidate = StartNudgeUser & {
+const EMAIL_WORDS = {
+   en: {
+      subject: 'Your Moodeng sign-up is not finished yet',
+      hi: (first: string | null) => `Hi ${first ?? 'there'},`,
+      lead: "Your sign-up has not been sent to us yet, so our team can't look at it.",
+      left: 'What is left: a few questions about your work and income (about 30 minutes).',
+      button: 'Continue',
+      signIn: 'Asked to sign in? Use the number or email you signed up with. We send you a code.',
+      help: 'Stuck? Reply to this email and our team will help you.',
+      stop: 'Stop these emails'
+   },
+   // FIL: native check
+   fil: {
+      subject: 'Hindi pa tapos ang sign-up mo sa Moodeng',
+      hi: (first: string | null) => `Hi${first ? ` ${first}` : ''},`,
+      lead: 'Hindi pa napapadala sa amin ang sign-up mo, kaya hindi pa ito matitingnan ng team.',
+      left: 'Kulang pa: ilang tanong tungkol sa trabaho at kita mo (mga 30 minuto).',
+      button: 'Ituloy',
+      signIn: 'Pinapa-sign in ka? Gamitin ang number o email na ginamit mo. Magse-send kami ng code.',
+      help: 'May problema? Mag-reply sa email na ito at tutulungan ka ng team.',
+      stop: 'Itigil ang mga email na ito'
+   }
+};
+
+const escapeHtml = (s: string) =>
+   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** The email, when nothing else reached them. Plain, no promise of a loan. Pure. */
+export const startNudgeEmail = (locale: 'en' | 'fil', firstName: string | null, unsubscribe: string) => {
+   const w = EMAIL_WORDS[locale];
+   const url = `${continueUrl('nudge_email')}&lang=${locale}`;
+   const text = [w.hi(firstName), '', w.lead, w.left, '', `${w.button}: ${url}`, '', w.signIn, w.help, '', 'The Moodeng Credit team', '', `${w.stop}: ${unsubscribe}`].join(
+      '\n'
+   );
+   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#2d2340;max-width:520px">
+<p>${escapeHtml(w.hi(firstName))}</p>
+<p>${escapeHtml(w.lead)}</p>
+<p>${escapeHtml(w.left)}</p>
+<p><a href="${escapeHtml(url)}" style="display:inline-block;background:#f5b400;color:#2d2340;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">${w.button}</a></p>
+<p style="color:#6b5b86">${escapeHtml(w.signIn)}<br>${escapeHtml(w.help)}</p>
+<p>The Moodeng Credit team</p>
+<p style="font-size:13px;color:#8a7d9c"><a href="${escapeHtml(unsubscribe)}" style="color:#8a7d9c">${w.stop}</a></p>
+</div>`;
+   return { subject: w.subject, text, html };
+};
+
+/** The ways out, replaceable in tests. */
+export const senders = {
+   messenger: sendMessengerMessage,
+   push: sendPushToUser,
+   whatsapp: sendWhatsAppTemplateTo,
+   email: sendEmail,
+   telegram: sendTelegramMessage,
+   adminChat: getAdminChatId,
+   teamStepIn
+};
+export type Senders = typeof senders;
+
+type Candidate = StartNudgeUser & EmailFields & {
+   prescreen_start_nudge_result: string | null;
    username: string | null;
    display_name: string | null;
    messenger_psid: string | null;
@@ -95,13 +214,31 @@ type Candidate = StartNudgeUser & {
 
 type Sent = { userId: string; username: string | null; nudge: 1 | 2; ways: string[]; note: string };
 
-const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2): Promise<{ ways: string[]; note: string }> => {
+/** Never throws. False = no email went out. */
+const emailOne = async (svc: SupabaseClient, u: Candidate, out: Senders): Promise<boolean> => {
+   if (!canEmail(u)) return false;
+   try {
+      // The same email on another account that has Messenger connected: they carried on there. Could not check = no email.
+      const { data: twins, error } = await svc.rpc('same_email_accounts', { p_user_id: u.id });
+      if (error) throw new Error(error.message);
+      if (((twins ?? []) as Array<{ messenger_verified_at: string | null }>).some((t) => t.messenger_verified_at)) return false;
+      const unsubscribe = await unsubscribeUrl(u.id);
+      const mail = startNudgeEmail(toBotLocale(u.preferred_locale), firstNameFor(u.display_name), unsubscribe);
+      await out.email((u.email as string).trim(), mail.subject, mail.text, mail.html, undefined, { 'List-Unsubscribe': `<${unsubscribe}>` });
+      return true;
+   } catch (err) {
+      console.error('prescreenStartNudge: email failed', u.id, err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2, out: Senders): Promise<{ ways: string[]; note: string }> => {
    const locale = toBotLocale(u.preferred_locale);
    const first = (u.display_name ?? '').trim().split(/\s+/)[0] || null;
    const target = whatsAppTarget(u);
    const [messenger, push, sms, whatsapp] = await Promise.all([
       u.messenger_psid
-         ? sendMessengerMessage(u.messenger_psid, {
+         ? out.messenger(u.messenger_psid, {
               text: startNudgeText(nudge, locale, first),
               card: {
                  title: locale === 'fil' ? 'Ituloy sa Moodeng' : 'Continue on Moodeng',
@@ -112,7 +249,7 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2): Promise
               () => false
            )
          : Promise.resolve(false),
-      sendPushToUser(svc, u.id, () => ({
+      out.push(svc, u.id, () => ({
          type: 'loan_access_decision',
          title: nudge === 1 ? "You're almost in ✍️" : 'Your spot is still open ✍️',
          body: 'A few questions about your work and income, then you book your call.',
@@ -124,7 +261,7 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2): Promise
          () => 'failed'
       ),
       target
-         ? sendWhatsAppTemplateTo(target, {
+         ? out.whatsapp(target, {
               name: FOLLOW_UP_TEMPLATE.name,
               language: FOLLOW_UP_TEMPLATE.language,
               params: [firstNameOf(u.display_name, u.username), startNudgeWhatsAppText(nudge)]
@@ -139,12 +276,13 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2): Promise
    const ways = [messenger ? 'Messenger' : null, whatsapp ? 'WhatsApp' : null, pushed ? 'push' : null, texted ? 'text' : null].filter(
       Boolean
    ) as string[];
+   if (!ways.length && (await emailOne(svc, u, out))) ways.push('email');
    const note =
       sms === 'rejected_network' ? 'no text: Smart/TNT/Sun' : sms === 'no_number' ? 'no number to text' : sms === 'off' ? 'texts off' : '';
    return { ways, note };
 };
 
-export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.now(), opts: { dry?: boolean } = {}) => {
+export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.now(), opts: { dry?: boolean } = {}, out: Senders = senders) => {
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_start_nudge').maybeSingle();
    if (
       !opts.dry &&
@@ -159,7 +297,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    const { data, error } = await svc
       .from('users')
       .select(
-         `id, username, display_name, messenger_psid, preferred_locale, messenger_verified_at, whatsapp_verified_at, prescreen_start_nudges, prescreen_start_nudged_at, ${WA_PERSON_COLUMNS}`
+         `id, username, display_name, messenger_psid, preferred_locale, messenger_verified_at, whatsapp_verified_at, prescreen_start_nudges, prescreen_start_nudged_at, prescreen_start_nudge_result, email, email_unsubscribed_at, ${WA_PERSON_COLUMNS}`
       )
       .eq('prescreen_path', true)
       .eq('is_test', false)
@@ -168,7 +306,6 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
       .neq('user_role', 'lender')
       .is('ghosted_at', null)
       .is('blocked_for_good_at', null)
-      .lt('prescreen_start_nudges', MAX_NUDGES)
       .or(`messenger_verified_at.gte.${since},whatsapp_verified_at.gte.${since}`);
    if (error) throw new Error(error.message);
    const people = (data ?? []) as Candidate[];
@@ -178,7 +315,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    // Sent = any pre-screening past 'open' (sent / graded / failed), or one the team already decided.
    const { data: rows, error: rowsError } = await svc
       .from('pre_screenings')
-      .select('user_id, status, team_decision')
+      .select('user_id, status, team_decision, draft_at')
       .in(
          'user_id',
          people.map((p) => p.id)
@@ -186,8 +323,10 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    if (rowsError) throw new Error(rowsError.message);
    const submitted = new Set<string>();
    const started = new Set<string>();
-   for (const r of (rows ?? []) as Array<{ user_id: string; status: string | null; team_decision: string | null }>) {
+   const answering = new Set<string>();
+   for (const r of (rows ?? []) as Array<{ user_id: string; status: string | null; team_decision: string | null; draft_at?: string | null }>) {
       started.add(r.user_id);
+      if (now - Date.parse(r.draft_at ?? '') < ANSWERING_MS) answering.add(r.user_id);
       if ((r.status && r.status !== 'open') || r.team_decision) submitted.add(r.user_id);
    }
 
@@ -199,9 +338,40 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
       people.map((p) => p.id),
       now
    );
+   // When each of them last wrote to us: Messenger's 24 hours count from there. Could not read it = the 2nd waits its 24 hours.
+   const psids = people.map((p) => p.messenger_psid).filter((p): p is string => Boolean(p));
+   const { data: chats, error: chatsError } = psids.length
+      ? await svc.from('messenger_contacts').select('contact_id, last_seen_at').in('contact_id', psids)
+      : { data: [], error: null };
+   if (chatsError) console.error('prescreenStartNudge: last chat times not read', chatsError.message);
+   const lastWrote = new Map(((chats ?? []) as Array<{ contact_id: string; last_seen_at: string }>).map((c) => [c.contact_id, Date.parse(c.last_seen_at)]));
    for (const u of people) {
-      if (noPapers.has(u.id)) continue;
-      const nudge = startNudgeDue(u, submitted.has(u.id), now);
+      if (noPapers.has(u.id) || answering.has(u.id)) continue;
+      const nudge = startNudgeDue(u, submitted.has(u.id), now, lastWrote.get(u.messenger_psid ?? '') ?? null);
+      const retry = !nudge && emailRetryDue(u, submitted.has(u.id), now);
+      if (!nudge && !retry) continue;
+      // Only the early 2nd one asks (it lands in an open chat). "Cannot tell" counts as yes there, and must never stop the others.
+      const early = nudge === 2 && now - Date.parse(u.prescreen_start_nudged_at ?? '') < SECOND_AFTER_MS;
+      if (early && u.messenger_psid && (await out.teamStepIn(svc, u.messenger_psid, new Date(now - TEAM_QUIET_MS).toISOString()))) continue;
+      if (retry) {
+         if (opts.dry) {
+            would.push({ user_id: u.id, username: u.username, nudge: 2, email_retry: true, started: started.has(u.id) });
+            continue;
+         }
+         // Claimed by its time (conditional on the one we read), so two runs never send the same one twice.
+         const { data: claimed } = await svc
+            .from('users')
+            .update({ prescreen_start_nudged_at: new Date(now).toISOString() })
+            .eq('id', u.id)
+            .eq('prescreen_start_nudge_result', 'unreached')
+            .eq('prescreen_start_nudged_at', u.prescreen_start_nudged_at)
+            .select('id')
+            .maybeSingle();
+         if (!claimed || !(await emailOne(svc, u, out))) continue;
+         await svc.from('users').update({ prescreen_start_nudge_result: 'email' }).eq('id', u.id);
+         sent.push({ userId: u.id, username: u.username, nudge: 2, ways: ['email'], note: 'the first try reached nobody' });
+         continue;
+      }
       if (!nudge) continue;
       if (opts.dry) {
          would.push({
@@ -210,7 +380,8 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
             nudge,
             started: started.has(u.id),
             messenger: Boolean(u.messenger_psid),
-            whatsapp: Boolean(whatsAppTarget(u))
+            whatsapp: Boolean(whatsAppTarget(u)),
+            email: canEmail(u)
          });
          continue;
       }
@@ -224,7 +395,7 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
          .maybeSingle();
       if (!claimed) continue;
       try {
-         const result = await sendOne(svc, u, nudge);
+         const result = await sendOne(svc, u, nudge, out);
          await svc
             .from('users')
             .update({ prescreen_start_nudge_result: result.ways.join('+') || 'unreached' })
@@ -238,13 +409,13 @@ export const runPrescreenStartNudges = async (svc: SupabaseClient, now = Date.no
    if (opts.dry) return { ok: true, dry: true, daytime: isDaytimeManila(now), would };
 
    if (sent.length) {
-      const chat = await getAdminChatId(svc);
+      const chat = await out.adminChat(svc);
       if (chat) {
          const lines = sent.map((s) => {
             const how = s.ways.length ? s.ways.join(' + ') : '⚠️ could not reach them';
             return `• ${s.username ? `@${s.username}` : s.userId} — ${s.nudge === 1 ? '1st' : '2nd'} reminder (${how}${s.note ? `; ${s.note}` : ''})`;
          });
-         await sendTelegramMessage(
+         await out.telegram(
             chat,
             ['✍️ Finish-your-pre-screening reminder sent (connected Facebook, no pre-screening yet):', ...lines].join('\n'),
             {
