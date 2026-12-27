@@ -20,6 +20,17 @@ From George, 2026-12-13:
 - Playtime
 - Playmate
 - S5 Casino, "S5com" on a GCash history (added 2026-12-26). Never "S5" alone.
+- Added 2026-12-28 (George: "we only have a list and maybe there's more"), from names seen in real histories and
+  PAGCOR's own lists of licensed online gaming companies (15 Dec 2026 and the three lists before it):
+  - Seen in real histories: OKPlay (OKBet's second brand; company Gavin Ventures, also printed with Ekxinum), HawkGaming
+    (now Ninogaming; company Gemini Gaming), Juan365 (company Skyline Nexus), FBM E-Motion / FBM Play, Hann Online,
+    Stotsenberg Leisure (Casino Plus's company), SuperAce, CP by SLPHC.
+  - About 60 more licensed names (789Bingo, Winzir, Betano, Filbet, LakiWin, Karera Live, Wilyonaryo and so on) and the
+    companies behind names already on the list (Trojans Well = Bet88, NEMO Interactive = ArionPlay, Glowlight = S5).
+  - Left out on purpose: names made of ordinary words or of three or four characters (Sports Plus, Big Bunny, Table
+    Game, Fairplay, Lucky 88, SG8, PS88, IGO), and "Stotsenberg", "Hann", "FBM", "Gemini" alone (a hotel, a hotel,
+    three letters, an ordinary company word). The full list is `GAMBLING_SEED`.
+  - No public source says how each company prints on a GCash or Maya history. When a history shows a new print, add it.
 
 Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
 or the company behind one. Spelling and spacing don't matter ("BINGO PLUS", "bingoplus", "GameZone").
