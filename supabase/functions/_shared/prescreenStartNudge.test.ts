@@ -162,6 +162,8 @@ Deno.test('emailRetryDue: only a 2nd reminder that reached nobody, a day later, 
    assertEquals(emailRetryDue({ ...base, email_unsubscribed_at: iso(now) }, false, now), false);
    assertEquals(emailRetryDue({ ...base, prescreen_start_nudged_at: iso(now - 19 * H) }, false, now), false);
    assertEquals(emailRetryDue({ ...base, messenger_verified_at: iso(now - 169 * H) }, false, now), false);
+   // Connected again after the one that failed
+   assertEquals(emailRetryDue({ ...base, messenger_verified_at: iso(now - H) }, false, now), false);
 });
 
 Deno.test('email: both languages have the link, the way to stop and no code from a name', () => {
@@ -177,7 +179,7 @@ Deno.test('email: both languages have the link, the way to stop and no code from
 });
 
 const DAY = manila('2026-12-21T12:40');
-const runWith = async (person: Record<string, unknown>, o: { rows?: Record<string, Record<string, unknown>[]>; twins?: unknown; messenger?: boolean; emailFails?: boolean; team?: boolean; dry?: boolean; wrote?: number } = {}) => {
+const runWith = async (person: Record<string, unknown>, o: { rows?: Record<string, Record<string, unknown>[]>; twins?: unknown; twin?: Record<string, unknown>; messenger?: boolean; emailFails?: boolean; team?: boolean; dry?: boolean; wrote?: number; stoppedAt?: number; status?: number; twinError?: boolean; talksError?: boolean; at?: number; again?: number; claimLost?: boolean } = {}) => {
    const { fakeSvc } = await import('./fakeSvc.test-helper.ts');
    const u: Record<string, unknown> = {
       id: 'u1', username: 'ana', display_name: 'Ana Test', messenger_psid: 'p1', preferred_locale: 'en',
@@ -186,13 +188,26 @@ const runWith = async (person: Record<string, unknown>, o: { rows?: Record<strin
       loan_access_status: 'none', account_status: 'active', user_role: 'borrower', ghosted_at: null, blocked_for_good_at: null, ...person
    };
    const base = fakeSvc(
-      { telegram_bot_settings: [], users: [u], pre_screenings: [], messenger_contacts: [{ contact_id: 'p1', last_seen_at: iso(o.wrote ?? DAY - 22 * H) }], ...o.rows },
+      { telegram_bot_settings: [], users: o.twin ? [u, { id: 'u2', loan_access_status: 'none', messenger_verified_at: null, whatsapp_verified_at: null, ...o.twin }] : [u], pre_screenings: [], messenger_contacts: [{ contact_id: 'p1', last_seen_at: iso(o.wrote ?? DAY - 22 * H), stopped_at: o.stoppedAt ? iso(o.stoppedAt) : null }], ...o.rows },
       { same_email_accounts: o.twins ?? [], prescreen_start_sms: 'no_number' }
    );
-   const svc = { ...base, from: (t: string) => { const b = base.from(t) as Record<string, unknown>; b.or = () => b; return b; } };
+   const ors: string[] = [];
+   const svc = {
+      ...base,
+      rpc: (fn: string) => (o.twinError && fn === 'same_email_accounts' ? Promise.resolve({ data: null, error: { message: 'boom' } }) : base.rpc(fn)),
+      from: (t: string) => {
+         const b = base.from(t) as Record<string, unknown>;
+         b.or = (f: string) => (ors.push(f), b);
+         if (o.talksError && t === 'intake_interviews') b.in = () => Promise.resolve({ data: null, error: { message: 'boom' } });
+         // Another run got there first: nothing matches the claim any more.
+         if (o.claimLost && t === 'users') b.maybeSingle = () => Promise.resolve({ data: null, error: null });
+         return b;
+      }
+   };
    const calls: string[] = [];
    const out = {
       messenger: () => (calls.push('messenger'), Promise.resolve(o.messenger ? { ok: true } : { ok: false, reason: 'send_failed' })),
+      contact: () => Promise.resolve({ status: o.status ?? 1 }),
       push: () => Promise.resolve({ sent: 0 }),
       whatsapp: () => (calls.push('whatsapp'), Promise.resolve({ ok: false, reason: 'x' })),
       email: (to: string) => (calls.push(`email ${to}`), o.emailFails ? Promise.reject(new Error('refused')) : Promise.resolve({})),
@@ -200,8 +215,10 @@ const runWith = async (person: Record<string, unknown>, o: { rows?: Record<strin
       adminChat: () => Promise.resolve('chat'),
       teamStepIn: () => (calls.push('team?'), Promise.resolve(o.team === true))
    } as unknown as Senders;
-   const res = (await runPrescreenStartNudges(svc, DAY, { dry: o.dry }, out)) as Record<string, unknown>;
-   return { res, calls, u, writes: base.writes };
+   const res = (await runPrescreenStartNudges(svc, o.at ?? DAY, { dry: o.dry }, out)) as Record<string, unknown>;
+   const first = calls.length;
+   for (let i = 1; i <= (o.again ?? 0); i++) await runPrescreenStartNudges(svc, DAY + i * 24 * H, {}, out);
+   return { res, calls, later: calls.slice(first), u, writes: base.writes, ors };
 };
 const OLD = { messenger_verified_at: iso(DAY - 60 * H), prescreen_start_nudges: 2, prescreen_start_nudged_at: iso(DAY - 30 * H), prescreen_start_nudge_result: 'unreached' };
 
@@ -217,13 +234,17 @@ Deno.test('run: nothing took it = an email; not to who unsubscribed, not to a se
    assertEquals(a.u.prescreen_start_nudge_result, 'email');
    const b = await runWith({ email_unsubscribed_at: iso(DAY - 90 * H) });
    assertEquals([b.calls.includes('email ana@example.com'), b.u.prescreen_start_nudge_result], [false, 'unreached']);
-   const c = await runWith({}, { twins: [{ id: 'u2', messenger_verified_at: iso(DAY) }] });
+   const c = await runWith({}, { twins: [{ id: 'u2' }], twin: { messenger_verified_at: iso(DAY) } });
    assertEquals([c.calls.includes('email ana@example.com'), c.u.prescreen_start_nudge_result], [false, 'unreached']);
    // An older account that stopped as well is no reason to skip them; one that sent its sign-up is.
-   const older = [{ id: 'u2', messenger_verified_at: iso(DAY - 50 * H) }];
-   assertEquals((await runWith({}, { twins: older })).calls.includes('email ana@example.com'), true);
-   const done = await runWith({}, { twins: older, rows: { pre_screenings: [{ id: 'p2', user_id: 'u2', status: 'sent', team_decision: null }] } });
+   const older = { twins: [{ id: 'u2' }], twin: { messenger_verified_at: iso(DAY - 50 * H) } };
+   assertEquals((await runWith({}, older)).calls.includes('email ana@example.com'), true);
+   const done = await runWith({}, { ...older, rows: { pre_screenings: [{ id: 'p2', user_id: 'u2', status: 'sent', team_decision: null }] } });
    assertEquals(done.calls.includes('email ana@example.com'), false);
+   for (const twin of [{ loan_access_status: 'approved' }, { whatsapp_verified_at: iso(DAY) }]) {
+      assertEquals((await runWith({}, { twins: [{ id: 'u2' }], twin })).calls.includes('email ana@example.com'), false);
+   }
+   assertEquals((await runWith({}, { twinError: true })).calls.includes('email ana@example.com'), false);
 });
 
 Deno.test('run: the team is in the chat, or they are answering now = wait; the 24-hour one never waits for the team check', async () => {
@@ -232,12 +253,13 @@ Deno.test('run: the team is in the chat, or they are answering now = wait; the 2
    assertEquals((await runWith({}, { messenger: true, rows: { pre_screenings: draft } })).calls, []);
    // In the money questions: those save in intake_interviews.
    const open = [{ id: 's1', user_id: 'u1', status: 'open', team_decision: null, draft_at: iso(DAY - 5 * H) }];
-   const talk = (o: Record<string, unknown>) => ({ pre_screenings: open, intake_interviews: [{ pre_screening_id: 's1', updated_at: iso(DAY - 5 * H), not_now_until: null, ...o }] });
+   const talk = (o: Record<string, unknown>) => ({ pre_screenings: open, intake_interviews: [{ pre_screening_id: 's1', updated_at: iso(DAY - 5 * H), not_now_until: null, closed: null, ...o }] });
    assertEquals((await runWith({}, { messenger: true, rows: talk({ updated_at: iso(DAY - 20 * 60000) }) })).calls, []);
    assertEquals((await runWith({}, { messenger: true, rows: talk({}) })).calls, ['team?', 'messenger', 'team post']);
    // Told "not now", with a day to come back.
-   assertEquals((await runWith({}, { messenger: true, rows: talk({ not_now_until: '2027-01-15' }) })).calls, []);
-   assertEquals((await runWith({}, { messenger: true, rows: talk({ not_now_until: '2026-12-21' }) })).calls, ['team?', 'messenger', 'team post']);
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ closed: 'not_now', not_now_until: '2027-01-15' }) })).calls, []);
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ closed: 'passed', not_now_until: '2027-01-15' }) })).calls, ['team?', 'messenger', 'team post']);
+   assertEquals((await runWith({}, { messenger: true, rows: talk({ closed: 'not_now', not_now_until: '2026-12-21' }) })).calls, ['team?', 'messenger', 'team post']);
    const late = await runWith({ prescreen_start_nudged_at: iso(DAY - 24 * H), messenger_verified_at: iso(DAY - 30 * H) }, { team: true, wrote: DAY - 30 * H });
    assertEquals(late.calls, ['messenger', 'email ana@example.com', 'team post']);
 });
@@ -248,7 +270,7 @@ Deno.test('run: an old 2nd reminder that reached nobody goes by email once', asy
    assertEquals([a.u.prescreen_start_nudge_result, a.u.prescreen_start_nudged_at], ['email', iso(DAY)]);
    const failed = await runWith(OLD, { emailFails: true });
    assertEquals([failed.calls, failed.u.prescreen_start_nudge_result, failed.u.prescreen_start_nudged_at], [['email ana@example.com'], 'unreached', iso(DAY)]);
-   const elsewhere = await runWith(OLD, { twins: [{ id: 'u2', messenger_verified_at: iso(DAY) }] });
+   const elsewhere = await runWith(OLD, { twins: [{ id: 'u2' }], twin: { messenger_verified_at: iso(DAY) } });
    assertEquals([elsewhere.calls, elsewhere.writes.length], [[], 0]);
    const sent = await runWith(OLD, { rows: { pre_screenings: [{ user_id: 'u1', status: 'sent', team_decision: null }] } });
    assertEquals(sent.calls, []);
@@ -259,4 +281,36 @@ Deno.test('run: a dry look sends and saves nothing', async () => {
    assertEquals([a.calls, a.writes.length], [[], 0]);
    assertEquals((a.res.would as Array<Record<string, unknown>>).map((w) => [w.nudge, w.email_retry]), [[2, true]]);
    assertEquals((await runWith({}, { dry: true })).writes.length, 0);
+});
+
+Deno.test('run: STOP on Messenger is never answered with an email, not now and not on a later day', async () => {
+   for (const o of [{ stoppedAt: DAY - 21 * H }, { status: 2 }, { status: 3 }]) {
+      const a = await runWith({}, { ...o, again: 3 });
+      assertEquals(a.calls.filter((c) => c.startsWith('email')), []);
+      assertEquals((await runWith(OLD, o)).calls, []);
+   }
+   // They wrote to us again after the STOP
+   assertEquals((await runWith(OLD, { stoppedAt: DAY - 23 * H })).calls, ['email ana@example.com', 'team post']);
+});
+
+Deno.test('run: nobody gets the same one twice: later runs, or another run that was first', async () => {
+   assertEquals((await runWith(OLD, { again: 3 })).later, []);
+   assertEquals((await runWith({}, { messenger: true, again: 3 })).later, []);
+   assertEquals((await runWith({}, { again: 3 })).later, []);
+   assertEquals((await runWith(OLD, { claimLost: true })).calls, []);
+   assertEquals((await runWith({}, { messenger: true, claimLost: true })).calls, ['team?']);
+   // Both claims empty the old result, so a run that dies half-way leaves nothing to send again.
+   for (const p of [{}, OLD]) {
+      const claim = (await runWith(p, {})).writes[0].values as Record<string, unknown>;
+      assertEquals(claim.prescreen_start_nudge_result, null);
+      assertEquals(claim.prescreen_start_nudged_at, iso(DAY));
+   }
+});
+
+Deno.test('run: at night, or when the interviews cannot be read, nothing goes out; only people still due are loaded', async () => {
+   assertEquals((await runWith({}, { messenger: true, at: manila('2026-12-21T21:40') })).calls, []);
+   const open = { pre_screenings: [{ id: 's1', user_id: 'u1', status: 'open', team_decision: null, draft_at: null }] };
+   const a = await runWith({}, { messenger: true, talksError: true, rows: open });
+   assertEquals([a.res.ok, a.calls, a.writes.length], [false, [], 0]);
+   assertEquals((await runWith({}, { messenger: true })).ors[1], 'prescreen_start_nudges.lt.2,prescreen_start_nudge_result.eq.unreached');
 });
