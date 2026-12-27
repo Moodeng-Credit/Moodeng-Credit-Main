@@ -77,7 +77,7 @@ const steps: AcademyStep[] = [
       id: 'request',
       eyebrow: 'Step 5',
       title: 'Submit a loan request',
-      body: 'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.',
+      body: 'Choose how much to borrow, the date you will pay back (any day, 7 to 31 days away) and your reason. You see what you pay back before you send anything.',
       action: 'Request',
       screen: 'request'
    },
@@ -339,8 +339,8 @@ const DAYS: Record<LocaleCode, (days: number) => string> = {
    th: (days) => `${days} วัน`,
    vi: (days) => `${days} ngày`
 };
-// A loan runs 7 to 40 days.
-const PRACTICE_DAYS = [7, 14, 21, 40];
+// A loan runs 7 to 31 days.
+const PRACTICE_DAYS = [7, 14, 21, 31];
 // In English in every language: the real form only takes a reason written in English, 40 letters or more.
 const EXAMPLE_REASON = 'Groceries for my family until payday on the 30th.';
 

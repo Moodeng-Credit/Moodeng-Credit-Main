@@ -1,4 +1,4 @@
-// Due dates on payday + 1 (George, 2026-12-13). Mirrors app_private.payday_due_at (20261213190000_payday_plus_one);
+// Due dates on payday + 1 (George, 2026-12-13). Mirrors app_private.payday_due_at (20261228043000_one_month_max);
 // supabase/tests/payday_plus_one.test.sql checks the SQL side with the same cases.
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +9,7 @@ import {
    paydayBefore,
    paydayDueDay,
    paydayDueDaysBetween,
+   lastPickDay,
    paydayDueOptions,
    paydayDueSuggestion,
    paydayLabel,
@@ -27,8 +28,8 @@ const lastOfMonth = (day: string) => {
 };
 
 describe('the case that started it: paid on the 20th, asked on Dec 13', () => {
-   it('one payment: due Jan 21 (the day after the Jan 20 payday)', () => {
-      expect(paydayDueDay([20], '2026-12-13')).toBe('2027-01-21');
+   it('one payment: due Dec 21, the day after the Dec 20 payday (was Jan 21, 39 days out, until 2026-12-28)', () => {
+      expect(paydayDueDay([20], '2026-12-13')).toBe('2026-12-21');
    });
 
    it('2 parts: Dec 21 and Jan 21, as George set by hand', () => {
@@ -43,24 +44,37 @@ describe('the case that started it: paid on the 20th, asked on Dec 13', () => {
    });
 });
 
-describe('paydayDueDay: the latest payday + 1 that is 7..40 days out', () => {
+describe('paydayDueDay: the latest payday + 1 that is 7..31 days out', () => {
    it('monthly paydays', () => {
       expect(paydayDueDay([20], '2026-12-01')).toBe('2026-12-21'); // Jan 21 is 51 days out
       expect(paydayDueDay([5], '2026-12-13')).toBe('2027-01-06');
-      expect(paydayDueDay([18], '2026-12-13')).toBe('2027-01-19'); // Dec 19 is only 6 days out
+      expect(paydayDueDay([20], '2026-12-13')).toBe('2026-12-21'); // Jan 21 is 39 days out
+   });
+
+   it('paid once a month, the next payday + 1 under a week away: the one after it, past 31 days', () => {
+      expect(paydayDueDay([18], '2026-12-13')).toBe('2027-01-19'); // Dec 19 is only 6 days out, Jan 19 is 37
+      expect(lastPickDay([18], '2026-12-13')).toBe('2027-01-19');
+      expect(paydayDueDay([18], '2026-12-12')).toBe('2026-12-19'); // a day earlier: 7 days out, it fits
+      expect(lastPickDay([18], '2026-12-12')).toBe('2027-01-12');
+   });
+
+   it('the last day to pick is 31 days out for everyone else, with or without a payday on file', () => {
+      expect(lastPickDay([], '2026-12-28')).toBe('2027-01-28');
+      expect(lastPickDay([5, 20], '2026-12-28')).toBe('2027-01-28');
    });
 
    it('twice a month: the later one', () => {
-      expect(paydayDueDay([15, 31], '2026-12-13')).toBe('2027-01-16');
+      expect(paydayDueDay([15, 31], '2026-12-13')).toBe('2027-01-01'); // Jan 16 is 34 days out
       expect(paydayDueDay([15, 30], '2026-12-20')).toBe('2027-01-16'); // Jan 31 is 42 days out
-      expect(paydayDueDay([15, 30], '2026-12-22')).toBe('2027-01-31');
+      expect(paydayDueDay([15, 30], '2026-12-31')).toBe('2027-01-31'); // 31 days out
+      expect(paydayDueDay([5, 20], '2026-12-28')).toBe('2027-01-21'); // was Feb 6, 40 days out (George, 2026-12-28)
    });
 
    it('31 = the last day of the month, also in February; a 30 in February is Feb 28', () => {
-      expect(paydayDueDay([31], '2027-01-25')).toBe('2027-03-01'); // Feb 28 payday
-      expect(paydayDueDay([30], '2027-01-25')).toBe('2027-03-01');
+      expect(paydayDueDay([31], '2027-01-29')).toBe('2027-03-01'); // Feb 28 payday, 31 days out
+      expect(paydayDueDay([30], '2027-01-29')).toBe('2027-03-01');
       expect(paydayDueDay([31], '2026-12-13')).toBe('2027-01-01');
-      expect(paydayDueDay([29], '2028-01-25')).toBe('2028-03-01'); // leap year: Feb 29
+      expect(paydayDueDay([29], '2028-01-25')).toBe('2028-03-01'); // leap year: Feb 29, nothing fits in 31 days
    });
 
    it('nothing to go on = null (the form keeps 30 days)', () => {
@@ -68,7 +82,7 @@ describe('paydayDueDay: the latest payday + 1 that is 7..40 days out', () => {
       expect(paydayDueDay([20], 'junk')).toBeNull();
    });
 
-   it('a full year, every payday 1..31: always 7..40 days out, always the day after a payday, never a later one in range', () => {
+   it('a full year, every payday 1..31: always 7..31 days out (37 when none fits), always the day after a payday, never a later one in range', () => {
       for (let i = 0; i < 366; i++) {
          const today = addDays('2026-12-13', i);
          for (let p = 1; p <= 31; p++) {
@@ -76,11 +90,18 @@ describe('paydayDueDay: the latest payday + 1 that is 7..40 days out', () => {
             expect(due, `${p} @ ${today}`).not.toBeNull();
             const days = daysBetween(today, due!);
             expect(days).toBeGreaterThanOrEqual(PICK_MIN_DAYS);
-            expect(days).toBeLessThanOrEqual(PICK_MAX_DAYS);
+            // Past 31 days only when no payday + 1 is 7..31 days out, and then the first one after.
+            const fits = paydayDueDaysBetween([p], addDays(today, PICK_MIN_DAYS), addDays(today, PICK_MAX_DAYS));
+            if (fits.length) expect(days, `${p} @ ${today}`).toBeLessThanOrEqual(PICK_MAX_DAYS);
+            else {
+               expect(days, `${p} @ ${today}`).toBeLessThanOrEqual(37);
+               expect(paydayDueDaysBetween([p], addDays(today, PICK_MAX_DAYS + 1), addDays(due!, -1))).toEqual([]);
+            }
+            expect(lastPickDay([p], today)).toBe(fits.length ? addDays(today, PICK_MAX_DAYS) : due);
             const payday = paydayBefore(due!);
             const dayOfMonth = Number(payday.slice(8, 10));
             expect(dayOfMonth === p || (dayOfMonth < p && payday === lastOfMonth(payday)), `${p} @ ${today} -> ${due}`).toBe(true);
-            // No later payday + 1 inside the 40 days.
+            // No later payday + 1 inside the 31 days.
             expect(paydayDueDaysBetween([p], addDays(due!, 1), addDays(today, PICK_MAX_DAYS))).toEqual([]);
          }
       }
@@ -124,20 +145,26 @@ describe('2 parts', () => {
 });
 
 describe('any day can be picked; a day off their payday gets one suggestion (George, 2026-12-13)', () => {
-   it('the days marked in the calendar: every payday + 1 7..40 days out', () => {
-      expect(paydayDueOptions([20], '2026-12-13')).toEqual(['2026-12-21', '2027-01-21']);
-      expect(paydayDueOptions([15, 31], '2026-12-13')).toEqual(['2027-01-01', '2027-01-16']);
+   it('the days marked in the calendar: every payday + 1 in reach', () => {
+      expect(paydayDueOptions([20], '2026-12-13')).toEqual(['2026-12-21']);
+      expect(paydayDueOptions([18], '2026-12-13')).toEqual(['2027-01-19']);
+      expect(paydayDueOptions([15, 30], '2026-12-18')).toEqual(['2026-12-31', '2027-01-16']);
       expect(paydayDueOptions([], '2026-12-13')).toEqual([]);
    });
 
-   it('paid on the 20th, picks Jan 10: use Jan 21 (the next day after a payday)', () => {
-      expect(paydayDueSuggestion([20], '2026-12-13', '2027-01-10')).toBe('2027-01-21');
-      expect(paydayDueSuggestion([20], '2026-12-13', '2026-12-25')).toBe('2027-01-21');
+   it('paid on the 15th and 30th, picks Jan 10: use Jan 16 (the next day after a payday)', () => {
+      expect(paydayDueSuggestion([15, 30], '2026-12-18', '2027-01-10')).toBe('2027-01-16');
+      expect(paydayDueSuggestion([15, 30], '2026-12-18', '2026-12-28')).toBe('2026-12-31');
+   });
+
+   it('2 days after a payday is fine too (George, 2026-12-28); 3 days after is not', () => {
+      expect(paydayDueSuggestion([15, 30], '2026-12-18', '2027-01-01')).toBeNull();
+      expect(paydayDueSuggestion([15, 30], '2026-12-18', '2027-01-02')).toBe('2027-01-16');
    });
 
    it('after the last payday + 1 in reach: the last one; on a payday + 1 or no payday: nothing', () => {
-      expect(paydayDueSuggestion([15, 31], '2026-12-13', '2027-01-20')).toBe('2027-01-16');
-      expect(paydayDueSuggestion([20], '2026-12-13', '2027-01-21')).toBeNull();
+      expect(paydayDueSuggestion([15, 30], '2026-12-18', '2027-01-18')).toBe('2027-01-16');
+      expect(paydayDueSuggestion([18], '2026-12-13', '2027-01-19')).toBeNull();
       expect(paydayDueSuggestion([20], '2026-12-13', '2026-12-21')).toBeNull();
       expect(paydayDueSuggestion([], '2026-12-13', '2027-01-10')).toBeNull();
    });

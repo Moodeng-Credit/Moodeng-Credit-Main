@@ -5,7 +5,7 @@
 export type { DealLang } from '@/lib/firstLoanDeal';
 
 /** What first loans usually are (43 of the last 52 were exactly this). Shown as "usually", never as a promise. */
-export const FIRST_LOAN = { amount: 15, feePercent: 10, fee: 1.5, total: 16.5, minDays: 7, maxDays: 40 } as const;
+export const FIRST_LOAN = { amount: 15, feePercent: 10, fee: 1.5, total: 16.5, minDays: 7, maxDays: 31 } as const;
 
 export const usd = (n: number): string => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`);
 

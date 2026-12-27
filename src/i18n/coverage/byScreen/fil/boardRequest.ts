@@ -62,8 +62,8 @@ export const filBoardRequest: Record<string, string> = {
    'Motorbike repair for delivery work': 'Pagpapaayos ng motor para sa delivery',
    'Restock for my sari-sari store': 'Paninda para sa sari-sari store ko',
    'Your repayment is set for you': 'Naka-set na ang babayaran mo',
-   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).':
-      '10% ang dagdag sa bawat loan, kaya wala ka nang kukuwentahin. Ikaw ang pipili kung magkano, at kung kailan ka magbabayad (7 hanggang 40 araw).',
+   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).':
+      '10% ang dagdag sa bawat loan, kaya wala ka nang kukuwentahin. Ikaw ang pipili kung magkano, at kung kailan ka magbabayad (7 hanggang 31 araw).',
    'A little early!': 'Medyo maaga pa!',
    'Tap ✅ again 1 hour before your call — your calendar will remind you.':
       'I-tap ulit ang ✅ 1 oras bago ang call mo — ire-remind ka ng calendar mo.',

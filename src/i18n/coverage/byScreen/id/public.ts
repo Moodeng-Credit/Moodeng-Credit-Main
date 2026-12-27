@@ -45,8 +45,8 @@ export const idPublic: Record<string, string> = {
    'See what you need': 'Lihat apa yang kamu butuhkan',
    'Take a photo of your ID and a quick selfie in the app. You do it one time, before your first request goes out. It shows moo-lenders that a real person is asking.':
       'Ambil foto ID dan selfie singkat di aplikasi. Cukup satu kali, sebelum permintaan pertamamu dikirim. Ini menunjukkan ke moo-lender bahwa yang meminta adalah orang sungguhan.',
-   'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.':
-      'Pilih berapa yang ingin dipinjam, tanggal kamu akan membayar kembali (hari apa saja, 7 sampai 40 hari lagi), dan alasanmu. Kamu melihat jumlah yang harus dibayar kembali sebelum mengirim apa pun.',
+   'Choose how much to borrow, the date you will pay back (any day, 7 to 31 days away) and your reason. You see what you pay back before you send anything.':
+      'Pilih berapa yang ingin dipinjam, tanggal kamu akan membayar kembali (hari apa saja, 7 sampai 31 hari lagi), dan alasanmu. Kamu melihat jumlah yang harus dibayar kembali sebelum mengirim apa pun.',
    'Buy USDC with your pesos, send it to your own Moodeng wallet, then pay on the Repay screen. You are finished only when your loan shows as paid.':
       'Beli USDC dengan pesomu, kirim ke dompet Moodeng milikmu sendiri, lalu bayar di layar Bayar. Kamu baru selesai saat pinjamanmu sudah tertulis lunas.',
    'Build your credit record': 'Bangun catatan kreditmu',

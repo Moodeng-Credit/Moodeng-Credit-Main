@@ -213,8 +213,8 @@ export const thBoardRequest: Record<string, string> = {
    'Repay within 14 days.': 'ชำระคืนภายใน 14 วัน',
    'Borrow $5 or $10': 'ยืม $5 หรือ $10',
    'Your repayment is set for you': 'ยอดชำระคืนกำหนดไว้ให้แล้ว',
-   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).':
-      'เงินกู้ทุกครั้งบวกเพิ่ม 10% คุณจึงไม่ต้องคำนวณเอง คุณเลือกจำนวนเงินและวันชำระคืนได้ (7 ถึง 40 วัน)',
+   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).':
+      'เงินกู้ทุกครั้งบวกเพิ่ม 10% คุณจึงไม่ต้องคำนวณเอง คุณเลือกจำนวนเงินและวันชำระคืนได้ (7 ถึง 31 วัน)',
    'A little early!': 'เร็วไปนิด!',
    'Tap ✅ again 1 hour before your call — your calendar will remind you.': 'แตะ ✅ อีกครั้ง 1 ชั่วโมงก่อนคอล — ปฏิทินจะแจ้งเตือนคุณ',
    'No exchange rate yet': 'ยังไม่มีอัตราแลกเปลี่ยน',
@@ -311,7 +311,7 @@ export const thBoardRequest: Record<string, string> = {
    'and tap Message.': 'แล้วแตะส่งข้อความ',
    'You can only lower the amount here (up to $20). To borrow more, delete this request and ask again.':
       'ตรงนี้คุณลดจำนวนเงินได้อย่างเดียว (สูงสุด $20) ถ้าอยากยืมมากกว่านี้ ให้ลบคำขอนี้แล้วขอใหม่',
-   'Pick a date 7 to 40 days from today.': 'เลือกวันที่อีก 7 ถึง 40 วันนับจากวันนี้',
+   'Pick a date 7 to 31 days from today.': 'เลือกวันที่อีก 7 ถึง 31 วันนับจากวันนี้',
    'Tell moo-lenders a bit more (at least 40 characters).': 'เล่าให้ Moo-lender ฟังอีกนิด (อย่างน้อย 40 ตัวอักษร)',
    'Edit your request': 'แก้ไขคำขอของคุณ',
    'Close edit request': 'ปิดหน้าแก้ไขคำขอ',
@@ -319,7 +319,7 @@ export const thBoardRequest: Record<string, string> = {
    'Up to $': 'สูงสุด $',
    'Repayment date': 'วันชำระคืน',
    '30 days to pay': 'มีเวลาชำระ 30 วัน',
-   '7 to 40 days away': 'อีก 7 ถึง 40 วัน',
+   '7 to 31 days away': 'อีก 7 ถึง 31 วัน',
    'All at once': 'จ่ายครั้งเดียว',
    'In 2 parts': 'แบ่งจ่าย 2 ครั้ง',
    "What it's for": 'เอาไปทำอะไร',

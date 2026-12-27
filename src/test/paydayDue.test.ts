@@ -5,18 +5,18 @@ import { describe, expect, it } from 'vitest';
 import { parsePaydayDue } from '@/hooks/usePaydayDue';
 
 describe('payday due (public.my_payday_due, 20261213190000_payday_plus_one)', () => {
-   it('switch on: their payday(s), whether they told us the exact day, and the server due day when it is 7..40 days out', () => {
-      expect(parsePaydayDue({ on: true, due: '2027-01-21', days: 39, paydays: [20], exact: true })).toEqual({
+   it('switch on: their payday(s), whether they told us the exact day, and the server due day when it is in reach', () => {
+      expect(parsePaydayDue({ on: true, due: '2027-01-21', days: 24, paydays: [20], exact: true })).toEqual({
          paydays: [20],
          exact: true,
          due: '2027-01-21',
-         days: 39
+         days: 24
       });
       expect(parsePaydayDue({ on: true, due: null, days: null, paydays: [], exact: false })).toEqual({ paydays: [], exact: false, due: null, days: null });
       // "My pay day changes": asked, no day.
       expect(parsePaydayDue({ on: true, due: null, days: null, paydays: [], exact: true })).toMatchObject({ paydays: [], exact: true });
       // The pre-screening's "15th and 30th": answered, not asked again.
-      expect(parsePaydayDue({ on: true, due: '2027-01-16', days: 34, paydays: [15, 31], exact: true })).toMatchObject({ paydays: [15, 31], exact: true });
+      expect(parsePaydayDue({ on: true, due: '2027-01-16', days: 30, paydays: [15, 31], exact: true })).toMatchObject({ paydays: [15, 31], exact: true });
       // Only an old range on file: not answered, the request asks first.
       expect(parsePaydayDue({ on: true, due: null, days: null, paydays: [], exact: false })).toMatchObject({ paydays: [], exact: false });
    });

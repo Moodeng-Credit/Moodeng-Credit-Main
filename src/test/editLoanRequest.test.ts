@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { canEditLoanRequest } from '@/lib/editLoanRequest';
-import { paydayDueSuggestion } from '@/lib/paydayDates';
+import { paydayDueDay, paydayDueSuggestion } from '@/lib/paydayDates';
 import type { Loan } from '@/types/loanTypes';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 
@@ -55,9 +55,9 @@ afterEach(() => {
    container.remove();
 });
 
-const render = (onSaved = vi.fn()) => {
+const render = (onSaved = vi.fn(), shown: Loan = loan) => {
    act(() => {
-      root.render(h(EditLoanRequestModal, { loan, clickOutsideRef: { current: null }, onClose: vi.fn(), onSaved }));
+      root.render(h(EditLoanRequestModal, { loan: shown, clickOutsideRef: { current: null }, onClose: vi.fn(), onSaved }));
    });
    return onSaved;
 };
@@ -164,6 +164,38 @@ describe('payday advice on the edit sheet', () => {
          act(() => root.unmount());
          root = createRoot(container);
       }
+   });
+});
+
+// 31 days at most (George, 2026-12-28; was 40): requests sent before that can be due later.
+describe('a request due past the new limit', () => {
+   const old = { ...loan, dueDate: `${inDays(40)}T00:00:00.000Z` } as Loan;
+   const date = () => container.querySelector('input[type="date"]') as HTMLInputElement;
+
+   it('opens on the day after their payday, and saves it', async () => {
+      const paydays = [5, 20];
+      rpc.mockImplementation(async (name: string) =>
+         name === 'my_payday_due' ? { data: { on: true, due: null, days: null, paydays, exact: true }, error: null } : { error: null }
+      );
+      render(vi.fn(), old);
+      await act(async () => undefined);
+      const wanted = paydayDueDay(paydays, inDays(0)) as string;
+      expect(wanted <= inDays(31)).toBe(true);
+      expect(date().value).toBe(wanted);
+      expect(container.querySelector('[data-testid="payday-date-advice"]')).toBeNull();
+      await act(async () => saveButton().click());
+      expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: wanted }));
+   });
+
+   it('no payday on file: opens on day 31, and a later day is refused', async () => {
+      render(vi.fn(), old);
+      await act(async () => undefined);
+      expect(date().value).toBe(inDays(31));
+      expect(date().max).toBe(inDays(31));
+      act(() => setValue(date(), inDays(33)));
+      await act(async () => saveButton().click());
+      expect(container.textContent).toContain('Pick a date 7 to 31 days from today.');
+      expect(rpc).not.toHaveBeenCalledWith('edit_loan_request', expect.anything());
    });
 });
 

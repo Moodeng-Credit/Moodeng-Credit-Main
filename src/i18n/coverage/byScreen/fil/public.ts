@@ -54,8 +54,8 @@ export const filPublic: Record<string, string> = {
    'See what you need': 'Tingnan ang mga kailangan mo',
    'Take a photo of your ID and a quick selfie in the app. You do it one time, before your first request goes out. It shows moo-lenders that a real person is asking.':
       'Kunan ng photo ang ID mo at mag-selfie nang mabilis sa app. Isang beses mo lang itong gagawin, bago maipadala ang unang request mo. Ipinapakita nito sa mga moo-lender na totoong tao ang nagre-request.',
-   'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.':
-      'Piliin kung magkano ang hihiramin mo, ang petsa kung kailan ka magbabayad (kahit anong araw, 7 hanggang 40 araw mula ngayon) at ang dahilan mo. Makikita mo kung magkano ang babayaran mo bago ka mag-send ng kahit ano.',
+   'Choose how much to borrow, the date you will pay back (any day, 7 to 31 days away) and your reason. You see what you pay back before you send anything.':
+      'Piliin kung magkano ang hihiramin mo, ang petsa kung kailan ka magbabayad (kahit anong araw, 7 hanggang 31 araw mula ngayon) at ang dahilan mo. Makikita mo kung magkano ang babayaran mo bago ka mag-send ng kahit ano.',
    'Buy USDC with your pesos, send it to your own Moodeng wallet, then pay on the Repay screen. You are finished only when your loan shows as paid.':
       'Bumili ng USDC gamit ang piso mo, i-send ito sa sarili mong Moodeng wallet, tapos magbayad sa Magbayad screen. Hindi ka pa tapos hangga’t hindi nakalagay na bayad na ang loan mo.',
    'Build your credit record': 'Buuin ang credit record mo',

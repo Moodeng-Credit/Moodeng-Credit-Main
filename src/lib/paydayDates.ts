@@ -4,16 +4,17 @@
  * A borrower's payday is one or two days of the month (users.payday_days; 31 = the last day of the month, and a
  * 29/30 in a short month is that month's last day). A loan is due the day AFTER a payday, so the salary is in.
  *
- *   * One payment: the LATEST payday + 1 that is 7..40 days from today (the pick range, PICK_MIN_DAYS..PICK_MAX_DAYS).
- *     A monthly payday always has one in that 34-day window; twice a month has two or three, and the latest wins
- *     so the loan runs as close to a month as their paydays allow.
+ *   * One payment: the LATEST payday + 1 that is 7..31 days from today (the pick range, PICK_MIN_DAYS..PICK_MAX_DAYS),
+ *     so the loan runs as close to a month as their paydays allow, and not longer (George, 2026-12-28; was 40 days).
+ *     Paid once a month and the next payday + 1 is under a week away: nothing fits in that window, so it is the
+ *     payday + 1 after that one, 32 to 37 days out (lastPickDay). 31 days flat would be due just BEFORE their salary.
  *   * Two parts: the last part is the loan's due date (above). The first part is the payday + 1 between them that
  *     is closest to halfway, at least SPLIT_FIRST_PART_MIN_DAYS from today and a week before the last part. When
  *     none fits (paid once a month, payday under a week away), 2 parts is not offered: splitFitsPaydays. With no
  *     payday on file the first part goes halfway, as before.
  *   * Any other day can still be picked; the form then recommends the payday + 1 (paydayDueSuggestion).
  *
- * Mirrored by app_private.payday_due_at (20261213190000_payday_plus_one.sql); src/test/paydayDates.test.ts checks both.
+ * Mirrored by app_private.payday_due_at (20261228043000_one_month_max.sql); src/test/paydayDates.test.ts checks both.
  */
 import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { buildTwoPartSchedule, type RepaymentMilestone } from '@/lib/repaymentSchedule';
@@ -72,28 +73,38 @@ export function paydayDueDaysBetween(paydays: number[], fromDay: string, toDayIs
    );
 }
 
-/** The one-payment due day: the latest payday + 1 that is 7..40 days from today. null = no payday on file. */
-export function paydayDueDay(paydays: number[], todayDay: string): string | null {
-   if (!isIsoDay(todayDay)) return null;
-   const options = paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), addDaysIso(todayDay, PICK_MAX_DAYS));
-   return options.length ? options[options.length - 1] : null;
+/**
+ * The last day a borrower can pick: 31 days from today. Only when no payday + 1 is 7..31 days out (paid once a month,
+ * the next one under a week away) it is the first payday + 1 after that, never more than 37 days out.
+ */
+export function lastPickDay(paydays: number[], todayDay: string): string {
+   const last = addDaysIso(todayDay, PICK_MAX_DAYS);
+   if (paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), last).length) return last;
+   return paydayDueDaysBetween(paydays, last, addDaysIso(last, PICK_MIN_DAYS))[0] ?? last;
 }
 
-/** Every payday + 1 a borrower can pick (7..40 days from today), in order. Marked in the calendar. */
+/** Every payday + 1 a borrower can pick (7 days from today up to lastPickDay), in order. Marked in the calendar. */
 export function paydayDueOptions(paydays: number[], todayDay: string): string[] {
    if (!isIsoDay(todayDay)) return [];
-   return paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), addDaysIso(todayDay, PICK_MAX_DAYS));
+   return paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), lastPickDay(paydays, todayDay));
+}
+
+/** The one-payment due day: the latest payday + 1 a borrower can pick. null = no payday on file. */
+export function paydayDueDay(paydays: number[], todayDay: string): string | null {
+   const options = paydayDueOptions(paydays, todayDay);
+   return options.length ? options[options.length - 1] : null;
 }
 
 /**
  * They may pick any day (George, 2026-12-13: "if they try to change it we tell them we recommend they follow their
- * own paydays"). A day that is not a payday + 1 gets one suggestion: the first payday + 1 on or after it, else the
- * last one. null = the day is a payday + 1 already, or there is no payday on file.
+ * own paydays"). A day that is not 1 or 2 days after a payday (George, 2026-12-28: "payday + 2 days" is fine too) gets
+ * one suggestion: the first payday + 1 on or after it, else the last one. null = the day fits already, or there is no
+ * payday on file.
  */
 export function paydayDueSuggestion(paydays: number[], todayDay: string, pickedDay: string): string | null {
    const options = paydayDueOptions(paydays, todayDay);
    const picked = pickedDay.slice(0, 10);
-   if (!options.length || !isIsoDay(picked) || options.includes(picked)) return null;
+   if (!options.length || !isIsoDay(picked) || options.includes(picked) || options.includes(addDaysIso(picked, -1))) return null;
    return options.find((d) => d >= picked) ?? options[options.length - 1];
 }
 
