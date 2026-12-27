@@ -737,6 +737,10 @@ Deno.test('the whole situation: every grader says it in the summary once, and it
    const { SITUATION_PROMPT } = await import('./prescreenV2.ts');
    for (const p of [gradeSystem(false), judgePrompt(gradeSystem(true)), backupGradeSystem(false)]) assert(p.split(SITUATION_PROMPT).length === 2);
    assert(SITUATION_PROMPT.includes('adds no flag and changes no score and no "repay_chance"'));
+   // A payslip alone was called a gap in one of two runs, and a gap stops the automatic yes: here it is only said.
+   assert(SITUATION_PROMPT.includes('deductions on a payslip still count as proof for the goal "spending"'));
+   // Three sentences left no room for these points.
+   for (const p of [gradeSystem(false), judgePrompt(gradeSystem(true)), backupGradeSystem(false)]) assert(p.includes('two to five short plain-English sentences'));
    // The witnesses only write down what they see.
    for (const w of [clipWitnessPrompt(gradeSystem(false)), paperWitnessPrompt(gradeSystem(false))]) assert(!w.includes(SITUATION_PROMPT));
 });
