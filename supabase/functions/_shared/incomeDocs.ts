@@ -336,7 +336,8 @@ export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.te
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
+// Maya Credit and GoTyme's MoreTyme pay a loan out without the word loan on the line (2026-12-27).
+const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax|from maya credit|moretyme)\b/i;
 // Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
 const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
@@ -430,6 +431,16 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
 const NEVER_PAY: ReadonlySet<NotIncome['kind']> = new Set(['loan', 'reversal']);
 export const neverPayRefs = (notIncome: readonly NotIncome[]): Set<string> =>
    new Set(notIncome.filter((x) => NEVER_PAY.has(x.kind)).flatMap((x) => x.refs));
+/** The rows that are a loan paid out to them. Give it every row there is: some loans show only by the payment back to the lender. Pure. */
+export const loanRows = (tx: ExtractedTransaction[]): Set<ExtractedTransaction> => {
+   const refs = new Set(notIncomeRows(tx).filter((x) => x.kind === 'loan').flatMap((x) => x.refs));
+   return new Set(tx.filter((_, i) => refs.has(`T${i + 1}`)));
+};
+/** The part of a month's money in (`monthlyIn`, else the metrics' own) that is loans paid out to them (0 = none). Pure. */
+export const loansMonthly = (metrics: Pick<Metrics, 'monthly_in' | 'total_in' | 'not_income'>, monthlyIn: number = metrics.monthly_in): number => {
+   const loans = (metrics.not_income ?? []).filter((x) => x.kind === 'loan').reduce((s, x) => s + x.total, 0);
+   return metrics.total_in > 0 ? round2(monthlyIn * Math.min(1, loans / metrics.total_in)) : 0;
+};
 const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
    own_account: 'went round with their own accounts',
    loan: 'loans paid out to them',
@@ -2680,6 +2691,8 @@ export type IncomeProofRead = {
    months_covered: number | null;
    transactions: number;
    monthly_in: number | null;
+   /** The part of monthly_in that is loans paid out to them: never income at sign-up (intakeRead.intakeMonthlyPhp). Absent = a payslip, or read before 2026-12-27. */
+   loans_in?: number;
    monthly_income_usd: number | null;
    net_pay: number | null;
    /** Payslip only: pay before deductions, the deductions, and who pays them (2026-11-30). */
@@ -2805,6 +2818,7 @@ export const readIncomeDoc = async (
       months_covered: metrics.months_covered,
       transactions: metrics.transaction_count,
       monthly_in: round2(metrics.monthly_in),
+      ...(doc.doc_type === 'payslip' ? {} : { loans_in: loansMonthly(metrics) }),
       monthly_income_usd: monthlyIncomeUsd(doc, metrics),
       net_pay: metrics.net_pay,
       gross_pay: metrics.gross_pay ?? null,

@@ -36,7 +36,7 @@ import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { currencyOf, PER_USD } from './foreignPay.ts';
-import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { cutOffRefused, type Extracted, type IncomeProofRead, loanRows, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { NO_LINE_NO_DATE } from './historyDates.ts';
@@ -431,7 +431,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const once = moneyInOnce(recent, countedIn);
    // Money in is one month's: with last month's statement accepted, pages of this month never add to it.
    const m = coverage.month;
-   const moneyIn = m ? historyFacts({ transactions: once.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) }, lists, null, today).money_in : once === recent ? facts.money_in : historyFacts({ transactions: once }, lists, null, today).money_in;
+   const inMonth = m ? once.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) : once;
+   const moneyIn = inMonth === recent ? facts.money_in : historyFacts({ transactions: inMonth }, lists, null, today).money_in;
    // Money in a currency we have no rate for: how much came in is not known, so nothing is said about it.
    const noRate = recent.some((t) => t.cur && !PER_USD[t.cur]);
    // Known from the first row on, also for a long PDF and for a currency we have no rate for.
@@ -480,6 +481,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // Every row is in pesos by now (rowsInPesos), so the read is too. Its own currency stays only when we have no rate for it.
       const paper = currencyOf(firstRead.read.currency);
       const inPesos = countedIn ? { currency: 'PHP' } : {};
+      // Loans paid out to them are in the money in, but never in the income figure (told from every row of every file).
+      const loans = loanRows(merged);
       const synth: IncomeProofRead = {
          ...firstRead.read,
          ...(paper === 'PHP' ? {} : inPesos),
@@ -487,7 +490,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          period_end: summary.date_to as string | null,
          months_covered: Math.max(1, Math.round(coverage.days / 30)),
          transactions: recent.length,
-         monthly_in: moneyIn
+         monthly_in: moneyIn,
+         loans_in: loans.size ? moneyIn - historyFacts({ transactions: inMonth.filter((t) => !loans.has(t)) }, lists, null, today).money_in : 0
       };
       const doc = firstRead.doc
          ? {
