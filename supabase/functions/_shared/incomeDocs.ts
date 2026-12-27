@@ -1,5 +1,6 @@
 import { toBase64 } from './base64.ts';
-import { REQUEST_ID_IN, requestIdLoans } from './intakeInterviewSignals.ts';
+import { REQUEST_ID_IN } from './intakeInterviewSignals.ts';
+import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -68,7 +69,7 @@ import { OTHER_PAYSLIP_FLAG, payslipSumQuestion, sameOff, slipsOff, type SumOff,
 import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { loadPaperLessons, withPaperLessons } from './checkMisses.ts';
-import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
+import { aboutHelp, againstPapers, ASK_ROUNDS_SWITCH, askRounds, followUps, nextRound, REQUEST_QUESTIONS_SWITCH, requestQuestions, requestQuestionsOn, roundOf } from './askMore.ts';
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
@@ -336,10 +337,6 @@ export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.te
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
-// Maya Credit and GoTyme's MoreTyme pay a loan out without the word loan on the line (2026-12-27).
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax|from maya credit|moretyme)\b/i;
-// Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
-const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
 const accountKey = (description: string) => {
    const m = description.match(ACCOUNT_ENDING);
@@ -381,7 +378,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
-   const requestLoans = new Set(requestIdLoans(tx));
+   const loans = loansIn(tx);
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
       const row = out.get(kind) ?? { kind, total: 0, refs: [] };
@@ -393,7 +390,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (cameBack(t)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description) || requestLoans.has(t)) return add('loan', t.amount, ref);
+      if (loans.has(t)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
@@ -3893,7 +3890,7 @@ export const pairAnswers = (questions: BorrowerQuestion[], answers: BorrowerAnsw
    questions.map((q) => {
       const a = answers.find((x) => x.id === q.id);
       const answer = a?.a?.startsWith(PHOTO_ANSWER_PREFIX) ? '📸 sent a screenshot' : (a?.a ?? null);
-      return { question: q.team || q.en, asked_them: q.en, answer, via: a?.via ?? null };
+      return { id: q.id, question: q.team || q.en, asked_them: q.en, answer, via: a?.via ?? null, at: a?.at ?? null };
    });
 
 // ---- Name check once Didit has their name ---------------------------------------------------------
@@ -4067,11 +4064,15 @@ const incomePostButtons = (docId: string, userId: string, decide: boolean) => [
 ];
 
 /** The team post after they answered. Pure. */
-export const answersText = (who: string, pairs: ReturnType<typeof pairAnswers>, ai: AiDirection | null) =>
+export const answersText = (who: string, pairs: ReturnType<typeof pairAnswers>, ai: AiDirection | null, teamOnly = false) =>
    [
       `💬 ${who} answered the AI's questions`,
       ...pairs.map((p) => `❓ ${p.asked_them}\n💬 ${p.answer ?? '(no answer)'}${p.via === 'messenger' ? ' · on Messenger' : ''}`),
-      ai ? `With the answers → ${opinionText(ai)}` : 'The AI couldn’t re-read it — decide from the answers above.'
+      ai
+         ? `With the answers → ${opinionText(ai)}`
+         : teamOnly
+           ? 'About other money: only for you. The AI did not read these answers.'
+           : 'The AI couldn’t re-read it — decide from the answers above.'
    ].join('\n\n');
 
 /** OPINION_READS opinions at once (same time as one), combined. Earlier opinions on this borrower go in too. */
@@ -5533,12 +5534,17 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, decided_by, verdict, doc_checks')
+      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, decided_by, verdict, doc_checks, questions_asked_at')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
+   // Who helps them pay, or a side job: words about money that is not their proven pay. For the team, never for the AI below,
+   // which can approve the paper. When nothing else is new since the last questions, it is not asked for another opinion.
+   const heard = pairs.filter((p) => !aboutHelp(p));
+   const askedAt = claimed.questions_asked_at ? Date.parse(String(claimed.questions_asked_at)) : NaN;
+   const teamOnly = heard.length < pairs.length && !heard.some((p) => !(Date.parse(p.at ?? '') < askedAt));
 
    const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, market, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
@@ -5593,7 +5599,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const photosLine = photosOpen && !gambling && claimed.decision == null ? PHOTOS_OPEN_LINE : null;
    // Their own answer names a betting site ("Who did you pay?" "BingoPlus"): a mark for the team. A person decides: never an
    // automatic no on what somebody typed, and no automatic yes either.
-   const saidBet = gambling || ((claimed.flags ?? []) as Flag[]).some(isSaidBet) ? null : saidBetFlag(pairs.map((p) => p.answer), merchants);
+   const saidBet = gambling || ((claimed.flags ?? []) as Flag[]).some(isSaidBet) ? null : saidBetFlag(heard.map((p) => p.answer), merchants);
    if (saidBet) {
       const flags = [...((claimed.flags ?? []) as Flag[]), saidBet];
       const { error } = await supabase.from('income_documents').update({ flags }).eq('id', id);
@@ -5626,12 +5632,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    }
 
    // An answer their own papers speak against (askMore.ts againstPapers): the AI is told, and it is asked again below.
-   const against = againstPapers(await loadDoubts(supabase, claimed.user_id));
+   const doubts = await loadDoubts(supabase, claimed.user_id);
+   const against = againstPapers(doubts);
+   const follow = followUps(doubts, questions);
 
    let ai: AiDirection | null = null;
    // A pay paper sent alone (paperAlonePatch): their answer goes to the team below, with no AI opinion and so no
    // automatic approval. There is nothing in that row to lend on.
-   if (apiKey && doc && metrics && !isPaperAloneRow(doc, claimed.metrics)) {
+   if (apiKey && doc && metrics && !teamOnly && !isPaperAloneRow(doc, claimed.metrics)) {
       const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
       const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
       const borrower = await borrowerContext(supabase, claimed.user_id);
@@ -5648,7 +5656,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          ...(otherAccounts(doc).length ? { other_accounts_in_this_send: otherAccounts(doc).map(accountForOpinion) } : {}),
          checks: flagsForOpinion(claimed.flags as Flag[] | null),
          score: claimed.score,
-         their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
+         their_answers_to_our_questions: heard.map(({ question, answer }) => ({ question, answer })),
          ...(against.length ? { their_answers_do_not_match_their_papers: against.map((l) => l.text) } : {}),
          ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
       }, definitions, await loadPaperLessons(supabase)).catch((err) => {
@@ -5728,14 +5736,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // their papers: the rest of what the AI wonders is not worth another round there.
    const undecided = claimed.decision == null;
    const byItself = claimed.decision === 'approved' && String(claimed.decided_by ?? '').startsWith('auto');
-   if (((apiKey && ai?.ask.length && undecided) || (against.length && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && !saidBet && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
+   if (((apiKey && ai?.ask.length && undecided) || ((against.length || follow.length) && (undecided || byItself))) && !approvedNow && canAsk && !gambling && !photosOpen && !saidBet && claimed.verdict !== 'resend' && riskOf((claimed.flags ?? []) as Flag[]) !== 'red') {
       const max = askRounds(settingOf(chatRows, ASK_ROUNDS_SWITCH));
       if (roundOf(questions) < max) {
-         const ours = requestQuestions({ lines: against } as Parameters<typeof requestQuestions>[0], [], []);
+         const ours = requestQuestions({ lines: [...against, ...follow] } as Parameters<typeof requestQuestions>[0], [], []);
          const still = !(apiKey && ai?.ask.length && undecided) ? [] : await borrowerQuestions(apiKey, ai.ask, {
             country: countryOf((user as { market?: string | null } | null)?.market, doc?.currency),
             document: { type: doc?.doc_type, institution: doc?.institution, currency: doc?.currency, period: [doc?.period_start, doc?.period_end] },
-            already_asked: pairs.map(({ asked_them, answer }) => ({ question: asked_them, answer }))
+            already_asked: pairs.map((p) => ({ question: p.asked_them, answer: aboutHelp(p) ? '(answered, for the team)' : p.answer }))
          });
          const next = nextRound(questions, [...ours, ...still], max);
          if (next) {
@@ -5761,7 +5769,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       newGambling ? `${newGambling.severity === 'red' ? '🔴' : '🟠'} ${newGambling.detail}` : null,
       saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
-      answersText(who, pairs, ai),
+      answersText(who, pairs, ai, teamOnly),
       source ? sourceLine(source.read, source.flag, doc?.period_end ?? null) : null
    ]
       .filter(Boolean)
