@@ -11,7 +11,8 @@ const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }) }));
 
 const { default: ClaudeReadsSection } = await import('@/app/admin/claudeReads/ClaudeReadsSection');
-const { decidePath, geminiSaid, inOrder, papersLine, tally, teamSaid } = await import('@/app/admin/claudeReads/claudeReadsModel');
+const { decidePath, geminiSaid, inOrder, missedBet, papersLine, tally, teamSaid } =
+   await import('@/app/admin/claudeReads/claudeReadsModel');
 
 // Admin → All tools → Claude's answers. Made-up people.
 const row = (id: string, more: Partial<ClaudeRead> = {}): ClaudeRead => ({
@@ -71,6 +72,19 @@ describe('what each one said', () => {
       expect(twice({ says: 'looks_good' }, { says: 'needs_review' })).toBe('ask');
       expect(twice({ auto: 'declined' }, { says: 'looks_good' })).toBe('reject');
    });
+   it('says so when our app found betting and Claude did not: a paper Claude missed or never got', () => {
+      const app = [
+         { kind: 'history' as const, id: 'h', says: null, bet_php: 5790 },
+         { kind: 'sign_up' as const, id: 's', says: 'good', bet_php: null }
+      ];
+      const read = row('1').read;
+      expect(missedBet(row('1', { main_ai: app, read: { ...read, betting: { found: false, names: [], total_out: 0 } } }))).toBe(5790);
+      expect(
+         missedBet(row('1', { main_ai: app, read: { ...read, betting: { found: true, names: ['Bingo Plus'], total_out: 5790 } } }))
+      ).toBe(0);
+      expect(missedBet(row('1', { main_ai: [] }))).toBe(0);
+   });
+
    it('the team: only what a person decided, never an automatic one', () => {
       const team = (answer: string, by: string | null) => teamSaid(row('1', { team: [{ kind: 'income', answer, by }] }));
       expect(team('declined', 'George')).toBe('reject');

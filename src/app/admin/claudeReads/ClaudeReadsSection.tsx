@@ -11,6 +11,7 @@ import {
    decidePath,
    geminiSaid,
    inOrder,
+   missedBet,
    type Outcome,
    OUTCOME,
    OUTCOMES,
@@ -156,6 +157,7 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
    const papers = read.papers ?? [];
    const bad = papers.filter((p) => p.problem || !p.readable);
    const bets = read.betting?.found ? read.betting : null;
+   const missed = missedBet(row);
    return (
       <li className="bento-box" data-testid="claude-read" data-tone={row.judged ? 'white' : undefined}>
          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -188,6 +190,11 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
                   Betting: {bets.names.join(', ') || 'name not shown'}
                   {bets.total_out ? `, ${peso(bets.total_out)} paid` : ''}
                </BentoState>
+            </p>
+         ) : null}
+         {missed ? (
+            <p className="mt-3">
+               <BentoState tone="bad">Our app found {peso(missed)} of betting. Claude did not see it. Look at the papers.</BentoState>
             </p>
          ) : null}
          {read.good?.length || read.bad?.length ? (

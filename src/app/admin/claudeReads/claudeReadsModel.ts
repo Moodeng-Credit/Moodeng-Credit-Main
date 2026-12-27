@@ -3,7 +3,8 @@
 // papers, whether a person called it right, and what the team decided since.
 
 export type Outcome = 'lend' | 'ask' | 'reject';
-export type SendKind = 'sign_up' | 'income' | 'proof';
+/** history = the 30-day GCash, Maya or bank history. */
+export type SendKind = 'sign_up' | 'income' | 'proof' | 'history';
 
 export interface Sign {
    sign: string;
@@ -26,6 +27,8 @@ export interface MainAiSaid {
    id: string;
    /** When they sent it. */
    at?: string | null;
+   /** Pesos of betting our app found in it. */
+   bet_php?: number | null;
    says: string | null;
    score?: number | null;
    auto?: string | null;
@@ -85,6 +88,10 @@ const SAYS: Record<string, Outcome> = {
 
 const careful = (answers: Array<Outcome | undefined>): Outcome | null =>
    answers.reduce<Outcome | null>((worst, a) => (a && (!worst || RANK[a] > RANK[worst]) ? a : worst), null);
+
+/** Betting our app found and Claude did not, in pesos: Claude missed it, or never got that paper. 0 = nothing missed. */
+export const missedBet = (r: Pick<ClaudeRead, 'main_ai' | 'read'>): number =>
+   r.read.betting?.found ? 0 : Math.max(0, ...r.main_ai.map((a) => Number(a.bet_php) || 0));
 
 /**
  * What Gemini said about this person: people send again until a paper is good, so its newest answer for each kind of paper,
