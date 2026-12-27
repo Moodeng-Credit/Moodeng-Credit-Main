@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { HOME_WORK_LOADERS, type HomeWorkLoader } from '@/app/admin/home/homeData';
 import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
+import { tryTwice } from '@/app/admin/home/tryTwice';
 import { type AdminLiveTable, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 // Admin → Home, the worklist: one shared copy of the groups. The chips on every page, the sidebar badge and Home
@@ -28,8 +29,11 @@ export interface HomeWorkStore {
    retry: (key: string) => Promise<void>;
 }
 
-/** Built from its loaders so tests can hand in their own. */
-export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
+/** Built from its loaders so tests can hand in their own. `load` = how one is read: once, unless told otherwise. */
+export function createHomeWorkStore(
+   loaders: HomeWorkLoader[],
+   load: (read: HomeWorkLoader['load']) => ReturnType<HomeWorkLoader['load']> = (read) => read()
+): HomeWorkStore {
    let groups: HomeWorkGroup[] = loaders.flatMap((loader) =>
       loader.groups.map((info) => ({ ...info, items: [], total: 0, state: 'loading' as const }))
    );
@@ -46,7 +50,7 @@ export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
    const read = async (loader: HomeWorkLoader) => {
       const keys = new Set(loader.groups.map((info) => info.key));
       try {
-         put(await loader.load());
+         put(await load(loader.load));
       } catch (error) {
          console.error(`Home: could not load ${[...keys].join(', ')}`, error);
          // What we knew stays on screen, marked as not up to date.
@@ -113,7 +117,7 @@ export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
    };
 }
 
-const homeWork = createHomeWorkStore(HOME_WORK_LOADERS);
+const homeWork = createHomeWorkStore(HOME_WORK_LOADERS, (read) => tryTwice(read));
 export const retryHomeWork = homeWork.retry;
 
 /** Call after a decision or a payment is saved, so every count drops at once: the paper tables are not live. */

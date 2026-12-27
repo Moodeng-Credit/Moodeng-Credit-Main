@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadLateBook } from '@/app/admin/collect/collectData';
 import { type BookRow, type CollectCounts, collectCounts, rowsInBand } from '@/app/admin/collect/lateBook';
 import { useNewDay } from '@/app/admin/collect/useNewDay';
+import { tryTwice } from '@/app/admin/home/tryTwice';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 export interface LateNow extends CollectCounts {
@@ -38,7 +39,7 @@ export function useLateCounts(enabled: boolean): LateCounts {
       if (!enabled) return;
       newest.current += 1;
       const mine = newest.current;
-      const next = await readLate().catch(() => null);
+      const next = await tryTwice(readLate).catch(() => null);
       // A slow read from before a mark was set must not put the old number back.
       if (!alive.current || mine !== newest.current) return;
       if (next) setLate(next);

@@ -13,6 +13,8 @@ import {
    resendProofRequest,
    reviewProofRequest
 } from '@/app/admin/adminSupabase';
+import PaperCards from '@/app/admin/approvals/PaperCards';
+import { firstOlder, paperQueue, queueWords } from '@/app/admin/approvals/paperQueue';
 import {
    loadProofsToReview,
    type PaperToDecide,
@@ -506,26 +508,35 @@ export default function ProofRequestsSection({
    usePaperQueueLive(!userId, queue, loadProofsToReview, load);
 
    useEffect(() => {
-      if (queue) onCountChange?.(queue.length);
+      if (queue) onCountChange?.(paperQueue(queue).recent.length);
    }, [queue, onCountChange]);
 
+   const { ordered, recent, older } = paperQueue(queue);
    const counts = Object.fromEntries(
       FILTERS.map((f) => [f.id, f.id === 'all' ? rows.length : rows.filter((r) => r.status === f.id).length])
    ) as Record<Filter, number>;
    // The same people as the list under it: someone closed or turned down has nothing left to decide.
-   if (!userId && queue) counts.submitted = queue.length;
+   if (!userId && queue) counts.submitted = recent.length;
    const sinceMs = since ? Date.parse(since) : NaN;
    const listed = userId
       ? Number.isNaN(sinceMs)
          ? rows
          : rows.filter((r) => afterSince(r, sinceMs))
       : filter === 'submitted'
-        ? rowsInQueue(rows, queue ?? [])
+        ? rowsInQueue(rows, ordered)
         : filter === 'all'
           ? rows
           : rows.filter((r) => r.status === filter);
    const focused = rows.find((r) => r.id === focusId);
    const shown = focused ? [focused, ...listed.filter((r) => r !== focused)] : listed;
+   const olderAt =
+      userId || filter !== 'submitted'
+         ? -1
+         : firstOlder(
+              shown.map((r) => r.id),
+              older,
+              focused?.id
+           );
    const why = new Map((queue ?? []).map((paper) => [paper.id, paper.why]));
    const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
@@ -549,7 +560,9 @@ export default function ProofRequestsSection({
                   <div>
                      <h2 className="break-words text-2xl font-black sm:text-3xl">
                         Proof requests{' '}
-                        {queue ? <span className="text-base font-bold text-[#a89bb8]">({queue.length} need a decision)</span> : null}
+                        {queue ? (
+                           <span className="text-base font-bold text-[#a89bb8]">({queueWords(recent.length, older.length)})</span>
+                        ) : null}
                      </h2>
                      <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                         After a call, ask a new applicant to back up what they said — work ID, visa abroad, business permit, a few answers.
@@ -607,7 +620,7 @@ export default function ProofRequestsSection({
                     : 'Nothing here.'}
             </p>
          ) : null}
-         <ul className="space-y-3">
+         <PaperCards olderAt={olderAt}>
             {shown.map((r) => (
                <RequestCard
                   focused={r === focused}
@@ -627,7 +640,7 @@ export default function ProofRequestsSection({
                   why={why.get(r.id)}
                />
             ))}
-         </ul>
+         </PaperCards>
 
          {composeFor ? (
             <ProofRequestComposer
