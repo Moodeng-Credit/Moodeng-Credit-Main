@@ -157,6 +157,23 @@ export const isQuiet = (seen: ReadReply['seen']) =>
    Number.isFinite(seen?.money_in) &&
    Number.isFinite(seen?.rows) &&
    ((seen?.money_in ?? 0) < QUIET_IN_PHP || (seen?.rows ?? 0) < QUIET_ROWS);
+/**
+ * What was read so far, for the quiet check. The line above is in pesos, so an account in another money (Wise in
+ * dollars) is never judged by it: 1,280 Australian dollars looked like ₱1,280 and a well-paid freelancer was asked
+ * for a second account (2026-12-27). Pure.
+ */
+export const seenInPesos = (r: Pick<ReadReply, 'seen' | 'intake_read'>): ReadReply['seen'] => {
+   const money = (r.intake_read as { currency?: unknown } | null | undefined)?.currency;
+   return typeof money === 'string' && money.trim() && money.trim().toUpperCase() !== 'PHP' ? null : (r.seen ?? null);
+};
+/**
+ * The days are all in, so Send stays in reach: on the steps for one more account and on the card of a refused picture
+ * there was only "Add it again", and nobody could send the full month we already had (2026-12-27). Pure.
+ */
+const SEND_STAYS: ReadonlySet<View> = new Set<View>(['howto', 'blur', 'wrong', 'upload']);
+export const sendStays = (view: View, c: Pick<CoverageView, 'complete'> | null, files: number) =>
+   SEND_STAYS.has(view) && files > 0 && Boolean(c?.complete);
+
 /** On Send: the second-account card first? Once per statement, and never for the "other proof" routes. Pure. */
 export const askSecondAccount = (seen: ReadReply['seen'], alreadyAsked: boolean) => !alreadyAsked && isQuiet(seen);
 

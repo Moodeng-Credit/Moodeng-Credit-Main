@@ -57,6 +57,8 @@ import {
 import {
    afterProofCheck,
    askSecondAccount,
+   seenInPesos,
+   sendStays,
    type Context,
    type DocKind,
    docKindKey,
@@ -537,7 +539,7 @@ export function useStatementStep({
    const afterRead = (r: ReadReply, sent: string[]) => {
       setBusy(null);
       setCov(r.coverage);
-      seen.current = r.seen ?? null;
+      seen.current = seenInPesos(r);
       if (r.intake_read) intakeRead.current = r.intake_read;
       const counted = r.files.filter((f) => f.problem === null || f.problem === 'other_name' || f.problem === 'old').map((f) => f.path);
       setPaths((p) => [...new Set([...p, ...counted])]);
@@ -1481,6 +1483,20 @@ export function useStatementStep({
             </>
          ),
          note: null
+      });
+   }
+   // All the days are in already: a refused extra picture, or the steps for one more account, never take Send away.
+   const sendIsMain = view === 'upload' && !(strict && missOn);
+   if (!busy && !sendIsMain && sendStays(view, cov, pages) && isValidElement<CardProps>(card)) {
+      card = cloneElement(card, {
+         links: (
+            <>
+               {card.props.links}
+               <LinkBtn onClick={() => (setMissOn(false), go('upload'), void send())}>
+                  {pages === 1 ? L('u_send1') : L('u_send', { n: pages })}
+               </LinkBtn>
+            </>
+         )
       });
    }
    if (reply && view !== 'saw' && view !== 'follow' && view !== 'altdrop') scene = { ...scene, lines: [{ text: reply }] };
