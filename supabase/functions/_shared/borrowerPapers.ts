@@ -2,9 +2,9 @@
 // about one send (2026-12-18). The sign (a transfer from their other wallet) can be in one send and the "lend" in another,
 // and two sends can be read at the same moment.
 // Names from incomeDocs.ts are only used inside functions (it imports this file).
-import { otherAccounts } from './docAccounts.ts';
+import { otherAccounts, printsNumber, surelyTwoAccounts } from './docAccounts.ts';
 import { type Extracted, statementNumber } from './incomeDocs.ts';
-import { isEarnings, type MissingPaper, MORE_ASKS_SWITCH, moreAsksOn, otherAccountMissing, OTHER_ACCOUNT_FLAG, restate, restOfPayMissing } from './moreAsks.ts';
+import { isEarnings, type MissingPaper, MORE_ASKS_SWITCH, moreAsksOn, otherAccountMissing, OTHER_ACCOUNT_FLAG, restate, restOfPayMissing, SPENDING_ACCOUNT_FLAG, spendingAccountMissing } from './moreAsks.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -20,7 +20,7 @@ export type SentPaper = {
    questions?: unknown;
    answers?: unknown;
 };
-export type BorrowerPapers = { on: boolean; phones: Array<string | null>; sends: SentPaper[]; signUp: Extracted[]; reading: string[] };
+export type BorrowerPapers = { on: boolean; phones: Array<string | null>; sends: SentPaper[]; signUp: Extracted[]; /** Bank histories from sign-up, a proof link or the statement check. */ signUpBank?: Extracted[]; reading: string[] };
 
 const DAY = 86_400_000;
 /** A send still being read after this long has failed. */
@@ -37,7 +37,19 @@ export const missingFor = (b: BorrowerPapers, sendId: string): MissingPaper[] =>
       accountsOf(s.extracted!).map((d) => ({ ...d, send: s.id, asked: (Array.isArray(s.flags) ? s.flags : []).some((f: { code?: string }) => f?.code === OTHER_ACCOUNT_FLAG) }))
    );
    const own = sends.find((s) => s.id === sendId)?.extracted;
+   const flagged = (s: SentPaper, code: string) => (Array.isArray(s.flags) ? s.flags : []).some((f: { code?: string }) => f?.code === code);
+   // The team said yes with a bank history in front of them: that one and the older ones are settled.
+   const yesAt = sends.find((s) => s.decision === 'approved' && accountsOf(s.extracted!).some((d) => d.doc_type === 'bank_statement'))?.created_at ?? null;
    return [
+      spendingAccountMissing(
+         [
+            ...sends.flatMap((s) => accountsOf(s.extracted!).map((d) => ({ ...d, asked: flagged(s, SPENDING_ACCOUNT_FLAG), settled: !!yesAt && s.created_at <= yesAt }))),
+            ...b.signUp,
+            ...(b.signUpBank ?? []).map((d) => ({ ...d, settled: !!yesAt }))
+         ],
+         surelyTwoAccounts,
+         printsNumber
+      ),
       otherAccountMissing([...docs, ...b.signUp], b.phones, statementNumber),
       own && isEarnings(own.doc_type) ? restOfPayMissing(own, docs.filter((d) => d.send !== sendId)) : null
    ].filter((m): m is MissingPaper => m !== null);
@@ -46,7 +58,9 @@ export const missingFor = (b: BorrowerPapers, sendId: string): MissingPaper[] =>
 /** Null when it could not be read: the caller then knows nothing is sure. */
 export const loadBorrowerPapers = async (svc: Svc, userId: string): Promise<BorrowerPapers | null> => {
    const since = new Date(Date.now() - 120 * DAY).toISOString();
-   const [sends, scans, user, sw] = await Promise.all([
+   const scansOf = (types: string[]) =>
+      svc.from('document_scans').select('extracted').eq('user_id', userId).in('doc_type', types).neq('origin', 'income_doc').gte('created_at', since).order('created_at', { ascending: false }).limit(8);
+   const [sends, scans, bankScans, user, sw] = await Promise.all([
       svc
          .from('income_documents')
          .select('id, created_at, status, verdict, decision, extracted, flags, ai_note, questions, answers')
@@ -55,12 +69,13 @@ export const loadBorrowerPapers = async (svc: Svc, userId: string): Promise<Borr
          .order('created_at', { ascending: false })
          .limit(12),
       // What they sent at sign-up, on a proof link, or for the statement check.
-      svc.from('document_scans').select('extracted').eq('user_id', userId).in('doc_type', ['gcash_history', 'maya_history']).neq('origin', 'income_doc').gte('created_at', since).order('created_at', { ascending: false }).limit(8),
+      scansOf(['gcash_history', 'maya_history']),
+      scansOf(['bank_statement']),
       svc.from('users').select('whatsapp_number, viber_number').eq('id', userId).maybeSingle(),
       svc.from('telegram_bot_settings').select('value').eq('key', MORE_ASKS_SWITCH).maybeSingle()
    ]);
-   if (sends.error || user.error || scans.error) {
-      console.error('borrower papers not read', (sends.error ?? user.error ?? scans.error).message);
+   if (sends.error || user.error || scans.error || bankScans.error) {
+      console.error('borrower papers not read', (sends.error ?? user.error ?? scans.error ?? bankScans.error).message);
       return null;
    }
    const rows = (sends.data ?? []) as SentPaper[];
@@ -68,6 +83,7 @@ export const loadBorrowerPapers = async (svc: Svc, userId: string): Promise<Borr
       on: moreAsksOn(sw.data?.value),
       phones: [user.data?.whatsapp_number ?? null, user.data?.viber_number ?? null],
       sends: rows.filter((r) => r.status === 'done'),
+      signUpBank: ((bankScans.data ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter(usable),
       signUp: ((scans.data ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter(usable),
       reading: rows.filter((r) => (r.status === 'pending' || r.status === 'processing') && Date.now() - Date.parse(r.created_at) < READING_MS).map((r) => r.id)
    };

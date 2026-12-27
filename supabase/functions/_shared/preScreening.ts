@@ -23,7 +23,7 @@ import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_NOTE, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
-import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, notProof } from './goalCheck.ts';
+import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, NO_NAME_OUT, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { within } from './incomeDocPhotos.ts';
@@ -990,6 +990,7 @@ export async function gradePreScreening(
    // Papers sent later only add to a grade that is already there: that one stays the usual way.
    const byGoals = late ? Promise.resolve(false) : trial ? Promise.resolve(true) : loadGoalCheck(svc);
    let goalCheck: GoalCheck | GoalCheckFailed | null = null;
+   let ownRead: Promise<IncomeProofRead | null> | null = null;
    // What they said about lines on their papers (signup_paper_questions).
    const paperAnswers = loadPaperAnswers(svc, row.id);
    const geminiKey = await svc.rpc('gemini_api_key').then(
@@ -1144,6 +1145,7 @@ export async function gradePreScreening(
                : scans && !showOnly
                  ? new Promise((r) => (gotSecond = r))
                  : readIncomeDoc(apiKey, openFiles, photoReaderIf(photos, svc)).then((out) => out.read, () => null);
+         ownRead = secondPaperRead;
          copyGeminiGraded(
             { scans: scans && !showOnly, apiKey, files: openFiles, photos: () => photoReaderIf(photos, svc) },
             !goals
@@ -1393,6 +1395,9 @@ export async function gradePreScreening(
    const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
    const bets = goalsCount && gamblingNow?.count ? !isSmallBetting(gamblingNow.bet, (await settings).betsUnder) && listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
    if (bets && goalCheck && !('failed' in goalCheck)) goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['repay'], BET_AWAY) };
+   // The judges read the pictures; whether a line names anybody is counted from the rows of our own read of the same papers.
+   if (goalCheck && !('failed' in goalCheck) && (incomeRead?.no_name_out || (ownRead && (await within(ownRead, 20_000))?.no_name_out)))
+      goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['spending'], NO_NAME_OUT) };
    const beforeBets = capForPermit(applyUrgency(afterCut, urgency), permit);
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;

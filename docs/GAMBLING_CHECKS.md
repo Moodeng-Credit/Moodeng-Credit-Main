@@ -309,6 +309,21 @@ betting by name in other papers, and for the others we do not know. So it is **a
 - Not covered: other amounts every time, two a day, amounts under ₱500, a day split over two screenshots, and a sign-up
   history before any paper or loan request (the team sees it, the app does not ask yet).
 
+## Transfers with no name
+
+George, 2026-12-28. Some bank apps write every transfer as "Inter-bank fund transfer" and nothing more. A history like that was
+read as "regular transfers out, no gambling lines", so where the money goes was called shown. `_shared/noNameTransfers.ts`:
+
+- in a **peso bank history**, 60% or more of the money out goes in transfers that say neither who nor where, 8 or more of them
+  and ₱5,000 or more. Cash withdrawals, fees, QR payments and GCash "Send Money" are not counted;
+- and no **other account** of theirs shows at least half of the same days (another kind of wallet, another known bank, or
+  another account number).
+
+Then they are asked for the last 30 days of the account the money goes to (`moreAsks.ts`, question `p9`, flag
+`spending_account_not_sent`, switch `more_paper_asks`). Until it is here nothing is approved by itself and "All clean" is not
+said. It takes no points and turns nobody down. A typed answer goes to the team and does not lift it; the paper does, and so
+does a yes from the team. At sign-up the goal check then says "where the money goes" is not shown.
+
 ## How much was bet
 
 George, 2026-12-22: "users with some betting, under a total of 1000 pesos, it should warn us... a loan hold instead of an

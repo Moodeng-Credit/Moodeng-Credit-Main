@@ -5,12 +5,15 @@
 //
 //   other_account   a wallet history shows transfers with another number on their Moodeng account, and no history of that
 //                   number is on file. Load bought for that number is not a transfer (walletParty reads transfers only).
+//   spending_account   most of the money leaves a bank account in transfers that name nobody (noNameTransfers.ts), and no
+//                   history of another account over those days is on file. What they spend is in the account it went to.
 //   rest_of_pay     earnings screens (Deel, Upwork, Grab) that together show less than a month.
 //
 // Only the paper closes one of these: a typed answer goes to the team and stops the question, never the hold. The hold
 // means no automatic approval and no "lend" line. It is per borrower: the sign can be in an earlier send.
 // Switch telegram_bot_settings.more_paper_asks: on (default) | off. Pure: no I/O, no clock.
 import { walletParty } from './businessWallet.ts';
+import { type NoNameOut, noNameOut } from './noNameTransfers.ts';
 import type { AiDirection, BorrowerAnswer, BorrowerQuestion, Extracted } from './incomeDocs.ts';
 
 export const MORE_ASKS_SWITCH = 'more_paper_asks';
@@ -18,10 +21,12 @@ export const moreAsksOn = (value: string | null | undefined): boolean => String(
 
 export const OTHER_ACCOUNT_FLAG = 'other_account_not_sent';
 export const REST_OF_PAY_FLAG = 'earnings_part_month';
-const HOLD_FLAGS = new Set<string>([OTHER_ACCOUNT_FLAG, REST_OF_PAY_FLAG]);
+export const SPENDING_ACCOUNT_FLAG = 'spending_account_not_sent';
+const HOLD_FLAGS = new Set<string>([OTHER_ACCOUNT_FLAG, REST_OF_PAY_FLAG, SPENDING_ACCOUNT_FLAG]);
 /** Question ids: shown on the loan form and the home card (the form hides only p0, p3 and p4). */
 export const REST_OF_PAY_ID = 'p6';
 export const OTHER_ACCOUNT_ID = 'p7';
+export const SPENDING_ACCOUNT_ID = 'p9';
 
 /** Small change between two wallets says nothing; from here the other account is part of their money. */
 export const OTHER_ACCOUNT_MIN = 500;
@@ -46,7 +51,9 @@ const dayNo = (iso: string | null | undefined): number | null => {
 export type MissingPaper =
    // unsure: after our ask they sent a wallet history that prints no number. A person looks; they are not asked again.
    | { key: 'other_account'; last4: string; moneyIn: number; moneyOut: number; unsure: boolean }
-   | { key: 'rest_of_pay'; from: string; to: string; days: number };
+   | { key: 'rest_of_pay'; from: string; to: string; days: number }
+   // unsure: after our ask they sent a bank history that may be the other account or the same one again.
+   | ({ key: 'spending_account'; unsure: boolean } & NoNameOut);
 
 /**
  * Their own other wallet, seen in a transfer and never sent. The one with the most money moved. `docs` newest first.
@@ -93,6 +100,44 @@ const daysCovered = (periods: Array<[number, number]>): number => {
    return days;
 };
 
+/** The days a history shows: its printed period, else its rows. */
+const daysOf = (d: Pick<Doc, 'period_start' | 'period_end' | 'transactions'>): [number, number] | null => {
+   const rows = d.transactions.map((t) => dayNo(t.date)).filter((n): n is number => n !== null);
+   const a = dayNo(d.period_start) ?? (rows.length ? Math.min(...rows) : null);
+   const b = dayNo(d.period_end) ?? (rows.length ? Math.max(...rows) : null);
+   return a !== null && b !== null && b >= a ? [a, b] : null;
+};
+
+/** One history for spendingAccountMissing. `asked`: that send carried our ask. `settled`: the team approved it as it is. */
+export type SpendingDoc = Extracted & { asked?: boolean; settled?: boolean };
+/**
+ * Most of the money leaves a bank account without a name, and no other account shows those days. `docs` newest first.
+ * `two` and `numbered` are docAccounts.ts surelyTwoAccounts and printsNumber. The other account counts from half of the same
+ * days on; which transfer went where is not checked, a person sees both. Pure.
+ */
+export const spendingAccountMissing = (
+   docs: readonly SpendingDoc[],
+   two: (a: Extracted, b: Extracted) => boolean,
+   numbered: (d: Extracted) => boolean
+): Extract<MissingPaper, { key: 'spending_account' }> | null => {
+   for (const [i, d] of docs.entries()) {
+      const found = d.settled ? null : noNameOut(d);
+      if (!found) continue;
+      const own = daysOf(d);
+      const seen = docs
+         .filter((o) => o !== d && o.transactions.length > 0 && two(d, o))
+         .map(daysOf)
+         .filter((p): p is [number, number] => p !== null)
+         .map(([a, b]): [number, number] => (own ? [Math.max(a, own[0]), Math.min(b, own[1])] : [a, b]))
+         .filter(([a, b]) => b >= a);
+      if (own ? daysCovered(seen) >= (own[1] - own[0] + 1) / 2 : seen.length) continue;
+      const askedAt = docs.findIndex((o) => o.asked);
+      const unsure = askedAt > 0 && docs.slice(0, askedAt).some((o, n) => n !== i && o.doc_type === 'bank_statement' && o.transactions.length > 0 && !numbered(o));
+      return { key: 'spending_account', ...found, unsure };
+   }
+   return null;
+};
+
 /** This send is an earnings screen, and with the earlier ones it still shows less than a month. Pure. */
 export const restOfPayMissing = (doc: Doc, others: readonly Doc[]): Extract<MissingPaper, { key: 'rest_of_pay' }> | null => {
    if (!EARNINGS.has(doc.doc_type) || !doc.transactions?.length) return null;
@@ -113,11 +158,17 @@ const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
 
 /** What the team reads under "Still missing". Pure. */
 export const missingPaperName = (m: MissingPaper): string =>
-   m.key === 'rest_of_pay' ? 'the rest of the month’s pay' : m.unsure ? `a person’s look at the wallet they sent (is it …${m.last4}?)` : `the history of their other wallet (…${m.last4})`;
+   m.key === 'rest_of_pay' ? 'the rest of the month’s pay' : m.key === 'spending_account' ? (m.unsure ? 'a person’s look at the bank history they sent (is it the account their money goes to?)' : 'the history of the account their money goes to') : m.unsure ? `a person’s look at the wallet they sent (is it …${m.last4}?)` : `the history of their other wallet (…${m.last4})`;
 
 /** The team's flag. `said` = what they typed when we asked before. Pure. */
 export const missingPaperFlag = (m: MissingPaper, said: string | null = null) => {
    const words = said ? ` They said: “${said.slice(0, 160)}”` : '';
+   if (m.key === 'spending_account')
+      return {
+         code: SPENDING_ACCOUNT_FLAG,
+         severity: 'info' as const,
+         detail: `We can’t see where their money goes: ${m.n} transfers out with no name on them, ${peso(m.php)} of the ${peso(m.out)} that left. ${m.unsure ? 'They sent a bank history after we asked, but it prints no number: check that it is another account.' : 'Get the history of the account it went to before deciding.'}${words}`
+      };
    return m.key === 'other_account'
       ? {
            code: OTHER_ACCOUNT_FLAG,
@@ -147,6 +198,15 @@ export const missingPaperQuestion = (m: MissingPaper, country: 'Philippines' | '
             : `Nakita rin namin ang isa mo pang account (number na nagtatapos sa ${m.last4}). Paki-send din ang huling 30 days nito.`, // FIL: native check
          kind: 'file'
       };
+   if (m.key === 'spending_account')
+      return {
+         id: SPENDING_ACCOUNT_ID,
+         team: `${m.n} transfers out name nobody (${peso(m.php)}). Asked for the last 30 days of the account the money goes to.`,
+         en: `Your bank history shows ${m.n} transfers out, ${peso(m.php)} in all, but not where the money went. Please send the last 30 days of the account you send it to, like GCash, Maya or another bank.`,
+         // Pesos only, so no Indonesian. FIL: native check
+         local: `May ${m.n} transfer palabas sa bank history mo, ${peso(m.php)} lahat, pero hindi nakasulat kung saan napunta ang pera. Paki-send ang huling 30 days ng account na pinapadalhan mo, tulad ng GCash, Maya o ibang bank.`,
+         kind: 'file'
+      };
    const dates = m.from === m.to ? shortDay(m.from) : `${shortDay(m.from)} to ${shortDay(m.to)}`;
    const datesFil = m.from === m.to ? shortDay(m.from) : `${shortDay(m.from)} hanggang ${shortDay(m.to)}`;
    const datesId = m.from === m.to ? shortDay(m.from) : `${shortDay(m.from)} sampai ${shortDay(m.to)}`;
@@ -160,7 +220,10 @@ export const missingPaperQuestion = (m: MissingPaper, country: 'Philippines' | '
       kind: 'file'
    };
 };
-const ID_OF: Record<MissingPaper['key'], string> = { other_account: OTHER_ACCOUNT_ID, rest_of_pay: REST_OF_PAY_ID };
+const ID_OF: Record<MissingPaper['key'], string> = { other_account: OTHER_ACCOUNT_ID, rest_of_pay: REST_OF_PAY_ID, spending_account: SPENDING_ACCOUNT_ID };
+const ID_OF_FLAG: Record<string, string> = { [OTHER_ACCOUNT_FLAG]: OTHER_ACCOUNT_ID, [REST_OF_PAY_FLAG]: REST_OF_PAY_ID, [SPENDING_ACCOUNT_FLAG]: SPENDING_ACCOUNT_ID };
+/** Sent after our ask, and only a person can say if it is the right one: they are not asked again. Pure. */
+export const waitsForPerson = (m: MissingPaper): boolean => m.key !== 'rest_of_pay' && m.unsure;
 
 /** What they typed the last time we asked for this paper (newest send first), or null. Pure. */
 export const saidBefore = (key: MissingPaper['key'], earlier: ReadonlyArray<{ answers?: unknown }>): string | null => {
@@ -197,12 +260,12 @@ export const restate = (
    const want = new Set<string>(missing.map(codeOf));
    const gone = flags.filter((f) => HOLD_FLAGS.has(f.code) && !want.has(f.code));
    const added = missing.filter((m) => !flags.some((f) => f.code === codeOf(m)));
-   const nowUnsure = missing.filter((m) => m.key === 'other_account' && m.unsure && flags.some((f) => f.code === codeOf(m) && !f.detail.includes('prints no number')));
+   const nowUnsure = missing.filter((m) => waitsForPerson(m) && flags.some((f) => f.code === codeOf(m) && !f.detail.includes('prints no number')));
    if (!gone.length && !added.length && !nowUnsure.length) return null;
    const answered = new Set((Array.isArray(row.answers) ? (row.answers as BorrowerAnswer[]) : []).map((a) => a?.id));
    // No longer missing, or sent and waiting for a person: the open ask goes.
    const closed = new Set(
-      [...(gone.some((f) => f.code === OTHER_ACCOUNT_FLAG) || nowUnsure.length ? [OTHER_ACCOUNT_ID] : []), ...(gone.some((f) => f.code === REST_OF_PAY_FLAG) ? [REST_OF_PAY_ID] : [])].filter((x) => !answered.has(x))
+      [...gone.map((f) => ID_OF_FLAG[f.code]), ...nowUnsure.map((m) => ID_OF[m.key])].filter((x) => !answered.has(x))
    );
    const left = questions?.filter((q) => !closed.has(q.id)) ?? null;
    const note = row.ai_note?.trim() || null;

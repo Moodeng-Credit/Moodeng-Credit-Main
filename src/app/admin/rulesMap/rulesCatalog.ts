@@ -743,6 +743,14 @@ export const RULES: Rule[] = [
       then: 'The team sees the most likely reason and one question.'
    },
    {
+      id: 'i_noname',
+      group: 'inside',
+      name: 'Money leaves with no name on it',
+      when: 'In a bank history, 60% or more of the money out goes in transfers that name nobody (8 or more, ₱5,000 or more), and no other account of theirs shows those days.',
+      effect: 'ask',
+      then: 'We ask for the account the money goes to. No automatic yes until it is here. Never a no by itself.'
+   },
+   {
       id: 'd_bet',
       group: 'decline',
       name: 'Betting, ₱1,000 or more',
