@@ -148,3 +148,8 @@ Deno.test('a little betting: the team card says how much and what to do, and it 
    assert(teamCheckNote({ reasons: ['small_betting'], facts: { bet_open: 10 } }).includes('amount not read'));
    assert(teamCheckNote(null).includes('A person has to look first'));
 });
+
+Deno.test('a lot of betting that waits (asked first, 2026-12-27) never says it is under ₱1,000', () => {
+   const t = teamCheckNote({ reasons: ['gambling'], facts: { bet_php: 5000, bet_names: ['Play Zone'] } });
+   assert(t.includes('₱5,000') && t.includes('before we asked who it was for') && !t.includes('Not over'), t);
+});

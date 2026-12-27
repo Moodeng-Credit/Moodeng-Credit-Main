@@ -6,6 +6,10 @@
 // Nobody is approved or turned down here. The automatic follow-up loop (preScreeningAsk.ts) goes first: while it is on
 // somebody, they are not in betting_goal_due.
 //
+// Held for ₱1,000 or more of betting in their history (George 2026-12-27, incomeDocGambling.ts → public.bet_ask_start): two
+// short questions, at most twice, also for somebody already approved. `dry: true, held: true` with ids = users shows what it
+// would do for anybody, decided or not.
+//
 // Switch: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL).
 import { adminUserUrl } from './adminCards.ts';
 import { askedWords, type Picked, UNSURE_WORDS } from './agentProof.ts';
@@ -22,6 +26,9 @@ import {
    type Goal,
    goalAsks,
    goalList,
+   HELD_ROUNDS,
+   heldFacts,
+   type HeldFacts,
    keepChecked,
    LABEL,
    type Lang,
@@ -58,6 +65,7 @@ const DAY = 24 * HOUR;
 const MAX_CHAT = 60;
 const MAX_TRIES = 6;
 const SORT_URL = 'https://moodeng.app/admin/new-applicants?view=sort';
+const REQUESTS_URL = 'https://moodeng.app/admin/requests';
 
 type Due = { pre_screening_id: string; user_id: string; contact_id: string | null; last_wrote: string | null; news_at: string | null };
 type User = {
@@ -85,6 +93,8 @@ export type Saved = {
    retry_at: string | null;
    ended_at: string | null;
    told_at: string | null;
+   /** Since when a lot of betting in their history waits for these answers (public.bet_ask_start). */
+   held_at?: string | null;
    updated_at: string;
 };
 
@@ -103,7 +113,9 @@ export type GoalDeps = {
    read: (svc: Svc, contactId: string) => Promise<PageMessage[] | null>;
    ai: (feature: string, system: string, user: string) => Promise<unknown>;
    send: (contactId: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
-   post: (svc: Svc, text: string, userId: string, username: string | null) => Promise<void>;
+   post: (svc: Svc, text: string, userId: string, username: string | null, approved: boolean) => Promise<void>;
+   /** How much they bet, next to their pay: for somebody held for it. */
+   facts: (svc: Svc, userId: string) => Promise<HeldFacts | null>;
    /** An agent who said it all shows it with receipts (agentProof.ts): which payments, and the link. */
    picks: (svc: Svc, userId: string) => Promise<AgentPicks>;
    askProof: (svc: Svc, userId: string, picked: Picked) => Promise<boolean>;
@@ -118,14 +130,19 @@ const real: GoalDeps = {
    askProof: askAgent,
    // Shorter than its own limit: the post must go out before this run is stopped.
    whose: (svc, userId, dry) => whoseNow(svc, userId, { dry, ms: 45_000 }),
-   post: async (svc, text, userId, username) => {
+   facts: async (svc, userId) => {
+      const { data, error } = await svc.rpc('bet_held_facts', { p_user: userId });
+      if (error) console.error('[betting goal] betting and pay not read:', error.message);
+      return (data ?? null) as HeldFacts | null;
+   },
+   post: async (svc, text, userId, username, approved) => {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
       const url = adminUserUrl(userId, username);
       if (data?.value)
          await sendTelegramMessage(data.value, text.slice(0, 3900), {
             inlineKeyboard: [
                [
-                  { text: '✅ Approve or reject', url: SORT_URL },
+                  approved ? { text: '✅ Their request', url: REQUESTS_URL } : { text: '✅ Approve or reject', url: SORT_URL },
                   { text: '👤 Open in admin', url }
                ]
             ]
@@ -139,7 +156,7 @@ const real: GoalDeps = {
 };
 
 const SCREEN_FIELDS =
-   'id, name, user_id, team_decision, grade, asks, followup_questions, followup_answers, followup_sent_at, auto_check, intake_reads, graded_at';
+   'id, name, user_id, team_decision, team_decided_at, grade, asks, followup_questions, followup_answers, followup_sent_at, auto_check, intake_reads, graded_at';
 const LINK_FIELDS = 'id, items, answers, status, created_at, sent_at, submitted_at, expires_at, submit_count, ai_ask, ai_read';
 const USER_FIELDS = 'username, display_name, preferred_locale, market, loan_access_status, blocked_for_good_at, ghosted_at, messenger_psid';
 
@@ -163,7 +180,7 @@ const load = async (svc: Svc, due: Due, now: number) => {
       one(svc.from('betting_goals').select('*').eq('pre_screening_id', due.pre_screening_id).maybeSingle())
    ]);
    return {
-      screen: screen as (Screen & { graded_at: string }) | null,
+      screen: screen as (Screen & { graded_at: string; team_decided_at?: string | null }) | null,
       links: (links ?? []) as Link[],
       user: user as User | null,
       saved: saved as Saved | null
@@ -178,6 +195,13 @@ const settled = (s: Screen | null, u: User | null) =>
    u.loan_access_status === 'rejected' ||
    !!u.blocked_for_good_at ||
    !!u.ghosted_at;
+
+/** The same for somebody held for betting: a yes from before the hold does not stop the questions. Pure. */
+const heldSettled = (s: Screen & { team_decided_at?: string | null }, u: User, heldAt: string) =>
+   u.loan_access_status === 'rejected' ||
+   !!u.blocked_for_good_at ||
+   !!u.ghosted_at ||
+   (!!s.team_decision && Date.parse(s.team_decided_at ?? '') > Date.parse(heldAt));
 
 const langOf = (u: User): Lang =>
    u.preferred_locale === 'en' ? 'en' : u.market === 'ID' ? 'id' : u.preferred_locale === 'fil' ? 'fil' : 'en';
@@ -206,11 +230,14 @@ export type GoalRun = {
 };
 
 /** One person. dry = nothing saved, sent or posted. Throws when the chat or the AI can't be read. */
-export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean }, deps: GoalDeps): Promise<GoalRun> => {
+export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean; held?: boolean }, deps: GoalDeps): Promise<GoalRun> => {
    const { now } = o;
    const { screen: s, links, user: u, saved: before } = await load(svc, due, now);
    const who = u?.display_name?.trim() || (u?.username ? `@${u.username}` : due.user_id.slice(0, 8));
-   if (!s || !u || settled(s, u)) return { who, matter: 'none', goals: [], move: 'nothing', why: 'already decided' };
+   // `held` in a dry look: as if they were held now, whatever was decided since.
+   const held = !!before?.held_at || (!!o.dry && !!o.held);
+   if (!s || !u || (o.dry && o.held ? false : before?.held_at ? heldSettled(s, u, before.held_at) : settled(s, u)))
+      return { who, matter: 'none', goals: [], move: 'nothing', why: 'already decided' };
 
    // The link with the team's questions, also when a newer link asks for their papers (papersRule.ts).
    const link = links.filter((l) => l.status === 'open' && Date.parse(l.expires_at) > now && isApplicantAsk(l.items)).at(-1) ?? null;
@@ -227,6 +254,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    let matter = matterOf({ answers: s.grade?.answers as never, flags, asked, linkOpen: !!link });
    // Known to work for a betting site from an earlier read: that does not go away.
    if (saved?.matter === 'agent') matter = 'agent';
+   // A stated agent has their own list; everybody else who is held gets the two short questions and nothing more.
+   if (held && matter !== 'agent') matter = 'held';
 
    // An agent who has not said it all is asked by the automatic follow-up first (heldAsk.ts): never the same question twice.
    const loop = s.asks?._loop as { stopped?: string | null } | undefined;
@@ -293,7 +322,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
          const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files));
          const got = foundIn(raw, goals, lines);
          covered = got.covered;
-         if (got.agent && matter !== 'agent') {
+         if (got.agent && matter !== 'agent' && matter !== 'held') {
             matter = 'agent';
             goals = goalList(matter, parts, known);
          }
@@ -326,6 +355,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const move = nextMove({
       goals,
       nothingToAsk: !asks.length,
+      ...(matter === 'held' ? { maxRounds: HELD_ROUNDS } : {}),
       rounds: saved?.rounds ?? 0,
       now,
       lastWrote,
@@ -337,6 +367,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
 
    const papersOpen = !!link && parts.some((p) => p.paper);
    const rounds = saved?.rounds ?? 0;
+   // The first message to somebody held never starts with "thank you, we still need this".
+   const askedBefore = rounds > 0 || (matter !== 'held' && asked.length > 0);
    const row = {
       ...base,
       matter,
@@ -376,12 +408,12 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       return {
          ...result,
          until: iso(move.until),
-         ...(o.dry ? { talk: lines, text: askText(s.name ?? u.display_name, asks, langOf(u), asked.length > 0) } : {})
+         ...(o.dry ? { talk: lines, text: askText(s.name ?? u.display_name, asks, langOf(u), askedBefore) } : {})
       };
    }
 
    if (move.do === 'ask') {
-      const text = askText(s.name ?? u.display_name, asks, langOf(u), rounds > 0 || asked.length > 0);
+      const text = askText(s.name ?? u.display_name, asks, langOf(u), askedBefore);
       if (o.dry) return { ...result, text, talk: lines };
       // Taken first, sent after.
       if (
@@ -397,7 +429,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       const again = (await one(svc.from('pre_screenings').select('team_decision').eq('id', s.id).maybeSingle())) as {
          team_decision: string | null;
       } | null;
-      if (!again || again.team_decision) return { ...result, move: 'nothing', why: 'already decided' };
+      if (!again || (again.team_decision && !(held && again.team_decision === s.team_decision)))
+         return { ...result, move: 'nothing', why: 'already decided' };
       const sent = contact
          ? await deps.send(contact, text).catch(() => ({ ok: false, reason: 'error' }))
          : { ok: false, reason: 'no_contact' };
@@ -431,6 +464,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             ...(o.dry ? { talk: lines, proof: picked } : {})
          };
       }
+      const facts = matter === 'held' ? heldFacts(await deps.facts(svc, due.user_id).catch(() => null)) : null;
       const newFlags = flagsAfter(flags, matter as Matter, goals, moneySeen(s!.intake_reads));
       const postWith = (proof: Picked | null) =>
          teamPost({
@@ -441,7 +475,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             rounds: asksSent,
             papersOpen,
             proof: proof && askedWords(proof),
-            note: look?.unsure ? UNSURE_WORDS : null
+            note: look?.unsure ? UNSURE_WORDS : null,
+            facts
          });
       const whose = () => (matter === 'link' ? Promise.resolve([]) : deps.whose(svc, due.user_id, !!o.dry));
       const why = ended.how === 'person' ? ended.why : undefined;
@@ -492,26 +527,26 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
       // One post when it is settled; when we stop, one post, and one more only if they said something new since.
       if (ended.how === 'done' || !saved?.told_at || progress) {
          post = [post, ...(await whose())].join('\n');
-         await deps.post(svc, post, due.user_id, u!.username);
+         await deps.post(svc, post, due.user_id, u!.username, u!.loan_access_status === 'approved');
          await take({ state: ended.how === 'done' ? 'done' : 'person', rounds: asksSent, ended_at: iso(now), told_at: iso(now) });
       }
       return { ...result, move: ended.how, why, post, closesLink: closes, flags: newFlags };
    }
 };
 
-export type GoalOptions = { dry?: boolean; ids?: string[]; limit?: number; now?: number };
+export type GoalOptions = { dry?: boolean; held?: boolean; ids?: string[]; limit?: number; now?: number };
 /** One run, one person after the other. Never throws for one person. */
 export const runBettingGoal = async (svc: Svc, o: GoalOptions = {}, deps: GoalDeps = real) => {
    const now = o.now ?? Date.now();
    if (o.dry && !o.ids?.length) return { ok: false, reason: 'dry needs ids' };
    const { data, error } = o.dry
-      ? await svc.rpc('betting_goal_look', { p_ids: o.ids!.slice(0, 8) })
+      ? await svc.rpc(o.held ? 'bet_held_look' : 'betting_goal_look', { p_ids: o.ids!.slice(0, 8) })
       : await svc.rpc('betting_goal_due', { p_limit: o.limit ?? 5 });
    if (error) return { ok: false, reason: error.message };
    const people: Array<Partial<GoalRun> & { id: string; failed?: string }> = [];
    for (const due of (data ?? []) as Due[]) {
       try {
-         people.push({ id: due.pre_screening_id, ...(await runOne(svc, due, { now, dry: o.dry }, deps)) });
+         people.push({ id: due.pre_screening_id, ...(await runOne(svc, due, { now, dry: o.dry, held: o.held }, deps)) });
       } catch (err) {
          const why = (err instanceof Error ? err.message : String(err)).slice(0, 160);
          // Never their words in a log.

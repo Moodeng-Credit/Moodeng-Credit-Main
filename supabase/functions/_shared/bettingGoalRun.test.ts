@@ -124,6 +124,7 @@ const deps = (chat: PageMessage[], ask: GoalDeps['ai'], sentOk = true) => {
       post: (_s, t) => (posts.push(t), Promise.resolve()),
       picks: () => Promise.resolve({ picked: null, unsure: false }),
       askProof: () => Promise.resolve(false),
+      facts: () => Promise.resolve({ php: 4200, open: 0, pay: 21000, days: 90 }),
       whose: () => Promise.resolve([])
    };
    return { d, sent, posts };
@@ -434,4 +435,83 @@ Deno.test('New applicants: not "your yes or no" while a betting question is open
       withBetting([person], [{ ...row, state: 'done', goals: [{ label: 'x', state: 'answered' }] }], [], NOW)[0].standing.text,
       'They answered: your yes or no'
    );
+});
+
+// Held for ₱1,000 or more of betting (George 2026-12-27): asked first, also after a yes from before the hold.
+const HELD_ROW = { matter: 'held', goals: [], state: 'open', rounds: 0, read_to: null, tries: 0, held_at: ago(20), updated_at: ago(20) };
+const NO_SAY = { grade: { answers: [] }, auto_check: { flags: ['🎰 Gambling in their statement: X'] } };
+
+Deno.test('held: a person who passed them before the hold, or approved them for loans, does not stop the two questions', async () => {
+   for (const over of [
+      { screen: { ...NO_SAY, team_decision: 'good', team_decided_at: ago(200) } },
+      { screen: { ...NO_SAY, team_decision: 'good', team_decided_at: ago(200) }, user: { loan_access_status: 'approved' } }
+   ]) {
+      const w = world({ ...over, link: null, goal: HELD_ROW });
+      const { d, sent, posts } = deps(
+         [say(30, true, 'ok po')],
+         ai(() => [])
+      );
+      await runBettingGoal(w.svc, { now: NOW }, d);
+      assertEquals([sent.length, posts.length], [1, 0]);
+      assertStringIncludes(sent[0], 'for you, for other people, or both?');
+      assertStringIncludes(sent[0], 'A quick question');
+      assertEquals([w.goal().state, w.goal().rounds, w.goal().matter], ['asked', 1, 'held']);
+   }
+});
+
+Deno.test('held: decided after the hold, or turned down = nothing is asked', async () => {
+   for (const over of [
+      { screen: { ...NO_SAY, team_decision: 'good', team_decided_at: ago(5) } },
+      { screen: NO_SAY, user: { loan_access_status: 'rejected' } }
+   ]) {
+      const w = world({ ...over, link: null, goal: HELD_ROW });
+      const { d, sent, posts } = deps(
+         [say(30, true, 'ok po')],
+         ai(() => [])
+      );
+      await runBettingGoal(w.svc, { now: NOW }, d);
+      assertEquals([sent.length, posts.length], [0, 0]);
+   }
+});
+
+Deno.test('held: they say they load for others = one post with the money and the pay, no agent list, no receipts asked', async () => {
+   const w = world({ screen: NO_SAY, link: null, goal: { ...HELD_ROW, state: 'asked', rounds: 1, asked_at: ago(60), read_to: ago(60) } });
+   const words = 'i load for my neighbors, i put 5 on top of every 50';
+   const read = (_f: string, _s: string, user: string) => {
+      const got = JSON.parse(user);
+      if (_f === 'betting_goal_check')
+         return Promise.resolve({ items: got.items.map((x: { i: number }) => ({ i: x.i, ok: true, value_ok: true })) });
+      const n = lineOf(got.talk, 'neighbors');
+      return Promise.resolve({
+         agent: { yes: true, line: n, quote: 'i load for my neighbors' },
+         points: [pick('whose', 'i load for my neighbors', 'others', n), pick('adds', 'i put 5 on top of every 50', '₱5 for each ₱50', n)]
+      });
+   };
+   const { d, sent, posts } = deps([say(60, false, 'Were they for you, for other people, or both?'), say(30, true, words)], read);
+   let picked = 0;
+   d.picks = () => (picked++, Promise.resolve({ picked: null, unsure: false }));
+   await runBettingGoal(w.svc, { now: NOW }, d);
+   assertEquals([sent.length, posts.length, picked], [0, 1, 0]);
+   assertStringIncludes(posts[0], '₱4,200 went to betting');
+   assertStringIncludes(posts[0], 'i put 5 on top of every 50');
+   assertEquals([w.goal().state, w.goal().matter], ['done', 'held']);
+   assertEquals(w.tables.pre_screenings[0].team_decision, null);
+});
+
+Deno.test('held, dry look at anybody: says what it would ask, saves and sends nothing', async () => {
+   const w = world({
+      screen: { ...NO_SAY, team_decision: 'not_fit', team_decided_at: ago(5) },
+      link: null,
+      user: { loan_access_status: 'rejected' }
+   });
+   const { d, sent, posts } = deps(
+      [say(30, true, 'ok po')],
+      ai(() => [])
+   );
+   const r = (await runBettingGoal(w.svc, { now: NOW, dry: true, held: true, ids: ['u1'] }, d)) as {
+      people: Array<{ move?: string; text?: string }>;
+   };
+   assertEquals(r.people[0].move, 'ask');
+   assertStringIncludes(r.people[0].text!, 'both?');
+   assertEquals([sent.length, posts.length, w.tables.betting_goals.length], [0, 0, 0]);
 });

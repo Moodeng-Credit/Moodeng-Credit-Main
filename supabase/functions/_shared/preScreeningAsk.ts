@@ -39,8 +39,8 @@ export { listedGamblingNames };
 import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { isLockedPdf, remindLockedPdfs } from './lockedPdfAsk.ts';
 import { openPathOf } from './lockedPdfs.ts';
-import { BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
-import { agentHeldLine, BETTING_AGENTS_KEY, closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine, statedAgentShows } from './incomeDocGambling.ts';
+import { askFirst, BETS_SETTING_KEY, isSmallBetting, smallBetsUnder } from './betSize.ts';
+import { agentHeldLine, askFirstLine, BETTING_AGENTS_KEY, closedForGambling, loadGamblingRejectMode, rejectForGambling, smallBettingLine, statedAgentShows } from './incomeDocGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -777,7 +777,8 @@ async function sampleNotFit(svc: SupabaseClient, row: Row, card: { chat: number 
 
 /**
  * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
- * 2026-12-13: "do it for all future ones"; under ₱1,000 in all only a warning since 2026-12-22, betSize.ts), by the same rule as a proof of income (incomeDocGambling.ts: new
+ * 2026-12-13: "do it for all future ones"; under ₱1,000 in all only a warning since 2026-12-22, betSize.ts; over it held and
+ * asked first since 2026-12-27), by the same rule as a proof of income (incomeDocGambling.ts: new
  * person rejected, approved / funded borrower gets no new loans, let back in by the team → nothing automatic,
  * setting observe / off respected). True when it closed the pre-screening. Never throws: on any failure the 🎰
  * flag still stops the automatic ✅ and the team decides, as before.
@@ -816,6 +817,13 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
          // They told us they are an agent for a betting site, and players' money does go through: a person decides.
          if ((await setting(svc, BETTING_AGENTS_KEY)) === 'on' && statedAgentShows(row)) {
             await sendTelegramMessage(card.chat, `${agentHeldLine(bet, 'pre-screening history')}\n${names.slice(0, 4).join(', ')}`, {
+               replyToMessageId: card.msg
+            }).catch(() => undefined);
+            return false;
+         }
+         // Asked before anybody says no (George 2026-12-27). No account, so no chat to ask in yet: a person decides.
+         if (mode === 'reject' && askFirst(await setting(svc, BETS_SETTING_KEY))) {
+            await sendTelegramMessage(card.chat, `${askFirstLine(bet, 'pre-screening history', 'no')}\n${names.slice(0, 4).join(', ')}`, {
                replyToMessageId: card.msg
             }).catch(() => undefined);
             return false;
@@ -1136,7 +1144,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       }
       // A paper that says itself it is not real → turned down, whatever the score, also when it came later (George 2026-12-26).
       if (await sampleNotFit(svc, row, card)) return;
-      // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
+      // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13), or held and asked first (2026-12-27).
       if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file names the AI tool) → ❌ (George 2026-11-29). An AI stamp alone waits for a person.
       // Papers sent after applying never turn anyone down by themselves, and the read covers all papers together: then

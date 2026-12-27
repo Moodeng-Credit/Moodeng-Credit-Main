@@ -8,6 +8,8 @@ import {
    type Goal,
    goalAsks,
    goalList,
+   HELD_ROUNDS,
+   heldFacts,
    keepChecked,
    type Line,
    linkAnswerText,
@@ -271,4 +273,96 @@ Deno.test('the post has their words, what is open, and never a yes or no', () =>
    assertStringIncludes(post, 'Luckyhippo.example');
    assertStringIncludes(post, '❓ Still not said: whose account the players’ money goes through, if they bet themselves');
    assertStringIncludes(linkAnswerText(goals), 'From Messenger. what they do there: top up of members is my job there');
+});
+
+// ₱1,000 or more of betting in the history: asked first, then a person decides (George 2026-12-27). All made up.
+const HELD_LINES: Line[] = [
+   { n: 1, who: 'us', where: 'Messenger', at: at(1), text: 'Were they for you, for other people, or both?' },
+   { n: 2, who: 'them', where: 'Messenger', at: at(2), text: 'for my neighbors po, i put 5 on top of every 50' }
+];
+const heldRead = (value: string) =>
+   foundIn(
+      {
+         points: [
+            { key: 'whose', said: 'answered', line: 2, quote: 'for my neighbors po', value },
+            { key: 'adds', said: 'answered', line: 2, quote: 'i put 5 on top of every 50', value: '₱5 for each ₱50' }
+         ]
+      },
+      goalList('held', [], []),
+      HELD_LINES
+   ).goals;
+
+Deno.test('held: two short questions, never the agent list', () => {
+   const goals = goalList('held', [], []);
+   assertEquals(
+      goals.map((g) => g.key),
+      ['whose', 'adds']
+   );
+   const asks = goalAsks('held', goals, [], NONE, 'PH');
+   assertEquals(asks.length, 2);
+   assertStringIncludes(asks[0].en, 'for you, for other people, or both?');
+   assertStringIncludes(asks[1].en, 'how much do you add for each ₱50?');
+   for (const a of asks) assert(!/agent|partner|proof|loan|gambl/i.test(`${a.en} ${a.local}`), a.en);
+});
+
+Deno.test('held: for other people, with what they add = settled; for themselves = the second question goes', () => {
+   assertEquals(openGoals(settleGoals('held', [], [], heldRead('others'), NONE)), []);
+   const own = settleGoals('held', [], [], [goal('whose', { state: 'answered', value: 'me', said: 'mine' })], NONE);
+   assertEquals(
+      own.map((g) => g.key),
+      ['whose']
+   );
+   const both = settleGoals('held', [], [], [goal('whose', { state: 'answered', value: 'both', said: 'both' })], NONE);
+   assertEquals(
+      openGoals(both).map((g) => g.key),
+      ['adds']
+   );
+   assertEquals(goalAsks('held', both, [], NONE, 'PH').length, 1);
+   assertEquals(openGoals(settleGoals('held', [], [], [goal('whose', { state: 'refused', said: 'no comment' })], NONE)), []);
+});
+
+Deno.test('held: a word that is not me / others / both is not an answer, and a doubtful one goes', () => {
+   assertEquals(
+      heldRead('friends').map((g) => g.key),
+      ['adds']
+   );
+   const kept = keepChecked(heldRead('others'), {
+      items: [
+         { i: 1, ok: true, value_ok: false },
+         { i: 2, ok: true, value_ok: true }
+      ]
+   });
+   assertEquals(
+      kept.map((g) => g.key),
+      ['adds']
+   );
+});
+
+Deno.test('held: at most two messages', () => {
+   const o = {
+      goals: goalList('held', [], []),
+      now: Date.UTC(2026, 11, 20, 4),
+      lastWrote: Date.UTC(2026, 11, 20, 3),
+      teamTypedAt: null,
+      daytime: () => true,
+      waitingSince: null,
+      putOffAt: null
+   };
+   assertEquals(nextMove({ ...o, rounds: 1, maxRounds: HELD_ROUNDS }).do, 'ask');
+   assertEquals(nextMove({ ...o, rounds: 2, maxRounds: HELD_ROUNDS }), { do: 'person', why: 'rounds' });
+});
+
+Deno.test('held: the flag says they bet only when they said so; the post has the money next to the pay', () => {
+   const others = settleGoals('held', [], [], heldRead('others'), NONE);
+   assertEquals(flagsAfter(['🎰 Gambling in their statement: X'], 'held', others, null), ['🎰 Gambling in their statement: X']);
+   const both = settleGoals('held', [], [], heldRead('both'), NONE);
+   assertStringIncludes(flagsAfter([], 'held', both, null)[0], 'they say they bet');
+   const facts = heldFacts({ php: 4200, open: 0, pay: 21000, days: 90 });
+   assertEquals(facts, '₱4,200 went to betting in the last 90 days. Take-home pay: ₱21,000 a month.');
+   assertStringIncludes(heldFacts({ php: 4200, open: 2 })!, 'or more went to betting');
+   assertStringIncludes(heldFacts({ php: 4200 })!, 'No full month of payslips');
+   const post = teamPost({ who: 'Ana', matter: 'held', goals: others, ended: { how: 'done' }, rounds: 1, papersOpen: false, facts });
+   assertStringIncludes(post, 'i put 5 on top of every 50');
+   assertStringIncludes(post, facts!);
+   assertStringIncludes(post, 'Their word is not proof');
 });

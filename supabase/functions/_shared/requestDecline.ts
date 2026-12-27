@@ -85,9 +85,11 @@ export const teamText = (row: DeclineRow, who: string, sent: string[], quiet = f
 /** The line under the team card while the switch is on observe (nothing happens to the request). Pure. */
 export const observeLine = (row: Pick<DeclineRow, 'reasons' | 'facts'>) => `👀 Would be declined (switch on observe): ${reasonLines(row).join(' · ')}`;
 
+const BIG_BET_NOTE = 'Nobody is turned down before we asked who it was for: you decide. OK only if their own pay covers the loan and the betting is small next to that pay.';
+
 /** Above the team's request card when a little betting keeps the request off the board (on_hold_reason 'team_check'). Pure. */
 export const teamCheckNote = (row: Pick<DeclineRow, 'reasons' | 'facts'> | null): string =>
-   `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${row.facts?.bet_hidden?.length ? 'Compare the two histories. Hidden for real: close the account for good on their page.' : smallBetNote()}` : 'A person has to look first.'}\n` +
+   `⏸ WAITING FOR YOU, not shown to lenders.\n${row ? `${reasonLines(row).join('\n')}\n${row.facts?.bet_hidden?.length ? 'Compare the two histories. Hidden for real: close the account for good on their page.' : has(row, 'gambling') ? BIG_BET_NOTE : smallBetNote()}` : 'A person has to look first.'}\n` +
    'Admin → Requests: Approve puts it on the board, or remove it. The borrower only sees that we are checking.\n\n';
 
 type Borrower = {
