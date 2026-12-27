@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
+import PaperCards from '@/app/admin/approvals/PaperCards';
+import { firstOlder, paperQueue, queueWords } from '@/app/admin/approvals/paperQueue';
 import {
    ANSWER_DAYS,
    isOurs,
@@ -308,11 +310,20 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
       [load]
    );
 
+   const { ordered, recent, older } = paperQueue(queue);
    const focused = rows.find((r) => r.id === focusId);
    const shown = [
       ...(focused ? [focused] : []),
-      ...(userId || everything ? rows : rowsInQueue(rows, queue ?? [])).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
+      ...(userId || everything ? rows : rowsInQueue(rows, ordered)).filter((r) => r !== focused && (!onlySignedUp || r.user_id))
    ];
+   const olderAt =
+      userId || everything
+         ? -1
+         : firstOlder(
+              shown.map((r) => r.id),
+              older,
+              focused?.id
+           );
    const trail = userId ? undefined : { label: 'Pre-screenings', ids: shown.map((r) => r.user_id) };
    const waits = new Map((queue ?? []).map((paper) => [paper.id, paper.waitingSince]));
    const mapPeople = useMemo(() => newPeople(rows), [rows]);
@@ -326,7 +337,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
                      Pre-screenings{' '}
-                     {queue ? <span className="text-base font-bold text-[#a89bb8]">({queue.length} need a decision)</span> : null}
+                     {queue ? (
+                        <span className="text-base font-bold text-[#a89bb8]">({queueWords(recent.length, older.length)})</span>
+                     ) : null}
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                      People who did moodeng.app/screen before signing up. The AI hears each answer and scores what was said — it does not
@@ -336,7 +349,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                </div>
                <div className="flex flex-wrap gap-2">
                   <button aria-pressed={!everything} className={everything ? pill : pillOn} onClick={() => setShow(null)} type="button">
-                     Needs a decision{queue ? ` (${queue.length})` : ''}
+                     Needs a decision{queue ? ` (${recent.length})` : ''}
                   </button>
                   <button aria-pressed={everything} className={everything ? pillOn : pill} onClick={() => setShow('all')} type="button">
                      Everything
@@ -364,7 +377,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             </p>
          ) : null}
 
-         <ul className="space-y-3">
+         <PaperCards olderAt={olderAt}>
             {shown.map((row) => {
                const verdict = row.verdict ? VERDICT[row.verdict] : null;
                const given = answersToShow<Answer>(row);
@@ -434,14 +447,14 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                               ? `last answer saved ${bkk(row.draft_at)}`
                               : 'no answer saved yet'
                            : row.videos_watched === 0 && row.video_watched
-                           ? null
-                           : row.videos_watched != null
-                             ? row.video_watched
-                                ? `watched all ${row.videos_watched} videos`
-                                : `⚠️ watched ${row.videos_watched} video${row.videos_watched === 1 ? '' : 's'} to the end`
-                             : row.video_watched
-                               ? 'watched the video'
-                               : '⚠️ did not finish the video'}
+                             ? null
+                             : row.videos_watched != null
+                               ? row.video_watched
+                                  ? `watched all ${row.videos_watched} videos`
+                                  : `⚠️ watched ${row.videos_watched} video${row.videos_watched === 1 ? '' : 's'} to the end`
+                               : row.video_watched
+                                 ? 'watched the video'
+                                 : '⚠️ did not finish the video'}
                         {row.browser ? ` · ${row.browser}` : ''}
                      </p>
                      {row.grade?.summary ? <p className="mt-2 text-base font-bold text-[#e6def5]">{row.grade.summary}</p> : null}
@@ -504,7 +517,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                     ) : answer?.doc ? (
                                        <span className="text-[#cfc6dd]">📄 Sent</span>
                                     ) : (
-                                       <span className="text-[#a89bb8]">{row.status === 'open' && !path ? 'Not answered yet.' : 'Not heard.'}</span>
+                                       <span className="text-[#a89bb8]">
+                                          {row.status === 'open' && !path ? 'Not answered yet.' : 'Not heard.'}
+                                       </span>
                                     )}
                                  </p>
                                  {second ? (
@@ -633,7 +648,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                   </li>
                );
             })}
-         </ul>
+         </PaperCards>
       </section>
    );
 }

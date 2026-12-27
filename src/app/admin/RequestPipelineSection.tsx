@@ -20,6 +20,7 @@ import {
    howLong,
    isStale,
    money,
+   needsUsNow,
    type PipelineFacts,
    pipelineRow,
    type PipelineRow,
@@ -144,7 +145,14 @@ export default function RequestPipelineSection({
    }, [whole]);
 
    const rows = useMemo(() => facts.map((f) => pipelineRow(f, now)), [facts, now]);
-   const groups = useMemo(() => groupRows(rows.filter((r) => inTab(tab, r))), [rows, tab]);
+   const groups = useMemo(
+      () =>
+         groupRows(
+            rows.filter((r) => inTab(tab, r)),
+            now
+         ),
+      [rows, tab, now]
+   );
    // Only someone on this list: a person who moved to another one closes here.
    const picked = open ? (groups.flatMap((g) => g.rows).find((r) => r.userId === open.id) ?? null) : null;
    const row = picked && (wide || !open?.auto) ? picked : null;
@@ -195,7 +203,7 @@ export default function RequestPipelineSection({
    }, [asked, loading, error, rows]);
 
    // The menu badge and Home count the same requests this page lists under "Needs you".
-   const needsYou = useMemo(() => rows.filter((r) => groupOf(r) === 'us').length, [rows]);
+   const needsYou = useMemo(() => rows.filter((r) => needsUsNow(r, now)).length, [rows, now]);
    const tellNeedsYou = useRef(onNeedsYou);
    tellNeedsYou.current = onNeedsYou;
    useEffect(() => {
@@ -307,7 +315,7 @@ export default function RequestPipelineSection({
                      className="bento-chip"
                   >
                      {t.label}
-                     <b>{loaded ? rows.filter((r) => inTab(t.key, r)).length : '–'}</b>
+                     <b>{!loaded ? '–' : t.key === 'us' ? needsYou : rows.filter((r) => inTab(t.key, r)).length}</b>
                   </button>
                ))}
             </div>
@@ -445,12 +453,12 @@ function List({ groups, titles, shown, wide, faces, now, onSelect }: ListProps) 
                <div>
                   {groups.map((g) => (
                      <div key={g.key} role="group" aria-label={g.title}>
-                        {titles ? (
+                        {titles || g.key === 'us-older' ? (
                            <h2>
                               {g.title} <span>{g.rows.length}</span>
                            </h2>
                         ) : null}
-                        {titles && g.hint ? <p className="bento-dim bento-list-hint">{g.hint}</p> : null}
+                        {(titles || g.key === 'us-older') && g.hint ? <p className="bento-dim bento-list-hint">{g.hint}</p> : null}
                         <ul>
                            {g.rows.map((r) => (
                               <li key={r.userId}>
