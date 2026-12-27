@@ -156,8 +156,8 @@ export const thPublic: Record<string, string> = {
    'See what you need': 'ดูสิ่งที่ต้องเตรียม',
    'Take a photo of your ID and a quick selfie in the app. You do it one time, before your first request goes out. It shows moo-lenders that a real person is asking.':
       'ถ่ายรูปบัตรและเซลฟี่ในแอป ทำแค่ครั้งเดียวก่อนส่งคำขอแรก เพื่อให้ Moo-lender รู้ว่าผู้ขอเป็นคนจริง',
-   'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.':
-      'เลือกจำนวนเงินที่จะยืม วันที่จะชำระคืน (วันไหนก็ได้ในอีก 7 ถึง 40 วัน) และบอกเหตุผล คุณจะเห็นยอดที่ต้องชำระคืนก่อนส่งคำขอ',
+   'Choose how much to borrow, the date you will pay back (any day, 7 to 31 days away) and your reason. You see what you pay back before you send anything.':
+      'เลือกจำนวนเงินที่จะยืม วันที่จะชำระคืน (วันไหนก็ได้ในอีก 7 ถึง 31 วัน) และบอกเหตุผล คุณจะเห็นยอดที่ต้องชำระคืนก่อนส่งคำขอ',
    'Buy USDC with your pesos, send it to your own Moodeng wallet, then pay on the Repay screen. You are finished only when your loan shows as paid.':
       'ซื้อ USDC ด้วยเงินเปโซ ส่งเข้ากระเป๋าเงิน Moodeng ของคุณเอง แล้วชำระในหน้าจอชำระคืน จะถือว่าเสร็จก็ต่อเมื่อเงินกู้ของคุณแสดงว่าชำระแล้วเท่านั้น',
    'Build your credit record': 'สร้างประวัติเครดิตของคุณ',

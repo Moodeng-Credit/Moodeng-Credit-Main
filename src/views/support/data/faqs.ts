@@ -41,7 +41,7 @@ See every check at moodeng.app/learn/how-to-check-it-is-really-moodeng-credit`
       question: 'How does borrowing on Moodeng work?',
       answer: `You sign up, watch 3 short videos and tell us about your work. Then you join a 15-minute video call with our team. We also ask for your ID and proof of income. Not everyone is approved.
 
-Then you send a loan request. You choose the amount (up to your current limit), the date you pay back (any day, 7 to 40 days away) and the reason. The amount to pay back is filled in for you. Example: borrow $15, pay back $16.50.
+Then you send a loan request. You choose the amount (up to your current limit), the date you pay back (any day, 7 to 31 days away) and the reason. The amount to pay back is filled in for you. Example: borrow $15, pay back $16.50.
 
 Moo-lenders browse open requests and choose which to fund. Funding is not guaranteed. If nobody funds your request before it expires, you owe nothing.
 
@@ -153,7 +153,7 @@ Moodeng does not report to a credit bureau. Your credit record is Moodeng's own 
    {
       id: 'small-loan',
       question: 'Can I get a small loan with Moodeng?',
-      answer: `Yes. Small loans are what Moodeng is built for. Your first limit is small, and you pay back on a date you pick, 7 to 40 days away. People borrow for things like bills, food, fare, or stock for a sideline.
+      answer: `Yes. Small loans are what Moodeng is built for. Your first limit is small, and you pay back on a date you pick, 7 to 31 days away. People borrow for things like bills, food, fare, or stock for a sideline.
 
 You request what you need, up to your current limit. Example: borrow $15, pay back $16.50. You see what you pay back before you send your request. Then moo-lenders decide whether to fund you. Funding is not guaranteed.
 
@@ -201,7 +201,7 @@ Nandito ang lahat ng puwede mong i-check (nasa English): moodeng.app/learn/how-t
       question: 'Paano gumagana ang paghiram sa Moodeng?',
       answer: `Mag-sign up ka, manood ng 3 maikling video at ikuwento sa amin ang trabaho mo. Tapos sasali ka sa 15 minutong video call kasama ang team namin. Hihingin din namin ang ID at proof of income mo. Hindi lahat naa-approve.
 
-Tapos magse-send ka ng loan request. Ikaw ang pipili ng halaga (hanggang sa limit mo ngayon), ng petsa ng bayad (kahit anong araw, 7 hanggang 40 araw mula ngayon) at ng dahilan. Nakalagay na para sa iyo ang halagang babayaran. Halimbawa: hiram $15, bayad $16.50.
+Tapos magse-send ka ng loan request. Ikaw ang pipili ng halaga (hanggang sa limit mo ngayon), ng petsa ng bayad (kahit anong araw, 7 hanggang 31 araw mula ngayon) at ng dahilan. Nakalagay na para sa iyo ang halagang babayaran. Halimbawa: hiram $15, bayad $16.50.
 
 Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Hindi garantisado na mapopondohan ka. Kung walang magpondo sa request mo bago ito mag-expire, wala kang babayaran.
 
@@ -313,7 +313,7 @@ Hindi nagre-report ang Moodeng sa credit bureau. Sariling record ng Moodeng ang 
    {
       id: 'small-loan',
       question: 'Puwede ba akong makakuha ng maliit na loan sa Moodeng?',
-      answer: `Oo. Para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang unang limit mo, at magbabayad ka sa petsang pinili mo, 7 hanggang 40 araw mula ngayon. Humihiram ang mga tao para sa mga bagay tulad ng bills, pagkain, pamasahe, o paninda para sa sideline.
+      answer: `Oo. Para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang unang limit mo, at magbabayad ka sa petsang pinili mo, 7 hanggang 31 araw mula ngayon. Humihiram ang mga tao para sa mga bagay tulad ng bills, pagkain, pamasahe, o paninda para sa sideline.
 
 Ire-request mo ang kailangan mo, hanggang sa limit mo ngayon. Halimbawa: hiram $15, bayad $16.50. Makikita mo kung magkano ang babayaran mo bago mo i-send ang request mo. Tapos ang mga moo-lender ang magpapasya kung popondohan ka nila. Hindi garantisado na mapopondohan ka.
 
@@ -360,7 +360,7 @@ Lihat semua cara memeriksanya di moodeng.app/learn/how-to-check-it-is-really-moo
       question: 'Bagaimana cara meminjam di Moodeng?',
       answer: `Kamu mendaftar, menonton 3 video singkat, dan menceritakan pekerjaanmu. Lalu kamu ikut video call 15 menit dengan tim kami. Kami juga meminta ID dan bukti penghasilan. Tidak semua orang disetujui.
 
-Setelah itu kamu mengirim permintaan pinjaman. Kamu memilih jumlahnya (sampai limit kamu saat ini), tanggal membayar kembali (hari apa saja, 7 sampai 40 hari lagi), dan alasannya. Jumlah yang harus dibayar kembali terisi otomatis. Contoh: pinjam $15, bayar kembali $16.50.
+Setelah itu kamu mengirim permintaan pinjaman. Kamu memilih jumlahnya (sampai limit kamu saat ini), tanggal membayar kembali (hari apa saja, 7 sampai 31 hari lagi), dan alasannya. Jumlah yang harus dibayar kembali terisi otomatis. Contoh: pinjam $15, bayar kembali $16.50.
 
 Moo-lender melihat permintaan yang terbuka dan memilih mana yang ingin mereka danai. Pendanaan tidak dijamin. Jika tidak ada yang mendanai permintaanmu sampai kedaluwarsa, kamu tidak berutang apa pun.
 
@@ -472,7 +472,7 @@ Moodeng tidak melapor ke biro kredit. Catatan kreditmu adalah catatan milik Mood
    {
       id: 'small-loan',
       question: 'Bisakah aku mendapat pinjaman kecil di Moodeng?',
-      answer: `Bisa. Pinjaman kecil memang tujuan utama Moodeng dibuat. Limit pertamamu kecil, dan kamu membayar kembali pada tanggal yang kamu pilih, 7 sampai 40 hari lagi. Orang meminjam untuk hal seperti tagihan, makanan, ongkos, atau stok usaha sampingan.
+      answer: `Bisa. Pinjaman kecil memang tujuan utama Moodeng dibuat. Limit pertamamu kecil, dan kamu membayar kembali pada tanggal yang kamu pilih, 7 sampai 31 hari lagi. Orang meminjam untuk hal seperti tagihan, makanan, ongkos, atau stok usaha sampingan.
 
 Kamu mengajukan jumlah yang kamu perlukan, sampai limit kamu saat ini. Contoh: pinjam $15, bayar kembali $16.50. Kamu melihat jumlah yang harus dibayar kembali sebelum mengirim permintaan. Lalu moo-lender memutuskan apakah akan mendanaimu. Pendanaan tidak dijamin.
 
@@ -519,7 +519,7 @@ Moodeng Credit ดำเนินการโดย Building Credit Asia LLC บ
       question: 'การยืมบน Moodeng ทำงานอย่างไร?',
       answer: `คุณสมัคร ดูวิดีโอสั้น 3 คลิป และบอกเราเกี่ยวกับงานของคุณ จากนั้นเข้าร่วมวิดีโอคอล 15 นาทีกับทีมของเรา เราจะขอบัตรประจำตัวและหลักฐานรายได้ด้วย ไม่ใช่ทุกคนจะได้รับการอนุมัติ
 
-จากนั้นคุณส่งคำขอเงินกู้ คุณเลือกจำนวนเงิน (ไม่เกินวงเงินปัจจุบันของคุณ) วันที่จะชำระคืน (วันไหนก็ได้ในอีก 7 ถึง 40 วัน) และเหตุผล ระบบจะกรอกยอดที่ต้องชำระคืนให้ ตัวอย่าง: ยืม $15 ชำระคืน $16.50
+จากนั้นคุณส่งคำขอเงินกู้ คุณเลือกจำนวนเงิน (ไม่เกินวงเงินปัจจุบันของคุณ) วันที่จะชำระคืน (วันไหนก็ได้ในอีก 7 ถึง 31 วัน) และเหตุผล ระบบจะกรอกยอดที่ต้องชำระคืนให้ ตัวอย่าง: ยืม $15 ชำระคืน $16.50
 
 Moo-lender จะดูคำขอที่เปิดอยู่และเลือกว่าจะปล่อยกู้ให้คำขอใด ไม่มีการรับประกันว่าจะได้รับการปล่อยกู้ หากไม่มีใครปล่อยกู้ให้คำขอของคุณก่อนหมดอายุ คุณไม่ต้องชำระอะไร
 
@@ -631,7 +631,7 @@ Moodeng ไม่ได้รายงานข้อมูลเครดิต
    {
       id: 'small-loan',
       question: 'ฉันขอเงินกู้ขนาดเล็กกับ Moodeng ได้ไหม?',
-      answer: `ได้ Moodeng ถูกออกแบบมาเพื่อเงินกู้ขนาดเล็กโดยเฉพาะ วงเงินแรกของคุณเป็นวงเงินเล็ก ๆ และคุณชำระคืนในวันที่คุณเลือก ในอีก 7 ถึง 40 วัน ผู้คนยืมไปใช้กับเรื่องต่าง ๆ เช่น ค่าบิล ค่าอาหาร ค่าเดินทาง หรือซื้อของมาขายเป็นรายได้เสริม
+      answer: `ได้ Moodeng ถูกออกแบบมาเพื่อเงินกู้ขนาดเล็กโดยเฉพาะ วงเงินแรกของคุณเป็นวงเงินเล็ก ๆ และคุณชำระคืนในวันที่คุณเลือก ในอีก 7 ถึง 31 วัน ผู้คนยืมไปใช้กับเรื่องต่าง ๆ เช่น ค่าบิล ค่าอาหาร ค่าเดินทาง หรือซื้อของมาขายเป็นรายได้เสริม
 
 คุณขอเท่าที่จำเป็น ไม่เกินวงเงินปัจจุบันของคุณ ตัวอย่าง: ยืม $15 ชำระคืน $16.50 คุณเห็นยอดที่ต้องชำระคืนก่อนส่งคำขอ แล้ว Moo-lender จะตัดสินใจว่าจะปล่อยกู้ให้คุณหรือไม่ ไม่มีการรับประกันว่าจะได้รับการปล่อยกู้
 
@@ -678,7 +678,7 @@ Xem mọi cách kiểm tra (bằng tiếng Anh) tại moodeng.app/learn/how-to-c
       question: 'Việc vay trên Moodeng hoạt động như thế nào?',
       answer: `Bạn đăng ký, xem 3 video ngắn và kể cho chúng tôi về công việc của bạn. Sau đó bạn tham gia một cuộc gọi video 15 phút với đội ngũ của chúng tôi. Chúng tôi cũng cần giấy tờ tùy thân và bằng chứng thu nhập. Không phải ai cũng được duyệt.
 
-Rồi bạn gửi yêu cầu vay. Bạn chọn số tiền (tối đa bằng hạn mức hiện tại), ngày trả lại (bất kỳ ngày nào, từ 7 đến 40 ngày sau) và lý do vay. Số tiền phải trả lại được điền sẵn cho bạn. Ví dụ: vay $15, trả lại $16.50.
+Rồi bạn gửi yêu cầu vay. Bạn chọn số tiền (tối đa bằng hạn mức hiện tại), ngày trả lại (bất kỳ ngày nào, từ 7 đến 31 ngày sau) và lý do vay. Số tiền phải trả lại được điền sẵn cho bạn. Ví dụ: vay $15, trả lại $16.50.
 
 Moo-lender xem các yêu cầu đang mở và chọn yêu cầu muốn cấp vốn. Không đảm bảo yêu cầu sẽ được cấp vốn. Nếu không ai cấp vốn trước khi yêu cầu hết hạn, bạn không nợ gì cả.
 
@@ -790,7 +790,7 @@ Moodeng không báo cáo cho trung tâm thông tin tín dụng. Hồ sơ tín d�
    {
       id: 'small-loan',
       question: 'Tôi có thể vay khoản nhỏ với Moodeng không?',
-      answer: `Có. Moodeng được xây dựng chính là cho các khoản vay nhỏ. Hạn mức đầu tiên của bạn nhỏ, và bạn trả lại vào ngày bạn chọn, từ 7 đến 40 ngày sau. Mọi người vay cho những việc như hóa đơn, đồ ăn, tiền đi lại, hoặc hàng để bán thêm.
+      answer: `Có. Moodeng được xây dựng chính là cho các khoản vay nhỏ. Hạn mức đầu tiên của bạn nhỏ, và bạn trả lại vào ngày bạn chọn, từ 7 đến 31 ngày sau. Mọi người vay cho những việc như hóa đơn, đồ ăn, tiền đi lại, hoặc hàng để bán thêm.
 
 Bạn yêu cầu số tiền mình cần, tối đa bằng hạn mức hiện tại. Ví dụ: vay $15, trả lại $16.50. Bạn thấy số tiền phải trả lại trước khi gửi yêu cầu. Sau đó moo-lender quyết định có cấp vốn cho bạn hay không. Không đảm bảo yêu cầu sẽ được cấp vốn.
 

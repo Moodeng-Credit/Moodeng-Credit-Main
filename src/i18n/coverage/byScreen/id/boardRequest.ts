@@ -209,8 +209,8 @@ export const idBoardRequest: Record<string, string> = {
    'Repay within 14 days.': 'Bayar kembali dalam 14 hari.',
    'Borrow $5 or $10': 'Pinjam $5 atau $10',
    'Your repayment is set for you': 'Jumlah pembayaranmu sudah ditentukan',
-   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).':
-      'Setiap pinjaman ditambah 10%, jadi kamu tidak perlu menghitung apa pun. Kamu yang pilih jumlahnya dan tanggal bayarnya (7 sampai 40 hari).',
+   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).':
+      'Setiap pinjaman ditambah 10%, jadi kamu tidak perlu menghitung apa pun. Kamu yang pilih jumlahnya dan tanggal bayarnya (7 sampai 31 hari).',
    'A little early!': 'Masih terlalu awal!',
    'Tap ✅ again 1 hour before your call — your calendar will remind you.':
       'Ketuk ✅ lagi 1 jam sebelum panggilanmu — kalendermu akan mengingatkan.',
@@ -316,7 +316,7 @@ export const idBoardRequest: Record<string, string> = {
    'and tap Message.': 'lalu ketuk Kirim Pesan.',
    'You can only lower the amount here (up to $20). To borrow more, delete this request and ask again.':
       'Di sini kamu hanya bisa menurunkan jumlahnya (maksimal $20). Untuk meminjam lebih banyak, hapus permintaan ini lalu ajukan lagi.',
-   'Pick a date 7 to 40 days from today.': 'Pilih tanggal 7 sampai 40 hari dari hari ini.',
+   'Pick a date 7 to 31 days from today.': 'Pilih tanggal 7 sampai 31 hari dari hari ini.',
    'Tell moo-lenders a bit more (at least 40 characters).': 'Ceritakan sedikit lagi ke moo-lender (minimal 40 karakter).',
    'Edit your request': 'Ubah permintaanmu',
    'Close edit request': 'Tutup ubah permintaan',
@@ -324,7 +324,7 @@ export const idBoardRequest: Record<string, string> = {
    'Up to $': 'Maksimal $',
    'Repayment date': 'Tanggal pembayaran',
    '30 days to pay': '30 hari untuk membayar',
-   '7 to 40 days away': '7 sampai 40 hari lagi',
+   '7 to 31 days away': '7 sampai 31 hari lagi',
    'All at once': 'Sekaligus',
    'In 2 parts': 'Dalam 2 kali bayar',
    "What it's for": 'Untuk apa',

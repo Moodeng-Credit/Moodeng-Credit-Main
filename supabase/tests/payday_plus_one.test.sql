@@ -12,6 +12,7 @@
 --   psql -d paydaytest -f supabase/migrations/20261213210000_payday_split_server.sql      -- again: safe twice
 --   psql -d paydaytest -v run_tests=1 -f supabase/tests/payday_plus_one.test.sql
 --
+-- Since 20261228043000 the limit is 31 days, not 40: that rule has its own tests, one_month_max.test.sql.
 -- Expected final line: "N/N passed". The dated cases are the same as src/test/paydayDates.test.ts.
 -- Everyone here is made up (numbered ids, no names).
 

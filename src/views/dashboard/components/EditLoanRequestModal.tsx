@@ -10,7 +10,7 @@ import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { fetchOldLoanPlan, withOldLoanExtra } from '@/lib/oldLoanPlan';
 import { checkReasonQuality } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
-import { buildPaydaySplit, paydayDueSuggestion, splitFitsPaydays } from '@/lib/paydayDates';
+import { buildPaydaySplit, lastPickDay, paydayDueDay, paydayDueSuggestion, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
@@ -18,7 +18,7 @@ import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 
 // Edit sheet for a borrower's own pending request (George, 2026-12-03: "so people don't have to delete and create
 // a new one"). Saves through public.edit_loan_request (20261203090000_edit_loan_request.sql), which re-checks
-// everything: Philippines only, amount never above what they first asked, date 7..40 days out, always 10%.
+// everything: Philippines only, amount never above what they first asked, date 7..31 days out, always 10%.
 // Deleting and re-posting counted toward the repost cooldown; an edit doesn't.
 
 const REASON_MIN_LENGTH = 40;
@@ -49,16 +49,18 @@ export default function EditLoanRequestModal({
    const today = useMemo(() => new Date(), []);
    const todayDay = localDay(today);
    const minDay = localDay(addDays(today, PICK_MIN_DAYS));
-   const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
    // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
    const paydayInfo = usePaydayDue(Boolean(loan));
    const paydays = paydayInfo?.paydays ?? [];
+   // 31 days from today; a little later only when no payday fits before that (lastPickDay).
+   const maxDay = lastPickDay(paydays, todayDay);
    // An old loan plan adds $1 to what they pay back, or an extra they agreed to (src/lib/loanDeal.ts); 0 for everyone else.
    const [oldLoanExtra, setOldLoanExtra] = useState(0);
    const [extraAgreed, setExtraAgreed] = useState(false);
 
    const [amount, setAmount] = useState('');
-   const [dueDay, setDueDay] = useState('');
+   // null = they have not picked a day here yet.
+   const [pickedDay, setPickedDay] = useState<string | null>(null);
    const [reason, setReason] = useState('');
    const [split, setSplit] = useState(false);
    const [error, setError] = useState('');
@@ -67,16 +69,14 @@ export default function EditLoanRequestModal({
 
    useEffect(() => {
       if (!loan) return;
-      const current = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
       setAmount(String(Number(loan.loanAmount)));
-      // A date that's now out of the 7..40 window (an older request) starts on the nearest allowed day.
-      setDueDay(!current ? minDay : current < minDay ? minDay : current > maxDay ? maxDay : current);
+      setPickedDay(null);
       setReason(loan.reason ?? '');
       setSplit(Boolean(loan.repaymentSchedule?.length));
       setError('');
       setReasonHint('');
       setSaving(false);
-   }, [loan, minDay, maxDay]);
+   }, [loan]);
 
    const loanId = loan?.id;
    useEffect(() => {
@@ -100,6 +100,11 @@ export default function EditLoanRequestModal({
 
    if (!loan) return null;
 
+   // A date that's now out of the 7..31 window (an older request) starts on the day after their payday, or on the
+   // nearest allowed day when we don't know it.
+   const currentDay = loan.dueDate ? loan.dueDate.slice(0, 10) : '';
+   const currentFits = currentDay >= minDay && currentDay <= maxDay;
+   const dueDay = pickedDay ?? (currentFits ? currentDay : (paydayDueDay(paydays, todayDay) ?? (currentDay > maxDay ? maxDay : minDay)));
    const originalAmount = Number(loan.loanAmount);
    const amountNum = Number(amount);
    const amountOk =
@@ -224,7 +229,7 @@ export default function EditLoanRequestModal({
                         className={inputClass}
                         max={maxDay}
                         min={minDay}
-                        onChange={(event) => setDueDay(event.target.value)}
+                        onChange={(event) => setPickedDay(event.target.value)}
                         type="date"
                         value={dueDay}
                      />
@@ -234,7 +239,7 @@ export default function EditLoanRequestModal({
                   </label>
                   {/* Outside the label: a tap on the advice must not open the date field. */}
                   {paydaySuggestion ? (
-                     <PaydayDateAdvice paydays={paydays} suggestion={paydaySuggestion} todayDay={todayDay} onUse={setDueDay} />
+                     <PaydayDateAdvice paydays={paydays} suggestion={paydaySuggestion} todayDay={todayDay} onUse={setPickedDay} />
                   ) : null}
                </div>
 

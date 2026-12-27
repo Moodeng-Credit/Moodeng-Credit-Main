@@ -909,7 +909,7 @@ export const blogPosts: BlogPost[] = [
          {
             heading: 'How borrowing works step by step',
             body: [
-               'You sign up, watch three short videos, tell Moodeng about your work, and have the video call. Moodeng also asks for proof of income. Then you make a small request: the amount, a payback date 7 to 40 days away, and a short reason in your own words. You see what you pay back before you send anything.',
+               'You sign up, watch three short videos, tell Moodeng about your work, and have the video call. Moodeng also asks for proof of income. Then you make a small request: the amount, a payback date 7 to 31 days away, and a short reason in your own words. You see what you pay back before you send anything.',
                'A person reads your request and chooses whether to fund it. It is not instant. Many funded requests get help within a few hours, but timing varies and funding is never guaranteed. If nobody funds it before it expires, you owe nothing.',
                'An example: borrow $15, pay back $16.50. The amount never grows by itself. More time costs extra, and only if you choose it. You see the fee first. Paying late is serious. It stays on your record and can cost you your next loan, so message Moodeng before the date if you see a problem coming.'
             ]
