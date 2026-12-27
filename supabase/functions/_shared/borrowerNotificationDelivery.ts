@@ -8,7 +8,7 @@ import {
    LoanNotificationRecipient,
    LoanNotificationType
 } from './loanNotifications.ts';
-import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
+import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion, watchButton } from './messengerCashOutHelp.ts';
 import { payOnlyInAppShort, payOnlyLine } from './payOnlyInApp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildRepayRewardLine } from './repayReward.ts';
@@ -153,7 +153,11 @@ export const buildMessengerContent = (
       const due = formatDueDate(loan.due_date);
       // Then "How will you cash out?" as its own message; the answer is handled in messengerCashOutHelp.ts.
       // Not for Indonesia (cashOut null) or Walt loans: their money isn't turned into pesos.
-      const followUpText = loan.funding_method === 'walt_manual' || !cashOut ? undefined : cashOutQuestion(cashOut, firstLoan);
+      const pesos = loan.funding_method === 'walt_manual' ? null : cashOut;
+      const followUpText = pesos ? cashOutQuestion(pesos, firstLoan) : undefined;
+      // The video is one tap away the moment the money arrives (George, 2026-12-28). GCrypto, the way we recommend;
+      // its page links to PDAX.
+      const moreButtons = pesos ? [CASH_OUT_BUTTON, watchButton('gcrypto', pesos)] : [CASH_OUT_BUTTON];
       const repay = toNumber(loan.total_repayment_amount) > 0 ? `Repay ${formatUsdcAmount(loan.total_repayment_amount)} USDC` : 'Repay on time';
       if (firstLoan) {
          return {
@@ -165,7 +169,7 @@ export const buildMessengerContent = (
                subtitle: 'Your first loan is funded. Repay on time and your limit can grow.',
                imageUrl: MOO_BORROWER_POSTER_URL,
                button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' },
-               moreButtons: [CASH_OUT_BUTTON]
+               moreButtons
             },
             followUpText
          };
@@ -174,7 +178,7 @@ export const buildMessengerContent = (
          text:
             `🎉 Great news, your loan is funded! ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
             `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.\n\n${payOnlyLine(locale)}`,
-         card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons: [CASH_OUT_BUTTON] },
+         card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons },
          followUpText
       };
    }
