@@ -9,15 +9,17 @@ import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/close.css';
 import '@/app/admin/bento/requests.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
+import CloseAll, { type AllState } from '@/app/admin/close/CloseAll';
 import CloseCard from '@/app/admin/close/CloseCard';
 import {
-   cap,
    checkedWords,
    countsOf,
    headline,
+   inAll,
    joinedWords,
    keepLocals,
    kindOf,
+   leftOutOf,
    type Local,
    type Note,
    tintOf
@@ -38,12 +40,15 @@ export type CloseBoxProps = {
    /** "Claude" or "our AI". */
    aiName: string;
    onCheckNow: () => void;
-   onStart: (userId: string) => Promise<{ ok: boolean; words?: string; at?: string | null }>;
+   /** `everyone` = from the button for everybody. */
+   onStart: (userId: string, everyone?: boolean) => Promise<{ ok: boolean; words?: string; at?: string | null }>;
    onStop: (userId: string) => Promise<{ ok: boolean; words?: string }>;
    onAsk: (userId: string, turns: AskTurn[]) => Promise<AskAnswer>;
    onSendDraft: (userId: string, text: string) => Promise<{ ok: boolean; words?: string }>;
    /** The real Claude app with this person ready. null = not for this viewer. */
    openInClaude?: (userId: string) => string | null;
+   /** The real Claude app, ready to write to everybody. null = not for this viewer. */
+   allInClaude?: string | null;
    /** Admin → Stuck people. */
    onOpenList: () => void;
    /** For tests and the look check: the clock, and pictures without the server. */
@@ -59,6 +64,10 @@ const FIRST = 3;
 /** The small faces at the bottom: one line of them. */
 const LATER_FIRST = 12;
 const NO_IDS: string[] = [];
+/** Older than this, the button for everybody looks again before it names anyone. */
+const FRESH_MS = 30 * 60_000;
+/** Messages of that button side by side. */
+const AT_ONCE = 4;
 
 export default function CloseBox(props: CloseBoxProps) {
    const { board, failed, checking, aiName } = props;
@@ -71,15 +80,19 @@ export default function CloseBox(props: CloseBoxProps) {
    const [allNew, setAllNew] = useState(false);
    const [allSoon, setAllSoon] = useState(false);
    const [picked, setPicked] = useState<string | null>(null);
-   const [bulk, setBulk] = useState<{ at: 'idle' | 'sure' | 'running' } | { at: 'done'; words: string; ok: boolean }>({ at: 'idle' });
+   const [toAll, setToAll] = useState<AllState>({ at: 'idle' });
 
    // A fresh list knows what was pressed: what we remembered here is dropped.
    const readAt = board?.readAt;
    useEffect(() => {
       setLocals((had) => keepLocals(had, readAt));
       setNotes({});
-      setBulk({ at: 'idle' });
+      // It asked for this look: now it can name them. Messages on their way go on.
+      setToAll((s) => (s.at === 'running' ? s : { at: s.at === 'checking' ? 'sure' : 'idle' }));
    }, [readAt]);
+   useEffect(() => {
+      if (failed && !checking) setToAll((s) => (s.at === 'checking' ? { at: 'idle' } : s));
+   }, [failed, checking]);
 
    const people = useMemo(() => board?.people ?? [], [board]);
    const lanes = useMemo(
@@ -115,12 +128,12 @@ export default function CloseBox(props: CloseBoxProps) {
          return next;
       });
    /** One press: the AI sends the words and keeps following up. True when it went out. */
-   const start = async (p: ClosePerson): Promise<boolean> => {
+   const start = async (p: ClosePerson, everyone = false): Promise<boolean> => {
       if (busy[p.userId]) return false;
       busyOn(p.userId, true);
       noteOn(p.userId, null);
       try {
-         const res = await props.onStart(p.userId);
+         const res = await (everyone ? props.onStart(p.userId, true) : props.onStart(p.userId));
          if (res.ok) {
             setLocals((all) => ({ ...all, [p.userId]: { at: 'started', when: res.at ?? null, pressed: props.now ?? Date.now() } }));
             return true;
@@ -148,18 +161,32 @@ export default function CloseBox(props: CloseBoxProps) {
       }
    };
 
-   const ready = lanes.now.filter((p) => kindOf(p, locals[p.userId]) === 'ask');
-   const startAll = async () => {
-      setBulk({ at: 'running' });
-      const results = await Promise.all(ready.map(async (p) => ({ first: p.first, ok: await start(p) })));
-      const missed = results.filter((r) => !r.ok).map((r) => r.first);
-      const sent = results.length - missed.length;
-      setBulk({
+   const forAll = people.filter((p) => inAll(p, locals[p.userId]));
+   const openAll = () => {
+      if (board && now - Date.parse(board.readAt) <= FRESH_MS) return setToAll({ at: 'sure' });
+      setToAll({ at: 'checking' });
+      props.onCheckNow();
+   };
+   const sendAll = async () => {
+      const list = [...forAll];
+      const missed: string[] = [];
+      let next = 0;
+      let done = 0;
+      setToAll({ at: 'running', done, people: list });
+      const work = async () => {
+         while (next < list.length) {
+            const p = list[next++];
+            if (!(await start(p, true))) missed.push(p.first);
+            done += 1;
+            setToAll({ at: 'running', done, people: list });
+         }
+      };
+      await Promise.all(Array.from({ length: AT_ONCE }, work));
+      const sent = list.length - missed.length;
+      setToAll({
          at: 'done',
          ok: !missed.length,
-         words: missed.length
-            ? `${sent} sent. Not sent: ${missed.join(', ')}. Look at their cards.`
-            : `Done. ${cap(aiName)} is doing all ${sent}.`
+         words: missed.length ? `${sent} sent. Not sent: ${missed.join(', ')}. Look at their cards.` : `Done. ${sent} got a message.`
       });
    };
 
@@ -250,44 +277,23 @@ export default function CloseBox(props: CloseBoxProps) {
             </div>
          ) : (
             <div className="bento-tray bento-close-tray">
+               <CloseAll
+                  aiName={aiName}
+                  claudeLink={props.allInClaude ?? null}
+                  leftOut={leftOutOf(people, locals)}
+                  now={now}
+                  onNo={() => setToAll({ at: 'idle' })}
+                  onOpen={openAll}
+                  onYes={() => void sendAll()}
+                  people={forAll}
+                  state={toAll}
+               />
                {lanes.now.length ? (
                   <section aria-labelledby="close-now" data-testid="close-lane-now">
                      <div className="bento-close-lane">
                         <h4 id="close-now">
                            Almost done <b>{lanes.now.length}</b>
                         </h4>
-                        {bulk.at === 'done' ? (
-                           <BentoState tone={bulk.ok ? 'good' : 'bad'}>
-                              <span role={bulk.ok ? 'status' : 'alert'}>{bulk.words}</span>
-                           </BentoState>
-                        ) : ready.length < 2 ? null : bulk.at === 'sure' || bulk.at === 'running' ? (
-                           <span className="bento-close-sure" role="group" aria-label="Send to all of them">
-                              <span>
-                                 {ready.length} people get a message: {ready.map((p) => p.first).join(', ')}.
-                              </span>
-                              <button
-                                 className="bento-btn"
-                                 data-kind="ink"
-                                 disabled={bulk.at === 'running'}
-                                 onClick={() => void startAll()}
-                                 type="button"
-                              >
-                                 {bulk.at === 'running' ? 'Sending…' : `Yes, send to ${ready.length}`}
-                              </button>
-                              <button
-                                 className="bento-btn"
-                                 disabled={bulk.at === 'running'}
-                                 onClick={() => setBulk({ at: 'idle' })}
-                                 type="button"
-                              >
-                                 No
-                              </button>
-                           </span>
-                        ) : (
-                           <button className="bento-btn" onClick={() => setBulk({ at: 'sure' })} type="button">
-                              Let {aiName} do all {ready.length}
-                           </button>
-                        )}
                      </div>
                      <div className="bento-close-grid" data-lane="now">
                         {lanes.now.map((p) => card(p, 'big'))}

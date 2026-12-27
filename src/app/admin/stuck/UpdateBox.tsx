@@ -19,6 +19,8 @@ const REFUSED: Record<string, string> = {
    no_person: 'This account is gone.',
    already_told: `Somebody sent them an update in the last ${UPDATE_HOURS} hours, so this one did not go out.`,
    not_delivered: 'It did not reach them. You can try again.',
+   heard_lately: 'They heard from us in the last 20 hours, so this one did not go out.',
+   own_card: 'Something changed since the list was made. Press “Check now” and look at their card.',
    text_length: 'The message is too short or too long.',
    moved_on: 'They did something in the meantime, so the words changed. Please read them again. Nothing was sent.'
 };

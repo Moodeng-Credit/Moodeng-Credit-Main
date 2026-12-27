@@ -52,7 +52,8 @@ const NOW: ClosePerson[] = [
          text: 'Hi Jonast! Only one thing is left for your $15: your GCash history of the last 30 days. Tap the button and send it, it takes 2 minutes.',
          button: 'Send my GCash history',
          ways: ['Messenger'],
-         goesOn: true
+         goesOn: true,
+         all: 'yes'
       }
    }),
    person({
@@ -91,7 +92,8 @@ const NOW: ClosePerson[] = [
          text: 'Hi Dodong! Two things are left for your $15: your payslip and your GCash history. Tap the button to send them.',
          button: 'Send my papers',
          ways: ['Messenger', 'email'],
-         goesOn: false
+         goesOn: false,
+         all: 'card'
       }
    }),
    person({
@@ -123,7 +125,8 @@ const SOON: ClosePerson[] = [
          text: 'Hi Gemma! Your payslip is still missing. Tap the button to send it.',
          button: 'Send my payslip',
          ways: ['Messenger'],
-         goesOn: true
+         goesOn: true,
+         all: 'yes'
       }
    }),
    person({
@@ -158,7 +161,8 @@ const SOON: ClosePerson[] = [
          text: 'Hi Joy! Your video questions are still open. They take about 5 minutes. Tap the button to start.',
          button: 'Answer the questions',
          ways: ['Messenger'],
-         goesOn: true
+         goesOn: true,
+         all: 'lately'
       }
    }),
    person({

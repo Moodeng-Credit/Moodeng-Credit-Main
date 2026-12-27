@@ -11,7 +11,7 @@ do $$ begin create role authenticated; exception when duplicate_object then null
 do $$ begin create role service_role; exception when duplicate_object then null; end $$;
 create function auth.role() returns text language sql stable as $$ select nullif(current_setting('test.role', true), '') $$;
 create table public.users (id uuid primary key, messenger_verified_at timestamptz, whatsapp_verified_at timestamptz,
-  prescreen_start_nudges integer, prescreen_start_nudged_at timestamptz);
+  prescreen_start_nudges integer, prescreen_start_nudged_at timestamptz, messenger_psid text);
 create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, answers jsonb, draft_answers jsonb, intake jsonb,
   draft_intake jsonb, team_decision text, team_decided_at timestamptz, book_nudges integer, book_nudged_at timestamptz, created_at timestamptz default now());
 create table public.loan_request_drafts (user_id uuid primary key, amount numeric, sent_at timestamptz);
@@ -19,7 +19,9 @@ create table public.guard_test (user_id uuid, kind text, remove_at timestamptz);
 create function app_private.proof_guard_rows(p_now timestamptz) returns table (proof_id uuid, user_id uuid, loan_id uuid, kind text, remove_at timestamptz, action text)
   language sql stable as $$ select null::uuid, g.user_id, null::uuid, g.kind, g.remove_at, null::text from public.guard_test g $$;
 create table public.stuck_chats (user_id uuid primary key, problem text, problem_at timestamptz, answered boolean);
-create table public.messenger_contacts (contact_id text, user_id uuid, last_seen_at timestamptz);
+create table public.messenger_contacts (contact_id text, user_id uuid, last_seen_at timestamptz, team_typed_at timestamptz, last_out_at timestamptz);
+create table public.reminders_test (user_id uuid, at timestamptz);
+create function app_private.our_reminders(p_user uuid) returns table (at timestamptz) language sql stable as $$ select r.at from public.reminders_test r where r.user_id = p_user $$;
 create function app_private.stuck_chat_waits(c public.stuck_chats) returns boolean language sql stable as $$ select c.problem not in ('none', 'later') and not c.answered $$;
 create table vault.decrypted_secrets (name text, decrypted_secret text);
 insert into vault.decrypted_secrets values ('SUPABASE_PROJECT_URL', 'http://made-up.test'), ('ADMIN_API_TOKEN', 'made-up');
@@ -89,3 +91,25 @@ select pg_temp.ok('no browser can read or write the two tables', not exists (
 select pg_temp.ok('no browser can call the two functions', not exists (
   select 1 from unnest(array['anon', 'authenticated']) r(n), unnest(array['public.close_people_extra(uuid[])', 'app_private.close_people_call(jsonb)']) f(n) where has_function_privilege(r.n, f.n, 'execute')));
 select pg_temp.ok('both tables are locked by row', (select bool_and(relrowsecurity) from pg_class where oid in ('public.close_boards'::regclass, 'public.ai_follow'::regclass)));
+
+-- "Write to everyone" (20261227231000): when we last wrote, and who must not get it.
+truncate public.stuck_chats, public.messenger_contacts;
+update public.users set messenger_psid = '11' where id = '00000000-0000-4000-8000-000000000001';
+insert into public.reminders_test values ('00000000-0000-4000-8000-000000000001', '2026-12-26 01:00+00'), ('00000000-0000-4000-8000-000000000001', '2026-12-26 03:00+00');
+create function pg_temp.heard(n text) returns jsonb language sql as $$ select public.close_people_heard(array['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000009']::uuid[]) -> ('00000000-0000-4000-8000-00000000000' || n) $$;
+select pg_temp.ok('the newest reminder counts', (pg_temp.heard('1') ->> 'heard_at')::timestamptz = '2026-12-26 03:00+00' and pg_temp.heard('1') -> 'talk_at' = 'null');
+insert into public.messenger_contacts values ('11', null, '2026-12-26 05:00+00', '2026-12-26 04:00+00', '2026-12-26 06:00+00');
+select pg_temp.ok('somebody of the team in the chat counts too, a bot''s answer only as talk', (pg_temp.heard('1') ->> 'heard_at')::timestamptz = '2026-12-26 04:00+00'
+  and (pg_temp.heard('1') ->> 'talk_at')::timestamptz = '2026-12-26 06:00+00' and not (pg_temp.heard('1') ->> 'stop')::boolean);
+select pg_temp.ok('nobody wrote yet: empty, not left out; an unknown id is left out', pg_temp.heard('2') = '{"heard_at":null,"talk_at":null,"stop":false}' and pg_temp.heard('9') is null);
+insert into public.stuck_chats values ('00000000-0000-4000-8000-000000000001', 'question', '2026-12-26 05:00+00', false), ('00000000-0000-4000-8000-000000000002', 'no_loan', '2026-12-26 05:00+00', true);
+select pg_temp.ok('waits for our answer, or wants no loan: stop', (pg_temp.heard('1') ->> 'stop')::boolean and (pg_temp.heard('2') ->> 'stop')::boolean);
+update public.stuck_chats set answered = true;
+insert into public.messenger_contacts values ('22', '00000000-0000-4000-8000-000000000002', '2026-12-26 09:00+00');
+select pg_temp.ok('answered, or they wrote again later: go on', not (pg_temp.heard('1') ->> 'stop')::boolean and not (pg_temp.heard('2') ->> 'stop')::boolean);
+select pg_temp.ok('nobody asked = {}', public.close_people_heard(null) = '{}'::jsonb);
+select pg_temp.ok('no browser can call it', not has_function_privilege('anon', 'public.close_people_heard(uuid[])', 'execute') and not has_function_privilege('authenticated', 'public.close_people_heard(uuid[])', 'execute'));
+select set_config('test.role', '', false);
+do $$ begin
+  perform public.close_people_heard('{}'); raise exception 'FAILED: anybody may read it';
+exception when insufficient_privilege then raise info 'ok  only the server may read it'; end $$;
