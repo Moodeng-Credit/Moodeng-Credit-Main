@@ -34,3 +34,19 @@ export const warningsOf = (r: Pick<Facts, 'stage' | 'detail'>): string[] => {
  * taken off the list and named apart: nothing is decided and nobody is messaged.
  */
 export const looksLikeNo = (r: Pick<Facts, 'stage' | 'detail'>): boolean => warningsOf(r).length >= 2;
+
+// ---- The ranking --------------------------------------------------------------------------------------
+
+/** Before the interview is sent: the bottom of the ranking. */
+const BOTTOM: readonly string[] = ['signup', 'contact', 'interview_start', 'interview_open'];
+/** No answer for this long after we checked in = off the ranking. */
+export const NO_ANSWER_HOURS = 24;
+/**
+ * George, 2026-12-27: "for the rankings, remove people who are on the bottom if no answer after 1 day from them if we offer
+ * a check in". check_in_at (from the database) = when we checked in with them since the last thing they did: a reminder, or
+ * somebody of the team writing. Nothing is decided and nobody is messaged: the next thing they do puts them back by itself.
+ */
+export const quietAtBottom = (r: { stage?: string | null; whose?: string | null; check_in_at?: string | null }, now: number): boolean => {
+   const at = r.check_in_at ? Date.parse(r.check_in_at) : NaN;
+   return r.whose === 'them' && BOTTOM.includes(r.stage ?? '') && Number.isFinite(at) && now - at >= NO_ANSWER_HOURS * 3_600_000;
+};
