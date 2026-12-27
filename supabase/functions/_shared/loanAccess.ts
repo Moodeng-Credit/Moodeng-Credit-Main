@@ -28,6 +28,7 @@ import { sendPushToUser } from './pushDelivery.ts';
 import type { PushLocale, PushPayload } from './pushMessages.ts';
 import { getMessengerContact, messengerDisplayName, sendMessengerMessage, sendWhatsAppTemplate, setMessengerContactEnabled, type MessengerCard } from './sendpulse.ts';
 import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
+import { type CashOutLang, cashOutVideoUrl } from './messengerCashOutHelp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { changeTimeLinkButton } from './callReschedule.ts';
 import { cancelCallButton, cancelUpcomingCall } from './callCancel.ts';
@@ -527,20 +528,21 @@ const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = 
 // window, and the call can be days after they connected).
 const PRE_KYC_EMAIL: ReadonlySet<BorrowerMessageKind> = new Set(['approved', 'no_show']);
 
-// Sent on Messenger after the approval message: one card (was a wall of links).
+// Sent on Messenger after the approval message: one card (was a wall of links), in their language.
+// Cash out: our own spoken videos (George, 2026-12-28), Tagalog or English on the page itself.
 // No Coins.ph videos: it is gone (George, 2026-12-16). There is no newer repay video yet.
-export const APPROVED_VIDEOS_CARD: MessengerCard = {
-   title: '📺 2 short videos',
-   subtitle: 'Before your first loan: start, cash out.',
-   button: { title: '▶️ Get started', url: 'https://www.youtube.com/shorts/G4hibvp-T9g' },
-   moreButtons: [{ title: '▶️ Cash out (PDAX)', url: 'https://www.youtube.com/shorts/IyObBHW3Sbg' }]
-};
-// Titles from Moodeng Credit's YouTube channel (kept for the email/Telegram text versions).
-export const APPROVED_VIDEOS_TEXT =
-   '📺 2 quick videos before your first loan:\n\n' +
-   '1️⃣ How to get started on Moodeng (6 simple steps)\nhttps://www.youtube.com/shorts/G4hibvp-T9g\n\n' +
-   '2️⃣ How to cash out your loan via PDAX\nhttps://www.youtube.com/shorts/IyObBHW3Sbg\n\n' +
-   'Questions? Just reply here 🦛';
+export const approvedVideos = (lang: CashOutLang): { text: string; card: MessengerCard } => ({
+   text: lang === 'fil' ? '📺 Panoorin mo muna ang mga ito 👇' : '📺 Watch these first 👇',
+   card: {
+      title: lang === 'fil' ? '📺 3 maikling video' : '📺 3 short videos',
+      subtitle: lang === 'fil' ? 'Bago ang first loan mo: simula at cash out.' : 'Before your first loan: start, cash out.',
+      button: { title: lang === 'fil' ? '▶️ Paano magsimula' : '▶️ Get started', url: 'https://www.youtube.com/shorts/G4hibvp-T9g' },
+      moreButtons: [
+         { title: '▶️ Cash out: GCrypto', url: cashOutVideoUrl('gcrypto', lang) },
+         { title: '▶️ Cash out: PDAX', url: cashOutVideoUrl('pdax', lang) }
+      ]
+   }
+});
 
 // The button under the message: same wording on Messenger and Telegram.
 const ctaLabel = (msg: BorrowerMessage, kind: BorrowerMessageKind) =>
@@ -773,9 +775,11 @@ export const notifyBorrower = async (
       if (!steps.ok) console.log('loanAccess: facebook steps not sent for', borrower.id, steps.reason);
    }
    // Approved: the how-to videos right after, so they know how to get started and cash out
-   // before their first loan (George, 2026-10-13).
-   if (kind === 'approved' && !returning && messenger.ok) {
-      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min or less) 👇', card: APPROVED_VIDEOS_CARD });
+   // before their first loan (George, 2026-10-13). Not for Indonesia: these are GCrypto and PDAX, pesos.
+   if (kind === 'approved' && !returning && !idTrack && messenger.ok) {
+      const { data: account } = await svc.from('users').select('preferred_locale').eq('id', borrower.id).maybeSingle();
+      const lang: CashOutLang = (account as { preferred_locale?: string | null } | null)?.preferred_locale === 'fil' ? 'fil' : 'en';
+      const videos = await sendMessengerMessage(borrower.messenger_psid, approvedVideos(lang));
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 
