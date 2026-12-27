@@ -207,6 +207,11 @@ older than 7 days is off this page but not lost.
 **The box on Home**, "Who is close to a loan", has its own page: `docs/CLOSE_TO_A_LOAN.md`. It keeps the list "New since
 yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
+**Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
+same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the
+function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
+the live database: it slows everything down, borrowers too.
+
 What the database returns:
 
 - Everyone who joined in the last 45 days.
