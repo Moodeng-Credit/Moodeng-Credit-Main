@@ -4,9 +4,22 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { claudeAllLink } from '@/app/admin/close/closeApi';
 import type { CloseBoxProps } from '@/app/admin/close/CloseBox';
 import { CLOSE_BOARD, CLOSE_EMPTY, CLOSE_NOW } from '@/app/admin/close/closeFixtures';
-import { agoWords, aiWords, checkedWords, headline, joinedWords, kindOf, wantsParts, whenWords } from '@/app/admin/close/closeModel';
+import {
+   agoWords,
+   aiWords,
+   checkedWords,
+   headline,
+   inAll,
+   joinedWords,
+   kindOf,
+   leftOutOf,
+   nightWords,
+   wantsParts,
+   whenWords
+} from '@/app/admin/close/closeModel';
 
 import type { AskAnswer, AskTurn, CloseBoard } from '../../supabase/functions/_shared/closePeople';
 
@@ -301,22 +314,80 @@ describe('Who is close to a loan: the box', () => {
       expect(cardOf('Jonast').textContent).toContain('We have no way to reach Jonast.');
    });
 
-   it('"Let our AI do all" names how many and who before anything goes out', async () => {
-      await show();
-      await tap(host, 'Let our AI do all 2');
+   const all = () => host.querySelector('[data-testid=close-all]')!;
+   /** Looked at a moment ago, so nothing is checked first. */
+   const fresh = { ...CLOSE_BOARD, readAt: new Date(CLOSE_NOW - 60_000).toISOString() };
+
+   it('"Write to all" names who gets one, who does not and why, before anything goes out', async () => {
+      await show({ board: fresh });
+      await tap(all(), 'Write to all 2 who have to finish');
+      expect(onCheckNow).not.toHaveBeenCalled();
+      expect(all().querySelector('.bento-close-all-who')?.textContent).toBe('2 people get a message: Jonast, Gemma.');
+      const { ai, you, lately, other } = leftOutOf(fresh.people, {});
+      expect([lately, 2 + ai + you + lately + other]).toEqual([1, fresh.people.length]);
+      expect(all().textContent).toContain(`Not in it: our AI is already on ${ai}. 1 heard from us in the last 20 hours.`);
+      await tap(all(), 'No');
       expect(onStart).not.toHaveBeenCalled();
-      expect(host.querySelector('.bento-close-sure')?.textContent).toContain('2 people get a message: Jonast, Dodong.');
-      await tap(host, 'No');
-      expect(onStart).not.toHaveBeenCalled();
-      await tap(host, 'Let our AI do all 2');
-      onStart.mockImplementation(async (id) => (id === 'c-dodong' ? { ok: false, words: 'No.' } : { ok: true }));
-      await tap(host, 'Yes, send to 2');
-      expect(onStart.mock.calls.map((c) => c[0])).toEqual(['c-jonast', 'c-dodong']);
-      expect(host.querySelector('[data-testid=close-lane-now] .bento-close-lane [role=alert]')?.textContent).toBe(
-         '1 sent. Not sent: Dodong. Look at their cards.'
-      );
+   });
+
+   it('"Yes" sends each one once, marked as from the button for everybody, and names who did not get it', async () => {
+      await show({ board: fresh });
+      await tap(all(), 'Write to all 2');
+      onStart.mockImplementation(async (id) => (id === 'c-gemma' ? { ok: false, words: 'No.' } : { ok: true }));
+      await tap(all(), 'Yes, send to 2');
+      expect(onStart.mock.calls).toEqual([
+         ['c-jonast', true],
+         ['c-gemma', true]
+      ]);
+      expect(all().querySelector('[role=alert]')?.textContent).toBe('1 sent. Not sent: Gemma. Look at their cards.');
       expect(cardOf('Jonast').getAttribute('data-kind')).toBe('ai');
-      expect(cardOf('Dodong').querySelector('[role=alert]')?.textContent).toBe('It did not go out. No.');
+      expect(cardOf('Gemma').querySelector('[role=alert]')?.textContent).toBe('It did not go out. No.');
+   });
+
+   it('an old list is checked again first, and a check that fails sends nobody anything', async () => {
+      await show();
+      await tap(all(), 'Write to all 2');
+      expect(onCheckNow).toHaveBeenCalledTimes(1);
+      expect(buttonIn(all(), 'Checking everyone first').disabled).toBe(true);
+      await show({ checking: true });
+      await show({ failed: true });
+      expect(all().textContent).toBe('Write to all 2 who have to finish');
+      await tap(all(), 'Write to all 2');
+      // Jonast did it in the meantime: the new list knows.
+      await show({ board: { ...fresh, people: fresh.people.filter((p) => p.userId !== 'c-jonast') } });
+      expect(all().querySelector('.bento-close-all-who')?.textContent).toBe('1 person gets a message: Gemma.');
+      expect(onStart).not.toHaveBeenCalled();
+   });
+
+   it('Claude is offered only to who has it, and the link names nobody', async () => {
+      await show({ board: fresh });
+      await tap(all(), 'Write to all 2');
+      expect(all().querySelector('a')).toBeNull();
+      await show({ board: fresh, allInClaude: claudeAllLink('/made/up') });
+      const link = all().querySelector('a')!;
+      expect(link.textContent).toBe('Let Claude write them');
+      const asked = new URL(link.href).searchParams;
+      expect(asked.get('folder')).toBe('/made/up');
+      expect(asked.get('q')).toContain('/made/up/.claude/skills/finish-everyone/SKILL.md');
+      expect(asked.get('q')).toContain('Send nothing before I say yes.');
+      expect(link.href).not.toMatch(/Jonast|Gemma|c-/);
+   });
+
+   it('nobody to write to: says so and why, with nothing to press but Close', async () => {
+      await show({ board: { ...fresh, people: fresh.people.filter((p) => p.userId === 'c-joy') }, allInClaude: 'claude://x' });
+      await tap(all(), 'Write to everyone who has to finish');
+      expect(all().textContent).toBe('Nobody to write to right now.Not in it: 1 heard from us in the last 20 hours.Close');
+   });
+
+   it('somebody stopped by hand a moment ago is not in it, and night in the Philippines is said', () => {
+      const jonast = CLOSE_BOARD.people.find((p) => p.userId === 'c-jonast')!;
+      expect(inAll(jonast)).toBe(true);
+      expect(inAll(jonast, { at: 'stopped', pressed: 1 })).toBe(false);
+      expect(inAll({ ...jonast, message: { ...jonast.message!, all: undefined } })).toBe(false);
+      expect(nightWords(Date.parse('2026-12-27T01:00:00Z'))).toBeNull();
+      expect(nightWords(Date.parse('2026-12-27T11:59:00Z'))).toBeNull();
+      expect(nightWords(Date.parse('2026-12-27T14:40:00Z'))).toBe('It is 10:40 PM in the Philippines now. Better after 9 AM.');
+      expect(nightWords(Date.parse('2026-12-26T16:05:00Z'))).toContain('12:05 AM');
    });
 
    it('new since yesterday: three light rows with the time and what is next, the rest behind one button', async () => {

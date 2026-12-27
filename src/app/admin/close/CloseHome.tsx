@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { askAi, checkNow, claudeLink, isOld, loadBoard, sendWords, startAi, stopAi } from '@/app/admin/close/closeApi';
+import { askAi, checkNow, claudeAllLink, claudeLink, isOld, loadBoard, sendWords, startAi, stopAi } from '@/app/admin/close/closeApi';
 import CloseBox from '@/app/admin/close/CloseBox';
 
 import type { AskTurn, CloseBoard } from '../../../../supabase/functions/_shared/closePeople';
@@ -66,8 +66,9 @@ export default function CloseHome({ onOpenList }: { onOpenList: () => void }) {
          onCheckNow={() => void check()}
          onOpenList={onOpenList}
          onSendDraft={sendWords}
-         onStart={(userId) => startAi(userId, textOf(userId))}
+         onStart={(userId, everyone) => startAi(userId, textOf(userId), everyone)}
          onStop={stopAi}
+         allInClaude={folder ? claudeAllLink(folder) : null}
          openInClaude={folder ? (userId) => claudeLink(folder, userId) : undefined}
       />
    );

@@ -21,6 +21,42 @@ export function kindOf(p: ClosePerson, local?: Local): CardKind {
    return canSend(p) ? 'ask' : 'none';
 }
 
+/** In "Write to everyone": nobody writes to them, and the server says they may get one now. */
+export const inAll = (p: ClosePerson, local?: Local) => !local && p.plan.doer === 'them' && canSend(p) && p.message?.all === 'yes';
+
+/** Who is not in "Write to everyone", and why. Together with the ones who are: the whole list. */
+export type AllCount = { ai: number; you: number; lately: number; other: number };
+export function leftOutOf(people: ClosePerson[], locals: Record<string, Local>): AllCount {
+   const out: AllCount = { ai: 0, you: 0, lately: 0, other: 0 };
+   for (const p of people) {
+      const local = locals[p.userId];
+      if (inAll(p, local)) continue;
+      const kind = kindOf(p, local);
+      if (kind === 'ai' || kind === 'you') out[kind] += 1;
+      else if (p.message?.all === 'lately') out.lately += 1;
+      else out.other += 1;
+   }
+   return out;
+}
+/** "Not in it: our AI is already on 17. 12 heard from us in the last 20 hours." '' = everybody is in it. */
+export function leftOutWords(out: AllCount, aiName: string): string {
+   const parts = [
+      out.ai ? `${aiName} is already on ${out.ai}.` : '',
+      out.lately ? `${out.lately} heard from us in the last 20 hours.` : '',
+      out.you ? `${out.you} wait${out.you === 1 ? 's' : ''} for you.` : '',
+      out.other ? `${out.other} can’t get one from here, their card says why.` : ''
+   ].filter(Boolean);
+   return parts.length ? `Not in it: ${parts.join(' ')}` : '';
+}
+
+/** Said before many phones ring at night. null = it is day in the Philippines (9 AM to 8 PM). */
+export function nightWords(now: number): string | null {
+   const manila = { timeZone: 'Asia/Manila' } as const;
+   const hour = Number(new Date(now).toLocaleTimeString('en-GB', { ...manila, hour: '2-digit' }).slice(0, 2));
+   if (hour >= 9 && hour < 20) return null;
+   return `It is ${new Date(now).toLocaleTimeString('en-US', { ...manila, hour: 'numeric', minute: '2-digit' })} in the Philippines now. Better after 9 AM.`;
+}
+
 /** After a new look, keep only what was pressed after that look was worked out: an older look cannot know it. */
 export function keepLocals(locals: Record<string, Local>, readAt: string | undefined): Record<string, Local> {
    const read = readAt ? Date.parse(readAt) : NaN;

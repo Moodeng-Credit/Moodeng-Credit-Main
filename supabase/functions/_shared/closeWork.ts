@@ -8,17 +8,17 @@
 // Facebook lets us write (24 hours), never while the team is in the chat, never twice, never to a closed account.
 import { autoFor, nextQuiet, QUIET_STAGES } from './closeAuto.ts';
 import { type CardInput, closeBoard, type Extra, firstOf, type Follow, type Message, nameOf, newFrom, onBoard, type SavedPerson, type StuckPerson } from './closeBoard.ts';
-import type { CloseBoard, ClosePerson } from './closePeople.ts';
+import type { CloseBoard, ClosePerson, ForAll } from './closePeople.ts';
 import { teamStepIn } from './messengerIncomeDocReply.ts';
 import type { PathFacts } from './personPath.ts';
-import { deliver, draftUpdate, lookAt, type Look, owedPapers, senders, sendUpdate, type UpdateSenders, updateWords } from './personUpdateSend.ts';
-import { reminderText, updateWays } from './personUpdate.ts';
+import { type By, deliver, draftUpdate, lookAt, type Look, OPEN_MS, owedPapers, senders, sendUpdate, timerWays, type UpdateSenders, updateWords } from './personUpdateSend.ts';
+import { reminderText } from './personUpdate.ts';
 import type { QuietRow } from './quietCheck.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
-export type By = { id: string; name: string | null };
+export type { By };
 
 const HOUR = 3600_000;
 export const EVERY_MS = 6 * HOUR;
@@ -49,8 +49,6 @@ export function byDay(at: number): number {
 
 /** Never two messages closer than this (the same 12 hours as person_update_claim). */
 const LEAST_MS = 12 * HOUR;
-/** Facebook lets a timer write for 24 hours after they wrote; we stop a little sooner. */
-const OPEN_MS = 23 * HOUR;
 /**
  * When the next message goes: the last daytime moment before their chat closes, when there is one at least 12 hours after
  * our last message; else a day after it. Pure.
@@ -110,6 +108,34 @@ const quietOf = async (svc: Svc, ids: string[]): Promise<Map<string, QuietRow>> 
    const rows = must(await svc.rpc('quiet_rows', { p_users: ids })) as QuietRow[] | null;
    return new Map((rows ?? []).map((r) => [r.user_id, r]));
 };
+/** Up to our yes or no the check on quiet applications follows up, or nobody does: paused, "not now", another question of ours is open. */
+const goesOnFor = (stage: string, row: QuietRow | null): boolean =>
+   !QUIET_STAGES.has(stage) || (!!row && !row.lost && !row.paused_id && [null, 'team_in_chat', 'signup_reminder'].includes(row.skip));
+
+// ── "Write to everyone" ──
+/** public.close_people_heard: when we last wrote, when anybody last wrote in the chat, and whether they wait for our answer or want no loan. */
+export type Heard = { heard_at: string | null; talk_at: string | null; stop: boolean };
+/** At most one message in 20 hours, whoever of us sent it. */
+const HEARD_MS = 20 * HOUR;
+/** They are writing with us right now. */
+const TALK_MS = 2 * HOUR;
+const heardOf = async (svc: Svc, ids: string[]): Promise<Record<string, Heard>> =>
+   ids.length ? ((must(await svc.rpc('close_people_heard', { p_users: ids })) as Record<string, Heard> | null) ?? {}) : {};
+/** One press for many people keeps to the rules of a timer. `ways` = what is open for that. Not known when we last wrote = not in it. Pure. */
+export function forAll(o: { goesOn: boolean; ways: { messenger: boolean; push: boolean; email: boolean }; heard: Heard | undefined }, now: number): ForAll {
+   if (!o.heard || o.heard.stop || !o.goesOn) return 'card';
+   if (now - (ms(o.heard.heard_at) ?? 0) < HEARD_MS || now - (ms(o.heard.talk_at) ?? 0) < TALK_MS) return 'lately';
+   return o.ways.messenger || o.ways.push || o.ways.email ? 'yes' : 'card';
+}
+/** Asked again right before each message: on the newest list as somebody nobody writes to, still their turn, and not told since. */
+export async function forAllNow(svc: Svc, userId: string, l: Look, now: number): Promise<ForAll> {
+   const card = (await lastBoard(svc))?.people.find((p) => p.userId === userId);
+   const theirs = !!l.path && l.path.whose === 'them' && !['closed', 'active'].includes(l.path.stage ?? '');
+   if (!card || !theirs || card.plan.doer !== 'them' || !card.message || card.message.all === 'card') return 'card';
+   return forAll({ goesOn: card.message.goesOn, ways: timerWays(l, now), heard: (await heardOf(svc, [userId]))[userId] }, now);
+}
+export const REFUSED_ALL = { lately: 'heard_lately', card: 'own_card' } as const;
+
 /** Signed up yesterday or today and not on the list. */
 const newOthersOf = async (svc: Svc, listed: readonly string[], now: number): Promise<number> => {
    const rows = must(
@@ -129,13 +155,14 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
    const people = all.filter((p) => onBoard(p, now));
    const ids = people.map((p) => p.user_id);
    const parts = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) => ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
-   const [paths, extra, follows, before, quiet] = await Promise.all([
+   const [paths, extra, follows, before, quiet, heard] = await Promise.all([
       Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[])),
       svc.rpc('close_people_extra', { p_users: ids }).then((r: { data: unknown; error: { message: string } | null }) => must(r) as Record<string, Extra>),
       followsOf(svc, ids),
       // Half an hour of room: a planned look is never compared with itself.
       lastBoard(svc, { before: new Date(now - HOUR / 2).toISOString() }),
-      quietOf(svc, people.filter((p) => QUIET_STAGES.has(p.stage)).map((p) => p.user_id))
+      quietOf(svc, people.filter((p) => QUIET_STAGES.has(p.stage)).map((p) => p.user_id)),
+      heardOf(svc, ids)
    ]);
    const pathBy = new Map(paths.flat().map((f) => [f.user_id, f]));
    const was = new Map((before?.people ?? []).map((p) => [p.userId, p.doneKeys]));
@@ -148,8 +175,10 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
       const words = person.whose === 'us' || following ? null : await messageOf(svc, person.user_id, now);
       const auto = autoFor(person, path, more?.auto, firstOf(nameOf(person)), now, { row, step: words?.step ?? null });
       const told = ms(path.update?.at);
-      // Before our yes or no the check on quiet applications follows up, or nobody does.
-      const goesOn = !QUIET_STAGES.has(person.stage) || (!!row && !row.lost && !row.paused_id && [null, 'team_in_chat', 'signup_reminder'].includes(row.skip));
+      const goesOn = goesOnFor(person.stage, row);
+      const sent = words?.message.ways ?? [];
+      const open = sent.includes('Messenger') && now - (ms(path.wrote_at) ?? 0) < OPEN_MS;
+      const ways = { messenger: open, push: sent.includes('push'), email: sent.includes('email') || (!open && person.reach?.email === true) };
       return {
          person,
          path,
@@ -157,7 +186,7 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
          follow,
          auto,
          // With the AI on it, the button only says "now instead of later": not when they heard from us a moment ago.
-         message: words && !(auto && told !== null && now - told < LATELY_MS) ? { ...words.message, goesOn } : null,
+         message: words && !(auto && told !== null && now - told < LATELY_MS) ? { ...words.message, goesOn, all: forAll({ goesOn, ways, heard: heard[person.user_id] }, now) } : null,
          stopped: row?.paused_id ? 'paused' : row?.lost ? 'lost' : null,
          before: was.get(person.user_id) ?? null
       };
@@ -185,13 +214,18 @@ const setFollow = async (svc: Svc, userId: string, set: Record<string, unknown>)
    must(await svc.from('ai_follow').update({ ...set, updated_at: new Date().toISOString() }).eq('user_id', userId));
 
 /** Starts it: the first message goes out now, with the words the team saw on the card. */
-export async function startFollow(svc: Svc, userId: string, text: string, by: By, out: UpdateSenders = senders, now = Date.now()) {
+/** `everyone` = one press for many people: never to somebody who heard from us lately, and by a timer's ways. */
+export async function startFollow(svc: Svc, userId: string, text: string, by: By, out: UpdateSenders = senders, now = Date.now(), everyone = false) {
    const l = await lookAt(svc, userId);
    const words = l ? updateWords(l, now) : null;
    if (!l || !words) return { ok: false as const, reason: l ? 'nothing_to_say' : 'no_person' };
    // They did something since the card was made: the words on it are about a step that is over.
    if (words.text !== text.trim()) return { ok: false as const, reason: 'moved_on' };
-   const sent = await sendUpdate(svc, userId, { step: words.step, text }, by, out, now);
+   if (everyone) {
+      const may = await forAllNow(svc, userId, l, now);
+      if (may !== 'yes') return { ok: false as const, reason: REFUSED_ALL[may] };
+   }
+   const sent = await sendUpdate(svc, userId, { step: words.step, text, everyone }, by, out, now);
    // Before our yes or no the check on quiet applications goes on by itself, whoever sent the last one. Not two of them.
    if (QUIET_STAGES.has(l.path?.stage ?? '')) {
       if (!sent.ok) return sent;
@@ -297,11 +331,9 @@ async function followOne(svc: Svc, f: FollowRow, dry: boolean, deps: RunDeps, no
 
    const psid = l.person.psid ?? null;
    if (psid && (await deps.teamIn(svc, psid, new Date(now - TEAM_MS).toISOString()))) return wait(now + TEAM_MS, 'the team is in the chat');
-   const ways = updateWays(l.reach, l.path?.wrote_at, now);
    // From a timer: only while Facebook lets everybody write. After that a notification or an email.
    const wrote = ms(l.path?.wrote_at);
-   const open = ways.messenger && wrote !== null && now - wrote < OPEN_MS;
-   const plan = { messenger: open, push: ways.push, email: !open && l.reach?.email === true };
+   const plan = timerWays(l, now);
    if (!plan.messenger && !plan.push && !plan.email) return end('no_way');
    if (dry) return `would send number ${next.count}`;
 

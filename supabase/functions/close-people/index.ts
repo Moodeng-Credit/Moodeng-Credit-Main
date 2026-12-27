@@ -13,8 +13,10 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 //     {"action": "stop", "userId"}
 //     {"action": "ask", "userId", "turns"}    a question about one person; sends nothing
 //     {"action": "send", "userId", "text"}    sends a message they read first
+//     {"action": "start", …, "everyone": true}  "Write to everyone": the same, but never to somebody who heard from us lately
 //   our own timers (X-Admin-Token):
 //     {"run": "board"} every 6 hours, {"run": "follow"} the next messages. "dry": true saves and sends nothing.
+//     {"run": "send", "userId", "text"}       Claude on George's Mac, after his yes to the words. The rules of "Write to everyone".
 // The rules: _shared/closeBoard.ts, closeWork.ts, closeAsk.ts. Docs: docs/CLOSE_TO_A_LOAN.md.
 
 const corsHeaders = {
@@ -25,7 +27,8 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
-type Body = { action?: string; run?: string; dry?: boolean; userId?: string; text?: string; turns?: unknown };
+type Body = { action?: string; run?: string; dry?: boolean; userId?: string; text?: string; turns?: unknown; everyone?: boolean };
+const idOf = (body: Body): string => (typeof body.userId === 'string' && /^[0-9a-f-]{36}$/i.test(body.userId) ? body.userId : '');
 
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -46,6 +49,12 @@ serve(async (req) => {
             return json(body.dry ? board : { people: board.people.length });
          }
          if (body.run === 'follow') return json({ did: await runFollows(svc, { dry: body.dry === true }) });
+         if (body.run === 'send') {
+            const id = idOf(body);
+            if (!id || typeof body.text !== 'string') return json({ error: 'userId or text is missing' }, 400);
+            const did = await sendDraft(svc, id, body.text, { id: null, name: 'Claude' }, undefined, undefined, { everyone: true, dry: body.dry === true });
+            return json({ userId: id, ...did });
+         }
          return json({ error: 'unknown_run' }, 400);
       }
 
@@ -76,7 +85,7 @@ serve(async (req) => {
       }
       if (body.action === 'check') return json({ board: await lookAtAll(svc) });
 
-      const userId = typeof body.userId === 'string' && /^[0-9a-f-]{36}$/i.test(body.userId) ? body.userId : '';
+      const userId = idOf(body);
       if (!userId) return json({ error: 'userId is missing' }, 400);
       if (body.action === 'stop') return json(await stopFollow(svc, userId));
       if (body.action === 'ask') {
@@ -87,7 +96,7 @@ serve(async (req) => {
          if (typeof body.text !== 'string') return json({ error: 'text is missing' }, 400);
          const { data: me } = await svc.from('users').select('display_name, username').eq('id', who.user.id).maybeSingle();
          const by = { id: who.user.id, name: (me?.display_name?.trim() || me?.username || '').split(/\s+/)[0] || null };
-         return json(body.action === 'start' ? await startFollow(svc, userId, body.text, by) : await sendDraft(svc, userId, body.text, by));
+         return json(body.action === 'start' ? await startFollow(svc, userId, body.text, by, undefined, undefined, body.everyone === true) : await sendDraft(svc, userId, body.text, by));
       }
       return json({ error: 'unknown_action' }, 400);
    } catch (err) {

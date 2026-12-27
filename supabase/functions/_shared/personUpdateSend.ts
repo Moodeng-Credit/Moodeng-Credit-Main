@@ -23,7 +23,8 @@ export type Look = {
    reach: Record<string, unknown> | null;
    person: { name?: string | null; locale?: string | null; psid?: string | null; email?: string | null };
 };
-export type By = { id: string; name: string | null };
+/** id = null: Claude, after the team said yes to its words. */
+export type By = { id: string | null; name: string | null };
 
 export const lookAt = async (svc: Svc, userId: string): Promise<Look | null> => {
    const { data, error } = await svc.rpc('person_update_look', { p_user: userId });
@@ -43,6 +44,16 @@ export const owedPapers = (l: Look, step: string): string[] =>
 export const emailOf = (l: Look): string | null => {
    const email = l.person.email?.trim() ?? '';
    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !isPlaceholderEmail(email) ? email : null;
+};
+
+/** Facebook lets a timer write for 24 hours after they wrote; we stop a little sooner. */
+export const OPEN_MS = 23 * 3600_000;
+/** The ways a message may take when nobody wrote it for this one person: a timer, or "Write to everyone". */
+export const timerWays = (l: Look, now: number) => {
+   const ways = updateWays(l.reach, l.path?.wrote_at, now);
+   const wrote = Date.parse(l.path?.wrote_at ?? '');
+   const open = ways.messenger && now - wrote < OPEN_MS;
+   return { messenger: open, push: ways.push, email: !open && l.reach?.email === true };
 };
 
 /** What the button shows before anything goes out. Sends and saves nothing. */
@@ -122,8 +133,8 @@ export const deliver = async (
    return ways;
 };
 
-/** `text` = what the person of the team saw and may have changed. `step` = the step it was written for. */
-export const sendUpdate = async (svc: Svc, userId: string, input: { step: string; text: string }, by: By, out: UpdateSenders = senders, now = Date.now()) => {
+/** `text` = what the person of the team saw and may have changed. `step` = the step it was written for. `everyone` = one press for many people: a timer's ways. */
+export const sendUpdate = async (svc: Svc, userId: string, input: { step: string; text: string; everyone?: boolean }, by: By, out: UpdateSenders = senders, now = Date.now()) => {
    const text = input.text.trim();
    if (text.length < 10 || text.length > MAX_TEXT) return { ok: false, reason: 'text_length' };
    const wrongDay = weekdayProblem(text);
@@ -136,7 +147,7 @@ export const sendUpdate = async (svc: Svc, userId: string, input: { step: string
    if (words.step !== input.step) return { ok: false, reason: 'moved_on' };
    const papers = owedPapers(l, words.step);
    if (papers.length) return { ok: false, reason: 'papers_first', papers };
-   const plan = updateWays(l.reach, l.path?.wrote_at, now);
+   const plan = input.everyone ? timerWays(l, now) : updateWays(l.reach, l.path?.wrote_at, now);
    const email = emailOf(l);
    if (!plan.messenger && !plan.push && !(plan.email && email)) return { ok: false, reason: 'no_way' };
 
@@ -145,7 +156,7 @@ export const sendUpdate = async (svc: Svc, userId: string, input: { step: string
    if (error) throw new Error(error.message);
    if (!id) return { ok: false, reason: 'already_told', last: l.path?.update ?? null };
 
-   const ways = await deliver(svc, userId, l, { ...words, whole: text === words.text }, text, { plan, humanAgent: true }, out);
+   const ways = await deliver(svc, userId, l, { ...words, whole: text === words.text }, text, { plan, humanAgent: !input.everyone }, out);
    const { error: unsaved } = await svc.rpc('person_update_sent', { p_id: id, p_ways: ways });
    if (unsaved) console.error('person update: ways not saved', unsaved.message);
    return ways.length ? { ok: true, ways } : { ok: false, reason: 'not_delivered' };

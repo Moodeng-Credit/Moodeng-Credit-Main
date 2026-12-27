@@ -3,8 +3,8 @@
 // only when somebody presses "Send this" (sendDraft).
 import { askTwice, hideLongNumbers, readChat } from './chatAnswers.ts';
 import type { AskAnswer, AskTurn } from './closePeople.ts';
-import { type By, lastBoard } from './closeWork.ts';
-import { deliver, emailOf, lookAt, MAX_TEXT, senders, type UpdateSenders } from './personUpdateSend.ts';
+import { type By, forAllNow, lastBoard, REFUSED_ALL } from './closeWork.ts';
+import { deliver, emailOf, lookAt, MAX_TEXT, senders, timerWays, type UpdateSenders } from './personUpdateSend.ts';
 import { updateWays } from './personUpdate.ts';
 import { linesOf, textOf } from './stuckChats.ts';
 import { weekdayProblem } from './weekdayCheck.ts';
@@ -85,15 +85,21 @@ export async function askAbout(svc: Svc, userId: string, turns: AskTurn[], deps:
    return answerOf(await deps.ask('close_ask', ASK_PROMPT, asked));
 }
 
-/** Sends a message the AI wrote or the team typed, as the team's own reply. The same words twice in 12 hours: once. */
-export async function sendDraft(svc: Svc, userId: string, raw: string, by: By, out: UpdateSenders = senders, now = Date.now()) {
+/**
+ * Sends a message the AI wrote or the team typed, as the team's own reply. The same words twice in 12 hours: once.
+ * `everyone` = one of many that somebody said yes to at once: never to somebody who heard from us lately, and by a timer's
+ * ways. `dry` = says what would happen, sends and saves nothing.
+ */
+export async function sendDraft(svc: Svc, userId: string, raw: string, by: By, out: UpdateSenders = senders, now = Date.now(), o: { everyone?: boolean; dry?: boolean } = {}) {
    const text = raw.trim();
    if (text.length < 10 || text.length > MAX_TEXT) return { ok: false as const, reason: 'text_length' };
    const wrongDay = weekdayProblem(text);
    if (wrongDay) return { ok: false as const, reason: 'wrong_day', words: wrongDay };
    const l = await lookAt(svc, userId);
    if (!l) return { ok: false as const, reason: 'no_person' };
-   const plan = updateWays(l.reach, l.path?.wrote_at, now);
+   const may = o.everyone ? await forAllNow(svc, userId, l, now) : 'yes';
+   if (may !== 'yes') return { ok: false as const, reason: REFUSED_ALL[may] };
+   const plan = o.everyone ? timerWays(l, now) : updateWays(l.reach, l.path?.wrote_at, now);
    if (!plan.messenger && !plan.push && !(plan.email && emailOf(l))) return { ok: false as const, reason: 'no_way' };
    const { data: same, error } = await svc
       .from('person_updates')
@@ -103,6 +109,7 @@ export async function sendDraft(svc: Svc, userId: string, raw: string, by: By, o
       .gt('created_at', new Date(now - 12 * 3600_000).toISOString());
    if (error) throw new Error(error.message);
    if ((same ?? []).some((s: { ways: string[] | null }) => s.ways === null || s.ways.length)) return { ok: false as const, reason: 'already_told' };
+   if (o.dry) return { ok: true as const, ways: [], would: plan.messenger ? 'Messenger' : plan.push ? 'push' : 'email' };
    const { data: row, error: unsaved } = await svc
       .from('person_updates')
       .insert({ user_id: userId, step: 'message', body: text, sent_by: by.id, sent_by_name: by.name })
@@ -111,7 +118,7 @@ export async function sendDraft(svc: Svc, userId: string, raw: string, by: By, o
    if (unsaved) throw new Error(unsaved.message);
    const lang = l.person.locale === 'fil' ? ('fil' as const) : ('en' as const);
    const title = lang === 'fil' ? 'May mensahe ka mula sa Moodeng' : 'A message from Moodeng';
-   const ways = await deliver(svc, userId, l, { lang, title, short: text, button: null, whole: false }, text, { plan, humanAgent: true }, out);
+   const ways = await deliver(svc, userId, l, { lang, title, short: text, button: null, whole: false }, text, { plan, humanAgent: !o.everyone }, out);
    await svc.rpc('person_update_sent', { p_id: row.id, p_ways: ways });
    return ways.length ? { ok: true as const, ways } : { ok: false as const, reason: 'not_delivered' };
 }
