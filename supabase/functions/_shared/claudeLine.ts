@@ -11,6 +11,7 @@
 //   answered   the batch writes Claude's answer on the row. The same question asked again gets it back in the shape of
 //              a Gemini answer, so everything after it (rules, flags, questions, posts) is the code that ran before.
 //   failed     Claude could not answer it: Gemini is asked, as before.
+//   waiting for more than 20 hours (no batch ran): Gemini is asked, so nobody's paper waits on a Mac that is off.
 //   broken     the line can't be reached: Gemini is asked, as before.
 //   only for   a call that names its line (geminiFetch's last argument). Videos, sound and chat never do, and a
 //              question with a video or a sound in it is never taken.
@@ -32,7 +33,11 @@ export const LINE_BUCKET = 'claude-line';
 export const ANSWERED_BY = 'x-answered-by';
 const TTL_MS = 60_000;
 
-export const readerIsClaude = (value: unknown): boolean => String(value ?? '').replace(/"/g, '').trim().toLowerCase() === 'claude';
+export const readerIsClaude = (value: unknown): boolean =>
+   String(value ?? '')
+      .replace(/"/g, '')
+      .trim()
+      .toLowerCase() === 'claude';
 /** Is this error a paper waiting for the batch (not an outage)? Pure. */
 export const waitsForClaude = (message: string | null | undefined): boolean => (message ?? '').includes(WAITS_WORDS);
 
@@ -42,7 +47,16 @@ export type LinePart = { text: string } | { file: string; mime: string };
 export type LineTurn = { role: string; parts: LinePart[] };
 export type LineFile = { sha: string; name: string; mime: string; data: string };
 export type LineQuestion = { hash: string; feature: string; system: string; system_sha: string; turns: LineTurn[]; files: LineFile[] };
-export type LineRow = { status: string; answer: unknown };
+export type LineRow = { status: string; answer: unknown; asked_at?: string | null };
+
+/** Two batches missed (they are 6 hours apart, 12 over the night): the paper stops waiting and Gemini reads it. */
+export const WAITED_TOO_LONG_MS = 20 * 60 * 60_000;
+
+/** Has this question waited so long that no batch is coming for it (the Mac is off, the app is closed)? Pure. */
+export const waitedTooLong = (row: Pick<LineRow, 'status' | 'asked_at'> | null, now = Date.now()): boolean => {
+   const asked = row?.status === 'waiting' && row.asked_at ? Date.parse(row.asked_at) : NaN;
+   return Number.isFinite(asked) && now - asked > WAITED_TOO_LONG_MS;
+};
 export type LineStore = {
    on: () => Promise<boolean>;
    find: (hash: string) => Promise<LineRow | null>;
@@ -95,14 +109,23 @@ export const questionOf = async (feature: string, body: string): Promise<LineQue
    if (!turns.length) return null;
    const system = withoutToday((b.systemInstruction?.parts ?? []).map((p) => (typeof p.text === 'string' ? p.text : '')).join('\n'));
    const system_sha = await sha256(system);
-   return { hash: await sha256(JSON.stringify({ s: system_sha, t: turns })), feature: feature.slice(0, 40), system, system_sha, turns, files: [...files.values()] };
+   return {
+      hash: await sha256(JSON.stringify({ s: system_sha, t: turns })),
+      feature: feature.slice(0, 40),
+      system,
+      system_sha,
+      turns,
+      files: [...files.values()]
+   };
 };
 
 /** Claude's answer in the shape of a Gemini generateContent answer. Pure. */
 export const answeredAs = (answer: unknown): Response =>
    new Response(
       JSON.stringify({
-         candidates: [{ finishReason: 'STOP', content: { parts: [{ text: typeof answer === 'string' ? answer : JSON.stringify(answer ?? {}) }] } }],
+         candidates: [
+            { finishReason: 'STOP', content: { parts: [{ text: typeof answer === 'string' ? answer : JSON.stringify(answer ?? {}) }] } }
+         ],
          usageMetadata: { promptTokenCount: 0, candidatesTokenCount: 0, thoughtsTokenCount: 0 },
          modelVersion: CLAUDE_MODEL
       }),
@@ -110,10 +133,15 @@ export const answeredAs = (answer: unknown): Response =>
    );
 
 export const waitsAnswer = (): Response =>
-   new Response(JSON.stringify({ error: { code: WAITS_STATUS, message: `${WAITS_WORDS}: it is read at the next batch`, status: 'WAITS_FOR_CLAUDE' } }), {
-      status: WAITS_STATUS,
-      headers: { 'Content-Type': 'application/json', [ANSWERED_BY]: 'claude' }
-   });
+   new Response(
+      JSON.stringify({
+         error: { code: WAITS_STATUS, message: `${WAITS_WORDS}: it is read at the next batch`, status: 'WAITS_FOR_CLAUDE' }
+      }),
+      {
+         status: WAITS_STATUS,
+         headers: { 'Content-Type': 'application/json', [ANSWERED_BY]: 'claude' }
+      }
+   );
 /** Did Claude give this answer (or is it the one waiting)? */
 export const byClaude = (res: Response): boolean => res.headers?.get?.(ANSWERED_BY) === 'claude';
 
@@ -125,7 +153,11 @@ const realStore = (fetchImpl: typeof fetch = fetch): LineStore | null => {
    const auth = { apikey: service, Authorization: `Bearer ${service}` };
    const json = { ...auth, 'Content-Type': 'application/json' };
    const rest = async (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => {
-      const res = await fetchImpl(`${url}/rest/v1/${path}`, { ...init, headers: { ...json, ...init.headers }, signal: AbortSignal.timeout(8_000) });
+      const res = await fetchImpl(`${url}/rest/v1/${path}`, {
+         ...init,
+         headers: { ...json, ...init.headers },
+         signal: AbortSignal.timeout(8_000)
+      });
       if (!res.ok) throw new Error(`claude line ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
       return res;
    };
@@ -133,11 +165,14 @@ const realStore = (fetchImpl: typeof fetch = fetch): LineStore | null => {
    return {
       on: async () => {
          if (cachedOn && Date.now() - cachedOn.at < TTL_MS) return cachedOn.on;
-         const rows = (await (await rest(`telegram_bot_settings?key=eq.${PAPER_READER_KEY}&select=value`)).json()) as Array<{ value?: unknown }>;
+         const rows = (await (await rest(`telegram_bot_settings?key=eq.${PAPER_READER_KEY}&select=value`)).json()) as Array<{
+            value?: unknown;
+         }>;
          cachedOn = { at: Date.now(), on: readerIsClaude(rows[0]?.value) };
          return cachedOn.on;
       },
-      find: async (hash) => ((await (await rest(`claude_line?hash=eq.${hash}&select=status,answer`)).json()) as LineRow[])[0] ?? null,
+      find: async (hash) =>
+         ((await (await rest(`claude_line?hash=eq.${hash}&select=status,answer,asked_at`)).json()) as LineRow[])[0] ?? null,
       add: async (q) => {
          await Promise.all(
             q.files.map(async (f) => {
@@ -151,11 +186,21 @@ const realStore = (fetchImpl: typeof fetch = fetch): LineStore | null => {
                await res.body?.cancel();
             })
          );
-         await rest('claude_line_texts?on_conflict=sha', { method: 'POST', headers: ignore, body: JSON.stringify({ sha: q.system_sha, body: q.system }) });
+         await rest('claude_line_texts?on_conflict=sha', {
+            method: 'POST',
+            headers: ignore,
+            body: JSON.stringify({ sha: q.system_sha, body: q.system })
+         });
          await rest('claude_line?on_conflict=hash', {
             method: 'POST',
             headers: ignore,
-            body: JSON.stringify({ hash: q.hash, feature: q.feature, system_sha: q.system_sha, turns: q.turns, files: q.files.map((f) => ({ name: f.name, mime: f.mime })) })
+            body: JSON.stringify({
+               hash: q.hash,
+               feature: q.feature,
+               system_sha: q.system_sha,
+               turns: q.turns,
+               files: q.files.map((f) => ({ name: f.name, mime: f.mime }))
+            })
          });
       }
    };
@@ -172,7 +217,11 @@ export const setLineStore = (store: LineStore | null): void => {
  * The door. Null = ask Gemini as before (reader is Gemini, not a question for Claude, Claude failed on it, or the line
  * is broken). Else the answer: Claude's, or "waits for Claude". Never throws.
  */
-export const claudeInstead = async (feature: string, body: string, store: LineStore | null = testStore ?? realStore()): Promise<Response | null> => {
+export const claudeInstead = async (
+   feature: string,
+   body: string,
+   store: LineStore | null = testStore ?? realStore()
+): Promise<Response | null> => {
    if (!store) return null;
    try {
       if (!(await store.on())) return null;
@@ -181,6 +230,11 @@ export const claudeInstead = async (feature: string, body: string, store: LineSt
       const row = await store.find(q.hash);
       if (row?.status === 'answered') return answeredAs(row.answer);
       if (row?.status === 'failed') return null;
+      // No batch came for it: Gemini reads it now. The question stays in the line, so a late batch can still answer it.
+      if (waitedTooLong(row)) {
+         console.warn(JSON.stringify({ evt: 'claude_line_waited_too_long', feature, hash: q.hash.slice(0, 12) }));
+         return null;
+      }
       if (!row) {
          // The caller stops at the first picture that waits: the others of the same send must still get into the line.
          const saved = store.add(q);
@@ -189,7 +243,9 @@ export const claudeInstead = async (feature: string, body: string, store: LineSt
       }
       return waitsAnswer();
    } catch (err) {
-      console.warn(JSON.stringify({ evt: 'claude_line_broken', feature, error: (err instanceof Error ? err.message : String(err)).slice(0, 300) }));
+      console.warn(
+         JSON.stringify({ evt: 'claude_line_broken', feature, error: (err instanceof Error ? err.message : String(err)).slice(0, 300) })
+      );
       return null;
    }
 };
