@@ -154,6 +154,67 @@ describe('a quiet account: it still helps, and she asks once for the one they us
       expect(api.markStatement).toHaveBeenCalledWith('st-1', 'second_account', 'none');
       expect(api.submitStatement).toHaveBeenCalledWith('st-1');
    });
+   it('the full month is in and the second account’s picture is refused: Send is still there, and it sends', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 800, rows: 12 } }));
+      await addFiles([png()]);
+      await click(byText('Send 1 page'));
+      await click(byText('Add another account'));
+      await click($('.chip[data-app=maya]'));
+      await click($('[data-main]'));
+      // On the steps for the second account already: they may not have it after all.
+      expect(byText('Send 1 page')).toBeTruthy();
+      oneMain();
+      api.readStatement.mockResolvedValueOnce(
+         reply({ files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'unreadable' }], problem: 'unreadable', coverage: full(), seen: { money_in: 800, rows: 12 } })
+      );
+      await addFiles([png('m.png')]);
+      expect(line()).toContain('I can’t read this one.');
+      expect(byText('Add it again')?.hasAttribute('data-main')).toBe(true);
+      oneMain();
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 800, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('Send 1 page'));
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+   });
+   it('the full month is in and one more page is the wrong paper: Send stays, with proof required too', async () => {
+      for (const proof_required of [false, true]) {
+         api.submitStatement.mockReset();
+         await mount(h(StatementStep, { key: String(proof_required), context: 'registration', lang: 'en', state: { ...STATE, proof_required }, token: 'a'.repeat(32), onDone: vi.fn() }));
+         await settle();
+         api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 42000, rows: 61 } }));
+         await addFiles([png()]);
+         api.readStatement.mockResolvedValueOnce(
+            reply({ files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'wrong_doc' }], problem: 'wrong_doc', doc_word: 'photo', doc_kind: 'other', coverage: full(), seen: { money_in: 42000, rows: 61 } })
+         );
+         await addFiles([png('w.png')]);
+         oneMain();
+         api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 42000, days_covered: 30, bet_total_php: 0, bet_name: null });
+         await click(byText('Send 1 page'));
+         expect(api.submitStatement, `proof_required ${proof_required}`).toHaveBeenCalledWith('st-1');
+      }
+   });
+   it('days still missing: a refused picture shows no Send', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      const part = cov([['2026-11-14', '2026-11-30']], [['2026-11-01', '2026-11-13']], 17);
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: part }));
+      await addFiles([png()]);
+      api.readStatement.mockResolvedValueOnce(reply({ files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'unreadable' }], problem: 'unreadable', coverage: part }));
+      await addFiles([png('b.png')]);
+      expect(line()).toContain('I can’t read this one.');
+      expect(byText(/^Send /)).toBeUndefined();
+   });
+   it('an account in another money (Wise, Australian dollars): still asked for the one they spend from', async () => {
+      // On 2026-12-27 the pay account showed nothing, and the second one showed ₱3,190 of betting.
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 1280, rows: 12 }, intake_read: { currency: 'AUD' } }));
+      await addFiles([png()]);
+      await click(byText('Send 1 page'));
+      expect(api.submitStatement).not.toHaveBeenCalled();
+      expect(byText('Add another account')).toBeTruthy();
+   });
    it('enough money moving, or a reader that does not say: sent straight away', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
       await settle();

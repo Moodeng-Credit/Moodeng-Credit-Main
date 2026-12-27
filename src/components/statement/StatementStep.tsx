@@ -57,6 +57,7 @@ import {
 import {
    afterProofCheck,
    askSecondAccount,
+   sendStays,
    type Context,
    type DocKind,
    docKindKey,
@@ -1481,6 +1482,20 @@ export function useStatementStep({
             </>
          ),
          note: null
+      });
+   }
+   // All the days are in already: a refused extra picture, or the steps for one more account, never take Send away.
+   const sendIsMain = view === 'upload' && !(strict && missOn);
+   if (!busy && !sendIsMain && sendStays(view, cov, pages) && isValidElement<CardProps>(card)) {
+      card = cloneElement(card, {
+         links: (
+            <>
+               {card.props.links}
+               <LinkBtn onClick={() => (setMissOn(false), go('upload'), void send())}>
+                  {pages === 1 ? L('u_send1') : L('u_send', { n: pages })}
+               </LinkBtn>
+            </>
+         )
       });
    }
    if (reply && view !== 'saw' && view !== 'follow' && view !== 'altdrop') scene = { ...scene, lines: [{ text: reply }] };
