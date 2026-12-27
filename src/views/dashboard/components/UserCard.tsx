@@ -300,7 +300,7 @@ function UserCard(loan: UserCardProps) {
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
    // The board loads profiles after the loan list; if that fetch missed (or a request arrived in
-   // between), this card showed "Unknown user" until the next 60s refresh. Fetch its own, twice at most.
+   // between), this card showed no name until the next 60s refresh. Fetch its own, twice at most.
    const [profileTries, setProfileTries] = useState(0);
    useEffect(() => {
       // The board is fetching everyone's names right now: wait for that one instead of asking per card.
@@ -326,11 +326,12 @@ function UserCard(loan: UserCardProps) {
       tourBorrowerUsername && (import.meta.env.DEV || isPreviewRequest || forceTourBorrowerLink || !borrowerProfile)
          ? `/user/${borrowerUsername}?demo=rich&lenderTourPreview=1&tourPreview=1`
          : `/user/${borrowerUsername}`;
-   // A visitor with no account gets requests without the borrower (no id, so no name to look up).
+   // A visitor with no account gets requests without the borrower, and the server names a borrower only to
+   // whoever needs it (not to the person who invited them): both read "a Moodeng borrower".
    const borrowerDisplayName =
       getSafeProfileText(borrowerProfile?.displayName) ||
       borrowerUsername ||
-      (!borrowerUserId ? VISITOR_BORROWER_NAME : profileTries < 2 ? '…' : 'Unknown user');
+      (borrowerUserId && profileTries < 2 ? '…' : VISITOR_BORROWER_NAME);
    // Their name is still on its way: a bar about as wide as one, so the line keeps its size when it lands.
    const isNamePending = Boolean(borrowerUserId) && !borrowerProfile && !borrowerUsername && profileTries < 2;
    const due = parseISO(loanData.dueDate);
@@ -1050,6 +1051,12 @@ function UserCard(loan: UserCardProps) {
                   <div className="bg-md-neutral-500 text-md-neutral-1200 text-md-b1 font-semibold py-md-3 rounded-md-lg text-center cursor-not-allowed">
                      Help Received
                   </div>
+               ) : isBorrower && !isOwnLoan && !borrowerUsername ? (
+                  // No name given (or still loading): there is no page to open.
+                  <span className="w-full border border-md-neutral-600 text-md-neutral-800 text-md-b1 font-semibold py-md-3 rounded-md-lg flex items-center justify-center gap-2 cursor-not-allowed">
+                     View Details
+                     <ExternalLink className="w-5 h-5" />
+                  </span>
                ) : isBorrower ? (
                   <Link
                      to={isOwnLoan ? `/loan/${loanData.id}` : borrowerDetailsHref}
