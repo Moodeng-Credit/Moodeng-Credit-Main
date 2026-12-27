@@ -972,6 +972,59 @@ describe('other money when pay is low', () => {
       expect(at({ ...base, signUp: form({ payback: 'payday' }) })).toEqual([]);
       expect(at({ ...base, video: says('My husband will pay.') })).toEqual([]);
    });
+   it('pay not proven, and they told us themselves that they earn little: asked too, with their own words', () => {
+      const [line] = help({ ...base, monthlyIncome: 'under_200', signUp: form({ payback: 'payday' }) });
+      expect([line.key, line.text]).toEqual([
+         'help_any',
+         'They said they earn under ₱12k a month, not proven yet. Nobody asked about other money.'
+      ]);
+      expect(at({ ...base, signUp: form({ band: 'b10' }) })).toEqual(['help_any?']);
+      expect(at({ ...base, signUp: form({ band: 'b14' }) })).toEqual([]);
+      // The band we placed them in is not what they said.
+      expect(at({ ...base, monthlyIncome: '10_14k', signUp: form({ payback: 'payday' }) })).toEqual([]);
+      // A side job alone is no reason to ask while the pay is only not proven yet.
+      const side = { has: 'yes', from: ['sell'], amount: 3000 };
+      expect(at({ ...base, signUp: form({ payback: 'payday', side }) })).toEqual([]);
+      expect(at({ ...base, signUp: form({ payback: 'side', side }) })).toEqual(['help_side?']);
+   });
+   it('money their family sends is not called side income', () => {
+      const side = { has: 'yes', from: ['family'], amount: 4000 };
+      const [line] = help({ ...low, signUp: form({ payback: 'payday', side }) });
+      expect(line.text).toBe('Proven pay ₱11,400 a month (payslips). They say their family sends them ₱4,000 a month.');
+      expect(line.borrower?.en).toBe(
+         'You told us your family sends you about ₱4,000 a month. When did it last come in, and into which GCash, Maya or bank?'
+      );
+      expect(help({ ...low, signUp: form({ side: { ...side, amount: null } }) })[0].borrower?.en).toBe(
+         'You told us your family sends you money. About how much a month, and when did it last come in?'
+      );
+      expect(help({ ...low, signUp: form({ side: { ...side, from: ['family', 'sell'] } }) })[0].borrower?.en).toContain(
+         'about side income'
+      );
+   });
+   it('good payslips, but the pay stopped: whoever they named to pay is asked about, and nothing else', () => {
+      const gone = {
+         ...base,
+         now: Date.parse('2026-12-27T09:00:00+08:00'),
+         payslipMonth: month(22800),
+         landing: { status: 'landed', payslip_net: 11400, landed_on: '2026-11-10', landed_in: 'Sample Bank' },
+         docs: [
+            history(
+               [
+                  ['2026-11-01', -100, 'Load'],
+                  ['2026-12-21', -100, 'Load']
+               ],
+               { institution: 'Sample Bank' }
+            )
+         ]
+      };
+      const [line] = help({ ...gone, video: says('My husband will pay, he is a rider, paid daily.') });
+      expect(line.key).toBe('help_partner');
+      expect(line.text).toMatch(/^Their last pay we saw came on 10 Nov\. On video they mentioned a partner or family/);
+      expect(line.borrower?.en).toBe(PARTNER);
+      expect(at(gone)).toEqual([]);
+      const asks = requestQuestions(notAddingUp({ ...gone, video: says('My husband will pay.') }), [], []);
+      expect(asks.map((q) => q.id)).toEqual(['d_pay_stopped', 'd_help_partner']);
+   });
    it('enough pay, Indonesia, or money from family as their work: nothing', () => {
       const signUp = form({ payback: 'family' });
       expect(at({ ...base, payslipMonth: month(25000), signUp })).toEqual([]);

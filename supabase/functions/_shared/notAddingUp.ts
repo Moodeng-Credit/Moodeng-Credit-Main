@@ -1011,16 +1011,27 @@ function otherMoney(input: DoubtInput): Found {
    // No tiers in Indonesia; and sign-up already asked who sends the money, how often and when.
    if (input.market === 'ID' || form.work === 'family' || then.work === 'family') return nothing;
    const proven = provenMonth(input);
-   const low = proven != null && proven.php < LOW_PAY_PHP;
+   // Not proven yet: low when they told us so themselves (their own words, never the band we placed them in).
+   const said = proven ? null : saidPay(input.monthlyIncome, input.signUp?.answers);
+   const low = proven ? proven.php < LOW_PAY_PHP : said?.hi != null && said.hi <= LOW_PAY_PHP;
+   // Papers of good pay, and then none came: what they named to pay with is all there is now.
+   const stopped = payStopped(input).line != null;
    const payback = str(form.payback) ?? str(then.payback);
    const side = obj(form.side).has ? obj(form.side) : obj(then.side);
-   const picked = { help: payback === 'family', side: payback === 'side' || side.has === 'yes' };
-   if (proven ? !low : !picked.help && !picked.side) return nothing;
-   const heard = low ? (videoOn(input, 'payback')?.said ?? null) : null;
+   // Pay that is only not proven yet is no reason to ask about every side job: only about what they pay us back with.
+   const picked = { help: payback === 'family', side: payback === 'side' || ((low || stopped) && side.has === 'yes') };
+   if (!low && !stopped && (proven || (!picked.help && !picked.side))) return nothing;
+   const heard = low || stopped ? (videoOn(input, 'payback')?.said ?? null) : null;
    const any = askedOf(input, 'help_any');
    const inAny = { help: mentions(any.said, HELPER), side: mentions(any.said, SIDE_WORDS) };
    const inVideo = { help: mentions(heard, HELPER), side: mentions(heard, SIDE_WORDS) };
-   const head = low ? `Proven pay ${peso(proven.php)} a month (${proven.from}).` : 'Pay not proven yet.';
+   const head = stopped
+      ? `Their last pay we saw came on ${dayText(printedDay(payLandedOf(input.landing)?.on) ?? input.now, input.now)}.`
+      : proven
+        ? `Proven pay ${peso(proven.php)} a month (${proven.from}).`
+        : low
+          ? `They said they earn ${said?.label} a month, not proven yet.`
+          : 'Pay not proven yet.';
    const came = (what: string, x: 'help' | 'side'): string =>
       inVideo[x] ? `On video they mentioned ${what}: ${quoted(heard ?? '', 110)}.` : `Asked about other money, ${any.reply}.`;
    const lines: Doubt[] = [];
@@ -1086,12 +1097,15 @@ function otherMoney(input: DoubtInput): Found {
          .map((f) => SIDE_FROM[String(f)])
          .filter(Boolean)
          .join(', ');
-      const told =
-         side.has === 'yes'
-            ? `They say they have side income${php ? ` of ${peso(php)} a month` : ''}${from ? ` (${from})` : ''}.`
-            : picked.side
-              ? 'They picked “side income” for paying it back.'
-              : came('side income', 'side');
+      // Money their family sends is no side job, and they did not call it one.
+      const sent = side.has === 'yes' && list(side.from).length > 0 && list(side.from).every((f) => f === 'family');
+      const told = sent
+         ? `They say their family sends them ${php ? `${peso(php)} a month` : 'money'}.`
+         : side.has === 'yes'
+           ? `They say they have side income${php ? ` of ${peso(php)} a month` : ''}${from ? ` (${from})` : ''}.`
+           : picked.side
+             ? 'They picked “side income” for paying it back.'
+             : came('side income', 'side');
       add(
          'help_side',
          asked,
@@ -1103,7 +1117,17 @@ function otherMoney(input: DoubtInput): Found {
               : asked.asked
                 ? NO_ANSWER_YET
                 : 'Ask when it last came in, and into which account.',
-         picked.side && php
+         picked.side && sent
+            ? {
+                 en: php
+                    ? `You told us your family sends you about ${peso(php)} a month. When did it last come in, and into which GCash, Maya or bank?`
+                    : 'You told us your family sends you money. About how much a month, and when did it last come in?',
+                 // FIL: native check
+                 local: php
+                    ? `Sinabi mo na pinapadalhan ka ng pamilya mo ng mga ${peso(php)} kada buwan. Kailan ito huling pumasok, at saang GCash, Maya o bangko?`
+                    : 'Sinabi mo na pinapadalhan ka ng pamilya mo. Mga magkano kada buwan, at kailan huling pumasok?'
+              }
+            : picked.side && php
             ? {
                  en: `You told us about side income of about ${peso(php)} a month. When did it last come in, and into which GCash, Maya or bank?`,
                  // FIL: native check
@@ -1130,7 +1154,8 @@ function otherMoney(input: DoubtInput): Found {
       );
    }
    // Nothing named at all: asked once, openly. Who told us on a form that there is no side income is not asked again.
-   if (!lines.length) {
+   // Not when the pay stopped: where it went is the question then.
+   if (!lines.length && low) {
       if (!any.asked && side.has === 'no') add('help_none', any, `${head} They said they have no side income.`, 'Nothing to ask.');
       else
          add(
@@ -1151,7 +1176,7 @@ function otherMoney(input: DoubtInput): Found {
             }
          );
    }
-   return done(...lines);
+   return lines.length ? done(...lines) : nothing;
 }
 
 // ── 4. how long in the job ─────────────────────────────────────────────────────────────────────────────────
