@@ -5,27 +5,27 @@ import { STAGES as REQUEST_STAGES } from '@/app/admin/requestPipeline';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import {
    blockerWords,
+   checklistAnswer,
    detailFacts,
-   isPathsMissing,
+   isChecklistMissing,
    isListMissing,
+   isPathsMissing,
    LIST_DAYS,
    onList,
+   parseChecklist,
+   quietRows,
    reachView,
    rowLinks,
    seenWords,
+   type SortKey,
    stageWords,
    type StuckFacts,
    stuckRow,
    stuckRows,
-   type SortKey,
    stuckView,
-   updateSeen,
    tabCounts,
    toldWords,
-   checklistAnswer,
-   isChecklistMissing,
-   parseChecklist,
-   quietRows,
+   updateSeen,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
 
@@ -388,7 +388,10 @@ describe('stuck people: the lists', () => {
       expect(rows.find((r) => r.userId === 'u-elmer')?.update).toEqual({ words: 'Update sent 3 h ago by Rosa', fresh: true });
       const at = '2026-12-24T12:00:00Z';
       expect(updateSeen({ at, by: null, ways: ['email'] }, NOW)).toEqual({ words: 'Update sent 17 h ago', fresh: false });
-      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({ words: 'Update sent 3 h ago, it reached nobody', fresh: false });
+      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({
+         words: 'Update sent 3 h ago, it reached nobody',
+         fresh: false
+      });
       expect(updateSeen(null, NOW)).toBeNull();
    });
 
@@ -485,7 +488,12 @@ describe('the one checklist', () => {
       const c = parseChecklist({
          answer: 'us',
          line: 'Nobody decided yet.',
-         lines: [{ key: 'id', label: 'ID', state: 'done', text: 'checked' }, { key: 'x', label: 'New', state: 'odd', text: '' }, null, { key: 'pay', label: 'Pay', state: 'person' }]
+         lines: [
+            { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+            { key: 'x', label: 'New', state: 'odd', text: '' },
+            null,
+            { key: 'pay', label: 'Pay', state: 'person' }
+         ]
       });
       expect(c?.lines).toEqual([
          { key: 'id', label: 'ID', state: 'done', text: 'checked' },

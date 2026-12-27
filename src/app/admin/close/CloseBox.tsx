@@ -51,9 +51,13 @@ export type CloseBoxProps = {
    faces?: Record<string, AdminCallFace>;
 };
 
+/**
+ * Three new people and three on the way, the rest behind "Show all" (George, 2026-12-27: Home was too long). "Almost done"
+ * is never cut: the server puts six there at most, and each of them has a button.
+ */
+const FIRST = 3;
+/** The small faces at the bottom: one line of them. */
 const LATER_FIRST = 12;
-const NEW_FIRST = 10;
-const SOON_FIRST = 4;
 const NO_IDS: string[] = [];
 
 export default function CloseBox(props: CloseBoxProps) {
@@ -88,10 +92,12 @@ export default function CloseBox(props: CloseBoxProps) {
       [people]
    );
    const needsUs = (p: ClosePerson) => kindOf(p, locals[p.userId]) === 'you';
-   const laterShown = allLater ? lanes.later : lanes.later.filter((p, i) => i < LATER_FIRST || needsUs(p));
-   // The ones that need us are never behind "Show all".
-   const soonShown = allSoon ? lanes.soon : lanes.soon.filter((p, i) => i < SOON_FIRST || needsUs(p));
-   const newShown = allNew ? lanes.fresh : lanes.fresh.filter((p, i) => i < NEW_FIRST || needsUs(p));
+   // Never behind "Show all": the ones that need us, and a card somebody is busy with here.
+   const stays = (p: ClosePerson) => needsUs(p) || !!locals[p.userId] || !!notes[p.userId] || !!busy[p.userId] || askFor === p.userId;
+   const firstOnes = (list: ClosePerson[], all: boolean, n: number) => (all ? list : list.filter((p, i) => i < n || stays(p)));
+   const newShown = firstOnes(lanes.fresh, allNew, FIRST);
+   const soonShown = firstOnes(lanes.soon, allSoon, FIRST);
+   const laterShown = firstOnes(lanes.later, allLater, LATER_FIRST);
    // Only the faces on screen are asked for.
    const shownIds = useMemo(
       () => [...lanes.now, ...newShown, ...soonShown, ...laterShown].map((p) => p.userId),
@@ -326,7 +332,7 @@ export default function CloseBox(props: CloseBoxProps) {
                   ) : (
                      <p className="bento-dim bento-close-line">Nobody new is waiting.</p>
                   )}
-                  {lanes.fresh.length > NEW_FIRST ? (
+                  {lanes.fresh.length > newShown.length || allNew ? (
                      <button
                         aria-expanded={allNew}
                         className="bento-link bento-close-line"
@@ -397,7 +403,7 @@ export default function CloseBox(props: CloseBoxProps) {
                               </button>
                            </li>
                         ))}
-                        {lanes.later.length > LATER_FIRST ? (
+                        {lanes.later.length > laterShown.length || allLater ? (
                            <li className="bento-close-all">
                               <button aria-expanded={allLater} className="bento-link" onClick={() => setAllLater((v) => !v)} type="button">
                                  {allLater ? 'Show fewer' : `Show all ${lanes.later.length}`}

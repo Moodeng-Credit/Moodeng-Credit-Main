@@ -131,12 +131,11 @@ describe('Who is close to a loan: the box', () => {
          'Just started, or quiet 60'
       ]);
       expect(host.querySelectorAll('[data-testid=close-lane-now] [data-size=big]')).toHaveLength(6);
-      // On the way: the first four, and the one that needs us even though it stands lower.
+      // On the way: the first three, and the one that needs us even though it stands lower.
       expect([...host.querySelectorAll('[data-testid=close-lane-soon] .bento-close-first')].map((n) => n.textContent)).toEqual([
          'Gemma',
          'Arnel',
          'Joy',
-         'Cherry',
          'Nestor'
       ]);
       await tap(host, 'Show all 11');
@@ -306,17 +305,19 @@ describe('Who is close to a loan: the box', () => {
       expect(cardOf('Dodong').querySelector('[role=alert]')?.textContent).toBe('It did not go out. No.');
    });
 
-   it('new since yesterday: ten light rows with the time and what is next, the rest behind one button', async () => {
+   it('new since yesterday: three light rows with the time and what is next, the rest behind one button', async () => {
       await show();
       const lane = host.querySelector('[data-testid=close-lane-new]')!;
       const rows = () => [...lane.querySelectorAll('.bento-close-row')];
-      expect(rows()).toHaveLength(10);
+      expect(rows()).toHaveLength(3);
       expect(rows()[0].textContent).toMatch(/Grace signed up (today|yesterday), \d{1,2}(:\d\d)? [AP]M\s*Next: the payslip$/);
       expect(lane.querySelector('[data-testid=close-new-others]')?.textContent).toBe(
          '4 more signed up and are not in this list: we said no, they look like a no, they did not answer for a day, or there is nothing left to do.'
       );
       await tap(lane, 'Show all 13');
       expect(rows()).toHaveLength(13);
+      await tap(lane, 'Show fewer');
+      expect(rows()).toHaveLength(3);
       await act(async () => (rows()[0] as HTMLButtonElement).click());
       expect(rows()[0].getAttribute('aria-pressed')).toBe('true');
       expect(lane.querySelector('[data-testid=close-card]')?.textContent).toContain('Our AI reminds Grace once.');
@@ -337,8 +338,8 @@ describe('Who is close to a loan: the box', () => {
       // Twelve faces, and the one further down who needs us, marked in words.
       expect(later.querySelectorAll('.bento-close-face')).toHaveLength(13);
       expect(buttonIn(later, 'Needs you').textContent).toContain('Needs you');
-      // Only the faces on screen are asked for: 6 + 10 + 5 + 13.
-      expect(getAdminCallFaces.mock.calls.at(-1)?.[0]).toHaveLength(34);
+      // Only the faces on screen are asked for: 6 + 3 + 4 + 13.
+      expect(getAdminCallFaces.mock.calls.at(-1)?.[0]).toHaveLength(26);
       const ana = buttonIn(later, 'Ana Reyes');
       expect(ana.getAttribute('aria-label')).toBe('Ana Reyes. Signed up, nothing else yet');
       await act(async () => ana.click());
