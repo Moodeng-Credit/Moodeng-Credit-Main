@@ -2,6 +2,8 @@ import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { aiName, chatFetch, modelUsed } from './mainAi.ts';
+import { withSaidPay } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 // AI risk summary of a borrower's onboarding call (call_transcripts), shown on the admin call sheet.
 // DeepSeek reads the Zoom transcript next to what the borrower told us in their bio and what the host
 // wrote on the call sheet, and answers in plain JSON. It's a second pair of ears for the team, never a
@@ -52,7 +54,7 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
       const { data: row } = await svc.from('call_transcripts').select('id, user_id, transcript, call_started_at').eq('id', transcriptId).maybeSingle();
       if (!row) return await fail('transcript not found');
 
-      const [userRes, sheetRes, definitions] = await Promise.all([
+      const [userRes, sheetRes, definitions, signUp] = await Promise.all([
          row.user_id
             ? svc
                  .from('users')
@@ -64,12 +66,13 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
             ? svc.from('call_screenings').select('answers, notes, red_flags, score').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle()
             : Promise.resolve({ data: null }),
          // The income_definitions setting (incomeDefinitions.ts).
-         loadIncomeDefinitions(svc)
+         loadIncomeDefinitions(svc),
+         row.user_id ? loadSignUpPay(svc, row.user_id) : null
       ]);
 
       const user = {
          content: [
-            `BORROWER BIO:\n${JSON.stringify(userRes.data ?? {}, null, 1)}`,
+            `BORROWER BIO:\n${JSON.stringify(withSaidPay(userRes.data, signUp), null, 1)}`,
             `HOST CALL SHEET:\n${JSON.stringify(deepWithoutPasswords(sheetRes.data ?? {}), null, 1)}`,
             `TRANSCRIPT:\n${clip(row.transcript ?? '', MAX_TRANSCRIPT_CHARS)}`
          ].join('\n\n'),

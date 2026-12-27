@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fundSignals } from '@/components/funding/fundSignals';
+import { fundSignals, payBandLine } from '@/components/funding/fundSignals';
 
 import type { BorrowerAiReview } from '@/lib/borrowerTier/api';
 import type { FundingLink, RiskCheck, RiskVerdict } from '@/lib/loanNotes/api';
@@ -199,5 +199,19 @@ describe('fundSignals', () => {
          fundSignals(risk([check('account', 'ok'), check('income', 'ok', '1 send: latest payslip')], [], 'go'), review([], 'lend')).signals
       ).toEqual([]);
       expect(fundSignals(null, null).signals).toEqual([]);
+   });
+});
+
+describe('payBandLine', () => {
+   it('a band they tapped is their answer, in pesos like the card they saw', () => {
+      expect(payBandLine('400_700')).toBe('Sign-up answer: ₱23k–41k a month');
+      expect(payBandLine('under_200')).toBe('Sign-up answer: under ₱12k a month');
+   });
+   it('a band we placed them in is never called their answer, and never dollars', () => {
+      expect(payBandLine('10_14k')).toBe('Pay band we placed them in: ₱10k–14k a month');
+      for (const code of ['under_10k', '10_14k', '14_20k', '20_25k', '25k_plus']) expect(payBandLine(code)).not.toMatch(/answer|\$/);
+   });
+   it('nothing saved, or no band: no line', () => {
+      for (const none of [undefined, '', 'x']) expect(payBandLine(none)).toBeNull();
    });
 });

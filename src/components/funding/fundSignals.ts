@@ -2,6 +2,7 @@ import type { BorrowerAiReview } from '@/lib/borrowerTier/api';
 import type { FundingLink, RiskCheck, RiskVerdict } from '@/lib/loanNotes/api';
 
 import { saysNotLanded } from '../../../supabase/functions/_shared/payLanded';
+import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
 
 // One line per issue for the Fund window (George, 2026-12-23: "it's quite long … not repeating itself"). The 12 checks,
 // the AI's worries about them and the other AI read of the same borrower often say one thing three times. Here every
@@ -422,4 +423,11 @@ export const fundSignals = (risk: RiskVerdict | null, review: BorrowerAiReview |
             ? capital(landedLine.replace('pay seen landing: the payslip’s ', '').replace(/ \(one paper[^)]*\)/, ''))
             : null
    };
+};
+
+/** users.monthly_income as a line: what they tapped at sign-up, or the band we placed them in, said as ours (saidPay.ts). */
+export const payBandLine = (code: string | undefined): string | null => {
+   const band = claimedIncome(code);
+   if (!band) return null;
+   return `${isPlacedBand(code) ? 'Pay band we placed them in' : 'Sign-up answer'}: ${band.label} a month`;
 };
