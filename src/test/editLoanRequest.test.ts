@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { canEditLoanRequest } from '@/lib/editLoanRequest';
+import { paydayDueSuggestion } from '@/lib/paydayDates';
 import type { Loan } from '@/types/loanTypes';
 import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 
@@ -113,6 +114,56 @@ describe('EditLoanRequestModal', () => {
       await act(async () => saveButton().click());
       expect(onSaved).not.toHaveBeenCalled();
       expect(container.textContent).toContain('already funded');
+   });
+});
+
+// The request's day is 20 days out. A payday 24 days out makes it a day off; a payday 19 days out makes it right.
+describe('payday advice on the edit sheet', () => {
+   const advice = () => container.querySelector('[data-testid="payday-date-advice"]');
+   const use = () => container.querySelector('[data-testid="payday-date-use"]') as HTMLButtonElement;
+   const date = () => container.querySelector('input[type="date"]') as HTMLInputElement;
+   const openWith = async (info: unknown) => {
+      rpc.mockImplementation(async (name: string) => (name === 'my_payday_due' ? { data: info, error: null } : { error: null }));
+      render();
+      // The payday read settles.
+      await act(async () => undefined);
+   };
+   /** The day of the month `n` days from now: a payday whose day after is n + 1 days out. */
+   const dayOfMonth = (n: number) => Number(inDays(n).slice(8));
+
+   it('a day off their payday: says so, and one tap uses the day after payday', async () => {
+      const payday = dayOfMonth(24);
+      await openWith({ on: true, due: null, days: null, paydays: [payday], exact: true });
+      const wanted = paydayDueSuggestion([payday], inDays(0), inDays(20)) as string;
+      expect(advice()?.textContent).toContain('We recommend paying the day after, when your salary is in.');
+      // Not inside the date's label: a tap on the advice must not open the date field.
+      expect(advice()?.closest('label')).toBeNull();
+      act(() => use().click());
+      expect(date().value).toBe(wanted);
+      expect(advice()).toBeNull();
+      await act(async () => saveButton().click());
+      expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: wanted }));
+   });
+
+   it('it is advice only: their own day still saves', async () => {
+      await openWith({ on: true, due: null, days: null, paydays: [dayOfMonth(24)], exact: true });
+      expect(advice()).not.toBeNull();
+      await act(async () => saveButton().click());
+      expect(rpc).toHaveBeenCalledWith('edit_loan_request', expect.objectContaining({ p_due_day: inDays(20) }));
+   });
+
+   it('nothing when the day is the day after payday, the payday changes, is only an old range, or the switch is off', async () => {
+      for (const info of [
+         { on: true, due: null, days: null, paydays: [dayOfMonth(19)], exact: true },
+         { on: true, due: null, days: null, paydays: [], exact: true },
+         { on: true, due: null, days: null, paydays: [dayOfMonth(24)], exact: false },
+         { on: false }
+      ]) {
+         await openWith(info);
+         expect(advice(), JSON.stringify(info)).toBeNull();
+         act(() => root.unmount());
+         root = createRoot(container);
+      }
    });
 });
 

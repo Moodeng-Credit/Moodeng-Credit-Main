@@ -56,7 +56,7 @@ describe('loan request: payday first, no wrong price popup', () => {
       expect(src.indexOf(') : showPaydayFirst ? (')).toBeLessThan(src.indexOf(') : showFrontStep ? ('));
       expect(src).toContain('if (fixedTermTotal != null) return null;');
       // A day off their payday: "We recommend paying the day after" + one tap to the payday + 1; the calendar marks them.
-      expect(src).toContain('data-testid="payday-date-advice"');
+      expect(src).toContain('<PaydayDateAdvice');
       expect(src).toContain('paydayDueSuggestion(paydays, today, selectedDate)');
       expect(src).toContain('modifiersClassNames={{ payday:');
       const picker = readFileSync('src/views/dashboard/components/PaydayPicker.tsx', 'utf8');

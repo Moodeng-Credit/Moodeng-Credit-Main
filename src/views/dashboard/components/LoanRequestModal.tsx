@@ -66,7 +66,6 @@ import {
    paydayDueDay,
    paydayDueOptions,
    paydayDueSuggestion,
-   paydayLabel,
    paydayWindowFromDays,
    readPaydayWindow,
    splitFitsPaydays
@@ -117,6 +116,7 @@ import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
@@ -1280,11 +1280,6 @@ export default function LoanRequestModal({
    // They may pick another day; a day that is not a payday + 1 gets one suggestion (George, 2026-12-13).
    const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today) : [];
    const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate) : null;
-   const paydaySentence = (() => {
-      const label = paydayLabel(paydays);
-      if (!label) return '';
-      return `Your payday${paydays.length > 1 ? 's are' : ' is'} the ${label[0].toLowerCase()}${label.slice(1)}.`;
-   })();
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
       onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
@@ -3548,27 +3543,15 @@ export default function LoanRequestModal({
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        {paydaySuggestion ? (
-                                          <div
-                                             className="flex flex-col gap-md-1 rounded-md-input border border-md-yellow-700 bg-md-yellow-100 p-md-2"
-                                             data-testid="payday-date-advice"
-                                             role="status"
-                                          >
-                                             <p className="text-md-b2 font-semibold text-md-heading">{paydaySentence}</p>
-                                             <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                We recommend paying the day after, when your salary is in.
-                                             </p>
-                                             <button
-                                                className="self-start rounded-full border border-md-primary-1200 bg-md-neutral-100 px-md-3 py-md-1 text-md-b2 font-semibold text-md-primary-1200 transition duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
-                                                data-testid="payday-date-use"
-                                                onClick={() => {
-                                                   pickDate(parseIsoDate(paydaySuggestion));
-                                                   setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
-                                                }}
-                                                type="button"
-                                             >
-                                                {`Use ${formatMilestoneDay(paydaySuggestion)} · ${Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days`}
-                                             </button>
-                                          </div>
+                                          <PaydayDateAdvice
+                                             paydays={paydays}
+                                             suggestion={paydaySuggestion}
+                                             todayDay={today}
+                                             onUse={(day) => {
+                                                pickDate(parseIsoDate(day));
+                                                setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
+                                             }}
+                                          />
                                        ) : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
                                              {paydayKnown && paydayDueDays.includes(selectedDate)
