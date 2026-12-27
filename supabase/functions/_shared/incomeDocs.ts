@@ -42,7 +42,7 @@ import {
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { isPlacedBand, saidPay, saidPayCode } from './saidPay.ts';
 import { loadSignUpPay } from './saidPayLoad.ts';
-import { nameLevel } from './nameLevel.ts';
+import { isName, nameLevel } from './nameLevel.ts';
 import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import {
@@ -1208,6 +1208,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({ code: 'number_matches_account', severity: 'info', detail: `The number this history belongs to (…${ownNumber!.slice(-4)}) is a phone number on their account.` });
    } else if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
       flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
+   } else if (ctx.kycName?.trim() && nameLevel(doc.holder_name, ctx.kycName) === null) {
+      // One word that is not theirs (a nickname they gave the account?), or only a form's own label: no ✅ for that either.
+      flags.push({ code: 'name_not_on_document', severity: 'info', detail: `The only name on it is “${doc.holder_name!.trim()}”, so it could not be compared with their ID.` });
    }
    flags.push(...nameFlags(doc, ctx.kycName));
 
@@ -3885,12 +3888,29 @@ export const nameRecheck = (
       extracted: { holder_name?: string | null; doc_type?: string | null; name_read?: NameRead } | null;
    },
    kycName: string
-): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string } | null => {
+): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string; unsure: boolean; tell: boolean } | null => {
    const flags = doc.flags ?? [];
    const holder = doc.extracted?.holder_name?.trim() ?? '';
    if (!holder || !kycName.trim() || !flags.some((f) => f.code === 'name_not_checked')) return null;
-   const unsure = nameFlags({ ...doc.extracted, holder_name: holder }, kycName).find((f) => f.code === 'name_unsure');
-   const matched = !unsure && namesMatch(holder, kycName);
+   // Only a form's own label ("Name of customer"): no name on it at all, nobody has to look.
+   const noName: Flag | null = isName(holder)
+      ? null
+      : { code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' };
+   // One word that is not theirs ("Lunaria") can be a nickname they gave the account or somebody else. We can't tell, so
+   // a person looks (paperChecks.ts has the same rule). Until 2026-12-27 it was written down as a match.
+   // A business permit keeps its own note: the name on it is the business's.
+   const cantTell = !noName && nameLevel(holder, kycName) === null;
+   const permit = doc.extracted?.doc_type === 'business_permit';
+   const oneWord: Flag | null =
+      cantTell && !permit
+         ? {
+              code: 'name_unsure',
+              severity: 'orange',
+              detail: `The only name on it is “${holder}”, their ID says “${kycName}”. One word is not enough to tell if it is theirs. Look at the paper.`
+           }
+         : null;
+   const unsure = noName ?? oneWord ?? nameFlags({ ...doc.extracted, holder_name: holder }, kycName).find((f) => f.code === 'name_unsure');
+   const matched = !unsure && !cantTell && namesMatch(holder, kycName);
    const flag: Flag = unsure
       ? unsure
       : matched
@@ -3898,9 +3918,11 @@ export const nameRecheck = (
       : nameMismatchFlag(doc.extracted?.doc_type, holder, kycName, ' (checked after Didit)');
    const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked' && f.code !== flag.code), flag];
    const checks = (doc.checks ?? []).map((c) =>
-      c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] } : c
+      c.key === 'identity'
+         ? { ...c, status: matched ? ('pass' as const) : noName ? ('skip' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] }
+         : c
    );
-   return { flags: nextFlags, checks, matched, holder };
+   return { flags: nextFlags, checks, matched, holder, unsure: !!unsure, tell: !matched && !noName };
 };
 
 /**
@@ -3916,14 +3938,14 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
       .eq('user_id', userId)
       .eq('status', 'done')
       .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString());
-   const mismatches: string[] = [];
+   const mismatches: Array<{ docId: string; holder: string; unsure: boolean }> = [];
    let updated = 0;
    for (const d of (docs ?? []) as Array<{ id: string; flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null }>) {
       const next = nameRecheck(d, kycName);
       if (!next) continue;
       if (opts.dry) {
          updated += 1;
-         if (!next.matched) mismatches.push(`${d.id}|${next.holder}`);
+         if (next.tell) mismatches.push({ docId: d.id, holder: next.holder, unsure: next.unsure });
          continue;
       }
       // Only if it still says "not checked" (two runs at once don't both post). As JSON text: a plain list goes out as
@@ -3938,8 +3960,8 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
       if (error) console.error('income name recheck not saved', d.id, error.message);
       if (!saved) continue;
       updated += 1;
-      if (!next.matched) {
-         mismatches.push(`${d.id}|${next.holder}`);
+      if (next.tell) {
+         mismatches.push({ docId: d.id, holder: next.holder, unsure: next.unsure });
          await askWhosePaper(supabase, d.id, false).catch((err) => console.error('whose paper not asked', err));
       }
    }
@@ -3949,14 +3971,13 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
       ]);
       const who = personOf(user, userId);
-      for (const m of mismatches) {
-         const [docId, holder] = m.split('|');
-         const text = `🪪 ${who}: name on their proof of income reads “${holder}”. That is not their ID name “${kycName}”.
+      for (const { docId, holder, unsure } of mismatches) {
+         const text = `🪪 ${who}: name on their proof of income reads “${holder}”. ${unsure ? `We can't tell if that is their ID name` : 'That is not their ID name'} “${kycName}”.
 Checked now that Didit is done. Nothing was blocked — look before funding.`;
          if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
             toDiscord({
-               title: `🪪 Name doesn't match their ID: ${who}`,
+               title: unsure ? `🪪 Can't tell if the name matches their ID: ${who}` : `🪪 Name doesn't match their ID: ${who}`,
                url: incomeDocUrl(docId),
                tone: 'bad',
                facts: [
