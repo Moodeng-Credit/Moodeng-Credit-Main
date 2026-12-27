@@ -68,11 +68,14 @@ export const dryRows = (answers: Answer[]) => {
 /** Would this send be refused with the switch on: one marked page is enough (incomeDocs.mergeExtracted). Pure. */
 export const wouldRefuse = (answers: Answer[]): boolean => answers.some((a) => cutOffRefused(normalizeExtracted(a.raw, { refuseCutOff: true, text: a.text })));
 
-/** What the reader said about one picture: read or not, why, how many rows, first and last date. Pure. */
+/**
+ * What the reader said about one picture: read or not, why, how many rows, first and last date, the bank whose name shows
+ * (`bank`), or the one it only looks like (`bank_guess`: never said to anyone). Pure.
+ */
 export const dryAnswer = (a: Answer) => {
    const d: Extracted = normalizeExtracted(a.raw, { text: a.text });
    const days = d.transactions.map((t) => t.date).filter((x) => /^\d{4}-\d{2}-\d{2}/.test(x)).sort();
-   return { readable: d.readable, unread: !a.text && photoUnread(d), doc_type: d.doc_type, why: d.unreadable_reason?.slice(0, 160) ?? null, rows: d.transactions.length, from: days[0] ?? null, to: days[days.length - 1] ?? null };
+   return { readable: d.readable, unread: !a.text && photoUnread(d), doc_type: d.doc_type, why: d.unreadable_reason?.slice(0, 160) ?? null, rows: d.transactions.length, from: days[0] ?? null, to: days[days.length - 1] ?? null, bank: d.institution, bank_guess: d.institution_guess ?? null };
 };
 
 type Out = { status: number; ok: boolean } & Record<string, unknown>;
