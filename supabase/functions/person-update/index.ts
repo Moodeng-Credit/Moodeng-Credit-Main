@@ -1,13 +1,18 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { draftUpdate, sendUpdate } from '../_shared/personUpdateSend.ts';
+import { runQuietCheck } from '../_shared/quietCheckRun.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Admin → Stuck people: "Send an update". Tells one stuck person what is done, what we are checking and what comes next.
-// Only ever because somebody on the team pressed the button: nothing scheduled calls this, and there is no server door.
+// `draft` and `send` only ever because somebody on the team pressed the button: nothing scheduled calls those two.
 //   {"action": "draft", "userId"}                the words and the ways, nothing sent
 //   {"action": "send", "userId", "step", "text"} sends what the team saw (and may have changed), once in 12 hours
+// Also the check on quiet applications: a reminder, a warning, then a pause (_shared/quietCheckRun.ts). For the timer (pg_cron
+// 'quiet-check-30min') and our server only, never for the browser, and never as a person's reply.
+//   {"quiet_check": true}  "start": true = answer at once, "dry": true = send nothing, with "ids" for these people only
 // The words: _shared/personUpdate.ts. What was sent: public.person_updates (migration 20261227100000).
 
 const corsHeaders = {
@@ -15,6 +20,10 @@ const corsHeaders = {
    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
    'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+type Body = { action?: string; userId?: string; step?: string; text?: string; quiet_check?: boolean; start?: boolean; dry?: boolean; ids?: unknown };
+
 const json = (body: unknown, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
@@ -26,6 +35,15 @@ serve(async (req) => {
       const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
       if (!url || !serviceKey) return json({ error: 'Not configured' }, 500);
       const svc = createClient(url, serviceKey, { auth: { persistSession: false } });
+      const body = (await req.json().catch(() => null)) as Body | null;
+
+      if (body?.quiet_check === true) {
+         if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
+         const work = runQuietCheck(svc, { dry: body.dry === true, ids: body.ids });
+         if (body.start !== true || typeof EdgeRuntime === 'undefined') return json(await work);
+         EdgeRuntime.waitUntil(work.then((r) => console.log('[quiet check]', JSON.stringify(r))));
+         return json({ ok: true, started: true });
+      }
 
       const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
       if (!token) return json({ error: 'Missing authorization token' }, 401);
@@ -41,7 +59,6 @@ serve(async (req) => {
       if (!admin) return json({ error: 'Forbidden: admin account required' }, 403);
       if (needsAuthenticatorCode(token, who.user.factors)) return json(MFA_REQUIRED, 403);
 
-      const body = (await req.json().catch(() => null)) as { action?: string; userId?: string; step?: string; text?: string } | null;
       const userId = typeof body?.userId === 'string' && /^[0-9a-f-]{36}$/i.test(body.userId) ? body.userId : '';
       if (!userId) return json({ error: 'userId is missing' }, 400);
       if (body?.action === 'draft') return json(await draftUpdate(svc, userId));
