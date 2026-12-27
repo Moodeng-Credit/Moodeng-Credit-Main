@@ -296,7 +296,6 @@ export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar
    if (s.flags.includes('show_mismatch') || s.story.showMatches === false) why.push('The "show me" video does not fit the stated work');
    if (s.video.reading || s.video.prompted)
       why.push(s.video.prompted ? 'Someone was prompting them on video' : 'Reading from a screen on video');
-   if (s.video.lyingDown) why.push('Recorded lying down');
    if (s.pasted) why.push('A typed answer looks pasted from an AI tool');
    if (falsehoods.some((f) => f.weight >= 9))
       why.push(

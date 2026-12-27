@@ -1094,6 +1094,8 @@ export const MONEY_GRADE_PROMPT = `Money and willingness to repay (many applican
  */
 /** Story-check flags that start with this are for the team only: they never hold an auto ✅ or get asked about on Messenger. */
 export const TEAM_ONLY_FLAG = '👪';
+/** Lying down in the video: the same, only a note for the team (George 2026-12-27). Also covers lines saved before. */
+export const LYING_MARK = '🛌';
 
 export const STORY_CHECK_PROMPT = `Does their story hold together:
 - "other_names" (when present) are the names on their account and Facebook. A nickname, short form, married name or a missing middle name is fine. A clearly different person's name across their account, Facebook, intro and the document is a flag: "different names: <the names>". Ask, don't accuse: there can be an honest reason.

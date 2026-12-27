@@ -1,3 +1,4 @@
+import { LYING_NOTE } from './geminiPreScreen.ts';
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 // ---- The papers rule inside the auto ✅ (migration 20261215220000_papers_rule) --------------------------------------
@@ -175,6 +176,10 @@ Deno.test('gradeWarnings: strings only, trimmed, deduped', () => {
    assertEquals(gradeWarnings(null), []);
    // 👪 sign-up card notes are team-only: never hold an auto ✅ or get asked about.
    assertEquals(gradeWarnings({ flags: ['👪 said 0 kids at sign-up, 3 kids later', 'b'] }), ['b']);
+   // 🛌 lying down in the video is only a note (George 2026-12-27), also on a grade saved with the old words.
+   const lying = [LYING_NOTE, '🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'];
+   assertEquals(gradeWarnings({ flags: [...lying, 'b'] }), ['b']);
+   assertEquals(shouldAutoGood({ read: 'x', answered_all: true, score: 80 }, 70, gradeWarnings({ flags: lying })), true);
 });
 
 Deno.test('70 bar + 2nd round', () => {

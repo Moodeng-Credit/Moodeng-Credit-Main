@@ -500,6 +500,13 @@ describe('the decision', () => {
       expect(thin.interviewScore).toBe(90);
       expect(thin.rank_score).toBe(79);
    });
+   it('lying down in the video changes nothing about the decision (George 2026-12-27)', () => {
+      const e = proven(13_000);
+      const s = finish(e);
+      const d = decide({ ...s, video: { ...s.video, lyingDown: true } }, e);
+      expect(d).toEqual(decide(s, e));
+      expect(d.route).toBe('auto_ok');
+   });
    it('minor flags: allowed up to the band’s number', () => {
       const one = proven(11_000, { lateBill: 'under2' });
       expect(decide(finish(one), one)).toMatchObject({ minorFlags: ['a bill late under 2 months'], majorFlags: [], route: 'auto_ok' });

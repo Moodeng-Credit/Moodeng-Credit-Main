@@ -21,7 +21,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
-import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
+import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_NOTE, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
@@ -204,9 +204,9 @@ export type PreScreenGrade = {
    /** The AI's 0–100 chance they'd repay a first loan on time, and what moved it (checked weekly against real loans). */
    repay_chance?: number | null;
    repay_reasons?: string[];
-   /** Points taken off for how they recorded (dark, lying down, in a car, bad sound, not serious). */
+   /** Points taken off for how they recorded (dark, in a car, bad sound, not serious). */
    setting_cut?: { points: number; reasons: string[] } | null;
-   /** Lying down in a clip: held under the auto ✅ line and flagged as a reject for the team (never auto ❌). */
+   /** Lying down in a clip: only a note for the team (George 2026-12-27). */
    lying_down?: boolean;
    /** Said it's urgent or typed in CAPS (preScreenUrgency.ts): cut hard and held under the auto ✅ line. */
    urgency?: { urgent: string | null; caps: boolean } | null;
@@ -1374,7 +1374,6 @@ export async function gradePreScreening(
    const cut = gemini ? settingCut(gemini.seen, new Set(['job_video'])) : { points: 0, reasons: [] as string[] };
    const lying = gemini ? lyingDown(gemini.seen, new Set(['job_video'])) : false;
    const afterCut = built.overall != null && cut.points ? Math.max(0, built.overall - cut.points) : built.overall;
-   const afterLying = lying && afterCut != null ? Math.min(afterCut, LYING_CAP) : afterCut;
    // George 2026-11-28: "urgently need it" or typed in CAPS = big cut and no auto ✅ (team decides).
    const urgency = urgencyCheck(
       row.questions
@@ -1391,7 +1390,7 @@ export async function gradePreScreening(
    const goalsCount = late ? !!row.grade?.goal_check : await byGoals;
    const bets = goalsCount && gamblingNow?.count ? !isSmallBetting(gamblingNow.bet, (await settings).betsUnder) && listedGamblingNames(gamblingNow, await merchants).length > 0 : false;
    if (bets && goalCheck && !('failed' in goalCheck)) goalCheck = { ...goalCheck, goals: notProof(goalCheck.goals, ['repay'], BET_AWAY) };
-   const beforeBets = capForPermit(applyUrgency(afterLying, urgency), permit);
+   const beforeBets = capForPermit(applyUrgency(afterCut, urgency), permit);
    const overall = bets && beforeBets != null ? Math.min(beforeBets, GAMBLING_CAP) : beforeBets;
    const leftOut = await leftOutRead;
    // Only what would refuse the paper on /documents. For the team: no automatic ✅, and no question to them gives it away.
@@ -1429,7 +1428,7 @@ export async function gradePreScreening(
       answers,
       flags: [
          ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, garbledLine].filter((f): f is string => !!f),
-         ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
+         ...(lying ? [LYING_NOTE] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
          ...v2Flags,

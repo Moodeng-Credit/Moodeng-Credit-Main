@@ -525,6 +525,19 @@ Deno.test('switch off (or anything but "on"): the usual three reads, the same re
    assertEquals(new Set(bodies).size, 1);
 });
 
+Deno.test('lying down in the video: the same score as sitting, and one line for the team', async () => {
+   const grade = async (posture: string) => {
+      const db = dbWith(person(), 'off');
+      const answers = (usual.usual as { answers: Array<Record<string, unknown>> }).answers.map((a) => ({ ...a, score: 9, ...(a.seen ? { seen: { ...seenOk, posture } } : {}) }));
+      await world(() => gradePreScreening(db.svc, ID, undefined, { quiet: true }), { usual: { ...(usual.usual as object), answers, income: { score: 9, note: 'x', read: slip() } } });
+      return gradeOf(db.row);
+   };
+   const [sitting, lying] = [await grade('sitting'), await grade('lying')];
+   assert(sitting.overall != null && sitting.overall > 49, `${sitting.overall}`);
+   assertEquals([lying.overall, lying.verdict, lying.lying_down], [sitting.overall, sitting.verdict, true]);
+   assertEquals(lying.flags.filter((f) => !sitting.flags.includes(f)), ['🛌 Lying down in the video. Only a note: it does not count against them']);
+});
+
 Deno.test('switch on: graded by goals, saved with what it found, and said on the team card', async () => {
    const db = dbWith(person(), 'on');
    const { of } = await world(() => gradePreScreening(db.svc, ID, 'd', { quiet: true }), {
