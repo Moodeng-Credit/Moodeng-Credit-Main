@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CloseBoxProps } from '@/app/admin/close/CloseBox';
 import { CLOSE_BOARD, CLOSE_EMPTY, CLOSE_NOW } from '@/app/admin/close/closeFixtures';
-import { agoWords, aiWords, checkedWords, headline, joinedWords, kindOf, whenWords } from '@/app/admin/close/closeModel';
+import { agoWords, aiWords, checkedWords, headline, joinedWords, kindOf, wantsParts, whenWords } from '@/app/admin/close/closeModel';
 
 import type { AskAnswer, AskTurn, CloseBoard } from '../../supabase/functions/_shared/closePeople';
 
@@ -108,6 +108,20 @@ describe('Who is close to a loan: the words', () => {
       expect(headline({ you: 0, press: 0, ai: 0 }, 'Claude')).toBe('Nothing to do right now.');
       expect(aiWords('The AI reminds Rhea.', 'Claude')).toBe('Claude reminds Rhea.');
       expect(aiWords('The AI reminds Rhea.', 'our AI')).toBe('Our AI reminds Rhea.');
+   });
+
+   it('what the loan is for never stands next to the name: only the amount does', async () => {
+      expect(wantsParts('$10 for school')).toEqual({ amount: '$10', what: 'Loan for school' });
+      expect(wantsParts('$15.50')).toEqual({ amount: '$15.50', what: null });
+      expect(wantsParts('For their shop')).toEqual({ amount: null, what: 'Loan for their shop' });
+      expect(wantsParts(null)).toEqual({ amount: null, what: null });
+      await show();
+      const liza = cardOf('Liza');
+      expect(liza.querySelector('.bento-close-wants')?.textContent).toBe('Wants $10');
+      expect(liza.querySelector('.bento-close-name')?.textContent).toBe('LizaCustomer Service RepresentativeLoan for school');
+      // Folded: the name and what is left, nothing beside them.
+      expect(cardOf('Arnel').querySelector('.bento-close-wants')).toBeNull();
+      expect(cardOf('Arnel').textContent).not.toContain('school');
    });
 
    it('a message nobody can receive is no button', () => {
