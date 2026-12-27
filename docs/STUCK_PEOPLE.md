@@ -244,3 +244,34 @@ Someone who sent a paper or answers and stopped before the end often thinks they
 
 - `/documents`, after a send: while the sign-up is open it says "not finished yet" with a button back, never "you don't need to do anything".
 - `public.unfinished_signup_due` + `_shared/unfinishedSignup.ts` (every 10 minutes, `loan-access {"unfinished_signup": true}`): 20 minutes after they went quiet, one message that names what is missing; a second one 6 hours later, by day. Never while a proof link is open. Switch `unfinished_signup_nudge` = on. Dry look: `select public.unfinished_signup_due(true);`
+
+## Quiet applications: a reminder, a warning, a pause
+
+Every 30 minutes (:22 and :52), 09:00 to 21:00 in Manila: `messenger-stuck-alerts {"quiet_check": true}`. It looks at everyone we have not
+said yes or no to and whose own Home card says the next move is theirs. It counts from the last thing they did (a message, a
+sign-in, an answer, a paper).
+
+| Quiet for | What happens |
+| --- | --- |
+| 3 hours | A reminder: the words of "Send an update", so what is done, what is missing, one button. Once more a day later. |
+| 5 days, and 4 days after the first reminder | A warning: "we will pause your application on Friday, January 1". |
+| About 7 days, on the day we named, at least 2 days after the warning | Paused. They are told it is not a no. |
+
+- **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
+  they do. The team gets a post when it starts and when it ends.
+- **Messenger while the chat is open** (23 hours after they last wrote). After that a notification, with WhatsApp or an email
+  beside it. Never as a person's reply (`humanAgent`): that is for the team only.
+- **Nobody can be reached** (chat closed, no email, no notifications): no warning and no pause. The team is told once, with
+  how long "Send an update" still works on Messenger.
+- **At most one reminder in 20 hours**, whoever sent it: `quiet_rows.told_at` counts the sign-up reminders, the paper reminders,
+  proof links, the AI's questions and the team's button. A new kind of reminder gets a line there. At most 4 in 14 days.
+- **Left alone** (`quiet_rows.skip`): decided, blocked, test accounts, lenders, Indonesia, went on with another account, wrote STOP,
+  said they do not want the loan, asked something nobody answered (`stuck_chats`), a person of the team wrote in the last 2
+  hours, told to come back on a later day, a betting question is open, a sign-up reminder still to come, quiet for over 14 days
+  before this started.
+- A warning or a pause waits until our reader has seen their last message in the chat.
+- Their page shows what went out: it is kept in `person_updates` too, "by the quiet check".
+
+Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migration `20261227150000_quiet_check.sql`.
+Switch: `telegram_bot_settings.quiet_check` = `on`. Dry look, sends nothing: `{"quiet_check": true, "dry": true}`, with `"ids"` for some
+people only. Tests: `_shared/quietCheck.test.ts`, `supabase/tests/quiet_check.sh`.

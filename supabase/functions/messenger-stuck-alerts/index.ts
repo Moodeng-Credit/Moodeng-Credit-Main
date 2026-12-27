@@ -28,6 +28,7 @@ import {
    type TwinAccount
 } from '../_shared/messengerStuckAlert.ts';
 import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
+import { runQuietCheck } from '../_shared/quietCheckRun.ts';
 import { handleRemindersStuck, REMINDERS_CORS } from '../_shared/remindersStuckHandler.ts';
 import { buildMessengerVerifyLink, MESSENGER_PAGE_URL, messengerLinkStyleFor } from '../_shared/sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
@@ -65,6 +66,9 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // Also works out whose betting it is: their own, players' money, or somebody else's (body `bet_whose: true`, its own pg_cron
 // job 'bet-whose-5min'): _shared/betWhoseRun.ts. Same `start` and `dry`; ids = users. For the team only, nobody is written to.
 //
+// Also the check on quiet applications: a reminder, a warning, then a pause (body `quiet_check: true`, its own pg_cron job
+// 'quiet-check-30min'): _shared/quietCheckRun.ts. Same `start` and `dry`; ids = users, none = everybody.
+//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
@@ -86,13 +90,15 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true) {
+   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true || body?.quiet_check === true) {
       const [name, work]: [string, Promise<Record<string, unknown>>] =
          body.betting_goal === true
             ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, held: body.held === true, ids: body.ids })]
             : body.bet_whose === true
               ? ['bet whose', runBetWhose(svc, { dry: body.dry === true, ids: body.ids })]
-              : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
+              : body.quiet_check === true
+                ? ['quiet check', runQuietCheck(svc, { dry: body.dry === true, ids: body.ids })]
+                : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
          EdgeRuntime.waitUntil(work.then((r) => console.log(`[${name}]`, JSON.stringify(r))));
          return json({ ok: true, started: true });
