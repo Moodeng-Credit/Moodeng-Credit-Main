@@ -49,6 +49,15 @@ export function leftOutWords(out: AllCount, aiName: string): string {
    return parts.length ? `Not in it: ${parts.join(' ')}` : '';
 }
 
+/** "It goes to 27 by email or phone notification, and to 1 by Messenger." Most people on the list never opened a chat with us. */
+export function goesByWords(people: ClosePerson[]): string {
+   const chat = people.filter((p) => p.message?.ways.includes('Messenger')).length;
+   const other = people.length - chat;
+   if (!chat) return 'It goes by email or phone notification: they have no Messenger chat with us.';
+   if (!other) return 'It goes by Messenger, or by email when their chat is closed.';
+   return `It goes to ${other} by email or phone notification, and to ${chat} by Messenger.`;
+}
+
 /** Said before many phones ring at night. null = it is day in the Philippines (9 AM to 8 PM). */
 export function nightWords(now: number): string | null {
    const manila = { timeZone: 'Asia/Manila' } as const;

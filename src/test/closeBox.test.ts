@@ -11,6 +11,7 @@ import {
    agoWords,
    aiWords,
    checkedWords,
+   goesByWords,
    headline,
    inAll,
    joinedWords,
@@ -323,6 +324,7 @@ describe('Who is close to a loan: the box', () => {
       await tap(all(), 'Write to all 2 who have to finish');
       expect(onCheckNow).not.toHaveBeenCalled();
       expect(all().querySelector('.bento-close-all-who')?.textContent).toBe('2 people get a message: Jonast, Gemma.');
+      expect(all().textContent).toContain('It goes by Messenger, or by email when their chat is closed.');
       const { ai, you, lately, other } = leftOutOf(fresh.people, {});
       expect([lately, 2 + ai + you + lately + other]).toEqual([1, fresh.people.length]);
       expect(all().textContent).toContain(`Not in it: our AI is already on ${ai}. 1 heard from us in the last 20 hours.`);
@@ -390,6 +392,13 @@ describe('Who is close to a loan: the box', () => {
       await show({ board: { ...fresh, people: fresh.people.filter((p) => p.userId === 'c-joy') }, allInClaude: 'claude://x' });
       await tap(all(), 'Write to everyone who has to finish');
       expect(all().textContent).toBe('Nobody to write to right now.Not in it: 1 heard from us in the last 20 hours.Close');
+   });
+
+   it('says how it goes out: most people have no chat with us', () => {
+      const [a, b] = CLOSE_BOARD.people.filter((p) => inAll(p));
+      const mail = { ...b, message: { ...b.message!, ways: ['push', 'email'] } };
+      expect(goesByWords([a, mail])).toBe('It goes to 1 by email or phone notification, and to 1 by Messenger.');
+      expect(goesByWords([mail])).toBe('It goes by email or phone notification: they have no Messenger chat with us.');
    });
 
    it('somebody stopped by hand a moment ago is not in it, and night in the Philippines is said', () => {

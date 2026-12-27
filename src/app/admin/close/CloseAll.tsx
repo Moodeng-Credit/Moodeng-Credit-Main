@@ -1,7 +1,7 @@
 import { ArrowRight, Send, Sparkles } from 'lucide-react';
 
 import { BentoState } from '@/app/admin/bento/Bento';
-import { type AllCount, leftOutWords, nightWords } from '@/app/admin/close/closeModel';
+import { type AllCount, goesByWords, leftOutWords, nightWords } from '@/app/admin/close/closeModel';
 
 import type { ClosePerson } from '../../../../supabase/functions/_shared/closePeople';
 
@@ -65,6 +65,7 @@ export default function CloseAll({ state, people: listed, leftOut, aiName, now, 
                <b>Nobody to write to right now.</b>
             )}
          </p>
+         {n && !running ? <p>{goesByWords(people)}</p> : null}
          {out && !running ? <p className="bento-dim">{out}</p> : null}
          {n && night ? <p className="bento-close-all-night">{night}</p> : null}
          <div className="bento-close-all-ways">
