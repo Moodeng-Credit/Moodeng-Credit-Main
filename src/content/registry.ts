@@ -135,6 +135,7 @@ export const STATIC_PAGE_TITLES: Record<string, string> = {
    '/funded': 'Funded on Moodeng',
    '/stories': 'Moo-borrower stories',
    '/loan-app-check': 'Five questions for any loan app',
+   '/how-we-use-ai': 'How we use AI',
    '/sideline': 'Add a sideline'
 };
 

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>How we use AI | Moodeng Credit</title>
+<meta name="description" content="People send Moodeng photos of payslips, GCash histories and short videos. See what our AI reads, what it asks, and what people decide." />
+<meta property="og:title" content="How Moodeng uses AI" />
+<meta property="og:description" content="What our AI reads, what it asks, and what people decide." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://moodeng.app/how-we-use-ai" />
+<meta property="og:image" content="https://moodeng.app/landing/assets/og/og-share.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="canonical" href="https://moodeng.app/how-we-use-ai" />
+<link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&family=Playfair+Display:ital,wght@1,500&display=swap" />
+<link rel="stylesheet" href="/landing/credit-record.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn.css?v=20261225-1" />
+<link rel="stylesheet" href="/landing/learn-how-we-use-ai.css?v=20261227-1" />
+<script src="/meta-pixel.js"></script>
+</head>
+<body class="lm cr">
+<!-- /how-we-use-ai (2026-12-27). Says the same as the page with this name in our public docs: change both together.
+     Every line here must stay true of the live code. Do not write that a person makes every decision: some clear cases
+     are decided automatically. The payslip, the names and the amounts are made up, and marked Sample. -->
+<svg class="cr-sprite" aria-hidden="true" focusable="false">
+  <symbol id="cr-i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+  <symbol id="lm-i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.4" /></symbol>
+</svg>
+<a class="lm-skip" href="#main">Skip to the page</a>
+
+<header class="lm-top">
+  <div class="lm-top-in">
+    <a class="lm-brand" href="/" aria-label="Moodeng Credit home"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+    <nav class="lm-nav" aria-label="More about Moodeng">
+      <a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/credit-record">Your record</a><a href="/safe">Privacy</a><a href="/how-we-use-ai">How we use AI</a>
+    </nav>
+    <div class="lm-top-act">
+      <a class="lm-signin" href="/sign-in">Sign in</a>
+      <a class="lm-top-go" data-start href="/request-board">Start your record</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- First screen: a photo of a payslip, and what the AI copies from it. The three marked lines match the three rows. -->
+  <section class="lm-hero ai-hero" data-lm-watch aria-labelledby="ai-h1">
+    <div class="ai-hero-in">
+      <div class="ai-say">
+        <h1 class="lm-h1" id="ai-h1"><span>You send photos.</span> <em>Our AI reads them.</em></h1>
+        <p class="lm-sub">Payslips, GCash histories and short videos, in English and Filipino. AI copies out the facts that matter.</p>
+        <div class="lm-act"><a class="cr-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></div>
+      </div>
+      <div class="ai-stage" role="img" aria-label="A sample payslip. The AI has copied the employer, the pay date and the net pay from it.">
+        <div class="ai-slip" aria-hidden="true">
+          <p class="ai-slip-top"><b>Payslip</b><span>Sample</span></p>
+          <p class="ai-hit" style="--i:0"><span>Employer</span><b>Northwind Support</b></p>
+          <p class="ai-hit" style="--i:1"><span>Pay date</span><b>15 January</b></p>
+          <p><span>Basic pay</span><b>₱12,500</b></p>
+          <p><span>Deductions</span><b>₱1,150</b></p>
+          <p class="ai-hit ai-slip-net" style="--i:2"><span>Net pay</span><b>₱11,350</b></p>
+          <span class="ai-scan"></span>
+        </div>
+        <ul class="ai-got" aria-hidden="true">
+          <li style="--i:0"><svg viewBox="0 0 24 24"><use href="#lm-i-check" /></svg><span>Works at</span><b>Northwind Support</b></li>
+          <li style="--i:1"><svg viewBox="0 0 24 24"><use href="#lm-i-check" /></svg><span>Paid on</span><b>15 January</b></li>
+          <li style="--i:2"><svg viewBox="0 0 24 24"><use href="#lm-i-check" /></svg><span>Took home</span><b>₱11,350</b></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec" data-lm-watch aria-labelledby="ai-reads">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="ai-reads">What it reads.</h2>
+      <ul class="ai-reads">
+        <li class="lm-rise" style="--i:0"><h3 class="lm-h3">Payslips and work certificates</h3><p>It finds the employer, the pay dates and the amounts.</p></li>
+        <li class="lm-rise" style="--i:1"><h3 class="lm-h3">GCash, Maya and bank histories</h3><p>Often many screenshots. It copies the dates and amounts into one history.</p></li>
+        <li class="lm-rise" style="--i:2"><h3 class="lm-h3">Short video answers</h3><p>In English, Filipino or both. It writes down what was said.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--butter" data-lm-watch aria-labelledby="ai-asks">
+    <div class="lm-in ai-asks-in">
+      <div>
+        <h2 class="lm-h2" id="ai-asks">It asks while you are still there.</h2>
+        <p class="lm-lead">If a page is cut off or a date is missing, the app says so and asks for exactly that. You fix it now, not days later by email.</p>
+      </div>
+      <div class="ai-chat">
+        <p class="ai-bub lm-rise" style="--i:0">The bottom of page 2 is cut off. Please send that page again.</p>
+        <p class="ai-bub ai-bub--you lm-rise" style="--i:3">Page 2, sent again</p>
+        <p class="ai-bub lm-rise" style="--i:6">Thank you. We can read all of it now.</p>
+        <p class="ai-chat-note">Example</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--night" data-lm-watch aria-labelledby="ai-proof">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="ai-proof">It has to show its evidence.</h2>
+      <ol class="ai-steps">
+        <li class="lm-rise" style="--i:0"><b>1</b><div><h3 class="lm-h3">Collect</h3><p>One step collects the facts from the papers and the videos.</p></div></li>
+        <li class="lm-rise" style="--i:1"><b>2</b><div><h3 class="lm-h3">Question</h3><p>Another step looks for things that don’t fit. It must quote the exact words. If the quote isn’t really there, we throw it out.</p></div></li>
+        <li class="lm-rise" style="--i:2"><b>3</b><div><h3 class="lm-h3">Judge</h3><p>The last step looks at what is left. We ask it three times and use the average.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="lm-sec lm-sec--canvas" data-lm-watch aria-labelledby="ai-who">
+    <div class="lm-in">
+      <h2 class="lm-h2" id="ai-who">Who decides.</h2>
+      <div class="ai-who">
+        <div class="lm-rise" style="--i:0"><h3 class="lm-h3">Clear cases</h3><p>Some are decided automatically, both yes and no.</p></div>
+        <div class="lm-rise" style="--i:1"><h3 class="lm-h3">Everything else</h3><p>Our team looks at it.</p></div>
+        <div class="lm-rise" style="--i:2"><h3 class="lm-h3">Sending the money</h3><p>AI never sends a loan. A lender or our team does.</p></div>
+        <div class="ai-who-ask lm-rise" style="--i:3"><div><h3 class="lm-h3">Think we got it wrong?</h3><p>AI makes mistakes, and so do people. Email us and ask for a person to review it.</p></div><a class="lm-btn" href="mailto:support@moodeng.app">Ask for a review <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="lm-sec" aria-labelledby="ai-q">
+    <div class="lm-in lm-in--narrow">
+      <h2 class="lm-h2" id="ai-q">Questions people ask.</h2>
+      <div class="lm-faq" style="margin-top: 26px">
+        <details><summary>Which AI do you use?</summary><p>Mainly Google’s Gemini, on Google Cloud. Our <a class="lm-textlink" href="/privacy-policy">privacy policy</a> says who handles your information.</p></details>
+        <details><summary>Does AI answer my messages?</summary><p>Sometimes. AI answers in the help chat on our website, and it can write a first reply. In the help chat you can ask for a real person, and it goes to our team.</p></details>
+        <details><summary>Do you sell my papers or videos?</summary><p>No. We never sell your data, and we never use your papers or videos for advertising.</p></details>
+        <details><summary>Does the AI read my phone?</summary><p>No. It reads only what you send us. We never touch your contacts, your gallery or the messages on your phone. <a class="lm-textlink" href="/safe">See what we ask for</a>.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Keep reading: learn.js fills the list. Keep this block as it is. -->
+  <section class="lm-next" aria-labelledby="ai-next-title">
+    <div class="lm-in lm-next-in">
+      <h2 class="lm-h2" id="ai-next-title">Keep reading.</h2>
+      <nav class="lm-next-list" data-lm-next="4" aria-label="More pages"><a href="/how-it-works"><b>How it works</b><span>From sign-up to cash, step by step.</span></a></nav>
+    </div>
+  </section>
+
+  <!-- The close. Keep the button; write a headline for this page (max 8 words). -->
+  <section class="lm-close" aria-labelledby="ai-close-title">
+    <div class="lm-close-card">
+      <h2 id="ai-close-title">Send your papers. We do the reading.</h2>
+      <div class="lm-close-act">
+        <a class="lm-close-go" data-start href="/request-board">Start your record <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#cr-i-arrow" /></svg></a>
+        <a class="lm-close-how" href="/how-it-works">How it works</a>
+      </div>
+      <p class="lm-close-fine">Not everyone is approved. Funding is not guaranteed.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="lm-foot">
+  <div class="lm-foot-in">
+    <div class="lm-foot-grid">
+      <div class="lm-foot-brand">
+        <a class="lm-brand" href="/"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" /><span>Moodeng Credit</span></a>
+        <p>Build a credit record, payday by payday. You see the full cost before you ask.</p>
+      </div>
+      <div class="lm-foot-links">
+        <div><h2>Borrow</h2><a href="/how-it-works">How it works</a><a href="/the-loan">The loan</a><a href="/how-to-cash-out">Cash-out guide</a><a href="/how-to-repay">Repay guide</a></div>
+        <div><h2>About</h2><a href="/about">Our story</a><a href="/stories">Stories</a><a href="/safe">Privacy</a><a href="/companies">For companies</a><a href="/how-we-use-ai">How we use AI</a><a href="/investor-relations">Investors</a></div>
+        <div><h2>Talk to us</h2><a href="mailto:support@moodeng.app">Email</a><a href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">Facebook</a><a href="/support/faq">Help centre</a></div>
+      </div>
+    </div>
+    <p class="lm-foot-fine">© 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. Our ads are run by U-Bridge Education Company Limited. Request funding is not guaranteed. Terms vary by request. <a href="/privacy-policy">Privacy policy</a> and <a href="/terms">Terms of service</a>.</p>
+  </div>
+</footer>
+
+<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/credit-record.js?v=20261220-1" defer></script>
+<script src="/landing/learn.js?v=20261227-1" defer></script>
+<script src="/landing/continue-banner.js?v=20261220-1" defer></script>
+<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
+<script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
+</body>
+</html>

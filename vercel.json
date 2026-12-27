@@ -38,6 +38,7 @@
     { "src": "^/stories/?$", "dest": "/landing/stories.html" },
     { "src": "^/loan-app-check/?$", "dest": "/landing/loan-app-check.html" },
     { "src": "^/sideline/?$", "dest": "/landing/sideline.html" },
+    { "src": "^/how-we-use-ai/?$", "dest": "/landing/how-we-use-ai.html" },
     { "src": "^/demo/?$", "dest": "/demo/index.html" },
     { "src": "^/token2049/?$", "dest": "/landing/token2049.html" },
     { "src": "^/book/?$", "dest": "/landing/book.html" },
