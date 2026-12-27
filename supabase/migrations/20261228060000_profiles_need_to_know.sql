@@ -7,7 +7,7 @@
 --   * the team (app_private.is_moodeng_admin),
 --   * the other side of a funded loan: a lender sees who they funded, a borrower sees who funded them,
 --   * people with an account, while the person has an open request on the board, except whoever invited
---     them: an inviter is never told which friend asked for or got a loan (see 20261228020000).
+--     them: on their own account an inviter does not read a friend's name here (see 20261228020000).
 -- Nothing here looks at users.user_role: people choose it themselves at sign-up.
 -- A loan note listed for sale shows "A Moodeng borrower", not the name.
 --
@@ -41,16 +41,22 @@ begin
     union
     select l.borrower_user_id from public.loans l
      where l.loan_status = 'Requested'::public.loan_status and l.on_hold_since is null
+       -- Everyone the caller invited: the same sources as app_private.affiliate_partner_view, and who we paid them for.
        and not exists (select 1 from public.users u
                          join public.referral_codes c on c.id = u.redeemed_referral_code_id
                         where u.id = l.borrower_user_id and c.owner_user_id = v_me)
        and not exists (select 1 from public.friend_referrals f
-                        where f.referred_user_id = l.borrower_user_id and f.referrer_user_id = v_me);
+                        where f.referred_user_id = l.borrower_user_id and f.referrer_user_id = v_me)
+       and not exists (select 1 from public.referral_claims rcl
+                         left join public.referral_codes c on c.id = rcl.referral_code_id
+                        where rcl.matched_user_id = l.borrower_user_id and v_me in (rcl.owner_user_id, c.owner_user_id))
+       and not exists (select 1 from public.referral_code_payouts p
+                        where p.referred_user_id = l.borrower_user_id and p.owner_user_id = v_me);
 end;
 $function$;
 
 comment on function private.visible_profile_ids() is
-  'Whose name the caller may see: their own, everyone for the team, the other side of a funded loan, and open requests on the board (never whoever they invited).';
+  'Whose name the caller may see: their own, everyone for the team, the other side of a funded loan, and open requests on the board (not of people they invited).';
 revoke all on function private.visible_profile_ids() from public;
 -- The server too: whoever reads the view must be allowed to run the function in it.
 grant execute on function private.visible_profile_ids() to anon, authenticated, service_role;

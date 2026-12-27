@@ -33,7 +33,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
    const dueDate = new Date(loan.dueDate).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
    const postedDate = formatDate(loan.createdAt);
    const badgeStyles = getLoanBadgeStyles(loan.loanStatus, loan.repaymentStatus, differenceInDays);
-   const borrowerUsername = loan.borrowerUser ? userProfiles[loan.borrowerUser]?.username ?? 'Unknown' : '';
+   const borrowerUsername = loan.borrowerUser ? userProfiles[loan.borrowerUser]?.username : undefined;
 
    const handleDelete = async () => {
       const id = loan.id;
@@ -66,9 +66,13 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                <p className="text-[13px] leading-[16px] text-[#6B7280] mt-2">
                   You Funded <span className="font-extrabold">${formatNumber(loan.loanAmount)}</span> to{' '}
                   <em>
-                     <Link data-i18n-skip to={`/user/${borrowerUsername}`} className="text-[#2563EB] underline">
-                        {borrowerUsername}
-                     </Link>
+                     {borrowerUsername ? (
+                        <Link data-i18n-skip to={`/user/${borrowerUsername}`} className="text-[#2563EB] underline">
+                           {borrowerUsername}
+                        </Link>
+                     ) : (
+                        'Unknown'
+                     )}
                   </em>
                </p>
             </div>
@@ -102,13 +106,15 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                ></div>
             </div>
          </div>
-         <Link
-            to={`/user/${borrowerUsername}`}
-            className="bg-[#2563EB] text-white font-extrabold text-[14px] leading-[18px] py-3 rounded-b-xl w-full flex items-center justify-center gap-2"
-         >
-            Borrow Insight
-            <i className="fas fa-external-link-alt text-white text-sm"></i>
-         </Link>
+         {borrowerUsername ? (
+            <Link
+               to={`/user/${borrowerUsername}`}
+               className="bg-[#2563EB] text-white font-extrabold text-[14px] leading-[18px] py-3 rounded-b-xl w-full flex items-center justify-center gap-2"
+            >
+               Borrow Insight
+               <i className="fas fa-external-link-alt text-white text-sm"></i>
+            </Link>
+         ) : null}
       </div>
    ) : (
       <div className="bg-white rounded-xl max-w-[320px] w-full h-full flex flex-col shadow-md">
