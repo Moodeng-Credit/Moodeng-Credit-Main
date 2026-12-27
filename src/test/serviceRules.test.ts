@@ -5,6 +5,7 @@ import {
    type Before,
    comingDay,
    fromAlchemy,
+   fromAlchemyAlerts,
    fromGoogle,
    fromIncidentPage,
    fromMeta,
@@ -325,5 +326,39 @@ describe('a service with many networks', () => {
    it('counts the whole page again when our part is no longer listed', () => {
       expect(fromStatusPart(page('operational', 'major_outage'), 'Gone').status).toBe('down');
       expect(fromStatusPart(null, 'Base').status).toBe('unknown');
+   });
+});
+
+describe('the repayment alert at Alchemy', () => {
+   const list = (is_active: unknown) => ({
+      data: [
+         { id: 'wh_other', is_active: false },
+         { id: 'wh_ours', is_active }
+      ]
+   });
+   const paused = fromAlchemyAlerts(list(false), 'wh_ours');
+
+   it('looks at our own alert only', () => {
+      expect(fromAlchemyAlerts(list(true), 'wh_ours')).toEqual({ off: null });
+      expect(paused.off).toContain('is paused');
+      expect(fromAlchemyAlerts(list(true), 'wh_deleted').off).toContain('is gone');
+   });
+
+   it('an answer we do not understand is not a warning', () => {
+      expect(fromAlchemyAlerts(null, 'wh_ours')).toEqual({});
+      expect(fromAlchemyAlerts({ message: 'busy' }, 'wh_ours')).toEqual({});
+      expect(fromAlchemyAlerts(list(undefined), 'wh_ours')).toEqual({});
+   });
+
+   it('is told once, also when one look in between fails, and again after it was on', () => {
+      const alchemy = { key: 'alchemy', name: 'Alchemy' };
+      const first = look(alchemy, paused);
+      expect(first.needs.map((n) => [n.kind, n.level])).toEqual([['off', 'soon']]);
+      const told = toTell(row(alchemy), first, {}, true).told;
+      const failed = look(alchemy, {}, before({ needs: first.needs, told }));
+      expect(toTell(row(alchemy), failed, told, true)).toMatchObject({ needs: [], told });
+      const on = look(alchemy, { off: null }, before({ needs: first.needs, told }));
+      expect(on.needs).toEqual([]);
+      expect(toTell(row(alchemy), on, told, true).told).toEqual({});
    });
 });
