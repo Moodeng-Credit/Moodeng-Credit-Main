@@ -15,6 +15,8 @@ export interface HomeWorkItem {
    waitingSince?: string | null;
    /** Nobody is held up by it: under the others, however long it waits. */
    later?: boolean;
+   /** One yes finishes it: above the others, however short it waits. */
+   first?: boolean;
    /** The exact place to deal with it. */
    href: string;
 }
@@ -66,13 +68,15 @@ const placeOf = (group: HomeWorkGroup) => {
    return place < 0 ? ORDER.length : place;
 };
 
-/** Longest waiting first, with what holds nobody up (`later`) under it. Items without a time keep their order, after the others. Pure. */
+/** What one yes finishes (`first`) on top, then longest waiting first, with what holds nobody up (`later`) under it. Items without a time keep their order, after the others. Pure. */
 export function oldestFirst(items: readonly HomeWorkItem[]): HomeWorkItem[] {
    const at = (item: HomeWorkItem) => {
       const ms = Date.parse(item.waitingSince ?? '');
       return Number.isNaN(ms) ? Number.MAX_SAFE_INTEGER : ms;
    };
-   return [...items].sort((a, b) => Number(a.later ?? false) - Number(b.later ?? false) || at(a) - at(b));
+   return [...items].sort(
+      (a, b) => Number(b.first ?? false) - Number(a.first ?? false) || Number(a.later ?? false) - Number(b.later ?? false) || at(a) - at(b)
+   );
 }
 
 /** Every group in one list, most pressing first. A group given twice (same key) counts once: the later one wins. Pure. */

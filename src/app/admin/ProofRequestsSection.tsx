@@ -16,16 +16,19 @@ import {
 import PaperCards from '@/app/admin/approvals/PaperCards';
 import { firstOlder, paperQueue, queueWords } from '@/app/admin/approvals/paperQueue';
 import {
-   loadProofsToReview,
-   type PaperToDecide,
+   loadProofQueues,
    proofNeedsReview,
+   type ProofQueues,
    rowsInQueue,
    waitingText,
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
 import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
+import { BentoState } from '@/app/admin/bento/Bento';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { PaperWarnings, usePaperWarnings, type Warnings } from '@/app/admin/PaperWarnings';
+import { type LinkAnswer, type LinkAnswers, linkLine, linkMove, paperStates } from '@/app/admin/proof/linkMarks';
+import { forgetLinkAnswers, loadLinkAnswers, newestSent } from '@/app/admin/proof/linkMarksApi';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { usePictureLinks } from '@/app/admin/usePictureLinks';
@@ -36,9 +39,10 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { listOf, paymentWords, PAYOUTS_ITEM } from '../../../supabase/functions/_shared/agentProof';
 import { linkBet } from '../../../supabase/functions/_shared/betFind';
 
-// Admin → People → Proof requests: every link sent to a new applicant after their call. "Needs a decision"
-// shows what they answered and uploaded, item by item; "Looks good" closes it, "Ask again" opens the
-// link again with what's still missing and tells them. No automatic checks — the team decides.
+// Admin → People → Proof requests: every link sent to a new applicant after their call, with what they
+// answered and uploaded, item by item, and how each paper came back. "Needs you" = a person decides: "Looks good"
+// closes it, "Ask again" opens the link again with what's still missing and tells them. "The app is on it" = the app
+// closes it or asks again by itself, so its card has no buttons until "Decide by hand" (the rule: proof/linkMarks.ts).
 
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 const personLabel = (p: AdminProofRequest['user']) =>
@@ -46,9 +50,10 @@ const personLabel = (p: AdminProofRequest['user']) =>
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-type Filter = 'submitted' | 'open' | 'reviewed' | 'all';
+type Filter = 'submitted' | 'app' | 'open' | 'reviewed' | 'all';
 const FILTERS: Array<{ id: Filter; label: string }> = [
-   { id: 'submitted', label: 'Needs a decision' },
+   { id: 'submitted', label: 'Needs you' },
+   { id: 'app', label: 'The app is on it' },
    { id: 'open', label: 'Waiting on them' },
    { id: 'reviewed', label: 'Done' },
    { id: 'all', label: 'Everything' }
@@ -101,7 +106,8 @@ function RequestCard({
    warnings,
    trail,
    why,
-   focused
+   focused,
+   answer
 }: {
    r: AdminProofRequest;
    /** Their loan request is off the board until this is OK ($). */
@@ -112,6 +118,8 @@ function RequestCard({
    why?: string;
    /** Opened from a link to this one. */
    focused?: boolean;
+   /** What the database says about this link; not set = no answer, so it is the team's. */
+   answer?: LinkAnswer;
    onChanged: () => void;
    /** Call sheet: sent back after this time (ms) = NEW. */
    newSince?: number;
@@ -125,6 +133,7 @@ function RequestCard({
    const [note, setNote] = useState('');
    const [error, setError] = useState<string | null>(null);
    const [copied, setCopied] = useState(false);
+   const [byHand, setByHand] = useState(false);
 
    const act = async (fn: () => Promise<void>) => {
       setBusy(true);
@@ -139,12 +148,16 @@ function RequestCard({
          setBusy(false);
       }
    };
+   const states = paperStates(r);
+   const nextStep = linkLine(r, answer);
+   const appsMove = r.status === 'submitted' && linkMove(r, answer).whose === 'app';
    // What our checks say is still open, as the words to send them.
    const suggested = askAgainNote(r.ai_read?.checks);
    const bet = linkBet(r);
    // Say it when the AI hasn't read them: an empty card looked the same as one with nothing wrong.
    const notRead =
       r.status === 'submitted' &&
+      !appsMove &&
       (r.files?.length ?? 0) > 0 &&
       (!r.ai_read || (!!r.ai_read.at && !!r.submitted_at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)));
    // Sent on the loan form while our AI was down: only a person can check these.
@@ -194,7 +207,9 @@ function RequestCard({
                      <span className="ml-2 rounded-lg bg-[#34234f] px-2 py-0.5 text-sm text-[#cfc6dd]">sent #{r.submit_count}</span>
                   ) : null}
                   {r.review === 'ok' ? (
-                     <span className="ml-2 rounded-lg bg-emerald-600 px-2 py-0.5 text-sm text-white">✅ Looks good</span>
+                     <span className="ml-2 rounded-lg bg-emerald-600 px-2 py-0.5 text-sm text-white">
+                        {r.reviewed_by === 'Papers read clean' ? 'Filled out correctly · closed by the app' : '✅ Looks good'}
+                     </span>
                   ) : null}
                   {expired ? <span className="ml-2 rounded-lg bg-[#5a2a2a] px-2 py-0.5 text-sm text-[#f2c4bf]">Expired</span> : null}
                </p>
@@ -211,13 +226,21 @@ function RequestCard({
                </p>
                {parked !== undefined ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">
-                     ⏸ Their ${parked} request is off the board until you tap ✅{' '}
-                     {r.status === 'submitted' ? 'Looks good' : 'We have what we need'}.
+                     ⏸ Their ${parked} request is off the board until{' '}
+                     {appsMove ? 'this link is closed' : `you tap ✅ ${r.status === 'submitted' ? 'Looks good' : 'We have what we need'}`}.
                   </p>
                ) : null}
                {r.message ? <p className="mt-1 text-sm italic text-[#cfc6dd]">Note: “{r.message}”</p> : null}
                {r.review === 'ask_again' && r.status === 'open' ? (
-                  <p className="mt-1 text-sm font-bold text-amber-300">↩️ Asked again: “{r.review_note}”</p>
+                  <p className="mt-1 text-sm font-bold text-amber-300">
+                     ↩️ {r.reviewed_by === 'Papers ask again' ? `The app asked again (${r.app_asks ?? 1} of 2)` : 'Asked again'}: “
+                     {r.review_note}”
+                  </p>
+               ) : null}
+               {nextStep ? (
+                  <p className="mt-2 text-base font-bold text-white" data-testid="proof-next">
+                     {nextStep}
+                  </p>
                ) : null}
                {notRead ? (
                   <p className="mt-2 rounded-xl bg-amber-400/15 p-2.5 text-sm font-bold text-amber-200">
@@ -317,11 +340,20 @@ function RequestCard({
             {r.items.map((item, i) => {
                const a = r.answers?.[item.id] ?? {};
                const files = r.files.filter((f) => f.item === item.id);
+               const state = states.get(item.id);
                return (
                   <li className="rounded-xl bg-[#241044] p-3" key={item.id}>
                      <p className="text-base font-bold text-white">
                         {i + 1}. {item.kind === 'question' ? '❓' : item.kind === 'promise' ? '✍️' : '📎'} {item.label}
                      </p>
+                     {state ? (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1" data-testid="paper-state">
+                           <BentoState pill tone={state.tone}>
+                              {state.words}
+                           </BentoState>
+                           {state.why ? <span className="min-w-0 text-sm text-[#e4dcf0]">{state.why}</span> : null}
+                        </div>
+                     ) : null}
                      {listOf(item).length ? (
                         <ul className="mt-1 text-sm text-[#cfc6dd]">
                            {listOf(item).map((p, n) => (
@@ -355,7 +387,15 @@ function RequestCard({
             })}
          </ol>
 
-         {r.status === 'submitted' || (r.status === 'open' && !expired) ? (
+         {appsMove && !byHand ? (
+            <button
+               className="mt-3 min-h-[44px] text-sm font-bold text-[#cfc6dd] underline underline-offset-4"
+               onClick={() => setByHand(true)}
+               type="button"
+            >
+               Decide by hand
+            </button>
+         ) : r.status === 'submitted' || (r.status === 'open' && !expired) ? (
             <div className="mt-3 space-y-2">
                {asking ? (
                   <>
@@ -427,6 +467,11 @@ function RequestCard({
    );
 }
 
+const readBoth = async () => {
+   const { needsYou, app } = await loadProofQueues();
+   return [...needsYou, ...app];
+};
+
 /** Asked or sent back at/after `since` (ISO). */
 const afterSince = (r: AdminProofRequest, since: number) =>
    Date.parse(r.created_at) >= since || (r.submitted_at ? Date.parse(r.submitted_at) >= since : false);
@@ -455,7 +500,12 @@ export default function ProofRequestsSection({
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    // Sent in and not reviewed (papersToDecide.ts), who is held up by it first; null until it has loaded.
-   const [queue, setQueue] = useState<PaperToDecide[] | null>(null);
+   const [queues, setQueues] = useState<ProofQueues | null>(null);
+   const queue = queues?.needsYou ?? null;
+   const appQueue = queues?.app ?? null;
+   // Both lists: a link that moves from one to the other is a change too.
+   const both = useMemo(() => queues && [...queues.needsYou, ...queues.app], [queues]);
+   const [answers, setAnswers] = useState<LinkAnswers>(null);
    // "Open" on Home and on a person's page: that proof comes first, with a ring around it.
    const focusId = useMemo(() => (userId ? null : new URLSearchParams(window.location.search).get('request')), [userId]);
    const [show, setShow] = useShowParam();
@@ -466,13 +516,19 @@ export default function ProofRequestsSection({
 
    const load = useCallback(async () => {
       setLoading(true);
+      // The card draws the newest read, so its line needs the database's newest answer too, not Home's kept one.
+      forgetLinkAnswers();
       try {
          // The parked line is extra: without it the page still works.
-         const [list, parkedNow, waiting] = await Promise.all([
+         const [list, parkedNow, sorted] = await Promise.all([
             listProofRequests(userId),
             listParkedForInfo().catch(() => ({})),
-            userId ? null : loadProofsToReview()
+            userId ? null : loadProofQueues()
          ]);
+         const waiting = sorted && [...sorted.needsYou, ...sorted.app];
+         const sentIn = list.filter((r) => r.status === 'submitted');
+         // The same answers the queues were just made with.
+         setAnswers(sentIn.length || waiting?.length ? await loadLinkAnswers(newestSent(sentIn)) : null);
          setRows(
             waiting
                ? await withOlderRows(list, [...waiting.map((p) => p.id), focusId], async (ids) => {
@@ -485,7 +541,7 @@ export default function ProofRequestsSection({
                  })
                : list
          );
-         setQueue(waiting);
+         setQueues(sorted);
          setParked(parkedNow);
          setError(null);
       } catch (err) {
@@ -498,7 +554,7 @@ export default function ProofRequestsSection({
    useEffect(() => {
       void load();
    }, [load]);
-   usePaperQueueLive(!userId, queue, loadProofsToReview, load);
+   usePaperQueueLive(!userId, both, readBoth, load);
 
    useEffect(() => {
       if (queue) onCountChange?.(paperQueue(queue).recent.length);
@@ -506,7 +562,10 @@ export default function ProofRequestsSection({
 
    const { ordered, recent, older } = paperQueue(queue);
    const counts = Object.fromEntries(
-      FILTERS.map((f) => [f.id, f.id === 'all' ? rows.length : rows.filter((r) => r.status === f.id).length])
+      FILTERS.map((f) => [
+         f.id,
+         f.id === 'all' ? rows.length : f.id === 'app' ? (appQueue?.length ?? 0) : rows.filter((r) => r.status === f.id).length
+      ])
    ) as Record<Filter, number>;
    // The same people as the list under it: someone closed or turned down has nothing left to decide.
    if (!userId && queue) counts.submitted = recent.length;
@@ -517,9 +576,11 @@ export default function ProofRequestsSection({
          : rows.filter((r) => afterSince(r, sinceMs))
       : filter === 'submitted'
         ? rowsInQueue(rows, ordered)
-        : filter === 'all'
-          ? rows
-          : rows.filter((r) => r.status === filter);
+        : filter === 'app'
+          ? rowsInQueue(rows, appQueue ?? [])
+          : filter === 'all'
+            ? rows
+            : rows.filter((r) => r.status === filter);
    const focused = rows.find((r) => r.id === focusId);
    const shown = focused ? [focused, ...listed.filter((r) => r !== focused)] : listed;
    const olderAt =
@@ -530,7 +591,7 @@ export default function ProofRequestsSection({
               older,
               focused?.id
            );
-   const why = new Map((queue ?? []).map((paper) => [paper.id, paper.why]));
+   const why = new Map((both ?? []).map((paper) => [paper.id, paper.why]));
    const trail = userId ? undefined : { label: 'Proof requests', ids: shown.map((r) => r.user?.id) };
 
    // Only for cards that still have the button. Empty while the list loads: Refresh and every action read them again.
@@ -616,6 +677,7 @@ export default function ProofRequestsSection({
          <PaperCards olderAt={olderAt}>
             {shown.map((r) => (
                <RequestCard
+                  answer={answers?.get(r.id)}
                   focused={r === focused}
                   inSheet={Boolean(since)}
                   key={r.id}

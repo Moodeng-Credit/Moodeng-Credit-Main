@@ -223,4 +223,43 @@ describe('the page', () => {
       expect(box.textContent).toContain('Not saved');
       expect(button('Claude is right')).toBeTruthy();
    });
+   it('with betting: its own list, a pill for each label, and says when there is no label yet', async () => {
+      const bet = (id: string, looks?: 'agent' | 'gambler' | 'cant_tell') =>
+         row(id, { read: { ...row(id).read, betting: { found: true, names: ['Bingo Plus'], total_out: 3977, looks } } });
+      rpc.mockResolvedValue({
+         data: [
+            row('plain'),
+            bet('a', 'agent'),
+            bet('g', 'gambler'),
+            bet('c', 'cant_tell'),
+            { ...bet('n'), judged: 'right', right_outcome: 'lend' }
+         ],
+         error: null
+      });
+      await open();
+      const chip = button('With betting')!;
+      expect(chip.textContent).toBe('With betting 4');
+      expect(chip.getAttribute('aria-pressed')).toBe('false');
+      await tap('With betting');
+      expect(button('With betting')!.getAttribute('aria-pressed')).toBe('true');
+      const cards = [...box.querySelectorAll('[data-testid="claude-read"]')];
+      expect(cards).toHaveLength(4);
+      const card = (id: string) => cards.find((c) => c.querySelector('h2')!.textContent === `Person ${id}`)!;
+      const pill = (id: string, words: string) =>
+         [...card(id).querySelectorAll('.bento-state[data-pill]')].find((p) => p.textContent === words)?.getAttribute('data-tone');
+      expect(pill('a', 'Looks like an agent')).toBe('warn');
+      expect(pill('g', 'Looks like a gambler')).toBe('bad');
+      expect(pill('c', "Can't tell")).toBe('plain');
+      const NO_LABEL = 'Agent or gambler: no label yet. Claude writes it from the next batch on.';
+      expect(cards.filter((c) => c.textContent!.includes(NO_LABEL))).toEqual([card('n')]);
+      // The sentence with the numbers stays under it.
+      expect(card('g').textContent).toContain('From the money, this looks like: a gambler. ₱3,977 to the sites');
+   });
+   it('nobody with betting: the list says so, not "all checked"', async () => {
+      rpc.mockResolvedValue({ data: [row('1')], error: null });
+      await open();
+      expect(box.textContent).not.toContain('no label yet');
+      await tap('With betting');
+      expect(box.textContent).toContain('Claude found no betting in the last 30 days.');
+   });
 });

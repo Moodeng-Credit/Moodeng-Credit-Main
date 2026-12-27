@@ -8,6 +8,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { judgeClaudeRead, type Judgement, loadClaudeReads } from '@/app/admin/claudeReads/claudeReadsApi';
 import {
    betLooks,
+   betPill,
    type ClaudeRead,
    decidePath,
    geminiSaid,
@@ -20,7 +21,8 @@ import {
    peso,
    type Sign,
    tally,
-   teamSaid
+   teamSaid,
+   withBetting
 } from '@/app/admin/claudeReads/claudeReadsModel';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
@@ -28,7 +30,7 @@ import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 // what Gemini said about the same papers. A person marks each one right or wrong, and decides on the page that already
 // exists for it: nothing here approves, turns down or messages anyone. Never recorded: names, pay and papers.
 
-type View = 'check' | 'all';
+type View = 'check' | 'all' | 'betting';
 const errorWords = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.');
 const when = (iso: string) =>
    new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -160,6 +162,7 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
    const bets = read.betting?.found ? read.betting : null;
    const missed = missedBet(row);
    const looks = betLooks(read.betting);
+   const pill = betPill(read.betting);
    return (
       <li className="bento-box" data-testid="claude-read" data-tone={row.judged ? 'white' : undefined}>
          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -187,11 +190,18 @@ function Person({ row, trail, onJudge }: { row: ClaudeRead; trail: PersonLinkTra
                .join(' · ')}
          </p>
          {bets ? (
-            <p className="mt-3">
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                <BentoState tone="bad">
                   Betting: {bets.names.join(', ') || 'name not shown'}
                   {bets.total_out ? `, ${peso(bets.total_out)} paid` : ''}
                </BentoState>
+               {pill ? (
+                  <BentoState pill tone={pill.tone}>
+                     {pill.word}
+                  </BentoState>
+               ) : (
+                  <span className="bento-dim">Agent or gambler: no label yet. Claude writes it from the next batch on.</span>
+               )}
             </p>
          ) : null}
          {looks ? (
@@ -287,7 +297,8 @@ export default function ClaudeReadsSection({ preview, top }: Props) {
 
    const all = useMemo(() => inOrder(rows ?? []), [rows]);
    const open = all.filter((r) => !r.judged);
-   const shown = view === 'check' ? open : all;
+   const betting = withBetting(all);
+   const shown = view === 'check' ? open : view === 'betting' ? betting : all;
    const trail: PersonLinkTrail = { label: 'Claude’s answers', ids: shown.map((r) => r.user_id), path: '/admin/claude-reads' };
 
    return (
@@ -320,7 +331,8 @@ export default function ClaudeReadsSection({ preview, top }: Props) {
                   {(
                      [
                         ['check', 'To check', open.length],
-                        ['all', 'All, 30 days', all.length]
+                        ['all', 'All, 30 days', all.length],
+                        ['betting', 'With betting', betting.length]
                      ] as const
                   ).map(([id, label, n]) => (
                      <button aria-pressed={view === id} className="bento-chip" key={id} onClick={() => setView(id)} type="button">
@@ -357,9 +369,11 @@ export default function ClaudeReadsSection({ preview, top }: Props) {
                   </ul>
                ) : (
                   <p className="mt-4">
-                     {all.length
-                        ? 'All checked. New answers come with the next batch.'
-                        : 'No answers yet. In Claude, type /claude-batch to read today’s papers.'}
+                     {all.length && view === 'betting'
+                        ? 'Claude found no betting in the last 30 days.'
+                        : all.length
+                          ? 'All checked. New answers come with the next batch.'
+                          : 'No answers yet. In Claude, type /claude-batch to read today’s papers.'}
                   </p>
                )}
             </>
