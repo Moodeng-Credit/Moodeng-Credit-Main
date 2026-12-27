@@ -205,14 +205,15 @@ describe('a quiet account: it still helps, and she asks once for the one they us
       expect(line()).toContain('I can’t read this one.');
       expect(byText(/^Send /)).toBeUndefined();
    });
-   it('an account in another money (Wise, Australian dollars) is not judged in pesos: no second account asked', async () => {
+   it('an account in another money (Wise, Australian dollars): still asked for the one they spend from', async () => {
+      // On 2026-12-27 the pay account showed nothing, and the second one showed ₱3,190 of betting.
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
       await settle();
       api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 1280, rows: 12 }, intake_read: { currency: 'AUD' } }));
       await addFiles([png()]);
-      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 1280, days_covered: 30, bet_total_php: 0, bet_name: null });
       await click(byText('Send 1 page'));
-      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+      expect(api.submitStatement).not.toHaveBeenCalled();
+      expect(byText('Add another account')).toBeTruthy();
    });
    it('enough money moving, or a reader that does not say: sent straight away', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));

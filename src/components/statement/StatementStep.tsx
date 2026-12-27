@@ -57,7 +57,6 @@ import {
 import {
    afterProofCheck,
    askSecondAccount,
-   seenInPesos,
    sendStays,
    type Context,
    type DocKind,
@@ -539,7 +538,7 @@ export function useStatementStep({
    const afterRead = (r: ReadReply, sent: string[]) => {
       setBusy(null);
       setCov(r.coverage);
-      seen.current = seenInPesos(r);
+      seen.current = r.seen ?? null;
       if (r.intake_read) intakeRead.current = r.intake_read;
       const counted = r.files.filter((f) => f.problem === null || f.problem === 'other_name' || f.problem === 'old').map((f) => f.path);
       setPaths((p) => [...new Set([...p, ...counted])]);
