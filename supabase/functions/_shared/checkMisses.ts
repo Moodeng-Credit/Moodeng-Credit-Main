@@ -56,6 +56,7 @@ const KIND_WORDS: Record<string, string> = {
    debts_payslip: 'said no debts, payslip shows a loan',
    debts_paid: 'said no debts, history shows loan payments',
    debts_changed: 'debts at sign-up, none now',
+   debts_more: 'pays far more on loans than they said',
    payslip_unexplained: 'a payslip deduction nobody explained',
    debts_answer: 'an answer their own papers do not support',
    pay_amount: 'pay they typed is not the pay on the payslip',

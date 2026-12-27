@@ -562,7 +562,10 @@ export const LENDER_SEED: readonly string[] = [
    'Lendpinoy',
    'Crezu',
    'Vidalia',
-   'OKPeso'
+   'OKPeso',
+   // Not one lender: the bill in GCash and Maya that several loan apps collect their repayments through (Dragonpay).
+   'Dragon Loans',
+   'Dragon Loan'
 ];
 
 const spaced = (s: string) =>
