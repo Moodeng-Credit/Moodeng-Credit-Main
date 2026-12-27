@@ -1,5 +1,6 @@
 import { toBase64 } from './base64.ts';
-import { REQUEST_ID_IN, requestIdLoans } from './intakeInterviewSignals.ts';
+import { REQUEST_ID_IN } from './intakeInterviewSignals.ts';
+import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -336,10 +337,6 @@ export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.te
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
-// Maya Credit and GoTyme's MoreTyme pay a loan out without the word loan on the line (2026-12-27).
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax|from maya credit|moretyme)\b/i;
-// Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
-const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
 const accountKey = (description: string) => {
    const m = description.match(ACCOUNT_ENDING);
@@ -381,7 +378,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
-   const requestLoans = new Set(requestIdLoans(tx));
+   const loans = loansIn(tx);
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
       const row = out.get(kind) ?? { kind, total: 0, refs: [] };
@@ -393,7 +390,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (cameBack(t)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description) || requestLoans.has(t)) return add('loan', t.amount, ref);
+      if (loans.has(t)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
