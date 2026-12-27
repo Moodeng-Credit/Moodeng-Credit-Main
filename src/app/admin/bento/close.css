@@ -1,0 +1,608 @@
+/* "Who is close to a loan" on Admin → Home (close/CloseBox.tsx). One bento card per person, three shelves. Colour means
+   one thing: butter = a button here waits for one of us. White = the AI has it. Rice = waiting for them. Every state also
+   has words and an icon. Plain classes, so the generated stylesheet leaves them alone. */
+.bento-close {
+   container: close / inline-size;
+}
+.bento-close-top {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto;
+   gap: 10px 14px;
+   align-items: center;
+   margin: 0 6px 14px;
+}
+.bento-close-hippo {
+   display: none;
+   width: 72px;
+   height: 96px;
+   object-fit: contain;
+}
+.bento-close-head h3 {
+   font-size: 26px;
+   text-wrap: balance;
+}
+.bento-close-head p {
+   margin: 4px 0 0;
+}
+.bento-close-label {
+   display: block;
+   color: var(--bento-ink2);
+   font: 700 14px/1.3 var(--bento-body);
+}
+.bento-close-top > .bento-btn {
+   grid-column: 1 / -1;
+   justify-self: start;
+}
+.bento-close-warn {
+   margin: 0 6px 12px;
+}
+@container close (min-width: 620px) {
+   .bento-close-top {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+   }
+   .bento-close-hippo {
+      display: block;
+   }
+   .bento-close-head h3 {
+      font-size: 32px;
+   }
+   .bento-close-top > .bento-btn {
+      grid-column: auto;
+   }
+}
+
+/* The shelves. */
+.bento-close-tray > section + section {
+   margin-top: 18px;
+}
+.bento-close-lane {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px 14px;
+   min-height: 44px;
+   margin: 0 6px 8px;
+}
+.bento-close-lane h4 {
+   font: 800 19px/1.1 var(--bento-title);
+}
+.bento-close-lane h4 b {
+   display: inline-grid;
+   min-width: 28px;
+   height: 28px;
+   margin-left: 4px;
+   padding: 0 8px;
+   place-items: center;
+   border-radius: 14px;
+   background: var(--bento-taro);
+   color: var(--bento-nori);
+   font-size: 16px;
+   vertical-align: 1px;
+}
+.bento-close-sure {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+   font-weight: 700;
+}
+.bento-close-grid {
+   display: grid;
+   gap: 10px;
+   align-items: start;
+}
+@container close (min-width: 640px) {
+   .bento-close-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+@container close (min-width: 940px) {
+   .bento-close-grid[data-lane='now'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+   .bento-close-grid:is([data-lane='soon'], [data-lane='picked']) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+}
+.bento-close-grid[data-lane='picked'] {
+   margin-top: 10px;
+}
+
+/* One person. */
+.bento-close-card {
+   display: flex;
+   flex-direction: column;
+   gap: 10px;
+}
+.bento-close-who {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+}
+.bento-photo.bento-close-photo {
+   width: 64px;
+   height: 64px;
+   border-radius: 19px;
+}
+/* No picture of them: our hippo, never a guess at who they are. The same soft colour for the same person every time. */
+.bento-photo.bento-close-photo:not(:has(img, video)) {
+   background-image: url('/admin/moodeng-hello.webp');
+   background-position: 48% 16%;
+   background-size: 150%;
+   background-repeat: no-repeat;
+   font-size: 0;
+}
+.bento-close-tint-1 {
+   background-color: var(--bento-butter);
+}
+.bento-close-tint-2 {
+   background-color: var(--bento-blush);
+}
+.bento-close-tint-3 {
+   background-color: #cdeedd;
+}
+.bento-close-name {
+   display: flex;
+   min-width: 0;
+   flex: 1;
+   flex-direction: column;
+   overflow-wrap: anywhere;
+   line-height: 1.25;
+}
+.bento-close-first {
+   color: var(--bento-ink);
+   font: 800 22px/1.1 var(--bento-title);
+   text-decoration: none;
+   /* 44 px to press, without moving the lines around it. */
+   position: relative;
+   z-index: 1;
+   margin: -10px 0;
+   padding: 10px 0;
+}
+.bento-close-first:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.bento-close-wants b {
+   font-size: 26px;
+}
+.bento-close-news {
+   align-self: flex-start;
+}
+.bento-close-far {
+   display: flex;
+   flex-direction: column;
+   gap: 5px;
+}
+.bento-close-grains {
+   display: flex;
+   gap: 4px;
+}
+.bento-close-grains i {
+   height: 10px;
+   flex: 1;
+   border-radius: 5px;
+   background: #fff;
+   box-shadow: inset 0 0 0 2px rgb(4 0 51 / 0.16);
+}
+.bento-close-grains i[data-done] {
+   background: var(--bento-purple);
+   box-shadow: none;
+}
+.bento-close-steps {
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 600;
+}
+.bento-close-left {
+   margin: 0;
+   font-size: 18px;
+   font-weight: 800;
+   line-height: 1.25;
+   text-wrap: balance;
+}
+.bento-btn.bento-close-go {
+   width: 100%;
+}
+
+/* The AI has it: calm, nothing to press. */
+.bento-close-calm {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   border-radius: 16px;
+   background: #eaf7ef;
+   padding: 10px 12px;
+   line-height: 1.3;
+}
+.bento-close-calm:focus-visible,
+.bento-close-quiet:focus-visible,
+.bento-close-card div[tabindex]:focus-visible {
+   outline: 3px solid var(--bento-purple);
+   outline-offset: 2px;
+}
+.bento-close-calm img {
+   width: 42px;
+   height: 56px;
+   flex: none;
+   object-fit: contain;
+}
+.bento-close-calm > span {
+   display: flex;
+   min-width: 0;
+   flex-direction: column;
+   gap: 2px;
+}
+.bento-close-calm b {
+   color: var(--bento-ok);
+   font-weight: 800;
+}
+.bento-close-calm .bento-dim {
+   font-size: 14px;
+}
+
+/* The words a real person will get, readable before the press. */
+.bento-close-bubble {
+   position: relative;
+   margin: 4px 0 0;
+   border-radius: 6px 18px 18px 18px;
+   background: #fff;
+   padding: 10px 12px 12px;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.1);
+}
+.bento-close-bubble::before {
+   content: '';
+   position: absolute;
+   top: -8px;
+   left: 22px;
+   border: 8px solid transparent;
+   border-top: 0;
+   border-bottom-color: #fff;
+}
+.bento-close-words {
+   margin: 4px 0 0;
+   font-size: 15px;
+   line-height: 1.4;
+   overflow-wrap: anywhere;
+}
+.bento-close-theirs {
+   display: inline-block;
+   margin-top: 8px;
+   border-radius: 10px;
+   background: var(--bento-taro);
+   padding: 4px 10px;
+   color: var(--bento-nori);
+   font-size: 14px;
+   font-weight: 700;
+}
+
+.bento-close-foot {
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: space-between;
+   gap: 0 12px;
+   margin: -4px 0 -8px;
+}
+.bento-close-stop {
+   color: var(--bento-ink2);
+   font-weight: 600;
+}
+
+/* New since yesterday: light rows, a press opens the small card. */
+.bento-close-rows {
+   display: grid;
+   gap: 6px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+@container close (min-width: 640px) {
+   .bento-close-rows {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+@container close (min-width: 940px) {
+   .bento-close-rows {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+}
+.bento-close-row {
+   display: flex;
+   width: 100%;
+   min-height: 60px;
+   align-items: center;
+   gap: 10px;
+   border-radius: 18px;
+   background: #fffcf5;
+   padding: 6px 12px 6px 8px;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   font-size: 15px;
+   line-height: 1.3;
+   text-align: left;
+}
+.bento-close-row:hover,
+.bento-close-row[aria-pressed='true'] {
+   background: var(--bento-taro);
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+}
+.bento-close-row .bento-photo.bento-close-photo {
+   width: 44px;
+   height: 44px;
+   border-radius: 14px;
+}
+.bento-close-row > span:last-child {
+   min-width: 0;
+   overflow-wrap: anywhere;
+}
+.bento-close-row b {
+   font: 800 17px/1.1 var(--bento-title);
+}
+.bento-close-next {
+   display: block;
+   font-weight: 700;
+}
+.bento-close-line {
+   margin: 6px 6px 0;
+   font-size: 15px;
+}
+.bento-close-new {
+   align-self: flex-start;
+   margin-top: 3px;
+   border-radius: 9px;
+   background: var(--bento-nori);
+   padding: 1px 8px;
+   color: #fff;
+   font-size: 13px;
+   font-weight: 800;
+}
+.bento-close-list {
+   margin: 12px 8px 0;
+}
+
+/* Small cards: on the way. */
+.bento-close-card[data-size='small'] .bento-close-steps {
+   display: none;
+}
+.bento-close-card[data-size='small'] {
+   gap: 8px;
+   padding: 12px;
+}
+.bento-close-card[data-size='small'] .bento-photo.bento-close-photo {
+   width: 48px;
+   height: 48px;
+   border-radius: 15px;
+}
+.bento-close-card[data-size='small'] .bento-close-first {
+   margin: -12px 0;
+   padding: 12px 0;
+   font-size: 19px;
+}
+.bento-close-card[data-size='small'] .bento-close-wants b {
+   font-size: 20px;
+}
+.bento-close-card[data-size='small'] .bento-close-left {
+   font-size: 16px;
+}
+.bento-close-fold {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px;
+   margin: -4px 0 -6px;
+   font-size: 15px;
+}
+.bento-close-more,
+.bento-close-x {
+   display: grid;
+   width: 44px;
+   height: 44px;
+   flex: none;
+   margin-right: -8px;
+   place-items: center;
+   border-radius: 14px;
+   color: var(--bento-purple);
+}
+.bento-close-more:hover,
+.bento-close-x:hover {
+   background: rgb(96 16 210 / 0.08);
+}
+.bento-close-more svg,
+.bento-close-x svg {
+   width: 22px;
+   height: 22px;
+}
+
+/* Just started, or quiet: faces in a row. */
+.bento-close-faces {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 4px;
+   align-items: flex-start;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.bento-close-face {
+   display: flex;
+   width: 72px;
+   min-height: 76px;
+   flex-direction: column;
+   align-items: center;
+   gap: 4px;
+   border-radius: 16px;
+   padding: 6px 2px;
+   color: var(--bento-ink2);
+   font-size: 13px;
+   font-weight: 600;
+   line-height: 1.15;
+}
+.bento-close-flag {
+   border-radius: 8px;
+   background: var(--bento-butter);
+   padding: 1px 5px;
+   color: var(--bento-ink);
+   font-size: 11px;
+   white-space: nowrap;
+}
+.bento-close-face > span:nth-child(2) {
+   max-width: 100%;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+.bento-close-face:hover,
+.bento-close-face[aria-pressed='true'] {
+   background: var(--bento-taro);
+   color: var(--bento-ink);
+}
+.bento-close-face .bento-photo.bento-close-photo {
+   width: 44px;
+   height: 44px;
+   border-radius: 14px;
+}
+.bento-close-all {
+   display: flex;
+   min-height: 76px;
+   align-items: center;
+   padding: 0 10px;
+}
+
+/* The chat about one person. */
+.bento-close-ask {
+   border-radius: 16px;
+   background: #fff;
+   padding: 6px 12px 12px;
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+}
+.bento-close-ask-top {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 8px;
+}
+.bento-close-ready {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+}
+.bento-close-q {
+   min-height: 44px;
+   border-radius: 14px;
+   background: var(--bento-taro);
+   padding: 8px 12px;
+   color: var(--bento-nori);
+   font-weight: 700;
+   line-height: 1.25;
+   text-align: left;
+}
+.bento-close-q:hover {
+   filter: brightness(0.96);
+}
+.bento-close-turns {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.bento-close-turns li {
+   max-width: 92%;
+   border-radius: 6px 16px 16px 16px;
+   background: var(--bento-rice);
+   padding: 8px 12px;
+   font-size: 15px;
+   line-height: 1.4;
+   overflow-wrap: anywhere;
+}
+.bento-close-turns li[data-who='us'] {
+   align-self: flex-end;
+   border-radius: 16px 6px 16px 16px;
+   background: var(--bento-taro);
+}
+.bento-close-turns li[data-wait] {
+   color: var(--bento-ink2);
+   animation: bento-breathe 1.4s ease-in-out infinite;
+}
+.bento-close-draft {
+   margin-top: 10px;
+   border-radius: 14px;
+   background: var(--bento-butter);
+   padding: 10px 12px 12px;
+}
+.bento-close-draft .bento-close-words {
+   margin: 4px 0 10px;
+}
+.bento-close-form {
+   display: flex;
+   gap: 8px;
+   margin-top: 10px;
+}
+.bento-close-form .bento-field {
+   min-width: 0;
+   flex: 1;
+}
+.bento-close-app {
+   margin-top: 4px;
+   font-size: 15px;
+}
+
+/* Nobody on the way. */
+.bento-close-none {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: center;
+   gap: 6px 16px;
+   font-weight: 700;
+   text-align: center;
+}
+.bento-close-none img {
+   width: 120px;
+   height: 120px;
+   object-fit: contain;
+}
+
+/* Folded: name, what is left, how far, who has it. */
+.bento-close-card[data-folded] .bento-close-who {
+   align-items: flex-start;
+}
+.bento-close-card[data-folded] .bento-close-left {
+   margin-top: 2px;
+   font-size: 15px;
+   font-weight: 700;
+   text-wrap: wrap;
+}
+.bento-close-card[data-folded] .bento-close-news {
+   display: none;
+}
+
+/* Why it needs us, above the button. */
+.bento-close-why {
+   margin: -4px 0 0;
+   color: var(--bento-ink2);
+   font-size: 15px;
+   font-weight: 600;
+   line-height: 1.3;
+}
+/* "Send it now": the words, then yes or no. */
+.bento-close-hurry .bento-close-bubble {
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+}
+.bento-close-hurry .bento-close-bubble::before {
+   content: none;
+}
+.bento-close-yesno {
+   display: flex;
+   gap: 8px;
+   margin-top: 8px;
+}
+/* Almost done: cards in one row are the same height, the links sit at the bottom. */
+.bento-close-grid[data-lane='now'] {
+   align-items: stretch;
+}
+.bento-close-card[data-size='big'] .bento-close-foot {
+   margin-top: auto;
+   padding-top: 4px;
+}

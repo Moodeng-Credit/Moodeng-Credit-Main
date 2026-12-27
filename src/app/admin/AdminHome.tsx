@@ -4,20 +4,20 @@ import { lazy, type ReactNode, Suspense } from 'react';
 
 import type { DailyCheckLine } from '@/app/admin/adminHomeModel';
 import type { AdminTab } from '@/app/admin/adminNav';
+import CloseHome from '@/app/admin/close/CloseHome';
 import { Panel, Pill } from '@/app/admin/creditLineUi';
 import HomeWorklist from '@/app/admin/home/HomeWorklist';
 import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
 import RecentPeopleStrip from '@/app/admin/home/RecentPeopleStrip';
 import SinceLastLooked from '@/app/admin/home/SinceLastLooked';
 import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
-import StuckHomePanel from '@/app/admin/stuck/StuckHomePanel';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
 
 // Admin → Home: the first screen. "Are people paying us back?" on top, as George asked (four numbers, details fold out);
-// then who needs you now, each opening the exact place to deal with it, and who is stuck; then the money out and what it should bring
-// back; then charts, the people opened last, what changed since you last looked, and the daily data check.
+// then who is close to a loan, and who needs you now, each opening the exact place to deal with it; then the money out and
+// what it should bring back; then charts, the people opened last, what changed since you last looked, and the daily data check.
 
 interface AdminHomeProps {
    loaded: boolean;
@@ -46,7 +46,7 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
             <RepaymentPanel />
          </Suspense>
 
-         <StuckHomePanel onOpen={() => onOpen('stuck')} />
+         <CloseHome onOpenList={() => onOpen('stuck')} />
 
          <HomeWorklist extraGroups={extraGroups} />
 

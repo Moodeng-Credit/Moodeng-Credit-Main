@@ -165,11 +165,6 @@
    background: #fff;
    box-shadow: 0 3px 0 var(--bento-rim);
 }
-/* On a white panel (Home): a quiet box instead of a white one. */
-.bento-path-counts[data-on='white'] {
-   background: #faf6ff;
-   box-shadow: none;
-}
 .bento-path-counts button.bento-path-stop {
    padding: 4px 0 6px;
    border-radius: 14px;

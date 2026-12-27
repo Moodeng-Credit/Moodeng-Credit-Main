@@ -26,7 +26,7 @@ const REFUSED: Record<string, string> = {
 export const refusedWords = ({ reason, words, papers }: { reason: string; words?: string; papers?: string[] }) =>
    reason === 'papers_first'
       ? `Still missing: ${papers?.length ? papers.join(', ') : 'a paper'}. An update now would say there is nothing to do, so nothing was sent. Ask for it first: “Ask them” in New applicants, or “Ask for proof” on the call sheet.`
-      : (words ?? REFUSED[reason] ?? 'It did not go out.');
+      : (words ?? REFUSED[reason] ?? 'Something went wrong. Nothing was sent.');
 const errorWords = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.');
 
 const WAY: Record<string, string> = { Messenger: 'Messenger', push: 'a notification on their phone', email: 'email' };

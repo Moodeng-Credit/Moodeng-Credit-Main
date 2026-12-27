@@ -93,17 +93,14 @@ export function PathKeyLine() {
 export function PathCounts({
    steps,
    picked,
-   onPick,
-   on
+   onPick
 }: {
    steps: Record<StepKey, number>;
    picked: StepKey | null;
    onPick: (step: StepKey | null) => void;
-   /** What it lies on. */
-   on?: 'white';
 }) {
    return (
-      <div aria-label="Where they stand" className="bento-path bento-path-counts" data-on={on} data-testid="path-counts" role="group">
+      <div aria-label="Where they stand" className="bento-path bento-path-counts" data-testid="path-counts" role="group">
          <div className="bento-path-dots">
             {PATH_KEYS.map((key) => {
                const n = steps[key];

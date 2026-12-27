@@ -103,6 +103,7 @@ describe('recordings', () => {
       expect(isPayAnswerUrl(base + 'my_tier')).toBe(false);
       expect(isPayAnswerUrl(base + 'admin_people_paths')).toBe(true);
       expect(isPayAnswerUrl('https://x.supabase.co/functions/v1/person-update')).toBe(true);
+      expect(isPayAnswerUrl('https://x.supabase.co/functions/v1/close-people')).toBe(true);
    });
 });
 

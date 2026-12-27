@@ -112,20 +112,6 @@ export function loadStuckAll(fresh = false): Promise<StuckAll> {
    return load;
 }
 
-/** The ids of the borrowers who signed up from this moment on: Home says how many of them are not on the list. */
-export async function loadJoinedSince(from: number): Promise<string[]> {
-   const { data, error } = await getSupabaseBrowserClient()
-      .from('users')
-      .select('id, user_role')
-      .is('is_test', false)
-      .gte('created_at', new Date(from).toISOString())
-      .limit(1000);
-   if (error) throw error;
-   return ((data ?? []) as Array<{ id: string; user_role: string | null }>)
-      .filter((u) => u.user_role !== 'lender' && u.user_role !== 'affiliate')
-      .map((u) => u.id);
-}
-
 // ── The update to one person ──
 
 export type UpdateDraft =
