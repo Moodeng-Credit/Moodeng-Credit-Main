@@ -388,3 +388,8 @@ Deno.test('a late first answer that is cut off or empty never beats a full secon
       globalThis.fetch = real;
    }
 });
+
+Deno.test('betting found while some screenshots were not read: the line says it can be more', () => {
+   const g = summarizeGambling(gamblingInLines(GCASH, GAMBLING_SEED), { pdfs: 1, images: 3, lines: 7, skipped: 0 }, '2 of 3 screenshot(s) not read: timeout');
+   assertEquals(gamblingRedFlag(g), '🎰 Gambling in their statement: GameZone ×2, ArionPlay, BingoPlus (4 lines, ₱1,231). Not every screenshot was read, so it can be more');
+});

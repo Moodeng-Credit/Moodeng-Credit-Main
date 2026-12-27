@@ -99,13 +99,15 @@ export const photoFindings = (
    const count = extra.reduce((s, n) => s + n.count, 0);
    // The rows and the photo read are the same history twice: the bigger amount counts (betSize.ts).
    const bet = biggestBet([rows?.bet, extra.length || rows ? photo.bet : null]);
-   const red: Flag | null = !extra.length
+   const seen: Flag | null = !extra.length
       ? rows && bet
          ? { ...rows, bet }
          : rows
       : rows
         ? { ...rows, ...(bet ? { bet } : {}), detail: `${rows.detail} Also read on the photos: ${names}.` }
         : { code: o.redCode, severity: 'red', ...(bet ? { bet } : {}), detail: `🎰 Gambling in the history: ${count} line${count === 1 ? '' : 's'} read on the photos (${names}${extra.length > 3 ? ', …' : ''}).` };
+   // Found, but not on every photo: the amount is not all there is, and the late read (latePaperPhotos.ts) counts again.
+   const red: Flag | null = seen && !ok ? { ...seen, detail: `${seen.detail} Not every photo could be read, so it can be more.` } : seen;
    const hold: Flag[] = [];
    if (maybe.length)
       hold.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: `🎰 May be betting, not on our list: ${maybe.slice(0, 3).join(', ')}. Please look at the photos.` });

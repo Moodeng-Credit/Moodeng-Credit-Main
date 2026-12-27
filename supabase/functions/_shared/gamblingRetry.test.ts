@@ -21,7 +21,7 @@ import {
 } from './gamblingRetry.ts';
 import { gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
-import type { StatementGambling } from './statementGambling.ts';
+import { gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
 import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
@@ -418,6 +418,10 @@ Deno.test('the pieces', () => {
    assertEquals(newFind({ gambling: found() }, { gambling: found() }), false);
    // Other 🎰 lines (the free-time answers) are not ours to remove.
    assertEquals(withGamblingFlags({ gambling: failed(), flags: [UNREAD, '🎰 Plays casino games in their free time'] }, { gambling: clean() }), ['🎰 Plays casino games in their free time']);
+   // A line saved before it said "it can be more" does not stay next to the new one.
+   const partly = found({ error: '1 of 2 not read' });
+   const now = withGamblingFlags({ gambling: partly, flags: [gamblingRedFlag(found())!] }, { gambling: partly });
+   assertEquals([now.length, now[0].endsWith('so it can be more')], [1, true]);
    // Only the AI calls it betting: said, so nobody takes it for a name on the list.
    const ai = gamblingRetryText('Test', { gambling: failed() }, { gambling: found({ names: [{ name: 'LuckyX', count: 2 }], ai_names: ['LuckyX'] }) }, false);
    assertStringIncludes(ai ?? '', 'Not on our list, only our AI calls it betting: LuckyX');
