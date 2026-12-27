@@ -11,14 +11,19 @@
 // - Nothing is guessed: a line needs both sides (what they said, what a paper shows). What could not be loaded is
 //   listed as not loaded, never as fine.
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
+import { bankOf } from './bankNames.ts';
 import type { BetSeen } from './betFind.ts';
+import { cameBack } from './cameBack.ts';
 import { deductionType, isLoanLine } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
+import { loansIn, OWN_POCKET } from './loanIn.ts';
 import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
 import { moneyText, typedMoney } from './foreignPay.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { takenOff, trueLines } from './payslipLines.ts';
+import { unseenDays } from './photoGaps.ts';
+import { sameBank } from './proofChecks.ts';
 import { saidPay } from './saidPay.ts';
 import { mostRuns, savedRuns, UNNAMED_ASK, UNNAMED_PAYS, unnamedAsk, type UnnamedRun, unnamedRuns, unnamedText } from './unnamedPays.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
@@ -682,7 +687,9 @@ export const lenderOn = (text: string): { key: string; name: string; known: bool
 
 const HISTORY = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** Their own peso histories, one account at a time. Somebody else's history says nothing about them. */
-function ownHistories(input: Pick<DoubtInput, 'docs' | 'idName'>): Array<{ files: Json[]; rows: Json[] }> {
+function ownHistories(
+   input: Pick<DoubtInput, 'docs' | 'idName'>
+): Array<{ files: Json[]; rows: Json[]; bank: string | null; unseen: unknown }> {
    return (input.docs ?? []).flatMap((d) => {
       const main = obj(d.extracted);
       if (d.decision === 'declined' || main.readable === false) return [];
@@ -690,7 +697,11 @@ function ownHistories(input: Pick<DoubtInput, 'docs' | 'idName'>): Array<{ files
          const holder = str(account.holder_name) ?? str(main.holder_name);
          if (!HISTORY.has(String(account.doc_type ?? '')) || !inPesos(account)) return [];
          if (holder && input.idName && !couldBeTheirs(holder, input.idName)) return [];
-         return [{ files: list(d.files).map(obj), rows: list(account.transactions).map(obj) }];
+         // A wallet's own history often prints no name.
+         const bank =
+            str(account.institution) ??
+            (account.doc_type === 'gcash_history' ? 'GCash' : account.doc_type === 'maya_history' ? 'Maya' : null);
+         return [{ files: list(d.files).map(obj), rows: list(account.transactions).map(obj), bank, unseen: account.unseen }];
       });
    });
 }
@@ -787,18 +798,35 @@ const slipLoanAsk = (loans: Slip['lines'], times: number) => {
       local: `May kaltas na ${peso(top.php)} sa ${times > 1 ? `${times} payslip` : 'payslip'} mo para sa ${name}. Magkano pa ang natitira, at kailan ang huling bayad?`
    };
 };
+/** The id of a line's question: `d_<key>`, or with the round in front when it came after an answer (askMore.ts nextRound). */
+const isOurs = (id: unknown, key: string) => typeof id === 'string' && id.replace(/^r\d+_(?=d_)/, '') === `d_${key}`;
 /** What they answered in the app when asked about a line of ours (askMore.ts), in their own words. */
 const answerTo = (input: DoubtInput, key: string): string | null => {
    for (const d of input.docs ?? []) {
       const said = str(
          list(d.answers)
             .map(obj)
-            .find((a) => a.id === `d_${key}`)?.a
+            .find((a) => isOurs(a.id, key))?.a
       );
       if (said && !/^(photo:|\[Not the borrower)/i.test(said)) return said;
    }
    return null;
 };
+/**
+ * Was this line's question put to them, on any paper, and what came back: `said` in their own words, `reply` for the team
+ * (a screenshot counts as an answer). Whatever was asked once is not asked again, so these lines then drop `borrower`.
+ */
+const askedOf = (input: DoubtInput, key: string): { asked: boolean; said: string | null; reply: string | null } => {
+   const said = answerTo(input, key);
+   const on = (what: 'questions' | 'answers') => (input.docs ?? []).flatMap((d) => list(d[what]).map(obj)).filter((x) => isOurs(x.id, key));
+   const photo = !said && on('answers').some((a) => /^photo:/i.test(str(a.a) ?? ''));
+   return {
+      asked: said != null || photo || on('questions').length > 0,
+      said,
+      reply: said ? `they said ${quoted(said, 150)}` : photo ? 'they sent a screenshot' : null
+   };
+};
+const NO_ANSWER_YET = 'The app asked them. No answer yet.';
 const ONE_TIME = /\b(one|1|single)[- ]?time\b|\b(only|just) once\b|\bonce (only|lang)\b|\bisang (beses|bayad)\b|\bminsan lang\b/i;
 
 /** The month looked at: the days up to the newest payment to a lender, so an older history is judged on its own month. */
@@ -824,19 +852,24 @@ function owesMore(input: DoubtInput, said: number | null): Found {
    if (paid < said * DEBT_MORE_TIMES || paid - said < DEBT_MORE_PHP) return done();
    const [first, second] = month;
    const others = month.length - 2;
+   const { asked, reply } = askedOf(input, 'debts_more');
    return done({
       key: 'debts_more',
       topic: 'debts',
       label: DOUBT_LABEL.debts,
       text: `They said they pay ${peso(said)} a month on loans, but ${peso(paid)} went to lenders in one month: ${paidText(first, input.now)}${
          second ? `, and ${paidText(second, input.now)}` : ''
-      }${others > 0 ? `, and ${others} more` : ''}.`,
-      ask: 'Ask which loans these are, and how much is left on each.',
-      borrower: {
-         en: `Your history shows ${peso(paid)} paid to loans in one month, the most to ${first[0].name}. Which loans are these, and how much is left on each?`,
-         // FIL: native check
-         local: `Makikita sa history mo na ${peso(paid)} ang naibayad sa mga utang sa loob ng isang buwan, pinakamalaki sa ${first[0].name}. Anong mga utang ito, at magkano pa ang natitira sa bawat isa?`
-      },
+      }${others > 0 ? `, and ${others} more` : ''}.${reply ? ` Asked in the app, ${reply}.` : ''}`,
+      ask: reply ? 'See if that explains it.' : asked ? NO_ANSWER_YET : 'Ask which loans these are, and how much is left on each.',
+      ...(asked
+         ? {}
+         : {
+              borrower: {
+                 en: `Your history shows ${peso(paid)} paid to loans in one month, the most to ${first[0].name}. Which loans are these, and how much is left on each?`,
+                 // FIL: native check
+                 local: `Makikita sa history mo na ${peso(paid)} ang naibayad sa mga utang sa loob ng isang buwan, pinakamalaki sa ${first[0].name}. Anong mga utang ito, at magkano pa ang natitira sa bawat isa?`
+              }
+           }),
       file: first[first.length - 1].file
    });
 }
@@ -1231,19 +1264,157 @@ function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null
    const name = quoted(row.text.replace(/\s*[—–-]*\s*\btransfer(?:red)?\s*$/i, ''), 60);
    const heard = videoOn(input, 'money_in');
    const said = heard && heard.paper.includes(peso(row.amount)) && saysEmployerSent(heard.said) ? heard.said : null;
+   const landed = payLandedOf(input.landing);
+   const whole = landed != null && Math.abs(landed.net - row.amount) < 1;
+   const { asked, reply } = askedOf(input, 'pay_from_self');
    return {
       compared: true,
       line: {
          key: 'pay_from_self',
          topic: 'pay',
          label: DOUBT_LABEL.pay,
-         text: said
-            ? `On video they said ${quoted(said, 110)}, but the ${money} came in under their own name, ${name}.`
-            : `The ${money} that matches the payslip came in under their own name, ${name}, not the employer’s.`,
-         ask: 'Ask which account the pay goes into first, and for its history.',
+         text: `${
+            said
+               ? `On video they said ${quoted(said, 110)}, but the ${money} came in under their own name, ${name}.`
+               : `The ${money} is ${whole ? 'the payslip’s take-home to the peso' : `about the payslip’s take-home, ${moneyText(landed?.net ?? 0, landed?.currency)}`}, so the pay did land. It came in under their own name, ${name}: moved from an account we have not seen, often a payroll bank.`
+         }${reply ? ` Asked in the app, ${reply}.` : ''}`,
+         ask: reply
+            ? 'Ask for that account’s history.'
+            : asked
+              ? NO_ANSWER_YET
+              : 'Ask which account the pay goes into first, and for its history.',
+         ...(asked
+            ? {}
+            : {
+                 borrower: {
+                    en: `Your pay of ${money} came in from an account in your own name. Where does your employer send your pay first: which bank or app?`,
+                    // FIL: native check
+                    local: `Ang sahod mo na ${moneyText(row.amount, landed?.currency)} noong ${dayText(day, input.now)} ay galing sa account na nakapangalan sa iyo. Saan unang pinapadala ng employer mo ang sahod: anong bangko o app?`
+                 }
+              }),
          file: row.file
       }
    };
+}
+
+/** Pay moves with overtime and absences: money in of at least this share of the pay that landed counts as "pay came". */
+export const PAY_AGAIN_SHARE = 0.5;
+/** Pay can come this many days before the day it is due or after it, and the history has to run this far past it. */
+const PAY_BEFORE = 5;
+const PAY_AFTER = 10;
+const PAY_COVER = 7;
+const MONTH_NAMES = 'January February March April May June July August September October November December'.split(' ');
+/** The same day, `n` months later; the last day of that month when it is shorter. */
+const monthsOn = (at: number, n: number): number => {
+   const d = new Date(at);
+   const [y, m] = [d.getUTCFullYear(), d.getUTCMonth() + n];
+   return Date.UTC(y, m, Math.min(d.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
+};
+/** Two names for one bank or wallet ("Rizal Commercial Banking" and RCBC), as proofChecks.paydayChecks compares them. */
+const oneBank = (a: string | null, b: string | null): boolean => sameBank(a, b) || (bankOf(a) != null && bankOf(a) === bankOf(b));
+
+/**
+ * The payslip's pay landed once, and a month later there is none (2026-12-27: one matched payday closed the question for good).
+ * Only said when the history of the account it landed in runs right over that day, and no pay-sized money came into any
+ * account of theirs. A loan, a refund, or money they moved themselves is not pay, except when it is the payslip's own
+ * amount (payFromSelf above). When in doubt, nothing.
+ */
+function payStopped(input: DoubtInput): { compared: boolean; line: Doubt | null } {
+   const none = { compared: false, line: null };
+   const landed = payLandedOf(input.landing);
+   const first = landed?.currency === 'PHP' ? printedDay(landed.on) : null;
+   const bank = str(obj(input.landing).landed_in);
+   if (!landed || first == null || !bank) return none;
+   const accounts = ownHistories(input).map((h) => {
+      const rows = h.rows.flatMap((r) => {
+         const amount = num(r.amount);
+         return amount == null
+            ? []
+            : [
+                 {
+                    amount,
+                    at: printedDay(r.date),
+                    sure: r.date_unsure !== true,
+                    description: str(r.description) ?? str(r.source_text) ?? '',
+                    source_text: str(r.source_text) ?? ''
+                 }
+              ];
+      });
+      const loans = loansIn(rows);
+      const days = rows.map((r) => r.at).filter((at): at is number => at != null);
+      return {
+         ...h,
+         from: Math.min(...days),
+         to: Math.max(...days),
+         // Big enough to be the pay; `moved` = they moved it themselves, and it is not the payslip's own amount.
+         paid: rows
+            .filter((r) => r.amount >= landed.net * PAY_AGAIN_SHARE && !loans.has(r) && !cameBack(r))
+            .map((r) => ({
+               ...r,
+               moved:
+                  (OWN_POCKET.test(r.description) || ownNameOnLine(r.description, [input.idName])) &&
+                  Math.abs(r.amount - landed.net) > landed.net * 0.02
+            }))
+      };
+   });
+   let compared = false;
+   for (const n of [1, 2, 3]) {
+      const due = monthsOn(first, n);
+      const [start, end] = [due - PAY_BEFORE * DAY, due + PAY_AFTER * DAY];
+      if (end > input.now) break;
+      if (input.now - due > PAID_DAYS * DAY) continue;
+      const isoDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+      // One history over the whole stretch, or papers of that account that overlap: a hole between two papers is no cover.
+      const cover = due + PAY_COVER * DAY;
+      const papers = accounts
+         .filter((a) => oneBank(a.bank, bank) && Number.isFinite(a.from) && unseenDays(a.unseen, isoDay(start), isoDay(cover)) === 0)
+         .sort((a, b) => a.from - b.from);
+      let seen: { from: number; to: number; files: Json[] } | null = null;
+      for (const p of papers) {
+         if (seen && seen.from <= start && seen.to >= cover) break;
+         seen =
+            seen && p.from <= seen.to ? { from: seen.from, to: Math.max(seen.to, p.to), files: p.to > seen.to ? p.files : seen.files } : p;
+      }
+      if (!seen || seen.from > start || seen.to < cover) break;
+      compared = true;
+      // Money with no day, or a day that is not sure, may be the pay we look for.
+      const near = accounts.flatMap((a) => a.paid).filter((r) => r.at == null || !r.sure || (r.at >= start && r.at <= end));
+      if (near.some((r) => !r.moved)) continue;
+      const moved = near.find((r) => r.at != null);
+      const { asked, reply } = askedOf(input, 'pay_stopped');
+      const month = MONTH_NAMES[new Date(due).getUTCMonth()];
+      return {
+         compared,
+         line: {
+            key: 'pay_stopped',
+            topic: 'pay',
+            label: DOUBT_LABEL.pay,
+            text: `Their pay of ${peso(landed.net)} landed on ${dayText(first, input.now)}. Their ${cut(bank, 40)} history covers ${dayText(due, input.now)} (it runs to ${dayText(seen.to, input.now)}) and no pay like it is there, or in their other histories.${
+               moved?.at != null ? ` ${peso(moved.amount)} on ${dayText(moved.at, input.now)} came from an account of their own.` : ''
+            }${reply ? ` Asked in the app, ${reply}.` : ''}`,
+            ask: reply
+               ? 'Check it: ask for that payslip, or the account it went to.'
+               : asked
+                 ? NO_ANSWER_YET
+                 : `Ask where the ${month} pay went, or if the job changed.`,
+            ...(asked
+               ? {}
+               : {
+                    borrower: {
+                       en: `Your pay came in on ${dayText(first, input.now)}. Which account did your ${month} pay go to?`,
+                       // FIL: native check
+                       local: `Pumasok ang sahod mo noong ${dayText(first, input.now)}. Saang account pumasok ang sahod mo para sa ${month}?`
+                    }
+                 }),
+            file: theFile(
+               seen.files.map((f) => f.path),
+               null,
+               'Open the history'
+            )
+         }
+      };
+   }
+   return { compared, line: null };
 }
 
 function pay(input: DoubtInput): Found {
@@ -1252,7 +1423,7 @@ function pay(input: DoubtInput): Found {
       num(obj(input.payAnswers).net) != null ||
       saidPay(input.monthlyIncome, input.signUp?.answers) != null;
    if (input.landing === null || (typed && input.payslipMonth === null) || !input.docs) return unread;
-   const parts = [payAmounts(input), payFromSelf(input)];
+   const parts = [payAmounts(input), payFromSelf(input), payStopped(input)];
    return parts.some((p) => p.compared) ? done(...parts.map((p) => p.line)) : nothing;
 }
 

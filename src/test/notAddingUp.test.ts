@@ -59,6 +59,11 @@ const slip = (deductions: Array<[string, number]>, over: Record<string, unknown>
    }
 });
 const clip = (n: number, kind: string, read: Record<string, unknown>, paper = '') => ({ n, kind, paper, path: `u/set/${n}-a.mp4`, read });
+/** A paper that carries one of our questions, and what came back (null = no answer yet). */
+const asked = (key: string, a: string | null, round = '') => ({
+   questions: [{ id: `${round}d_${key}`, en: 'x' }],
+   answers: a == null ? [] : [{ id: `${round}d_${key}`, a }]
+});
 const keys = (input: DoubtInput) => notAddingUp(input).lines.map((l) => l.key);
 
 describe('the name on their proof of income', () => {
@@ -455,6 +460,12 @@ describe('"no debts"', () => {
       expect(more[0].borrower?.en).toBe(
          'Your history shows ₱6,800 paid to loans in one month, the most to Dragon Loans. Which loans are these, and how much is left on each?'
       );
+      // They answered: their words are on the line, and it is not asked again. Asked and still open: not again either.
+      const again = (a: string | null) =>
+         notAddingUp({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: [{ ...paid[0], ...asked('debts_more', a) }] }).lines[0];
+      expect(again('Dragon Loans, 3 months left').text).toMatch(/on 5 Dec\. Asked in the app, they said “Dragon Loans, 3 months left”\.$/);
+      expect([again('Dragon Loans').ask, again('Dragon Loans').borrower]).toEqual(['See if that explains it.', undefined]);
+      expect([again(null).ask, again(null).borrower]).toEqual(['The app asked them. No answer yet.', undefined]);
       // The loan form left the amount out: the one from sign-up counts.
       expect(keys({ ...base, loanForm: owes(), signUp: owes(2000), docs: paid })).toEqual(['debts_more']);
       // No amount given, or about what they said: nothing to ask.
@@ -700,8 +711,17 @@ describe('the pay itself', () => {
       expect(line).toMatchObject({ key: 'pay_from_self', file: { path: 'u/two.png', label: 'Open the history' } });
       const [quiet] = notAddingUp({ ...base, docs, landing, video: said('I moved my salary from my other account.') }).lines;
       expect(quiet.text).toBe(
-         'The ₱7,990 on 30 Nov that matches the payslip came in under their own name, “Andres Demo Reyes”, not the employer’s.'
+         'The ₱7,990 on 30 Nov is about the payslip’s take-home, ₱8,000, so the pay did land. It came in under their own name, “Andres Demo Reyes”: moved from an account we have not seen, often a payroll bank.'
       );
+      expect(quiet.borrower?.en).toBe(
+         'Your pay of ₱7,990 on 30 Nov came in from an account in your own name. Where does your employer send your pay first: which bank or app?'
+      );
+      // The same to the peso, and they answered: their words, and no second question.
+      const same = history([['2026-11-30', 8000, 'Andres Demo Reyes — Transfer', 2]], {});
+      const [answered] = notAddingUp({ ...base, docs: [{ ...same, ...asked('pay_from_self', 'Sample Payroll Bank') }], landing }).lines;
+      expect(answered.text).toContain('The ₱8,000 on 30 Nov is the payslip’s take-home to the peso, so the pay did land.');
+      expect(answered.text).toMatch(/Asked in the app, they said “Sample Payroll Bank”\.$/);
+      expect([answered.ask, answered.borrower]).toEqual(['Ask for that account’s history.', undefined]);
    });
    it('a payroll line that prints the worker’s name, another sender, or two matches is no question', () => {
       const row = (text: string): [string, number, string] => ['2026-11-30', 7990, text];
@@ -755,11 +775,99 @@ describe('the video answers', () => {
    });
 });
 
+describe('pay that landed once and then stopped', () => {
+   const landing = { status: 'landed', payslip_net: 11400, landed_on: '2026-11-10', landed_in: 'Sample Bank' };
+   const later = Date.parse('2026-12-27T09:00:00+08:00');
+   /** Their bank, small payments from 1 Nov to `to`, and what else came in. */
+   const bank = (to: string, rows: Array<[string, number, string, number?]> = [], over: Record<string, unknown> = {}) =>
+      history([['2026-11-01', -100, 'Load'], ['2026-11-10', 11400, 'Sample Trading Corp'], ...rows, [to, -100, 'Load']], {
+         institution: 'Sample Bank',
+         ...over
+      });
+   const wallet = (...rows: Array<[string, number, string]>) => ({ ...history(rows), doc_type: 'gcash_history' });
+   const stopped = (docs: DoubtInput['docs'], over: Partial<DoubtInput> = {}) =>
+      notAddingUp({ ...base, now: later, landing, docs, ...over }).lines.find((l) => l.key === 'pay_stopped');
+
+   it('their own bank covers the day and no pay came anywhere: the team sees the days, they are asked plainly', () => {
+      const line = stopped([bank('2026-12-21')]);
+      expect(line?.text).toBe(
+         'Their pay of ₱11,400 landed on 10 Nov. Their Sample Bank history covers 10 Dec (it runs to 21 Dec) and no pay like it is there, or in their other histories.'
+      );
+      expect(line?.ask).toBe('Ask where the December pay went, or if the job changed.');
+      expect(line?.borrower?.en).toBe('Your pay came in on 10 Nov. Which account did your December pay go to?');
+      expect(line?.borrower?.local).toBe('Pumasok ang sahod mo noong 10 Nov. Saang account pumasok ang sahod mo para sa December?');
+   });
+   it('the bank’s history ends in November and only GCash covers December: nothing is said', () => {
+      const gcash = wallet(['2026-11-01', -50, 'Load'], ['2026-12-22', -50, 'Load']);
+      expect(stopped([bank('2026-11-28'), gcash])).toBeUndefined();
+   });
+   it('two papers of that bank with a hole over the payday are no cover; two that overlap are', () => {
+      const second = (from: string) =>
+         history(
+            [
+               [from, -80, 'Load'],
+               ['2026-12-23', -80, 'Load']
+            ],
+            { institution: 'Sample Bank' }
+         );
+      expect(stopped([bank('2026-11-28'), second('2026-12-14')])).toBeUndefined();
+      expect(stopped([bank('2026-12-08'), second('2026-12-07')])).toBeDefined();
+   });
+   it('the bank covers it, but pay came into GCash that month: nothing', () => {
+      expect(stopped([bank('2026-12-21'), wallet(['2026-12-12', 6000, 'Sample Trading Corp'])])).toBeUndefined();
+      expect(stopped([bank('2026-12-21'), wallet(['2026-12-12', 5000, 'Sample Trading Corp'])])).toBeDefined();
+   });
+   it('a loan, a refund or money they moved themselves is no pay; the payslip’s own amount is', () => {
+      for (const text of ['GLoan proceeds', 'Refund for card payment', 'Transfer from GoalSave', 'Andres Demo Reyes — Transfer'])
+         expect(stopped([bank('2026-12-21', [['2026-12-11', 9000, text]])]), text).toBeDefined();
+      expect(stopped([bank('2026-12-21', [['2026-12-11', 9000, 'Andres Demo Reyes — Transfer']])])?.text).toContain(
+         '₱9,000 on 11 Dec came from an account of their own.'
+      );
+      expect(stopped([bank('2026-12-21', [['2026-12-11', 11400, 'Andres Demo Reyes — Transfer']])])).toBeUndefined();
+   });
+   it('says nothing when it cannot tell', () => {
+      const covered = [bank('2026-12-21')];
+      // Not known where it landed, another bank, dollars, or the ten days after the payday are not over yet.
+      expect(stopped(covered, { landing: { ...landing, landed_in: null } })).toBeUndefined();
+      expect(stopped(covered, { landing: { ...landing, landed_in: 'Other Rural Bank' } })).toBeUndefined();
+      expect(stopped(covered, { landing: { ...landing, currency: 'USD' } })).toBeUndefined();
+      expect(stopped(covered, { now: Date.parse('2026-12-15T09:00:00+08:00') })).toBeUndefined();
+      // It ends too soon, photos are missing in between, or a pay-sized row has no sure day.
+      expect(stopped([bank('2026-12-12')])).toBeUndefined();
+      expect(stopped([bank('2026-12-21', [], { unseen: [{ from: '2026-12-08', to: '2026-12-16' }] })])).toBeUndefined();
+      expect(stopped([bank('2026-12-21', [['', 11400, 'Credit']])])).toBeUndefined();
+   });
+   it('one month came and the next did not: that one is named, whatever name the bank goes by', () => {
+      const rcbc = history(
+         [
+            ['2026-10-01', -100, 'Load'],
+            ['2026-10-10', 11400, 'Sample Trading Corp'],
+            ['2026-11-09', 11000, 'Sample Trading Corp'],
+            ['2026-12-21', -100, 'Load']
+         ],
+         { institution: 'Rizal Commercial Banking' }
+      );
+      const line = stopped([rcbc], { landing: { ...landing, landed_on: '2026-10-10', landed_in: 'RCBC' } });
+      expect(line?.borrower?.en).toBe('Your pay came in on 10 Oct. Which account did your December pay go to?');
+   });
+   it('answered or asked already: their words, and no second question', () => {
+      const line = stopped([{ ...bank('2026-12-21'), ...asked('pay_stopped', 'Sa Maya po, nagpalit kami') }]);
+      expect(line?.text).toMatch(/Asked in the app, they said “Sa Maya po, nagpalit kami”\.$/);
+      expect(line?.borrower).toBeUndefined();
+      const open = stopped([{ ...bank('2026-12-21'), ...asked('pay_stopped', null) }]);
+      expect([open?.borrower, open?.ask]).toEqual([undefined, 'The app asked them. No answer yet.']);
+   });
+});
+
 describe('what could not be loaded, and the post', () => {
    it('is listed as not loaded, never as fine', () => {
       const down = { evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null, landing: null };
       const d = notAddingUp({ ...base, ...down });
-      expect(d).toEqual({ lines: [], clear: [], unread: ['unnamed', 'name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+      expect(d).toEqual({
+         lines: [],
+         clear: [],
+         unread: ['unnamed', 'name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill']
+      });
    });
    it('odd data gives no line and no error', () => {
       const odd = {

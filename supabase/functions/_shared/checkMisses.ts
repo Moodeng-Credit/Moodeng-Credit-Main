@@ -61,6 +61,7 @@ const KIND_WORDS: Record<string, string> = {
    debts_answer: 'an answer their own papers do not support',
    pay_amount: 'pay they typed is not the pay on the payslip',
    pay_from_self: 'pay came in from their own account',
+   pay_stopped: 'pay landed once and not a month later',
    paper_name: 'paper in another name',
    job_time: 'time at work does not match',
    repaid_count: 'a loan we closed counted as repaid',
