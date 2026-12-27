@@ -35,8 +35,16 @@
 //                                    with nothing coming in for players is their own betting: the rules above.
 //                                    (gamingAnswer.ts; setting betting_agents: on | off = turned down as before)
 //
-//   ₱1,000 or more, nobody        → nobody is turned down before they were asked (George 2026-12-27: "design a better way").
-//   accepted it before               Held as a little betting is: no automatic yes, a request waits off the board. Two short
+//   ₱1,000 or more, nobody        → turned down as at the top, unless they look like an agent of a betting site (George
+//   accepted it before               2026-12-27, later that day: "reject people who are gambling unless it looks like they are a
+//                                    gambling agent"). agentLook.ts says who looks like one: a lot of money in from people, and
+//                                    nothing back from the sites or most of it from one person. They, and people whose
+//                                    payments can't be read well enough to tell, are held and asked as below; whoever says
+//                                    they are an agent then shows their agent page and receipts (bettingGoalRun.ts).
+//                                    Setting request_decline.gambling_unless_agent: true | anything else = the next rule.
+//
+//   The same, that switch off      → nobody is turned down before they were asked (George 2026-12-27: "design a better way").
+//                                    Held as a little betting is: no automatic yes, a request waits off the board. Two short
 //                                    questions go out on Messenger, once: were the payments for them, for other people or both,
 //                                    and what do they add for each ₱50 (public.bet_ask_start, bettingGoal.ts "held"). Then a
 //                                    person decides. Setting request_decline.gambling_ask_first: true | anything else = the
@@ -47,7 +55,8 @@
 // link (proofBets.ts, 2026-12-22).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
-import { askFirst, BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
+import { type AgentLook, agentLookFor } from './agentLook.ts';
+import { askFirst, BETS_SETTING_KEY, type BetSize, betWords, biggestBet, hiddenWords, isSmallBetting, smallBetNote, smallBetsUnder, unlessAgent } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
@@ -196,6 +205,22 @@ export const askFirstLine = (bet: BetSize | null, where: GamblingWhere, started:
       request ? `Their $${Number(request.amount ?? 0)} request waits off the board. ` : ''
    }${STARTED[started]} You decide: OK only if their own pay covers the loan and the betting is small next to that pay.`;
 
+/** The team's line for a lot of betting of somebody who looks like an agent, or where we can't tell. Pure. */
+export const agentLookLine = (
+   bet: BetSize | null,
+   where: GamblingWhere,
+   look: AgentLook,
+   started: AskStarted,
+   request?: { amount?: number | string | null } | null
+): string =>
+   `🎰 Betting in their ${where}: ${betWords(bet)}. ${
+      look.look === 'agent' ? `May be an agent of a betting site: ${look.why}.` : `Player or agent? We can't tell: ${look.why}.`
+   } So nobody is turned down yet. ${request ? `Their $${Number(request.amount ?? 0)} request waits off the board. ` : ''}${
+      STARTED[started]
+   } You decide. Their own betting: reject. An agent: OK only if their agent page and receipts show it and their own pay covers the loan. First loan $15.`;
+/** Added to the line of a no: why they do not count as an agent. Pure. */
+export const notAgentLine = (look: AgentLook): string => `Not an agent, as far as we can see: ${look.why}.`;
+
 /** The team's line for an agent whose history shows betting sites. Pure. */
 export const agentHeldLine = (bet: BetSize | null, where: GamblingWhere, request?: { amount?: number | string | null } | null): string =>
    `🎰 Betting in their ${where}: ${betWords(bet)}. They told us at sign-up that they work as an agent for a betting site, and other people's money does go through their account, so nobody is turned down. ${
@@ -298,14 +323,19 @@ export const rejectForGambling = async (
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
          return { done: 'held', line: agentHeldLine(size, where, held as { amount?: number } | null) };
       }
-      if ((plan === 'reject' || plan === 'stop') && askFirst(valueOf(BETS_SETTING_KEY))) {
+      const look = (plan === 'reject' || plan === 'stop') && unlessAgent(valueOf(BETS_SETTING_KEY)) ? await agentLookFor(svc, userId) : null;
+      const plays = look?.look === 'plays';
+      if ((plan === 'reject' || plan === 'stop') && !plays && (look || askFirst(valueOf(BETS_SETTING_KEY)))) {
          const { data: held, error: holdError } = await svc.rpc('hold_request_for_bets', { p_user: userId, p_facts: { bet_php: size?.php ?? null, bet_open: size?.open ?? null } });
          if (holdError) console.error('gambling: request not held', userId, holdError.message);
          // Not asked is never a no: the team is told to ask.
          const { data: started, error: askError } = await svc.rpc('bet_ask_start', { p_user: userId });
          if (askError) console.error('gambling: questions not started', userId, askError.message);
-         return { done: 'held', line: askFirstLine(size, where, typeof started === 'string' && started in STARTED ? (started as AskStarted) : 'no', held as { amount?: number } | null) };
+         const how = typeof started === 'string' && started in STARTED ? (started as AskStarted) : 'no';
+         const request = held as { amount?: number } | null;
+         return { done: 'held', line: look ? agentLookLine(size, where, look, how, request) : askFirstLine(size, where, how, request) };
       }
+      const noWith = (line: string) => (look ? `${line}\n${betWords(size)}. ${notAgentLine(look)}` : line);
       if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
       if (plan === 'stop') {
          // Their request comes off the board first, so nobody funds it in between.
@@ -316,14 +346,14 @@ export const rejectForGambling = async (
             console.log('gambling: stop new loans skipped for', userId, stopped.summary);
             return null;
          }
-         return { done: 'stopped', line: gamblingRejectLine('stopped', user, userId, funded, where, stopped.owing) };
+         return { done: 'stopped', line: noWith(gamblingRejectLine('stopped', user, userId, funded, where, stopped.owing)) };
       }
       const result = await rejectUser(svc, userId, REJECT_LABEL.gambling, { strikeReason: 'gambling' });
       if (!result.ok) {
          console.log('income doc gambling: auto reject skipped for', userId, result.summary);
          return null;
       }
-      return { done: 'rejected', line: gamblingRejectLine('rejected', user, userId, funded, where) };
+      return { done: 'rejected', line: noWith(gamblingRejectLine('rejected', user, userId, funded, where)) };
    } catch (err) {
       console.error('income doc gambling: auto reject failed', userId, err instanceof Error ? err.message : err);
       return null;

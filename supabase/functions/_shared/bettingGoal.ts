@@ -582,7 +582,9 @@ export const teamPost = (o: {
          ? `${betting ? '🎰' : '💬'} ${o.who} answered ${betting ? 'all our betting questions' : 'your question on Messenger'}. ${o.proof ? 'Now they have to show it' : o.papersOpen ? 'Still waiting for the papers you asked for' : 'Your yes or no now'}`
          : `${betting ? '🎰' : '💬'} ${o.who} has not said everything${betting ? ' about betting' : ''}. ${o.papersOpen ? 'The papers you asked for are open too' : 'Your call'}`;
    const rule =
-      o.matter === 'held'
+      o.matter === 'held' && byKey(o.goals, 'whose')?.value === 'me'
+         ? 'They say it is their own betting: reject.'
+         : o.matter === 'held'
          ? 'OK only if their own pay covers the loan and the betting is small next to that pay. Their word is not proof.'
          : o.matter !== 'agent' || own?.state !== 'answered'
            ? null

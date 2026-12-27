@@ -474,7 +474,7 @@ Deno.test('held: decided after the hold, or turned down = nothing is asked', asy
    }
 });
 
-Deno.test('held: they say they load for others = one post with the money and the pay, no agent list, no receipts asked', async () => {
+Deno.test('held: it was for others, no work for a site = one post with the money and the pay, no receipts asked', async () => {
    const w = world({ screen: NO_SAY, link: null, goal: { ...HELD_ROW, state: 'asked', rounds: 1, asked_at: ago(60), read_to: ago(60) } });
    const words = 'i load for my neighbors, i put 5 on top of every 50';
    const read = (_f: string, _s: string, user: string) => {
@@ -483,7 +483,7 @@ Deno.test('held: they say they load for others = one post with the money and the
          return Promise.resolve({ items: got.items.map((x: { i: number }) => ({ i: x.i, ok: true, value_ok: true })) });
       const n = lineOf(got.talk, 'neighbors');
       return Promise.resolve({
-         agent: { yes: true, line: n, quote: 'i load for my neighbors' },
+         agent: { yes: false },
          points: [pick('whose', 'i load for my neighbors', 'others', n), pick('adds', 'i put 5 on top of every 50', '₱5 for each ₱50', n)]
       });
    };
@@ -496,6 +496,22 @@ Deno.test('held: they say they load for others = one post with the money and the
    assertStringIncludes(posts[0], 'i put 5 on top of every 50');
    assertEquals([w.goal().state, w.goal().matter], ['done', 'held']);
    assertEquals(w.tables.pre_screenings[0].team_decision, null);
+});
+
+Deno.test('held: they say they work for a site = the agent questions next, then their page and receipts (George 2026-12-27)', async () => {
+   const w = world({ screen: NO_SAY, link: null, goal: { ...HELD_ROW, state: 'asked', rounds: 1, asked_at: ago(60), read_to: ago(60) } });
+   const read = (_f: string, _s: string, user: string) => {
+      const got = JSON.parse(user);
+      if (_f === 'betting_goal_check')
+         return Promise.resolve({ items: got.items.map((x: { i: number }) => ({ i: x.i, ok: true, value_ok: true })) });
+      const n = lineOf(got.talk, 'agent there');
+      return Promise.resolve({ agent: { yes: true, line: n, quote: 'i am an agent there' }, points: [pick('whose', 'for my players', 'others', n)] });
+   };
+   const { d, sent, posts } = deps([say(60, false, 'Were they for you, for other people, or both?'), say(30, true, 'for my players, i am an agent there')], read);
+   await runBettingGoal(w.svc, { now: NOW }, d);
+   assertEquals([sent.length, posts.length], [1, 0]);
+   assertStringIncludes(sent[0], 'name of the site');
+   assertEquals([w.goal().state, w.goal().matter, w.goal().rounds], ['asked', 'agent', 2]);
 });
 
 Deno.test('held, dry look at anybody: says what it would ask, saves and sends nothing', async () => {
