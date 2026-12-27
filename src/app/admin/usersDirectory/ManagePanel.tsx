@@ -32,6 +32,7 @@ import {
    statusView,
    VERDICT_VIEW
 } from '@/app/admin/usersDirectory/personRowModel';
+import ScammedMark from '@/app/admin/usersDirectory/ScammedMark';
 import { formatPointsMajor } from '@/shared/points';
 
 // Admin → Users → a person's "Manage" panel: their checks first (the risk verdict, the three musts, the other
@@ -209,6 +210,7 @@ export default function ManagePanel({
          ) : null}
 
          {loans.length ? <OpenLoans loans={loans} onMark={onMarkLoan} /> : null}
+         {user.borrowedLoanCount && !plan ? <ScammedMark userId={user.id} /> : null}
 
          <section className="bento-mg-part">
             <h4>Decide</h4>

@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { StuckAll, StuckLoad, UpdateDraft, UpdateSent } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
-import type { Checklist, Paths } from '@/app/admin/stuck/stuckModel';
+import type { Checklist, Paths, StuckFacts } from '@/app/admin/stuck/stuckModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const loadStuckPeople = vi.fn<(fresh?: boolean) => Promise<StuckLoad>>();
 const loadChecklist = vi.fn<(userId: string) => Promise<Checklist | null>>();
+const loadJoinedSince = vi.fn<(from: number) => Promise<string[]>>();
 let paths: Paths | null = STUCK_PATHS;
 const draftUpdate = vi.fn<(userId: string) => Promise<UpdateDraft>>();
 const sendUpdate = vi.fn<(userId: string, step: string, text: string) => Promise<UpdateSent>>();
@@ -22,6 +23,7 @@ vi.mock('@/app/admin/stuck/stuckApi', () => ({
       return list.on ? { ...list, paths } : list;
    },
    loadPaths: async (ids: string[]) => (paths ? Object.fromEntries(ids.flatMap((id) => (paths?.[id] ? [[id, paths[id]]] : []))) : null),
+   loadJoinedSince: (from: number) => loadJoinedSince(from),
    loadChecklist: (userId: string) => loadChecklist(userId),
    draftUpdate: (userId: string) => draftUpdate(userId),
    sendUpdate: (userId: string, step: string, text: string) => sendUpdate(userId, step, text)
@@ -69,6 +71,7 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = vi.fn();
    loadStuckPeople.mockReset().mockResolvedValue({ on: true, facts: STUCK_FIXTURES, at: STUCK_NOW });
    loadChecklist.mockReset().mockResolvedValue(null);
+   loadJoinedSince.mockReset().mockResolvedValue([]);
    paths = STUCK_PATHS;
    draftUpdate.mockReset();
    sendUpdate.mockReset();
@@ -479,7 +482,7 @@ describe('Stuck people on Home', () => {
       expect(host.querySelector('h3')?.textContent).toBe('How far people are');
       const body = host.querySelector('[data-testid=stuck-home]')!;
       expect(body.querySelector('p')?.textContent).toBe('3 need you · 7 waiting on them · 1 our system');
-      const list = [...body.querySelectorAll('li')];
+      const list = [...body.querySelectorAll('[data-testid=stuck-home-top] li')];
       expect(list.map((li) => li.querySelector('a')?.textContent)).toEqual([
          'Bea Cruz',
          'Faye Villanueva',
@@ -495,9 +498,49 @@ describe('Stuck people on Home', () => {
          'Our yes2 days'
       ]);
       expect(body.querySelectorAll('[data-testid=path-counts] button')).toHaveLength(11);
-      expect(body.querySelector('li a')?.getAttribute('href')).toBe('/admin/user/u-bea');
+      expect(list[0].querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-bea');
       await act(async () => (host.querySelector('[data-testid=stuck-home-open]') as HTMLButtonElement).click());
       expect(onOpen).toHaveBeenCalledTimes(1);
+   });
+
+   it('everyone who signed up yesterday or today has a row of their own, however far they are from a loan', async () => {
+      const joined = (n: number, at: string): StuckFacts => ({
+         ...STUCK_FIXTURES.find((f) => f.user_id === 'u-ivy')!,
+         user_id: `u-new-${n}`,
+         name: `New Person${String(n).padStart(2, '0')}`,
+         joined_at: at,
+         since: at
+      });
+      // Bangkok: the first one came the day before yesterday, a minute to midnight.
+      const fresh = [
+         joined(0, '2026-12-23T16:59:00Z'),
+         joined(1, '2026-12-23T17:00:00Z'),
+         ...Array.from({ length: 11 }, (_, i) => joined(i + 2, `2026-12-25T01:${10 + i}:00Z`))
+      ];
+      const facts = [...STUCK_FIXTURES.filter((f) => !f.joined_at || f.joined_at < '2026-12-23T17:00:00Z'), ...fresh];
+      loadStuckPeople.mockResolvedValue({ on: true, facts, at: STUCK_NOW });
+      loadJoinedSince.mockResolvedValue([...fresh.slice(1).map((f) => f.user_id), 'u-said-no', 'u-also-no']);
+      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
+      expect(loadJoinedSince).toHaveBeenCalledWith(Date.parse('2026-12-23T17:00:00Z'));
+      const box = host.querySelector('[data-testid=stuck-home-new]')!;
+      expect(box.querySelector('p')?.textContent).toBe('New since yesterday 12');
+      const rows = () => [...box.querySelectorAll('li')].map((li) => li.textContent ?? '');
+      expect(rows()).toHaveLength(10);
+      expect(rows()[0]).toContain('New Person01Signed up yesterday, 12:00 AM');
+      expect(rows()[1]).toContain('New Person02Signed up today, 8:10 AM');
+      await tap('Show all 12');
+      expect(rows()).toHaveLength(12);
+      expect(box.textContent).not.toContain('New Person00');
+      expect(box.textContent).toContain('2 more signed up and are not in this list: we said no');
+      await tap('Show fewer');
+      expect(rows()).toHaveLength(10);
+   });
+
+   it('the sign-ups could not be counted: the new people are there, and nothing is said about the others', async () => {
+      loadJoinedSince.mockRejectedValue(new Error('down'));
+      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
+      expect(host.querySelector('[data-testid=stuck-home-new] li')).not.toBeNull();
+      expect(host.textContent).not.toContain('more signed up');
    });
 
    it('is not there while the list is not switched on; says so when it could not be read', async () => {

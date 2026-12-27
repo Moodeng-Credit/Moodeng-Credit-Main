@@ -7,12 +7,14 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { Panel, usd } from '@/app/admin/creditLineUi';
-import { countsLate, labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
-import { loadRepayment } from '@/app/admin/repaymentData';
+import { NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
+import { loadLeaveOut, loadRepayment } from '@/app/admin/repaymentData';
 import {
    type AutoPayLoan,
    curveRows,
    GROUP_LABEL,
+   type LeftOutPerson,
+   type LeftOutWhy,
    loansRate,
    moneyBack,
    type PersonStanding,
@@ -341,7 +343,7 @@ function PeopleView({ people }: { people: PersonStanding[] }) {
    );
 }
 
-function MoneyView({ due, labels }: { due: RepayLoan[]; labels: LoanLabels }) {
+function MoneyView({ due }: { due: RepayLoan[] }) {
    const all = moneyBack(due);
    const line = all.breakEven ?? 1;
    const bars = [
@@ -353,14 +355,7 @@ function MoneyView({ due, labels }: { due: RepayLoan[]; labels: LoanLabels }) {
          m: moneyBack(due.filter((l) => l.group === g))
       }))
    ];
-   const open = due.filter((l) => !l.paid).sort((a, b) => b.late - a.late);
-   // A loan the team marked "not counted" (loanLabels.ts) is in no list of late loans. The share still has it: that
-   // money did not come back.
-   const late = open.filter((l) => countsLate(l, labels));
-   const leftOut = open.flatMap((l) => {
-      const kind = labelOf(l, labels)?.notCounted;
-      return kind ? [`${l.name}, ${NOT_COUNTED_VIEW[kind].words}`] : [];
-   });
+   const late = due.filter((l) => !l.paid).sort((a, b) => b.late - a.late);
    return (
       <>
          <ChartTitle note={`We need ${pct(line)} back just to recover what we lent, before calls, ID checks and salaries.`}>
@@ -405,16 +400,11 @@ function MoneyView({ due, labels }: { due: RepayLoan[]; labels: LoanLabels }) {
             ))}
             title="Late now, biggest first"
          />
-         {leftOut.length ? (
-            <p className="rv-ink-2 mt-3 text-xs">
-               {`${leftOut.length} not counted as late, but still in the share above: ${leftOut.join(' · ')}`}
-            </p>
-         ) : null}
       </>
    );
 }
 
-function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }) {
+function AutoPayView({ open, withKey, earlyLeftOut }: RepaymentPicture['auto']) {
    const [picked, setPicked] = useState<string | null>(null);
    const early = withKey.filter((k) => k.endsEarly);
    const from = Math.min(-10, ...withKey.map((k) => k.spare - 3));
@@ -516,17 +506,58 @@ function AutoPayView({ open, withKey }: { open: number; withKey: AutoPayLoan[] }
             ))}
             title={picked ? 'This loan' : 'All keys, shortest first'}
          />
+         {earlyLeftOut.length ? (
+            <p className="rv-ink mt-3 text-sm">
+               {`Also ending too early, on loans left out of the numbers: ${earlyLeftOut.map((k) => k.name).join(', ')}`}
+            </p>
+         ) : null}
       </>
+   );
+}
+
+const WHY_WORDS: Record<LeftOutWhy, string> = {
+   scammed: 'Got scammed',
+   separate: NOT_COUNTED_VIEW.separate.label,
+   written_down: NOT_COUNTED_VIEW.written_down.label,
+   scam: NOT_COUNTED_VIEW.scam.label
+};
+/** Under the numbers, always: who is not in them, and why. */
+function LeftOut({ people }: { people: LeftOutPerson[] }) {
+   const scammed = people.filter((p) => p.why === 'scammed').length;
+   const marked = people.filter((p) => p.why !== 'scammed').reduce((sum, p) => sum + p.loans, 0);
+   const words = [
+      scammed ? `${scammed} ${scammed === 1 ? 'person' : 'people'} who got scammed` : '',
+      marked ? `${plural(marked, 'loan')} we marked as not counted` : ''
+   ].filter(Boolean);
+   if (!words.length) return null;
+   return (
+      <details className="mt-3" data-testid="repay-left-out">
+         <summary className="rv-ink-2 cursor-pointer text-xs">Left out of these numbers: {words.join(' and ')}</summary>
+         <ul className="mt-1">
+            {people.map((p) => (
+               <Row
+                  detail={WHY_WORDS[p.why]}
+                  fill={color('neutral')}
+                  key={`${p.userId} ${p.why}`}
+                  name={p.name}
+                  right={plural(p.loans, 'loan')}
+                  sub={p.cameDue ? `${p.paid} of ${p.cameDue} due paid` : 'none due yet'}
+                  userId={p.userId}
+               />
+            ))}
+         </ul>
+      </details>
    );
 }
 
 export function RepaymentCharts({
    picture,
-   labels = NO_LABELS,
+   everyone = false,
    startView = null
 }: {
    picture: RepaymentPicture;
-   labels?: LoanLabels;
+   /** Who to leave out could not be read, so nobody is. */
+   everyone?: boolean;
    startView?: View | null;
 }) {
    const [view, setView] = useState<View | null>(startView);
@@ -581,29 +612,36 @@ export function RepaymentCharts({
             <div className="rv-line mt-5 border-t pt-5" data-testid={`repay-view-${view}`}>
                {view === 'loans' ? <LoansView due={due} /> : null}
                {view === 'people' ? <PeopleView people={people} /> : null}
-               {view === 'money' ? <MoneyView due={due} labels={labels} /> : null}
-               {view === 'autopay' ? <AutoPayView open={auto.open} withKey={auto.withKey} /> : null}
+               {view === 'money' ? <MoneyView due={due} /> : null}
+               {view === 'autopay' ? <AutoPayView {...auto} /> : null}
             </div>
          ) : null}
+         {everyone ? (
+            <p className="mt-3 text-xs text-amber-300">
+               Could not read who got scammed and which loans are marked, so everyone is in these numbers for now.
+            </p>
+         ) : (
+            <LeftOut people={picture.leftOut} />
+         )}
       </div>
    );
 }
 
 export default function RepaymentPanel() {
    // The numbers are worked out here too, so one odd row shows the message below instead of a blank admin page.
-   // Marking a loan "not counted" only writes to the log.
+   // Marking a loan "not counted", or a person as scammed, only writes to the log.
    const { data, state } = useLiveSeries(['loans', 'admin_audit_logs'], async () => {
-      const [{ rows, keys }, labels] = await Promise.all([loadRepayment(), loanLabelsOrLast()]);
-      return { picture: repaymentPicture(rows, keys, Date.now()), labels };
+      const [{ rows, keys }, out] = await Promise.all([loadRepayment(), loadLeaveOut().catch(() => null)]);
+      return { picture: repaymentPicture(rows, keys, Date.now(), out ?? undefined), everyone: !out };
    });
    const failed = state === 'failed';
    return (
       <Panel
-         aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1, team accounts left out</span>}
+         aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1. Team accounts and scammed people left out</span>}
          title="Are people paying us back?"
       >
          {data ? (
-            <RepaymentCharts labels={data.labels} picture={data.picture} />
+            <RepaymentCharts everyone={data.everyone} picture={data.picture} />
          ) : (
             <p className="text-sm text-[#a89bb8]">{failed ? "Couldn't load the loans. Reload the page to try again." : 'Loading…'}</p>
          )}
