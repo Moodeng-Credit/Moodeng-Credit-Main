@@ -101,6 +101,10 @@ Since `20261227110000_card_owed_papers.sql`, `my_next_step` turns `reading`, `ca
 - The button goes to `moodeng.app/papers`. It calls `public.open_my_papers()`, which makes one proof link for all of them
   (created by "Papers rule") and opens it. A second tap opens the same link. Nobody is messaged, and the papers rule does
   not message them about these papers again. From then on they stand at "asked".
+- Our team already sent them a link: the page puts what is still missing on that link and opens it
+  (`20261227220000_papers_page_asks_all.sql`), never a second link. What the team asked stays first. Left as they are: links
+  about betting, a promise, an agent's proof or only our own question, someone we said no to, and someone whose request waits.
+  A link opened straight from the chat asks only what the team picked.
 - PostHog: `next_step_shown` / `next_step_tap` with blocker `paper_missing`.
 
 ## One checklist per person
