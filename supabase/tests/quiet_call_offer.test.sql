@@ -61,13 +61,13 @@ begin
   perform pg_temp.want('no loan access', (select loan_access_status from public.users where id = v), 'none');
   perform pg_temp.want('not twice', pg_temp.claim(v)::text, null);
   perform public.quiet_call_sent(s, array['Messenger']);
-  perform pg_temp.want('counts as the first booking reminder', (select book_nudges::text || (book_nudged_at is not null)::text from public.pre_screenings where user_id = v), '1true');
+  perform pg_temp.want('no booking reminder that says "you passed"', (select book_nudges::text || (book_nudged_at is not null)::text from public.pre_screenings where user_id = v), '2true');
   perform pg_temp.want('kept on their page', (select step || cardinality(ways) from public.person_updates where user_id = v), 'call1');
 
-  -- reached nobody: the booking reminders go on as usual
+  -- reached nobody: the yes is taken back
   w := pg_temp.person('unreached', pg_temp.list(array['a']));
   perform public.quiet_call_sent(pg_temp.claim(w), '{}');
-  perform pg_temp.want('reached nobody', (select book_nudges::text from public.pre_screenings where user_id = w), '0');
+  perform pg_temp.want('reached nobody', (select book_nudges::text || coalesce(team_decision, ' no yes') || coalesce(team_decided_by, '') from public.pre_screenings where user_id = w), '0 no yes');
 
   -- told 5 hours ago, or the team is in the chat: nothing, and no yes either
   w := pg_temp.person('told', pg_temp.list(array['a'])); insert into public.person_updates (user_id, step, body, ways, created_at) values (w, 'answer', 'x', '{Messenger}', now() - interval '5 hours');

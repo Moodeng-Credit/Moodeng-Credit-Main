@@ -12,4 +12,5 @@ run -v stand_ins=1 -f supabase/tests/quiet_call_offer.test.sql
 run -1 -f supabase/migrations/20261227160000_quiet_check.sql 2>&1 | grep -v NOTICE || true
 run -1 -f supabase/migrations/20261227235800_team_message_holds_reminder.sql
 for _ in 1 2; do run -1 -f supabase/migrations/20261228030000_quiet_call_offer.sql 2>&1 | grep -v NOTICE || true; done
+for _ in 1 2; do run -1 -f supabase/migrations/20261228040000_quiet_call_no_passed_reminder.sql; done
 run -At -v run_tests=1 -f supabase/tests/quiet_call_offer.test.sql
