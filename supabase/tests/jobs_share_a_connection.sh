@@ -16,7 +16,7 @@ insert into private.cron_tasks (jobname, every_min, offset_min, expected_schedul
 select private.cron_fold('wrong-network-scan');
 update private.cron_tasks set folded_at = now() - interval '26 days' where folded_at is not null;
 SQL
-for _ in 1 2; do run -1 -f supabase/migrations/20261227231000_jobs_share_a_connection.sql >/dev/null 2>&1; done
+for _ in 1 2; do run -1 -f supabase/migrations/20261227234500_jobs_share_a_connection.sql >/dev/null 2>&1; done
 out=$(psql -qXAt -d "$db" -v run_tests=1 -f supabase/tests/jobs_share_a_connection.test.sql 2>&1 | grep -v '^$')
 echo "$out"
 # A job that hangs: the guard stops the run, the job is named, and the next run does the others.
