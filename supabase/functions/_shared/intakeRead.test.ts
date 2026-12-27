@@ -393,7 +393,8 @@ Deno.test('no pay found: only the loans are taken out, all their other money sti
    // Only loans on it: no figure (a person looks), never the loan.
    assertEquals(of(loans).monthly_php, null);
 });
-Deno.test('the grader\'s own read of a history, used when the live read never came, has no loans in it either', () => {
+// The Gemini grader's read (geminiPreScreen.toIncomeRead) has totals only, no loans_in: its money in stays as it is.
+Deno.test('the monthly figure takes off the loans a read names; a read that names none keeps all its money in', () => {
    const history = read({ doc_type: 'gcash_history', net_pay: null, monthly_in: 20000 });
    assertEquals([intakeMonthlyPhp({ ...history, loans_in: 6000 }, null), intakeMonthlyPhp({ ...history, loans_in: 0 }, null), intakeMonthlyPhp(history, null)], [14000, 20000, 20000]);
 });
