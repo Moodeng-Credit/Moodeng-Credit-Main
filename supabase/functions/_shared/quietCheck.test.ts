@@ -174,6 +174,7 @@ type World = {
    wa?: string | null;
    status?: number;
    messenger?: boolean;
+   ready?: boolean;
 };
 const world = (w: World = {}) => {
    const log: string[] = [];
@@ -201,6 +202,12 @@ const world = (w: World = {}) => {
                },
                error: null
             });
+         if (name === 'quiet_call_ready') return Promise.resolve({ data: w.ready ? [{ user_id: 'u1', missing: ['the bill'] }] : [], error: null });
+         if (name === 'quiet_call_claim') {
+            log.push('claim:call');
+            return Promise.resolve({ data: (w.claim ?? true) ? 'q1' : null, error: null });
+         }
+         if (name === 'quiet_call_sent') log.push(`call sent:${(args.p_ways as string[]).join('+')}`);
          if (name === 'quiet_claim') {
             log.push(`claim:${args.p_kind}`);
             claims.push(args);
@@ -352,4 +359,51 @@ Deno.test('a dry look sends and saves nothing; a run writes to so many at the mo
    const many = world({ rows: Array.from({ length: 14 }, (_, i) => row({ user_id: `u${i}`, contact_id: `c${i}` })) });
    const m = await runQuietCheck(many.svc, {}, NOW, many.out);
    assertEquals([m.asked, m.later], [MAX_PEOPLE, 14 - MAX_PEOPLE]);
+});
+
+const HALF_DAY = { stage: 'decision', act_at: ago(16 * HOUR), wrote_at: ago(16 * HOUR), out_at: ago(12.5 * HOUR), told_at: ago(12.5 * HOUR), asks: 1 };
+
+Deno.test('the call: 12 hours quiet and nothing from us either, only with most papers in', () => {
+   const most = { ...HALF_DAY, call_missing: ['the bill'] };
+   assertEquals(due(most), 'call');
+   assertEquals(due({ ...HALF_DAY }), 'told_lately');
+   assertEquals(due({ ...most, call_missing: [] }), 'told_lately');
+   assertEquals(due({ ...most, told_at: ago(11 * HOUR) }), 'told_lately');
+   assertEquals(due({ ...most, act_at: ago(11 * HOUR), told_at: null }), 'ask');
+   // Maybe they wrote us the answer, one of us is in the chat, or they are paused.
+   assertEquals(due({ ...most, chat_read: false }), 'chat_not_read');
+   assertEquals(due({ ...most, skip: 'team_in_chat' }), 'team_in_chat');
+   assertEquals(due({ ...most, paused_id: 'p1' }), 'paused');
+   // Quiet for days: the call comes before the warning, never after it.
+   assertEquals(due({ ...quiet(6, 5, 60, { asks: 2 }), call_missing: ['the bill'] }), 'call');
+   assertEquals(due({ ...quiet(6, 5, 60, { asks: 3, warned_at: ago(10 * HOUR), pause_on: '2026-12-29' }), call_missing: ['the bill'] }), 'warned');
+   assertEquals(due(most, false), 'told_lately');
+});
+
+Deno.test('the words of the call: the booking page, no promise of a loan, no list of papers', () => {
+   for (const locale of ['en', 'fil']) {
+      const w = updateText({ on: true, step: 'answer', whose: 'you', items: [{ label: 'The bill' }] }, [], 'Maria', locale)!;
+      const t = quietText('call', w, 'Maria', null);
+      assertEquals(t.button?.path, '/onboarding/connect');
+      assert(!/approved|loan|bill/i.test(t.text + t.short + t.title), t.text);
+      assert(t.text.startsWith('Hi Maria!') && t.text.includes('15'));
+   }
+});
+
+Deno.test('the call goes out once, claimed with its yes, and the team hears what is missing', async () => {
+   const a = world({ rows: [row(HALF_DAY)], ready: true });
+   const r = await runQuietCheck(a.svc, {}, NOW, a.out);
+   assertEquals([r.offered_call, r.asked], [1, 0]);
+   assertEquals(a.log.slice(0, 3), ['claim:call', 'messenger:Hi Maria! You are al', 'call sent:Messenger']);
+   assert(a.log[3].includes('📞') && a.log[3].includes('still missing the bill (Messenger)') && a.log[3].includes('/admin/user/u1'));
+   const b = world({ rows: [row(HALF_DAY)], ready: true, claim: false });
+   await runQuietCheck(b.svc, {}, NOW, b.out);
+   assertEquals(b.log, ['claim:call']);
+   // Our turn: no offer.
+   const c = world({ rows: [row(HALF_DAY)], ready: true, step: 'reading' });
+   await runQuietCheck(c.svc, {}, NOW, c.out);
+   assertEquals(c.log, []);
+   const d = world({ rows: [row(HALF_DAY)], ready: true });
+   await runQuietCheck(d.svc, { dry: true }, NOW, d.out);
+   assertEquals(d.log, []);
 });

@@ -7,7 +7,7 @@
 // Messenger while the chat is open. After that a notification, with WhatsApp or an email beside it.
 //
 // `dry: true` sends and saves nothing and gives back what it would do; with `ids` (users) for those people only.
-// Switch: telegram_bot_settings.quiet_check = 'on'. Anything else = off.
+// Switch: telegram_bot_settings.quiet_check = 'on'. Anything else = off. The offer of a call has its own: quiet_call_offer.
 import { firstNameOf, WA_PERSON_COLUMNS, type WaPerson, whatsAppTarget } from './bookCallLink.ts';
 import { isDaytimeManila } from './bookCallNudge.ts';
 import { sendEmail } from './email.ts';
@@ -32,6 +32,7 @@ import {
    teamPost,
    THEIR_STEPS
 } from './quietCheck.ts';
+import { withCallOffer } from './quietCall.ts';
 import { sayOnce, unsay } from './sayOnce.ts';
 import { FOLLOW_UP_TEMPLATE, getMessengerContact, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
 import { isSettled } from './settledAccount.ts';
@@ -67,10 +68,10 @@ const isOn = async (svc: Svc): Promise<boolean> => {
    return (data as { value?: string } | null)?.value === 'on';
 };
 
-const rowsFor = async (svc: Svc, ids: string[] | null): Promise<QuietRow[]> => {
+const rowsFor = async (svc: Svc, ids: string[] | null, dry: boolean): Promise<QuietRow[]> => {
    const { data, error } = await svc.rpc('quiet_rows', ids ? { p_users: ids } : {});
    if (error) throw new Error(`quiet_rows: ${error.message}`);
-   return (data ?? []) as QuietRow[];
+   return await withCallOffer(svc, (data ?? []) as QuietRow[], dry);
 };
 
 type Ways = { messenger: boolean; push: boolean; whatsapp: ReturnType<typeof whatsAppTarget>; email: string | null; wa: WaPerson | null };
@@ -208,18 +209,21 @@ const one = async (svc: Svc, row: QuietRow, now: number, dry: boolean, out: Deps
    const about = { user_id: row.user_id, kind: due.kind, step: words.step, ...(pauseOn ? { pause_on: pauseOn } : {}) };
    if (dry) return { ...about, ways: names(w), title: t.title, text: t.text };
 
-   const { data: id, error } = await svc.rpc('quiet_claim', {
-      p_user: row.user_id,
-      p_kind: due.kind,
-      p_act: row.act_at,
-      p_step: words.step,
-      p_body: t.text,
-      p_pause_on: pauseOn
-   });
-   if (error) throw new Error(`quiet_claim: ${error.message}`);
+   const asCall = due.kind === 'call';
+   const { data: id, error } = asCall
+      ? await svc.rpc('quiet_call_claim', { p_user: row.user_id, p_act: row.act_at, p_step: words.step, p_body: t.text })
+      : await svc.rpc('quiet_claim', {
+           p_user: row.user_id,
+           p_kind: due.kind,
+           p_act: row.act_at,
+           p_step: words.step,
+           p_body: t.text,
+           p_pause_on: pauseOn
+        });
+   if (error) throw new Error(`${asCall ? 'quiet_call_claim' : 'quiet_claim'}: ${error.message}`);
    if (!id) return no('claimed');
    const ways = await send(svc, row, due.kind, t, words.lang, w, out);
-   const { error: unsaved } = await svc.rpc('quiet_sent', { p_id: id, p_ways: ways });
+   const { error: unsaved } = await svc.rpc(asCall ? 'quiet_call_sent' : 'quiet_sent', { p_id: id, p_ways: ways });
    if (unsaved) console.error('[quiet check] ways not saved', unsaved.message);
    return { ...about, ways };
 };
@@ -250,7 +254,7 @@ const endPauses = async (svc: Svc, rows: QuietRow[], now: number, dry: boolean):
    return back;
 };
 
-const ORDER: Record<QuietKind, number> = { pause: 0, warn: 1, ask: 2, lost: 3 };
+const ORDER: Record<QuietKind, number> = { pause: 0, warn: 1, call: 2, ask: 3, lost: 4 };
 
 const chatOf = async (svc: Svc, out: Deps): Promise<string | null> => {
    const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['stuck_post_chat_id', 'prescreen_chat_id']);
@@ -272,7 +276,7 @@ export const runQuietCheck = async (
       if (!dry && !(await isOn(svc))) return { ok: true, skipped: 'off' };
       if (!dry && !isDaytimeManila(now)) return { ok: true, skipped: 'night' };
 
-      const rows = await rowsFor(svc, ids);
+      const rows = await rowsFor(svc, ids, dry);
       const back = await endPauses(svc, rows, now, dry);
       // Reachable or not is asked per person below; here, who is due at all.
       const due = rows
@@ -317,8 +321,8 @@ export const runQuietCheck = async (
       for (const r of results) {
          const row = of.get(r.user_id) as QuietRow;
          // A warning nobody got is no warning: tried again, then they are on the "cannot reach" list.
-         if (r.kind === 'lost' || r.kind === 'pause' || (r.kind === 'warn' && r.ways?.length)) {
-            lines.push({ kind: r.kind, who: whoIs(row), ways: r.ways, pauseOn: r.pause_on, wroteAt: row.wrote_at });
+         if (r.kind === 'lost' || r.kind === 'pause' || r.kind === 'call' || (r.kind === 'warn' && r.ways?.length)) {
+            lines.push({ kind: r.kind, who: whoIs(row), ways: r.ways, pauseOn: r.pause_on, wroteAt: row.wrote_at, missing: row.call_missing, userId: r.user_id });
             about.push(r.user_id);
          }
       }
@@ -347,6 +351,7 @@ export const runQuietCheck = async (
          ...(dry ? { dry, daytime: isDaytimeManila(now) } : {}),
          people: rows.length,
          asked: count('ask'),
+         offered_call: count('call'),
          warned: count('warn'),
          paused: count('pause'),
          lost: count('lost'),

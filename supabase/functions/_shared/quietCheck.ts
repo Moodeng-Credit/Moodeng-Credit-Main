@@ -4,6 +4,8 @@
 // application"). Only people we have not said yes or no to, and only while the next move is theirs.
 //
 //   ask     3 hours quiet: what is still open, in the words of their own Home card (personUpdate.ts). Once more a day later.
+//   call    12 hours quiet, and most of their papers are here: "let us finish it together on a call". On the call we tell
+//           them what is still missing (George, 2026-12-28). Once. A yes for a call only: public.quiet_call_ready.
 //   warn    5 days quiet: "we will pause your application on <day>".
 //   pause   on that day, about 7 days quiet. Not a no: it ends by itself with the next thing they do.
 //   lost    no way of ours reaches them (their chat is closed, no email, no app notifications): never warned, never paused.
@@ -18,6 +20,8 @@ const DAY = 24 * HOUR;
 const MANILA = 8 * HOUR;
 
 export const ASK_AFTER_MS = 3 * HOUR;
+/** Quiet, and nothing from us either, for this long: then the call. */
+export const CALL_AFTER_MS = 12 * HOUR;
 /** Never two reminders of ours (any kind, any way) closer than this. */
 export const DAILY_MS = 20 * HOUR;
 /** Somebody of the team wrote to them by hand: that counts like a reminder (George, 2026-12-27). quiet_rows has the same 20 hours. */
@@ -61,8 +65,10 @@ export type QuietRow = {
    paused_at: string | null;
    chat_read: boolean;
    skip: string | null;
+   /** Most of their papers are here: what is still missing (public.quiet_call_ready). Filled in by quietCall.ts. */
+   call_missing?: string[] | null;
 };
-export type QuietKind = 'ask' | 'warn' | 'pause' | 'lost';
+export type QuietKind = 'ask' | 'call' | 'warn' | 'pause' | 'lost';
 export type Due = { kind: QuietKind; why?: undefined } | { kind: null; why: string };
 
 const no = (why: string): Due => ({ kind: null, why });
@@ -91,6 +97,8 @@ export const quietDue = (r: QuietRow, now: number, reach: boolean): Due => {
       return r.chat_read ? { kind: 'pause' } : no('chat_not_read');
    }
    if (r.lost) return no('lost');
+   if (r.call_missing?.length && quiet >= CALL_AFTER_MS && since(r.told_at, now) >= CALL_AFTER_MS && reach && r.fails < MAX_FAILS)
+      return r.chat_read ? { kind: 'call' } : no('chat_not_read');
    if (since(r.told_at, now) < DAILY_MS) return no('told_lately');
    const late = r.asks >= 1 && quiet >= WARN_AFTER_MS && since(r.asked_first, now) >= WARN_AFTER_ASK_MS;
    if (late && since(r.told_at, now) < WARN_GAP_MS) return no('told_lately');
@@ -114,6 +122,9 @@ const dayWords = (day: string, lang: 'en' | 'fil') =>
 /** The lines of their update that say what is theirs to do: the step, and each thing by name. Pure. */
 export const openLines = (w: UpdateText): string[] => w.text.split('\n').filter((l) => l.startsWith('👉') || l.startsWith('• '));
 
+/** The booking page (CONNECT_URL in loanAccess.ts). */
+export const CALL_PATH = '/onboarding/connect';
+
 export type QuietText = { title: string; text: string; short: string; button: { title: string; path: string } | null };
 
 /** The message. `ask` = the update of personUpdate.ts, word for word. `pauseOn` = the day of a warning. Pure. */
@@ -121,6 +132,28 @@ export const quietText = (kind: Exclude<QuietKind, 'lost'>, w: UpdateText, first
    if (kind === 'ask') return { title: w.title, text: w.text, short: w.short, button: w.button };
    const fil = w.lang === 'fil';
    const hi = first ? `Hi ${first}!` : 'Hi!';
+   if (kind === 'call')
+      return fil
+         ? {
+              title: 'Tapusin natin ito sa isang maikling call',
+              text: [
+                 `${hi} Malapit mo nang matapos ang application mo. Tapusin natin ito nang magkasama sa isang 15 minutong video call.`,
+                 'Sa call, sasabihin namin kung ano na lang ang kulang, at puwede mong itanong ang kahit ano.',
+                 'Pumili ng oras na kaya mo. May 3 maikling tanong muna sa camera, tapos lalabas ang calendar.'
+              ].join('\n\n'),
+              short: 'Malapit ka nang matapos. Pumili ng oras para sa maikling video call at tutulungan ka namin sa natitira.',
+              button: { title: 'Pumili ng oras', path: CALL_PATH }
+           }
+         : {
+              title: 'Let us finish it together on a short call',
+              text: [
+                 `${hi} You are almost done with your application. Let us finish it together on a 15-minute video call.`,
+                 'On the call we tell you exactly what is still missing, and you can ask us anything.',
+                 'Pick a time that fits you. You will see 3 short camera questions first, then the calendar.'
+              ].join('\n\n'),
+              short: 'You are almost done. Pick a time for a short video call and we will help you with the rest.',
+              button: { title: 'Pick a time', path: CALL_PATH }
+           };
    const button = w.button ? { title: fil ? 'Ituloy' : 'Continue', path: w.button.path } : null;
    if (kind === 'warn') {
       const day = pauseOn ? dayWords(pauseOn, w.lang) : '';
@@ -176,7 +209,10 @@ export const quietWhatsApp = (kind: Exclude<QuietKind, 'lost'>, t: QuietText, ur
 // ── the post for the team ──
 
 export type TeamLine = {
-   kind: 'warn' | 'pause' | 'lost' | 'back';
+   kind: 'warn' | 'pause' | 'lost' | 'back' | 'call';
+   /** call: what they still have to send. */
+   missing?: string[] | null;
+   userId?: string;
    who: string;
    ways?: string[];
    pauseOn?: string | null;
@@ -194,6 +230,7 @@ const when = (at: number) =>
    }).format(at);
 const HEADS: Record<TeamLine['kind'], string> = {
    back: '👋 Back again, the pause ended:',
+   call: '📞 Most papers are in, then 12 hours quiet. We offered them a call. Tell them on the call what is still missing. The yes is for a call only:',
    pause: '⏸ Paused: we warned them and heard nothing. Not rejected, it opens again when they come back:',
    warn: '⏰ Quiet for 5 days. We told them we will pause it:',
    lost: '📵 Quiet, and our automatic messages cannot reach them (chat closed, no email, no app notifications). Only you can write to them:'
@@ -202,10 +239,12 @@ const HEADS: Record<TeamLine['kind'], string> = {
 /** One post per run, nothing to tell = null. Reminders are not in it: their page shows them. Pure. */
 export const teamPost = (lines: TeamLine[], now: number): string | null => {
    if (!lines.length) return null;
-   const parts = (['back', 'pause', 'warn', 'lost'] as const).flatMap((kind) => {
+   const parts = (['call', 'back', 'pause', 'warn', 'lost'] as const).flatMap((kind) => {
       const mine = lines.filter((l) => l.kind === kind);
       if (!mine.length) return [];
       const rows = mine.slice(0, MAX_LINES).map((l) => {
+         if (kind === 'call')
+            return `• ${l.who}: still missing ${(l.missing ?? []).join(' and ')}${l.ways?.length ? ` (${l.ways.join(' + ')})` : ' (this message did not reach them)'}${l.userId ? `\n  https://moodeng.app/admin/user/${l.userId}` : ''}`;
          if (kind === 'warn') return `• ${l.who}: on ${l.pauseOn ? dayWords(l.pauseOn, 'en') : '?'} (${(l.ways ?? []).join(' + ')})`;
          if (kind === 'pause') return `• ${l.who}${l.ways?.length ? '' : ' (this last message did not reach them)'}`;
          if (kind === 'lost') {
