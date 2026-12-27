@@ -465,6 +465,8 @@ const HOUR = 3_600_000;
 export const CHAT_OPEN_MS = 23.5 * HOUR;
 /** A person of the team is in the chat: we stay out of it this long after what they typed. */
 export const TEAM_QUIET_MS = HOUR;
+/** The team wrote last and waits for an answer: looked at again this often. */
+const TEAM_FIRST_MS = 2 * HOUR;
 /** "Ok, wait": the same questions are not sent again right away. */
 export const PUT_OFF_MS = 3 * HOUR;
 export const NO_ANSWER_MS = 48 * HOUR;
@@ -486,6 +488,8 @@ export const nextMove = (o: {
    putOffAt: number | null;
    /** What is open holds no question we could still send (goalAsks gave none). */
    nothingToAsk?: boolean;
+   /** Somebody of the team wrote last and has no answer yet, and nothing about betting is open: their message goes first. */
+   teamFirst?: boolean;
    maxRounds?: number;
 }): Move => {
    if (!openGoals(o.goals).length) return { do: 'done' };
@@ -497,6 +501,8 @@ export const nextMove = (o: {
    if (o.rounds >= (o.maxRounds ?? MAX_ASK_ROUNDS)) return { do: 'person', why: 'rounds' };
    if (!o.lastWrote || o.now - o.lastWrote > CHAT_OPEN_MS) return { do: 'person', why: 'closed' };
    if (o.teamTypedAt && o.now - o.teamTypedAt < TEAM_QUIET_MS) return { do: 'wait', until: o.teamTypedAt + TEAM_QUIET_MS };
+   // Looked at again now and then, and at once when they write. The chat may close before that: then it is the team's.
+   if (o.teamFirst) return { do: 'wait', until: o.now + TEAM_FIRST_MS };
    if (o.putOffAt && o.now - o.putOffAt < PUT_OFF_MS) return { do: 'wait', until: o.putOffAt + PUT_OFF_MS };
    if (!o.daytime(o.now)) {
       let t = o.now;
