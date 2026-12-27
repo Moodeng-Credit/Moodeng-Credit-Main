@@ -41,20 +41,11 @@ const NO_NAME = new Set(
    ).split(' ')
 );
 const REVERSED = /\brevers\w*|\brefund\w*|\breturned\b|\bfailed\b|\bcancel\w*|\bvoid\w*/i;
-const CAME_BACK = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const isoDay = (v: unknown): string | null => /^\d{4}-\d{2}-\d{2}(?!\d)/.exec(str(v))?.[0] ?? null;
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
-
-/**
- * Money in that is only their own payment coming back ("Reversal of …", "Refund for card payment"): never money they got
- * (2026-12-27: a transfer that failed and came back was counted as money coming in). The one rule for it: income
- * (incomeDocs.notIncomeRows), a history's money in (intakeHistory.historyFacts), pay on a payday (intakeRead.payInput) and
- * what we ask about (scanFacts). The payment that went out stays as it is. Pure.
- */
-export const cameBack = (row: Pick<Row, 'amount' | 'description'>): boolean => (num(row.amount) ?? 0) > 0 && CAME_BACK.test(str(row.description));
 
 /** The words that could be a name: no numbers, dates, amounts or reference codes. */
 const nameWords = (text: string): string[] =>

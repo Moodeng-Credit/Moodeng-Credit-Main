@@ -40,3 +40,14 @@ export const countedCurrency = (rows: readonly StatementTx[]): string | null => 
 /** The rows with money in from that currency only. All peso rows (almost everyone) come back untouched. Pure. */
 export const moneyInOnce = (rows: readonly StatementTx[], cur: string | null): StatementTx[] =>
    rows.every((t) => curOf(t) === cur) ? (rows as StatementTx[]) : rows.filter((t) => t.amount < 0 || curOf(t) === cur);
+
+// ── a payment that came back ──
+const CAME_BACK = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
+/**
+ * Money in that is only their own payment coming back ("Reversal of …", "Refund for card payment"): never money they got
+ * (2026-12-27: a transfer that failed and came back was counted as money coming in). The one rule for it: income
+ * (incomeDocs.notIncomeRows), a history's money in (intakeHistory.historyFacts), pay on a payday (intakeRead.payInput) and
+ * what we ask about (scanFacts). The payment that went out stays as it is. Pure.
+ */
+export const cameBack = (row: { amount?: unknown; description?: unknown }): boolean =>
+   typeof row.amount === 'number' && row.amount > 0 && typeof row.description === 'string' && CAME_BACK.test(row.description);

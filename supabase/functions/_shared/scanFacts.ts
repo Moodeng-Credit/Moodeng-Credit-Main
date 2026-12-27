@@ -11,7 +11,8 @@ import { isLoanLine } from './deductionType.ts';
 import { nameLevel } from './nameLevel.ts';
 import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
-import { cameBack, type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
+import { cameBack } from './statementMoney.ts';
+import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
 /**
  * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
