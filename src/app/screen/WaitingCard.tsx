@@ -1,6 +1,6 @@
 import { InfoNeededRows, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 import '@/components/nextStep.css';
-import { NextStepButton, NextStepTurn, useNextStepShown } from '@/components/NextStepCard';
+import { NextStepButton, NextStepNames, NextStepTurn, useNextStepShown } from '@/components/NextStepCard';
 
 import { useNextStep } from '@/hooks/useNextStep';
 
@@ -67,7 +67,10 @@ export default function WaitingCard({
                onSend={() => trackNextStepTap(card, 'waiting')}
             />
          ) : words.action ? (
-            <NextStepButton card={card} label={words.action} where="waiting" />
+            <>
+               <NextStepNames card={card} language={language} />
+               <NextStepButton card={card} label={words.action} where="waiting" />
+            </>
          ) : null}
          {words.help || card.turn === 'none' ? <RequestHelp language={language} source="waiting" /> : null}
          <a className="block" href="/dashboard">

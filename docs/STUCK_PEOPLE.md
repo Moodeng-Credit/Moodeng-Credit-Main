@@ -55,13 +55,28 @@ scheduled ever calls it.
 - The words: `_shared/personUpdate.ts`. The step is the one on their own Home card (`my_next_step`, asked as them through
   `person_update_look`), so it can never say more than that card: no reason, no warning, no score, no promise of a loan.
   Betting, a promise to sign and health papers are not named. A step it does not know, or a hidden hold: nothing to send.
-- When it is our turn and they still owe a paper, nothing goes out: "nothing to do now" would be wrong. The box names the
-  paper and says to ask for it first (`papers_first`).
+- Someone who still owes a paper gets it named, with a button to send it, as on their Home card (next part). Only when
+  something they sent waits for our team as well, nothing goes out: "nothing to do now" would be wrong, and so would
+  asking again. The box names the paper (`papers_first`).
 - The way: Messenger, up to 7 days after they last wrote, together with a notification. No Messenger: email with the
   whole text (`_shared/personUpdateSend.ts`, function `person-update`, admins only, with their authenticator code).
 - Once in 12 hours per person, whoever presses it (`person_update_claim`). One that reached nobody can be tried again.
   Every one is kept in `person_updates`: the words, who pressed, which way took it. If they moved on while the window was
   open, nothing is sent and the new words are shown.
+
+## Their Home card when a paper is missing
+
+While our team decides, the borrower's card said "Nothing to do now", also to people whose payslip or history never came.
+Since `20261227110000_card_owed_papers.sql`, `my_next_step` turns `reading`, `call_done` and `call_over` into `answer` then:
+"We need 2 things from you", the papers by name, what we have already, and one button.
+
+- Which papers: `app_private.owed_papers`, from `person_papers` (the loan form's own check). Not while something they sent
+  on a link waits for our team, not a paper they told us in the last 90 days they can't get, and not while our AI still
+  reads the interview (the papers rule asks by itself right after).
+- The button goes to `moodeng.app/papers`. It calls `public.open_my_papers()`, which makes one proof link for all of them
+  (created by "Papers rule") and opens it. A second tap opens the same link. Nobody is messaged, and the papers rule does
+  not message them about these papers again. From then on they stand at "asked".
+- PostHog: `next_step_shown` / `next_step_tap` with blocker `paper_missing`.
 
 ## One checklist per person
 

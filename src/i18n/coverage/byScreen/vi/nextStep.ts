@@ -54,5 +54,7 @@ export const viNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'Khoản vay cũ của bạn vẫn cần được trả. Bạn không cần gửi thêm giấy tờ cho chúng tôi.',
    'Your old loan is still to be repaid.': 'Khoản vay cũ của bạn vẫn cần được trả.',
-   'It’s yours!': 'Của bạn đó!'
+   'It’s yours!': 'Của bạn đó!',
+   'This page did not open': 'Trang này không mở được',
+   'Check your connection and try again.': 'Kiểm tra kết nối rồi thử lại.'
 };
