@@ -1,3 +1,4 @@
+import { approveCleanForLoan } from '@/app/admin/adminSupabase';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import type { AskDraft, AskQuestion, AskSent } from '../../../supabase/functions/_shared/applicantAskWords';
@@ -7,6 +8,7 @@ import type { Applicant, ApplicantsPage } from '../../../supabase/functions/_sha
 // or Reject.
 // Nothing happens while names are moved. Confirm runs the same decision as the pre-screening card's buttons
 // (decide_pre_screening): yes = told to book their call (not a loan yet), no = the account is turned down with a message.
+// Yes for someone who sent everything and has nothing odd = they can borrow now, no call (approveCleanForLoan).
 // Ask them = one question on their own page (_shared/applicantAsk.ts); they stay on the board, undecided.
 
 export type SortSide = 'yes' | 'no' | 'ask';
@@ -16,6 +18,8 @@ export type SortMove = {
    name: string;
    side: SortSide;
    reason: string | null;
+   /** Yes only: all clean, so this yes is for a loan, without a call. */
+   loan?: true;
    /** Ask them only: the question; null = the one they never answered, once more. */
    ask?: AskQuestion | null;
 };
@@ -62,6 +66,17 @@ const sendAsk = async (move: SortMove): Promise<SortResult> => {
    } catch {
       // The answer got lost, not always the question: never say that nothing went out.
       return { userId, ok: false, text: 'No answer came back. Reload the page and look before you ask again.' };
+   }
+};
+
+const approveLoan = async (move: SortMove): Promise<SortResult> => {
+   const { userId } = move;
+   try {
+      const got = await approveCleanForLoan(move.screenId);
+      return { userId, ok: got.ok, text: got.summary };
+   } catch {
+      // The answer got lost, not always the yes: never say that nothing went out.
+      return { userId, ok: false, text: 'No answer came back. Open the person and check before you try again.' };
    }
 };
 
@@ -113,6 +128,7 @@ export const runMoves = async (moves: SortMove[], onResult?: (result: SortResult
       let result: SortResult;
       if (taken) result = { userId: move.userId, ok: false, text: taken };
       else if (move.side === 'ask') result = await sendAsk(move);
+      else if (move.side === 'yes' && move.loan) result = await approveLoan(move);
       else {
          const { error } = await getSupabaseBrowserClient().rpc('decide_pre_screening', {
             p_id: move.screenId,

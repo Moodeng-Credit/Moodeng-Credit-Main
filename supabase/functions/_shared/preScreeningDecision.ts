@@ -7,6 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type CardStamp, formatDecidedAt, linkRows, stampCard } from './adminCards.ts';
+import { approveCleanForLoan, cleanForLoan, LOAN_STAMP, loanChoiceRows, loanConfirmRows } from './cleanLoan.ts';
 import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -47,15 +48,21 @@ const nameOf = (from?: TgUser) =>
  * ps:<good|no|no_yes|back>:<id>, or ps:nr:<reason>:<id> (❌ with a reason; no_yes = older cards).
  * ❌ → ✍️ Other: ps:type (asks for the reason in a reply), then ps:oc (confirm) / ps:ox (cancel)
  * on the "confirm" message.
+ * Someone all clean (cleanLoan.ts): ps:loan → ps:loan_yes (told at once that they can borrow) / ps:loan_back, and ps:call =
+ * a yes for a call after all.
  */
 export const parsePreScreeningCallback = (data: string | undefined) => {
    const withReason = /^ps:nr:([a-z]+):([0-9a-f-]{36})$/i.exec(data ?? '');
    if (withReason) {
       return NOT_FIT_REASONS[withReason[1]] ? { step: 'no_yes' as const, id: withReason[2], reason: NOT_FIT_REASONS[withReason[1]] } : null;
    }
-   const m = /^ps:(good|no|no_yes|back|type|oc|ox):([0-9a-f-]{36})$/i.exec(data ?? '');
+   const m = /^ps:(good|call|loan|loan_yes|loan_back|no|no_yes|back|type|oc|ox):([0-9a-f-]{36})$/i.exec(data ?? '');
    return m
-      ? { step: m[1] as 'good' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox', id: m[2], reason: null as string | null }
+      ? {
+           step: m[1] as 'good' | 'call' | 'loan' | 'loan_yes' | 'loan_back' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox',
+           id: m[2],
+           reason: null as string | null
+        }
       : null;
 };
 
@@ -276,8 +283,37 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
       return true;
    }
 
-   const decision: Decision = parsed.step === 'good' ? 'good' : 'not_fit';
    const by = nameOf(query.from);
+   if (parsed.step === 'loan' || parsed.step === 'loan_back' || parsed.step === 'loan_yes') {
+      const undecided = async () => {
+         const { data: now } = await svc.from('pre_screenings').select('team_decision').eq('id', parsed.id).maybeSingle();
+         return (now as { team_decision?: Decision | null } | null)?.team_decision === null;
+      };
+      if (parsed.step !== 'loan_yes') {
+         await Promise.all([
+            answer(parsed.step === 'loan' ? 'They are told right away that they can borrow. Sure?' : ''),
+            setButtons(parsed.step === 'loan' ? loanConfirmRows(parsed.id) : loanChoiceRows(parsed.id, await undecided()))
+         ]);
+         return true;
+      }
+      const done = await approveCleanForLoan(svc, parsed.id, by);
+      if (!done.ok) {
+         // Something came up since the button was drawn: back to the usual ones, or none when they had their yes.
+         await Promise.all([answer(done.summary), setButtons((await undecided()) ? preScreeningDecisionRows(parsed.id) : [])]);
+         return true;
+      }
+      const stamp: CardStamp = { header: LOAN_STAMP, detail: done.summary, by };
+      const orig = card.reply_to_message;
+      await Promise.all([
+         answer(done.summary),
+         stampCard(card.chat.id, card.message_id, card.text ?? '', links, stamp),
+         // Pressed on the note: the card above it says so too.
+         orig?.text ? stampCard(card.chat.id, orig.message_id, orig.text, linkRows(orig.reply_markup?.inline_keyboard), stamp) : null
+      ]);
+      return true;
+   }
+
+   const decision: Decision = parsed.step === 'good' || parsed.step === 'call' ? 'good' : 'not_fit';
    const { data: prior } = await svc
       .from('pre_screenings')
       .select('user_id, team_decision, team_decided_by, team_decided_at')
@@ -301,6 +337,11 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
                at: p.team_decided_at ? new Date(p.team_decided_at) : undefined
             })
          ]);
+         return true;
+      }
+      // Everything is in and nothing is odd: no call needed, so ✅ asks which yes it is.
+      if (parsed.step === 'good' && p?.user_id && p.team_decision === null && (await cleanForLoan(svc, p.user_id)).clean) {
+         await Promise.all([answer('Everything is in and nothing looks odd, so no call is needed. Which one?'), setButtons(loanChoiceRows(parsed.id, true))]);
          return true;
       }
    }

@@ -681,8 +681,16 @@ export const loadApprovedFacts = async (svc: SupabaseClient, userId: string): Pr
    }
 };
 
+/** Approved with everything in and no call: we never met them. Pure. */
+export const withoutTheCall = (body: string) => body.replace(/^Great meeting you! /, 'We checked everything you sent and it looks good, so you don’t need a call. ');
+
 /** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
-export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind): Promise<{ ways: string[] }> => {
+export const notifyBorrower = async (
+   svc: SupabaseClient,
+   borrower: BorrowerRow,
+   requestedKind: BorrowerMessageKind,
+   opts: { noCall?: boolean } = {}
+): Promise<{ ways: string[] }> => {
    const ways: string[] = [];
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
@@ -693,7 +701,8 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
-   const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   const usual: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   const baseMsg: BorrowerMessage = kind === 'approved' && opts.noCall ? { ...usual, body: withoutTheCall(usual.body) } : usual;
    // "Your first loan" carries their own amount only when their group is known; otherwise no number.
    // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
    const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
@@ -860,7 +869,8 @@ export const decideLoanAccess = async (
    decision: LoanAccessDecision,
    decidedBy: string,
    // An automatic reject (callStrikes.ts): its own message, and the reason recorded on the user.
-   opts: { strikeReason?: StrikeReason | null } = {}
+   // noCall: approved with everything in and checked, and no call (cleanLoan.ts).
+   opts: { strikeReason?: StrikeReason | null; noCall?: boolean } = {}
 ): Promise<DecideResult> => {
    const now = new Date().toISOString();
 
@@ -959,7 +969,7 @@ export const decideLoanAccess = async (
 
    // A no-show that is their 2nd missed call: no "book a new time" — they're rejected just below.
    const strikeOut = decision === 'no_show' ? strikeVerdict(await loadCallStrikes(svc, request.user_id)) : null;
-   if (!strikeOut) await notifyBorrower(svc, borrower, decision === 'rejected' ? rejectMessage(preCall, opts.strikeReason) : decision);
+   if (!strikeOut) await notifyBorrower(svc, borrower, decision === 'rejected' ? rejectMessage(preCall, opts.strikeReason) : decision, { noCall: opts.noCall });
 
    const verb =
       decision === 'approved'
@@ -1250,7 +1260,7 @@ export const decideRejectFollowUp = async (
  * asked them to book a second call and hold_request_until_first_call hid their request from lenders.
  * Conditional, so a double tap approves (and messages the borrower) only once.
  */
-export const approveUser = async (svc: SupabaseClient, userId: string, by: string): Promise<{ ok: boolean; summary: string }> => {
+export const approveUser = async (svc: SupabaseClient, userId: string, by: string, opts: { noCall?: boolean } = {}): Promise<{ ok: boolean; summary: string }> => {
    // Indonesia track: not before Didit has approved their ID.
    const idBlocked = await idApprovalBlock(svc, userId);
    if (idBlocked) return { ok: false, summary: idBlocked };
@@ -1263,7 +1273,7 @@ export const approveUser = async (svc: SupabaseClient, userId: string, by: strin
       .limit(1)
       .maybeSingle();
    if (pendingRequest) {
-      const result = await decideLoanAccess(svc, (pendingRequest as { id: string }).id, 'approved', by);
+      const result = await decideLoanAccess(svc, (pendingRequest as { id: string }).id, 'approved', by, opts);
       return { ok: result.ok, summary: result.summary };
    }
    const approvedAt = new Date().toISOString();
@@ -1284,8 +1294,8 @@ export const approveUser = async (svc: SupabaseClient, userId: string, by: strin
    if (!approved) return { ok: false, summary: 'Already approved — nothing changed.' };
    const borrower = approved as BorrowerRow;
    await stampDecisionCards(svc, 'loan_access', userId, loanAccessStampHeader('approved', personName(borrower)), { by });
-   await notifyBorrower(svc, borrower, 'approved');
-   const summary = `✅ Approved: ${who(borrower)} — by ${by}`;
+   await notifyBorrower(svc, borrower, 'approved', opts);
+   const summary = `✅ Approved${opts.noCall ? ' for a loan, no call' : ''}: ${who(borrower)} — by ${by}`;
    await postDiscord({ content: `🔓 Loan access ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    return { ok: true, summary };
 };
