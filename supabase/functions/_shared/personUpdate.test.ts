@@ -54,6 +54,15 @@ Deno.test('betting, a promise and health are never named in a message', () => {
    }
 });
 
+Deno.test('a paper is missing while our team decides: it is named, with the page that opens a link for it', () => {
+   const card = { on: true, step: 'answer', link: '/papers', items: [{ label: 'Payslips for the whole month', kind: 'paper' }] };
+   const en = updateText(card, ['signup'], 'Ben', null)!;
+   assert(en.text.includes('👉 Next, your turn: Send us what we still need. Your application is waiting, not rejected.\n• Payslips for the whole month'), en.text);
+   assert(!/nothing to do/i.test(en.text));
+   assertEquals(en.button, { title: 'Open it', path: '/papers' });
+   assert(updateText(card, [], null, 'fil')!.text.includes('I-send ang kailangan pa namin.'));
+});
+
 Deno.test('steps with nothing to tell: no card, a hidden hold, closed, one we do not know', () => {
    for (const card of [null, { on: false }, { on: true, step: null }, { on: true, step: 'closed' }, { on: true, step: 'new_step' }]) {
       assertEquals(updateText(card, [], null, 'en'), null);

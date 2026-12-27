@@ -6,6 +6,7 @@ import { usePrivacyConsent } from '@/lib/privacyConsent';
 import {
    LEGAL_LAST_UPDATED,
    type LegalSection,
+   PRIVACY_LAST_UPDATED,
    privacySections,
    SUPPORT_EMAIL,
    termsSections
@@ -97,7 +98,7 @@ export default function LegalPage({ type }: LegalPageProps) {
                   <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em]">{title}</h1>
                   <p className={`max-w-2xl ${textClass}`}>{intro}</p>
                   <p className="text-sm leading-5 tracking-[-0.02em] text-[#70617F]">
-                     Last updated: {LEGAL_LAST_UPDATED}
+                     Last updated: {isTerms ? LEGAL_LAST_UPDATED : PRIVACY_LAST_UPDATED}
                   </p>
                </div>
             </div>

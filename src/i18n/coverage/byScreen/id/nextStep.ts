@@ -54,5 +54,7 @@ export const idNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'Pinjaman lamamu masih harus dibayar. Kamu tidak perlu mengirim dokumen lagi.',
    'Your old loan is still to be repaid.': 'Pinjaman lamamu masih harus dibayar.',
-   'It’s yours!': 'Ini milikmu!'
+   'It’s yours!': 'Ini milikmu!',
+   'This page did not open': 'Halaman ini tidak terbuka',
+   'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.'
 };

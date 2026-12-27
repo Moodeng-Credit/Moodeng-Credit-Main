@@ -129,6 +129,52 @@ insert into public.old_loan_plan_loans values (pg_temp.u(992), 1), (pg_temp.u(99
 select pg_temp.is(what, pg_temp.ask(n)->>'closed_kind', want) from (values (90, 'never borrowed', 'applied'), (91, 'repaid', 'repaid'), (92, 'an old loan still being paid off', 'old_loan'),
   (93, 'a loan still out goes first', 'owing'), (94, 'an old loan paid off', 'repaid')) v(n, what, want);
 
+-- ── Our turn, and a paper of theirs is missing (20261227110000) ──
+select pg_temp.person(n) from generate_series(110, 121) n;
+update public.users set video_call_starts_at = now() - interval '20 hours', video_call_outcome = case id when pg_temp.u(116) then 'attended' end where id in (pg_temp.u(116), pg_temp.u(117));
+select pg_temp.stage(n, 'decision', 'us', 'team_decision') from generate_series(110, 121) n;
+select pg_temp.stage(112, 'grading', 'system', 'grading'), pg_temp.stage(116, 'call', 'us', 'call_done_no_decision'), pg_temp.stage(117, 'call', 'us', 'call_no_outcome'),
+       pg_temp.stage(118, 'decision', 'us', 'answer_not_read', '{"after": "rejected"}');
+insert into public.test_rows select pg_temp.u(n), '[{"id": "papers_history", "label": "One month of GCash or bank history", "tone": "done", "state": "done", "done": true},
+  {"id": "papers_payslips", "label": "Payslips for the whole month", "hint": "Both payslips", "tone": "theirs", "state": "missing", "done": false},
+  {"id": "papers_bill", "label": "The bill", "hint": "A photo of it", "tone": "theirs", "state": "not_enough", "code": "unreadable", "done": false}]' from generate_series(110, 121) n;
+update public.test_rows set rows = '[{"id": "papers_history", "label": "One month of GCash or bank history", "tone": "done", "state": "done"}, {"id": "papers_bill", "label": "The bill", "tone": "ours", "state": "waiting_team"}]' where user_id = pg_temp.u(111);
+select pg_temp.is('a paper is missing: their turn', pg_temp.step(110) || ' ' || (pg_temp.ask(110)->>'whose') || ' ' || (pg_temp.ask(110)->>'link') || ' ' || (pg_temp.ask(110)->>'blocker'), 'answer them /papers paper_missing');
+select pg_temp.is('by name, with what to send, and no reason', (pg_temp.ask(110)->'items')::text,
+  '[{"hint": "Both payslips", "kind": "paper", "label": "Payslips for the whole month"}, {"hint": "A photo of it", "kind": "paper", "label": "The bill"}]'::jsonb::text);
+select pg_temp.is('next to what we have', (pg_temp.ask(110)->'have')::text, '[{"label": "One month of GCash or bank history", "state": "done"}]'::jsonb::text);
+select pg_temp.is('no "usually within"', (pg_temp.ask(110) ? 'usual_days')::text, 'false');
+select pg_temp.is('nothing of theirs is missing: our turn', pg_temp.step(111) || ' ' || (pg_temp.ask(111)->>'whose'), 'reading us');
+select pg_temp.is('our AI still reads the interview: not yet', pg_temp.step(112), 'reading');
+insert into public.proof_requests (user_id, status, token, items) values (pg_temp.u(113), 'submitted', 'sent-and-not-looked-at', '[]');
+select pg_temp.is('something they sent waits for our team: that first', pg_temp.step(113), 'reading');
+insert into public.paper_cant_says values (pg_temp.u(114), 'papers_payslips', 'made-up reason', now() - interval '20 days'), (pg_temp.u(115), 'papers_payslips', '', now()), (pg_temp.u(115), 'papers_bill', '', now()),
+  (pg_temp.u(121), 'papers_payslips', '', now() - interval '91 days');
+select pg_temp.is('a paper they can''t get is not asked for', (pg_temp.ask(114)->'items'->0->>'label') || ' ' || jsonb_array_length(pg_temp.ask(114)->'items'), 'The bill 1');
+select pg_temp.is('they can''t get any of it: our turn', pg_temp.step(115), 'reading');
+select pg_temp.is('said over 90 days ago: asked again', jsonb_array_length(pg_temp.ask(121)->'items')::text, '2');
+select pg_temp.is('after the call too', pg_temp.step(116) || ' ' || (pg_temp.ask(116)->>'whose'), 'answer them');
+select pg_temp.is('and when nobody wrote down the call', pg_temp.step(117) || ' ' || (pg_temp.ask(117)->>'whose'), 'answer them');
+select pg_temp.is('after a no: never asked by the card', pg_temp.step(118), 'answers_in');
+create function pg_temp.open(n int) returns text language plpgsql as $$ begin perform set_config('test.uid', pg_temp.u(n)::text, false); return public.open_my_papers()->>'token'; end $$;
+create function pg_temp.links(n int) returns bigint language sql as $$ select count(*) from public.proof_requests where user_id = pg_temp.u(n) $$;
+select pg_temp.is('nothing to send: no link', coalesce(pg_temp.open(111), 'none') || ' ' || pg_temp.links(111), 'none 0');
+select pg_temp.is('another step: no link', coalesce(pg_temp.open(1), 'none') || ' ' || pg_temp.links(1), 'none 0');
+select pg_temp.is('something waits for our team: no second link', coalesce(pg_temp.open(113), 'none') || ' ' || pg_temp.links(113), 'none 1');
+create temp table opened as select pg_temp.open(110) as token;
+select pg_temp.is('one link, the papers rule''s own, with both papers', (select k.created_by || ' ' || k.status || ' ' || (k.token = o.token) || ' ' || array_to_string(k.told_papers, '+') from public.proof_requests k, opened o where k.user_id = pg_temp.u(110)),
+  'Papers rule open true papers_payslips+papers_bill');
+select pg_temp.is('what it asks', (select items::text from public.proof_requests where user_id = pg_temp.u(110)),
+  '[{"id": "papers_payslips", "kind": "proof", "hint": "Both payslips", "label": "Payslips for the whole month"}, {"id": "papers_bill", "kind": "proof", "hint": "A photo of it", "label": "The bill"}]'::jsonb::text);
+select pg_temp.is('it ticks what we have', (select count(*) from public.proof_requests k, jsonb_array_elements(k.papers) x where k.user_id = pg_temp.u(110) and x->>'done' = 'true')::text, '1');
+select pg_temp.is('nobody was messaged: not marked as sent', (select (sent_at is null)::text from public.proof_requests where user_id = pg_temp.u(110)), 'true');
+-- the link is open now, so they stand at "asked"
+select pg_temp.stage(110, 'asked', 'them', 'team_question_open');
+insert into public.test_info select pg_temp.u(110), jsonb_build_object('token', token, 'items', '[{"label": "The bill"}]'::jsonb) from opened;
+select pg_temp.is('a second tap: the same link', (select (pg_temp.open(110) = token)::text from opened) || ' ' || pg_temp.links(110), 'true 1');
+select pg_temp.is('who may call it', has_function_privilege('anon', 'public.open_my_papers()', 'execute')::text || ' ' || has_function_privilege('authenticated', 'public.open_my_papers()', 'execute')::text
+  || ' ' || has_function_privilege('authenticated', 'app_private.owed_papers(uuid, jsonb)', 'execute')::text, 'false true false');
+
 -- ── Next to what is missing: what we have (20261226000000) ──
 select pg_temp.person(n) from generate_series(95, 97) n;
 insert into public.test_rows select pg_temp.u(n), '[{"label": "One month of GCash or bank history", "tone": "done"}, {"label": "Payslips for the whole month", "tone": "theirs"},
@@ -166,7 +212,10 @@ create table public.loans (id uuid primary key default gen_random_uuid(), borrow
   created_at timestamptz default now(), due_date timestamptz, funded_at timestamptz, refunded_at timestamptz, offplatform_settled_at timestamptz, on_hold_since timestamptz, on_hold_reason text);
 create table public.loan_request_drafts (user_id uuid, amount numeric, stopped_at text, updated_at timestamptz, sent_at timestamptz);
 create table public.pre_screenings (user_id uuid, status text, created_at timestamptz default now(), sent_at timestamptz, team_decided_at timestamptz);
-create table public.proof_requests (user_id uuid, status text, token text, items jsonb, review text, review_note text, created_at timestamptz, sent_at timestamptz, expires_at timestamptz);
+create table public.proof_requests (id uuid default gen_random_uuid(), user_id uuid, status text not null default 'open', token text not null default replace(gen_random_uuid()::text, '-', ''), items jsonb, review text, review_note text,
+  created_by text, papers jsonb, told_papers text[] not null default '{}', created_at timestamptz default now(), sent_at timestamptz, expires_at timestamptz default now() + interval '14 days');
+create table public.paper_cant_says (user_id uuid, paper text, why text, said_at timestamptz);
+create function app_private.paper_of_item(i jsonb) returns text language sql immutable as $$ select i->>'id' $$;
 create table public.state_events (user_id uuid, kind text, to_state text, created_at timestamptz);
 create table public.old_loan_plans (id uuid primary key, user_id uuid, status text, owed numeric);
 create table public.old_loan_plan_loans (plan_id uuid, paid numeric);

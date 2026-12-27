@@ -140,6 +140,7 @@ const PrivacyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy/page'))
 const PrivacyPolicyPage = /* @__PURE__ */ lazyPage(() => import('@/app/privacy-policy/page'));
 const Profile = /* @__PURE__ */ lazyPage(() => import('@/app/profile/page'));
 const ProofPreview = /* @__PURE__ */ lazyPage(() => import('@/app/proof/ProofPreview'));
+const MyPapersPage = /* @__PURE__ */ lazyPage(() => import('@/app/papers/page'));
 const ProofRequestPage = /* @__PURE__ */ lazyPage(() => import('@/app/proof/page'));
 const PublicGuidePage = /* @__PURE__ */ lazyPage(() => import('@/app/learn/[slug]/page'));
 const ReachPreview = /* @__PURE__ */ lazyPage(() => import('@/views/dashboard-v2/ReachPreview'));
@@ -721,6 +722,17 @@ export default function App() {
                   <ProtectedRoute>
                      <RoleGuard>
                         <DashboardV2 />
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* "Send them" on the Home card when papers are missing: opens the one link that asks for them all. */}
+            <Route
+               path="/papers"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <MyPapersPage />
                      </RoleGuard>
                   </ProtectedRoute>
                }

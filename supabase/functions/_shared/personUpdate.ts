@@ -70,10 +70,11 @@ const STEPS: Record<string, { turn: 'you' | 'us' | 'lenders'; en: Words; fil: Wo
       en: { title: 'We got your answers.', line: 'Nothing to do now.' },
       fil: { title: 'Natanggap namin ang mga sagot mo.', line: 'Wala kang kailangang gawin ngayon.' }
    },
+   // What we asked for, or a paper that is still missing (the card's link is /papers then).
    answer: {
       turn: 'you',
-      en: { title: 'Send us what we asked for', line: 'Your application is waiting, not rejected.', button: 'Open it' },
-      fil: { title: 'I-send ang hiningi namin', line: 'Naghihintay ang application mo, hindi ito rejected.', button: 'Buksan' }
+      en: { title: 'Send us what we still need', line: 'Your application is waiting, not rejected.', button: 'Open it' },
+      fil: { title: 'I-send ang kailangan pa namin', line: 'Naghihintay ang application mo, hindi ito rejected.', button: 'Buksan' }
    },
    // Asked again after a no: never "waiting, not rejected".
    answer_again: {
@@ -157,8 +158,9 @@ const STEPS: Record<string, { turn: 'you' | 'us' | 'lenders'; en: Words; fil: Wo
       fil: { title: 'Nakikita na ng moo-lenders ang request mo', line: 'Sasabihan ka namin kapag may nag-fund.' }
    }
 };
-// "Nothing to do now" is wrong for someone who still owes a paper: then the team asks for it first, which gives them a
-// link to send it, and the update after that names it. (cannot_get: they told us they can't get it, so that one may go.)
+// "Nothing to do now" is wrong for someone who still owes a paper. Their card then names it by itself (step 'answer', link
+// /papers: 20261227110000_card_owed_papers), so this holds back only what is left: a paper is missing and something they
+// sent waits for our team. The team looks at that, or asks. (cannot_get: they told us they can't get it, so it may go.)
 export const waitsWithoutPapers = (step: string | null | undefined): boolean => STEPS[step ?? '']?.turn === 'us' && step !== 'cannot_get';
 export const canUpdate = (step: string | null | undefined): boolean => Boolean(step && STEPS[step]);
 
