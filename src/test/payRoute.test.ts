@@ -19,6 +19,8 @@ import {
    validPayRoute
 } from '@/lib/payRoute';
 
+import { BANK_ALIASES } from '../../supabase/functions/_shared/bankNames';
+
 // "How do you get paid?" (switch pay_route_card). Made-up people and companies only.
 const names = JSON.parse(readFileSync('supabase/functions/_shared/payRouteNames.json', 'utf8')) as { ok: string[]; bad: string[] };
 const route = { where: 'gcash', account: null, when: 'once', days: [30], amount: 18000, who: 'employer', from: 'Sample Trading' } as const;
@@ -74,8 +76,7 @@ describe('small rules', () => {
       for (const b of PAY_BANKS) expect(isAccountName(b)).toBe(true);
    });
    it('every bank on the card is one the server knows by name', () => {
-      const src = readFileSync('supabase/functions/_shared/payLanding.ts', 'utf8');
-      for (const b of PAY_BANKS) expect(src).toMatch(new RegExp(`^   '?${b}'?: \\[`, 'm'));
+      for (const b of PAY_BANKS) expect(Object.keys(BANK_ALIASES)).toContain(b);
    });
    it('says the paper row in Filipino too', () => {
       expect(paperText('The history of your BPI, from 30 Nov to today', 'fil')).toBe('History ng BPI mo, mula 30 Nov hanggang ngayon');
