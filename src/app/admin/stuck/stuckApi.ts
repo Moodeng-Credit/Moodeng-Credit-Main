@@ -121,7 +121,9 @@ export async function loadJoinedSince(from: number): Promise<string[]> {
       .gte('created_at', new Date(from).toISOString())
       .limit(1000);
    if (error) throw error;
-   return (data ?? []).filter((u) => u.user_role !== 'lender' && u.user_role !== 'affiliate').map((u) => u.id);
+   return ((data ?? []) as Array<{ id: string; user_role: string | null }>)
+      .filter((u) => u.user_role !== 'lender' && u.user_role !== 'affiliate')
+      .map((u) => u.id);
 }
 
 // ── The update to one person ──

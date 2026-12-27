@@ -10,7 +10,6 @@ import { Panel, usd } from '@/app/admin/creditLineUi';
 import { NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
 import { loadLeaveOut, loadRepayment } from '@/app/admin/repaymentData';
 import {
-   type AutoPayLoan,
    curveRows,
    GROUP_LABEL,
    type LeftOutPerson,
