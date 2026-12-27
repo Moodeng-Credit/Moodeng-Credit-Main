@@ -60,7 +60,8 @@ from the dots. The words are in `stuck/itemWords.ts`. "2 things missing" counts 
 ## The queue on Telegram, every 6 hours
 
 6 AM, 12 PM, 6 PM and 12 AM Bangkok, sent by `close-people` together with the cards on Home (`_shared/queuePost.ts`): who got stuck
-in the last 48 hours, who needs us and for what, and how many things everybody else still misses. In the pre-screening group
+in the last 48 hours, who needs us and for what, whose papers nobody has looked at yet while they do their next step, and how many
+things everybody else still misses. In the pre-screening group
 (`queue_post_chat_id` sends it elsewhere). Switch `queue_post`; `queue_post_last` = the last one sent, so none goes out twice.
 Only the text: `close-people {"run": "queue", "dry": true}`. The daily post of 09:10 stays: it has the whole 7 days.
 

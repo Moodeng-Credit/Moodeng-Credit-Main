@@ -80,6 +80,8 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
       itemsOf(p)
          .filter((i) => i.who === who)
          .map((i) => lower(i.name) + (who === 'them' && i.why && i.dot !== 'call' ? ` (${i.why})` : ''));
+   // Their move, and still something of theirs waits for our look: it must not hide behind what they owe us.
+   const toLookAt = people.filter((p) => p.whose !== 'us' && list(p, 'us').length > 0).sort(longest);
    const names = (group: readonly QueuePerson[], max = NAMES_MAX) => {
       const shown = [...group].sort((a, b) => at(b) - at(a)).slice(0, max);
       return shown.map((p) => `${nameOf(p)} (${ago(p, now)})`).join(', ') + (group.length > max ? `, +${group.length - max} more` : '');
@@ -112,6 +114,12 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
               ]
                  .filter(Boolean)
                  .join('\n')
+            : '',
+         toLookAt.length
+            ? `👀 Nobody has looked yet (${toLookAt.length}): ${toLookAt
+                 .slice(0, NAMES_MAX)
+                 .map((p) => `${nameOf(p)} (${list(p, 'us').join(', ')})`)
+                 .join(', ')}${toLookAt.length > NAMES_MAX ? `, +${toLookAt.length - NAMES_MAX} more` : ''}`
             : '',
          older.length ? `⏰ Need you for longer than ${QUEUE_HOURS} hours (${older.length}): ${names(older)}` : '',
          past.length
