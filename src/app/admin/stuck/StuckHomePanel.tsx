@@ -98,6 +98,11 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                               {row.stageWords}
                               {row.path?.here || !row.waiting ? '' : `, ${row.waiting}`}
                            </span>
+                           {row.gaps.map((gap) => (
+                              <span className="mt-1 block break-words text-white" data-testid="stuck-gap" key={gap}>
+                                 {gap}
+                              </span>
+                           ))}
                         </span>
                         {row.path ? <PathLine late={row.late} path={row.path} waiting={row.waiting} /> : null}
                      </li>

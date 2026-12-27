@@ -63,6 +63,7 @@ import { gamblingBench } from '../_shared/statementGambling.ts';
 import { latePaperDeps, readLatePaper, startLatePaperPhotos, startOneLatePaper } from '../_shared/latePaperPhotos.ts';
 import { recheckDeps, recheckStatementPhotos, startOneRecheck, startStatementRecheck } from '../_shared/statementPhotoRecheck.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { runStuckChats } from '../_shared/stuckChats.ts';
 import { postStuckPeople } from '../_shared/stuckPeople.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
@@ -545,8 +546,19 @@ serve(async (req) => {
    // 09:10 Bangkok (cron stuck-people-daily): who is stuck, on what and whose move, to the team's Telegram group
    // (_shared/stuckPeople.ts, docs/STUCK_PEOPLE.md). {"dry": true} = return the text, send nothing. Messages no borrower.
    if (body.stuck_people !== undefined) {
-      if (body.stuck_people !== 'post') return jsonResponse({ error: 'stuck_people must be "post"' }, 400);
+      if (body.stuck_people !== 'post' && body.stuck_people !== 'read')
+         return jsonResponse({ error: 'stuck_people must be "post" or "read"' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // Every 10 minutes (cron stuck-chats-10min): read the chats with something new, say what is missing (stuckChats.ts).
+      if (body.stuck_people === 'read') {
+         const ids = Array.isArray(body.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string' && UUID_RE.test(x)) : undefined;
+         const run = runStuckChats(svc, { dry: body.dry === true, ids });
+         if (body.start === true && typeof EdgeRuntime !== 'undefined') {
+            EdgeRuntime.waitUntil(run.then((r) => console.log(`[stuck chats] ${JSON.stringify({ ...r, people: undefined })}`)));
+            return jsonResponse({ ok: true, started: true });
+         }
+         return jsonResponse(await run);
+      }
       return jsonResponse(await postStuckPeople(svc, { dry: body.dry === true, daily: body.daily === true }));
    }
    // ~75 s after a follow-up reply on Messenger (sendpulse-events): read the round (preScreenLoop.ts).

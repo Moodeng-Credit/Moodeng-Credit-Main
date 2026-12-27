@@ -133,6 +133,16 @@ describe('Stuck people page', () => {
       expect(rowOf('Mara Lim').querySelector('.bento-sr-wait')?.textContent).toBe('Waiting 43 h');
    });
 
+   it('under the sentence: what is missing, then what their chat says; nothing for someone without either', async () => {
+      await show();
+      const gaps = (name: string) => [...rowOf(name).querySelectorAll('[data-testid=stuck-gap]')].map((g) => g.textContent);
+      expect(gaps('Ana Reyes')).toEqual([
+         'Missing from them: payslips for the whole month (they sent a different paper). Not asked for yet: the bill.',
+         'They asked us something (Dec 24, 6:20 PM), nobody answered yet.'
+      ]);
+      expect(gaps('Bea Cruz')).toEqual([]);
+   });
+
    it('who comes first can be changed', async () => {
       await show('/admin/stuck?list=us');
       await tap('Newest');

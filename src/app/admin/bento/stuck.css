@@ -189,6 +189,17 @@
 .bento-sr-words[data-ours] {
    color: var(--bento-ink2);
 }
+/* What is missing, and what their Messenger chat says. */
+.bento-sr-gap {
+   display: block;
+   margin-top: 5px;
+   color: var(--bento-ink);
+   font-weight: 800;
+}
+.bento-sr-gap ~ .bento-sr-gap {
+   color: var(--bento-ink2);
+   font-weight: 600;
+}
 .bento-sr-wait {
    grid-area: wait;
    font-weight: 600;

@@ -463,6 +463,11 @@ function Row({ row, rank, face, open, tell, listed, onToggle, onTell, onSent }: 
             )}
             <span className="bento-sr-words" data-ours={row.lineGiven ? undefined : ''}>
                {row.line}
+               {row.gaps.map((gap) => (
+                  <span className="bento-sr-gap" data-testid="stuck-gap" key={gap}>
+                     {gap}
+                  </span>
+               ))}
             </span>
             {path ? (
                <span className="bento-sr-path">
