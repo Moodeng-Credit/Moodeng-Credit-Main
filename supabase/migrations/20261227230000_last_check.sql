@@ -158,6 +158,10 @@ begin
   if p is null or jsonb_typeof(p -> 'rows') is distinct from 'array' then
     return o || jsonb_build_object('state', 'us', 'key', 'unknown', 'why', 'their papers could not be checked just now');
   end if;
+  if jsonb_array_length(p -> 'rows') = 0 then
+    return o || jsonb_build_object('state', 'us', 'key', 'no_list', 'why', case when p ->> 'pass' = 'true' then 'let go on without papers, and what they sent since waits for a look'
+      else 'their papers could not be checked just now' end);
+  end if;
   for x in select r from jsonb_array_elements(p -> 'rows') with ordinality t(r, n)
             order by array_position(array['theirs', 'reading', 'ours', 'done'], r ->> 'tone'), n loop
     v_text := app_private.stage_list(jsonb_build_array(coalesce(nullif(x ->> 'label', ''), 'a paper'))) || ': ' || app_private.paper_words(x);
@@ -195,6 +199,9 @@ begin
   c := app_private.person_checklist(u.id);
   if c is null or jsonb_typeof(c -> 'lines') is distinct from 'array' or jsonb_array_length(c -> 'lines') < 7 then
     return o || jsonb_build_object('state', 'us', 'key', 'unknown', 'why', 'their papers could not be checked just now');
+  end if;
+  if exists (select 1 from jsonb_array_elements(c -> 'lines') r where r ->> 'key' = 'id' and r ->> 'state' <> 'done') then
+    return o || jsonb_build_object('state', 'us', 'key', 'id', 'why', 'their ID is not checked yet');
   end if;
   select (r ->> 'label') || ': ' || (select string_agg(w, '; ') from jsonb_array_elements_text(r -> 'warn') w) into v_text
     from jsonb_array_elements(c -> 'lines') with ordinality t(r, n)

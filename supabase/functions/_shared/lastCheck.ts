@@ -147,8 +147,9 @@ const deps = {
    tell: (chat: string, text: string, url: string) => sendTelegramMessage(chat, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Look and decide', url }]] })
 };
 
+type Outcome = Partial<Verdict> & { ok: boolean; off?: boolean; dry?: boolean; cleared?: boolean; hold?: string | null; told?: boolean; notes?: string[]; did?: string[] };
 /** One request. dry = what it would do; nothing is saved, asked or posted (the AI does look). */
-export async function runLastCheck(svc: SupabaseClient, loanId: string, opts: { dry?: boolean } = {}, over: Deps = {}) {
+export async function runLastCheck(svc: SupabaseClient, loanId: string, opts: { dry?: boolean } = {}, over: Deps = {}): Promise<Outcome> {
    const d = { ...deps, ...over };
    const { data: rows } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['last_check', 'kyc_alert_chat_id']);
    const set = (key: string) => ((rows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === key)?.value ?? null;
@@ -198,13 +199,14 @@ export async function runLastCheck(svc: SupabaseClient, loanId: string, opts: { 
       }
       v = { ...(done ?? v), state: done?.state === 'clean' ? 'wait' : (done?.state ?? 'wait') };
    }
+   const tell = v.state === 'us' && !TOLD_ELSEWHERE.has(v.key ?? '');
    const { data: fresh } = await svc.rpc('last_check_seen', {
       p_loan: loanId, p_link: v.link ?? null, p_state: v.state, p_key: v.key ?? null, p_why: v.why ?? null, p_mark: v.mark ?? null,
-      p_tell: v.state === 'us' && !TOLD_ELSEWHERE.has(v.key ?? '')
+      p_tell: tell
    });
    let told = false;
    const chat = set('kyc_alert_chat_id');
-   if (fresh === true && chat && v.user) {
+   if (tell && fresh === true && chat && v.user) {
       const [{ data: user }, { data: loan }] = await Promise.all([
          svc.from('users').select('username, display_name').eq('id', v.user).maybeSingle(),
          svc.from('loans').select('loan_amount').eq('id', loanId).maybeSingle()
