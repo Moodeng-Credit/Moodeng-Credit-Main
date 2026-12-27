@@ -39,6 +39,9 @@ export type StuckFacts = {
    last_told_via?: string | null;
    /** One sentence for the team, written in the database so the Telegram post says the same words. Never re-worded here. */
    team_line?: string | null;
+   /** What is missing from them, what waits for us and what nobody asked for yet; and what their Messenger chat says. Also written in the database. */
+   missing?: string | null;
+   chat?: string | null;
    request?: { amount?: number | string | null; hold?: string | null } | null;
    /** A group with its evidence, never a number. */
    risk?: { group?: string | null; label?: string | null; evidence?: string[] | null } | null;
@@ -271,6 +274,8 @@ export type StuckRow = {
    line: string;
    /** false = `line` is our fallback, not the database's sentence. */
    lineGiven: boolean;
+   /** Under the sentence: what is missing, and what their Messenger chat says. */
+   gaps: string[];
    blocker: string | null;
    /** They signed up outside the interview path: the pages about interviews do not have them. */
    oldPath: boolean;
@@ -327,6 +332,10 @@ const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them:
 /** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
 const FORM_DAYS = 7;
 
+/** What is missing, then what their chat says: only the ones the database sent. Pure. */
+export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>): string[] =>
+   [f.missing, f.chat].map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean);
+
 /** One person's row. Pure. */
 export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): StuckRow {
    const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
@@ -348,6 +357,7 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
       list,
       line: given || blockerWords(f.blocker) || stageWords(f.stage, f.blocker),
       lineGiven: Boolean(given),
+      gaps: gapLines(f),
       blocker: f.blocker ?? null,
       oldPath: f.detail?.old_path === true,
       since,

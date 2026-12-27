@@ -9,6 +9,8 @@ update", after somebody on the team has read the words.
 |---|---|
 | `app_private.person_stage(user)` | The answer for one person. |
 | `app_private.stage_team_line(answer)` | The same answer as one sentence for the team. Pages and posts show it as it is. |
+| `app_private.stuck_missing_line(user, answer)` | What is missing from them, what waits for us and what nobody asked for yet, as one sentence. |
+| `app_private.stuck_chat_line(user)` | What their Messenger chat says, as one sentence. |
 | `app_private.stuck_people_rows(days)` | Everyone who is not `active` and not `closed`. |
 | `public.admin_stuck_people(days)` | The same rows, for admins and the service role. |
 | `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
@@ -23,6 +25,29 @@ The rules it uses are not written again: papers come from the loan form's own ch
 Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
 move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
 this list cannot be read, everyone undecided is shown.
+
+## What is missing, and what their chat says
+
+Every row that stopped in the last 8 days also carries two sentences, made in the database (20261227140000):
+
+- `missing`, from the loan form's own papers check. Three kinds, because they mean different work: **Missing from them** (we asked,
+  it is not here, or what came does not work: locked, a different paper, too short), **For us to look at** (it is here), and
+  **Not asked for yet** (the loan form will want it, nobody asked). A person who did not confirm or has not booked a call also misses
+  "a time for the video call". Nothing for a step whose sentence already names the papers.
+- `chat`, from their Messenger chat. Every 10 minutes (cron `stuck-chats-10min`, kyc-cross-check `{"stuck_people": "read"}`,
+  `_shared/stuckChats.ts`) the chats with something new are read from both sides, once they are quiet for 10 minutes. The AI only picks
+  one problem and what we last asked for from closed lists of codes, and points at the line; code checks that the line is there and who
+  wrote it. The sentence is made from the codes: no quote, no health, no warning can get into it. A new code = the lists in
+  `stuckChats.ts`, the checks on `public.stuck_chats` and the words in `app_private.stuck_chat_words`.
+
+Neither changes the step, whose move it is, or who is listed, and nobody is messaged.
+
+Telegram: the 09:10 post shows both lines under each person who waits for us, and a second post names everyone past the interview
+who has to do something, with what is missing. From 8 AM to 10 PM Bangkok a short notice also goes out when somebody waits 30 minutes
+for an answer in the chat, or sent a file that does not work: once for each message and each time they sent files.
+
+Switches (`telegram_bot_settings`): `stuck_chats` (reading), `stuck_chats_notice` (the notice). To try it on some people without saving
+or sending anything: `{"stuck_people": "read", "dry": true, "ids": ["<user id>"]}`.
 
 ## The line of dots
 
@@ -206,6 +231,8 @@ has to finish.
 `app_private.request_stuck` gives Admin → Requests and the person page the same line for someone with a loan form who is not approved to borrow yet. A yes for a call then says "No call booked yet" on their move, never "decide on their page first".
 
 ## Tests
+
+`supabase/tests/stuck_what_is_missing.sh` for what is missing and the chat lines; `_shared/stuckChats.test.ts` for the reader.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.

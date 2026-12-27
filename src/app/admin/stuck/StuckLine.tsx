@@ -101,6 +101,11 @@ export default function StuckLine({ userId, status, preview }: Props) {
                </>
             ) : null}
          </p>
+         {where?.row.gaps.map((gap) => (
+            <p className="mt-1 break-words font-semibold text-white" data-testid="where-gap" key={gap}>
+               {gap}
+            </p>
+         ))}
          {path ? (
             <div className="mt-3 max-w-[760px]" data-testid="person-path">
                <PathLine late={where?.row.late} path={personPath(path, now)} waiting={where?.row.waiting} />
