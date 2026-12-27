@@ -11,6 +11,7 @@ import { type AskLink, askedWhen, isApplicantAsk, linkAnswer, linkAskedAt, linkI
 import type { GoalCheck, GoalCheckFailed } from './goalCheck.ts';
 import { isCheckFlag } from './goalCheck.ts';
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead } from './intakeCards.ts';
+import { isMore } from './moreQuestions.ts';
 import { type Applicant, countLine, type Group, GROUPS } from './newApplicantsList.ts';
 import { preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
 import { dateRange, money, short } from './teamCard.ts';
@@ -289,12 +290,12 @@ export const withAsks = (list: Applicant[], links: AskLink[], now: number): Appl
    });
 };
 
-/** public.betting_goals: the betting questions our AI asks on Messenger until all are answered (bettingGoal.ts). */
+/** public.betting_goals: the questions our AI asks on Messenger until all are answered (bettingGoal.ts, moreQuestions.ts). */
 export type BettingRow = {
    user_id: string;
    matter: string;
    state: 'open' | 'asked' | 'done' | 'person';
-   goals: Array<{ label: string; state: string }> | null;
+   goals: Array<{ key?: string; label: string; state: string }> | null;
    asked_at: string | null;
    ended_at: string | null;
 };
@@ -306,10 +307,11 @@ export const withBetting = (list: Applicant[], rows: BettingRow[], links: AskLin
       if (!r || !left || (a.group !== 'good' && a.group !== 'ask')) return a;
       const last = Date.parse(r.ended_at ?? r.asked_at ?? '') || 0;
       if (r.state !== 'open' && links.some((l) => l.user_id === a.userId && linkIsOpen(l, now) && Date.parse(linkAskedAt(l)) > last)) return a;
+      const what = (r.goals ?? []).some((g) => isMore(g.key ?? '')) ? 'Questions' : 'Betting questions';
       const text = {
-         open: `Betting questions still open: ${left}. Our AI asks them on Messenger next`,
-         asked: `Asked on Messenger ${r.asked_at ? askedWhen(r.asked_at, now) : ''}, no answer yet. Betting questions still open: ${left}`,
-         person: `Betting questions not answered: ${left}. Your yes or no`,
+         open: `${what} still open: ${left}. Our AI asks them on Messenger next`,
+         asked: `Asked on Messenger ${r.asked_at ? askedWhen(r.asked_at, now) : ''}, no answer yet. ${what} still open: ${left}`,
+         person: `${what} not answered: ${left}. Your yes or no`,
          done: ''
       }[r.state];
       return text ? { ...a, standing: { tone: r.state === 'person' ? ('warn' as const) : ('plain' as const), text } } : a;

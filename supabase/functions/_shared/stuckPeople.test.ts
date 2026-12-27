@@ -302,3 +302,14 @@ Deno.test('second post: everyone past the interview who has to do something, by 
    await postStuckPeople(f.svc, { daily: true, now: NOW, send: f.send });
    assertEquals([f.sent.length, f.saved.length], [2, 1]);
 });
+
+Deno.test('before the interview is sent and no answer for a day: only counted, not on the list', () => {
+   const quiet = row('Quiet', { whose: 'them', stage: 'interview_open', since: ago(3), check_in_at: ago(2) });
+   const post = stuckPost(
+      [row('Cruz', { since: ago(1) }), quiet, row('Open', { whose: 'them', stage: 'interview_open', since: ago(3) })],
+      NOW
+   )!;
+   assert(post.text.includes('2 people · your move 1 · their move 1'));
+   assert(post.text.includes('💤 No answer for over a day (1)'));
+   assert(!post.text.includes('Ana Quiet'));
+});

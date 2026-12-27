@@ -170,6 +170,8 @@ again.
 - **Settled:** the open "Ask them" link gets their words and counts as answered, the 🎰 line says what they said, and the team
   gets one post. When we stop asking (3 times, 2 days without a word, or the chat closed), one post says what is not said.
 - **A person decides, always.** Nothing here approves or turns anyone down. The automatic follow-up goes first for 24 hours.
+- **Not only betting** (2026-12-27): the same list also holds what else our check left open, like other loans or why they need
+  the loan. See `docs/STUCK_PEOPLE.md`, "The top of the ranking".
 - Stuck people and New applicants say "3 of 5 betting questions answered, still open: ...".
 
 Switch: `telegram_bot_settings.betting_goal_since` = the time to start from; no row = off. Look without doing anything:

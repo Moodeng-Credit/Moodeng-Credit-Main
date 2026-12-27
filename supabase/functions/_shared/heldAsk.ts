@@ -48,6 +48,8 @@ export type HeldKind =
    | 'person';
 
 const BETTING = /gambl|casino|\bbets?\b|betting|okbet|sabong|\bslots?\b|lott?o|bingo|poker|arena ?plus|color game|jili|wager|🎰/i;
+/** Is this flag or question about betting? Pure. */
+export const aboutBetting = (text: string): boolean => BETTING.test(text);
 const OURS = /check didn’t run$|^🎰 Gambling check couldn’t read|couldn’t be checked for gambling$|has not been read yet$/;
 /** Betting found in the history they sent (statementGambling.gamblingRedFlag). */
 export const HISTORY_BETS = /^🎰 (?:Gambling|Small betting|Betting) in their statement/;
