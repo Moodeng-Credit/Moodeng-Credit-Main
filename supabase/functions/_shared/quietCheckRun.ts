@@ -16,7 +16,6 @@ import { teamStepIn } from './messengerIncomeDocReply.ts';
 import { isEmailable } from './messengerStuckAlert.ts';
 import { noPapersToday } from './noPapersToday.ts';
 import { lookAt, updateWords } from './personUpdateSend.ts';
-import { TEAM_QUIET_MS } from './preScreenLoop.ts';
 import { emailHtml } from './proofGuard.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import {
@@ -28,6 +27,7 @@ import {
    type QuietText,
    quietText,
    quietWhatsApp,
+   TEAM_HOLD_MS,
    type TeamLine,
    teamPost,
    THEIR_STEPS
@@ -186,7 +186,7 @@ const one = async (svc: Svc, row: QuietRow, now: number, dry: boolean, out: Deps
    const due = quietDue(row, now, anyWay(w));
    if (!due.kind) return no(due.why);
    // Older than Messenger's 24 hours: quiet_rows has looked at what the team typed.
-   if (w.messenger && (await out.teamStepIn(svc, row.contact_id as string, new Date(now - TEAM_QUIET_MS).toISOString())))
+   if (w.messenger && (await out.teamStepIn(svc, row.contact_id as string, new Date(now - TEAM_HOLD_MS).toISOString())))
       return no('team_in_chat');
 
    if (due.kind === 'lost') {

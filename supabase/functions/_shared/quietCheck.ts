@@ -20,6 +20,8 @@ const MANILA = 8 * HOUR;
 export const ASK_AFTER_MS = 3 * HOUR;
 /** Never two reminders of ours (any kind, any way) closer than this. */
 export const DAILY_MS = 20 * HOUR;
+/** Somebody of the team wrote to them by hand: that counts like a reminder (George, 2026-12-27). quiet_rows has the same 20 hours. */
+export const TEAM_HOLD_MS = 20 * HOUR;
 export const MAX_ASKS = 2;
 /** Someone who comes back for a moment every day still gets at most this many in 14 days. */
 export const MAX_ASKS_14_DAYS = 4;

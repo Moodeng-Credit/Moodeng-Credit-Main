@@ -5,7 +5,7 @@ import { isDaytimeManila, nudgeDue } from './bookCallNudge.ts';
 import type { Auto, AutoFacts, StuckPerson } from './closeBoard.ts';
 import type { PathFacts } from './personPath.ts';
 import { startNudgeDue } from './prescreenStartNudge.ts';
-import { quietDue, type QuietKind, type QuietRow, THEIR_STEPS } from './quietCheck.ts';
+import { quietDue, type QuietKind, type QuietRow, TEAM_HOLD_MS, THEIR_STEPS } from './quietCheck.ts';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -29,19 +29,20 @@ export function nextRun(due: (at: number) => boolean, minute: number, now: numbe
 
 /** Up to our yes or no the check on quiet applications (quietCheck.ts) follows up by itself, every 30 minutes. After it: closeWork.ts. */
 export const QUIET_STAGES = new Set(['interview_start', 'interview_open', 'asked', 'decision']);
-const TEAM_QUIET = 2 * HOUR;
 /** What the check on quiet applications does next with them, and when. Runs at :22 and :52 by day. null = nothing. Pure. */
 export function nextQuiet(r: QuietRow | null | undefined, now: number): { kind: QuietKind; at: number } | null {
    if (!r) return null;
    // One of the team wrote in the chat: it only waits, so it is not a reason to say "nobody does anything".
-   const wait = r.skip === 'team_in_chat' ? TEAM_QUIET : 0;
-   const row = wait ? { ...r, skip: null } : r;
+   const held = r.skip === 'team_in_chat';
+   const row = held ? { ...r, skip: null } : r;
+   // The last message to them is theirs, or a later one of ours: never too early.
+   const from = held ? Math.max(now, (ms(r.out_at) ?? now) + TEAM_HOLD_MS) : now;
    const half = HOUR / 2;
    // Due at four runs in the last hours and still not sent: something else holds it back, so we do not promise it.
    let missed = 0;
    for (let t = Math.ceil((now - 4 * HOUR - 22 * 60_000) / half) * half + 22 * 60_000; t < now; t += half) if (isDaytimeManila(t) && quietDue(row, t, true).kind) missed += 1;
-   if (missed >= 4) return null;
-   for (let t = Math.ceil((now + wait - 22 * 60_000) / half) * half + 22 * 60_000; t < now + 9 * DAY; t += half) {
+   if (missed >= 4 && !held) return null;
+   for (let t = Math.ceil((from - 22 * 60_000) / half) * half + 22 * 60_000; t < now + 9 * DAY; t += half) {
       if (!isDaytimeManila(t)) continue;
       const due = quietDue(row, t, true);
       if (due.kind) return { kind: due.kind, at: t };

@@ -331,12 +331,13 @@ sign-in, an answer, a paper).
 - **At most one reminder in 20 hours**, whoever sent it: `quiet_rows.told_at` counts the sign-up reminders, the paper reminders,
   proof links, the AI's questions and the team's button. A new kind of reminder gets a line in `app_private.our_reminders`. At most 4 in 14 days.
 - **Left alone** (`quiet_rows.skip`): decided, blocked, test accounts, lenders, Indonesia, went on with another account, wrote STOP,
-  said they do not want the loan, asked something nobody answered (`stuck_chats`), a person of the team wrote in the last 2
-  hours, told to come back on a later day, a betting question is open, a sign-up reminder still to come, quiet for over 14 days
+  said they do not want the loan, asked something nobody answered (`stuck_chats`), a person of the team wrote by hand in
+  the last 20 hours (as after a reminder of our own: `TEAM_HOLD_MS`), told to come back on a later day, a betting question is open, a sign-up reminder still to come, quiet for over 14 days
   before this started.
 - A warning or a pause waits until our reader has seen their last message in the chat.
 - Their page shows what went out: it is kept in `person_updates` too, "by the quiet check".
 
-Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migration `20261227160000_quiet_check.sql`.
+Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` (sending), migrations `20261227160000_quiet_check.sql`
+and `20261227235800_team_message_holds_reminder.sql`.
 Switch: `telegram_bot_settings.quiet_check` = `on`. Dry look, sends nothing: `{"quiet_check": true, "dry": true}`, with `"ids"` for some
 people only. Tests: `_shared/quietCheck.test.ts`, `supabase/tests/quiet_check.sh`.

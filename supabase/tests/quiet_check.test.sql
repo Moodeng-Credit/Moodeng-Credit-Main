@@ -91,6 +91,10 @@ begin
   perform pg_temp.want('asked us something, no answer yet', pg_temp.skip('asks'), 'waits_for_us');
   perform pg_temp.person('typed'); update public.messenger_contacts set team_typed_at = now() - interval '1 hour' where contact_id = 'typed';
   perform pg_temp.want('the team is in the chat', pg_temp.skip('typed'), 'team_in_chat');
+  update public.messenger_contacts set team_typed_at = now() - interval '19 hours' where contact_id = 'typed';
+  perform pg_temp.want('the team wrote by hand 19 hours ago: still held', pg_temp.skip('typed'), 'team_in_chat');
+  update public.messenger_contacts set team_typed_at = now() - interval '21 hours' where contact_id = 'typed';
+  perform pg_temp.want('21 hours ago: the check goes on', pg_temp.skip('typed'), 'go');
   v := pg_temp.person('later'); insert into public.pre_screenings (user_id, status) values (v, 'open') returning id into s;
   insert into public.intake_interviews values (s, current_date + 20, '{"closed": "not_now"}');
   perform pg_temp.want('told to come back later', pg_temp.skip('later'), 'not_now');
