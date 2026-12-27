@@ -1,4 +1,4 @@
--- Tests for 20261227220000_betting_line_two_more.sql (the "Betting" line of the checklist). Run with
+-- Tests for 20261227223000_betting_line_two_more.sql (the "Betting" line of the checklist). Run with
 -- supabase/tests/betting_line.sh. Expected last line "N/N passed". Made-up people only.
 \if :{?run_tests}
 \set ON_ERROR_STOP 1
