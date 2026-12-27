@@ -90,3 +90,18 @@ Deno.test('toItemMarks: no list, or not a list = no marks, so the link is never 
 Deno.test('toItemMarks: files the AI did not get are "unseen", never ok', () => {
    assertEquals(toItemMarks({ papers: [{ n: 1, mark: 'unseen', why: '' }] }, ASKED), [{ item: 'papers_history', mark: 'unseen' }]);
 });
+
+Deno.test('toItemMarks: a missing paper keeps what they have to do, when it is one of the kinds we know', () => {
+   const raw = {
+      papers: [
+         { n: 1, mark: 'missing', why: 'Only the first page', need: 'part' },
+         { n: 2, mark: 'missing', why: 'A selfie', need: 'send something nice' },
+         { n: 3, mark: 'ok', why: '', need: 'part' }
+      ]
+   };
+   assertEquals(toItemMarks(raw, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]), [
+      { item: 'a', mark: 'missing', why: 'Only the first page', need: 'part' },
+      { item: 'b', mark: 'missing', why: 'A selfie' },
+      { item: 'c', mark: 'ok' }
+   ]);
+});
