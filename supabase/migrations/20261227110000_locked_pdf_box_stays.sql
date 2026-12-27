@@ -2,9 +2,10 @@
 --
 -- Somebody was asked for one month of history, sent a locked PDF, and then two screenshots of 8 days. Any later history
 -- counted as "sent it another way", so the box went away: the PDF stayed closed, the month stayed missing, and nobody
--- asked for either. Now, for the paper that asks for one month (papers_history), later histories replace the locked PDF
--- only when together they span a month (27 days between the first and last date: February has 28), or when a date could
--- not be read (as before: a person looks). Every other ask is as it was.
+-- asked for either. Now, for the fixed asks for a month or more of history (papers_history, and the call sheet's wallet,
+-- bank and cf_bank), later histories replace the locked PDF only when together they span a month (27 days between the
+-- first and last date: February has 28), or when a date could not be read (as before: a person looks). Every other ask,
+-- the ones the team writes by hand included, is as it was.
 --
 -- Only the second "not exists" of app_private.link_pdf_waits changes. Read by /proof, Home, the stuck list.
 
@@ -37,7 +38,7 @@ returns jsonb language sql stable security definer set search_path to '' as $$
                  when w.label ~* 'payslip|your company|you earn' then d.doc_type not in ('gcash_history', 'maya_history', 'bank_statement', 'remittance')
                  else false end) d
     having count(*) > 0
-       and (w.item is distinct from 'papers_history'
+       and (coalesce(w.item, '') not in ('papers_history', 'wallet', 'bank', 'cf_bank')
             or bool_or(d.from_day is null or d.to_day is null)
             or max(d.to_day) - min(d.from_day) >= 27));
 $$;

@@ -15,6 +15,7 @@ import { type LockedRow, type PdfBucket, waitingPdfs } from './lockedPdfRows.ts'
 import { tryOnWaiting } from './lockedPdfs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
+import { HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -43,8 +44,8 @@ const PAGE_TEXT: Record<Lang, (first: string, url: string) => string> = {
    id: (f, url) =>
       `Hai ${f}! 🔒 PDF yang kamu kirim terkunci, jadi belum bisa kami buka. Buka halamanmu dan bantu kami membukanya di sana 👉 ${url}\n\nTidak berhasil? Tambahkan screenshot setiap halaman di sana 📸 Jangan kirim kata sandi di chat ini.`
 };
-/** One message covers every locked file of the same link: the page asks for each. */
-const SAME_LINK_QUIET_MS = 3_600_000;
+/** One message an hour covers every locked file they sent through a link: the page asks for each. */
+const PAGE_ASK_KEY = 'locked_link_pdf';
 
 type Person = {
    username: string | null;
@@ -71,17 +72,6 @@ const proofPage = async (svc: SupabaseClient, requestId: string): Promise<string
    const token = (data as { token?: string | null } | null)?.token;
    return token ? `https://moodeng.app/proof/${token}` : null;
 };
-/** Another file of this link was asked about in the last hour and is still locked. */
-const askedJustNow = async (svc: SupabaseClient, requestId: string, paths: string[]): Promise<boolean> => {
-   const { data } = await svc
-      .from('locked_pdfs')
-      .select('path')
-      .eq('bucket', 'proof-requests')
-      .eq('source_id', requestId)
-      .is('opened_at', null)
-      .gte('asked_at', new Date(Date.now() - SAME_LINK_QUIET_MS).toISOString());
-   return ((data ?? []) as Array<{ path: string }>).some((r) => !paths.includes(r.path));
-};
 
 /** Ask once per file. Returns what happened, for the team's line. Never throws. */
 export async function askPdfPassword(svc: SupabaseClient, userId: string, bucket: PdfBucket, paths: string[]): Promise<string> {
@@ -100,12 +90,25 @@ export async function askPdfPassword(svc: SupabaseClient, userId: string, bucket
          .select('path, source_id');
       if (!claimed?.length) return 'We already asked them for the password.';
       const lang = langOf(u.preferred_locale, u.market);
-      const request = bucket === 'proof-requests' ? (claimed as Array<{ source_id: string | null }>)[0].source_id : null;
+      const mine = claimed as Array<{ path: string; source_id: string | null }>;
+      const request = bucket === 'proof-requests' ? mine[0].source_id : null;
       const page = request ? await proofPage(svc, request) : null;
-      if (page && (await askedJustNow(svc, request!, paths))) return 'We already asked them about another locked file on the same link. Their page takes this one too.';
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: page ? PAGE_TEXT[lang](firstOf(u), page) : ASK_TEXT[lang](firstOf(u), await sendLinkFor(svc, userId)) });
+      /** Not told after all: the next read may ask about these (never touches a file asked about earlier). */
+      const notAsked = () =>
+         svc
+            .from('locked_pdfs')
+            .update({ asked_at: null })
+            .eq('bucket', bucket)
+            .in('path', mine.map((r) => r.path));
+      if (page && !(await sayOnce(svc, u.messenger_psid, PAGE_ASK_KEY, HOUR_MIN))) {
+         await notAsked();
+         return 'We already asked in the last hour to open their locked files on their page. It takes this one too.';
+      }
+      const text = page ? PAGE_TEXT[lang](firstOf(u), page) : ASK_TEXT[lang](firstOf(u), await sendLinkFor(svc, userId));
+      const sent = await sendMessengerMessage(u.messenger_psid, { text });
       if (!sent.ok) {
-         await svc.from('locked_pdfs').update({ asked_at: null }).eq('bucket', bucket).in('path', paths);
+         await notAsked();
+         if (page) await unsay(svc, u.messenger_psid, PAGE_ASK_KEY);
          return byHand;
       }
       // Screenshots they still send in the chat count as their proof (messengerPhotoIntake.ts).

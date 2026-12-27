@@ -120,6 +120,8 @@ select pg_temp.ok('month: all of February is a month', proof_link_locked(pg_temp
 delete from income_documents; select pg_temp.hist('2026-13-45', null);
 select pg_temp.ok('month: a date nobody can read is for a person to look at, and never an error', proof_link_locked(pg_temp.tok()) is null);
 delete from income_documents; select pg_temp.hist('2026-12-10', '2026-12-17');
+update proof_requests set items = '[{"id":"wallet","label":"GCash or Maya history"}]', files = '[{"item":"wallet","path":"x/p.pdf"}]' where token = pg_temp.tok();
+select pg_temp.ok('the call sheet''s history ask: the same', proof_link_locked(pg_temp.tok())->>'tries_left' = '10');
 update proof_requests set items = '[{"id":"q1","label":"Your GCash history"}]', files = '[{"item":"q1","path":"x/p.pdf"}]' where token = pg_temp.tok();
 select pg_temp.ok('another ask: any later history replaces it, as before', proof_link_locked(pg_temp.tok()) is null);
 select 'all passed';

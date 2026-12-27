@@ -61,6 +61,13 @@ const fake = (tables: Record<string, Any[]>, files: Record<string, Uint8Array>) 
       log,
       svc: {
          from,
+         // messenger_say_once: yes only the first time (tests that move an hour on empty the table).
+         rpc: (_name: string, a: Any) => {
+            const said = (tables.messenger_said ??= []);
+            if (said.some((r) => r.contact_id === a.p_contact && r.key === a.p_key)) return Promise.resolve({ data: false, error: null });
+            said.push({ contact_id: a.p_contact, key: a.p_key });
+            return Promise.resolve({ data: true, error: null });
+         },
          auth: { admin: { getUserById: () => Promise.resolve({ data: { user: { phone: '639170004567' } } }) } },
          storage: {
             from: (bucket: string) => ({
@@ -214,18 +221,18 @@ Deno.test('a proof link: sent to their own page, never "reply with the password"
       const { svc } = fake(tables, {});
       const sent = await withFetch(async () => {
          assert((await askPdfPassword(svc, U, 'proof-requests', ['a.pdf'])).startsWith('We asked'));
-         assert((await askPdfPassword(svc, U, 'proof-requests', ['b.pdf'])).startsWith('We already'));
+         // A read names every file that is still locked: the first one keeps its mark.
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['a.pdf', 'b.pdf'])).startsWith('We already'));
       });
       const chatOut = sent.filter((s) => s.includes('/proof/'));
       assertEquals(chatOut.length, 1, sent.join('\n'));
       assert(chatOut[0].includes(`https://moodeng.app/proof/${token}`));
       assert(!/reply here|i-reply|balas di sini/i.test(chatOut[0]), chatOut[0]);
-      // The first one opened: a new locked file is asked about again.
-      tables.locked_pdfs[0].opened_at = new Date().toISOString();
-      tables.locked_pdfs.push(row('c.pdf'));
-      tables.locked_pdfs[1].opened_at = new Date().toISOString();
+      // The quiet one was not marked as asked, so the next read after the hour asks.
+      assertEquals(tables.locked_pdfs.map((r) => Boolean(r.asked_at)), [true, false]);
+      tables.messenger_said = [];
       await withFetch(async () => {
-         assert((await askPdfPassword(svc, U, 'proof-requests', ['c.pdf'])).startsWith('We asked'));
+         assert((await askPdfPassword(svc, U, 'proof-requests', ['b.pdf'])).startsWith('We asked'));
       });
    }
 });
