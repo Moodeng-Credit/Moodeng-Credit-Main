@@ -342,6 +342,18 @@ drop trigger if exists zz_last_check_held on public.loans;
 create trigger zz_last_check_held after update of on_hold_since on public.loans
   for each row when (new.on_hold_reason = 'awaiting_proof' and old.on_hold_reason is distinct from 'awaiting_proof') execute function app_private.last_check_on_hold();
 
+-- ── 5 ── The team's rules map reads the switch too.
+do $do$
+declare
+  d text := coalesce((select pg_get_functiondef(p.oid) from pg_proc p where p.oid = to_regprocedure('public.admin_rules_map(uuid[])')), '');
+begin
+  if d <> '' and position('''last_check''' in d) = 0 then
+    if position('''sample_papers'')' in d) = 0 then raise exception 'admin_rules_map changed: add last_check by hand'; end if;
+    execute replace(d, '''sample_papers'')', '''sample_papers'', ''last_check'')');
+  end if;
+end;
+$do$;
+
 revoke all on function app_private.last_check_on() from public, anon, authenticated;
 revoke all on function app_private.last_check(uuid) from public, anon, authenticated;
 revoke all on function app_private.last_check_on_hold() from public, anon, authenticated;

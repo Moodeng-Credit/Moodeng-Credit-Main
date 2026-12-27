@@ -607,13 +607,14 @@ export const askOnceMore = async (supabase: SupabaseClient, id: string, open: st
    });
    if (!list.length) return false;
    const sendNo = Number(row.submit_count) || 1;
-   const { data: saved, error } = await supabase
+   const save = supabase
       .from('proof_requests')
       .update({ ai_ask: { ...nextRound(before, sendNo, list, new Date().toISOString()), last: true } })
       .eq('id', id)
       .eq('status', 'submitted')
-      .eq('submit_count', sendNo)
-      .select('id');
+      .eq('submit_count', sendNo);
+   // Only on the round we looked at: two last checks at the same moment ask once.
+   const { data: saved, error } = await (before ? save.eq('ai_ask->>at', before.at) : save.is('ai_ask', null)).select('id');
    if (error) console.error('last check: questions not saved', error.message);
    return !error && !!saved?.length;
 };
