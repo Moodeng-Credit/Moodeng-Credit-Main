@@ -9,6 +9,7 @@ import { postDiscord } from './discord.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
 import { formatCallTime, formatCallTimeForTeam, newConfirmToken, sendBookedMessenger, sendMovedSoonerMessenger, sendTextReminderAsk } from './videoCall.ts';
+import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import {
    bookingCooldownUntil,
@@ -540,9 +541,13 @@ export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null
             messengerSent = sent.ok;
             if (!sent.ok) console.log('calcom-round-robin: messenger confirmation skipped:', sent.reason);
             // No mobile number on file (they didn't sign up by phone): ask for one, for the text reminder.
-            if (sent.ok && (await wantsTextReminderAsk(svc, user.id))) {
+            // Not again when they pick another time the same day.
+            if (sent.ok && (await wantsTextReminderAsk(svc, user.id)) && (await sayOnce(svc, booked.messenger_psid, 'text_reminder_ask', DAY_MIN))) {
                const asked = await sendTextReminderAsk(booked);
-               if (!asked.ok) console.log('calcom-round-robin: text reminder ask skipped:', asked.reason);
+               if (!asked.ok) {
+                  console.log('calcom-round-robin: text reminder ask skipped:', asked.reason);
+                  await unsay(svc, booked.messenger_psid, 'text_reminder_ask');
+               }
             }
          }
          // Bookings go to the call-changes ("rearrange meetings") group with their 🔄 Change time
