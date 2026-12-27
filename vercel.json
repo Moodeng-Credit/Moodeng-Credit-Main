@@ -25,6 +25,7 @@
     { "src": "^/how-to-repay/?$", "dest": "/landing/how-to-repay.html" },
     { "src": "^/gcrypto(?:/[0-9.]+)?/?$", "dest": "/gcrypto-guide.html" },
     { "src": "^/pdax(?:/[0-9.]+)?/?$", "dest": "/pdax-guide.html" },
+    { "src": "^/watch/(?:gcrypto|pdax)(?:/(?:fil|en))?/?$", "dest": "/cash-out-video.html" },
     { "src": "^/credit-levels/?$", "dest": "/landing/credit-levels.html" },
     { "src": "^/stocks/?$", "dest": "/landing/stocks.html" },
     { "src": "^/about/?$", "dest": "/landing/about.html" },
