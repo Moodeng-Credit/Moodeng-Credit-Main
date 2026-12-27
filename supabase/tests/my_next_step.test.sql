@@ -85,6 +85,12 @@ select pg_temp.is('ID checked, ' || st || ': no card', pg_temp.step(30 + i), 'no
 select pg_temp.person(50, 'approved'), pg_temp.req(50, '1 day', 'awaiting_call');
 select pg_temp.stage(50, 'call', 'them', 'call_not_booked', '{"request_id": "x"}');
 select pg_temp.is('a held request waits for a call: the step stays', pg_temp.step(50), 'book_call');
+-- ID checked, but our team said yes to a call only (call_comes_first): the call steps show, nothing else of sign-up does.
+insert into public.test_call_first select pg_temp.u(30 + i) from generate_series(1, 6) i;
+select pg_temp.is('ID checked, call first, ' || st || ': the call is their step', pg_temp.step(30 + i), want)
+  from (values (4, 'no call', 'book_call'), (5, 'call booked', 'call_booked'), (6, 'call done', 'call_done')) v(i, st, want);
+select pg_temp.is('ID checked, call first: no interview step', pg_temp.step(33), 'none');
+delete from public.test_call_first;
 select pg_temp.is('and is booked on the request itself', pg_temp.ask(50)->>'link', '/request-board?highlight=' || (select id from public.loans where borrower_user_id = pg_temp.u(50)));
 
 -- ── Holds nobody hears about here ──
@@ -285,6 +291,8 @@ create function app_private.old_loan_plan_sums(p uuid) returns table (attached n
   select coalesce(sum(x.paid), 0), coalesce(sum(x.paid), 0) from public.old_loan_plan_loans x where x.plan_id = p $$;
 -- Past due the day after the due day (the live one also knows the time zone and loans in 2 parts).
 create function app_private.loan_past_due_at(l public.loans) returns timestamptz language sql stable as $$ select l.due_date + interval '1 day' $$;
+create table public.test_call_first (user_id uuid primary key);
+create function public.call_comes_first(p uuid) returns boolean language sql stable as $$ select exists (select 1 from public.test_call_first c where c.user_id = p) $$;
 create function public.needs_pre_kyc_gate(p uuid) returns boolean language sql stable as $$
   select u.is_didit is distinct from 'ACTIVE' and u.loan_access_status is distinct from 'approved'
      and not exists (select 1 from public.loans l where l.borrower_user_id = u.id and l.funded_at is not null) from public.users u where u.id = p $$;

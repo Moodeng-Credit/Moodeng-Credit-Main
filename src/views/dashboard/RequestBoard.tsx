@@ -25,6 +25,7 @@ import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
+import NextStepCard from '@/components/NextStepCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
@@ -40,6 +41,7 @@ import { useClickOutside } from '@/hooks/useClickOutside';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
+import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
@@ -81,6 +83,7 @@ import {
 import { ID_PATHS } from '@/lib/idTrack';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
+import { isCallStep } from '@/lib/nextStepModel';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
@@ -1015,6 +1018,8 @@ function RequestBoard$() {
    const canMirrorTeamDraft = Boolean(user?.id) && effectiveUser?.id === user?.id && isBorrower;
    // "Your request" (switch request_status_card): where their request is and what is missing. Off = nothing below changes.
    const myRequest = useRequestStatus(canMirrorTeamDraft && !shouldShowBorrowerTour ? user?.id : null);
+   // Their next step in the words home uses, in place of the apply card.
+   const boardNext = useNextStepInstead(user, journey, canMirrorTeamDraft && !shouldShowBorrowerTour && !isIndo);
    const refreshMyRequestRef = useRef(myRequest.refresh);
    refreshMyRequestRef.current = myRequest.refresh;
    const cardLanguage = locale === 'fil' ? 'fil' : 'en';
@@ -2712,10 +2717,12 @@ function RequestBoard$() {
                                              </span>
                                              <span className="whitespace-nowrap text-md-b3 font-semibold text-md-red-800">Not Verified</span>
                                           </span>
-                                          {/* Narrow phones: the journey card right below has the same action as a big button. */}
-                                          <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
-                                             <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
-                                          </span>
+                                          {/* The card right below has the same action as a big button (always, once it is their next step). */}
+                                          {boardNext.card || boardNext.soon ? null : (
+                                             <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
+                                                <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
+                                             </span>
+                                          )}
                                        </button>
                                     )
                                  ) : (
@@ -2828,11 +2835,12 @@ function RequestBoard$() {
                   ) : null}
 
                   {/* Missing Messenger or WhatsApp: say so before they fill in a request. */}
-                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? <ContactLinesCard next="loan" /> : null}
+                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode && !boardNext.card ? <ContactLinesCard next="loan" /> : null}
 
                   {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public. An unsent request takes its
-                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. */}
-                  {myDraft && myRequest.card ? (
+                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. Not while the call
+                      comes first. */}
+                  {myDraft && myRequest.card && !isCallStep(boardNext.card) ? (
                      <RequestStatusCard
                         busy={isOpeningLoanRequest}
                         card={myRequest.card}
@@ -2841,6 +2849,12 @@ function RequestBoard$() {
                         onDismiss={() => setDismissedRequest(dismissRequestCard(myDraft))}
                         request={myDraft}
                      />
+                  ) : boardNext.card ? (
+                     <div data-tour-target="request-apply-card">
+                        <NextStepCard card={boardNext.card} language={cardLanguage} where="board" />
+                     </div>
+                  ) : boardNext.soon ? (
+                     <div aria-hidden="true" className="h-[196px] rounded-md-lg border border-[#f0f0f0] bg-md-primary-100" />
                   ) : isAuthenticated && isBorrower && hasSelectedRole ? (
                      <div
                         className={`bg-md-primary-100 border rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3 ${

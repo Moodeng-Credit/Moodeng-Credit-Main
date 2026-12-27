@@ -86,6 +86,7 @@ export const NEXT_STEP_SAMPLES = {
    answers_in: { ...base('decision', 'us', 'answers_in'), since: ago(9 * 24) },
    answer_chat: { ...base('asked', 'them', 'answer_chat'), link: 'messenger' },
    book_call: { ...base('book_call', 'them', 'book_call'), link: '/onboarding/connect' },
+   call_released: { ...base('book_call', 'them', 'book_call'), link: '/onboarding/connect', blocker: 'call_slot_released' },
    rebook_call: { ...base('book_call', 'them', 'rebook_call'), link: '/onboarding/connect' },
    call_again: { ...base('call', 'them', 'call_again'), link: '/onboarding/connect', since: ago(3 * 24) },
    call_booked: { ...base('call', 'them', 'call_booked'), link: '/onboarding/connect', callAt: ago(-50) },
