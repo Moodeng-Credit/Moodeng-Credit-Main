@@ -90,9 +90,13 @@ describe('ContactsStep on iPhone', () => {
          await Promise.resolve();
       });
       expect(openSpy).not.toHaveBeenCalled();
-      expect(container.textContent).toContain('Confirming on Messenger');
-      const again = Array.from(container.querySelectorAll('a')).find((a) => a.textContent === 'Open Messenger again');
+      // Back in Safari: the code is on the screen to paste, and the second tap is the same kind of link (#2713).
+      expect(container.textContent).toContain('MDNG-IOS123');
+      expect(container.textContent).toContain('Paste it in our chat, then Send.');
+      const again = Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === 'Open Messenger');
+      expect(again?.getAttribute('href')).toContain('m.me/');
       expect(again?.getAttribute('href')).toContain('MDNG-IOS123');
+      expect(again?.getAttribute('target')).toBeNull();
    });
 
    it.each([
