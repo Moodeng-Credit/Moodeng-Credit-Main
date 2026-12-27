@@ -4,6 +4,21 @@
 
 export type Outcome = 'lend' | 'ask' | 'reject';
 /** history = the 30-day GCash, Maya or bank history. chat = a photo from the Messenger chat that did not become a paper. */
+export type BetLooks = 'agent' | 'gambler' | 'cant_tell';
+export type BetSays = 'agent' | 'for_others' | 'self' | 'denies' | 'nothing';
+/** `looks` and the numbers beside it are written since 2026-12-28 (the batch's RULES.md): older answers do not have them. */
+export type Betting = {
+   found: boolean;
+   names: string[];
+   total_out: number | null;
+   came_back?: number | null;
+   from_people?: number | null;
+   people?: number | null;
+   looks?: BetLooks | null;
+   they_say?: BetSays | null;
+   looks_why?: string | null;
+};
+
 export type SendKind = 'sign_up' | 'income' | 'proof' | 'history' | 'chat';
 
 export interface Sign {
@@ -47,7 +62,7 @@ export interface ClaudeRead {
       papers?: ClaudePaper[];
       monthly_income?: number | null;
       income_note?: string | null;
-      betting?: { found: boolean; names: string[]; total_out: number | null };
+      betting?: Betting;
       good?: Sign[];
       bad?: Sign[];
       why?: string | null;
@@ -88,6 +103,40 @@ const SAYS: Record<string, Outcome> = {
 
 const careful = (answers: Array<Outcome | undefined>): Outcome | null =>
    answers.reduce<Outcome | null>((worst, a) => (a && (!worst || RANK[a] > RANK[worst]) ? a : worst), null);
+
+const LOOKS: Record<BetLooks, string> = { agent: 'an agent', gambler: 'a gambler', cant_tell: "can't tell" };
+const THEY_SAY: Record<BetSays, string> = {
+   agent: 'They say they are an agent.',
+   for_others: 'They say it was for other people.',
+   self: 'They say they bet themselves.',
+   denies: 'They say it is not theirs.',
+   nothing: 'They told us nothing about it.'
+};
+
+/**
+ * Agent or gambler, as Claude read it from the money alone (people do not answer honestly about it). Null = no label yet
+ * (an answer from before 2026-12-28). `clash` = what they say is kinder than what the money shows. It decides nothing.
+ */
+export const betLooks = (
+   b: Betting | null | undefined
+): { looks: string; numbers: string; says: string | null; why: string | null; clash: boolean } | null => {
+   if (!b?.found || !b.looks || !(b.looks in LOOKS)) return null;
+   const numbers = [
+      b.total_out ? `${peso(b.total_out)} to the sites` : null,
+      b.came_back ? `${peso(b.came_back)} came back` : b.total_out ? 'nothing came back' : null,
+      b.from_people ? `${peso(b.from_people)} came in from ${b.people ? `${b.people} ` : ''}other people` : 'no money from other people'
+   ]
+      .filter(Boolean)
+      .join(', ');
+   const says = b.they_say && b.they_say in THEY_SAY ? THEY_SAY[b.they_say] : null;
+   return {
+      looks: LOOKS[b.looks],
+      numbers,
+      says,
+      why: b.looks_why?.trim() || null,
+      clash: b.looks === 'gambler' && (b.they_say === 'agent' || b.they_say === 'for_others' || b.they_say === 'denies')
+   };
+};
 
 /** Betting our app found and Claude did not, in pesos: Claude missed it, or never got that paper. 0 = nothing missed. */
 export const missedBet = (r: Pick<ClaudeRead, 'main_ai' | 'read'>): number =>
