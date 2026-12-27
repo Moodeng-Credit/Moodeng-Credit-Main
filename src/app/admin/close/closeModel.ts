@@ -114,6 +114,15 @@ export function checkedWords(board: CloseBoard, now: number): string {
 }
 
 /** The same four soft colours for the same person every time, so faces without a photo still differ. */
+/**
+ * "$10 for school" → the amount for the corner and "Loan for school" for the line under their job. In one piece in the
+ * corner it pushed the name into a column two letters wide. Pure.
+ */
+export function wantsParts(wants: string | null): { amount: string | null; what: string | null } {
+   const [, amount, what] = /^(\$[\d.,]+)?\s*(.*)$/.exec(wants?.trim() ?? '') ?? [];
+   return { amount: amount || null, what: what ? `Loan ${what.charAt(0).toLowerCase()}${what.slice(1)}` : null };
+}
+
 export const tintOf = (userId: string) => [...userId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 4;
 
 export const readyQuestions = (first: string) => [

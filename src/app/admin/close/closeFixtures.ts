@@ -69,8 +69,8 @@ const NOW: ClosePerson[] = [
    person({
       userId: 'c-liza',
       name: 'Liza Navarro',
-      job: 'Online seller',
-      wants: '$10',
+      job: 'Customer Service Representative',
+      wants: '$10 for school',
       lane: 'now',
       leftLine: 'The bill is in another name',
       waiting: '2 days',
@@ -130,6 +130,7 @@ const SOON: ClosePerson[] = [
       userId: 'c-arnel',
       name: 'Arnel Cruz',
       job: 'Tricycle driver',
+      wants: 'For school',
       lane: 'soon',
       done: 4,
       left: ['Payslip', 'GCash history', 'Electric bill'],

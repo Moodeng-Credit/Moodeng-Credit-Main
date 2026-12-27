@@ -18,6 +18,7 @@ import {
    type Local,
    type Note,
    tintOf,
+   wantsParts,
    whenWords
 } from '@/app/admin/close/closeModel';
 import PersonLink from '@/app/admin/trail/PersonLink';
@@ -95,6 +96,7 @@ export default function CloseCard(props: CloseCardProps) {
          ) : null}
       </figure>
    ) : null;
+   const wants = wantsParts(p.wants);
 
    return (
       <article
@@ -118,16 +120,19 @@ export default function CloseCard(props: CloseCardProps) {
                   {p.first}
                </PersonLink>
                {open ? (
-                  <span className="bento-dim">{p.job ?? 'Job not told yet'}</span>
+                  <>
+                     <span className="bento-dim">{p.job ?? 'Job not told yet'}</span>
+                     {wants.what ? <span className="bento-dim">{wants.what}</span> : null}
+                  </>
                ) : (
                   <span className="bento-close-left">{p.leftLine}</span>
                )}
                {p.joined && p.lane !== 'new' ? <span className="bento-close-new">New</span> : null}
             </span>
-            {p.wants ? (
+            {wants.amount ? (
                <span className="bento-close-wants">
                   <span className="sr-only">Wants </span>
-                  <b className="bento-num">{p.wants}</b>
+                  <b className="bento-num">{wants.amount}</b>
                </span>
             ) : null}
          </header>
