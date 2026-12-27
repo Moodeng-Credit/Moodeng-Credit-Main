@@ -1,5 +1,6 @@
 import { type Contact, promiseOf } from '@/app/admin/collect/contactModel';
 import type { BookRow } from '@/app/admin/collect/lateBook';
+import type { LateChat } from '@/app/admin/home/lateChats';
 import type { CallRow } from '@/lib/callQueue';
 
 // Admin → Home, "Late: contact these people": the same late loans as Collect (rowsInBand(book, 'late') in lateBook.ts),
@@ -11,6 +12,8 @@ export const REST_DAYS = 2;
 export type ContactStep =
    /** They promised a day, it is over, and the loan is still open. */
    | 'promise-passed'
+   /** They wrote to us (or tapped a button) in the last days, after anything we wrote: the moment to answer. */
+   | 'wrote'
    /** Nobody wrote to them in the last days. */
    | 'contact'
    /** We just wrote or talked: give them a moment. */
@@ -31,6 +34,10 @@ export interface LateContact {
    promise: string | null;
    /** The last message or talk we saved. Null = none saved, or the read failed: see `contacts` of the activity. */
    last: Contact | null;
+   /** A person of the team typed to them on Messenger, and that is newer than anything saved here. */
+   typedAt: string | null;
+   /** When they wrote to us, only with step 'wrote'. */
+   wroteAt: string | null;
    /** Times tried on today's call list. */
    tried: number;
 }
@@ -40,14 +47,21 @@ export interface LateActivity {
    calls: ReadonlyMap<string, CallRow> | null;
 }
 
-const RANK: Record<ContactStep, number> = { 'promise-passed': 0, contact: 1, resting: 2, promised: 3 };
+const RANK: Record<ContactStep, number> = { 'promise-passed': 0, wrote: 1, contact: 2, resting: 3, promised: 4 };
+const time = (at: string | null | undefined): number => (at ? Date.parse(at) || 0 : 0);
 
 /**
- * Who to write to first: a promise that was not kept, then the ones nobody wrote to, then the ones we just wrote to, then
- * the ones whose promised day is still ahead. In each of them the most recently late first: they are the easiest to get
- * back, and somebody 30 days late does not stand over everyone for weeks. `activity` = null: not read (yet). Pure.
+ * Who to write to first: a promise that was not kept, then the ones who just wrote to us, then the ones nobody wrote to,
+ * then the ones we just wrote to, then the ones whose promised day is still ahead. In each of them the most recently late first: they are the easiest to get
+ * back, and somebody 30 days late does not stand over everyone for weeks. `activity` or `chats` = null: not read (yet). Pure.
  */
-export function lateToContact(rows: readonly BookRow[], activity: LateActivity | null, today: string, now: number): LateContact[] {
+export function lateToContact(
+   rows: readonly BookRow[],
+   activity: LateActivity | null,
+   today: string,
+   now: number,
+   chats: ReadonlyMap<string, LateChat> | null = null
+): LateContact[] {
    const byPerson = new Map<string, BookRow[]>();
    for (const row of rows) byPerson.set(row.userId, [...(byPerson.get(row.userId) ?? []), row]);
    return [...byPerson.entries()]
@@ -58,15 +72,21 @@ export function lateToContact(rows: readonly BookRow[], activity: LateActivity |
          const promises = loans.flatMap((loan) => promiseOf(mine, loan.loanId, activity?.calls?.get(loan.loanId)) ?? []);
          // With more than one loan: a day that passed comes before a day still ahead.
          const promise = promises.sort()[0] ?? null;
-         const rested = last ? now - Date.parse(last.at) < REST_DAYS * 86_400_000 : false;
+         const chat = chats?.get(userId);
+         const typed = time(chat?.typedAt) > time(last?.at);
+         const ours = Math.max(time(chat?.typedAt), time(last?.at));
+         const fresh = (at: number) => at > 0 && now - at < REST_DAYS * 86_400_000;
+         const wrote = time(chat?.wroteAt) > ours && fresh(time(chat?.wroteAt));
          return {
             userId,
             loans,
             dollars: Math.round(loans.reduce((sum, loan) => sum + loan.dueDollars, 0) * 100) / 100,
             daysLate: loans[0].daysLate ?? 0,
-            step: promise ? (promise < today ? 'promise-passed' : 'promised') : rested ? 'resting' : 'contact',
+            step: promise ? (promise < today ? 'promise-passed' : 'promised') : wrote ? 'wrote' : fresh(ours) ? 'resting' : 'contact',
             promise,
             last,
+            typedAt: typed ? (chat?.typedAt ?? null) : null,
+            wroteAt: wrote ? (chat?.wroteAt ?? null) : null,
             tried: loans.reduce((most, loan) => Math.max(most, activity?.calls?.get(loan.loanId)?.tried ?? 0), 0)
          };
       })

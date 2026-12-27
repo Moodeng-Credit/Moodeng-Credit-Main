@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Contact } from '@/app/admin/collect/contactModel';
 import type { BookRow } from '@/app/admin/collect/lateBook';
+import { type LateChat, loadLateChats, readChats } from '@/app/admin/home/lateChats';
 import { type LateActivity, lateToContact } from '@/app/admin/home/lateToContact';
 import type { CallRow } from '@/lib/callQueue';
 
@@ -95,5 +96,52 @@ describe('who to contact first', () => {
          NOW
       );
       expect(person).toMatchObject({ step: 'promise-passed', promise: '2026-12-20', tried: 2, last: null });
+   });
+});
+
+describe('what happened in the Messenger inbox', () => {
+   const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+   const chat = (typed: number | null, wrote: number | null): LateChat => ({
+      typedAt: typed == null ? null : ago(typed),
+      wroteAt: wrote == null ? null : ago(wrote)
+   });
+   const who = (chats: Record<string, LateChat>, contacts: Contact[] = []) =>
+      lateToContact([row('a', 2), row('b', 5), row('c', 9)], activity(contacts), TODAY, NOW, new Map(Object.entries(chats)));
+
+   it('written to in the inbox: they get two days, then they are back', () => {
+      expect(who({ a: chat(3, null) }).map((one) => [one.userId, one.step])).toEqual([
+         ['b', 'contact'],
+         ['c', 'contact'],
+         ['a', 'resting']
+      ]);
+      expect(who({ a: chat(50, null) })[0]).toMatchObject({ userId: 'a', step: 'contact', typedAt: ago(50) });
+   });
+
+   it('they wrote after us: on top, until we answer or two days are over', () => {
+      expect(who({ c: chat(10, 1) })[0]).toMatchObject({ userId: 'c', step: 'wrote', wroteAt: ago(1) });
+      expect(who({ c: chat(null, 40) })[0]).toMatchObject({ userId: 'c', step: 'wrote' });
+      expect(who({ c: chat(1, 10) }).at(-1)).toMatchObject({ userId: 'c', step: 'resting', wroteAt: null });
+      expect(who({ c: chat(null, 60) })[0]).toMatchObject({ userId: 'a', step: 'contact' });
+      // A talk saved in the admin after their message is an answer too.
+      expect(who({ c: chat(null, 10) }, [contact('c', 2)]).at(-1)).toMatchObject({ userId: 'c', step: 'resting' });
+   });
+
+   it('the newest of the two is shown: the saved talk or the inbox', () => {
+      expect(who({ a: chat(3, null) }, [contact('a', 1)]).at(-1)).toMatchObject({ userId: 'a', typedAt: null });
+      expect(who({ a: chat(1, null) }, [contact('a', 3)]).at(-1)).toMatchObject({ userId: 'a', typedAt: ago(1) });
+   });
+
+   it('what they promised still counts most', () => {
+      expect(who({ a: chat(null, 1) }, [promised('a', '2026-12-29')]).at(-1)).toMatchObject({ userId: 'a', step: 'promised' });
+   });
+
+   it('two chats of one person: the newest time of each; nobody asked for = nothing read', async () => {
+      const chats = readChats([
+         { user_id: 'a', team_typed_at: ago(9), last_seen_at: ago(1) },
+         { user_id: 'a', team_typed_at: ago(4), last_seen_at: ago(7) },
+         { user_id: null, team_typed_at: ago(1), last_seen_at: ago(1) }
+      ]);
+      expect([...chats]).toEqual([['a', { typedAt: ago(4), wroteAt: ago(1) }]]);
+      expect((await loadLateChats([])).size).toBe(0);
    });
 });

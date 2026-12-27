@@ -126,6 +126,19 @@ describe('the admin page', () => {
       await page.end();
    });
 
+   it('Home: when the Messenger times cannot be read, nobody is called "not contacted"', async () => {
+      db.fail.add('messenger_contacts');
+      const page = await open('/admin');
+      expect(await page.shows('Could not load what we already did.')).toBe(true);
+      expect(page.text()).toContain('Last contact not loaded');
+      expect(page.text()).not.toContain('No contact saved yet');
+      db.fail.delete('messenger_contacts');
+      // Back from the other tab: it reads them again.
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      expect(await page.shows('No contact saved yet')).toBe(true);
+      await page.end();
+   });
+
    it.each([
       ['admin_loan_labels', 'the “not counted” marks'],
       ['loans', 'the open loans']

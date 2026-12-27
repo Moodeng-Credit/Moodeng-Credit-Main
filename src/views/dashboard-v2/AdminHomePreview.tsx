@@ -12,6 +12,7 @@ import TalkSheet from '@/app/admin/collect/TalkSheet';
 import { Panel } from '@/app/admin/creditLineUi';
 import { HomeWorklistView } from '@/app/admin/home/HomeWorklist';
 import type { HomeWorkGroup, HomeWorkItem } from '@/app/admin/home/homeWorkModel';
+import type { LateChat } from '@/app/admin/home/lateChats';
 import { LatePeopleView } from '@/app/admin/home/LatePeople';
 import { type LateContact, lateToContact } from '@/app/admin/home/lateToContact';
 import { type RepayLoanRow, repaymentPicture } from '@/app/admin/repaymentModel';
@@ -219,6 +220,13 @@ const FOUND: DailyCheck = {
    ] as DailyCheck['lines']
 };
 
+/** Two people wrote to us, one was written to in the inbox. */
+const CHATS = new Map<string, LateChat>([
+   ['late-5', { typedAt: null, wroteAt: ago(5) }],
+   ['late-6', { typedAt: ago(30), wroteAt: ago(1) }],
+   ['late-1', { typedAt: ago(3), wroteAt: ago(9) }]
+]);
+
 const STATES = ['full', 'contacted', 'notes', 'namesoff', 'empty', 'loading', 'failed', 'nohistory'] as const;
 type State = (typeof STATES)[number];
 
@@ -240,7 +248,7 @@ export default function AdminHomePreview() {
    const book: LateBook = state === 'empty' ? { ...BOOK, rows: [] } : BOOK;
    const read = state !== 'loading' && state !== 'failed';
    const activity = state === 'contacted' ? { contacts: CONTACTS, calls: null } : { contacts: [], calls: null };
-   const people = read ? lateToContact(rowsInBand(book, 'late'), activity, TODAY, NOW) : null;
+   const people = read ? lateToContact(rowsInBand(book, 'late'), activity, TODAY, NOW, state === 'contacted' ? CHATS : new Map()) : null;
    const counts = collectCounts(book);
    const groups: HomeWorkGroup[] =
       state === 'empty'
