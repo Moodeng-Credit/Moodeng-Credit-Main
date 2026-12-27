@@ -1919,7 +1919,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          // dry run: carry on as if it was the team's call.
       }
       if (step.next === 'ask' || (step.next === 'reject' && rejectMode !== 'on' && round < LOOP_MAX_ROUNDS)) {
-         return { done: (await askAgain(svc, row, answers, read, card, goodBar, closed)) ? 'asked' : 'ask_failed' };
+         return { done: await askAgain(svc, row, answers, read, card, goodBar, closed) };
       }
       const handedOver = read ? await thankOnce(svc, row, contactId, closed, read.answered_all) : closed;
       await saveLoop(svc, row, { ...handedOver, stopped: step.why });
@@ -1934,7 +1934,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
 /**
  * Next round: keeps this round (questions, replies, read) in asks._followups, writes questions about
  * what is still missing and sends them, saying plainly that we need them to continue. Only one caller
- * wins (conditional on this round's followup_sent_at). True when it sent.
+ * wins (conditional on this round's followup_sent_at). 'asked' when it sent.
  */
 async function askAgain(
    svc: SupabaseClient,
@@ -1962,6 +1962,9 @@ async function askAgain(
    const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
    // Questions first, then claim the round and send right away (no window with replies cleared but nothing sent).
    const qs = await draftQuestions(svc, next, null, missing);
+   // Reading and writing took up to a minute: a person who started typing since goes first, the next run looks again.
+   const contactId = (await messengerOf(svc, row.user_id))?.messenger_psid;
+   if (contactId && (await teamTalking(svc, contactId, row.followup_sent_at!))) return 'team_wait';
    const { data: claimed } = await svc
       .from('pre_screenings')
       .update({ asks, followup_answers: [] })
@@ -1970,7 +1973,7 @@ async function askAgain(
       .is('team_decision', null)
       .select('id')
       .maybeSingle();
-   if (!claimed) return false;
+   if (!claimed) return 'ask_failed';
    const why = `${read ? `${read.quality === 'none' ? 'no real reply' : read.answered_all ? 'answered' : 'not everything answered'}` : 'no reply'} → ${loop.score}/100 (auto ✅ needs ${bar}; ${loop.failed} round${loop.failed === 1 ? '' : 's'} without good answers)`;
    if (!qs.length) {
       const onLink = !!(await paperLinkOf(svc, row.id))?.labels.length;
@@ -1978,7 +1981,7 @@ async function askAgain(
       await sendTelegramMessage(card.chat, onLink ? `🤖 ${why}: ${NOTHING_TO_ASK} Your call, or tap 💬 Ask more.` : `🤖 ${why} — the AI couldn’t write round ${n}. Your call, or tap 💬 Ask more.`, {
          replyToMessageId: card.msg
       }).catch(() => undefined);
-      return true;
+      return 'asked';
    }
    const result = await sendFollowup(svc, next, qs, card, `AI (auto, round ${n})`, n);
    if (!result.ok) await saveLoop(svc, next, { ...loop, stopped: `round ${n} send failed` });
@@ -1990,7 +1993,7 @@ async function askAgain(
          : [`⚠️ ${why} — round ${n} didn’t go through on Messenger (${result.why}), so it’s your call now. Their message would have been:`, '', result.text].join('\n'),
       { replyToMessageId: card.msg }
    ).catch(() => undefined);
-   return true;
+   return 'asked';
 }
 
 // ---- Sweep: nudge them, remind the team (cron prescreen-sweep, every 30 min) -------------------

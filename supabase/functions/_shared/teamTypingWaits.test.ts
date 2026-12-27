@@ -88,7 +88,7 @@ const READ: Read = {
 };
 
 /** typed: when a person last typed in the Page inbox (null = never, 'down' = the chat can't be read). */
-const play = async <T>(typed: number | null | 'down', fn: () => Promise<T>, read: Read = READ) => {
+const play = async <T>(typed: number | null | 'down' | ((aiCalls: number) => number | null), fn: () => Promise<T>, read: Read = READ) => {
    const real = globalThis.fetch;
    const keys = ['SENDPULSE_API_KEY', 'TELEGRAM_BOT_TOKEN'];
    const before = keys.map((k) => Deno.env.get(k));
@@ -96,11 +96,13 @@ const play = async <T>(typed: number | null | 'down', fn: () => Promise<T>, read
    const asked: Array<{ system: string; input: Record<string, unknown> }> = [];
    const toThem: string[] = [];
    const toTeam: string[] = [];
+   let aiCalls = 0;
    globalThis.fetch = ((u: unknown, init?: { body?: unknown }) => {
       const url = String(u instanceof Request ? u.url : u);
       const body = typeof init?.body === 'string' ? init.body : '';
       const json = (v: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(v), { status }));
       if (body.includes('systemInstruction')) {
+         aiCalls++;
          const b = JSON.parse(body);
          const system = b.systemInstruction.parts[0].text as string;
          const input = JSON.parse(b.contents[0].parts[0].text);
@@ -124,10 +126,11 @@ const play = async <T>(typed: number | null | 'down', fn: () => Promise<T>, read
             ]
          });
       }
-      if (url.includes('/messenger/chats/messages'))
-         return typed === 'down'
-            ? json({}, 500)
-            : json({ data: typed === null ? [] : [{ direction: 2, created_at: new Date(typed).toISOString(), data: { is_echo: true } }] });
+      if (url.includes('/messenger/chats/messages')) {
+         const last = typeof typed === 'function' ? typed(aiCalls) : typed;
+         if (last === 'down') return json({}, 500);
+         return json({ data: last === null ? [] : [{ direction: 2, created_at: new Date(last).toISOString(), data: { is_echo: true } }] });
+      }
       if (url.includes('api.telegram.org')) {
          toTeam.push(body);
          return json({ ok: true, result: { message_id: 1 } });
@@ -212,7 +215,21 @@ Deno.test('approved to borrow or closed in the meantime: the questions end, noth
    }
 });
 
-// These two read the real clock.
+// These read the real clock.
+Deno.test('a person starts typing while the AI is still writing: nothing goes out, the next run looks again', async () => {
+   const now = Date.now();
+   const w = world(now, said(now, 125));
+   const asked = row(w).followup_sent_at;
+   const { res, toThem } = await play(
+      (aiCalls) => (aiCalls >= 2 ? now + MIN : null),
+      () => evaluateFollowup(w as never, PS, { closing: true, now })
+   );
+   assertEquals(
+      [res.done, toThem.length, row(w).followup_sent_at === asked, (row(w).followup_answers as unknown[]).length],
+      ['team_wait', 0, true, 1]
+   );
+});
+
 Deno.test('their reply while the team is talking: kept for the AI, and still handed to the team', async () => {
    const now = Date.now();
    const w = world(now);
