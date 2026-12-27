@@ -237,3 +237,25 @@ Deno.test('the four times a day are those of the cron', () => {
    assertEquals(queueSlot(Date.parse('2026-12-28T04:59:59Z')), '2026-12-27T23:00:00.000Z');
    assertEquals(queueSlot(Date.parse('2026-12-28T22:59:00Z')), '2026-12-28T17:00:00.000Z');
 });
+
+Deno.test('their move, but a paper of theirs waits for our look: it is named', () => {
+   const booking = person(1, 'Ian Santos', 'book_call', 4, {
+      blocker: 'call_not_booked',
+      gaps: gaps(['papers_payslips', 'us', 'payslips for the whole month'], ['papers_pay_lands', 'them', 'where their pay arrives'])
+   });
+   const booked = person(2, 'Tony Cruz', 'call', 2, {
+      whose: 'nobody',
+      gaps: gaps(['papers_payslips', 'us', 'payslips for the whole month'])
+   });
+   const ours = person(3, 'Ana Reyes', 'decision', 9, {
+      whose: 'us',
+      gaps: gaps(['papers_history', 'us', 'one month of GCash or bank history'])
+   });
+   const all = [booking, booked, ours];
+   const text = queuePost(all, new Map(all.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '';
+   const line = text.split('\n\n').find((part) => part.startsWith('👀')) ?? '';
+   assertEquals(line, '👀 Nobody has looked yet (2): Ian Santos (payslips for the whole month), Tony Cruz (payslips for the whole month)');
+   // Nothing of ours to look at: no line
+   const alone = [person(4, 'Bea Lim', 'book_call', 4, { gaps: gaps(['papers_history', 'them', 'one month of GCash or bank history']) })];
+   assert(!(queuePost(alone, new Map(alone.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '').includes('👀'));
+});
