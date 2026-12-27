@@ -49,7 +49,7 @@ const names = () => [...host.querySelectorAll('[data-testid=stuck-row] .bento-sr
 const chip = (label: string) => [...host.querySelectorAll('.bento-chip')].find((b) => b.textContent?.startsWith(label))?.textContent;
 const rowOf = (name: string) => [...host.querySelectorAll('[data-testid=stuck-row]')].find((r) => r.textContent?.includes(name))!;
 /** "signup:done … yes*:person": the dots of one line, * = the one they stand on. */
-const line = (el: Element) =>
+const dotsOf = (el: Element) =>
    [...el.querySelectorAll('[data-testid=path-line] .bento-path-dot')]
       .map((d) => `${d.getAttribute('data-dot')}${d.hasAttribute('data-here') ? '*' : ''}:${d.getAttribute('data-state')}`)
       .join(' ');
@@ -106,7 +106,7 @@ describe('Stuck people page', () => {
    it('every person has a line of eleven named dots, the big one says how long', async () => {
       await show();
       const faye = rowOf('Faye Villanueva');
-      expect(line(faye)).toBe(
+      expect(dotsOf(faye)).toBe(
          'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:missing funded:later'
       );
       expect([...faye.querySelectorAll('.bento-path-name')].map((n) => n.textContent)).toEqual([
@@ -129,7 +129,7 @@ describe('Stuck people page', () => {
          '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet; Loan request sent: missing, not sent.'
       );
       // A step we do not know: no dots, and the days stay in the corner.
-      expect(line(rowOf('Mara Lim'))).toBe('');
+      expect(dotsOf(rowOf('Mara Lim'))).toBe('');
       expect(rowOf('Mara Lim').querySelector('.bento-sr-wait')?.textContent).toBe('Waiting 43 h');
    });
 
