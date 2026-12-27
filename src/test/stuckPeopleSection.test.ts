@@ -17,6 +17,7 @@ const draftUpdate = vi.fn<(userId: string) => Promise<UpdateDraft>>();
 const sendUpdate = vi.fn<(userId: string, step: string, text: string) => Promise<UpdateSent>>();
 vi.mock('@/app/admin/stuck/stuckApi', () => ({
    loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh),
+   OLD_LIST_OK_MS: 600_000,
    loadStuckAll: async (fresh?: boolean): Promise<StuckAll> => {
       const list = await loadStuckPeople(fresh);
       return list.on ? { ...list, paths } : list;

@@ -20,6 +20,11 @@ export type StuckLoad = { on: true; facts: StuckFacts[]; at: number } | { on: fa
 /** People who joined in the last so many days, and anyone older with something open (a request, a loan form, a call). */
 export const STUCK_DAYS = 45;
 const KEEP_MS = 60_000;
+/**
+ * For screens that only borrow a few words from the list (the paper queues, the person page). The list takes the
+ * database over 3 seconds, and those screens read again on every change: a copy this old is good enough for them.
+ */
+export const OLD_LIST_OK_MS = 10 * 60_000;
 
 let kept: { at: number; load: Promise<StuckLoad> } | null = null;
 
@@ -36,10 +41,10 @@ async function read(): Promise<StuckLoad> {
 
 /**
  * The list. Three places on the admin show it, so one answer is kept for a minute: opening a person from the page
- * does not read it again. `fresh` = the Refresh button. A failed read is never kept.
+ * does not read it again. `fresh` = the Refresh button. `keepFor` = how old a copy may be. A failed read is never kept.
  */
-export function loadStuckPeople(fresh = false): Promise<StuckLoad> {
-   if (!fresh && kept && Date.now() - kept.at < KEEP_MS) return kept.load;
+export function loadStuckPeople(fresh = false, keepFor = KEEP_MS): Promise<StuckLoad> {
+   if (!fresh && kept && Date.now() - kept.at < keepFor) return kept.load;
    const load = read();
    const mine = { at: Date.now(), load };
    kept = mine;
@@ -136,7 +141,7 @@ export async function sendUpdate(userId: string, step: string, text: string): Pr
    return sent;
 }
 
-/** Tests only. */
+/** Somebody was just decided on here: the next look reads the list again, however new the copy is. */
 export const forgetStuckPeople = () => {
    kept = null;
    keptAll = null;
