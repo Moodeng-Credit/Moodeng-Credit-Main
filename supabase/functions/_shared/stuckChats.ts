@@ -100,7 +100,7 @@ ${listed(PROBLEMS)}
 - "no_loan" only when they clearly say so themselves.
 - Do not guess from what is missing: only what they wrote counts. When you are not sure there is a problem, "none".
 2. "problem_line": the number of THEIR line that shows it. null for "none".
-3. "answered_line": the number of the first line of US after it that really answers it: it solves it, answers the question or says clearly what happens next. A reminder, an automatic text about something else, a greeting or "thank you" is not an answer. null when there is none.
+3. "answered_line": the number of the first line of US after it that really answers it: it solves it, answers the question or says clearly what happens next. A reminder, an automatic or general text that does not say what THEY asked for, a greeting, "thank you" or "we will check" is not an answer. null when there is none.
 4. "asked": what WE asked them for in the chat that is still open: they did not give it, and nobody said it is not needed any more. Only our newest ask. Codes, at most 4, [] when nothing is open:
 ${listed(ASKS)}
 5. "asked_line": the number of OUR newest line that asks for it. null when "asked" is [].

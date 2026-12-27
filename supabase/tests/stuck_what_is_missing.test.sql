@@ -90,7 +90,9 @@ select pg_temp.is('named by day only', jsonb_array_length(public.stuck_chats_to_
 select public.stuck_chats_told(jsonb_build_array(jsonb_build_object('user_id', c.user_id, 'problem_at', c.problem_at, 'files_at', k.submitted_at)))
   from public.stuck_chats c join public.proof_requests k on k.user_id = c.user_id where c.user_id = pg_temp.u(901);
 select pg_temp.is('named once', public.stuck_chats_to_tell()::text, '[]');
-update public.messenger_contacts set team_typed_at = now() where contact_id = 'c901';
+-- one person can have two Messenger rows, and the team's typing may be on the other one
+insert into public.messenger_contacts (user_id, contact_id, last_seen_at, team_typed_at) values (pg_temp.u(901), 'c902', now() - interval '3 days', now());
+select pg_temp.is('two rows, one person: due once at most', (select count(*) from public.stuck_chats_due(20))::text, '0');
 select pg_temp.is('the team wrote: nobody waits', app_private.stuck_chat_waits(c)::text, 'false') from public.stuck_chats c where c.user_id = pg_temp.u(901);
 select public.stuck_chats_failed(pg_temp.u(901), 'c901', now()) from generate_series(1, 4);
 select pg_temp.is('four times not read: it says so', app_private.stuck_chat_line(pg_temp.u(901)), 'Their Messenger chat could not be read: open it.');

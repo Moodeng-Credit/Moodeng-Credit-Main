@@ -251,7 +251,7 @@ $$;
 create or replace function app_private.stuck_chat_waits(c public.stuck_chats) returns boolean
 language sql stable security definer set search_path to '' as $$
   select c.problem not in ('none', 'later') and not c.answered and c.problem_at is not null
-     and not exists (select 1 from public.messenger_contacts m where m.contact_id::text = c.contact_id and m.team_typed_at >= c.problem_at);
+     and not exists (select 1 from public.messenger_contacts m where (m.user_id = c.user_id or m.contact_id::text = c.contact_id) and m.team_typed_at >= c.problem_at);
 $$;
 
 create or replace function app_private.stuck_chat_line(p_user uuid) returns text
