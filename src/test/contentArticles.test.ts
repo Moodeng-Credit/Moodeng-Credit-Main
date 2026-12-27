@@ -322,7 +322,17 @@ describe('routes, sitemap and feed', () => {
    });
 
    it('lists each landing page under its own address only, and none that is not for search', () => {
-      const learnMore = ['/the-loan', '/payday-gap', '/safe', '/credit-record', '/funded', '/stories', '/loan-app-check', '/sideline'];
+      const learnMore = [
+         '/the-loan',
+         '/payday-gap',
+         '/safe',
+         '/credit-record',
+         '/funded',
+         '/stories',
+         '/loan-app-check',
+         '/sideline',
+         '/how-we-use-ai'
+      ];
       expect(learnMore.filter((path) => !sitemapPaths.includes(path))).toEqual([]);
       // Second addresses of a listed page, and pages for one event, for bookings and for investors.
       const left = ['/your-record', '/for-companies', '/agencies', '/investors', '/token2049', '/book', '/investor-relations'];

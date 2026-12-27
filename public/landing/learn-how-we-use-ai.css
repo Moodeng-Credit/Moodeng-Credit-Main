@@ -1,0 +1,87 @@
+/* /how-we-use-ai (2026-12-27). Needs credit-record.css and learn.css.
+   1. First screen: a sample payslip, and the three facts copied from it.  2. What it reads.
+   3. A short exchange.  4. Three steps.  5. Who decides.
+   The motion plays for everyone, on purpose. */
+
+/* ---------- First screen ---------- */
+.ai-hero-in { display: grid; gap: 34px; width: min(100% - 40px, 520px); margin: 0 auto; padding: 24px 0 56px; }
+.ai-say { display: grid; gap: 18px; }
+.ai-stage { position: relative; display: grid; justify-items: center; padding-bottom: 6px; }
+.ai-slip { position: relative; display: grid; gap: 5px; width: min(100%, 330px); background: #fff; color: #141216; padding: 18px 16px 58px; border-radius: 4px; transform: rotate(-2.2deg); overflow: hidden; }
+.ai-slip p { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 6px; padding: 7px 8px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ai-slip p b { font-weight: 800; }
+.ai-slip .ai-slip-top { border-bottom: 2px dashed #d9d1bf; border-radius: 0; margin-bottom: 4px; padding-bottom: 10px; }
+.ai-slip-top b { font-family: var(--lm-display); font-size: 1.2rem; }
+.ai-slip-top span { font-size: 13px; font-weight: 700; color: #5a5448; }
+.ai-hit { background: #fff1b8; }
+.ai-scan { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: #ffd43b; opacity: 0; }
+.ai-got { position: relative; z-index: 1; display: grid; gap: 2px; width: min(100%, 340px); margin-top: -38px; border-radius: 18px; background: #ffd43b; color: #141216; padding: 14px 16px; transform: rotate(1.2deg); }
+.ai-got li { display: grid; grid-template-columns: 22px 84px minmax(0, 1fr); align-items: center; gap: 8px; padding: 7px 0; font-size: 15px; }
+.ai-got li + li { border-top: 1px solid rgb(20 18 22 / 0.16); }
+.ai-got svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.ai-got span { font-weight: 600; }
+.ai-got b { font-size: 16px; font-weight: 800; }
+.is-in .ai-scan { animation: ai-scan 1.5s cubic-bezier(0.45, 0, 0.4, 1) 0.1s both; }
+.is-in .ai-hit { animation: ai-hit 0.4s ease both; animation-delay: calc(var(--i) * 0.3s + 0.3s); }
+/* Only the tick and the answer come in: the labels are there from the start, so the card is never empty. */
+.is-in .ai-got svg, .is-in .ai-got b { animation: ai-got 0.55s var(--lm-out) both; animation-delay: calc(var(--i) * 0.3s + 0.4s); }
+@keyframes ai-scan { 0% { top: 0; opacity: 0; } 8% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+@keyframes ai-hit { from { background: rgb(255 241 184 / 0); } to { background: #fff1b8; } }
+@keyframes ai-got { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+@media (min-width: 1024px) {
+   .ai-hero-in { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: 56px; width: min(100% - 112px, 1240px); padding: 62px 0 96px; }
+   .ai-hero .lm-h1 { font-size: clamp(3.5rem, 5.6vw, 5rem); }
+   .ai-say { gap: 26px; }
+   .ai-stage { justify-items: start; padding: 10px 0 0 10px; }
+   .ai-slip { width: 390px; gap: 8px; padding: 26px 24px 96px; }
+   .ai-slip p { font-size: 17px; padding: 8px 10px; }
+   .ai-slip-top b { font-size: 1.5rem; }
+   .ai-got { width: 390px; margin: -66px 0 0 70px; padding: 18px 22px; }
+   .ai-got li { grid-template-columns: 24px 96px minmax(0, 1fr); font-size: 16.5px; padding: 9px 0; }
+   .ai-got b { font-size: 18px; }
+}
+
+/* ---------- What it reads ---------- */
+.ai-reads { display: grid; margin-top: 26px; border-top: 2px solid #141216; }
+.ai-reads li { display: grid; gap: 7px; border-bottom: 1px solid var(--lm-line); padding: 22px 0; }
+.ai-reads p { font-size: 16.5px; line-height: 1.5; color: var(--lm-soft); max-width: 48ch; text-wrap: pretty; }
+@media (min-width: 900px) {
+   .ai-reads { margin-top: 40px; }
+   .ai-reads li { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: baseline; gap: 48px; padding: 30px 0; }
+   .ai-reads p { font-size: 1.12rem; }
+}
+
+/* ---------- It asks ---------- */
+.ai-asks-in { display: grid; gap: 34px; }
+.ai-chat { display: grid; gap: 12px; justify-items: start; }
+.ai-bub { max-width: 21em; border-radius: 22px 22px 22px 6px; background: #fffdf8; padding: 15px 19px; font-size: 1.08rem; font-weight: 600; line-height: 1.38; }
+.ai-bub--you { justify-self: end; border-radius: 22px 22px 6px 22px; background: #141216; color: #fff9ec; }
+.ai-chat-note { font-size: 14px; font-weight: 700; color: #4a3d00; }
+@media (min-width: 900px) {
+   .ai-asks-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 72px; }
+   .ai-bub { font-size: 1.25rem; padding: 18px 24px; }
+}
+
+/* ---------- Three steps ---------- */
+.ai-steps { display: grid; gap: 28px; margin-top: 30px; }
+.ai-steps li { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 16px; }
+.ai-steps li > b { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #ffd43b; color: #141216; font-family: var(--lm-display); font-size: 1.3rem; }
+.ai-steps p { margin-top: 7px; font-size: 16.5px; line-height: 1.5; color: rgb(255 249 236 / 0.82); max-width: 42ch; text-wrap: pretty; }
+@media (min-width: 900px) {
+   .ai-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 44px; margin-top: 48px; }
+   .ai-steps li { grid-template-columns: 1fr; align-content: start; gap: 20px; }
+   .ai-steps li > b { width: 54px; height: 54px; font-size: 1.5rem; }
+}
+
+/* ---------- Who decides ---------- */
+.ai-who { display: grid; gap: 26px; margin-top: 26px; }
+.ai-who p { margin-top: 7px; font-size: 16.5px; line-height: 1.5; color: var(--lm-soft); max-width: 44ch; text-wrap: pretty; }
+.ai-who-ask { border-radius: 22px; background: #fffdf8; padding: 24px 22px 26px; }
+.ai-who-ask .lm-btn { margin-top: 18px; white-space: nowrap; }
+@media (min-width: 900px) {
+   .ai-who { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; align-items: start; margin-top: 44px; }
+   .ai-who > div:not(.ai-who-ask) { border-top: 2px solid #141216; padding-top: 22px; }
+   .ai-who-ask { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 34px 40px; }
+   .ai-who-ask p { max-width: none; }
+   .ai-who-ask .lm-btn { flex: none; margin-top: 0; }
+}

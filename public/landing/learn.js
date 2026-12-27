@@ -23,6 +23,7 @@
       { href: '/stories', title: 'Moo-borrower stories', line: 'What they wrote to us, word for word.' },
       { href: '/loan-app-check', title: 'Five questions for any loan app', line: 'How to tell a fair lender from an illegal OLA.' },
       { href: '/sideline', title: 'Add a sideline', line: 'Do the math before you buy the stock.' },
+      { href: '/how-we-use-ai', title: 'How we use AI', line: 'What it reads, and what people do.' },
       { href: '/how-it-works', title: 'How it works', line: 'From sign-up to cash, step by step.' }
    ];
    window.MoodengLearnPages = PAGES;
