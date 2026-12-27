@@ -345,7 +345,7 @@ select pg_temp.ok('the team reads both', (select count(*) = 2 from public.old_lo
 reset role;
 select pg_temp.ok('the list: who signed', public.admin_old_loan_plans(pg_temp.u(21)) -> 0 -> 'contract' ->> 'name' = 'ana cruz' and public.admin_old_loan_plans(pg_temp.u(22)) -> 0 -> 'contract' = 'null'::jsonb);
 
--- Got scammed, not in the program (20261227150000)
+-- Got scammed, not in the program (20261227163100)
 reset role;
 select pg_temp.me(24);
 set role authenticated;

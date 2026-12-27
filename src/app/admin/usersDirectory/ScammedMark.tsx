@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// Admin → Users → Manage: this person gave money to a scammer (20261227150000_scammed_people.sql). All their loans are
+// Admin → Users → Manage: this person gave money to a scammer (20261227163100_scammed_people.sql). All their loans are
 // then left out of "Are people paying us back?" on Home, the paid ones too. Nothing else changes: not their loans, their
 // reminders or the overdue counts. People in the Mahjid program are left out already, so they have no box here.
 
@@ -45,7 +45,12 @@ export default function ScammedMark({ userId }: { userId: string }) {
       <section className="bento-mg-part" data-testid="manage-scammed">
          <h4>Got scammed</h4>
          <label>
-            <input checked={on === true} disabled={on === null || busy} onChange={(event) => void save(event.target.checked)} type="checkbox" />{' '}
+            <input
+               checked={on === true}
+               disabled={on === null || busy}
+               onChange={(event) => void save(event.target.checked)}
+               type="checkbox"
+            />{' '}
             They gave money to a scammer
          </label>
          <p>Leaves all their loans out of “Are people paying us back?” on Home. Nothing changes for them.</p>
