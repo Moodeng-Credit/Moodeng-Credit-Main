@@ -82,13 +82,17 @@
    }
 }
 
-/* The same label, date and "Message us" outside a card (the screen after the interview): the colours they need. */
+/* The same label, date, list and "Message us" outside a card (the screen after the interview): the colours they need. */
 .ns-scope {
    --rs-text: #70617f;
    --rs-neutral-tint: #f3f0f7;
    --rs-neutral-ink: #594d65;
    --rs-amber-tint: #fff8e1;
    --rs-amber-ink: #a24a00;
+   --rs-panel: #f8f1ff;
+   --rs-panel-ink: #3b2f4a;
+   --rs-purple-ink: #4b36d6;
+   --rs-green: #1f8f4e;
 }
 .dark .ns-scope {
    --rs-text: #a89bb8;
@@ -96,6 +100,10 @@
    --rs-neutral-ink: #d9cfe8;
    --rs-amber-tint: #2a2110;
    --rs-amber-ink: #f4c26b;
+   --rs-panel: #221a31;
+   --rs-panel-ink: #f5f0ff;
+   --rs-purple-ink: #b4a6ff;
+   --rs-green: #1f8f4e;
 }
 .ns-scope .ns-top {
    justify-content: center;

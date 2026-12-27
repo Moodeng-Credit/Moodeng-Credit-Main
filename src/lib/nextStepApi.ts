@@ -13,3 +13,18 @@ export async function fetchMyNextStep(): Promise<MyNextStep | null> {
       return null;
    }
 }
+
+/**
+ * The link that asks for every paper they still owe (moodeng.app/papers): the same one on a second try. Null = nothing to
+ * send. Undefined = couldn't be read. Never throws.
+ */
+export async function openMyPapers(): Promise<string | null | undefined> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('open_my_papers' as never);
+      if (error || !data || typeof data !== 'object') return undefined;
+      const { token } = data as { token?: unknown };
+      return typeof token === 'string' && /^[A-Za-z0-9]{20,}$/.test(token) ? token : null;
+   } catch {
+      return undefined;
+   }
+}

@@ -392,6 +392,16 @@ describe('on the screen', () => {
       expect(host.textContent).toContain('Our team will tell you what to do.');
       expect(host.textContent).not.toContain('Your latest payslip');
       expect(host.querySelectorAll('.ns-btn')).toHaveLength(0);
+      // Papers are missing and no link is open yet: named here too, and the button opens one.
+      await show('answer_papers', NOTHING);
+      expect(host.textContent).toContain('We need 2 things from you');
+      expect(host.textContent).not.toMatch(/nothing to do/i);
+      expect([...host.querySelectorAll('.rs-names li')].map((li) => li.querySelector('span')?.firstChild?.textContent)).toEqual([
+         'Payslips for the whole month',
+         'The bill',
+         'One month of GCash or bank history'
+      ]);
+      expect(host.querySelector('.ns-btn')?.getAttribute('href')).toBe('/papers');
       await show('answer_chat', NOTHING);
       expect(host.textContent).toContain('Open Messenger');
       capture.mockReset();

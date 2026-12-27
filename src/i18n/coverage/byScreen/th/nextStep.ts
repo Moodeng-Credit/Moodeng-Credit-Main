@@ -51,5 +51,7 @@ export const thNextStep: Record<string, string> = {
    "Your old loan is still to be repaid. You don't need to send us any more papers.":
       'เงินกู้เดิมของคุณยังต้องชำระคืน ไม่ต้องส่งเอกสารให้เราเพิ่มแล้ว',
    'Your old loan is still to be repaid.': 'เงินกู้เดิมของคุณยังต้องชำระคืน',
-   'It’s yours!': 'เป็นของคุณแล้ว!'
+   'It’s yours!': 'เป็นของคุณแล้ว!',
+   'This page did not open': 'หน้านี้เปิดไม่ได้',
+   'Check your connection and try again.': 'ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง'
 };

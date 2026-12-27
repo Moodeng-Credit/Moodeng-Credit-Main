@@ -397,6 +397,8 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'We got your answers. Our team is looking at them.': 'Natanggap namin ang mga sagot mo. Tinitingnan na ito ng team namin.',
    'We have a question for you': 'May tanong kami sa iyo',
    'Your application is waiting, not rejected.': 'Naghihintay ang application mo, hindi ito rejected.',
+   'This page did not open': 'Hindi bumukas ang page na ito',
+   'Check your connection and try again.': 'I-check ang internet mo at subukan ulit.',
    'We asked you a question on Messenger': 'May tanong kami sa iyo sa Messenger',
    'Please answer there, so our team can decide.': 'Pakisagot doon, para makapag-decide ang team namin.',
    'Pick a time for your call': 'Pumili ng oras para sa call mo',

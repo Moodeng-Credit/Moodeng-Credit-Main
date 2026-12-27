@@ -106,6 +106,35 @@ export function NextStepTurn({
    );
 }
 
+/** What is missing by name, then what we have or are checking. */
+export function NextStepNames({ card, language }: { card: NextStepCardModel; language: NextStepLanguage }) {
+   const locale = nextStepLocale(language, useOptionalLocalization()?.locale);
+   const more = card.items.length - MAX_NAMES;
+   if (!card.items.length && !card.have.length) return null;
+   return (
+      <ul className="rs-names">
+         {card.items.slice(0, MAX_NAMES).map((item, i) => (
+            <li key={`${i}:${item.label}`}>
+               <FileText aria-hidden="true" />
+               <span>
+                  {nextStepItemName(item, language, locale)}
+                  {/* What exactly to send. For "One more thing for our team" it is the only place that says it. */}
+                  {item.hint ? <span className="ns-hint">{paperText(item.hint, language, locale)}</span> : null}
+               </span>
+            </li>
+         ))}
+         {more > 0 ? <li className="more">{REQUEST_COPY[language].more(more)}</li> : null}
+         {card.have.slice(0, MAX_HAVE).map(({ label, state }) => (
+            <li className={`ns-have ${state}`} key={`have:${label}`}>
+               {state === 'done' ? <Check aria-hidden="true" /> : <Clock aria-hidden="true" />}
+               <span>{paperText(label, language, locale)}</span>
+               <span className={state === 'done' ? 'sr-only' : 'ns-state'}>{state === 'done' ? 'Done' : 'Being checked'}</span>
+            </li>
+         ))}
+      </ul>
+   );
+}
+
 export default function NextStepCard({
    card,
    language,
@@ -125,7 +154,6 @@ export default function NextStepCard({
    const words = nextStepWords(card, language, timeZone, locale);
    useNextStepShown(card, where);
    useMarkNextStepOnScreen();
-   const more = card.items.length - MAX_NAMES;
    const aboutRequest = card.amount !== null && card.turn !== 'none';
    return (
       <section
@@ -145,28 +173,7 @@ export default function NextStepCard({
             <p className="rs-title" style={words.turn ? undefined : { marginTop: 0 }}>
                {words.title}
             </p>
-            {card.items.length || card.have.length ? (
-               <ul className="rs-names">
-                  {card.items.slice(0, MAX_NAMES).map((item, i) => (
-                     <li key={`${i}:${item.label}`}>
-                        <FileText aria-hidden="true" />
-                        <span>
-                           {nextStepItemName(item, language, locale)}
-                           {/* What exactly to send. For "One more thing for our team" it is the only place that says it. */}
-                           {item.hint ? <span className="ns-hint">{paperText(item.hint, language, locale)}</span> : null}
-                        </span>
-                     </li>
-                  ))}
-                  {more > 0 ? <li className="more">{REQUEST_COPY[language].more(more)}</li> : null}
-                  {card.have.slice(0, MAX_HAVE).map(({ label, state }) => (
-                     <li className={`ns-have ${state}`} key={`have:${label}`}>
-                        {state === 'done' ? <Check aria-hidden="true" /> : <Clock aria-hidden="true" />}
-                        <span>{paperText(label, language, locale)}</span>
-                        <span className={state === 'done' ? 'sr-only' : 'ns-state'}>{state === 'done' ? 'Done' : 'Being checked'}</span>
-                     </li>
-                  ))}
-               </ul>
-            ) : null}
+            <NextStepNames card={card} language={language} />
             {words.line ? <p className="rs-sub">{words.line}</p> : null}
             {words.more ? <p className="rs-sub">{words.more}</p> : null}
             {words.action ? <NextStepButton card={card} label={words.action} where={where} /> : null}

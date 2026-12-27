@@ -65,6 +65,17 @@ export const NEXT_STEP_SAMPLES = {
          { label: 'Help us open your PDF', kind: 'pdf_password', hint: null }
       ]
    },
+   // With our team, and papers of theirs are still missing: never "nothing to do now".
+   answer_papers: {
+      ...base('decision', 'them', 'answer'),
+      link: '/papers',
+      items: [
+         { label: 'Payslips for the whole month', kind: 'paper', hint: 'Paid twice a month? Send both payslips. A COE with your pay also works' },
+         { label: 'The bill', kind: 'paper', hint: 'A photo of the bill this loan will pay' }
+      ],
+      have: [{ label: 'One month of GCash or bank history', state: 'done' }],
+      blocker: 'paper_missing'
+   },
    cannot_get: { ...base('asked', 'us', 'cannot_get'), since: ago(4) },
    cannot_get_request: { ...base('papers', 'us', 'cannot_get'), since: ago(4), amount: 20 },
    answer_again: {
