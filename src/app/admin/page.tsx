@@ -36,6 +36,7 @@ import FilloutSection from '@/app/admin/FilloutSection';
 import FraudSection from '@/app/admin/FraudSection';
 import { homeChipCounts } from '@/app/admin/home/homeWorkModel';
 import { useHomeWork } from '@/app/admin/home/homeWorkStore';
+import RequestsWaiting from '@/app/admin/home/RequestsWaiting';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
@@ -554,6 +555,8 @@ function AdminPanel() {
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
+         {/* On the Requests page they are the list itself. */}
+         {activeTab === 'requests' ? null : <RequestsWaiting group={work.find((group) => group.key === 'requests')} />}
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
          ) : null}

@@ -49,6 +49,30 @@ for an answer in the chat, or sent a file that does not work: once for each mess
 Switches (`telegram_bot_settings`): `stuck_chats` (reading), `stuck_chats_notice` (the notice). To try it on some people without saving
 or sending anything: `{"stuck_people": "read", "dry": true, "ids": ["<user id>"]}`.
 
+### As buttons, and how many
+
+Every thing that is open is a button under the sentence (`stuck/MissingItems.tsx`): **red** = they still have to send or do it,
+**yellow** = one of us, **pale** = our AI reads it or nobody asked yet. A tap says what came and why it does not count, what does
+count, and what to do. The red dots open the same. One rule for the page and for Telegram: `openItems` in
+`_shared/stuckItems.ts`. Papers come from `gaps` on each row (`person_gaps`, the same data the sentence is made from), other steps
+from the dots. The words are in `stuck/itemWords.ts`. "2 things missing" counts only the red ones.
+
+## The queue on Telegram, every 6 hours
+
+6 AM, 12 PM, 6 PM and 12 AM Bangkok, sent by `close-people` together with the cards on Home (`_shared/queuePost.ts`): who got stuck
+in the last 48 hours, who needs us and for what, and how many things everybody else still misses. In the pre-screening group
+(`queue_post_chat_id` sends it elsewhere). Switch `queue_post`; `queue_post_last` = the last one sent, so none goes out twice.
+Only the text: `close-people {"run": "queue", "dry": true}`. The daily post of 09:10 stays: it has the whole 7 days.
+
+## A loan request that waits for us
+
+`app_private.tell_requests_waiting()` (`20261228010000`, job `requests-waiting-10min`): a request that is our move
+(`app_private.requests_waiting()`: held for our check, or stuck in our own software for an hour) is named in the team group after 15
+minutes, and again every 3 hours from 8 AM to 10 PM Bangkok until it is decided. One post for all of them. A request on the board
+is not in it: that one waits for a lender. Switch `requests_waiting`, other chat `requests_waiting_chat_id`. Only the text:
+`select app_private.tell_requests_waiting(true);`. On Admin the same requests stand in a red strip on top of every page
+(`home/RequestsWaiting.tsx`, the count of Home) and as "(1)" in the browser tab.
+
 ## The line of dots
 
 George, 2026-12-27: "a line with dots on it, and each dot's a different color, and each dot is labeled". Eleven dots, one
@@ -61,7 +85,7 @@ Request, Funded. On Admin → Stuck people and on the person page.
 | `personPath` in `_shared/personPath.ts` | Facts to dots. The browser and the update both use it. |
 | `stuck/PathLine.tsx`, `bento/path.css` | How it looks. |
 
-A dot is `done` (filled, tick), `missing` (ring), `checking` (clock), `person` (eye: one of us has to look), `later`
+A dot is `done` (filled, tick), `missing` (red, "!"), `checking` (clock), `person` (eye: one of us has to look), `later`
 (small, not asked yet) or `none` (not needed, not counted). The big dot is where they stand; the time under it is
 how long. Payslip = the payslips and where the pay lands. Bills = every other paper. Before the interview is sent nobody is
 behind with papers, except with one that came in and did not count.
@@ -311,7 +335,7 @@ has to finish.
 
 ## Tests
 
-`supabase/tests/stuck_what_is_missing.sh` for what is missing and the chat lines; `_shared/stuckChats.test.ts` for the reader.
+`supabase/tests/stuck_what_is_missing.sh` for what is missing and the chat lines; `supabase/tests/waiting_requests.sh` for the requests that wait for us; `_shared/queuePost.test.ts` for the buttons' rule and the queue post; `_shared/stuckChats.test.ts` for the reader.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
