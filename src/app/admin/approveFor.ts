@@ -1,5 +1,6 @@
 import { runMoves, type SortResult } from '@/app/admin/applicantSorting';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import { rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Two different yeses, never one word for both: "Approve for call" = the good fit of the pre-screening (told to book
@@ -13,6 +14,7 @@ export type CallScreen = {
 };
 export type CallUser = {
    loan_access_status: string | null;
+   loan_access_reject_reason?: string | null;
    video_call_booking_uid: string | null;
    video_call_starts_at: string | null;
    video_call_outcome: string | null;
@@ -28,8 +30,15 @@ const bkk = (iso: string, more: Intl.DateTimeFormatOptions = {}) =>
 /** Pure. `screen` = their newest finished pre-screening. */
 export const callStepOf = (screen: CallScreen | null, user: CallUser, now = Date.now()): CallStep => {
    // A rejected account cannot book a call: only a loan approval opens it again.
-   if (user.loan_access_status === 'rejected')
-      return { kind: 'said', text: 'Rejected, so they cannot book a call.', called: user.video_call_outcome === 'attended' };
+   if (user.loan_access_status === 'rejected') {
+      // The reason first: "Rejected" alone sent the team looking for it (Cheilo, 2026-12-27).
+      const why = rejectReasonText(user.loan_access_reject_reason);
+      return {
+         kind: 'said',
+         text: why ? `Reason: ${why}. They cannot book a call.` : 'Rejected, so they cannot book a call.',
+         called: user.video_call_outcome === 'attended'
+      };
+   }
    if (user.video_call_outcome === 'attended') return { kind: 'none' };
    if (user.video_call_booking_uid && !user.video_call_outcome) {
       const at = user.video_call_starts_at;
@@ -70,7 +79,7 @@ export const loadCallStep = async (userId: string): Promise<CallStep> => {
          .limit(1),
       supabase
          .from('users')
-         .select('loan_access_status, video_call_booking_uid, video_call_starts_at, video_call_outcome')
+         .select('loan_access_status, loan_access_reject_reason, video_call_booking_uid, video_call_starts_at, video_call_outcome')
          .eq('id', userId)
          .limit(1)
    ]);

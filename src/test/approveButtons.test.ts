@@ -55,7 +55,15 @@ describe('may this person be approved for a call now', () => {
          kind: 'said',
          text: 'Call booked: 6 Jan, 03:00 Bangkok'
       });
-      expect(callStepOf(OPEN, { ...NO_CALL, loan_access_status: 'rejected' })).toMatchObject({ kind: 'said', called: false });
+      expect(callStepOf(OPEN, { ...NO_CALL, loan_access_status: 'rejected' })).toEqual({
+         kind: 'said',
+         text: 'Rejected, so they cannot book a call.',
+         called: false
+      });
+      // Turned down with a saved reason: it is said, in the words of the person's page.
+      expect(callStepOf(OPEN, { ...NO_CALL, loan_access_status: 'rejected', loan_access_reject_reason: 'gambling' })).toMatchObject({
+         text: expect.stringMatching(/^Reason: .*(gambl|bet).*They cannot book a call\.$/i)
+      });
       expect(callStepOf(OPEN, { ...NO_CALL, video_call_outcome: 'attended' })).toEqual({ kind: 'none' });
    });
 });
