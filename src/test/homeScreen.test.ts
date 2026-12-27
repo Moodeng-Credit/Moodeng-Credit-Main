@@ -10,6 +10,7 @@ import { paperGroup } from '@/app/admin/home/homeData';
 import HomeFold from '@/app/admin/home/HomeFold';
 import { HomeWorklistView, packBoxes } from '@/app/admin/home/HomeWorklist';
 import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
+import type { LateChat } from '@/app/admin/home/lateChats';
 import { LatePeopleView, type LatePeopleViewProps } from '@/app/admin/home/LatePeople';
 import { lateToContact } from '@/app/admin/home/lateToContact';
 import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
@@ -75,7 +76,9 @@ describe('Home: the late people', () => {
       await draw(late());
       expect(text()).toMatch(/13 ?people late ?· ?\$130/);
       expect(lateRows()).toHaveLength(5);
-      expect(lateRows()[0].textContent).toContain('Not contacted yet');
+      // All of them got our automatic reminder: never "not contacted".
+      expect(lateRows()[0].textContent).toContain('No contact saved yet');
+      expect(text()).not.toMatch(/not contacted/i);
       expect(text()).toContain('Due today: 2 people, $34.10');
       await press('Show all 13');
       expect(lateRows()).toHaveLength(13);
@@ -121,7 +124,7 @@ describe('Home: the late people', () => {
       expect(text()).not.toMatch(/Nobody is late|Could not/);
       for (const history of ['loading', 'failed'] as const) {
          await draw(late({ history }));
-         expect(text()).not.toContain('Not contacted yet');
+         expect(text()).not.toContain('No contact saved yet');
       }
       await draw(late({ stale: true, notesFailed: true, labelsMissing: true }));
       expect(text()).toMatch(/may be old/);
@@ -134,6 +137,18 @@ describe('Home: the late people', () => {
       await draw(late({ people: [], counts: { latePeople: 0, lateDollars: 0, dueTodayPeople: 0, dueTodayDollars: 0 } }));
       expect(text()).toContain('Nobody is late.');
       expect(text()).not.toContain('Due today');
+   });
+
+   it('says who wrote to us, and who was written to in the inbox', async () => {
+      const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
+      const chats = new Map<string, LateChat>([
+         ['u1', { typedAt: ago(3), wroteAt: ago(9) }],
+         ['u4', { typedAt: null, wroteAt: ago(5) }]
+      ]);
+      await draw(late({ people: lateToContact(ROWS, { contacts: [], calls: null }, TODAY, NOW, chats) }));
+      expect(lateRows()[0].textContent).toMatch(/Mango Number4.*Heard from them 5 hours ago/);
+      await press('Show all 13');
+      expect(lateRows()[12].textContent).toMatch(/Mango Number1.*Written on Messenger 3 hours ago/);
    });
 
    it('a deal the team wrote down stands on the row, before anyone writes', async () => {

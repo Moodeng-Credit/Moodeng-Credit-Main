@@ -188,6 +188,10 @@
    color: var(--bento-bad);
    font-weight: 800;
 }
+.home-late-step[data-step='wrote'] {
+   color: var(--bento-purple);
+   font-weight: 800;
+}
 .home-late-step[data-step='promised'] {
    color: var(--bento-ok);
    font-weight: 700;

@@ -9,12 +9,13 @@ import IndonesiaBadge from '@/components/IndonesiaBadge';
 import '@/app/admin/bento/home.css';
 import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { type CollectActivity, loadCollectActivity, loadLateBook, saveTalk, type Talk } from '@/app/admin/collect/collectData';
-import { contactWords, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
+import { agoWords, contactWords, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
 import { bandHref, type BookRow, collectCounts, type CollectCounts, rowsInBand, whenWords } from '@/app/admin/collect/lateBook';
 import RowNotes from '@/app/admin/collect/RowNotes';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
 import { usd } from '@/app/admin/creditLineUi';
 import { partyName } from '@/app/admin/directoryLoanFilter';
+import { loadLateChats } from '@/app/admin/home/lateChats';
 import { type LateContact, lateToContact } from '@/app/admin/home/lateToContact';
 import { tryTwice } from '@/app/admin/home/tryTwice';
 import { loadOpenTeamNotes, type OpenTeamNote } from '@/app/admin/teamNotesApi';
@@ -84,9 +85,30 @@ function Step({
             {promiseWords(person.promise, today)}
          </span>
       );
+   if (person.wroteAt)
+      return (
+         <span
+            className="home-late-step"
+            data-step="wrote"
+            title="They wrote or tapped a button on Messenger. Open the inbox to read it and answer."
+         >
+            Heard from them {agoWords(person.wroteAt, now)}
+         </span>
+      );
+   if (person.typedAt)
+      return (
+         <span className="home-late-step" data-step="said" title="Somebody of the team typed to them in the Page inbox.">
+            Written on Messenger {agoWords(person.typedAt, now)}
+            {tried}
+         </span>
+      );
    return (
-      <span className="home-late-step" data-step={person.last ? 'said' : undefined} title={person.last?.note ?? undefined}>
-         {person.last ? contactWords(person.last, now) : 'Not contacted yet'}
+      <span
+         className="home-late-step"
+         data-step={person.last ? 'said' : undefined}
+         title={person.last ? (person.last.note ?? undefined) : 'Automatic reminders are not shown here, and Messenger only since Dec 27.'}
+      >
+         {person.last ? contactWords(person.last, now) : 'No contact saved yet'}
          {tried}
       </span>
    );
@@ -224,7 +246,9 @@ export function LatePeopleView({
          <div className="home-head">
             <div>
                <h3 id="home-late-title">Late: write to these people</h3>
-               {list?.length ? <p className="home-sub">First who missed the day they promised, then the newest late.</p> : null}
+               {list?.length ? (
+                  <p className="home-sub">First who missed a promised day or was just in touch, then the newest late.</p>
+               ) : null}
             </div>
             {counts && list?.length ? (
                <p className="home-sum" data-tone="blush">
@@ -364,9 +388,28 @@ export default function LatePeople({
    );
    const notes = useLiveSeries([], loadOpenTeamNotes);
 
-   const history =
-      activity.state === 'failed' || (activity.data && !activity.data.contacts) ? 'failed' : activity.data ? 'ready' : 'loading';
-   const list = data ? lateToContact(rowsInBand(data, 'late'), activity.data, data.today, now) : null;
+   const late = data ? rowsInBand(data, 'late') : [];
+   const lateIds = [...new Set(late.map((row) => row.userId))].sort();
+   const chats = useLiveSeries(
+      [],
+      async () => (data ? tryTwice(() => loadLateChats(lateIds)) : null),
+      data ? `late:${lateIds.join()}` : ''
+   );
+   // Back from the inbox in the other tab: somebody we wrote to there is written to here too.
+   const reloadChats = chats.reload;
+   useEffect(() => {
+      const back = () => {
+         if (document.visibilityState === 'visible') reloadChats();
+      };
+      document.addEventListener('visibilitychange', back);
+      return () => document.removeEventListener('visibilitychange', back);
+   }, [reloadChats]);
+
+   // A chat read that failed before it ever worked is `stale` without numbers.
+   const unread =
+      activity.state === 'failed' || (activity.data && !activity.data.contacts) || chats.state === 'failed' || (chats.stale && !chats.data);
+   const history = unread ? 'failed' : activity.data && chats.data ? 'ready' : 'loading';
+   const list = data ? lateToContact(late, activity.data, data.today, now, chats.data) : null;
 
    const onSaveTalk = async (row: BookRow, talk: Talk) => {
       if (!data) return;
