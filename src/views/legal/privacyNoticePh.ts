@@ -52,7 +52,7 @@ export const PH_NOTICE_SECTIONS: LegalSection[] = [
       bullets: [
          'Database, file storage and servers: Supabase (your account, documents, statements and videos are stored there) and Vercel (our website).',
          'ID checks: Didit (government ID, selfie and liveness check). World ID, if you choose it, sends us only a proof that you are a unique person.',
-         'AI readers: DeepSeek and Google Gemini read your income proof, bank or e-wallet history and pre-screening answers or videos to help our team review them. A person on our team makes the decisions about your account.',
+         'AI readers: DeepSeek and Google Gemini read your income proof, bank or e-wallet history and pre-screening answers or videos to help us review them. Some decisions about your account, both yes and no, are made automatically, and our team makes the others. You can ask for a person to review any decision.',
          'Messages: Meta (Facebook Messenger and WhatsApp, partly through SendPulse), Telegram, Resend (email), and UniSMS and Sprint (text messages).',
          'Calls and scheduling: Cal.com and the video call tool linked in your booking.',
          'Moving your loan money: Openfort (the Instant Wallet) and Coinbase Base (the network your loan moves on).',

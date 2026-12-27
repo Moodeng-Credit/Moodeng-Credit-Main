@@ -11,6 +11,8 @@ export type LegalSection = {
 
 export const SUPPORT_EMAIL = 'support@moodeng.app';
 export const LEGAL_LAST_UPDATED = 'November 24, 2026';
+// The Privacy Policy has its own date: it changed when the Terms did not.
+export const PRIVACY_LAST_UPDATED = 'December 27, 2026';
 
 export const termsSections: LegalSection[] = [
    {
@@ -283,7 +285,7 @@ export const privacySections: LegalSection[] = [
    {
       title: 'Credit decisions and automated tools',
       paragraphs: [
-         'We use your application details, verification results, and repayment history, together with automated risk scores and AI tools, to help review loan requests and set credit limits. A member of our team reviews account approvals. If you disagree with a decision about you, contact support@moodeng.app and ask for a person to review it.'
+         'We use your application details, verification results, and repayment history, together with automated risk scores and AI tools, to help review loan requests and set credit limits. Some decisions, both yes and no, are made automatically, without a person looking first. Our team makes the others. If you disagree with a decision about you, contact support@moodeng.app and ask for a person to review it.'
       ]
    },
    {
