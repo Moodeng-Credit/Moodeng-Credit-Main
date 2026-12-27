@@ -77,7 +77,9 @@ export const missingNote = (
          .map((n) => SENTENCE.nothing(n!))
          .join(' ');
    }
-   const missing = list<ItemMark>(row.marks).filter((m) => m?.mark === 'missing');
+   // Only the link's own papers: a mark on the answer to one of the AI's own questions (ai_1_q1) is not one, and
+   // link_mark does not count it either.
+   const missing = list<ItemMark>(row.marks).filter((m) => m?.mark === 'missing' && items.some((i) => i.id === m.item));
    if (!missing.length) return null;
    const out: string[] = [];
    for (const m of missing) {

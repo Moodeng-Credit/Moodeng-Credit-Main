@@ -72,7 +72,20 @@ Deno.test('missingNote: something we cannot name in fixed words stays with a per
       ),
       null
    );
-   // The missing answer is to one of the AI's own questions: not an item of the link.
+   // The missing answer is to one of the AI's own questions: not a paper of the link, so it is not counted.
+   assertEquals(
+      missingNote(
+         {
+            items: [PAYSLIPS],
+            marks: [
+               { item: 'papers_payslips', mark: 'missing', need: 'part' },
+               { item: 'ai_1_q1', mark: 'missing' }
+            ]
+         },
+         'read'
+      ),
+      'Only part of “Payslips for the whole month” arrived. Please send all of it, every page.'
+   );
    assertEquals(
       missingNote(
          {
