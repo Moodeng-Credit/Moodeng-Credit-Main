@@ -8,7 +8,7 @@
 //     a lending-app disbursement),
 //   - repayments to other lenders (telegram_bot_settings.lender_names).
 // Stored on pre_screenings.intake_reads[card].history (small: a summary, never the lines themselves).
-import type { Extracted } from './incomeDocs.ts';
+import type { Extracted, ExtractedTransaction } from './incomeDocs.ts';
 import {
    bettingRead,
    type BettingRead,
@@ -82,6 +82,31 @@ export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
          };
       });
 
+/** Words around a sender's name that say nothing about who it is. */
+const NOT_A_NAME = new Set(
+   'received receive money from with reference ref no number transaction transfer transferred sent send by via to instapay pesonet incoming inward credit credited deposit payment paid pay cash in out bank online fund funds account id notprovided not provided the of and'.split(' ')
+);
+/** The sender's words in a row of money in, without what the app writes around the name. Pure. */
+const senderWords = (description: string): string[] =>
+   (description.split('|')[0].replace(/\bwith (reference|transaction|ref)\b.*$/i, '').toLowerCase().match(/[\p{L}\d'.*-]+/gu) ?? [])
+      .map((w) => w.replace(/[.']/g, ''))
+      .filter((w) => /^[\p{L}-]{2,}$/u.test(w) && !NOT_A_NAME.has(w));
+/** Transaction numbers a row prints ("TRANSFER-1234567890", "AB123456"). A date or an amount is never one. Pure. */
+const txIds = (t: ExtractedTransaction): string[] =>
+   (`${t.description ?? ''} ${t.source_text ?? ''}`.match(/\b(?:[a-z]{1,12}-?\d{5,}|\d{9,})\b/gi) ?? []).map((x) => x.toLowerCase());
+/**
+ * The same money coming in, in two files? The day and the amount already match. The same transaction number says yes and
+ * two different ones say no; then two different balances say no; then it is the same sender (two words of the name or
+ * more, all of the shorter one in the longer one). Pure.
+ */
+const sameMoneyIn = (a: ExtractedTransaction, b: ExtractedTransaction): boolean => {
+   const [ia, ib] = [txIds(a), txIds(b)];
+   if (ia.length && ib.length) return ia.some((x) => ib.includes(x));
+   if (a.balance != null && b.balance != null && Math.abs(a.balance - b.balance) > 0.01) return false;
+   const [short, long] = [senderWords(a.description), senderWords(b.description)].sort((x, y) => x.length - y.length);
+   return short.length >= 2 && short.every((w) => long.includes(w));
+};
+
 /**
  * Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure.
  * A row that prints its time is the same row when the date, the time and the signed amount match, however the
@@ -89,30 +114,43 @@ export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
  * "Cashin from GoTyme Bank" on the next was counted twice). Two such rows inside ONE read are two real payments,
  * so a row is kept as many times as the read that shows it most. A row without a time keeps the old rule (same
  * date, amount, wording and balance), so several ₱1,000 payments on one day never collapse into one.
+ * MONEY IN (2026-12-27) is also the same row when another file shows it with other words around the sender's name
+ * (sameMoneyIn): a statement sent twice counted a whole month's pay double. Only between two files, one row against one,
+ * and never money going out: bets of one day look alike and must all stay.
  */
 export const mergeTransactions = (docs: Array<Pick<Extracted, 'transactions'>>): Extracted['transactions'] => {
    const seen = new Set<string>();
    const kept = new Map<string, number>();
    const out: Extracted['transactions'] = [];
-   for (const d of docs) {
+   // The money in kept so far, by day and amount: from which read, and which read already matched it.
+   const ins = new Map<string, Array<{ t: ExtractedTransaction; time: string | null; key: string; from: number; matched: number }>>();
+   docs.forEach((d, n) => {
       const here = new Map<string, number>();
-      for (const t of d.transactions) {
+      const rows = d.transactions.map((t) => {
          const time = clock(`${t.source_text ?? ''}`) ?? clock(`${t.description ?? ''}`);
-         if (time) {
-            const key = `${t.date.slice(0, 10)}|${time}|${t.amount}`;
-            const n = (here.get(key) ?? 0) + 1;
-            here.set(key, n);
-            if (n <= (kept.get(key) ?? 0)) continue;
-            kept.set(key, n);
-            out.push(t);
-            continue;
+         const key = time ? `${t.date.slice(0, 10)}|${time}|${t.amount}` : `${t.date}|${t.amount}|${t.description.toLowerCase().replace(/\s+/g, ' ').trim()}|${t.balance ?? ''}`;
+         return { t, time, key };
+      });
+      const keys = new Set(rows.map((r) => r.key));
+      for (const { t, time, key } of rows) {
+         const nth = (here.get(key) ?? 0) + 1;
+         here.set(key, nth);
+         if (time ? nth <= (kept.get(key) ?? 0) : seen.has(key)) continue;
+         const day = `${t.date.slice(0, 10)}|${t.amount}`;
+         if (t.amount > 0) {
+            // Not one this read shows word for word too: that row is its own match.
+            const same = ins.get(day)?.find((x) => x.from < n && x.matched !== n && !(time && x.time) && !keys.has(x.key) && sameMoneyIn(x.t, t));
+            if (same) {
+               same.matched = n;
+               continue;
+            }
+            ins.set(day, [...(ins.get(day) ?? []), { t, time, key, from: n, matched: -1 }]);
          }
-         const key = `${t.date}|${t.amount}|${t.description.toLowerCase().replace(/\s+/g, ' ').trim()}|${t.balance ?? ''}`;
-         if (seen.has(key)) continue;
-         seen.add(key);
+         if (time) kept.set(key, nth);
+         else seen.add(key);
          out.push(t);
       }
-   }
+   });
    return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, HISTORY_MAX_LINES);
 };
 

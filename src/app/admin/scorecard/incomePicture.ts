@@ -4,6 +4,7 @@ import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
 import { deductionType, type DeductionType, isLoanLine } from '../../../../supabase/functions/_shared/deductionType';
+import { normalPay, oneTimeLines, type PayLine } from '../../../../supabase/functions/_shared/oneTimePay';
 import { reconcilePayslip, slipPeriod } from '../../../../supabase/functions/_shared/payslipMath';
 import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
@@ -52,6 +53,8 @@ type SlipRead = {
    /** Several payslips in one send, added up to one month by the document check. */
    month?: PayslipsMonth;
    lines: Array<{ label: string; amount: number }>;
+   /** 13th month and one-time bonuses on it. */
+   oneTime: PayLine[];
    from?: PaperRef;
 };
 
@@ -67,8 +70,11 @@ export type PayslipPicture = {
    periodDays: number | null;
    /** The month their payslips add up to; absent = one payslip, or no whole month. */
    month?: PayslipsMonth;
+   /** As printed, like the net: the bar and the look for the pay in a history need the printed numbers. */
    gross: number;
    net: number;
+   /** Only with a 13th month or a one-time bonus on it: that amount, and the net without it (0 = nothing else on it). */
+   oneTime?: { php: number; normalNet: number };
    /** Deductions as a share of gross, 0-1. */
    taken: number;
    /** Each kind with money in it, in BAR_ORDER; shares of gross add up to 1. */
@@ -183,6 +189,7 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
       periodDays: slipDays(from, to),
       ...(month ? { month } : {}),
       lines: lines.length ? lines : cleanLines(p.deduction_sections),
+      oneTime: oneTimeLines(cleanLines(p.one_time_pay)),
       from: docRef(doc, pageOfAmount(ex, [pay.net_pay, pay.gross_pay]))
    };
 }
@@ -199,6 +206,7 @@ function slipFromScan(scan: ScanRow): SlipRead | null {
       period: p.period_end ?? p.period_start,
       periodDays: slipDays(p.period_start, p.period_end),
       lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount })),
+      oneTime: p.one_time_pay,
       from: pathRef(scan.paths)
    };
 }
@@ -240,6 +248,7 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
       share: php / ok.gross,
       lines
    });
+   const normal = normalPay({ gross_pay: ok.gross, net_pay: ok.net, total_deductions: ok.taken, one_time_pay: s.oneTime });
    const taken = (['government', 'loans', 'attendance', 'company', 'unexplained'] as const)
       .filter((k) => sumOf(k) > 0)
       .map((k) => part(k, sumOf(k), byKind.get(k) ?? []));
@@ -250,6 +259,7 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
       ...(s.month ? { month: s.month } : {}),
       gross: ok.gross,
       net: ok.net,
+      ...(normal.one_time > 0 ? { oneTime: { php: normal.one_time, normalNet: normal.net ?? 0 } } : {}),
       taken: ok.taken / ok.gross,
       bar: [...taken, part('left', ok.net, [])],
       detail: named ? 'lines' : 'total',

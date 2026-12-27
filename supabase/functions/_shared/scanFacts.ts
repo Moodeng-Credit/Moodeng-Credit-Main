@@ -9,6 +9,7 @@
 // Server-only; nothing here decides, scores or changes what a borrower sees.
 import { isLoanLine } from './deductionType.ts';
 import { nameLevel } from './nameLevel.ts';
+import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
@@ -42,6 +43,8 @@ export type ScanFacts = {
       employer: string | null;
       gross_pay: number | null;
       net_pay: number | null;
+      /** 13th month and bonuses inside the pay above: not part of a normal month (oneTimePay.ts). Absent = none, or an older read. */
+      one_time_pay?: Array<{ label: string; amount: number }>;
       total_deductions: number | null;
       deductions: Array<{ label: string; amount: number; kind: DeductionKind }>;
       hire_date: string | null;
@@ -267,11 +270,13 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
       .map((x) => ({ label: x.label, amount: round2(x.amount), kind: deductionKind(x.label) }));
+   const oneTime = oneTimeLines(p.one_time_pay).map((x) => ({ label: clean(str(x.label)).slice(0, 60), amount: round2(x.amount) }));
    const period = slipPeriod(doc);
    return {
       employer: p.employer ? clean(str(p.employer)).slice(0, 80) : null,
       gross_pay: num(p.gross_pay),
       net_pay: num(p.net_pay),
+      ...(oneTime.length ? { one_time_pay: oneTime } : {}),
       total_deductions: num(p.total_deductions),
       deductions,
       hire_date: hireDateOf(doc),

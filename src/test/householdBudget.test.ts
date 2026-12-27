@@ -306,6 +306,24 @@ describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
    });
 });
 
+describe('a half-month payslip with 13th-month pay on it', () => {
+   const withBonus = (normalNet: number): IncomePicture => {
+      const pic = income(27000);
+      return { ...pic, payslip: { ...pic.payslip!, oneTime: { php: 18000, normalNet } } };
+   };
+
+   it('counts twice without the 13th month', () => {
+      expect(buildHouseholdBudget({ user: alone, income: withBonus(9000), goes: null })).toMatchObject({
+         payMonth: 18000,
+         payFrom: 'payslip'
+      });
+   });
+
+   it('says nothing about a month when the 13th month is all there is on it', () => {
+      expect(buildHouseholdBudget({ user: alone, income: withBonus(0), goes: null })?.payMonth ?? null).toBeNull();
+   });
+});
+
 describe('their payslips added up to a month', () => {
    const typed = { gross: 25000, net: 13000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
    const payslipMonth = { gross: 24000, net: 19000 };

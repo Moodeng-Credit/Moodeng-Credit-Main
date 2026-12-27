@@ -35,7 +35,7 @@ const raw = (payslip: Record<string, unknown>) => ({
 
 Deno.test('the reader is asked for both, as optional values, name only, never guessed', () => {
    const system = readerSystem();
-   assert(system.includes('"deduction_sections", "pay_date", "paid_to"}'), 'both keys in the payslip shape');
+   assert(system.includes('"deduction_sections", "pay_date", "paid_to", "one_time_pay"}'), 'the keys in the payslip shape');
    assert(
       system.includes(
          'pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed'

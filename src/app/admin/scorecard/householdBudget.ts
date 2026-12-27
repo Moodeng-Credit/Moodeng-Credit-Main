@@ -246,7 +246,9 @@ export function buildHouseholdBudget(input: {
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
    // Payslips added up are the real month; one payslip times two only stands in for it.
    const added = php ? (slip?.month?.net ?? null) : null;
-   const slipMonth = slip && php && perMonth != null && slip.net > 0 ? round(slip.net * perMonth) : null;
+   // Without the 13th month and one-time bonuses: they do not come again next payday (oneTimePay.ts).
+   const slipNet = slip ? (slip.oneTime?.normalNet ?? slip.net) : 0;
+   const slipMonth = php && perMonth != null && slipNet > 0 ? round(slipNet * perMonth) : null;
    const pay = payAnswersFrom(input.user?.pay_answers);
    const route = payRouteViewOf(input.user);
    const seenMonth = route?.seenMonth ?? null;

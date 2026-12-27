@@ -3,6 +3,8 @@
 // so one payslip is often half. We take the first one, ask for the other half, then add both up and check
 // again that together they cover a month. Pure: no AI, no database.
 
+import { normalPay, type PayLine } from './oneTimePay.ts';
+
 export type PayFrequency = 'monthly' | 'semi_monthly' | 'biweekly' | 'weekly';
 
 /** One payslip on the pages (a send can hold several). */
@@ -16,6 +18,8 @@ export type Slip = {
    /** What was taken out, for the sum check only (payslipSum.ts). Absent when not read. */
    total_deductions?: number;
    deduction_sections?: Array<{ label: string; amount: number }>;
+   /** 13th month and bonuses on it, inside the pay above. The month is added up without them (oneTimePay.ts). */
+   one_time_pay?: PayLine[];
 };
 
 export type PayMonth = {
@@ -26,6 +30,8 @@ export type PayMonth = {
    months: number;
    /** How many payslips were added up. */
    count: number;
+   /** 13th month and bonuses on those payslips, left out of gross and net. Absent = none. */
+   one_time?: number;
 };
 
 const DAY = 86_400_000;
@@ -63,15 +69,30 @@ const sameEmployer = (a: Slip, b: Slip) => {
 };
 const key = (s: Slip) => `${s.period_end ?? s.period_start ?? ''}|${s.net_pay ?? ''}|${s.gross_pay ?? ''}`;
 
+/** Each payslip once. A copy whose bonus lines were read gives them to the one that is kept. Pure. */
+export const slipsOnce = (all: Slip[], keyOf: (s: Slip) => string): Slip[] => {
+   const kept = new Map<string, Slip>();
+   for (const s of all) {
+      const k = keyOf(s);
+      const had = kept.get(k);
+      if (!had) kept.set(k, s);
+      else if (!had.one_time_pay?.length && s.one_time_pay?.length) kept.set(k, { ...had, one_time_pay: s.one_time_pay });
+   }
+   return [...kept.values()];
+};
+
 /**
  * The newest run of payslips, back to back, until a month is covered. Two payslips that print only a pay
- * date, 12–18 days apart, are the two halves of a month. The same payslip sent twice counts once.
+ * date, 12–18 days apart, are the two halves of a month. The same payslip sent twice counts once. 13th-month pay and
+ * one-time bonuses are left out; a payslip with nothing else on it is no payday at all (oneTimePay.ts).
  */
 export const payMonth = (all: Slip[]): PayMonth => {
-   const seen = new Set<string>();
-   const slips = all
+   const slips = slipsOnce(all.filter((s) => (s.gross_pay ?? 0) > 0 || (s.net_pay ?? 0) > 0), key)
+      .map((s) => {
+         const { gross, net, one_time } = normalPay(s);
+         return one_time > 0 ? { ...s, gross_pay: gross, net_pay: net, one_time } : { ...s, one_time };
+      })
       .filter((s) => (s.gross_pay ?? 0) > 0 || (s.net_pay ?? 0) > 0)
-      .filter((s) => (seen.has(key(s)) ? false : (seen.add(key(s)), true)))
       .sort((a, b) => (day(b.period_end) || 0) - (day(a.period_end) || 0));
    if (!slips.length) return { status: 'unknown', gross: null, net: null, months: 1, count: 0 };
 
@@ -98,12 +119,14 @@ export const payMonth = (all: Slip[]): PayMonth => {
       const xs = used.map((i) => pick(slips[i]));
       return xs.every((x): x is number => x != null) ? round2(xs.reduce((a, b) => a + b, 0)) : null;
    };
+   const oneTime = round2(used.reduce((n, i) => n + slips[i].one_time, 0));
    return {
       status: days[0] == null ? 'unknown' : total >= FULL_MONTH_DAYS ? 'full' : 'part',
       gross: sum((s) => s.gross_pay),
       net: sum((s) => s.net_pay),
       months: total >= 29 && total <= 32 ? 1 : total > 0 ? round2(total / 30.4) : 1,
-      count: used.length
+      count: used.length,
+      ...(oneTime > 0 ? { one_time: oneTime } : {})
    };
 };
 

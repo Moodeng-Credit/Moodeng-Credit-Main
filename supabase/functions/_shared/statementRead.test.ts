@@ -3,6 +3,7 @@
 // database. Locked PDFs are made in the test and opened by the real pdf library (unpdf / pdf.js).
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { toPhp } from './foreignPay.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -1009,4 +1010,59 @@ Deno.test('photo betting read: a name found in the first upload is still there a
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
    assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
+});
+
+// A foreign wallet (2026-12-27). Made-up people and amounts; the rate comes from foreignPay.ts.
+const AUD = (n: number) => Math.round((toPhp(n, 'AUD') as number) * 100) / 100;
+const wise = (over: Partial<Extracted>) => doc({ doc_type: 'bank_statement', institution: 'Wise', currency: 'AUD', ...over });
+
+Deno.test('a Wise history in Australian dollars: money in is in pesos, never the bare number', async () => {
+   const { deps, state } = world({
+      files: { [P('1.png')]: img('WISE') },
+      reads: { WISE: wise({ transactions: [...days(1, 30, (d) => [tx(d, -10, 'Coffee')]), tx('2026-11-14', 1_000, 'Received money from ACME PTY'), tx('2026-11-28', 1_000, 'Received money from ACME PTY')] }) }
+   });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 2 * AUD(1_000));
+   assertEquals(r.seen?.money_in, Math.round(2 * AUD(1_000)));
+   assert((r.seen?.money_in ?? 0) > 5_000, 'not a quiet account, so no second bank is asked for');
+});
+
+Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the two, never the sum; bets on both count', async () => {
+   const { deps, state } = world({
+      files: { [P('1.png')]: img('WISE'), [P('2.png')]: img('BANK') },
+      reads: {
+         WISE: wise({ transactions: [tx('2026-11-14', 1_000, 'Received money from ACME PTY'), tx('2026-11-14', -1_000, 'Sent money to Juan Dela Cruz')] }),
+         BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions: [...days(1, 30, (d) => [tx(d, 50, 'Interest and small deposits')]), tx('2026-11-14', 36_000, 'Credit from Wise'), tx('2026-11-15', -900, 'Payment to BingoPlus')] })
+      }
+   });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png'), P('2.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 36_000 + 30 * 50);
+   assertEquals(state.saved[0].summary.bet_total_php, 900);
+});
+
+Deno.test('a currency we have no rate for: nothing is said about how much came in, and no second bank is asked for', async () => {
+   const { deps, state } = world({ files: { [P('1.png')]: img('ODD') }, reads: { ODD: wise({ currency: 'XTS', transactions: days(1, 30, (d) => [tx(d, 40, 'Received money')]) }) } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, null);
+   assertEquals(r.seen, undefined);
+});
+
+Deno.test('the transactions list of Wise in their own name is a history; an earnings page or another name is not', () => {
+   const rows = [tx('2026-11-14', 1_000, 'ACME PTY'), tx('2026-11-15', -400, 'Juan Dela Cruz')];
+   const list = (over: Partial<Extracted>) => classifyRead(readOf(wise({ doc_type: 'freelance_earnings', transactions: rows, ...over })), { accountNames: ['Juan Dela Cruz'] });
+   assertEquals([list({}).problem, list({}).rows.length], [null, 2]);
+   assertEquals(list({ holder_name: null }).problem, 'wrong_doc');
+   assertEquals(list({ holder_name: 'Pedro Santos' }).problem, 'wrong_doc');
+   assertEquals(list({ transactions: rows.slice(0, 1) }).problem, 'wrong_doc');
+});
+
+Deno.test('sign-up: the saved read of a Wise history is in pesos', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const { deps, state } = world({ files: { [path]: img('WISE') }, reads: { WISE: wise({ transactions: days(1, 30, (d) => [tx(d, 100, 'Received money from ACME PTY')]) }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+   await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+   const read = state.intake[0].read as { currency: string; history?: { money_in: number } };
+   assertEquals([read.currency, Math.round(read.history?.money_in ?? 0)], ['PHP', Math.round(30 * AUD(100))]);
 });
