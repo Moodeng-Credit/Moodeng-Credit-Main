@@ -317,6 +317,21 @@ export const fromStatusPage = (json: unknown): Reading => {
    return { status: 'unknown' };
 };
 
+/**
+ * The same status page with its parts (/api/v2/summary.json), judged only by the part we use: a network we never touch
+ * being down is not our outage. When the page no longer lists that part, the whole page counts again.
+ */
+export const fromStatusPart = (json: unknown, part: string): Reading => {
+   const parts = (json as { components?: Array<{ name?: unknown; status?: unknown }> } | null)?.components;
+   const level = Array.isArray(parts) ? parts.find((p) => p.name === part)?.status : undefined;
+   if (level === 'operational') return { status: 'up', statusWords: 'Working' };
+   if (level === 'major_outage' || level === 'partial_outage')
+      return { status: 'down', statusWords: `${part}: ${level === 'major_outage' ? 'outage' : 'partly down'}` };
+   if (level === 'degraded_performance') return { status: 'trouble', statusWords: `${part}: slow` };
+   if (level === 'under_maintenance') return { status: 'trouble', statusWords: `${part}: maintenance` };
+   return fromStatusPage(json);
+};
+
 /** The other usual kind (/api/v1/summary, incident.io): the incidents that are open now. */
 export const fromIncidentPage = (json: unknown): Reading => {
    const open = (json as { ongoing_incidents?: Array<{ name?: string; current_worst_impact?: string }> } | null)?.ongoing_incidents;

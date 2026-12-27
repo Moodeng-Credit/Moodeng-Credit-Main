@@ -21,6 +21,7 @@ import {
    fromMeta,
    fromPage,
    fromStatusPage,
+   fromStatusPart,
    fromVercelCharges,
    type Reading,
    vercelPeriod
@@ -63,6 +64,11 @@ const statusPage =
    (host: string): Reader =>
    async () =>
       fromStatusPage(await (await get(`https://${host}/api/v2/status.json`)).json());
+/** For a service with many networks: only the one we use counts. */
+const statusPart =
+   (host: string, part: string): Reader =>
+   async () =>
+      fromStatusPart(await (await get(`https://${host}/api/v2/summary.json`)).json(), part);
 const incidentPage =
    (host: string): Reader =>
    async () =>
@@ -288,7 +294,7 @@ export const READERS: Record<string, Reader[]> = {
    sendpulse: [sendpulse],
    unisms: [webPage('https://unismsapi.com/status'), unisms],
    didit: [statusPage('status.didit.me'), didit],
-   alchemy: [statusPage('status.alchemy.com'), alchemy],
+   alchemy: [statusPart('status.alchemy.com', 'Base'), alchemy],
    openfort: [openfort],
    'gas-wallet': [gasWallet],
    base: [statusPage('status.base.org')],

@@ -10,6 +10,7 @@ import {
    fromMeta,
    fromPage,
    fromStatusPage,
+   fromStatusPart,
    fromVercelCharges,
    judge,
    postText,
@@ -299,5 +300,30 @@ describe('what the bills say', () => {
       expect([kept.used, kept.used_words, kept.unread_since]).toEqual([25.5, '$25.50 used this month', '2027-03-08T00:00:00Z']);
       expect(kept.needs.map((n) => n.kind)).toEqual(['unread']);
       expect(look({}, {}, was).used).toBeNull();
+   });
+});
+
+describe('a service with many networks', () => {
+   const page = (ours: string, other: string, indicator = 'major') => ({
+      status: { indicator, description: 'Partial System Outage' },
+      components: [
+         { name: 'Other', status: other },
+         { name: 'Base', status: ours }
+      ]
+   });
+
+   it('another network being down is not our outage', () => {
+      expect(fromStatusPart(page('operational', 'major_outage'), 'Base')).toEqual({ status: 'up', statusWords: 'Working' });
+   });
+
+   it('says so when the one we use is down or slow', () => {
+      expect(fromStatusPart(page('major_outage', 'operational'), 'Base')).toEqual({ status: 'down', statusWords: 'Base: outage' });
+      expect(fromStatusPart(page('partial_outage', 'operational', 'minor'), 'Base').status).toBe('down');
+      expect(fromStatusPart(page('degraded_performance', 'operational', 'minor'), 'Base').status).toBe('trouble');
+   });
+
+   it('counts the whole page again when our part is no longer listed', () => {
+      expect(fromStatusPart(page('operational', 'major_outage'), 'Gone').status).toBe('down');
+      expect(fromStatusPart(null, 'Base').status).toBe('unknown');
    });
 });
