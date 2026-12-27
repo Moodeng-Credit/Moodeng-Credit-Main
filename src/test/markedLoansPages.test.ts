@@ -96,38 +96,56 @@ describe('All loans', () => {
 });
 
 describe('Home, "Are people paying us back?"', () => {
-   const money = async () => {
+   const money = async (dueWords: string) => {
       const page = await draw(h(RepaymentPanel));
-      expect(await page.shows('1 of 12 that came due')).toBe(true);
+      expect(await page.shows(dueWords)).toBe(true);
       await act(async () => page.box.querySelector<HTMLButtonElement>('[data-testid="repay-tile-money"]')?.click());
       return page;
    };
+   const names = (page: Awaited<ReturnType<typeof draw>>) =>
+      [...page.box.querySelectorAll('[data-testid="repay-left-out"] li')].map((li) => li.textContent);
 
-   // Given since 1 November: eleven of the fifteen late loans, two of them marked.
-   it('"Late now" leaves the marked loans out and names them; the share that came back still has them', async () => {
-      const page = await money();
+   // Given since 1 November: one paid, and eleven of the fifteen late loans, two of them marked.
+   it('leaves the marked loans out of the numbers and the late list, and names them with why', async () => {
+      const page = await money('1 of 10 that came due');
       expect(await page.shows('Late now, biggest first 9')).toBe(true);
-      expect(page.text()).toContain(
-         '2 not counted as late, but still in the share above: zelda_mangga, separate · wigan_santol, written down'
-      );
-      const share = /Everyone ?(\d+%)/.exec(page.text())?.[1];
+      expect(page.text()).toContain('Left out of these numbers: 3 loans we marked as not counted');
+      expect(names(page)).toEqual([
+         'marikit_duhatSeparate1 loannone due yet',
+         'zelda_manggaSeparate1 loan0 of 1 due paid',
+         'wigan_santolWritten down1 loan0 of 1 due paid'
+      ]);
+      expect(page.text()).toMatch(/Everyone ?15%/);
       await page.end();
 
       scene({ marks: {} });
-      const before = await money();
+      const before = await money('1 of 12 that came due');
       expect(await before.shows('Late now, biggest first 11')).toBe(true);
-      expect(before.text()).not.toContain('not counted');
-      expect(/Everyone ?(\d+%)/.exec(before.text())?.[1]).toBe(share);
-      expect(share).toBeTruthy();
+      expect(before.text()).not.toMatch(/Left out|not counted/);
+      expect(before.text()).toMatch(/Everyone ?21%/);
       await before.end();
    });
 
-   it('marks that cannot be read take none of the four numbers away, and leave nobody out of the list', async () => {
-      db.fail.add('admin_loan_labels');
-      const page = await money();
+   it('leaves people who got scammed out with everything they borrowed, the paid loan too', async () => {
+      scene({ marks: {} });
+      db.tables.borrower_categories = [
+         { user_id: 'u-paid', category: 'scammed' },
+         { user_id: 'u1', category: 'mahjid_program' },
+         { user_id: 'u1', category: 'scammed' }
+      ];
+      const page = await money('0 of 10 that came due');
+      expect(page.text()).toContain('Left out of these numbers: 2 people who got scammed');
+      expect(names(page)).toEqual(['late_number1Got scammed1 loan0 of 1 due paid', 'pilar_kalamansiGot scammed1 loan1 of 1 due paid']);
+      await page.end();
+   });
+
+   it.each(['loan_not_counted', 'borrower_categories'])('when %s cannot be read everyone is counted, and it says so', async (table) => {
+      db.fail.add(table);
+      const page = await money('1 of 12 that came due');
       expect(await page.shows('Late now, biggest first 11')).toBe(true);
       expect(page.text()).toMatch(/Loans paid back.*New borrowers late.*Money back.*On auto-pay/s);
-      expect(page.text()).not.toMatch(/Couldn't load|not counted/);
+      expect(page.text()).toContain('everyone is in these numbers for now');
+      expect(page.text()).not.toMatch(/Couldn't load|Left out of these/);
       await page.end();
    });
 });

@@ -204,6 +204,11 @@ is "Who comes first" above). It goes by when they stopped ("Waiting 4 h"), not b
 The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
 older than 7 days is off this page but not lost.
 
+**The box on Home** has two lists (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
+"New since yesterday" = everyone on the list who signed up yesterday or today (Bangkok), the furthest along first, 10 and
+then "Show all". "Closest to a loan" = the first five of the page. New people have the most dots left, so without a list of
+their own they would never show there. A small line says how many more signed up in those two days and are not on the list.
+
 What the database returns:
 
 - Everyone who joined in the last 45 days.

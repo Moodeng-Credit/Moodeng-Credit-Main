@@ -9,7 +9,8 @@ import {
    paidCurve,
    paidRate,
    type RepayLoanRow,
-   repayLoans
+   repayLoans,
+   repaymentPicture
 } from '@/app/admin/repaymentModel';
 
 const NOW = Date.parse('2026-12-22T04:00:00Z');
@@ -163,5 +164,31 @@ describe('repayment numbers on the admin home', () => {
          ['d', 26, true],
          ['b', 45, false]
       ]);
+   });
+
+   it('scammed people are out with all their loans; a marked loan is out alone, and still was their first one', () => {
+      const rows = [
+         loan('a', 'n1', '2026-11-12', '2026-12-01', '2026-11-30'),
+         loan('b', 'n1', '2026-12-02', '2026-12-15', null),
+         loan('c', 'n2', '2026-11-12', '2026-12-10', null),
+         loan('d', 'n2', '2026-11-20', '2026-12-12', '2026-12-12'),
+         loan('e', 'n3', '2026-11-20', '2026-12-30', null)
+      ];
+      const keys = [
+         { loan_id: 'b', valid_until: '2026-12-23T00:00:00Z' },
+         { loan_id: 'e', valid_until: '2027-02-01T00:00:00Z' }
+      ];
+      const now = repaymentPicture(rows, keys, NOW, { scammed: new Set(['n1']), marked: new Map([['c', 'separate']]) });
+      expect(now.due.map((l) => [l.id, l.group])).toEqual([['d', 'new_later']]);
+      expect(now.people.map((p) => [p.userId, p.standing])).toEqual([['n2', 'paid_all']]);
+      expect(now.leftOut).toEqual([
+         { userId: 'n1', name: 'sample_n1', why: 'scammed', loans: 2, cameDue: 2, paid: 1 },
+         { userId: 'n2', name: 'sample_n2', why: 'separate', loans: 1, cameDue: 1, paid: 0 }
+      ]);
+      // Their loan is not in "1 of 1", but a key that stops too early is still named.
+      expect([now.auto.open, now.auto.withKey.map((k) => k.loanId), now.auto.earlyLeftOut.map((k) => k.loanId)]).toEqual([1, ['e'], ['b']]);
+
+      const everyone = repaymentPicture(rows, keys, NOW);
+      expect([everyone.due.length, everyone.leftOut, everyone.auto.open, everyone.auto.earlyLeftOut]).toEqual([4, [], 3, []]);
    });
 });

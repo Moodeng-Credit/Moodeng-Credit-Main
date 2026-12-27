@@ -1,6 +1,7 @@
 // Admin → Home → "Are people paying us back?" (2026-12-22, George). Pure maths for the four numbers and their
 // charts, from the loans, their borrowers and the auto-pay keys. The charts are the usual ones from R:
 // a survival curve (survival::survfit), rates with a 95% range (binom, method "wilson") and a dot strip (ggplot2).
+import type { NotCountedKind } from '@/app/admin/loanLabels';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 
@@ -267,13 +268,67 @@ export function autoPayLoans(rows: RepayLoanRow[], keys: AutoPayKeyRow[], now: n
    return { open: open.length, withKey: withKey.sort((a, b) => a.spare - b.spare) };
 }
 
+// ── Who is not in the numbers (George 2026-12-27: "remove people who got scammed etc.") ──
+// A person who gave money to a scammer: all their loans, the paid ones too, so the share is not made to look better.
+// A loan the team marked "not counted" (loanLabels.ts): only that loan.
+
+export interface LeaveOut {
+   scammed: ReadonlySet<string>;
+   marked: ReadonlyMap<string, NotCountedKind>;
+}
+export const LEAVE_NOBODY_OUT: LeaveOut = { scammed: new Set(), marked: new Map() };
+export type LeftOutWhy = 'scammed' | NotCountedKind;
+const whyLeftOut = (loanId: string, userId: string, out: LeaveOut): LeftOutWhy | null =>
+   out.scammed.has(userId) ? 'scammed' : (out.marked.get(loanId) ?? null);
+
+export interface LeftOutPerson {
+   userId: string;
+   name: string;
+   why: LeftOutWhy;
+   /** Loans given since Nov 1 that are not in the numbers, how many of them came due, and how many of those are paid. */
+   loans: number;
+   cameDue: number;
+   paid: number;
+}
+const WHY_ORDER: LeftOutWhy[] = ['scammed', 'separate', 'written_down', 'scam'];
+
 export interface RepaymentPicture {
    due: RepayLoan[];
    people: PersonStanding[];
-   auto: { open: number; withKey: AutoPayLoan[] };
+   /** `earlyLeftOut` = loans that are not in the numbers and whose key still ends too early: somebody has to see those. */
+   auto: { open: number; withKey: AutoPayLoan[]; earlyLeftOut: AutoPayLoan[] };
+   leftOut: LeftOutPerson[];
 }
 /** Everything the panel shows, worked out once after loading. */
-export function repaymentPicture(rows: RepayLoanRow[], keys: AutoPayKeyRow[], now: number): RepaymentPicture {
-   const loans = repayLoans(rows, now);
-   return { due: loans.filter((l) => l.cameDue), people: newBorrowers(loans), auto: autoPayLoans(rows, keys, now) };
+export function repaymentPicture(
+   rows: RepayLoanRow[],
+   keys: AutoPayKeyRow[],
+   now: number,
+   out: LeaveOut = LEAVE_NOBODY_OUT
+): RepaymentPicture {
+   // Worked out from every loan first: "first loan" stays the person's real first one.
+   const all = repayLoans(rows, now);
+   const loans = all.filter((l) => !whyLeftOut(l.id, l.userId, out));
+   const leftOut = new Map<string, LeftOutPerson>();
+   for (const loan of all) {
+      const why = whyLeftOut(loan.id, loan.userId, out);
+      if (!why) continue;
+      const mine = leftOut.get(`${loan.userId} ${why}`) ?? { userId: loan.userId, name: loan.name, why, loans: 0, cameDue: 0, paid: 0 };
+      mine.loans += 1;
+      if (loan.cameDue) mine.cameDue += 1;
+      if (loan.cameDue && loan.paid) mine.paid += 1;
+      leftOut.set(`${loan.userId} ${why}`, mine);
+   }
+   const isOut = (r: RepayLoanRow) => Boolean(whyLeftOut(r.id, r.borrower_user_id, out));
+   const auto = autoPayLoans(
+      rows.filter((r) => !isOut(r)),
+      keys,
+      now
+   );
+   return {
+      due: loans.filter((l) => l.cameDue),
+      people: newBorrowers(loans),
+      auto: { ...auto, earlyLeftOut: autoPayLoans(rows.filter(isOut), keys, now).withKey.filter((k) => k.endsEarly) },
+      leftOut: [...leftOut.values()].sort((a, b) => WHY_ORDER.indexOf(a.why) - WHY_ORDER.indexOf(b.why) || a.name.localeCompare(b.name))
+   };
 }

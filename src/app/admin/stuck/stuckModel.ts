@@ -533,22 +533,41 @@ export function stuckView(
    return { groups, steps, step, shown: shown.length };
 }
 
-/** How many people the box on Home names. */
+/** How many people the box on Home names as closest to a loan, and how many new ones before "Show all". */
 export const HOME_TOP = 5;
-/** Admin Home: the same numbers as the page, and the people closest to a loan. Takes `stuckRows`. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): {
+export const HOME_NEW = 10;
+/** 00:00 yesterday, Bangkok: "new" on Home = signed up yesterday or today. Pure. */
+export const newFrom = (now: number): number => Math.floor((now + 7 * HOUR) / (24 * HOUR)) * 24 * HOUR - 31 * HOUR;
+/** "Signed up today, 8:23 AM" (Bangkok). Pure. */
+export function joinedWords(joined: string, now: number): string {
+   const at = new Date(joined).getTime();
+   const time = new Date(joined).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
+   return `Signed up ${at >= newFrom(now) + 24 * HOUR ? 'today' : 'yesterday'}, ${time}`;
+}
+/**
+ * Admin Home: the same numbers as the page, everyone who signed up yesterday or today, and the people closest to a loan.
+ * The new ones have their own list: they have the most dots left, so they never come near the top of the other one.
+ * Takes `stuckRows`. Pure.
+ */
+export function homeSummary(
+   rows: readonly StuckRow[],
+   now: number
+): {
    line: string;
    counts: Record<TabKey, number>;
    steps: Record<StepKey, number> | null;
+   fresh: StuckRow[];
    top: StuckRow[];
 } {
    const counts = tabCounts(rows);
    const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
+   const close = ranked(rows, 'close');
    return {
       line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
       counts,
       steps: stepCounts(rows),
-      top: ranked(rows, 'close').slice(0, HOME_TOP)
+      fresh: close.filter((r) => r.joined && new Date(r.joined).getTime() >= newFrom(now)),
+      top: close.slice(0, HOME_TOP)
    };
 }
 

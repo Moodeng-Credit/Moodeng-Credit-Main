@@ -415,7 +415,7 @@ describe('stuck people: the lists', () => {
 
 describe('stuck people: Home, the person page, and where a row leads', () => {
    it('Home: the three numbers and the five closest to a loan', () => {
-      const home = homeSummary(rows);
+      const home = homeSummary(rows, NOW);
       expect(home.line).toBe('3 need you · 7 waiting on them · 1 our system');
       expect(home.top.map((r) => `${r.name} ${r.path?.here} ${r.waiting}`)).toEqual([
          'Bea Cruz request 5 days',
@@ -425,8 +425,8 @@ describe('stuck people: Home, the person page, and where a row leads', () => {
          'Ana Reyes yes 2 days'
       ]);
       expect(home.steps).toEqual(stuckView(rows, { tab: 'all' }).steps);
-      expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW)).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([]).top).toEqual([]);
+      expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW), NOW).line).toBe('1 needs you · 0 waiting on them · 0 our system');
+      expect(homeSummary([], NOW).top).toEqual([]);
    });
 
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {

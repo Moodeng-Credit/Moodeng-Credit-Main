@@ -1,4 +1,5 @@
-import type { AutoPayKeyRow, RepayLoanRow } from '@/app/admin/repaymentModel';
+import type { NotCountedKind } from '@/app/admin/loanLabels';
+import type { AutoPayKeyRow, LeaveOut, RepayLoanRow } from '@/app/admin/repaymentModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** Funded, real loans with their borrower, and every saved auto-pay key. Admins only (row access rules). Throws. */
@@ -26,4 +27,28 @@ export async function loadRepayment(): Promise<{ rows: RepayLoanRow[]; keys: Aut
    if (loans.error) throw loans.error;
    if (keys.error) throw keys.error;
    return { rows: (loans.data ?? []) as unknown as RepayLoanRow[], keys: (keys.data ?? []) as unknown as AutoPayKeyRow[] };
+}
+
+/**
+ * Who does not belong in the numbers: people who got scammed (both groups of public.borrower_categories) and the loans
+ * the team marked "not counted". Throws: the panel then counts everyone, and says so.
+ */
+export async function loadLeaveOut(): Promise<LeaveOut> {
+   const db = getSupabaseBrowserClient();
+   const [people, loans] = await Promise.all([
+      db
+         .from('borrower_categories' as never)
+         .select('user_id')
+         .limit(5000),
+      db
+         .from('loan_not_counted' as never)
+         .select('loan_id, kind')
+         .limit(5000)
+   ]);
+   if (people.error) throw people.error;
+   if (loans.error) throw loans.error;
+   return {
+      scammed: new Set(((people.data ?? []) as unknown as Array<{ user_id: string }>).map((p) => p.user_id)),
+      marked: new Map(((loans.data ?? []) as unknown as Array<{ loan_id: string; kind: NotCountedKind }>).map((l) => [l.loan_id, l.kind]))
+   };
 }
