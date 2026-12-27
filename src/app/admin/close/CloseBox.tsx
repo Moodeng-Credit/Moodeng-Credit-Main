@@ -172,13 +172,13 @@ export default function CloseBox(props: CloseBoxProps) {
       const missed: string[] = [];
       let next = 0;
       let done = 0;
-      setToAll({ at: 'running', done, of: list.length });
+      setToAll({ at: 'running', done, people: list });
       const work = async () => {
          while (next < list.length) {
             const p = list[next++];
             if (!(await start(p, true))) missed.push(p.first);
             done += 1;
-            setToAll({ at: 'running', done, of: list.length });
+            setToAll({ at: 'running', done, people: list });
          }
       };
       await Promise.all(Array.from({ length: AT_ONCE }, work));

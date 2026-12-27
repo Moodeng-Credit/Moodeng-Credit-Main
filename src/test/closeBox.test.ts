@@ -344,6 +344,19 @@ describe('Who is close to a loan: the box', () => {
       expect(cardOf('Gemma').querySelector('[role=alert]')?.textContent).toBe('It did not go out. No.');
    });
 
+   it('while it sends, the names stay and it counts', async () => {
+      await show({ board: fresh });
+      await tap(all(), 'Write to all 2');
+      let arrive = (_: { ok: boolean }) => {};
+      onStart.mockImplementation((id) => (id === 'c-jonast' ? Promise.resolve({ ok: true }) : new Promise((done) => (arrive = done))));
+      await tap(all(), 'Yes, send to 2');
+      expect(all().querySelector('.bento-close-all-who')?.textContent).toBe('2 people get a message: Jonast, Gemma.');
+      expect(buttonIn(all(), 'Sent 1 of 2…').disabled).toBe(true);
+      expect(buttonIn(all(), 'No').disabled).toBe(true);
+      await act(async () => arrive({ ok: true }));
+      expect(all().querySelector('[role=status]')?.textContent).toBe('Done. 2 got a message.');
+   });
+
    it('an old list is checked again first, and a check that fails sends nobody anything', async () => {
       await show();
       await tap(all(), 'Write to all 2');

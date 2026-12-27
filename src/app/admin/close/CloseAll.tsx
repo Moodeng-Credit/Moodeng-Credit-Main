@@ -11,7 +11,8 @@ import type { ClosePerson } from '../../../../supabase/functions/_shared/closePe
 
 export type AllState =
    | { at: 'idle' | 'checking' | 'sure' }
-   | { at: 'running'; done: number; of: number }
+   /** `people` = who it is for, as named before the press: the list itself gets shorter with every message sent. */
+   | { at: 'running'; done: number; people: ClosePerson[] }
    | { at: 'done'; words: string; ok: boolean };
 
 type Props = {
@@ -27,7 +28,8 @@ type Props = {
    onNo: () => void;
 };
 
-export default function CloseAll({ state, people, leftOut, aiName, now, claudeLink, onOpen, onYes, onNo }: Props) {
+export default function CloseAll({ state, people: listed, leftOut, aiName, now, claudeLink, onOpen, onYes, onNo }: Props) {
+   const people = state.at === 'running' ? state.people : listed;
    const n = people.length;
    if (state.at === 'idle' || state.at === 'checking') {
       const checking = state.at === 'checking';
@@ -63,12 +65,12 @@ export default function CloseAll({ state, people, leftOut, aiName, now, claudeLi
                <b>Nobody to write to right now.</b>
             )}
          </p>
-         {out ? <p className="bento-dim">{out}</p> : null}
+         {out && !running ? <p className="bento-dim">{out}</p> : null}
          {n && night ? <p className="bento-close-all-night">{night}</p> : null}
          <div className="bento-close-all-ways">
             {n ? (
                <button className="bento-btn" data-kind="ink" disabled={running} onClick={onYes} type="button">
-                  {running ? `Sent ${state.done} of ${state.of}…` : `Yes, send to ${n}`}
+                  {running ? `Sent ${state.done} of ${n}…` : `Yes, send to ${n}`}
                   {running ? null : <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />}
                </button>
             ) : null}
