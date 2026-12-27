@@ -570,6 +570,90 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       expect(JSON.parse(window.sessionStorage.getItem('moodeng.messengerVerifyPending') ?? '{}')).toMatchObject({ code: 'MDNG-ABC123' });
    });
 
+   describe('iPhone in Safari: one tap opens Messenger, copies the code and notes the time', () => {
+      const IPHONE_SAFARI =
+         'Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Mobile/15E148 Safari/604.1';
+      const messengerLinkCard = () =>
+         Array.from(container.querySelectorAll('a')).find((a) => (a.textContent ?? '').trim().startsWith('Messenger'));
+      const renderOnIPhone = async () => {
+         Object.defineProperty(navigator, 'userAgent', { value: IPHONE_SAFARI, configurable: true });
+         const writeText = vi.fn(async () => undefined);
+         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+         await render();
+         // The code is asked for as soon as the card shows.
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         return writeText;
+      };
+      const tapCard = async () => {
+         const card = messengerLinkCard();
+         expect(card).toBeTruthy();
+         card?.addEventListener('click', (e) => e.preventDefault());
+         await act(async () => {
+            card?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            await Promise.resolve();
+         });
+      };
+
+      it('the card is the coded link itself, and nothing is noted before the tap', async () => {
+         await renderOnIPhone();
+         expect(messengerLinkCard()?.getAttribute('href')).toContain('m.me');
+         expect(messengerLinkCard()?.getAttribute('href')).toContain('MDNG-ABC123');
+         expect(supa.rpc).not.toHaveBeenCalledWith('mark_messenger_chat_opened');
+      });
+
+      it('the tap copies the code, notes the time, and leaves the paste card open for when they come back', async () => {
+         const writeText = await renderOnIPhone();
+         await tapCard();
+         expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+         expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
+         expect(container.textContent).toContain('📋 Code copied: MDNG-ABC123');
+         expect(container.textContent).toContain('Paste it in our chat, then Send.');
+         // Opening it again uses the same coded link, not the Android app link.
+         const again = linkByText('Open Messenger');
+         expect(again?.getAttribute('href')).toContain('m.me');
+         expect(again?.getAttribute('href')).toContain('MDNG-ABC123');
+         // One card, not the old spinner with the code hidden behind a wait.
+         expect(container.textContent).not.toContain('Not confirmed yet?');
+         expect(container.textContent).not.toContain('Confirming on Messenger');
+      });
+
+      it('our Facebook page is offered too, and takes the code along', async () => {
+         const writeText = await renderOnIPhone();
+         await tapCard();
+         writeText.mockClear();
+         supa.rpc.mockClear();
+         await tapLink('Open our Facebook page');
+         expect(writeText).toHaveBeenCalledWith('MDNG-ABC123');
+         expect(supa.rpc).toHaveBeenCalledWith('mark_messenger_chat_opened');
+      });
+
+      it('says so when the code could not be copied', async () => {
+         Object.defineProperty(navigator, 'userAgent', { value: IPHONE_SAFARI, configurable: true });
+         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: vi.fn(async () => Promise.reject(new Error('NotAllowedError'))) } }));
+         await render();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         await tapCard();
+         expect(container.textContent).toContain('Press and hold to copy: MDNG-ABC123');
+      });
+
+      it('back on the page after Safari dropped it: the same code and the paste card are there', async () => {
+         await renderOnIPhone();
+         await tapCard();
+         act(() => root.unmount());
+         root = createRoot(container);
+         await render();
+         await act(async () => {
+            await vi.advanceTimersByTimeAsync(0);
+         });
+         expect(container.textContent).toContain('MDNG-ABC123');
+         expect(linkByText('Open Messenger')?.getAttribute('href')).toContain('MDNG-ABC123');
+      });
+   });
+
    it('Android: after a failed try only the big "didn\'t open" card shows, not the small line too', async () => {
       Object.defineProperty(navigator, 'userAgent', { value: ANDROID_CHROME, configurable: true });
       await render();
