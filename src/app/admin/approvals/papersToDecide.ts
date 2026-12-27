@@ -1,4 +1,5 @@
 import { loadCleanForLoan } from '@/app/admin/adminSupabase';
+import { setWaitingForClaude } from '@/app/admin/claudeReads/waitingPapers';
 import { splitByAge } from '@/app/admin/freshRequest';
 import { incomeDocWaiting, paperWaitsForClaude } from '@/app/admin/incomeDocModel';
 import { countAppLinks, type LinkAnswers, type LinkMove, linkMove, type MarkedLink } from '@/app/admin/proof/linkMarks';
@@ -357,7 +358,9 @@ export async function loadIncomePapers(): Promise<IncomePapers> {
       .limit(1000);
    if (error) throw error;
    const rows = (data ?? []) as unknown as IncomePaperLight[];
-   return { toDecide: incomePapersToDecide(rows), waitingForClaude: incomePapersWaitingForClaude(rows) };
+   const waitingForClaude = incomePapersWaitingForClaude(rows);
+   setWaitingForClaude(waitingForClaude);
+   return { toDecide: incomePapersToDecide(rows), waitingForClaude };
 }
 
 export const loadIncomePapersToDecide = async (): Promise<PaperToDecide[]> => (await loadIncomePapers()).toDecide;

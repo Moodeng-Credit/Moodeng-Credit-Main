@@ -235,6 +235,18 @@ describe('Home: what waits for our answer', () => {
       expect(line()).toBeNull();
    });
 
+   it('says how many income papers wait for Claude, as a quiet line, and nothing when none waits', async () => {
+      const line = () => host.querySelector('[data-testid="home-waits-claude"]');
+      const view = (waitingForClaude: number) => draw(h(HomeWorklistView, { groups: [lateNow, screens([1])], now: NOW, waitingForClaude }));
+      await view(1);
+      expect(line()?.textContent).toContain('1 paper waits for Claude’s next batch. Nothing to do.');
+      expect(line()?.querySelector('a')?.getAttribute('href')).toBe('/admin/claude-reads');
+      await view(3);
+      expect(line()?.textContent).toContain('3 papers wait for Claude’s next batch.');
+      await view(0);
+      expect(line()).toBeNull();
+   });
+
    it('says "nothing" only when it is true', async () => {
       await show([lateNow, info('bills', { state: 'loading' })]);
       expect(text()).not.toMatch(/Nothing/);
