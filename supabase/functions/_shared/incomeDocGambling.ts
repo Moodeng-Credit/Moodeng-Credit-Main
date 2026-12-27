@@ -223,13 +223,13 @@ export const notAgentLine = (look: AgentLook): string => `Not an agent, as far a
 
 /** The team's line for an agent whose history shows betting sites. Pure. */
 export const agentHeldLine = (bet: BetSize | null, where: GamblingWhere, request?: { amount?: number | string | null } | null): string =>
-   `🎰 Betting in their ${where}: ${betWords(bet)}. They told us at sign-up that they work as an agent for a betting site, and other people's money does go through their account, so nobody is turned down. ${
+   `🎰 Betting in their ${where}: ${betWords(bet)}. They told us at sign-up about work with other people's money (an agent, or cash in and out), and it does go through their account, so nobody is turned down. ${
       request ? `Their $${Number(request.amount ?? 0)} request waits off the board. ` : ''
    }You decide: OK only if they don't bet themselves and their own pay covers the loan without this money. Keep the first loan to $15.`;
 
 /** They say they are an agent for a betting site, and the history they sent shows other people's money going through. Pure. */
 export const statedAgentShows = (row: { answers?: unknown; intake_reads?: unknown }): boolean =>
-   !!agentSaidIn(row.answers as Parameters<typeof agentSaidIn>[0]) && agentMoneyShows(moneySeen(row.intake_reads));
+   !!agentSaidIn(row.answers as Parameters<typeof agentSaidIn>[0], true) && agentMoneyShows(moneySeen(row.intake_reads));
 
 /** Did they say so when they signed up, and does the history they sent then show it? Unread = no: the usual rule. */
 const toldUsAgent = async (svc: SupabaseClient, userId: string): Promise<boolean> => {

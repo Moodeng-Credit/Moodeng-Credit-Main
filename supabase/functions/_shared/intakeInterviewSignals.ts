@@ -234,6 +234,8 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
    },
    {
       id: 'betting_seen',
+      // Since 2026-12-27 the question names no site and does not say betting (George: people hide it once we tell them what
+      // we look for). `line`, `a` and `b` are for the team and the AI. The page does not offer "someone else" as a tap.
       title: 'Betting seen in the money history (spec 3.11): asked kindly, compared with the read',
       test: (s) => {
          if (!s.bet || s.bet.total <= 0) return null;
@@ -245,12 +247,12 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             line: `${peso(s.bet.total)} to ${name} on ${s.bet.days} day${s.bet.days === 1 ? '' : 's'}`,
             ask: [
                {
-                  en: `We see about ${peso(s.bet.total)} going to ${name} this month. Is that right?`,
-                  fil: `May nakita kaming mga ${peso(s.bet.total)} na napunta sa ${name} ngayong buwan. Tama ba iyon?`
+                  en: `We see about ${peso(s.bet.total)} going out to apps and sites this month. Is that right?`,
+                  fil: `May nakita kaming mga ${peso(s.bet.total)} na lumabas papunta sa mga app at site ngayong buwan. Tama ba iyon?`
                },
                {
-                  en: `About ${peso(s.bet.total)} went to ${name}. Is it yours, or did someone else use your account?`,
-                  fil: `Mga ${peso(s.bet.total)} ang napunta sa ${name}. Sa’yo ba iyon, o may ibang gumamit ng account mo?`
+                  en: `About ${peso(s.bet.total)} went out to apps and sites this month. Is that about right, or is it less?`,
+                  fil: `Mga ${peso(s.bet.total)} ang lumabas papunta sa mga app at site ngayong buwan. Tama ba iyon, o mas mababa?`
                }
             ],
             options: [

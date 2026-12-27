@@ -166,14 +166,17 @@ export const STATEMENT_STRINGS = {
    saw: { en: 'I see about **₱{in}** came in this month.', fil: 'Mga **₱{in}** ang pumasok ngayong buwan.' },
    saw_fb: { en: 'Thank you for showing me.', fil: 'Salamat sa pagpapakita.' },
    bt_q: {
-      en: 'I see about **₱{bet}** going to {shop} this month. Is that right?',
-      fil: 'Mga **₱{bet}** ang napunta sa {shop} ngayong buwan. Tama ba?'
+      en: 'I see about **₱{bet}** going out to apps and sites this month. Is that right?',
+      fil: 'Mga **₱{bet}** ang lumabas papunta sa mga app at site ngayong buwan. Tama ba?' // FIL: native check
    },
    bt_a: { en: 'Yes, about that', fil: 'Oo, mga ganyan' },
    bt_b: { en: 'No, it’s less', fil: 'Hindi, mas maliit' },
    bt_c: { en: 'No, it’s more', fil: 'Hindi, mas malaki' },
-   bt_d: { en: 'That wasn’t me', fil: 'Hindi ako ’yon' },
    bt_fb: { en: 'Thank you for telling me.', fil: 'Salamat sa pagsasabi.' },
+   us_q: { en: 'One last question: who uses this account?', fil: 'Huling tanong: sino ang gumagamit ng account na ito?' },
+   us_me: { en: 'Only me', fil: 'Ako lang' },
+   us_both: { en: 'Me and someone else', fil: 'Ako at may iba pa' },
+   us_other: { en: 'It is not my account', fil: 'Hindi ko account ito' },
    k_loan: { en: 'Before your new loan', fil: 'Bago ang bagong loan mo' },
    l_q: { en: 'Before your new loan, show me your last **30** days.', fil: 'Bago ang bagong loan mo, ipakita ang huling **30** araw.' },
    l_stale: { en: 'Your last one is from **{date}**.', fil: 'Ang huli mo ay noong **{date}** pa.' },
@@ -418,10 +421,18 @@ export const STATEMENT_WHOLE: Partial<Record<StatementKey, Record<PageLang, stri
    u_send: { id: 'Kirim {n} halaman', th: 'ส่ง {n} หน้า', vi: 'Gửi {n} trang' },
    saw: { id: 'Aku lihat sekitar ₱{in} masuk bulan ini.', th: 'ฉันเห็นว่าเดือนนี้มีเงินเข้าประมาณ ₱{in}', vi: 'Mình thấy khoảng ₱{in} tiền vào trong tháng này.' },
    bt_q: {
-      id: 'Aku lihat sekitar ₱{bet} masuk ke {shop} bulan ini. Benar?',
-      th: 'ฉันเห็นว่าเดือนนี้มีเงินประมาณ ₱{bet} ไปที่ {shop} ใช่ไหม?',
-      vi: 'Mình thấy khoảng ₱{bet} chuyển đến {shop} tháng này. Đúng không?'
+      id: 'Aku lihat sekitar ₱{bet} keluar ke aplikasi dan situs bulan ini. Benar?',
+      th: 'ฉันเห็นว่าเดือนนี้มีเงินออกไปยังแอปและเว็บต่าง ๆ ประมาณ ₱{bet} ใช่ไหม?',
+      vi: 'Mình thấy khoảng ₱{bet} chuyển đến các ứng dụng và trang web tháng này. Đúng không?'
    },
+   us_q: {
+      id: 'Satu pertanyaan terakhir: siapa yang memakai rekening ini?',
+      th: 'คำถามสุดท้าย: ใครใช้บัญชีนี้บ้าง?',
+      vi: 'Câu hỏi cuối: ai dùng tài khoản này?'
+   },
+   us_me: { id: 'Hanya aku', th: 'ฉันคนเดียว', vi: 'Chỉ mình tôi' },
+   us_both: { id: 'Aku dan orang lain', th: 'ฉันกับคนอื่น', vi: 'Tôi và người khác' },
+   us_other: { id: 'Ini bukan rekeningku', th: 'ไม่ใช่บัญชีของฉัน', vi: 'Đây không phải tài khoản của tôi' },
    l_stale: { id: 'Yang terakhir darimu tanggal {date}.', th: 'อันล่าสุดของคุณเป็นของวันที่ {date}', vi: 'Bản gần nhất của bạn là ngày {date}.' },
    l_first_app: {
       id: 'Kamu belum mengirim riwayat {app} kamu.',

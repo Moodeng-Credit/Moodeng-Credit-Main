@@ -430,7 +430,8 @@ const lookAt = async (
          facts: explainFacts(l.ps.answers, l.ps.reads, r.state, r.ev, l.ps.job ?? null),
          left: turnsLeft(r.state, q),
          lang,
-         betting: q.contra === 'betting_seen'
+         // Our own question no longer names it (2026-12-27), so the AI's next one may not either.
+         betting: false
       });
       if (!got.out) return { explain: NO_EXPLAIN, extra: { ...row, fail: got.error ?? 'empty' } };
       const fix = payFix(l.ps.answers, l.ps.reads, r.ev, got.out.paydays);

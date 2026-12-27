@@ -162,7 +162,7 @@ export const RULES: Rule[] = [
       id: 'betsay',
       group: 'answers',
       name: 'Betting in their answers',
-      when: 'They talk about betting or game money.',
+      when: 'They talk about betting or game money, or money for other people passes through for a site on our betting list.',
       effect: 'hold',
       then: HELD,
       mark: /betting \/ game money/

@@ -17,10 +17,10 @@ export type AgentPicks = { picked: Picked | null; unsure: boolean };
  * What we would ask this agent about: only payments that came out the same in two looks at the picture (agentSecondLook.ts).
  * `unsure` = there is casino money, but no payment is sure. Neither = switched off, asked before, or no casino money at all.
  */
-export const agentPicks = async (svc: Svc, userId: string): Promise<AgentPicks> => {
-   // Loaded only for an agent who has said it all: this runs every 5 minutes.
+export const agentPicks = async (svc: Svc, userId: string, forMs?: number): Promise<AgentPicks> => {
+   // Loaded only when we are about to ask: this runs every 5 minutes.
    const { secondLook } = await import('./agentSecondLook.ts');
-   const { picked, unsure } = await secondLook(svc, userId, { onlyIfAsked: true });
+   const { picked, unsure } = await secondLook(svc, userId, { onlyIfAsked: true, ...(forMs ? { forMs } : {}) });
    return { picked, unsure };
 };
 

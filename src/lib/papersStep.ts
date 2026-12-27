@@ -374,9 +374,15 @@ const FIL_TEXT: Record<string, string> = {
    'The history of the account your pay goes into, showing your last payday. Paid in cash? Tap “I don’t have this” and tell us':
       'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod. Cash ang sahod? I-tap ang “Wala ako nito” at sabihin sa amin',
    'Who made the betting payments?': 'Sino ang gumawa ng mga bayad sa betting?',
+   'About some payments in your history': 'Tungkol sa ilang bayad sa history mo',
+   'Where the money for these payments came from': 'Kung saan galing ang pera para sa mga bayad na ito',
    'Sign your promise': 'Pirmahan ang pangako mo',
    'Read it, then type your full name.': 'Basahin ito, tapos i-type ang buong pangalan mo.',
    'Read and sign your agreement': 'Basahin at pirmahan ang kasunduan mo',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'May ilang bayad sa history mo na napunta sa mga app at site. Sabihin sa amin kung para saan ang mga iyon, at kung sino ang gumagamit ng account na ito.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'May ilang bayad sa history mo na napunta sa mga app at site. Ipakita sa amin kung saan galing ang perang iyon: mga resibo, o chat mo sa mga taong nagpadala.',
    'It is about betting. Read it, then type your full name.': 'Tungkol ito sa betting. Basahin ito, tapos i-type ang buong pangalan mo.',
    'One more thing for our team': 'Isa pang bagay para sa team namin'
 };

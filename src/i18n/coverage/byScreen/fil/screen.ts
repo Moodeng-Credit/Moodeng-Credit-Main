@@ -401,5 +401,24 @@ export const filScreen: Record<string, string> = {
    'Do you also bet there yourself?': 'Tumataya ka rin ba mismo roon?',
    Often: 'Madalas',
    'What is it, and about how much a month?': 'Ano ito, at mga magkano kada buwan?',
-   'Like selling clothes, ₱2,000': 'Tulad ng pagbebenta ng damit, ₱2,000'
+   'Like selling clothes, ₱2,000': 'Tulad ng pagbebenta ng damit, ₱2,000',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Does money for other people pass through your GCash or bank?': 'May pera ba ng ibang tao na dumadaan sa GCash o bank mo?',
+   'If yes, for what, and about how much a month? If no, just type "No".':
+      'Kung oo, para saan, at mga magkano kada buwan? Kung wala, i-type lang ang "No".',
+   'No, only my own money': 'Wala, sarili kong pera lang',
+   'Yes, I sell load or pay bills for people': 'Oo, nagbebenta ako ng load o nagbabayad ng bills para sa iba',
+   'Yes, I cash in or cash out for people': 'Oo, nagka-cash in o cash out ako para sa iba',
+   'Yes, for an app or site I work with': 'Oo, para sa app o site na pinagtatrabahuhan ko',
+   'Yes, something else': 'Oo, iba pa',
+   'What do you do there? Tap all that fit': 'Ano ang ginagawa mo roon? I-tap lahat ng tama',
+   'People sign up with my link': 'Nagsa-sign up ang mga tao gamit ang link ko',
+   'I load accounts for people': 'Naglo-load ako ng account para sa mga tao',
+   'I cash out for people': 'Nagka-cash out ako para sa mga tao',
+   'Which app, site or business?': 'Anong app, site o negosyo?',
+   'Type its name': 'I-type ang pangalan',
+   'Whose account does the money go through?': 'Kaninong account dumadaan ang pera?',
+   'My own': 'Sa akin',
+   'Another account': 'Sa ibang account',
+   'Both': 'Pareho'
 };

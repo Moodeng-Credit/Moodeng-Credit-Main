@@ -371,6 +371,7 @@ export const WHOSE_PROMPT = `You help the team of a small lender in the Philippi
 - "me" = they bet or play themselves, also when they play for a group or with the money of a financier · "agent" = they work for a betting site: load accounts, cash in or out for players, players sign up with their link, and they do not say that they bet · "agent_bets" = they do that work and say they also bet
 - "family" = their husband, wife, partner, child, parent, brother or sister bets on this account · "family_agent" = that person works as an agent, also when that person sometimes bets too · "other" = a friend or somebody else
 - "denies" = they say there is no betting, or only answered "No" when we asked, and nothing more · "nothing" = they said nothing about it
+- "Who uses this account?" with "Only me" says nothing about betting, so it is no "me". But when they say somebody else bets on this account, that answer goes in "clash"
 - When they said different things at different times, take the newest and put the older one in "clash".
 "said": the lines with those words, at most 2, the clearest first. "words" = the shortest part that says it, at most 25 words, copied word for word from a THEM line, typos too.
 
@@ -523,8 +524,8 @@ const NEXT_WORDS: Record<Next, string | null> = {
    receipts: 'Receipts from their players: “Ask for proof” → “Proof they are an agent of a betting site”.',
    site_account: 'A screenshot of the profile page on the betting site: whose name and number is on it?',
    partner_account: 'A screenshot of that person’s profile page on the betting site, with the name and number on it.',
-   own_bets: 'Ask: “Do you bet there yourself, and about how much in a month?”',
-   who_bets: 'Ask: “Who made the betting payments, and who else uses this account?”',
+   own_bets: 'Ask: “Do you also use it yourself, with your own money? About how much in a month?”',
+   who_bets: 'Ask: “What were these payments for, and who else uses this account?” Name the days and the amounts, not the site.',
    senders: 'Ask who the people are who sent the money right before the bets.',
    no_name: 'Ask who got the payments with no name, and what they were for.',
    full_history: 'A full history that we can read better, as the PDF from the app.',

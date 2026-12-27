@@ -82,7 +82,10 @@ export const whyAgain = (items: Item[], papers: unknown, cutFrom?: string | null
       : null;
 };
 
-/** What the applicant is told when the link goes out (first time or "Ask again"). Pure. */
+/**
+ * What the applicant is told when the link goes out (first time or "Ask again"). It shows on a locked phone, so it never names
+ * betting, a site or a sickness: what the link is about is on the page (George 2026-12-27, personUpdate.ts has the same rule). Pure.
+ */
 export const sendMessage = (items: Item[], askAgainNote: string | null, createdBy: string | null = null, why: string | null = null) => {
    const proofs = items.filter((i) => i.kind === 'proof').length;
    const questions = items.length - proofs;
@@ -97,13 +100,13 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
    if (items.length === 1 && items[0].id === PROMISE_ITEM && items[0].terms === 'limit') {
       return {
          title: 'Please read and sign ✍️',
-         body: 'Your request is waiting for one thing: read our agreement about betting and type your full name. It takes 1 minute.'
+         body: 'Your request is waiting for one thing: read our agreement and type your full name. It takes 1 minute.'
       };
    }
    if (items.length === 1 && items[0].id === EXPLAIN_ITEM) {
       return {
          title: 'One question about your loan 💬',
-         body: `Your request is waiting, not rejected. ${items[0].hint ?? ''} It takes 1 minute.`.replace(/ {2,}/g, ' ')
+         body: 'Your request is waiting, not rejected. We have one question about your money history. It takes 1 minute.'
       };
    }
    if (items.length === 1 && items[0].id === PROMISE_ITEM) {
@@ -115,17 +118,14 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
    if (!askAgainNote && createdBy === BETTING_RULE && items.length === 1) {
       return {
          title: 'One more thing for your loan 📎',
-         body: `Your request is waiting, not rejected. ${items[0].hint ?? ''} It takes about 2 minutes, no sign-in needed.`.replace(
-            / {2,}/g,
-            ' '
-         )
+         body: 'Your request is waiting, not rejected. We need one more thing about your money history. It takes about 2 minutes, no sign-in needed.'
       };
    }
    // An agent of a betting site (agentProof.ts). It also goes to people we said no to, so it promises nothing.
    if (!askAgainNote && isAgentLink(items)) {
       return {
-         title: 'Show us your work as an agent 📎',
-         body: 'You told us that you work for a betting site. Your history shows money going to it, so please show us that it was for your players. Tap below to see which payments we picked. It takes about 5 minutes, no sign-in needed.'
+         title: 'Show us the work you do 📎',
+         body: 'You told us about the work you do for other people with an app or site. Please show us that the payments in your history were for them. Tap below to see which payments we picked. It takes about 5 minutes, no sign-in needed.'
       };
    }
    // The papers rule: a loan request waits for these. Not a call follow-up, and never "rejected".

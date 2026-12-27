@@ -157,8 +157,8 @@ export const agentItems = (picked: Picked): AgentItem[] | null => {
               {
                  id: PLAYERS_ITEM,
                  kind: 'proof' as const,
-                 label: 'Receipts from your players',
-                 hint: 'We picked these payments from your history. For each one, send the GCash receipt of the player who sent you that money.',
+                 label: 'Receipts from the people you paid for',
+                 hint: 'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.',
                  list: picked.paid
               }
            ]
@@ -168,8 +168,8 @@ export const agentItems = (picked: Picked): AgentItem[] | null => {
               {
                  id: PAYOUTS_ITEM,
                  kind: 'proof' as const,
-                 label: 'Receipts for paying your players',
-                 hint: 'This money came to you from the site. Send the receipt that shows you gave it to the player.',
+                 label: 'Receipts for paying them out',
+                 hint: 'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.',
                  list: picked.back
               }
            ]

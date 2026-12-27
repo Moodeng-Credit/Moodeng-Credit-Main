@@ -874,4 +874,17 @@ export const idPapers: Record<string, string> = {
    'Help us open it, or send screenshots instead.': 'Bantu kami membukanya, atau kirim screenshot saja.',
    'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF ini terkunci. Dari GCash? Ketik nomor GCash-mu. Kalau bukan, ketik kata sandi file-nya.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'Soal beberapa pembayaran di riwayatmu',
+   'Where the money for these payments came from': 'Dari mana uang untuk pembayaran ini',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'Ada beberapa pembayaran di riwayatmu ke aplikasi dan situs. Beri tahu kami itu untuk apa, dan siapa yang memakai akun ini.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'Ada beberapa pembayaran di riwayatmu ke aplikasi dan situs. Tunjukkan dari mana uangnya: struk, atau chat kamu dengan orang yang mengirimnya.',
+   'Receipts from the people you paid for': 'Bukti transfer dari orang yang kamu bayarkan',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Kami memilih pembayaran ini dari riwayatmu. Untuk setiap pembayaran, kirim struk GCash dari orang yang mengirimimu uang itu.',
+   'Receipts for paying them out': 'Bukti kamu membayar mereka',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Uang ini datang dari aplikasi atau situs. Kirim struk yang menunjukkan kamu memberikannya ke orang yang berhak.'
 };

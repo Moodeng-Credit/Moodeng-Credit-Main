@@ -17,6 +17,7 @@ import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate'
 
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
 import GamingPicker from '@/app/screen/GamingPicker';
+import MoneyPicker from '@/app/screen/MoneyPicker';
 import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
@@ -33,7 +34,7 @@ import { describeBrowser } from '@/lib/attribution';
 import { useFirstLoanDeal } from '@/lib/firstLoanDeal';
 import { type LoanLineAnswer, previewLoanDeal } from '@/lib/firstLoanLine';
 import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
-import { EMPTY_GAMING, GAMING_ID, gamingAnswerText, type GamingPick } from '@/lib/gamingPick';
+import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type GamingPick, passAnswerText, type PassPick } from '@/lib/gamingPick';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
@@ -142,7 +143,7 @@ export type ScreenPreview = {
    photo?: PhotoPreview;
    coach?: boolean;
    med?: boolean;
-   /** The gaming question with "I am an agent" tapped. */
+   /** The question about other people's money with a yes tapped. */
    agent?: boolean;
    /** A video answer sending (the hippo send story). */
    send?: boolean;
@@ -264,25 +265,23 @@ const SAMPLE_V2: ScreenQuestion[] = [
       min: 3
    },
    {
-      // Since 2026-12-26 in place of "Do you earn anything from that, or from online games?" (George): tapped here
-      // (GamingPicker), a box to type in on a page from before.
+      // Since 2026-12-27 in place of the question that named betting (George): tapped here (MoneyPicker). A sign-up that
+      // started with the older words keeps its own taps (GamingPicker).
       id: GAMING_ID,
       kind: 'text',
-      text: 'Do you play games, bet, or work as an agent for a betting site?',
-      hint: 'If yes, which one, and about how much a month? If no, just type "No".',
+      text: 'Does money for other people pass through your GCash or bank?',
+      hint: 'If yes, for what, and about how much a month? If no, just type "No".',
       min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];
-// /screen-preview?stage=question&q=11&agent=1: an agent, with the questions after it.
-const SAMPLE_AGENT: GamingPick = {
-   ...EMPTY_GAMING,
-   picks: ['games', 'agent'],
-   jobs: ['Friends sign up with my link'],
-   site: 'Lucky Hippo',
+// /screen-preview?stage=question&q=11&agent=1: somebody who says yes, with the questions after it.
+const SAMPLE_PASS: PassPick = {
+   picks: ['cash', 'app'],
+   jobs: ['I load accounts for people'],
+   name: 'Lucky Hippo Store',
    earns: '3,000',
-   playerMoney: 'I never hold their money',
-   ownBets: 'No, never'
+   account: 'My own'
 };
 const SAMPLE_VIDEOS: ScreenVideo[] = [
    { id: 'G4hibvp-T9g', title: 'How to get started (6 simple steps)', tall: true },
@@ -861,7 +860,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       }
    };
    // v2 medical as the tap-the-hippo game; it writes the same plain answer into `typed`.
-   const [gamingPick, setGamingPick] = useState<GamingPick>(preview?.agent ? SAMPLE_AGENT : EMPTY_GAMING);
+   const [gamingPick, setGamingPick] = useState<GamingPick>(EMPTY_GAMING);
+   const [passPick, setPassPick] = useState<PassPick>(preview?.agent ? SAMPLE_PASS : EMPTY_PASS);
    const [medPick, setMedPick] = useState<MedicalPick>(
       preview?.med
          ? {
@@ -2011,6 +2011,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                                  setTyped((prev) => ({ ...prev, [question.id]: medicalAnswerText(next) }));
                               }}
                               value={medPick}
+                           />
+                        ) : asksMoney(question) ? (
+                           <MoneyPicker
+                              onChange={(next) => {
+                                 setPassPick(next);
+                                 setTyped((prev) => ({ ...prev, [question.id]: passAnswerText(next) }));
+                              }}
+                              value={passPick}
                            />
                         ) : question.id === GAMING_ID ? (
                            <GamingPicker

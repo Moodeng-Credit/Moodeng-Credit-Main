@@ -10,6 +10,10 @@
 //   players    bets right after about the same amount came in, from several different people
 //
 //   they say they are an agent (sign-up or chat)  → one of these is enough
+//   they say they work with an app or site, or    → the same: together with the betting we found, that is saying so
+//   cash in and out for people
+//   they say they sell load or pay bills, or      → volume, one place or players. One way alone is what every loser's
+//   another reason money passes through             account looks like, so it is not enough
 //   they say nothing about it                     → volume, and also one way or one place
 //   they say they bet themselves                  → not an agent
 //   at least half of what they bet came back      → it is their own play, unless they say they are an agent
@@ -21,7 +25,7 @@
 // The look is pure: no AI, no database. agentLookFor() loads what it needs.
 import type { HistoryDoc } from './agentProof.ts';
 import { betFacts, type Says, type Whose, type WhoseRow, whoseRows } from './betWhose.ts';
-import { agentSaidIn } from './freetimeGambling.ts';
+import { agentSaidIn, passSaidIn } from './freetimeGambling.ts';
 import { AGENT_LINES, AGENT_MONEY_IN, agentMoneyShows, type MoneySeen, moneySeen } from './gamingAnswer.ts';
 import { nameLevel } from './nameLevel.ts';
 
@@ -49,8 +53,14 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 const percent = (n: number) => `${Math.round(100 * n)}%`;
 const AGENT_SAYS: readonly Says[] = ['agent', 'agent_bets', 'family_agent'];
 
-/** Pure. `says` = what they told us (betWhose.ts), `stated` = agent in their sign-up answers. */
-export const agentLook = (rows: readonly WhoseRow[], o: { says?: Says | null; stated?: boolean; money?: MoneySeen | null } = {}): AgentLook => {
+/**
+ * Pure. `says` = what they told us (betWhose.ts), `stated` = agent in their sign-up answers, `moves` = they said there that money
+ * for other people passes through, for another reason.
+ */
+export const agentLook = (
+   rows: readonly WhoseRow[],
+   o: { says?: Says | null; stated?: boolean; moves?: boolean; money?: MoneySeen | null } = {}
+): AgentLook => {
    const f = betFacts(rows);
    const { n, php } = f.bets;
    if (o.says === 'me') return { look: 'plays', signs: [], why: 'they told us they bet themselves' };
@@ -88,8 +98,16 @@ export const agentLook = (rows: readonly WhoseRow[], o: { says?: Says | null; st
 
    const has = (s: AgentSign) => signs.includes(s);
    const says = !!o.stated || (!!o.says && AGENT_SAYS.includes(o.says));
-   const agent = says ? signs.length > 0 : has('volume') && back < PLAYS && (has('one_way') || has('one_place'));
-   if (agent) return { look: 'agent', signs, why: [...(says ? ['they told us about it'] : []), ...words].join('; ') };
+   const moves = !says && !!o.moves;
+   const agent = says
+      ? signs.length > 0
+      : back < PLAYS && (moves ? signs.some((s) => s !== 'one_way') : has('volume') && (has('one_way') || has('one_place')));
+   if (agent)
+      return {
+         look: 'agent',
+         signs,
+         why: [...(says ? ['they told us about it'] : moves ? ['they told us that they pay for other people'] : []), ...words].join('; ')
+      };
    return {
       look: 'plays',
       signs,
@@ -129,7 +147,9 @@ export const agentLookFor = async (svc: Svc, userId: string): Promise<AgentLook>
       const docs = (Array.isArray(got.docs) ? got.docs : []).filter((d) => !d.holder || !own || nameLevel(d.holder, own) !== 'different');
       return agentLook(whoseRows(docs, got.merchants ?? [], own ? [own] : []), {
          says: got.before?.whose?.says ?? null,
-         stated: !!agentSaidIn(row?.answers as Parameters<typeof agentSaidIn>[0]),
+         // Asked only when betting was found.
+         stated: !!agentSaidIn(row?.answers as Parameters<typeof agentSaidIn>[0], true),
+         moves: !!passSaidIn(row?.answers as Parameters<typeof agentSaidIn>[0]),
          money: moneySeen(row?.intake_reads)
       });
    } catch (err) {
