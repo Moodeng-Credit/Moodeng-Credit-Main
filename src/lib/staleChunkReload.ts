@@ -31,14 +31,16 @@ export const entryFileOf = (html: string): string | null => ENTRY_FILE.exec(html
  * A page's file would not load. Two reasons look the same to the browser: the site was updated and the old file
  * is gone, or the phone lost signal. Only the first is fixed by a reload (the second would swap our page for the
  * browser's "no internet" screen), so ask the server which build is live. At most one reload per new build.
+ * `stillFine` is asked right before the reload: false = not now.
  */
-export const reloadIfNewBuild = async (): Promise<boolean> => {
+export const reloadIfNewBuild = async (stillFine: () => boolean = () => true): Promise<boolean> => {
    const running = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
    if (!running) return false;
    try {
       const response = await fetch('/index.html', { cache: 'no-store' });
       const live = response.ok ? entryFileOf(await response.text()) : null;
       if (!live || live === running || window.sessionStorage.getItem(BUILD_RELOAD_KEY) === live) return false;
+      if (!stillFine()) return false;
       window.sessionStorage.setItem(BUILD_RELOAD_KEY, live);
    } catch {
       return false; // no signal, or no storage to count reloads in: leave it to the button
