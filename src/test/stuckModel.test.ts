@@ -532,13 +532,13 @@ describe('the bottom of the ranking', () => {
       low('Further', 30, { stage: 'papers' })
    ];
 
-   it('no answer for a day after we checked in = off the ranking, the counts and Home', () => {
+   it('no answer for a day after we checked in = off the ranking and the counts', () => {
       expect(
          stuckRows(all, NOW)
             .map((r) => r.name)
             .sort()
       ).toEqual(['Asked today', 'Further', 'Never asked']);
-      expect(homeSummary(stuckRows(all, NOW), NOW).counts.all).toBe(3);
+      expect(tabCounts(stuckRows(all, NOW)).all).toBe(3);
    });
 
    it('they are named apart, the last asked first; a no and somebody old are not', () => {

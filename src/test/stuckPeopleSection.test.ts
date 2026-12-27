@@ -650,7 +650,6 @@ describe('stuck people: no answer for a day', () => {
    };
    beforeEach(() => {
       loadStuckPeople.mockResolvedValue({ on: true, facts: [...STUCK_FIXTURES, quiet], at: STUCK_NOW });
-      loadJoinedSince.mockResolvedValue([]);
    });
 
    it('is not in the ranking, but in the folded list under it, with a link to the person', async () => {
@@ -665,10 +664,5 @@ describe('stuck people: no answer for a day', () => {
    it('a link to that person says why they are not there', async () => {
       await show('/admin/stuck?person=u-quiet');
       expect(host.textContent).toContain('did not answer for over a day');
-   });
-
-   it('Home says how many', async () => {
-      await render(createElement(StuckHomePanel, { onOpen: () => undefined }), '/admin/home');
-      expect(host.querySelector('[data-testid=stuck-home-quiet]')?.textContent).toContain('1 more did not answer us');
    });
 });

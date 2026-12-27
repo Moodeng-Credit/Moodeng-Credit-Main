@@ -36,7 +36,7 @@ export type StuckRow = {
    chat?: string | null;
    /** An open link, and none of the ways our reminders use: a person has to write to them. */
    write_by_hand?: boolean;
-   /** Before the interview is sent: when we checked in with them since the last thing they did (20261227190000). */
+   /** Before the interview is sent: when we checked in with them since the last thing they did (20261227191000). */
    check_in_at?: string | null;
    detail?: Record<string, unknown> | null;
 };

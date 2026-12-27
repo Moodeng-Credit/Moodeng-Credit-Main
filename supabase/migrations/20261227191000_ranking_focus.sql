@@ -122,7 +122,7 @@ $a$             case when n.lately then app_private.stuck_chat_line(u.id) end as
 $a$];
       v_new := array[$a$jsonb_build_object('missing', w.missing, 'chat', w.chat, 'check_in_at', w.check_in_at)$a$,
 $a$             case when n.lately then app_private.stuck_chat_line(u.id) end as chat,
-             -- 20261227190000: for the bottom of the ranking (quietAtBottom in stuckList.ts)
+             -- 20261227191000: for the bottom of the ranking (quietAtBottom in stuckList.ts)
              case when n.lately and g.st ->> 'whose' = 'them' and g.st ->> 'stage' in ('signup', 'contact', 'interview_start', 'interview_open')
                   then app_private.check_in_at(u.id, g.st) end as check_in_at
 $a$];
@@ -141,7 +141,7 @@ $a$];
       v_new := array[$a$  where (case
     when g.pre_screening_id is null then$a$,
 $a$else g.retry_at <= now() or ((g.read_to is null or p.news_at > g.read_to) and p.news_at < now() - interval '3 minutes') end)
-    -- 20261227190000: nobody asked them yet what else our check left open. Only while Messenger lets us write, after the
+    -- 20261227191000: nobody asked them yet what else our check left open. Only while Messenger lets us write, after the
     -- automatic follow-up, and after their papers link.
     or ((g.pre_screening_id is null or (g.state = 'done' and g.tries = 0 and g.held_at is null))
         and app_private.more_open(s.grade, s.auto_check, s.graded_at)

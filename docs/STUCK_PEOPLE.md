@@ -222,7 +222,7 @@ in and they did nothing for 24 hours (`quietAtBottom` in `_shared/stuckList.ts`)
 - Checked in = a reminder or a question of ours that reached them, or somebody of the team who wrote in their chat, after the
   last thing they did. The database gives the time as `check_in_at` (`app_private.check_in_at`). When the team writes, the day
   starts again. Nobody checked in = they stay.
-- They are not lost: "No answer for over a day" under the list names them, Home and the daily post say how many, and a link to one
+- They are not lost: "No answer for over a day" under the list names them, the daily post says how many, and a link to one
   of them says why they are not there.
 - Nothing is decided and nobody gets a message because of it. The next thing they do puts them back by itself.
 - Past the interview nobody drops off this way: there a paper or a call is missing, and that is ours to chase.
@@ -252,7 +252,7 @@ what our own check left open is now asked too, on Messenger, until it is answere
 
 Switch: `telegram_bot_settings.goal_questions_since` = a time; only people graded after it. No row = off. Look without doing
 anything: `messenger-stuck-alerts {"betting_goal": true, "dry": true, "ids": ["<pre-screening id>"]}`. Migration:
-`20261227190000_ranking_focus.sql`. Tests: `supabase/tests/ranking_focus.sh`, `_shared/moreQuestions.test.ts`.
+`20261227191000_ranking_focus.sql`. Tests: `supabase/tests/ranking_focus.sh`, `_shared/moreQuestions.test.ts`.
 
 What the database returns:
 

@@ -1,4 +1,4 @@
--- The ranking, bottom and top (20261227190000_ranking_focus.sql). Run with ranking_focus.sh.
+-- The ranking, bottom and top (20261227191000_ranking_focus.sql). Run with ranking_focus.sh.
 \if :{?stand_ins}
 alter table public.users add column blocked_note text, add column notif_account_activity boolean, add column video_call_starts_at timestamptz, add column video_call_outcome text;
 alter table public.messenger_contacts add column user_id uuid;

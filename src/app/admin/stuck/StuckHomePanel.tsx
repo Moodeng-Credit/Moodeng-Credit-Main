@@ -16,7 +16,6 @@ import {
    LIST_DAYS,
    newFrom,
    type Paths,
-   quietRows,
    type StuckFacts,
    type StuckRow,
    stuckRows
@@ -90,19 +89,10 @@ function NewPeople({ rows, now, others }: { rows: StuckRow[]; now: number; other
          ) : null}
          {others ? (
             <p className="mt-3 text-xs text-[#a89bb8]">
-               {`${others} more signed up and ${others === 1 ? 'is' : 'are'} not in this list: we said no, they look like a no, they did not answer us for over a day, or there is nothing left to do.`}
+               {`${others} more signed up and ${others === 1 ? 'is' : 'are'} not in this list: we said no, they look like a no, or there is nothing left to do.`}
             </p>
          ) : null}
       </section>
-   );
-}
-
-/** The bottom of the ranking: how many left it, and where they are. */
-function QuietLine({ count }: { count: number }) {
-   return (
-      <p className="mt-4 text-xs text-[#a89bb8]" data-testid="stuck-home-quiet">
-         {`${count} more did not answer us for over a day, so they are not counted here. Open the list to see them.`}
-      </p>
    );
 }
 
@@ -133,7 +123,6 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
 
    if (hidden) return null;
    const summary = got ? homeSummary(stuckRows(got.facts, got.now, got.paths ?? {}), got.now) : null;
-   const quiet = got ? quietRows(got.facts, got.now).length : 0;
    const shownNew = new Set(summary?.fresh.map((r) => r.userId));
    const others = (got?.joined ?? []).filter((id) => !shownNew.has(id)).length;
    return (
@@ -153,12 +142,7 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                <span className="bento-wait mt-3 h-[220px]" />
             </div>
          ) : !summary.counts.all ? (
-            <>
-               <p className="text-sm font-bold text-emerald-300">
-                  {quiet ? 'Nobody else is stuck.' : `Nobody got stuck in the last ${LIST_DAYS} days.`}
-               </p>
-               {quiet ? <QuietLine count={quiet} /> : null}
-            </>
+            <p className="text-sm font-bold text-emerald-300">Nobody got stuck in the last {LIST_DAYS} days.</p>
          ) : (
             <div className="ph-no-capture" data-clarity-mask="true" data-testid="stuck-home">
                <p className="text-sm font-bold text-white">{summary.line}</p>
@@ -180,7 +164,6 @@ export default function StuckHomePanel({ onOpen, preview }: Props) {
                      <HomeRow ids={summary.top.map((r) => r.userId)} key={row.userId} row={row} />
                   ))}
                </ol>
-               {quiet ? <QuietLine count={quiet} /> : null}
             </div>
          )}
       </Panel>
