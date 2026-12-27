@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import '@/app/admin/bento/home.css';
+import { useWaitingForClaude, waitingForClaudeLine } from '@/app/admin/claudeReads/waitingPapers';
 import {
    firstItems,
    homeChipCounts,
@@ -134,13 +135,16 @@ export function HomeWorklistView({
    groups,
    now,
    decisionNames = true,
-   appLinks
+   appLinks,
+   waitingForClaude = 0
 }: {
    groups: HomeWorkGroup[];
    now: number;
    decisionNames?: boolean;
    /** Proof links the app deals with by itself: not counted above, one quiet line. */
    appLinks?: AppLinks;
+   /** Income papers in Claude's waiting line: not counted above, one quiet line. */
+   waitingForClaude?: number;
 }) {
    const ordered = withAlso(orderGroups(groups));
    // The late people count for what may be said here, though they are drawn in their own box.
@@ -148,6 +152,7 @@ export function HomeWorklistView({
    const here = ordered.filter((group) => group.key !== ELSEWHERE);
    const { badge } = homeChipCounts(here);
    const open = here.filter((group) => group.state === 'failed' || (group.total > 0 && !isQuiet(group)));
+   const waitingLine = waitingForClaudeLine(waitingForClaude);
    const named = (group: HomeWorkGroup) => decisionNames || !DECISIONS.has(group.key);
    const chips = open.filter((group) => !named(group) && group.state !== 'failed');
    const boxes = open.filter((group) => !chips.includes(group));
@@ -193,7 +198,7 @@ export function HomeWorklistView({
                ))}
             </div>
          ) : null}
-         {checking || appLinks?.total || older.length || quiet.length ? (
+         {checking || appLinks?.total || waitingLine || older.length || quiet.length ? (
             <div className="home-lines">
                {checking ? (
                   <p className="home-line" role="status">
@@ -208,6 +213,12 @@ export function HomeWorklistView({
                      <Link to="/admin/proof-requests?show=app">
                         {`The app is on ${appLinks.total} more: it asks ${appLinks.asks} again, it closes ${appLinks.closes}.`}
                      </Link>
+                  </p>
+               ) : null}
+               {waitingLine ? (
+                  <p className="home-line" data-testid="home-waits-claude">
+                     <span>Income papers:</span>
+                     <Link to="/admin/claude-reads">{waitingLine}</Link>
                   </p>
                ) : null}
                {older.length ? (
@@ -240,6 +251,7 @@ export function HomeWorklistView({
 export default function HomeWorklist({ extraGroups, decisionNames = true }: { extraGroups?: HomeWorkGroup[]; decisionNames?: boolean }) {
    const own = useHomeWork();
    const appLinks = useAppLinks();
+   const waitingForClaude = useWaitingForClaude();
    // "waiting 5 min" keeps counting while the page stays open.
    const [now, setNow] = useState(() => Date.now());
    useEffect(() => {
@@ -247,5 +259,13 @@ export default function HomeWorklist({ extraGroups, decisionNames = true }: { ex
       return () => window.clearInterval(timer);
    }, []);
    const ours = own.map((group) => ({ ...group, retry: () => void retryHomeWork(group.key) }));
-   return <HomeWorklistView appLinks={appLinks} decisionNames={decisionNames} groups={[...ours, ...(extraGroups ?? [])]} now={now} />;
+   return (
+      <HomeWorklistView
+         appLinks={appLinks}
+         decisionNames={decisionNames}
+         groups={[...ours, ...(extraGroups ?? [])]}
+         now={now}
+         waitingForClaude={waitingForClaude}
+      />
+   );
 }
