@@ -4,7 +4,20 @@
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { bkk, howLong, money } from '@/app/admin/requestPipeline';
 
+import {
+   isPathKey,
+   PATH_KEYS,
+   type PathFacts,
+   type PathKey,
+   personPath,
+   type PersonPath
+} from '../../../../supabase/functions/_shared/personPath';
 import { LIST_DAYS, looksLikeNo, onList, warningsOf } from '../../../../supabase/functions/_shared/stuckList';
+
+export { personPath };
+export type { PathFacts, PathKey, PersonPath };
+
+const HOUR = 3600 * 1000;
 
 export type StuckReach = Partial<Record<'push' | 'messenger' | 'messenger_open' | 'whatsapp' | 'viber' | 'telegram' | 'email', boolean>>;
 
@@ -35,18 +48,18 @@ export type StuckFacts = {
  * Where a person can stop, in the order a person moves. `active` and `closed` are not stuck; the list leaves them out.
  * The words are the ones the team already reads on the other pages: New applicants ("Only signed up", "Started, not
  * finished", "Being checked", "Waiting for your yes or no", "We asked them"), Waiting to book, and Requests
- * ("Waiting for the call", "Papers missing", "Our check", "On the board"). `short` is the same step on a filter button.
+ * ("Waiting for the call", "Papers missing", "Our check", "On the board").
  */
-export const STAGES: ReadonlyArray<{ key: string; words: string; short?: string }> = [
+export const STAGES: ReadonlyArray<{ key: string; words: string }> = [
    { key: 'signup', words: 'Only signed up' },
    { key: 'contact', words: 'Not connected yet' },
    { key: 'interview_start', words: 'Interview not started' },
    { key: 'interview_open', words: 'Started, not finished' },
    { key: 'grading', words: 'Being checked' },
-   { key: 'decision', words: 'Waiting for your yes or no', short: 'Your yes or no' },
+   { key: 'decision', words: 'Waiting for your yes or no' },
    { key: 'asked', words: 'We asked them' },
    { key: 'book_call', words: 'Waiting to book' },
-   { key: 'call', words: 'Waiting for the call', short: 'Call' },
+   { key: 'call', words: 'Waiting for the call' },
    { key: 'form', words: 'Can borrow, no request' },
    { key: 'papers', words: 'Papers missing' },
    { key: 'team_check', words: 'Our check' },
@@ -55,8 +68,6 @@ export const STAGES: ReadonlyArray<{ key: string; words: string; short?: string 
    { key: 'closed', words: 'Closed' }
 ];
 const STAGE_WORDS = new Map(STAGES.map((s) => [s.key, s.words]));
-const STAGE_SHORT = new Map(STAGES.map((s) => [s.key, s.short ?? s.words]));
-const STAGE_ORDER = new Map(STAGES.map((s, i) => [s.key, i]));
 
 /** A key nobody gave words yet: shown as it is, only easier to read. */
 const plainKey = (key: string) => key.replace(/_/g, ' ').trim();
@@ -82,8 +93,6 @@ const STAGE_BLOCKER_WORDS: Record<string, string> = {
 export const stageWords = (stage: string | null | undefined, blocker?: string | null): string =>
    STEP_WORDS_BY_BLOCKER[blocker ?? ''] ??
    (!stage ? 'Not known' : (STAGE_BLOCKER_WORDS[`${stage}:${blocker ?? ''}`] ?? STAGE_WORDS.get(stage) ?? plainKey(stage)));
-/** The step's name on a filter button. Pure. */
-export const stageShort = (stage: string): string => STAGE_SHORT.get(stage) ?? plainKey(stage);
 
 // What stops them, in a few words: only used when the database sent no sentence. Unknown ones show their key.
 // The list is the one at the top of migration 20261225219000_stuck_people.sql.
@@ -288,16 +297,38 @@ export type StuckRow = {
    hasRequest: boolean;
    risk: { label: string; evidence: string[] } | null;
    facts: StuckFact[];
+   /** Their line of dots. null = not loaded, or the database did not send it. */
+   path: PersonPath | null;
+   /** The last update the team sent them with the button. */
+   update: UpdateSeen | null;
 };
 
-const HOUR = 3600 * 1000;
+export type UpdateSeen = {
+   /** "Update sent 3 h ago by Rosa", "Update sent 3 h ago, it reached nobody". */
+   words: string;
+   /** Under 12 hours old, and it reached them: the server sends no second one yet. */
+   fresh: boolean;
+};
+/** Never two within this many hours (public.person_update_claim). */
+export const UPDATE_HOURS = 12;
+/** What the team told them last, with the button. Pure. */
+export function updateSeen(update: PathFacts['update'], now: number): UpdateSeen | null {
+   if (!update || !isDate(update.at)) return null;
+   const reached = (update.ways ?? []).length > 0;
+   const ago = `Update sent ${howLong(update.at, now)} ago`;
+   return {
+      words: reached ? `${ago}${update.by ? ` by ${update.by}` : ''}` : `${ago}, it reached nobody`,
+      fresh: reached && now - new Date(update.at).getTime() < UPDATE_HOURS * HOUR
+   };
+}
+
 const LATE_AFTER: Record<ListKey, number> = { us: 72 * HOUR, system: HOUR, them: Infinity, other: Infinity };
 
 /** The Requests page keeps a loan form that was never sent for this many days (listRequestPipeline). */
 const FORM_DAYS = 7;
 
 /** One person's row. Pure. */
-export function stuckRow(f: StuckFacts, now: number): StuckRow {
+export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): StuckRow {
    const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
    const list = listOf(f.whose);
    const risk = f.risk && (f.risk.label || f.risk.group) ? f.risk : null;
@@ -341,7 +372,9 @@ export function stuckRow(f: StuckFacts, now: number): StuckRow {
               evidence: (Array.isArray(risk.evidence) ? risk.evidence : []).filter((e) => typeof e === 'string' && e.trim())
            }
          : null,
-      facts: detailFacts(f.detail)
+      facts: detailFacts(f.detail),
+      path: path ? personPath(path, now) : null,
+      update: updateSeen(path?.update, now)
    };
 }
 
@@ -374,11 +407,14 @@ const newestFirst = (a: StuckRow, b: StuckRow) =>
    (b.since ? new Date(b.since).getTime() : -Infinity) - (a.since ? new Date(a.since).getTime() : -Infinity) ||
    a.name.localeCompare(b.name);
 
+/** The facts of the dots, by user id (public.admin_people_paths). */
+export type Paths = Readonly<Record<string, PathFacts>>;
+
 /** Everyone who stopped in the last 7 days and does not look like a no, the newest first. Pure. */
-export function stuckRows(facts: readonly StuckFacts[], now: number): StuckRow[] {
+export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}): StuckRow[] {
    return facts
       .filter((f) => !looksLikeNo(f))
-      .map((f) => stuckRow(f, now))
+      .map((f) => stuckRow(f, now, paths[f.user_id]))
       .filter((r) => onList(r, now))
       .sort(newestFirst);
 }
@@ -400,10 +436,10 @@ export const joinedWithin = (r: StuckRow, days: number, now: number) => !r.joine
 
 export type TabKey = 'us' | 'them' | 'system' | 'all';
 export const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
+   { key: 'all', label: 'All' },
    { key: 'us', label: 'Needs you' },
    { key: 'them', label: 'Waiting on them' },
-   { key: 'system', label: 'Our system' },
-   { key: 'all', label: 'All' }
+   { key: 'system', label: 'Our system' }
 ];
 export const inTab = (tab: TabKey, r: StuckRow) => tab === 'all' || r.list === tab;
 
@@ -421,23 +457,44 @@ export function matchesSearch(r: StuckRow, search: string): boolean {
    return r.name.toLowerCase().includes(q) || (r.username ?? '').toLowerCase().includes(q);
 }
 
-export type StageCount = { key: string; words: string; count: number };
+// ── The ranking (George, 2026-12-27: how far they came "will be part of the ranking") ──
 
-/** How many of these people stand at each step, in the order a person moves; steps with nobody are left out. Pure. */
-export function stageCounts(rows: readonly StuckRow[]): StageCount[] {
-   const counts = new Map<string, number>();
-   for (const r of rows) counts.set(r.stage, (counts.get(r.stage) ?? 0) + 1);
-   return [...counts.entries()]
-      .map(([key, count]) => ({ key, words: stageShort(key), count }))
-      .sort((a, b) => (STAGE_ORDER.get(a.key) ?? 99) - (STAGE_ORDER.get(b.key) ?? 99) || a.key.localeCompare(b.key));
+export type SortKey = 'close' | 'longest' | 'newest';
+export const SORTS: ReadonlyArray<{ key: SortKey; label: string; hint: string }> = [
+   { key: 'close', label: 'Closest to a loan', hint: 'Fewest dots left first. The same number of dots: who waits longest.' },
+   { key: 'longest', label: 'Waiting longest', hint: 'Who has stood on the same dot the longest first.' },
+   { key: 'newest', label: 'Newest', hint: 'Who stopped most lately first.' }
+];
+const longestFirst = (a: StuckRow, b: StuckRow) =>
+   (a.since ? new Date(a.since).getTime() : Infinity) - (b.since ? new Date(b.since).getTime() : Infinity) || a.name.localeCompare(b.name);
+const ORDERS: Record<SortKey, (a: StuckRow, b: StuckRow) => number> = {
+   // Without their dots nobody can say how far they are: after the ones we know.
+   close: (a, b) => (a.path?.left ?? 99) - (b.path?.left ?? 99) || longestFirst(a, b),
+   longest: longestFirst,
+   newest: newestFirst
+};
+export const ranked = (rows: readonly StuckRow[], sort: SortKey): StuckRow[] => [...rows].sort(ORDERS[sort]);
+
+/** Where someone stands who is on no dot we know. */
+export type StepKey = PathKey | 'other';
+export const isStep = (key: string | null | undefined): key is StepKey => key === 'other' || isPathKey(key);
+const stepOf = (r: StuckRow): StepKey => r.path?.here ?? 'other';
+
+/** How many of these people stand on each dot. null = their dots are not here, so nothing can be counted. Pure. */
+export function stepCounts(rows: readonly StuckRow[]): Record<StepKey, number> | null {
+   if (rows.length && !rows.some((r) => r.path)) return null;
+   const out = Object.fromEntries([...PATH_KEYS, 'other'].map((k) => [k, 0])) as Record<StepKey, number>;
+   for (const r of rows) out[stepOf(r)] += 1;
+   return out;
 }
 
 export type StuckGroup = { key: ListKey; title: string; hint: string; rows: StuckRow[] };
 
 export type StuckPick = {
    tab: TabKey;
-   /** Only people at this step. */
-   stage?: string | null;
+   /** Only people who stand on this dot. */
+   step?: StepKey | null;
+   sort?: SortKey;
    search?: string;
    /** Only people who joined in the last so many days (needs `now`). */
    joinedDays?: number | null;
@@ -445,36 +502,43 @@ export type StuckPick = {
 };
 
 /**
- * What the page shows: the tab's people who match the search, the join date and the picked step, in their lists (ours
- * first), in the order the rows came: newest first. `stages` counts those people before the step is picked, so a step's number is what a
- * tap on it shows. Pure.
+ * What the page shows: the tab's people who match the search, the join date and the picked dot, in their lists (ours
+ * first), ranked. `steps` counts those people before a dot is picked, so a dot's number is what a tap on it shows. Pure.
  */
 export function stuckView(
    rows: readonly StuckRow[],
    pick: StuckPick
-): { groups: StuckGroup[]; stages: StageCount[]; stage: string | null; shown: number } {
+): { groups: StuckGroup[]; steps: Record<StepKey, number> | null; step: StepKey | null; shown: number } {
    const inScope = rows.filter(
       (r) =>
          inTab(pick.tab, r) &&
          matchesSearch(r, pick.search ?? '') &&
          (!pick.joinedDays || joinedWithin(r, pick.joinedDays, pick.now ?? Date.now()))
    );
-   const stages = stageCounts(inScope);
-   // A step picked on another tab that nobody here stands at: show everyone, not an empty page.
-   const stage = pick.stage && stages.some((s) => s.key === pick.stage) ? pick.stage : null;
-   const shown = stage ? inScope.filter((r) => r.stage === stage) : inScope;
+   const steps = stepCounts(inScope);
+   // A dot picked on another tab that nobody here stands on: show everyone, not an empty page.
+   const step = pick.step && steps?.[pick.step] ? pick.step : null;
+   const shown = ranked(step ? inScope.filter((r) => stepOf(r) === step) : inScope, pick.sort ?? 'close');
    const groups = LISTS.map((l) => ({ ...l, rows: shown.filter((r) => r.list === l.key) })).filter((g) => g.rows.length > 0);
-   return { groups, stages, stage, shown: shown.length };
+   return { groups, steps, step, shown: shown.length };
 }
 
-/** Admin Home: the same numbers as the page, and the three newest people who wait for us. Takes `stuckRows`. Pure. */
-export function homeSummary(rows: readonly StuckRow[]): { line: string; counts: Record<TabKey, number>; newest: StuckRow[] } {
+/** How many people the box on Home names. */
+export const HOME_TOP = 5;
+/** Admin Home: the same numbers as the page, and the people closest to a loan. Takes `stuckRows`. Pure. */
+export function homeSummary(rows: readonly StuckRow[]): {
+   line: string;
+   counts: Record<TabKey, number>;
+   steps: Record<StepKey, number> | null;
+   top: StuckRow[];
+} {
    const counts = tabCounts(rows);
    const need = `${counts.us} ${counts.us === 1 ? 'needs' : 'need'} you`;
    return {
       line: `${need} · ${counts.them} waiting on them · ${counts.system} our system`,
       counts,
-      newest: rows.filter((r) => r.list === 'us').slice(0, 3)
+      steps: stepCounts(rows),
+      top: ranked(rows, 'close').slice(0, HOME_TOP)
    };
 }
 
@@ -500,6 +564,13 @@ export const isListMissing = (error: unknown): boolean => {
       /admin_stuck_people/.test(e.message ?? '') &&
       (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
    );
+};
+
+/** The dots' own function is not there yet: the list stays, without dots. Something else missing inside it is a real fault. Pure. */
+export const isPathsMissing = (error: unknown): boolean => {
+   const e = (error ?? {}) as { code?: string; message?: string };
+   if (e.code === 'PGRST202') return true;
+   return /admin_people_paths/.test(e.message ?? '') && (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''));
 };
 
 // ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────

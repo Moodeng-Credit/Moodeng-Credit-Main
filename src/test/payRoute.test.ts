@@ -101,6 +101,8 @@ describe('recordings', () => {
    it('the calls that carry the answer never keep their body', () => {
       for (const fn of ['save_pay_route', 'pay_route_state', 'my_papers', 'admin_user_dossier']) expect(isPayAnswerUrl(base + fn)).toBe(true);
       expect(isPayAnswerUrl(base + 'my_tier')).toBe(false);
+      expect(isPayAnswerUrl(base + 'admin_people_paths')).toBe(true);
+      expect(isPayAnswerUrl('https://x.supabase.co/functions/v1/person-update')).toBe(true);
    });
 });
 

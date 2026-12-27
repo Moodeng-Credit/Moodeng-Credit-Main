@@ -2,7 +2,8 @@
 
 One function answers, for any person: which step they stand on, what blocks them, whose move it is and since when.
 Admin → Stuck people and the daily Telegram post both read it, so they always say the same words. It only reads: nobody
-is approved, turned down, held or messaged by it.
+is approved, turned down, held or messaged by it. The one thing on the page that messages a person is the button "Send an
+update", after somebody on the team has read the words.
 
 | Piece | Where |
 |---|---|
@@ -22,6 +23,43 @@ The rules it uses are not written again: papers come from the loan form's own ch
 Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
 move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
 this list cannot be read, everyone undecided is shown.
+
+## The line of dots
+
+George, 2026-12-27: "a line with dots on it, and each dot's a different color, and each dot is labeled". Eleven dots, one
+for each part of the way to a loan: Signed up, Messenger, Interview, Payslip, GCash or bank, Bills, Our yes, Call, ID,
+Request, Funded. On Admin → Stuck people, in the box "How far people are" on Home, and on the person page.
+
+| Piece | Where |
+|---|---|
+| `public.admin_people_paths(users)` | The facts, up to 400 people a call. No new rule: the step from `person_stage`, papers from `person_papers`. |
+| `personPath` in `_shared/personPath.ts` | Facts to dots. The browser and the update both use it. |
+| `stuck/PathLine.tsx`, `bento/path.css` | How it looks. |
+
+A dot is `done` (filled, tick), `missing` (ring), `checking` (clock), `person` (eye: one of us has to look), `later`
+(small, not asked yet) or `none` (not needed, not counted). The big dot is where they stand; the time under it is
+how long. Payslip = the payslips and where the pay lands. Bills = every other paper. Before the interview is sent nobody is
+behind with papers, except with one that came in and did not count.
+
+**Who comes first**: "Closest to a loan" (fewest dots left, then who waits longest), "Waiting longest" or "Newest". The
+line on top counts how many people stand on each dot; a tap shows only them (`/admin/stuck?step=payslip`).
+
+When the dots cannot be read, the page says so and the list stays.
+
+## "Send an update"
+
+A button on every row we can reach, and on the person page. It opens the words first: what is done, what we are checking
+and the one next thing, in English or Filipino. The team can change them. Nothing is sent before "Send it", and nothing
+scheduled ever calls it.
+
+- The words: `_shared/personUpdate.ts`. The step is the one on their own Home card (`my_next_step`, asked as them through
+  `person_update_look`), so it can never say more than that card: no reason, no warning, no score, no promise of a loan.
+  Betting, a promise to sign and health papers are not named. A step it does not know, or a hidden hold: nothing to send.
+- The way: Messenger, up to 7 days after they last wrote, together with a notification. No Messenger: email with the
+  whole text (`_shared/personUpdateSend.ts`, function `person-update`, admins only, with their authenticator code).
+- Once in 12 hours per person, whoever presses it (`person_update_claim`). One that reached nobody can be tried again.
+  Every one is kept in `person_updates`: the words, who pressed, which way took it. If they moved on while the window was
+  open, nothing is sent and the new words are shown.
 
 ## One checklist per person
 
@@ -119,8 +157,8 @@ their move (`ai_question_open`). When we stopped asking = our move (`team_decisi
 
 ## Who is on the list
 
-**On the page and on Home: only people who stopped in the last 7 days, newest first** (George, 2026-12-25). It goes by
-when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
+**On the page and on Home: only people who stopped in the last 7 days** (George, 2026-12-25; the order since 2026-12-27
+is "Who comes first" above). It goes by when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
 The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
 older than 7 days is off this page but not lost.
 
@@ -154,6 +192,7 @@ has to finish.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
+- `supabase/tests/people_paths.sh`, `_shared/personPath.test.ts`, `_shared/personUpdate.test.ts`: the dots and the update.
 
 ## Stopped in the middle of sign-up
 

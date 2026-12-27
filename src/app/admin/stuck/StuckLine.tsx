@@ -5,12 +5,24 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Eye, type LucideIcon, Minus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { loadChecklist, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
-import { type Checklist, checklistAnswer, type ChecklistState, type StuckFacts, stuckRows, whereNow } from '@/app/admin/stuck/stuckModel';
+import { PathLine } from '@/app/admin/stuck/PathLine';
+import { loadChecklist, loadPaths, loadStuckPeople } from '@/app/admin/stuck/stuckApi';
+import {
+   type Checklist,
+   checklistAnswer,
+   type ChecklistState,
+   type PathFacts,
+   personPath,
+   type StuckFacts,
+   stuckRows,
+   updateSeen,
+   whereNow
+} from '@/app/admin/stuck/stuckModel';
+import UpdateBox from '@/app/admin/stuck/UpdateBox';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
-// as the Stuck people list and the team's Telegram post, and under it the one checklist (ID, job, pay, money history,
-// betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
+// as the Stuck people list and the team's Telegram post, their line of dots, "Send an update" for someone on that list,
+// and the one checklist (ID, job, pay, money history, betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
 // have it yet, or when it could not be read.
 
 type Props = {
@@ -18,7 +30,7 @@ type Props = {
    /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
    status?: string | null;
    /** For tests and the look check: skip the database. */
-   preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null };
+   preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null; path?: PathFacts | null };
 };
 
 const WHOSE = { us: 'Needs you', them: 'Waiting on them', system: 'Our system', other: '' } as const;
@@ -36,6 +48,7 @@ const MARK: Record<ChecklistState, { icon: LucideIcon; tone: string; words: stri
 export default function StuckLine({ userId, status, preview }: Props) {
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
    const [list, setList] = useState<Checklist | null>(preview?.checklist ?? null);
+   const [path, setPath] = useState<PathFacts | null>(preview?.path ?? null);
 
    const readFor = useRef(status);
 
@@ -47,12 +60,16 @@ export default function StuckLine({ userId, status, preview }: Props) {
       if (changed) {
          setGot(null);
          setList(null);
+         setPath(null);
       }
       loadStuckPeople(changed)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
          .catch(() => undefined);
       loadChecklist(userId)
          .then((checklist) => !cancelled && setList(checklist))
+         .catch(() => undefined);
+      loadPaths([userId])
+         .then((paths) => !cancelled && setPath(paths?.[userId] ?? null))
          .catch(() => undefined);
       return () => {
          cancelled = true;
@@ -64,6 +81,8 @@ export default function StuckLine({ userId, status, preview }: Props) {
    // The database's list goes back 45 days: someone older still gets the checklist's own sentence.
    const words = where?.words ?? (lines.length ? list?.line : '');
    if (!words) return null;
+   const now = got?.now ?? Date.now();
+   const listed = Boolean(got && stuckRows(got.facts, got.now).some((r) => r.userId === userId));
    const whose = checklistAnswer(list) || (where ? WHOSE[where.row.list] : '');
    return (
       <div className="ph-no-capture mt-2.5 text-sm text-[#a89bb8]" data-clarity-mask="true">
@@ -72,7 +91,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
             {whose ? (
                <>
                   {' · '}
-                  {where && got && stuckRows(got.facts, got.now).some((r) => r.userId === userId) ? (
+                  {listed ? (
                      <Link className="font-semibold text-[#b99cff] underline underline-offset-2" to={`/admin/stuck?person=${userId}`}>
                         {whose}
                      </Link>
@@ -82,6 +101,16 @@ export default function StuckLine({ userId, status, preview }: Props) {
                </>
             ) : null}
          </p>
+         {path ? (
+            <div className="mt-3 max-w-[760px]" data-testid="person-path">
+               <PathLine late={where?.row.late} path={personPath(path, now)} waiting={where?.row.waiting} />
+            </div>
+         ) : null}
+         {path && where && listed ? (
+            <div className="mb-3 mt-3">
+               <UpdateBox name={where.row.name} seen={updateSeen(path.update, now)} userId={userId} />
+            </div>
+         ) : null}
          {lines.length ? (
             <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2" data-testid="checklist">
                {lines.map((l) => {

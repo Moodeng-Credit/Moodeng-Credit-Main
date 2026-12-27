@@ -1,0 +1,123 @@
+// Looks up, shows and sends the update of personUpdate.ts. Used by the person-update function only.
+// Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
+import { SITE_URL } from './loanAccess.ts';
+import { type PathFacts, personPath } from './personPath.ts';
+import { type UpdateCard, type UpdateText, updateText, updateWays } from './personUpdate.ts';
+import { isPlaceholderEmail } from './placeholderEmail.ts';
+import { emailHtml, senders as proofSenders } from './proofGuard.ts';
+import { firstNameFor } from './signupNoPapers.ts';
+import { weekdayProblem } from './weekdayCheck.ts';
+
+// deno-lint-ignore no-explicit-any
+type Svc = any;
+
+export const senders = { messenger: proofSenders.messenger, push: proofSenders.push, email: proofSenders.email };
+export type UpdateSenders = typeof senders;
+
+export const MAX_TEXT = 1500;
+
+type Look = {
+   card: UpdateCard | null;
+   path: PathFacts | null;
+   reach: Record<string, unknown> | null;
+   person: { name?: string | null; locale?: string | null; psid?: string | null; email?: string | null };
+};
+export type By = { id: string; name: string | null };
+
+const look = async (svc: Svc, userId: string): Promise<Look | null> => {
+   const { data, error } = await svc.rpc('person_update_look', { p_user: userId });
+   if (error) throw new Error(error.message);
+   return (data ?? null) as Look | null;
+};
+
+const wordsOf = (l: Look, now: number): UpdateText | null => {
+   const done = l.path ? personPath(l.path, now).dots.filter((d) => d.state === 'done').map((d) => d.key) : [];
+   return updateText(l.card, done, firstNameFor(l.person.name), l.person.locale);
+};
+
+const emailOf = (l: Look): string | null => {
+   const email = l.person.email?.trim() ?? '';
+   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !isPlaceholderEmail(email) ? email : null;
+};
+
+/** What the button shows before anything goes out. Sends and saves nothing. */
+export const draftUpdate = async (svc: Svc, userId: string, now = Date.now()) => {
+   const l = await look(svc, userId);
+   if (!l) return { ok: false, reason: 'no_person' };
+   const words = wordsOf(l, now);
+   const ways = updateWays(l.reach, l.path?.wrote_at, now);
+   const last = l.path?.update ?? null;
+   if (!words) return { ok: false, reason: 'nothing_to_say', last };
+   return {
+      ok: true,
+      step: words.step,
+      lang: words.lang,
+      text: words.text,
+      button: words.button?.title ?? null,
+      ways: [ways.messenger ? 'Messenger' : null, ways.push ? 'push' : null, ways.email && emailOf(l) ? 'email' : null].filter(Boolean),
+      // Connected, but they have not written for too long: said on the page.
+      messenger_closed_hours: l.reach?.messenger === true && !ways.messenger ? ways.hours : null,
+      last
+   };
+};
+
+/** `text` = what the person of the team saw and may have changed. `step` = the step it was written for. */
+export const sendUpdate = async (svc: Svc, userId: string, input: { step: string; text: string }, by: By, out: UpdateSenders = senders, now = Date.now()) => {
+   const text = input.text.trim();
+   if (text.length < 10 || text.length > MAX_TEXT) return { ok: false, reason: 'text_length' };
+   const wrongDay = weekdayProblem(text);
+   if (wrongDay) return { ok: false, reason: 'wrong_day', words: wrongDay };
+   const l = await look(svc, userId);
+   if (!l) return { ok: false, reason: 'no_person' };
+   const words = wordsOf(l, now);
+   if (!words) return { ok: false, reason: 'nothing_to_say' };
+   // They moved on while the window was open: the text on the screen is about a step that is over.
+   if (words.step !== input.step) return { ok: false, reason: 'moved_on' };
+   const plan = updateWays(l.reach, l.path?.wrote_at, now);
+   const email = emailOf(l);
+   if (!plan.messenger && !plan.push && !(plan.email && email)) return { ok: false, reason: 'no_way' };
+
+   // Written down first: two people pressing at once send one message.
+   const { data: id, error } = await svc.rpc('person_update_claim', { p_user: userId, p_step: words.step, p_body: text, p_by: by.id, p_by_name: by.name });
+   if (error) throw new Error(error.message);
+   if (!id) return { ok: false, reason: 'already_told', last: l.path?.update ?? null };
+
+   const url = `${SITE_URL}${words.button?.path ?? '/continue?via=update'}`;
+   const ways: string[] = [];
+   const attempt = async (name: string, run: () => Promise<boolean>) => {
+      try {
+         if (await run()) ways.push(name);
+      } catch (err) {
+         console.error(`person update: ${name} failed`, err instanceof Error ? err.message : err);
+      }
+   };
+   if (plan.messenger && l.person.psid) {
+      await attempt('Messenger', async () => {
+         // A person wrote and pressed it, so it goes as their reply: up to 7 days after they last wrote.
+         const r = await out.messenger(l.person.psid as string, {
+            text,
+            humanAgent: true,
+            ...(words.button ? { card: { title: words.title, button: { title: words.button.title, url } } } : {})
+         });
+         return r.ok;
+      });
+   }
+   if (plan.push) {
+      // Room for the one thing only; words the team changed go in as they are.
+      await attempt('push', async () => {
+         const r = await out.push(svc, userId, () => ({ type: 'loan_access_decision', title: words.title, body: text === words.text ? words.short : text.slice(0, 300), url, tag: 'person-update' }));
+         return r.sent > 0;
+      });
+   }
+   // The whole text by email when Messenger did not take it.
+   if (!ways.includes('Messenger') && email && l.reach?.email === true) {
+      await attempt('email', async () => {
+         const button = words.button?.title ?? (words.lang === 'fil' ? 'Buksan ang Moodeng' : 'Open Moodeng');
+         await out.email(email, words.title, `${text}\n\n${button}: ${url}\n\nThe Moodeng Credit team`, emailHtml(words.title, text, url, button));
+         return true;
+      });
+   }
+   const { error: unsaved } = await svc.rpc('person_update_sent', { p_id: id, p_ways: ways });
+   if (unsaved) console.error('person update: ways not saved', unsaved.message);
+   return ways.length ? { ok: true, ways } : { ok: false, reason: 'not_delivered' };
+};

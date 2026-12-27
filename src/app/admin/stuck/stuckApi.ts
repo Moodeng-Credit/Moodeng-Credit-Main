@@ -1,5 +1,17 @@
-// Admin → Stuck people: one read of public.admin_stuck_people, shared by the page, the Home panel and the person page.
-import { type Checklist, isChecklistMissing, isListMissing, parseChecklist, type StuckFacts } from '@/app/admin/stuck/stuckModel';
+// Admin → Stuck people: one read of public.admin_stuck_people, shared by the page, the Home panel and the person page;
+// the facts behind the line of dots (public.admin_people_paths); and the update to one person (the person-update function).
+import {
+   type Checklist,
+   isChecklistMissing,
+   isListMissing,
+   isPathsMissing,
+   LIST_DAYS,
+   onList,
+   parseChecklist,
+   type PathFacts,
+   type Paths,
+   type StuckFacts
+} from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** on = false: the database does not have the list yet. */
@@ -47,7 +59,85 @@ export async function loadChecklist(userId: string): Promise<Checklist | null> {
    return parseChecklist(data);
 }
 
+/** People asked for in one call. A few calls side by side answer sooner than one long one. */
+const PATHS_AT_ONCE = 25;
+
+/** The facts behind the dots of these people. null = the database does not have them yet. */
+export async function loadPaths(userIds: readonly string[]): Promise<Paths | null> {
+   const parts = Array.from({ length: Math.ceil(userIds.length / PATHS_AT_ONCE) }, (_, i) =>
+      userIds.slice(i * PATHS_AT_ONCE, (i + 1) * PATHS_AT_ONCE)
+   );
+   const got = await Promise.all(
+      parts.map(async (ids) => {
+         const { data, error } = await getSupabaseBrowserClient().rpc('admin_people_paths' as never, { p_users: ids } as never);
+         if (error) {
+            if (isPathsMissing(error)) return null;
+            throw error;
+         }
+         return (Array.isArray(data) ? data : []) as PathFacts[];
+      })
+   );
+   if (got.includes(null)) return null;
+   return Object.fromEntries(got.flatMap((part) => part ?? []).map((f) => [f.user_id, f]));
+}
+
+/** The list with the dots of everyone on it (the last 7 days). `paths` = null: the list is here, the dots are not. */
+export type StuckAll = { on: true; facts: StuckFacts[]; at: number; paths: Paths | null } | { on: false };
+let keptAll: { from: Promise<StuckLoad>; load: Promise<StuckAll> } | null = null;
+
+/** Kept as long as the list it belongs to. The dots failing never loses the list. */
+export function loadStuckAll(fresh = false): Promise<StuckAll> {
+   const from = loadStuckPeople(fresh);
+   if (keptAll?.from === from) return keptAll.load;
+   const load = from.then(async (list): Promise<StuckAll> => {
+      if (!list.on) return list;
+      const ids = list.facts.filter((f) => onList(f, list.at)).map((f) => f.user_id);
+      const paths = await loadPaths(ids).catch((err: unknown) => {
+         console.error(`Stuck people: no dots for the last ${LIST_DAYS} days`, err);
+         return null;
+      });
+      return { ...list, paths };
+   });
+   const mine = { from, load };
+   keptAll = mine;
+   load.then(
+      // Without the dots it is not kept: the next look tries again.
+      (all) => {
+         if (all.on && !all.paths && keptAll === mine) keptAll = null;
+      },
+      () => {
+         if (keptAll === mine) keptAll = null;
+      }
+   );
+   return load;
+}
+
+// ── The update to one person ──
+
+export type UpdateDraft =
+   | { ok: true; step: string; text: string; button: string | null; ways: string[]; messenger_closed_hours: number | null }
+   | { ok: false; reason: string };
+export type UpdateSent = { ok: true; ways: string[] } | { ok: false; reason: string; words?: string };
+
+async function askUpdate<T>(body: Record<string, unknown>): Promise<T> {
+   const { data, error } = await getSupabaseBrowserClient().functions.invoke('person-update', { body });
+   if (error) {
+      const said = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      throw new Error((said as { error?: string } | null)?.error ?? (error as Error).message);
+   }
+   return data as T;
+}
+/** The words and the ways. Nothing is sent. */
+export const draftUpdate = (userId: string) => askUpdate<UpdateDraft>({ action: 'draft', userId });
+/** Sends it, once in 12 hours. The dots are read again after. */
+export async function sendUpdate(userId: string, step: string, text: string): Promise<UpdateSent> {
+   const sent = await askUpdate<UpdateSent>({ action: 'send', userId, step, text });
+   keptAll = null;
+   return sent;
+}
+
 /** Tests only. */
 export const forgetStuckPeople = () => {
    kept = null;
+   keptAll = null;
 };
