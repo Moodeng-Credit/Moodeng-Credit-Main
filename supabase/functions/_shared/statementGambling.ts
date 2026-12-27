@@ -50,6 +50,8 @@ export type StatementGambling = {
    sure?: BetSize;
    /** Images read without one line on them: not a history, or a read that saw nothing. */
    blank?: string[];
+   /** Every betting line, only when it was asked for (`keepHits`): never saved on a grade. */
+   hits?: GamblingHit[];
 };
 
 const LINE_MAX = 160;
@@ -165,6 +167,8 @@ export const summarizeGambling = (hits: readonly GamblingHit[], checked: Stateme
    };
 };
 
+/** Goes after the amount when only a part of the screenshots was read. Lines saved before 2026-12-27 don't have it. */
+export const CAN_BE_MORE = '. Not every screenshot was read, so it can be more';
 /**
  * "🎰 Gambling in their statement: GameZone ×26, BingoPlus ×3 (31 lines)" or null. Under ₱1,000 in all, or an amount
  * nobody could read, says so instead: that is a warning, not a turn-down (betSize.ts). Pure.
@@ -176,8 +180,10 @@ export const gamblingRedFlag = (g: StatementGambling | null | undefined): string
       .map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name))
       .join(', ');
    const lines = `${g.count} line${g.count === 1 ? '' : 's'}`;
-   if (g.bet && isSmallBetting(g.bet)) return `🎰 ${g.bet.php > 0 ? 'Small betting' : 'Betting'} in their statement: ${names} (${lines}, ${betWords(g.bet)})`;
-   return `🎰 Gambling in their statement: ${names} (${lines}${g.bet ? `, ${betWords(g.bet)}` : ''})`;
+   // Found on a part of it: the amount is not all there is (2026-12-27).
+   const part = g.error ? CAN_BE_MORE : '';
+   if (g.bet && isSmallBetting(g.bet)) return `🎰 ${g.bet.php > 0 ? 'Small betting' : 'Betting'} in their statement: ${names} (${lines}, ${betWords(g.bet)})${part}`;
+   return `🎰 Gambling in their statement: ${names} (${lines}${g.bet ? `, ${betWords(g.bet)}` : ''})${part}`;
 };
 
 /** For the card when nothing was found but something couldn't be checked. Pure. */
@@ -464,6 +470,7 @@ export async function scanForGambling(opts: {
    timeoutMs?: number;
    /** Counted under this name in ai_usage ('prescreen_gambling' when not given). */
    feature?: string;
+   keepHits?: boolean;
 }): Promise<StatementGambling | null> {
    const own = (opts.ownNames ?? []).filter(Boolean);
    const hits: GamblingHit[] = [];
@@ -528,7 +535,7 @@ export async function scanForGambling(opts: {
       }
    }
    if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
-   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}) };
+   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}), ...(opts.keepHits ? { hits } : {}) };
 }
 
 /**
@@ -585,6 +592,8 @@ export type PhotoCheck = {
    ai: string[];
    /** How much was bet on the listed names' lines (betSize.ts). */
    bet?: BetSize;
+   /** Every betting line, only when it was asked for (`keepHits`). */
+   hits?: GamblingHit[];
    /** Why it was not fully read, for the log. */
    error: string | null;
    /**
@@ -612,6 +621,7 @@ export async function checkPhotosForGambling(opts: {
    ownNames?: ReadonlyArray<string | null | undefined>;
    timeoutMs?: number;
    feature: string;
+   keepHits?: boolean;
 }): Promise<PhotoCheck | null> {
    const photos: GamblingFile[] = [];
    for (const f of opts.files) {
@@ -635,7 +645,8 @@ export async function checkPhotosForGambling(opts: {
          merchants: opts.merchants,
          ownNames: (opts.ownNames ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 0),
          timeoutMs: opts.timeoutMs ?? PHOTO_CHECK_TIMEOUT_MS,
-         feature: opts.feature
+         feature: opts.feature,
+         ...(opts.keepHits ? { keepHits: true } : {})
       });
       if (!g) return failed('file type the check cannot open');
       const ai = new Set(g.ai_names ?? []);
@@ -649,6 +660,7 @@ export async function checkPhotosForGambling(opts: {
          listed: g.names.filter((n) => !ai.has(n.name)),
          ai: [...ai],
          ...(g.bet ? { bet: g.bet } : {}),
+         ...(g.hits ? { hits: g.hits } : {}),
          error,
          ...(unread !== undefined ? { unread: { names: unread, only: !g.checked.skipped && !g.checked.unread_scans && !passedOver } } : {})
       };

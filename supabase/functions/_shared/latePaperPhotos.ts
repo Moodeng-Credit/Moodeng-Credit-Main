@@ -15,12 +15,16 @@
 // "Could not be read" is never "no betting": a photo is read only when Gemini copied lines from it. The backup reader
 // looks at what Gemini could not read, and a name it saw is for the team too, but that photo stays "not read".
 //
+// A paper on which betting was found already is read too (2026-12-27): the rows can hold a part of it. When the photos
+// add up to ₱500 more than the paper says, that amount is a find (lateBets.ts).
+//
 // The waits, the 4 tries, the 60 days, which photo goes first and how marks are kept are statementPhotoRecheck.ts's own.
 // Different here: a try is one go at ALL its open photos (more than twelve = the next call goes on with the same try), and
 // it is given back only when our AI did not answer at all.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { photoBackup } from './gamblingBackupRead.ts';
+import { betRows, type LateBet, lateBetOf, lateBetWords } from './lateBets.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, loadGamblingMerchants, type PhotoCheck } from './statementGambling.ts';
 import {
@@ -77,6 +81,10 @@ export type LatePaper = {
    told: boolean;
    /** The names the team was told: each is posted once, also when the paper is sent again. */
    told_names: string[] | null;
+   /** Pesos of betting the paper itself says; null = none. */
+   counted?: number | null;
+   /** The photos show ₱500 more than that, and the team was not told yet. */
+   bet_news?: boolean;
 };
 
 const uniq = (v: string[]) => [...new Set(v)];
@@ -105,7 +113,7 @@ export const latePaperDue = (p: LatePaper, now: number, o: { again?: boolean } =
 /** A find the team was never told about: the run was stopped, or Telegram refused the post. Pure. */
 export const findUntold = (p: LatePaper, now: number): boolean => {
    const last = p.tried_at ? Date.parse(p.tried_at) : Number.NaN;
-   return !p.skip && Boolean(p.found) && !p.told && now - last >= GAP_MS && now - last < TELL_WITHIN_MS;
+   return !p.skip && ((Boolean(p.found) && !p.told) || p.bet_news === true) && now - last >= GAP_MS && now - last < TELL_WITHIN_MS;
 };
 /**
  * Which paper goes first: people with a request or a loan form open, then fewest tries, then never tried (or tried
@@ -136,9 +144,19 @@ const what = (p: Pick<LatePaper, 'paper' | 'kind'>): string =>
 /** All of them: a name counts as told once this went out. So many that the post would not fit: it says how many more. */
 const named = (names: readonly string[]) => `${names.slice(0, 20).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}`;
 
-/** The one post to the team; null = nothing found. `left` = photos that still could not be read. Pure. */
-export const latePaperText = (name: string, p: Pick<LatePaper, 'paper' | 'kind' | 'sent_at'>, f: Finds, left: number): string | null => {
-   if (!f.listed.length && !f.ai.length) return null;
+/**
+ * The one post to the team; null = nothing found. `left` = photos that still could not be read; `bet` = what the photos add
+ * up to, said when it is much more than the paper says. Pure.
+ */
+export const latePaperText = (
+   name: string,
+   p: Pick<LatePaper, 'paper' | 'kind' | 'sent_at' | 'counted'>,
+   f: Finds,
+   left: number,
+   bet: LateBet | null = null
+): string | null => {
+   const amount = lateBetWords(bet, p.counted, left);
+   if (!f.listed.length && !f.ai.length && !amount) return null;
    const sent = shortDate(p.sent_at);
    const names = [
       f.listed.length ? `on our list: ${named(f.listed)}` : null,
@@ -148,7 +166,9 @@ export const latePaperText = (name: string, p: Pick<LatePaper, 'paper' | 'kind' 
       .join('. Also ');
    return [
       `🎰 Late betting check: ${name}`,
-      `${what(p)}${sent ? ` ${sent}` : ''}. May be betting, please look. Found ${names}.`,
+      amount
+         ? `${what(p)}${sent ? ` ${sent}` : ''}. ${amount}${names ? ` Found ${names}.` : bet!.names.length ? ` Most of it: ${named(bet!.names.slice(0, 5))}.` : ''}`
+         : `${what(p)}${sent ? ` ${sent}` : ''}. May be betting, please look. Found ${names}.`,
       ...(left ? [`${left} photo${left === 1 ? '' : 's'} could not be read yet: please open ${left === 1 ? 'it' : 'them'} too.`] : []),
       'Nobody was turned down, held or messaged. Please look before you approve or fund.'
    ].join('\n');
@@ -169,7 +189,9 @@ export type LatePaperDeps = Pick<RecheckDeps, 'now' | 'names' | 'aiUp' | 'post' 
    done: (p: LatePaper, stamp: string, giveBack: boolean) => Promise<void>;
    save: (p: LatePaper, marks: Record<string, PhotoMark>) => Promise<number>;
    /** true = "I am posting these names": yes to one caller only. false = the post did not go out. */
-   told: (p: LatePaper, told: boolean, names: string[]) => Promise<boolean>;
+   told: (p: LatePaper, told: boolean, names: string[], bet?: number | null) => Promise<boolean>;
+   /** What the betting rows on all its photos add up to. */
+   bet: (p: LatePaper, bet: LateBet) => Promise<void>;
    download: (p: LatePaper, path: string) => Promise<{ mime: string; bytes: Uint8Array<ArrayBuffer> } | null>;
 };
 
@@ -212,8 +234,11 @@ export const latePaperDeps = (svc: SupabaseClient): LatePaperDeps => {
          await ask('late_photo_done', { p_paper: p.paper, p_id: p.paper_id, p_stamp: stamp, p_give_back: giveBack });
       },
       save: async (p, marks) => Number(await ask('late_photo_marks', { p_paper: p.paper, p_id: p.paper_id, p_marks: marks })) || 0,
-      told: async (p, told, names) =>
-         (await ask('late_photo_told', { p_paper: p.paper, p_id: p.paper_id, p_told: told, p_names: names })) === true,
+      told: async (p, told, names, bet) =>
+         (await ask('late_photo_told', { p_paper: p.paper, p_id: p.paper_id, p_told: told, p_names: names, p_bet: bet ?? null })) === true,
+      bet: async (p, bet) => {
+         await ask('late_photo_bet', { p_paper: p.paper, p_id: p.paper_id, p_bet: bet });
+      },
       download: async (p, path) => {
          const bucket = paperBucket(p, path);
          if (!bucket) return null;
@@ -223,7 +248,7 @@ export const latePaperDeps = (svc: SupabaseClient): LatePaperDeps => {
       read: async (file, ownNames) => {
          const these = { files: [file], merchants: (await setup()).merchants, ownNames };
          return backup(
-            await checkPhotosForGambling({ ...these, geminiKey: (await setup()).geminiKey, feature: 'late_paper_gambling' }),
+            await checkPhotosForGambling({ ...these, geminiKey: (await setup()).geminiKey, feature: 'late_paper_gambling', keepHits: true }),
             these
          );
       },
@@ -244,6 +269,9 @@ export type LatePaperResult = {
    why?: string | null;
    text?: string | null;
    marks?: Record<string, PhotoMark>;
+   /** "dry" only: what the photos add up to, and what the paper says. */
+   bet?: LateBet | null;
+   counted?: number | null;
    posted?: boolean;
    more?: boolean;
 };
@@ -251,18 +279,23 @@ export type LatePaperResult = {
 /** One post about what the late reads of a paper saw and the team was not told yet. False = nothing to say, or it was said before. */
 const tell = async (deps: LatePaperDeps, id: string, name: string): Promise<{ text: string | null; posted: boolean }> => {
    const p = await deps.load(id);
-   if (!p || p.told || p.skip === 'account closed') return { text: null, posted: false };
+   if (!p || p.skip === 'account closed') return { text: null, posted: false };
+   const bet = lateBetOf(p.photos.map((f) => f.gambling));
+   // Kept for the team's screens, also when it is no news. A count that is not saved is no reason to keep the names back.
+   if (bet) await deps.bet(p, bet).catch((err) => console.error('late paper photos: amount not saved', id, err instanceof Error ? err.message : err));
+   const amount = bet && lateBetWords(bet, p.counted) ? bet.php : null;
+   if (p.told && amount == null) return { text: null, posted: false };
    const finds = lateFinds(
       [...list(p.known), ...list(p.told_names)],
       p.photos.map((f) => f.gambling)
    );
    const names = [...finds.listed, ...finds.ai];
-   const text = latePaperText(name, p, finds, p.open);
-   if (!text || !(await deps.told(p, true, names))) return { text, posted: false };
+   const text = latePaperText(name, p, finds, p.open, bet);
+   if (!text || !(await deps.told(p, true, names, amount))) return { text, posted: false };
    const posted = await deps.post(text, p.user_id);
    if (!posted) {
       console.error('late paper photos: the team was not told', id);
-      await deps.told(p, false, names);
+      await deps.told(p, false, names, amount);
    }
    return { text, posted };
 };
@@ -326,7 +359,8 @@ export async function readLatePaper(
          if (!check?.ok) whys.push(!got ? 'file not found' : (check?.error ?? 'not read'));
          else if (!check.lines) whys.push('no line on it');
          // A history has lines: a read that copied none did not read the photo.
-         const mark = markAfter(f.gambling, check, true);
+         const bets = betRows(check?.hits);
+         const mark: PhotoMark = { ...markAfter(f.gambling, check, true), ...(bets.length ? { bets } : {}) };
          marks[f.path] = mark;
          // At once: what was read stays read when this run is killed.
          if (mark.ok || mark.names || mark.ai) await save({ [f.path]: mark });
@@ -340,6 +374,7 @@ export async function readLatePaper(
    const why = whys[0] ?? null;
    if (opts.dry) {
       const all = p.photos.map((f) => marks[f.path ?? ''] ?? f.gambling);
+      const bet = lateBetOf(all);
       return {
          ok: left === 0,
          paper: p.paper,
@@ -348,7 +383,9 @@ export async function readLatePaper(
          left,
          why,
          marks,
-         text: latePaperText(own[0] ?? 'Someone', p, lateFinds(p.known, all), left)
+         bet,
+         counted: p.counted ?? null,
+         text: latePaperText(own[0] ?? 'Someone', p, lateFinds(p.known, all), left, bet)
       };
    }
    // Not one photo was read: is that the photos, or our AI? Ours = this try did not count.

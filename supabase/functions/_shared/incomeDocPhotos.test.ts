@@ -816,3 +816,10 @@ e2e('a paper with nothing like that on it goes on as before', async () => {
    await readIt(w);
    assertEquals([w.doc().decision, w.user().loan_access_status], ['approved', 'approved']);
 });
+
+Deno.test('betting in the rows, but the photos could not be read: the amount can be more, and they stay "not checked"', () => {
+   const rows = { code: GAMBLING_FLAG, severity: 'red' as const, detail: '🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out.' };
+   const f = photoFindings(rows, down, at);
+   assertEquals([f.red?.detail, f.photos], ['🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out. Not every photo could be read, so it can be more.', 'not_checked']);
+   assertEquals(photoFindings(rows, read({}), at).red?.detail, rows.detail);
+});
