@@ -318,6 +318,8 @@ Deno.test('held: for other people, with what they add = settled; for themselves 
       ['adds']
    );
    assertEquals(goalAsks('held', both, [], NONE, 'PH').length, 1);
+   // Alone, the question says which payments it means.
+   assertStringIncludes(goalAsks('held', both, [], NONE, 'PH')[0].en, 'casino or betting site that you made for other people');
    assertEquals(openGoals(settleGoals('held', [], [], [goal('whose', { state: 'refused', said: 'no comment' })], NONE)), []);
 });
 

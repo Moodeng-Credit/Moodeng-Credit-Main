@@ -385,9 +385,15 @@ export const goalAsks = (matter: Matter, goals: Goal[], parts: Part[], covered: 
       out.push(
          q(
             'what they add for each ₱50',
-            'If they were for other people: how much do you add for each ₱50? If nothing, just say so.',
-            'Kung para sa ibang tao: magkano ang idinadagdag mo sa bawat ₱50? Kung wala, sabihin mo lang.',
-            'Kalau untuk orang lain: berapa yang kamu tambahkan setiap kali isi saldo? Kalau tidak ada, bilang saja.'
+            open.has('whose')
+               ? 'If they were for other people: how much do you add for each ₱50? If nothing, just say so.'
+               : 'About the payments to a casino or betting site that you made for other people: how much do you add for each ₱50? If nothing, just say so.',
+            open.has('whose')
+               ? 'Kung para sa ibang tao: magkano ang idinadagdag mo sa bawat ₱50? Kung wala, sabihin mo lang.'
+               : 'Tungkol sa mga bayad sa casino o betting site na ginawa mo para sa ibang tao: magkano ang idinadagdag mo sa bawat ₱50? Kung wala, sabihin mo lang.',
+            open.has('whose')
+               ? 'Kalau untuk orang lain: berapa yang kamu tambahkan setiap kali isi saldo? Kalau tidak ada, bilang saja.'
+               : 'Soal pembayaran ke kasino atau situs taruhan yang kamu lakukan untuk orang lain: berapa yang kamu tambahkan setiap kali isi saldo? Kalau tidak ada, bilang saja.'
          )
       );
    if (open.has('own'))
