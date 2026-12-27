@@ -1,5 +1,5 @@
 // The last check after somebody asks for a loan (George, 2026-12-27): their papers came back and are read, so nobody should
-// sit on "still checking" until one of us looks. The rule is public.last_check (migration 20261227230000): what it says is
+// sit on "still checking" until one of us looks. The rule is public.last_check (migration 20261227235500): what it says is
 // open stays open. Only when it finds nothing are the words of our AI's read looked at, and those can only stop it:
 //   - a payslip mark that was our own mistake goes first (recheckChatDates), and our check for warnings runs if a newer paper came;
 //   - all clean → the link is closed and the request goes back up. A little betting is asked about by the rule that was there;

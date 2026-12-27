@@ -1,4 +1,4 @@
--- Tests for 20261227230000_last_check.sql (a loan request that waits on papers they sent back).
+-- Tests for 20261227235500_last_check.sql (a loan request that waits on papers they sent back).
 -- Run with supabase/tests/last_check.sh. Expected last line "N/N passed". Made-up people only.
 \if :{?run_tests}
 \set ON_ERROR_STOP 1
