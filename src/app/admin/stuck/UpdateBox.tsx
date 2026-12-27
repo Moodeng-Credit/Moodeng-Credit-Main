@@ -22,7 +22,11 @@ const REFUSED: Record<string, string> = {
    text_length: 'The message is too short or too long.',
    moved_on: 'They did something in the meantime, so the words changed. Please read them again. Nothing was sent.'
 };
-const refusedWords = (reason: string, words?: string) => words ?? REFUSED[reason] ?? 'It did not go out.';
+/** Why nothing went out. `papers` = what they still owe while the update would say "nothing to do now". Pure. */
+export const refusedWords = ({ reason, words, papers }: { reason: string; words?: string; papers?: string[] }) =>
+   reason === 'papers_first'
+      ? `Still missing: ${papers?.length ? papers.join(', ') : 'a paper'}. An update now would say there is nothing to do, so nothing was sent. Ask for it first: “Ask them” in New applicants, or “Ask for proof” on the call sheet.`
+      : (words ?? REFUSED[reason] ?? 'It did not go out.');
 const errorWords = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.');
 
 const WAY: Record<string, string> = { Messenger: 'Messenger', push: 'a notification on their phone', email: 'email' };
@@ -68,7 +72,7 @@ export default function UpdateBox({ userId, name, seen, start = false, onSent, p
       try {
          const draft = preview ?? (await draftUpdate(userId));
          if (!alive.current) return;
-         if (!draft.ok) return setState({ at: 'no', words: refusedWords(draft.reason), again: false });
+         if (!draft.ok) return setState({ at: 'no', words: refusedWords(draft), again: false });
          if (!draft.ways.length) return setState({ at: 'no', words: REFUSED.no_way, again: false });
          setText(draft.text);
          setState({ at: 'open', draft, note });
@@ -95,8 +99,8 @@ export default function UpdateBox({ userId, name, seen, start = false, onSent, p
             setState({ at: 'sent', ways: res.ways });
             onSent?.();
          } else if (res.reason === 'moved_on') await open(REFUSED.moved_on);
-         else if (res.reason === 'wrong_day' || res.reason === 'text_length') setState({ at: 'open', draft, note: refusedWords(res.reason, res.words) });
-         else setState({ at: 'no', words: refusedWords(res.reason), again: res.reason === 'not_delivered' });
+         else if (res.reason === 'wrong_day' || res.reason === 'text_length') setState({ at: 'open', draft, note: refusedWords(res) });
+         else setState({ at: 'no', words: refusedWords(res), again: res.reason === 'not_delivered' });
       } catch (err) {
          // The words stay on the screen. A second press cannot send it twice: the server lets one through in 12 hours.
          if (alive.current) setState({ at: 'open', draft, note: `We don’t know if it went out. (${errorWords(err)})` });

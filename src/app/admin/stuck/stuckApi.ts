@@ -116,8 +116,8 @@ export function loadStuckAll(fresh = false): Promise<StuckAll> {
 
 export type UpdateDraft =
    | { ok: true; step: string; text: string; button: string | null; ways: string[]; messenger_closed_hours: number | null }
-   | { ok: false; reason: string };
-export type UpdateSent = { ok: true; ways: string[] } | { ok: false; reason: string; words?: string };
+   | { ok: false; reason: string; papers?: string[] };
+export type UpdateSent = { ok: true; ways: string[] } | { ok: false; reason: string; words?: string; papers?: string[] };
 
 async function askUpdate<T>(body: Record<string, unknown>): Promise<T> {
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('person-update', { body });

@@ -55,6 +55,8 @@ scheduled ever calls it.
 - The words: `_shared/personUpdate.ts`. The step is the one on their own Home card (`my_next_step`, asked as them through
   `person_update_look`), so it can never say more than that card: no reason, no warning, no score, no promise of a loan.
   Betting, a promise to sign and health papers are not named. A step it does not know, or a hidden hold: nothing to send.
+- When it is our turn and they still owe a paper, nothing goes out: "nothing to do now" would be wrong. The box names the
+  paper and says to ask for it first (`papers_first`).
 - The way: Messenger, up to 7 days after they last wrote, together with a notification. No Messenger: email with the
   whole text (`_shared/personUpdateSend.ts`, function `person-update`, admins only, with their authenticator code).
 - Once in 12 hours per person, whoever presses it (`person_update_claim`). One that reached nobody can be tried again.

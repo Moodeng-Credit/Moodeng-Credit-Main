@@ -204,6 +204,12 @@ describe('Stuck people page', () => {
          await tell('Ana Reyes');
          expect(box().textContent).toContain('There is nothing to tell them right now.');
          expect(box().querySelectorAll('button, textarea')).toHaveLength(0);
+         // Our turn, but a paper is missing: never "nothing to do now".
+         draftUpdate.mockResolvedValue({ ok: false, reason: 'papers_first', papers: ['Payslips'] });
+         await tell('Carlo Mendoza');
+         expect(box().textContent).toContain('Still missing: Payslips.');
+         expect(box().textContent).toContain('nothing was sent');
+         expect(box().querySelectorAll('button, textarea')).toHaveLength(0);
          draftUpdate.mockResolvedValue({ ...DRAFT, ways: [] } as UpdateDraft);
          await tell('Bea Cruz');
          expect(box().textContent).toContain('We have no way to reach them');

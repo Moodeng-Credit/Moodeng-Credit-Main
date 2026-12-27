@@ -133,6 +133,23 @@ Deno.test('Messenger did not take it: the whole text goes by email', async () =>
    assertEquals(await sendUpdate(t.svc, 'u1', { step: 'send_papers', text: TEXT }, BY, t.out(false, 0), NOW), { ok: true, ways: ['email'] });
 });
 
+Deno.test('never "nothing to do now" to someone who still owes a paper: the team asks for it first', async () => {
+   const reading = { on: true, step: 'reading', whose: 'us' };
+   const owes = (tone: string, over = {}) => ({
+      card: reading,
+      path: { user_id: 'u1', stage: 'decision', contact: 'messenger', interview_sent: true, papers_known: true, papers: [{ id: 'papers_payslips', tone, name: 'Payslips' }], wrote_at: '2026-12-25T05:00:00Z', ...over }
+   });
+   const t = setup(owes('theirs'));
+   const d = (await draftUpdate(t.svc, 'u1', NOW)) as Record<string, unknown>;
+   assertEquals([d.ok, d.reason, d.papers], [false, 'papers_first', ['Payslips']]);
+   assertEquals(((await sendUpdate(t.svc, 'u1', { step: 'reading', text: TEXT }, BY, t.out(), NOW)) as { reason: string }).reason, 'papers_first');
+   assertEquals([t.sent.length, t.calls.includes('person_update_claim')], [0, false]);
+   // Sent and with us, or let go on without papers: the update is right.
+   for (const ok of [owes('ours'), owes('theirs', { papers_pass: true })]) assertEquals(((await draftUpdate(setup(ok).svc, 'u1', NOW)) as { ok: boolean }).ok, true);
+   // They told us they can't get it: "our team will tell you what to do" is right too.
+   assertEquals(((await draftUpdate(setup({ ...owes('theirs'), card: { on: true, step: 'cannot_get' } }).svc, 'u1', NOW)) as { ok: boolean }).ok, true);
+});
+
 Deno.test('nothing goes out twice, after they moved on, or with nothing to say', async () => {
    const twice = setup({}, null);
    assertEquals(((await sendUpdate(twice.svc, 'u1', { step: 'send_papers', text: TEXT }, BY, twice.out(), NOW)) as { reason: string }).reason, 'already_told');

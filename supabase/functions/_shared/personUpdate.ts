@@ -157,6 +157,9 @@ const STEPS: Record<string, { turn: 'you' | 'us' | 'lenders'; en: Words; fil: Wo
       fil: { title: 'Nakikita na ng moo-lenders ang request mo', line: 'Sasabihan ka namin kapag may nag-fund.' }
    }
 };
+// "Nothing to do now" is wrong for someone who still owes a paper: then the team asks for it first, which gives them a
+// link to send it, and the update after that names it. (cannot_get: they told us they can't get it, so that one may go.)
+export const waitsWithoutPapers = (step: string | null | undefined): boolean => STEPS[step ?? '']?.turn === 'us' && step !== 'cannot_get';
 export const canUpdate = (step: string | null | undefined): boolean => Boolean(step && STEPS[step]);
 
 // The papers' names in Filipino, the same as src/lib/papersStep.ts. Any other one goes out in English, as the page has it.

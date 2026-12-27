@@ -2,7 +2,7 @@
 // Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
 import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';
-import { type UpdateCard, type UpdateText, updateText, updateWays } from './personUpdate.ts';
+import { type UpdateCard, type UpdateText, updateText, updateWays, waitsWithoutPapers } from './personUpdate.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { emailHtml, senders as proofSenders } from './proofGuard.ts';
 import { firstNameFor } from './signupNoPapers.ts';
@@ -35,6 +35,10 @@ const wordsOf = (l: Look, now: number): UpdateText | null => {
    return updateText(l.card, done, firstNameFor(l.person.name), l.person.locale);
 };
 
+/** The papers they still owe while the message would say "nothing to do now". Names only, for the team. */
+const owed = (l: Look, step: string): string[] =>
+   waitsWithoutPapers(step) && !l.path?.papers_pass ? (l.path?.papers ?? []).filter((p) => p.tone === 'theirs').map((p) => p.name ?? 'a paper') : [];
+
 const emailOf = (l: Look): string | null => {
    const email = l.person.email?.trim() ?? '';
    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !isPlaceholderEmail(email) ? email : null;
@@ -48,6 +52,8 @@ export const draftUpdate = async (svc: Svc, userId: string, now = Date.now()) =>
    const ways = updateWays(l.reach, l.path?.wrote_at, now);
    const last = l.path?.update ?? null;
    if (!words) return { ok: false, reason: 'nothing_to_say', last };
+   const papers = owed(l, words.step);
+   if (papers.length) return { ok: false, reason: 'papers_first', papers, last };
    return {
       ok: true,
       step: words.step,
@@ -73,6 +79,8 @@ export const sendUpdate = async (svc: Svc, userId: string, input: { step: string
    if (!words) return { ok: false, reason: 'nothing_to_say' };
    // They moved on while the window was open: the text on the screen is about a step that is over.
    if (words.step !== input.step) return { ok: false, reason: 'moved_on' };
+   const papers = owed(l, words.step);
+   if (papers.length) return { ok: false, reason: 'papers_first', papers };
    const plan = updateWays(l.reach, l.path?.wrote_at, now);
    const email = emailOf(l);
    if (!plan.messenger && !plan.push && !(plan.email && email)) return { ok: false, reason: 'no_way' };
