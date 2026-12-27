@@ -1464,9 +1464,17 @@ export default function ContactsStep({
                                     {copyFailed ? 'Press and hold to copy: ' : '📋 Code copied: '}
                                     <span className="whitespace-nowrap">{messengerCode}</span>
                                  </p>
-                                 <p className="text-[16px] font-semibold leading-[22px] text-[#26143f]">
-                                    <b>Paste</b> it in our chat, then <b>Send</b>.
-                                 </p>
+                                 {/* iPhone: the link writes the code in the message box (buildMessengerVerifyLink). */}
+                                 {iosMessenger ? (
+                                    <div className="flex flex-col gap-1 text-[#26143f]">
+                                       <p className="text-[18px] font-extrabold leading-[23px]">Tap Send in our chat.</p>
+                                       <p className="text-[15px] font-semibold leading-[20px]">Is the box empty? Paste the code first.</p>
+                                    </div>
+                                 ) : (
+                                    <p className="text-[16px] font-semibold leading-[22px] text-[#26143f]">
+                                       <b>Paste</b> it in our chat, then <b>Send</b>.
+                                    </p>
+                                 )}
                                  <a
                                     href={iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK}
                                     onClick={(event) => openMessengerChat(event, iosMessenger ? messengerLink : MESSENGER_APP_CHAT_LINK)}
@@ -1687,7 +1695,9 @@ export default function ContactsStep({
                               : 'Opening Messenger…'
                            : androidInApp || iosInAppMessenger
                              ? 'Copy your code and send it to us on Messenger.'
-                             : codeFirstMessenger || iosMessenger
+                             : iosMessenger
+                             ? 'Opens our chat with your code in it. Just tap Send.'
+                             : codeFirstMessenger
                              ? 'Opens our chat. Say hi and you’re connected.'
                              : desktopMessenger
                                ? 'Scan a code with your phone, or chat with us here.'

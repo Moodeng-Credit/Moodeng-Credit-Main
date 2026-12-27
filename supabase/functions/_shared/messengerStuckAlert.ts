@@ -179,7 +179,7 @@ export const buildStuckEmail = (
       `2. Send us this code: ${code}`,
       '   We confirm you automatically. If the chat shows "Get Started", tap it first.',
       '',
-      `On an iPhone or a computer you can also just open this link: ${links.messenger}`,
+      `On an iPhone or a computer you can also open this link and tap Send, your code is already typed: ${links.messenger}`,
       '',
       `Then continue your loan application: ${links.apply}`,
       '',
@@ -196,7 +196,7 @@ export const buildStuckEmail = (
 <p>${button(links.page, 'Open Moodeng Credit')}</p>
 <p><b>2.</b> Send us this code. We confirm you automatically. If the chat shows <b>Get Started</b>, tap it first.</p>
 <p style="font-size:22px;font-weight:bold;letter-spacing:2px">${escapeHtml(code)}</p>
-<p style="color:#6b5b86">On an iPhone or a computer you can also just <a href="${escapeHtml(links.messenger)}">tap here</a> instead.</p>
+<p style="color:#6b5b86">On an iPhone or a computer you can also <a href="${escapeHtml(links.messenger)}">tap here</a> and then tap Send. Your code is already typed.</p>
 <p>Then continue your loan application:</p>
 <p>${button(links.apply, 'Continue my application')}</p>
 <p style="color:#6b5b86">The code works for 24 hours. Stuck? Just reply to this email and we will help.</p>
