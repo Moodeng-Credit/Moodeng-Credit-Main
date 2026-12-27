@@ -719,6 +719,7 @@ function historyRows(
    return out;
 }
 type Paid = { name: string; known: boolean; php: number; at: number; file: DoubtFile | null };
+const sumPaid = (g: Paid[]): number => g.reduce((n, p) => n + p.php, 0);
 
 /** What left their own accounts for a lender lately, the same payment on two papers counted once. */
 function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
@@ -734,9 +735,8 @@ function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
       if (!group.has(once)) group.set(once, { name: lender.name, known: lender.known, php: -amount, at, file });
       by.set(lender.key, group);
    }
-   const total = (g: Paid[]) => g.reduce((n, p) => n + p.php, 0);
    const groups = [...by.values()].map((g) => [...g.values()].sort((a, b) => a.at - b.at));
-   return { seen, groups: groups.sort((a, b) => total(b) - total(a)) };
+   return { seen, groups: groups.sort((a, b) => sumPaid(b) - sumPaid(a)) };
 }
 
 const paidText = (g: Paid[], now: number): string => {
@@ -801,14 +801,54 @@ const answerTo = (input: DoubtInput, key: string): string | null => {
 };
 const ONE_TIME = /\b(one|1|single)[- ]?time\b|\b(only|just) once\b|\bonce (only|lang)\b|\bisang (beses|bayad)\b|\bminsan lang\b/i;
 
+/** The month looked at: the days up to the newest payment to a lender, so an older history is judged on its own month. */
+const DEBT_MONTH_DAYS = 30;
+/** Said ₱3,000, paid ₱5,900: rounding, one late month or two paydays. Twice as much and this much more is not. */
+const DEBT_MORE_TIMES = 2;
+const DEBT_MORE_PHP = 2000;
+
+/**
+ * They said they owe, and how much a month: what left their accounts for lenders in one month, when it is far more.
+ * Without an amount there is nothing to compare.
+ */
+function owesMore(input: DoubtInput, said: number | null): Found {
+   if (said == null || said <= 0 || !input.docs) return nothing;
+   const { seen, groups } = paidLenders(input);
+   if (!seen) return nothing;
+   const last = Math.max(...groups.flat().map((p) => p.at));
+   const month = groups
+      .map((g) => g.filter((p) => last - p.at < DEBT_MONTH_DAYS * DAY))
+      .filter((g) => g.length)
+      .sort((a, b) => sumPaid(b) - sumPaid(a));
+   const paid = month.reduce((n, g) => n + sumPaid(g), 0);
+   if (paid < said * DEBT_MORE_TIMES || paid - said < DEBT_MORE_PHP) return done();
+   const [first, second] = month;
+   const others = month.length - 2;
+   return done({
+      key: 'debts_more',
+      topic: 'debts',
+      label: DOUBT_LABEL.debts,
+      text: `They said they pay ${peso(said)} a month on loans, but ${peso(paid)} went to lenders in one month: ${paidText(first, input.now)}${
+         second ? `, and ${paidText(second, input.now)}` : ''
+      }${others > 0 ? `, and ${others} more` : ''}.`,
+      ask: 'Ask which loans these are, and how much is left on each.',
+      borrower: {
+         en: `Your history shows ${peso(paid)} paid to loans in one month, the most to ${first[0].name}. Which loans are these, and how much is left on each?`,
+         // FIL: native check
+         local: `Makikita sa history mo na ${peso(paid)} ang naibayad sa mga utang sa loob ng isang buwan, pinakamalaki sa ${first[0].name}. Anong mga utang ito, at magkano pa ang natitira sa bawat isa?`
+      },
+      file: first[first.length - 1].file
+   });
+}
+
 function debts(input: DoubtInput): Found {
    if (input.loanForm === null || input.signUp === null) return unread;
    const now = obj(obj(input.loanForm?.answers).debts);
    const then = obj(obj(input.signUp?.answers).debts);
    const newest = now.has ? now : then;
    if (!newest.has) return nothing;
-   // They told us about a debt: nothing to hold against a payment.
-   if (newest.has !== 'no') return nothing;
+   // They told us about a debt: a payment is no surprise, only much more than the amount they gave (2026-12-27).
+   if (newest.has !== 'no') return owesMore(input, num(now.monthly) ?? num(then.monthly));
    if (!input.docs) return unread;
    const lines: Doubt[] = [];
    const { seen, groups } = paidLenders(input);

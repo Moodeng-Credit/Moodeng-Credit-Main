@@ -432,6 +432,35 @@ describe('"no debts"', () => {
       const other = [history([['2026-12-01', -546, 'GLoan Auto Repayment']], { holder_name: 'LORNA SAMPLE CRUZ' })];
       expect(keys({ ...base, loanForm: none, docs: other })).toEqual(['paper_name']);
    });
+   it('says when far more goes to lenders in a month than they told us', () => {
+      const owes = (monthly?: number) => ({ at: '2026-12-01T02:00:00Z', answers: { debts: { has: 'yes', who: ['p56'], ...(monthly == null ? {} : { monthly }) } } });
+      const paid = [
+         history([
+            ['2026-11-20', -2000, 'Bills Payment to Dragon Loans'],
+            ['2026-11-28', -1500, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -2500, 'Bills Payment to Dragon Loans'],
+            ['2026-12-05', -800, 'Sent to Atome']
+         ])
+      ];
+      const [line] = notAddingUp({ ...base, loanForm: null, signUp: null, docs: paid }).lines.filter((l) => l.topic === 'debts');
+      expect(line).toBeUndefined();
+      const more = notAddingUp({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: paid }).lines.filter((l) => l.topic === 'debts');
+      expect(more.map((l) => l.key)).toEqual(['debts_more']);
+      expect(more[0].text).toBe(
+         'They said they pay ₱2,000 a month on loans, but ₱6,800 went to lenders in one month: Dragon Loans took ₱6,000 in 3 payments (20 Nov to 5 Dec), and Atome took ₱800 on 5 Dec.'
+      );
+      expect(more[0].borrower?.en).toBe(
+         'Your history shows ₱6,800 paid to loans in one month, the most to Dragon Loans. Which loans are these, and how much is left on each?'
+      );
+      // The loan form left the amount out: the one from sign-up counts.
+      expect(keys({ ...base, loanForm: owes(), signUp: owes(2000), docs: paid })).toEqual(['debts_more']);
+      // No amount given, or about what they said: nothing to ask.
+      expect(keys({ ...base, loanForm: owes(), signUp: owes(), docs: paid })).toEqual([]);
+      expect(keys({ ...base, loanForm: owes(5000), signUp: owes(2000), docs: paid })).toEqual([]);
+      // Two months of the same payment is not one month of double.
+      const steady = [history([['2026-11-04', -2000, 'Bills Payment to Dragon Loans'], ['2026-12-05', -2000, 'Bills Payment to Dragon Loans']])];
+      expect(keys({ ...base, loanForm: owes(2000), signUp: owes(2000), docs: steady })).toEqual([]);
+   });
    it('looks in the second account of one send too', () => {
       const second = {
          doc_type: 'gcash_history',
