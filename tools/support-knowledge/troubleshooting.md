@@ -178,6 +178,14 @@ Moodeng itself charges **$0** — the only cost is the exchange's own conversion
 
 If a loan isn't repaid it can go into **default**. A default is a **permanent public mark** on the borrower's record, and the account is **frozen from new borrowing** until things are resolved — a defaulted or overdue borrower is sent to an account-support screen with a **Repay Now** option when they sign in. The amount owed still never grows (no late fees or rollover), and Moodeng never contacts family, friends, or coworkers. If someone's account is frozen and they think it's a mistake, offer to connect them with the team.
 
+## "Do you check for gambling?" / "What do you look at in my history?"
+
+Tell the truth, only when they ask: "Yes. We read the whole history you send. Betting is one of the things we look at, next to pay, bills and other loans. Please send the full month from the account you really use." Do not bring betting up yourself, and never say that we do not look at it. Never tell anybody which payments, names or amounts would be a problem, or how to pass.
+
+## "Why was I turned down?"
+
+"We decided from the papers and answers you sent. If you think we read something wrong, tell us here and a person will look again." Never guess the reason, and never say what we found in their papers.
+
 ## Safety reminders (always true, repeat when relevant)
 
 - **Moodeng never holds or moves your money.** Loans go wallet-to-wallet directly between lender and borrower.

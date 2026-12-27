@@ -512,7 +512,7 @@ Deno.test('held: they say they work for a site = the agent questions next, then 
    const { d, sent, posts } = deps([say(60, false, 'Were they for you, for other people, or both?'), say(30, true, 'for my players, i am an agent there')], read);
    await runBettingGoal(w.svc, { now: NOW }, d);
    assertEquals([sent.length, posts.length], [1, 0]);
-   assertStringIncludes(sent[0], 'name of the site');
+   assertStringIncludes(sent[0], 'name of the app or site');
    assertEquals([w.goal().state, w.goal().matter, w.goal().rounds], ['asked', 'agent', 2]);
 });
 
@@ -741,4 +741,42 @@ Deno.test('asked a week ago, no answer: the list ends as it is, nothing is sent 
    const { d, sent, posts } = deps(HELLO, ai(none));
    assertEquals((await runBettingGoal(w.svc, { now: NOW }, d)).moves, ['nothing']);
    assertEquals([sent, posts, w.goal().state, w.goal().goals], [[], [], 'person', open]);
+});
+
+// ---- Which payments, by amount, day and time, and never what we take them for (George 2026-12-27) ------
+const PAID = [
+   { php: 500, who: 'Play Zone', day: '2026-12-05', at: '20:14' },
+   { php: 300, who: 'Casino Plus', day: '2026-12-07', at: null }
+];
+const NAMES_IT = /\b(bet|bets|betting|gambl\w*|casino|sabong|play zone)\b/i;
+
+Deno.test('held: the message names the payments and not where they went; looked up once', async () => {
+   const w = world({ screen: NO_SAY, link: null, goal: HELD_ROW });
+   let looked = 0;
+   const { d, sent } = deps([say(30, true, 'ok po')], ai(() => []));
+   d.picks = () => (looked++, Promise.resolve({ picked: { paid: PAID, back: [] }, unsure: false }));
+   await runBettingGoal(w.svc, { now: NOW }, d);
+   assertEquals([sent.length, looked], [1, 1]);
+   assertStringIncludes(sent[0], '₱500 on 5 Dec at 8:14 PM and ₱300 on 7 Dec');
+   assert(!NAMES_IT.test(sent[0]), sent[0]);
+   assertEquals(w.goal().goals.find((g: { key: string }) => g.key === 'whose').picks, PAID);
+});
+
+Deno.test('held: their history can not be read again: the question goes without the payments', async () => {
+   const w = world({ screen: NO_SAY, link: null, goal: HELD_ROW });
+   const { d, sent } = deps([say(30, true, 'ok po')], ai(() => []));
+   d.picks = () => Promise.reject(new Error('down'));
+   await runBettingGoal(w.svc, { now: NOW }, d);
+   assertEquals(sent.length, 1);
+   assertStringIncludes(sent[0], 'Some payments in your history went out to apps and sites.');
+   assert(!NAMES_IT.test(sent[0]), sent[0]);
+});
+
+Deno.test('held: a dry look names the payments too, and saves nothing', async () => {
+   const w = world({ screen: NO_SAY, link: null });
+   const { d, sent } = deps([say(30, true, 'ok po')], ai(() => []));
+   d.picks = () => Promise.resolve({ picked: { paid: PAID.slice(0, 1), back: [] }, unsure: false });
+   const r = (await runBettingGoal(w.svc, { now: NOW, dry: true, held: true, ids: ['u1'] }, d)) as { people: Array<{ text?: string }> };
+   assertStringIncludes(r.people[0].text!, '₱500 on 5 Dec at 8:14 PM');
+   assertEquals([sent.length, w.tables.betting_goals.length], [0, 0]);
 });

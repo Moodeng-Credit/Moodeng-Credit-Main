@@ -1205,4 +1205,25 @@ export const viScreen: Record<string, string> = {
    'Like selling clothes, ₱2,000': 'Như bán quần áo, ₱2.000',
    'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
       'Tệp này bị khóa nên mình không mở được. Hãy thêm ảnh chụp màn hình hoặc ảnh của nó.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Does money for other people pass through your GCash or bank?': 'Có tiền của người khác đi qua GCash hoặc ngân hàng của bạn không?',
+   'If yes, for what, and about how much a month? If no, just type "No".':
+      'Nếu có, để làm gì và khoảng bao nhiêu mỗi tháng? Nếu không, chỉ cần gõ "No".',
+   'No, only my own money': 'Không, chỉ có tiền của tôi',
+   'Yes, I sell load or pay bills for people': 'Có, tôi bán thẻ nạp hoặc trả hóa đơn giúp người khác',
+   'Yes, I cash in or cash out for people': 'Có, tôi nạp hoặc rút tiền giúp người khác',
+   'Yes, for an app or site I work with': 'Có, cho một ứng dụng hoặc trang web tôi làm cùng',
+   'Yes, something else': 'Có, việc khác',
+   'What do you do there? Tap all that fit': 'Bạn làm gì ở đó? Chạm vào mọi mục đúng',
+   'People sign up with my link': 'Mọi người đăng ký qua link của tôi',
+   'I load accounts for people': 'Tôi nạp tài khoản giúp người khác',
+   'I cash out for people': 'Tôi rút tiền giúp người khác',
+   'Which app, site or business?': 'Ứng dụng, trang web hay cửa hàng nào?',
+   'Type its name': 'Gõ tên',
+   'Whose account does the money go through?': 'Tiền đi qua tài khoản của ai?',
+   'My own': 'Của tôi',
+   'Another account': 'Tài khoản khác',
+   'Both': 'Cả hai',
+   'Some payments went out to apps and sites. About how much a month?':
+      'Có một số khoản chuyển đến các ứng dụng và trang web. Khoảng bao nhiêu mỗi tháng?'
 };

@@ -816,4 +816,17 @@ export const thPapers: Record<string, string> = {
    'Help us open it, or send screenshots instead.': 'ช่วยเราเปิดไฟล์นี้ หรือส่งภาพหน้าจอแทน',
    'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF นี้ล็อกอยู่ มาจาก GCash ใช่ไหม? พิมพ์เบอร์ GCash ของคุณ ถ้าไม่ใช่ พิมพ์รหัสผ่านของไฟล์',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'เกี่ยวกับการจ่ายเงินบางรายการในประวัติของคุณ',
+   'Where the money for these payments came from': 'เงินสำหรับรายการเหล่านี้มาจากไหน',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'ในประวัติของคุณมีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ บอกเราว่าจ่ายเพื่ออะไร และใครใช้บัญชีนี้บ้าง',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'ในประวัติของคุณมีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ แสดงให้เราเห็นว่าเงินนั้นมาจากไหน: สลิป หรือแชทของคุณกับคนที่ส่งเงินมา',
+   'Receipts from the people you paid for': 'สลิปจากคนที่คุณจ่ายเงินแทน',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'เราเลือกรายการเหล่านี้จากประวัติของคุณ สำหรับแต่ละรายการ ส่งสลิป GCash ของคนที่ส่งเงินนั้นให้คุณ',
+   'Receipts for paying them out': 'สลิปที่คุณจ่ายเงินคืนให้พวกเขา',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'เงินนี้มาจากแอปหรือเว็บนั้น ส่งสลิปที่แสดงว่าคุณส่งต่อให้คนที่เป็นเจ้าของเงิน'
 };

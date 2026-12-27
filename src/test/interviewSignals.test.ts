@@ -191,9 +191,9 @@ describe('the contradiction rules table', () => {
       expect(ids({ ...EMPTY_STORY, wallet: { ...wallet, saidTop: 0 } })).toEqual([]);
       expect(ids({ ...EMPTY_STORY, wallet: null })).toEqual([]);
    });
-   it('the betting follow-up is kind and quotes the amount', () => {
+   it('the betting follow-up quotes the amount and says neither betting nor the site', () => {
       const [c] = findContradictions({ ...EMPTY_STORY, bet: { total: 3_200, days: 9, top: 'BingoPlus' } });
-      expect(c.ask[0].en).toBe('We see about ₱3,200 going to BingoPlus this month. Is that right?');
+      expect(c.ask[0].en).toBe('We see about ₱3,200 going out to apps and sites this month. Is that right?');
    });
    it('every rule has two wordings in both languages and 2–4 tap answers', () => {
       const story = {

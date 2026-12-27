@@ -875,4 +875,17 @@ export const viPapers: Record<string, string> = {
    'Help us open it, or send screenshots instead.': 'Giúp chúng tôi mở tệp, hoặc gửi ảnh chụp màn hình.',
    'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF này bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'Về một số khoản thanh toán trong lịch sử của bạn',
+   'Where the money for these payments came from': 'Tiền cho các khoản này đến từ đâu',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi biết các khoản đó để làm gì, và ai dùng tài khoản này.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi thấy số tiền đó đến từ đâu: biên lai, hoặc tin nhắn của bạn với người đã gửi tiền.',
+   'Receipts from the people you paid for': 'Biên lai từ những người bạn trả giúp',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Chúng tôi đã chọn các khoản này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người đã gửi tiền đó cho bạn.',
+   'Receipts for paying them out': 'Biên lai bạn đã trả lại cho họ',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Số tiền này đến từ ứng dụng hoặc trang web. Hãy gửi biên lai cho thấy bạn đã đưa nó cho đúng người.'
 };

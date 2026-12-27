@@ -75,7 +75,8 @@ describe('the page an agent gets', () => {
    });
    it('the message to paste says what it is about', () => {
       const text = proofLinkMessage('Ana', 'abc', PROOF_PAGE_AGENT_SAMPLE.request!.items);
-      expect(text).toContain('was for your players');
+      expect(text).toContain('the payments in your history were for them');
+      expect(text).not.toMatch(/bet|casino|player/i);
       expect(text).toMatch(/https:\/\/moodeng\.app\/proof\/abc$/);
       expect(text).not.toContain('Thanks for the call');
    });
