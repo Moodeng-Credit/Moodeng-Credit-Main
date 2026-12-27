@@ -7,6 +7,7 @@ export const idWaiting: Record<string, string> = {
    'Sending your video…': 'Mengirim videomu…',
    'This can take a minute or two.': 'Ini bisa memakan waktu satu atau dua menit.',
    'No need to send again.': 'Tidak perlu kirim lagi.',
+   'We use AI to help check what you send.': 'Kami memakai AI untuk membantu memeriksa yang kamu kirim.',
    'Play while you wait': 'Main sambil menunggu',
    'Your papers are ready': 'Dokumenmu sudah dibaca',
    'Go back to your papers': 'Kembali ke dokumenmu',

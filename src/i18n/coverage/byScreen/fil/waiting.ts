@@ -7,6 +7,7 @@ export const filWaiting: Record<string, string> = {
    'Sending your video…': 'Ipinapadala ang video mo…',
    'This can take a minute or two.': 'Puwedeng umabot ng isa o dalawang minuto.',
    'No need to send again.': 'Hindi na kailangang i-send ulit.',
+   'We use AI to help check what you send.': 'Gumagamit kami ng AI para tulungan kaming i-check ang ipinapadala mo.',
    'Play while you wait': 'Maglaro habang naghihintay',
    'Your papers are ready': 'Nabasa na ang mga papel mo',
    'Go back to your papers': 'Bumalik sa mga papel mo',

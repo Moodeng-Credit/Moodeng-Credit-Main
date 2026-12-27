@@ -7,6 +7,7 @@ export const thWaiting: Record<string, string> = {
    'Sending your video…': 'กำลังส่งวิดีโอของคุณ…',
    'This can take a minute or two.': 'อาจใช้เวลาหนึ่งถึงสองนาที',
    'No need to send again.': 'ไม่ต้องส่งซ้ำ',
+   'We use AI to help check what you send.': 'เราใช้ AI ช่วยตรวจสิ่งที่คุณส่งมา',
    'Play while you wait': 'เล่นเกมระหว่างรอ',
    'Your papers are ready': 'อ่านเอกสารของคุณเสร็จแล้ว',
    'Go back to your papers': 'กลับไปที่เอกสารของคุณ',

@@ -7,6 +7,7 @@ export const viWaiting: Record<string, string> = {
    'Sending your video…': 'Đang gửi video của bạn…',
    'This can take a minute or two.': 'Việc này có thể mất một hoặc hai phút.',
    'No need to send again.': 'Không cần gửi lại.',
+   'We use AI to help check what you send.': 'Chúng tôi dùng AI để giúp kiểm tra những gì bạn gửi.',
    'Play while you wait': 'Chơi trong lúc chờ',
    'Your papers are ready': 'Đã đọc xong giấy tờ của bạn',
    'Go back to your papers': 'Quay lại giấy tờ của bạn',

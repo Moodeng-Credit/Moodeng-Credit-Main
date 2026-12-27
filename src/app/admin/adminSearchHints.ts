@@ -16,6 +16,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    'income-docs':
       'Income papers people sent that still need a decision; payslip, bank statement, GCash history, income documents, proof of income',
    'proof-requests': 'Proof we asked a borrower for and what they sent back, to review; proof link, extra papers, ask for proof',
+   'claude-reads':
+      'What Claude suggested about the papers people sent: lend, ask or reject, with proof, next to what Gemini said; mark it right or wrong; daily batch',
    rejected: 'Everyone who was turned down, when and why; declined, closed accounts, reopen',
    'ai-rules':
       'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down',
