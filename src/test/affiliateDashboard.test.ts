@@ -166,7 +166,7 @@ describe('your own page: money and counts, never people (20261226040000)', () =>
       ahead_left: 0,
       pandesal: 0,
       friends: [
-         { n: 5, amount: '5.00', unit: 'usd', status: 'coming', ref: 'fr-5' },
+         { n: 5, tx: '3F9A2C15', amount: '5.00', unit: 'usd', status: 'coming', ref: 'fr-5' },
          { n: 4, amount: 5, unit: 'usd', status: 'paid' },
          { amount: 20, unit: 'usd', status: 'paid' },
          { n: 1, amount: 30, unit: 'pandesal', status: 'waiting', full_name: 'Secret Name' }
@@ -176,10 +176,10 @@ describe('your own page: money and counts, never people (20261226040000)', () =>
       const d = parseAffiliateDashboard({ codes: [], referrals: [], summary });
       expect(d.summary).toMatchObject({ asOf: '2026-12-15', nextUpdate: '2026-12-30', joined: 11, earned: 25, paid: 20, coming: 5 });
       expect(d.summary?.friends).toEqual([
-         { n: 5, amount: 5, unit: 'usd', status: 'coming', ref: 'fr-5' },
-         { n: 4, amount: 5, unit: 'usd', status: 'paid', ref: null },
-         { n: null, amount: 20, unit: 'usd', status: 'paid', ref: null },
-         { n: 1, amount: 30, unit: 'pandesal', status: 'waiting', ref: null }
+         { n: 5, tx: '3F9A2C15', amount: 5, unit: 'usd', status: 'coming', ref: 'fr-5' },
+         { n: 4, tx: null, amount: 5, unit: 'usd', status: 'paid', ref: null },
+         { n: null, tx: null, amount: 20, unit: 'usd', status: 'paid', ref: null },
+         { n: 1, tx: null, amount: 30, unit: 'pandesal', status: 'waiting', ref: null }
       ]);
       expect(JSON.stringify(d.summary)).not.toContain('Secret');
    });

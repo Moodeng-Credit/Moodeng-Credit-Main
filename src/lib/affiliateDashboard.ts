@@ -14,7 +14,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * Friends who never typed the code can be added by hand (submitReferralClaim → Telegram → the team approves).
  * On a team-made code that's tracking only; on the personal code it pays if they joined in the last 30 days.
  *
- * MONEY, NEVER PEOPLE (20261226040000): their own page gets `summary` (totals and "Friend 7: $5", moving on paydays
+ * MONEY, NEVER PEOPLE (20261226040000): their own page gets `summary` (totals and "ID 3F9A2C1B: $5", moving on paydays
  * only) and an empty `referrals`. Names, loans and due dates come only from the admin_* calls, for the team.
  */
 export interface AffiliateCode {
@@ -143,9 +143,16 @@ export interface AffiliateClaim {
    created_at: string;
 }
 
-/** One reward: "Friend 7: $5". No number = a bonus. */
+/**
+ * The transaction ID of one reward: the start of our own payout row's id. Never a loan id or the loan's blockchain
+ * transaction, those lead back to the person. Same as app_private.affiliate_tx_id.
+ */
+export const affiliateTxId = (rewardId: string): string => rewardId.slice(0, 8).toUpperCase();
+
+/** One reward: "ID 3F9A2C1B: $5". No number = a bonus. */
 export interface PartnerLine {
    n: number | null;
+   tx: string | null;
    amount: number;
    unit: 'usd' | 'pandesal';
    status: 'paid' | 'coming' | 'voucher' | 'claimed' | 'waiting';
@@ -188,6 +195,7 @@ export function parsePartnerSummary(raw: unknown): PartnerSummary | null {
       pandesal: Number(s.pandesal) || 0,
       friends: lines.map((l) => ({
          n: Number(l.n) || null,
+         tx: typeof l.tx === 'string' ? l.tx : null,
          amount: Number(l.amount) || 0,
          unit: l.unit === 'pandesal' ? 'pandesal' : 'usd',
          status: LINE_STATUS.find((known) => known === l.status) ?? 'coming',
@@ -635,7 +643,7 @@ export const PARTNER_SUMMARY_SAMPLE: PartnerSummary = {
    coming: 5,
    aheadLeft: 0,
    pandesal: 0,
-   friends: [5, 4, 3, 2, 1].map((n) => ({ n, amount: 5, unit: 'usd', status: n === 5 ? 'coming' : 'paid', ref: null }))
+   friends: [5, 4, 3, 2, 1].map((n) => ({ n, tx: `3F9A2C1${n}`, amount: 5, unit: 'usd', status: n === 5 ? 'coming' : 'paid', ref: null }))
 };
 
 /** The same for a borrower's own invite code: $2 a friend, one of them can be taken as a voucher. */
@@ -646,9 +654,9 @@ export const PARTNER_SUMMARY_PERSONAL_SAMPLE: PartnerSummary = {
    paid: 4,
    coming: 2,
    friends: [
-      { n: 3, amount: 2, unit: 'usd', status: 'coming', ref: 'sample-friend' },
-      { n: 2, amount: 2, unit: 'usd', status: 'voucher', ref: null },
-      { n: 1, amount: 2, unit: 'usd', status: 'paid', ref: null }
+      { n: 3, tx: '8B41D703', amount: 2, unit: 'usd', status: 'coming', ref: 'sample-friend' },
+      { n: 2, tx: '5C0E96A2', amount: 2, unit: 'usd', status: 'voucher', ref: null },
+      { n: 1, tx: 'D27F1B84', amount: 2, unit: 'usd', status: 'paid', ref: null }
    ]
 };
 
@@ -661,9 +669,9 @@ export const PARTNER_SUMMARY_PANDESAL_SAMPLE: PartnerSummary = {
    coming: 0,
    pandesal: 90,
    friends: [
-      { n: 3, amount: 30, unit: 'pandesal', status: 'waiting', ref: null },
-      { n: 2, amount: 30, unit: 'pandesal', status: 'claimed', ref: null },
-      { n: 1, amount: 30, unit: 'pandesal', status: 'claimed', ref: null }
+      { n: 3, tx: '8B41D703', amount: 30, unit: 'pandesal', status: 'waiting', ref: null },
+      { n: 2, tx: '5C0E96A2', amount: 30, unit: 'pandesal', status: 'claimed', ref: null },
+      { n: 1, tx: 'D27F1B84', amount: 30, unit: 'pandesal', status: 'claimed', ref: null }
    ]
 };
 

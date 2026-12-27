@@ -9,7 +9,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
 import { DATE_LOCALE, money, PURPLE_GRADIENT, shortDate } from '@/app/affiliate/format';
-import { NeverTakeAPayment, PartnerLines, PartnerTotals } from '@/app/affiliate/PartnerMoney';
+import { NeverTakeAPayment, PartnerLines, PartnerTotals, RewardName } from '@/app/affiliate/PartnerMoney';
 import PartnerRulesCard from '@/app/affiliate/PartnerRulesCard';
 import { useLocalization } from '@/i18n';
 import type { LocaleCode } from '@/i18n/translations';
@@ -1196,7 +1196,9 @@ function MonthlyInvoice({ state, sample }: { state: AffiliateInvoiceState; sampl
          <ul className="mt-2 flex flex-col gap-1 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
             {state.items.slice(0, 8).map((i) => (
                <li key={i.id} className="flex justify-between gap-3">
-                  <span className="truncate">{i.n ? `Friend ${i.n}` : 'Bonus'}</span>
+                  <span className="truncate">
+                     <RewardName n={i.n} tx={i.tx} />
+                  </span>
                   <span className="shrink-0">{money(i.amount)}</span>
                </li>
             ))}
@@ -1254,11 +1256,12 @@ function PaymentsSent({
                   {p.tx_hash ? (
                      <a
                         className="text-[13px] font-semibold text-[#7661f9] underline"
+                        aria-label="See transfer"
                         href={txExplorerUrl(p.tx_hash)}
                         rel="noreferrer"
                         target="_blank"
                      >
-                        See transfer
+                        <span data-i18n-skip>{`ID ${shortWallet(p.tx_hash)}`}</span>
                      </a>
                   ) : null}
                </li>
@@ -1609,9 +1612,9 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
               ahead: 0,
               amount: 15,
               items: [
-                 { source: 'code', id: 's1', amount: 5, label: 'Friend 3', n: 3, at: '' },
-                 { source: 'code', id: 's2', amount: 5, label: 'Friend 4', n: 4, at: '' },
-                 { source: 'code', id: 's3', amount: 5, label: 'Friend 5', n: 5, at: '' }
+                 { source: 'code', id: 's1', amount: 5, label: '3F9A2C13', n: 3, tx: '3F9A2C13', at: '' },
+                 { source: 'code', id: 's2', amount: 5, label: '3F9A2C14', n: 4, tx: '3F9A2C14', at: '' },
+                 { source: 'code', id: 's3', amount: 5, label: '3F9A2C15', n: 5, tx: '3F9A2C15', at: '' }
               ],
               walletAddress: '0x' + 'b'.repeat(40),
               invoices: []
