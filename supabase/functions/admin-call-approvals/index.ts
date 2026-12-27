@@ -8,6 +8,7 @@ import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_s
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { pickCallFollowups } from '../_shared/callFollowups.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
+import { approveCleanForLoan } from '../_shared/cleanLoan.ts';
 import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
 import { capLevelUpAtCeiling, toNumber } from '../_shared/creditAndPoints.ts';
 import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
@@ -35,6 +36,8 @@ import { profilePicture } from './profilePicture.ts';
 //   { action: 'approve_user', userId }  approve from the Directory, call or not: decides their pending
 //                                       request if they have one, else approves them directly
 //                                                             → { ok, summary }
+//   { action: 'approve_loan_no_call', screenId }  the sort board and the pre-screening list: everything is in and nothing
+//                                       is odd, looked at once more here (_shared/cleanLoan.ts)  → { ok, summary }
 //   { action: 'reject_user', userId }  call sheet "Lend to them?" = 1: rejects their pending request (or
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
 //   { action: 'turn_down_request', userId }  an approved borrower's request we won't fund: the kind "we can't offer
@@ -467,6 +470,10 @@ serve(async (req) => {
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
          return json(await approveUser(svc, body.userId, decidedBy));
+      }
+
+      if (body.action === 'approve_loan_no_call' && typeof body.screenId === 'string' && UUID_RE.test(body.screenId)) {
+         return json(await approveCleanForLoan(svc, body.screenId, decidedBy));
       }
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {

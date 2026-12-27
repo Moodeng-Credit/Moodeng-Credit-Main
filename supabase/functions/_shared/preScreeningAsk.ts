@@ -21,6 +21,7 @@ import { inGroups } from './inGroups.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
+import { cleanForLoan, postLoanOffer } from './cleanLoan.ts';
 import { AI_CHECK_FAILED, type AutoCheck, FLAG_LABEL, heldPlan, heldWorries, MAX_RUNS, MEDICAL_MIXED, medicalMixed, oddMoneyHeld, personAfter, saysBetting } from './heldAsk.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
@@ -976,9 +977,10 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
 
 /**
  * Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. 'papers' = the
- * papers rule stopped it (they got one proof link; the team got one line): no more questions on top of that.
+ * papers rule stopped it (they got one proof link; the team got one line): no more questions on top of that. 'loan' =
+ * everything is in and nothing is odd: left for a person to approve for a loan, without a call.
  */
-async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string, now = Date.now()): Promise<boolean | 'papers'> {
+async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string, now = Date.now()): Promise<boolean | 'papers' | 'loan'> {
    // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
    // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
    // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
@@ -987,6 +989,11 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
    // Papers rule (switch papers_rule, off = no call): papers missing → one proof link, one line under the card, no ✅.
    if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card, undefined, nightHold(svc, row.id, now))) return 'papers';
+   // Everything in, checked, nothing odd: no call for them. A person approves them for a loan (cleanLoan.ts, George 2026-12-27).
+   if (row.user_id && (await cleanForLoan(svc, row.user_id)).clean) {
+      await postLoanOffer(svc, row, card, true);
+      return 'loan';
+   }
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -1009,6 +1016,22 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    return true;
 }
 
+/**
+ * Our check for warnings, run now for someone who has everything else (loanOffer.ts), and saved so the checklist shows what
+ * it finds. Stage 'loan', not 'grade': a warning found this late is for a person, and the re-check that asks people by itself
+ * (heldDue) leaves it alone. Null = it did not run (our AI is down): nothing is saved, a later sweep tries again.
+ */
+export async function warningsForLoan(svc: SupabaseClient, id: string, look: typeof redFlags = redFlags): Promise<string[] | null> {
+   const row = await loadRow(svc, id);
+   if (!row) return null;
+   const texts = answerTexts(row.followup_answers);
+   const flags = await look(svc, row, texts);
+   if (flags.includes(AI_CHECK_FAILED)) return null;
+   const bar = autoAskThreshold(await setting(svc, 'prescreen_auto_ask_below')) ?? 50;
+   await saveAutoCheck(svc, row, { stage: 'loan', score: row.score ?? 0, bar, flags });
+   return flags;
+}
+
 /** For tests only (heldAsk.test.ts): the links that waited for the morning. */
 export const papersMorningForTests = (svc: SupabaseClient, dry: boolean) => papersMorning(svc, dry);
 /** For tests only (preScreeningAsk.test.ts): the auto ✅ step with a stand-in client. */
@@ -1024,7 +1047,7 @@ export const rowFieldsForTests = ROW_FIELDS;
 async function saveAutoCheck(
    svc: SupabaseClient,
    row: Pick<Row, 'id' | 'auto_check'>,
-   check: { stage: 'grade' | 'answers'; score: number; bar: number; flags: string[] }
+   check: { stage: 'grade' | 'answers' | 'loan'; score: number; bar: number; flags: string[] }
 ) {
    const { error } = await svc
       .from('pre_screenings')
@@ -1885,6 +1908,11 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
                await saveLoop(svc, row, { ...seenLoop, score: read.score!, stopped: 'papers missing' });
                return { done: 'papers' };
             }
+            // All clean: nothing left to ask, a person approves them for a loan.
+            if (good === 'loan') {
+               await saveLoop(svc, row, { ...seenLoop, score: read.score!, stopped: 'all clean, approve for loan' });
+               return { done: 'loan' };
+            }
          } else {
             await sendTelegramMessage(card.chat, redFlagNote(read.score!, flags, ' after their answers'), {
                replyToMessageId: card.msg,
@@ -2099,6 +2127,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       statement_photos: [] as string[],
       paper_photos: [] as string[],
       held_again: [] as string[],
+      loan_offers: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -2125,6 +2154,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    out.paper_photos = await (await import('./latePaperPhotos.ts')).startLatePaperPhotos(svc, { dry, now });
    // 0e) Held only because our own AI failed, or their question never went out: the check runs again (heldAgain.ts).
    out.held_again = await (await import('./heldAgain.ts')).startHeldAgain(svc, { dry, now });
+   // 0f) Everything is in now and nothing is odd: the team is told once, with "Approve for loan" (loanOffer.ts).
+   if (teamDaytime(now)) out.loan_offers = await (await import('./loanOffer.ts')).startLoanOffers(svc, { dry });
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.papers_morning = await papersMorning(svc, dry).catch((err) => (console.error('prescreen sweep: papers in the morning failed', err), []));

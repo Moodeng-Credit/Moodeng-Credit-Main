@@ -50,6 +50,23 @@ describe('confirming the board', () => {
       expect(seen).toEqual(['u1', 'u2', 'u3']);
    });
 
+   it('a yes for a loan goes through its own door, never the yes for a call, and a refusal says why', async () => {
+      const loan = (n: string) => ({ ...move(n, 'yes'), loan: true as const });
+      invoke
+         .mockReturnValueOnce({ data: { ok: true, summary: 'Approved for a loan, no call.' }, error: null })
+         .mockReturnValueOnce({ data: { ok: false, summary: 'Not approved, nothing was sent: a paper is missing' }, error: null })
+         .mockReturnValueOnce({ data: null, error: new Error('offline') });
+      const out = await runMoves([loan('1'), loan('2'), loan('3')]);
+      expect(rpc).not.toHaveBeenCalled();
+      expect(invoke.mock.calls.map((c) => [c[0], (c[1] as { body: unknown }).body])).toEqual(
+         ['s1', 's2', 's3'].map((screenId) => ['admin-call-approvals', { action: 'approve_loan_no_call', screenId }])
+      );
+      expect(out.map((r) => r.ok)).toEqual([true, false, false]);
+      expect(out[1].text).toContain('a paper is missing');
+      // The answer got lost: it must not say that nothing went out.
+      expect(out[2].text).toContain('check before you try again');
+   });
+
    it('leaves a person alone when someone else already decided', async () => {
       rows.mockReturnValue({
          data: [

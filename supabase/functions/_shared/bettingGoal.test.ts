@@ -10,6 +10,7 @@ import {
    goalList,
    HELD_ROUNDS,
    heldFacts,
+   LABEL,
    keepChecked,
    type Line,
    linkAnswerText,
@@ -367,4 +368,18 @@ Deno.test('held: the flag says they bet only when they said so; the post has the
    assertStringIncludes(post, 'i put 5 on top of every 50');
    assertStringIncludes(post, facts!);
    assertStringIncludes(post, 'Their word is not proof');
+});
+
+Deno.test('held: "it was all me" = the post says reject, everybody else is weighed against their pay (George 2026-12-27)', () => {
+   const post = (value: string) =>
+      teamPost({
+         who: 'Ana',
+         matter: 'held',
+         goals: [{ key: 'whose', label: LABEL.whose, state: 'answered', said: 'akin po', value }],
+         ended: { how: 'done' },
+         rounds: 1,
+         papersOpen: false
+      });
+   assertStringIncludes(post('me'), 'their own betting: reject');
+   assertStringIncludes(post('others'), 'OK only if their own pay covers the loan');
 });

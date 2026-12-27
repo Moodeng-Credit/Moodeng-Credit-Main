@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { approveCleanForLoan } from '@/app/admin/adminSupabase';
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import PaperCards from '@/app/admin/approvals/PaperCards';
 import { firstOlder, paperQueue, queueWords } from '@/app/admin/approvals/paperQueue';
@@ -27,6 +28,7 @@ import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
+import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -311,6 +313,41 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    );
 
    const { ordered, recent, older } = paperQueue(queue);
+   // Everything is in and nothing looks odd: no call needed, they can borrow now (George, 2026-12-27). Only on their newest one.
+   const openRows = rows.filter(
+      (r, i) =>
+         r.user_id &&
+         r.status !== 'open' &&
+         r.team_decision !== 'not_fit' &&
+         r.user?.loan_access_status !== 'approved' &&
+         r.user?.loan_access_status !== 'rejected' &&
+         rows.findIndex((x) => x.user_id === r.user_id && x.status !== 'open') === i
+   );
+   const clean = useCleanForLoan(openRows.map((r) => r.user_id as string));
+   const loanIds = new Set(openRows.filter((r) => clean.has(r.user_id as string)).map((r) => r.id));
+   const approveLoan = useCallback(
+      async (row: PreScreening) => {
+         if (
+            !window.confirm(
+               `Approve for loan, no call: ${row.name}. Everything is in and nothing looks odd. They are told now that they can borrow. Continue?`
+            )
+         )
+            return;
+         setBusy(row.id);
+         try {
+            const got = await approveCleanForLoan(row.id);
+            if (got.ok) homeWorkDone('pre-screening');
+            await load();
+            setError(got.ok ? null : got.summary);
+         } catch {
+            setError('No answer came back. Open the person and check before you try again.');
+         } finally {
+            setBusy(null);
+         }
+      },
+      [load]
+   );
+
    const focused = rows.find((r) => r.id === focusId);
    const shown = [
       ...(focused ? [focused] : []),
@@ -603,6 +640,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      <Followups clips={clips} onOpen={play} row={row} />
                      <IncomeProof clips={clips} onOpen={play} row={row} />
                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        {loanIds.has(row.id) ? (
+                           <button className={pillOn} disabled={busy === row.id} onClick={() => void approveLoan(row)} type="button">
+                              ✅ Approve for loan (all papers in, nothing odd, no call needed)
+                           </button>
+                        ) : null}
                         {row.team_decision ? (
                            <span
                               className={`rounded-full px-3 py-1 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}

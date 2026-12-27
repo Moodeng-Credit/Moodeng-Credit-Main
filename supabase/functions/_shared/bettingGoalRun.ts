@@ -254,7 +254,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    let matter = matterOf({ answers: s.grade?.answers as never, flags, asked, linkOpen: !!link });
    // Known to work for a betting site from an earlier read: that does not go away.
    if (saved?.matter === 'agent') matter = 'agent';
-   // A stated agent has their own list; everybody else who is held gets the two short questions and nothing more.
+   // A stated agent has their own list; everybody else who is held gets the two short questions first. Who then says they work
+   // for a site (George 2026-12-27) goes on with the agent's list, and shows their agent page and receipts.
    if (held && matter !== 'agent') matter = 'held';
 
    // An agent who has not said it all is asked by the automatic follow-up first (heldAsk.ts): never the same question twice.
@@ -322,7 +323,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
          const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files));
          const got = foundIn(raw, goals, lines);
          covered = got.covered;
-         if (got.agent && matter !== 'agent' && matter !== 'held') {
+         if (got.agent && matter !== 'agent') {
             matter = 'agent';
             goals = goalList(matter, parts, known);
          }
@@ -350,7 +351,8 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
    const theirs = recent.filter((m) => m.fromPerson).map((m) => Date.parse(m.at));
    const lastWrote = Math.max(0, ...theirs, due.last_wrote ? Date.parse(due.last_wrote) : 0) || null;
    const askedAt = saved?.state === 'asked' && saved.asked_at ? Date.parse(saved.asked_at) : null;
-   const progress = goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
+   // "I am an agent" is an answer too, also when nothing on the new list is settled by it.
+   const progress = (before?.matter === 'held' && matter === 'agent') || goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
    const asks = goalAsks(matter, goals, parts, covered, u.market);
    const move = nextMove({
       goals,
@@ -464,7 +466,7 @@ export const runOne = async (svc: Svc, due: Due, o: { now: number; dry?: boolean
             ...(o.dry ? { talk: lines, proof: picked } : {})
          };
       }
-      const facts = matter === 'held' ? heldFacts(await deps.facts(svc, due.user_id).catch(() => null)) : null;
+      const facts = held ? heldFacts(await deps.facts(svc, due.user_id).catch(() => null)) : null;
       const newFlags = flagsAfter(flags, matter as Matter, goals, moneySeen(s!.intake_reads));
       const postWith = (proof: Picked | null) =>
          teamPost({

@@ -2686,6 +2686,37 @@ export async function approveAdminUser(userId: string): Promise<{ ok: boolean; s
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'approve_user', userId });
 }
 
+/**
+ * Everything is in and nothing looks odd: they can borrow now, no call. The server looks once more when it is pressed, and
+ * says no with the reason when something came up since (_shared/cleanLoan.ts).
+ */
+export async function approveCleanForLoan(screenId: string): Promise<{ ok: boolean; summary: string }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'approve_loan_no_call', screenId });
+}
+
+const CLEAN_AT_ONCE = 25;
+/**
+ * Which of these people are all clean (public.admin_clean_for_loan). It only changes which yes the buttons offer, so a
+ * part that did not load means nobody in it, and everyone keeps "Approve for call".
+ */
+export async function loadCleanForLoan(userIds: readonly string[]): Promise<ReadonlySet<string>> {
+   const ids = [...new Set(userIds)];
+   const parts = Array.from({ length: Math.ceil(ids.length / CLEAN_AT_ONCE) }, (_, i) =>
+      ids.slice(i * CLEAN_AT_ONCE, (i + 1) * CLEAN_AT_ONCE)
+   );
+   const got = await Promise.all(
+      parts.map(async (p_users) => {
+         try {
+            const { data } = await getSupabaseBrowserClient().rpc('admin_clean_for_loan' as never, { p_users } as never);
+            return Array.isArray(data) ? (data as string[]) : [];
+         } catch {
+            return [];
+         }
+      })
+   );
+   return new Set(got.flat());
+}
+
 // Reject from the call sheet ("Lend to them?" = 1): same as Telegram's Reject — their request is
 // closed, they get the rejected message, and any booked call is cancelled.
 export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; summary: string }> {
