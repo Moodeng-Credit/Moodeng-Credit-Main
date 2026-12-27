@@ -358,9 +358,16 @@ sign-in, an answer, a paper).
 | Quiet for | What happens |
 | --- | --- |
 | 3 hours | A reminder: the words of "Send an update", so what is done, what is missing, one button. Once more a day later. |
+| 12 hours, nothing from us in that time either, and most papers are in | The offer of a call, once (see below). |
 | 5 days, and 4 days after the first reminder | A warning: "we will pause your application on Friday, January 1". |
 | About 7 days, on the day we named, at least 2 days after the warning | Paused. They are told it is not a no. |
 
+- **The offer of a call** (George and his co-founder, 2026-12-28). "Most papers" = the interview is sent, a pay paper or a money
+  history is here, and one or two papers are missing. They get the booking page, and with it a yes for a call only
+  (`team_decided_by` = `auto: call offered, papers still missing`), never for a loan: the papers are still needed after the call.
+  Telegram names what is missing, so whoever takes the call can say it. Anything a person must look at first (who they are, their
+  job, betting, their loans, weak answers) = no offer by itself. The booking reminder then waits a day. Code: `_shared/quietCall.ts`,
+  migration `20261228030000_quiet_call_offer.sql`. Its own switch: `telegram_bot_settings.quiet_call_offer` = `on`.
 - **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
   they do. The team gets a post when it starts and when it ends.
 - **Messenger while the chat is open** (23 hours after they last wrote). After that a notification, with WhatsApp or an email

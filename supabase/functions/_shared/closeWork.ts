@@ -14,6 +14,7 @@ import type { PathFacts } from './personPath.ts';
 import { postQueue, type QueuePost, queuePost } from './queuePost.ts';
 import { type By, deliver, draftUpdate, lookAt, type Look, OPEN_MS, owedPapers, senders, sendUpdate, timerWays, type UpdateSenders, updateWords } from './personUpdateSend.ts';
 import { reminderText } from './personUpdate.ts';
+import { withCallOffer } from './quietCall.ts';
 import type { QuietRow } from './quietCheck.ts';
 import { DAY_MIN, sayOnce, unsay } from './sayOnce.ts';
 
@@ -106,8 +107,8 @@ const messageOf = async (svc: Svc, id: string, now: number): Promise<{ step: str
 };
 const quietOf = async (svc: Svc, ids: string[]): Promise<Map<string, QuietRow>> => {
    if (!ids.length) return new Map();
-   const rows = must(await svc.rpc('quiet_rows', { p_users: ids })) as QuietRow[] | null;
-   return new Map((rows ?? []).map((r) => [r.user_id, r]));
+   const rows = await withCallOffer(svc, (must(await svc.rpc('quiet_rows', { p_users: ids })) ?? []) as QuietRow[]);
+   return new Map(rows.map((r) => [r.user_id, r]));
 };
 /** Up to our yes or no the check on quiet applications follows up, or nobody does: paused, "not now", another question of ours is open. */
 const goesOnFor = (stage: string, row: QuietRow | null): boolean =>
