@@ -280,3 +280,11 @@ Deno.test('the same money in: another transaction number or another balance mean
    assertEquals(count(from('TRANSFER-1234567890', null), from('TRANSFER-9876543210', null)), 2);
    assertEquals(count(from('sent you', 5_000), from('sent money', 10_000)), 2);
 });
+
+Deno.test('their own payment coming back is not money in, and nobody is asked who sent it; money that went out stays', () => {
+   const rows = [tx(day(2), 6_000, 'Salary ACME MFG CORP'), tx(day(3), -8_000, 'Instapay transfer Ref 000001'), tx(day(3), 8_000, 'Reversal of 000001'), tx(day(4), 120, 'Refund for card payment'), tx(day(5), -700, 'Payment to BINGO PLUS')];
+   const h = historyFacts({ transactions: rows }, DEFAULT_LISTS, null, TODAY);
+   assertEquals([h.money_in, h.largest_in.map((x) => x.php), h.lines, h.bet.total], [6_000, [6_000], 5, 700]);
+   // Words that only look like it: still money they got.
+   assertEquals(historyFacts({ transactions: [tx(day(2), 900, 'Received from RETURNEE STORE'), tx(day(3), 100, 'Refundable deposit from J. Cruz')] }, DEFAULT_LISTS, null, TODAY).money_in, 1_000);
+});

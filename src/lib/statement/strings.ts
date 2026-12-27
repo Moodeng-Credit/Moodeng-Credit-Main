@@ -326,6 +326,13 @@ export const STATEMENT_STRINGS = {
    q_add: { en: 'Add another account', fil: 'Magdagdag ng isa pang account' },
    q_only: { en: 'This is the only one I use', fil: 'Ito lang ang gamit ko' },
    q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakamadalas mong gamitin?' },
+   // NEW 2026-12-27 (Taglish needs the native check): the same card for an account in another currency (Wise, PayPal). It can
+   // be full of money, so never "I don't see much money": we ask for the account they spend from.
+   q_fx: { en: 'Thank you! This helps us.', fil: 'Salamat! Nakakatulong ito.' },
+   q_fx_ask: { en: 'Which account do you spend from? Show me that one too.', fil: 'Aling account ang ginagamit mo sa gastos? Ipakita rin iyon.' },
+   q_fx_n1: { en: 'GCash, Maya or your bank', fil: 'GCash, Maya o bangko mo' },
+   q_fx_n2: { en: 'Where you pay for food and bills', fil: 'Pambayad mo sa pagkain at bills' },
+   q_fx_which: { en: 'Which one do you spend from?', fil: 'Alin ang ginagamit mo sa gastos?' },
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },

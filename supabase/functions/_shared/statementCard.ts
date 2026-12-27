@@ -61,7 +61,7 @@ export type CardStatement = {
    unlock_surname_match?: boolean | null;
    page_capped?: boolean | null;
    problems?: string[] | null;
-   /** Little money in this account, so we asked for a second one: the app they added, or 'none' = "the only one I use". */
+   /** Little money in this account, or one in another currency (Wise), so we asked for a second one: the app they added, or 'none' = "the only one I use". */
    second_account?: string | null;
    pre_screening_id?: string | null;
    submitted_at?: string | null;
@@ -94,6 +94,9 @@ const PROBLEM_WORDS: Record<string, string> = {
 };
 const names = (list: string[] | null | undefined) => (list?.length ? ` (${list.slice(0, 3).join(', ')})` : '');
 
+/** Under this the phone calls an account quiet (machine.QUIET_IN_PHP). */
+const LITTLE_MONEY_PHP = 5000;
+
 /** The card's text. Pure (statementCard.test.ts). */
 export const statementCardText = (s: CardStatement, o: { who?: string | null; tier?: CardTier; limitUsd?: number | null; unnamed?: readonly UnnamedRun[] } = {}): string => {
    const pages = statementPages(s.files);
@@ -118,8 +121,8 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       const ends = monthOnlyEnd(s);
       if (ends) body.push(`🟠 Last month’s statement: nothing shown after ${shortDate(ends)}`);
       body.push(`💰 Money in: ${peso(s.income_in_php)}`);
-      if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
-      else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
+      if (s.second_account === 'none') body.push(`🟠 ${Number(s.income_in_php) < LITTLE_MONEY_PHP ? 'Little money here — they' : 'We asked for the account they spend from — they'} say it is the only account they use`);
+      else if (s.second_account) body.push(`➕ We asked for a second account — they added ${statementApp(s.second_account)} too`);
       // "✅ ₱0" only when nothing was found AND every photo was read line by line (photoGambling.ts).
       const seen = bettingView(s);
       const bet = seen.total;

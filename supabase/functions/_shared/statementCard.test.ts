@@ -121,7 +121,10 @@ Deno.test('a quiet account: the card says whether they added a second one or it 
    const only = statementCardText({ ...base, income_in_php: 0, second_account: 'none' }, { who: 'Test Borrower (@test-1)' });
    assertEquals(only.includes('🟠 Little money here — they say it is the only account they use'), true);
    const added = statementCardText({ ...base, second_account: 'maya' }, { who: 'Test Borrower (@test-1)' });
-   assertEquals(added.includes('➕ Little money in the first account — they added Maya too'), true);
+   assertEquals(added.includes('➕ We asked for a second account — they added Maya too'), true);
+   // A Wise account full of money is asked too: never "little money" then.
+   const wise = statementCardText({ ...base, income_in_php: 60_000, second_account: 'none' }, { who: 'Test Borrower (@test-1)' });
+   assertEquals(wise.includes('🟠 We asked for the account they spend from — they say it is the only account they use'), true);
    assertEquals(statementCardText(base, { who: 'Test Borrower (@test-1)' }).includes('Little money'), false);
 });
 

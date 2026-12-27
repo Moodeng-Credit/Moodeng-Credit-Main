@@ -335,6 +335,8 @@ export function useStatementStep({
    const seen = useRef<ReadReply['seen']>(null);
    const quietAsked = useRef(false);
    const [second, setSecond] = useState(false);
+   // The one they sent is in another currency (Wise): the card then asks for the account they spend from.
+   const [foreign, setForeign] = useState(false);
    const routeMark = useRef<string | null>(null);
    const sidRef = useRef<string | null>(state.open_id);
    sidRef.current = sid;
@@ -705,9 +707,10 @@ export function useStatementStep({
    const send = async (markFirst?: () => Promise<unknown>) => {
       const id = sidRef.current;
       if (!id || locked.current) return;
-      // Little money in this account: ask once for the one they use most, before anything is sent.
+      // Little money in this account, or another currency: ask once for the one they use most, before anything is sent.
       if (askSecondAccount(seen.current, quietAsked.current)) {
          quietAsked.current = true;
+         setForeign(seen.current?.foreign === true);
          return go('quiet');
       }
       setBusy('sending');
@@ -811,7 +814,7 @@ export function useStatementStep({
          break;
       }
       case 'which': {
-         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : second ? 'q_which' : 'w_q') }] };
+         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : second ? (foreign ? 'q_fx_which' : 'q_which') : 'w_q') }] };
          const ids = more ? [...MORE_LIST] : FIRST_LIST;
          card = (
             <WhichCard
@@ -1020,13 +1023,14 @@ export function useStatementStep({
          break;
       }
       case 'quiet': {
-         // Before Send: this account shows little. It still counts; we ask once for the one they use most.
+         // Before Send: this account shows little. It still counts; we ask once for the one they use most. One in another
+         // currency (Wise) can be full of money: then for the one they spend from.
          scene = {
             bg: 'earn',
             hip: 'h-thanks',
             view: 'talk',
             kick: L('k_quiet'),
-            lines: [{ text: name && !second ? L('q_thanks_app', { app: name }) : L('q_thanks') }, { text: L('q_ask') }]
+            lines: foreign ? [{ text: L('q_fx') }, { text: L('q_fx_ask') }] : [{ text: name && !second ? L('q_thanks_app', { app: name }) : L('q_thanks') }, { text: L('q_ask') }]
          };
          card = (
             <Card
@@ -1040,7 +1044,7 @@ export function useStatementStep({
                }
                note={note}
             >
-               <Notes items={[L('q_n1'), L('q_n2')]} />
+               <Notes items={foreign ? [L('q_fx_n1'), L('q_fx_n2')] : [L('q_n1'), L('q_n2')]} />
             </Card>
          );
          break;
