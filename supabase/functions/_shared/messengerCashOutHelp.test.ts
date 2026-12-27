@@ -88,6 +88,17 @@ Deno.test('every way names the exact coin and network', () => {
    assert(!/[34]/.test(CASH_OUT_QUESTION));
 });
 
+Deno.test('the video button opens that way\'s video in their language', () => {
+   for (const choice of ['gcrypto', 'pdax'] as const)
+      for (const lang of ['en', 'fil'] as const) {
+         const { card } = buildCashOutReply(choice, lang);
+         assertEquals(card.button.url, 'https://moodeng.app/withdraw');
+         assertEquals(card.moreButtons?.map((b) => b.url), [`https://moodeng.app/watch/${choice}/${lang}`]);
+         assert([...(card.moreButtons?.[0].title ?? '')].length <= 20);
+      }
+   for (const choice of ['qr', 'maya'] as const) assertEquals(buildCashOutReply(choice, 'fil').card.moreButtons, undefined);
+});
+
 Deno.test('card button titles fit Messenger (≤ 20 chars)', () => {
    for (const choice of ['qr', 'gcrypto', 'pdax', 'maya'] as const) {
       const { card } = buildCashOutReply(choice);
@@ -100,14 +111,15 @@ Deno.test('plain "bank" / "gcash" stay with support', () => {
    for (const text of ['bank', 'gcash', 'Gcash']) assertEquals(parseCashOutChoice(text), null, text);
 });
 
-Deno.test('Filipino copy: same ways, same coin warnings, same buttons', () => {
+Deno.test('Filipino copy: same ways, same coin warnings, same buttons but the video in Tagalog', () => {
    assert(cashOutQuestion('fil').includes('1 o 2'));
    assertEquals(cashOutQuestion('en'), CASH_OUT_QUESTION);
    for (const choice of ['qr', 'gcrypto', 'pdax', 'maya'] as const) {
       const en = buildCashOutReply(choice);
       const fil = buildCashOutReply(choice, 'fil');
       assert(fil.text !== en.text, choice);
-      assertEquals(fil.card, en.card);
+      assertEquals({ ...fil.card, moreButtons: undefined }, { ...en.card, moreButtons: undefined });
+      assertEquals(fil.card.moreButtons?.length, en.card.moreButtons?.length);
    }
    assert(buildCashOutReply('gcrypto', 'fil').text.includes('Hindi USDT, hindi Ethereum'));
 });
