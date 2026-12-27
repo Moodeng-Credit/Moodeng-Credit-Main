@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 
+import { money } from '@/app/affiliate/format';
 import PartnerRulesCard from '@/app/affiliate/PartnerRulesCard';
 import { useLocalization } from '@/i18n';
 import {
@@ -157,7 +158,7 @@ export default function PartnerInvitePage() {
    if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="partner" onDone={privacy.done} />;
 
    const name = info?.label?.trim();
-   const payout = `$${info?.payout ?? 5}`;
+   const payout = info?.payout ? money(info.payout) : null;
    return (
       <Shell>
          <img src={DASHBOARD_V2_ASSETS.affiliateHero} alt="" className="mx-auto h-[150px] w-auto" />
@@ -166,7 +167,7 @@ export default function PartnerInvitePage() {
                {name ? `Hi ${name}! ` : ''}Join as a Moodeng affiliate
             </h1>
             <p className="text-[16px] font-medium leading-6 text-[#6d6278] dark:text-[#c8b8e8]">
-               Earn {payout} for every friend who borrows and pays back on time.
+               {payout ? `Earn ${payout}` : 'Earn money'} for every friend who borrows and pays back on time.
             </p>
          </div>
          <ul className="flex flex-col gap-2 text-left text-[15px] font-semibold text-[#2d2438] dark:text-[#e6def2]">

@@ -230,12 +230,13 @@ export async function fetchAdminCreatorApplications(): Promise<AdminCreatorAppli
 export async function decideCreatorApplication(
    id: string,
    decision: 'approved' | 'rejected',
-   code?: string
+   approval?: { code: string; payout: number }
 ): Promise<{ partner_link: string | null }> {
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_decide_creator_application', {
       p_id: id,
       p_decision: decision,
-      p_code: code ?? null
+      p_code: approval?.code ?? null,
+      p_payout: approval?.payout ?? null
    });
    if (error) throw error;
    return (data as { partner_link: string | null }) ?? { partner_link: null };
