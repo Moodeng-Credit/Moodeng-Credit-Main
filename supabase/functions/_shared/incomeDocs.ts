@@ -72,6 +72,7 @@ import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
 import { normalPay, oneTimeLines } from './oneTimePay.ts';
+import { cameBack } from './cameBack.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -328,7 +329,6 @@ export const saysPay = (text: string): boolean => isPayroll(text) && !LOAN_IN.te
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
-const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
 const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
 // Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
 const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
@@ -384,7 +384,7 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
    tx.forEach((t, i) => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
-      if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
+      if (cameBack(t)) return add('reversal', t.amount, ref);
       if (LOAN_IN.test(t.description) || requestLoans.has(t)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
       let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;

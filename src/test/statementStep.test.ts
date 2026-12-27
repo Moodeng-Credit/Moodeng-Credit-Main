@@ -364,12 +364,16 @@ describe('a quiet account: still useful, and we ask once for the one they use mo
       expect(isQuiet({ money_in: Number.NaN, rows: 3 })).toBe(false);
    });
    it('asked once per statement, never again after the second account or "the only one I use"', () => {
+      // Another currency (Wise, PayPal): where pay lands, not where it is spent. Asked however much comes in, once.
+      expect(isQuiet({ money_in: 60000, rows: 40, foreign: true })).toBe(true);
+      expect(isQuiet({ money_in: 60000, rows: 40, foreign: false })).toBe(false);
+      expect(askSecondAccount({ money_in: 60000, rows: 40, foreign: true }, true)).toBe(false);
       expect(askSecondAccount({ money_in: 120, rows: 3 }, false)).toBe(true);
       expect(askSecondAccount({ money_in: 120, rows: 3 }, true)).toBe(false);
       expect(askSecondAccount({ money_in: 45000, rows: 60 }, false)).toBe(false);
    });
    it('the words say it still helps, in both languages', () => {
-      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which'] as const) {
+      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which', 'q_fx', 'q_fx_ask', 'q_fx_n1', 'q_fx_n2', 'q_fx_which'] as const) {
          expect(STATEMENT_STRINGS[k].en.length).toBeGreaterThan(0);
          expect(STATEMENT_STRINGS[k].fil.length).toBeGreaterThan(0);
       }
@@ -582,9 +586,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('280 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement + 1 for the wait + 5 for a locked GCash file + 1 for the missing history by name), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('285 keys (214 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture + 5 for the file first + 6 for the cut-off card + 1 for originals only + 2 for last month’s statement + 1 for the wait + 5 for a locked GCash file + 1 for the missing history by name + 5 for an account in another currency), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(280);
+      expect(keys).toHaveLength(285);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

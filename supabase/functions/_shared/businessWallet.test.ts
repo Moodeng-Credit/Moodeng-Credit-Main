@@ -161,6 +161,9 @@ Deno.test('sign-up: the cleaned figure is shown and asked about, but the tier an
    assertEquals(incomeShare(computeMetrics(doc)), 0.286);
    // "In and out again within a day" stays in at sign-up (pay cashed out the same day is common).
    assertEquals(incomeShare({ total_in: 10000, not_income: [{ kind: 'in_and_out', total: 6000, refs: [] }] }), 1);
+   // The statement step's money in is without the reversal already: only the loan is still taken off.
+   const both = { total_in: 10000, not_income: [{ kind: 'reversal' as const, total: 4000, refs: [] }, { kind: 'loan' as const, total: 3000, refs: [] }] };
+   assertEquals([incomeShare(both), incomeShare(both, 6000)], [0.3, 0.5]);
    const proofRead = (transactions: number, monthlyIn: number) => ({
       readable: true,
       problem: null,

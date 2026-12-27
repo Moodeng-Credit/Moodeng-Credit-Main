@@ -11,6 +11,7 @@ import { isLoanLine } from './deductionType.ts';
 import { nameLevel } from './nameLevel.ts';
 import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
+import { cameBack } from './cameBack.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
 /**
@@ -304,7 +305,7 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
       const holders = [doc.holder_name, opts.holderName].filter((h): h is string => typeof h === 'string' && h.trim().length > 1);
       const rows: Row[] = (Array.isArray(doc.transactions) ? doc.transactions : [])
          .map((t, i) => ({ t, i, amount: num(t?.amount) }))
-         .filter((x): x is { t: Extracted['transactions'][number]; i: number; amount: number } => x.amount != null && x.amount > 0)
+         .filter((x): x is { t: Extracted['transactions'][number]; i: number; amount: number } => x.amount != null && x.amount > 0 && !cameBack({ amount: x.amount, description: x.t.description }))
          .map(({ t, i, amount }) => {
             const text = clean(str(t.source_text) || str(t.description)).slice(0, 120);
             const cashIn = isCashIn(t, holders);

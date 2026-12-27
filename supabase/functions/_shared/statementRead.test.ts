@@ -1025,7 +1025,46 @@ Deno.test('a Wise history in Australian dollars: money in is in pesos, never the
    assert(r.ok);
    assertEquals(state.saved[0].summary.income_in_php, 2 * AUD(1_000));
    assertEquals(r.seen?.money_in, Math.round(2 * AUD(1_000)));
-   assert((r.seen?.money_in ?? 0) > 5_000, 'not a quiet account, so no second bank is asked for');
+   // Plenty of money, but it is where pay lands: the phone still asks for the account they spend from.
+   assert((r.seen?.money_in ?? 0) > 5_000);
+   assertEquals(r.seen?.foreign, true);
+});
+
+Deno.test('a foreign account sent in two goes stays foreign; once a peso account is in, the usual rule', async () => {
+   const half = (from: number, to: number) => wise({ transactions: days(from, to, (d) => [tx(d, 100, 'Received money from ACME PTY')]) });
+   const { deps } = world({
+      files: { [P('1.png')]: img('WISE-A'), [P('2.png')]: img('WISE-B'), [P('3.png')]: img('BANK') },
+      reads: { 'WISE-A': half(1, 15), 'WISE-B': half(16, 30), BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions: days(1, 30, (d) => [tx(d, 50, 'Small deposits')]) }) }
+   });
+   const seen = [];
+   for (const p of ['1.png', '2.png', '3.png']) {
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P(p)] });
+      assert(r.ok);
+      seen.push(r.seen);
+   }
+   assertEquals(seen.map((x) => x?.foreign), [true, true, undefined]);
+   assertEquals(seen.map((x) => x?.rows), [15, 30, 60]);
+   assertEquals('foreign' in (seen[2] ?? {}), false);
+});
+
+Deno.test('a payment that came back is not money in: not in the total, not as pay on a payday, not taken off twice', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 500, 'Received from Sari Store')]), tx('2026-11-15', -9_000, 'Instapay transfer Ref 000001'), tx('2026-11-15', 9_000, 'Reversal of 000001'), tx('2026-11-20', -300, 'Payment to BingoPlus')];
+   const go = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('BANK') }, reads: { BANK: doc({ doc_type: 'bank_statement', institution: 'Sample Bank', transactions }) }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+      assert(r.ok);
+      const read = state.intake[0].read as { monthly_php: number; clean_php?: number; payday_php?: unknown; pay_rows?: unknown[]; history: { money_in: number; largest_in: Array<{ php: number }> } };
+      return { sum: state.saved[0].summary, seen: r.seen, read };
+   };
+   const got = await go(rows);
+   assertEquals([got.sum.income_in_php, got.seen?.money_in, got.read.history.money_in], [15_000, 15_000, 15_000]);
+   assertEquals(got.read.history.largest_in.map((x) => x.php), [500, 500, 500]);
+   assertEquals([got.read.pay_rows, got.read.monthly_php, got.read.clean_php ?? 15_000], [[], 15_000, 15_000]);
+   // The same as if the transfer had never been tried; the bet counts as before.
+   const never = await go(rows.filter((t) => Math.abs(t.amount) !== 9_000));
+   assertEquals([got.sum.income_in_php, got.sum.bet_total_php, got.read.payday_php], [never.sum.income_in_php, never.sum.bet_total_php, never.read.payday_php]);
+   assertEquals(got.sum.bet_total_php, 300);
 });
 
 Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the two, never the sum; bets on both count', async () => {
@@ -1042,12 +1081,23 @@ Deno.test('the same pay on Wise and on the peso bank it is sent to: one of the t
    assertEquals(state.saved[0].summary.bet_total_php, 900);
 });
 
-Deno.test('a currency we have no rate for: nothing is said about how much came in, and no second bank is asked for', async () => {
+Deno.test('a currency we have no rate for: nothing is said about how much came in, and it is foreign all the same', async () => {
    const { deps, state } = world({ files: { [P('1.png')]: img('ODD') }, reads: { ODD: wise({ currency: 'XTS', transactions: days(1, 30, (d) => [tx(d, 40, 'Received money')]) }) } });
    const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
    assert(r.ok);
    assertEquals(state.saved[0].summary.income_in_php, null);
-   assertEquals(r.seen, undefined);
+   assertEquals(r.seen?.foreign, true);
+});
+
+Deno.test('a long PDF: not every row was read, so nothing is said, but a foreign one is still foreign', async () => {
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received 500.00' : `Coffee ${i} -20.00`));
+   const go = async (over: Partial<Extracted>) => {
+      const { deps } = world({ files: { [P('long.pdf')]: manyPagePdf(lines) }, reads: { LONGPDF: doc({ transactions: days(1, 30, (d) => [tx(d, 500, 'Received money')]), ...over }) } });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+      assert(r.ok);
+      return r.seen?.foreign ?? r.seen;
+   };
+   assertEquals([await go({}), await go({ institution: 'Wise', currency: 'AUD' })], [undefined, true]);
 });
 
 Deno.test('the transactions list of Wise in their own name is a history; an earnings page or another name is not', () => {

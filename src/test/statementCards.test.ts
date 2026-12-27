@@ -206,14 +206,28 @@ describe('a quiet account: it still helps, and she asks once for the one they us
       expect(byText(/^Send /)).toBeUndefined();
    });
    it('an account in another money (Wise, Australian dollars): still asked for the one they spend from', async () => {
-      // On 2026-12-27 the pay account showed nothing, and the second one showed ₱3,190 of betting.
+      // Pay lands on Wise and is spent from another account. In pesos it is plenty of money, so never "I don't see much".
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
       await settle();
-      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 1280, rows: 12 }, intake_read: { currency: 'AUD' } }));
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 48000, rows: 40, foreign: true }, intake_read: { currency: 'PHP' } }));
       await addFiles([png()]);
       await click(byText('Send 1 page'));
       expect(api.submitStatement).not.toHaveBeenCalled();
-      expect(byText('Add another account')).toBeTruthy();
+      expect(line()).toContain('Which account do you spend from? Show me that one too.');
+      expect(line()).not.toMatch(/see much money|use it much/);
+      expect(container.textContent).toContain('GCash, Maya or your bank');
+      oneMain();
+      await click(byText('Add another account'));
+      expect(line()).toBe('Which one do you spend from?');
+      await click($('.chip[data-app=gcash]'));
+      await click($('[data-main]'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'second_account', 'gcash');
+      // Their GCash is in the same statement now: the server no longer says foreign, and nobody is asked twice.
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 48000, rows: 90 } }));
+      await addFiles([png('g.png')]);
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 48000, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('Send 2 pages'));
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
    });
    it('enough money moving, or a reader that does not say: sent straight away', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));

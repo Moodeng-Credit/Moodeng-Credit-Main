@@ -20,6 +20,7 @@ import {
    requestIdLoans,
    type TxLine
 } from './intakeInterviewSignals.ts';
+import { cameBack } from './cameBack.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
 
 /** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
@@ -66,21 +67,21 @@ const clock = (text: string): string | null => {
    if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0;
    return `${String(h).padStart(2, '0')}:${m[2]}`;
 };
+/** The reader's rows we can use: dated, with an amount. Pure. */
+const usableRows = (doc: Pick<Extracted, 'transactions'>): ExtractedTransaction[] =>
+   doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0).slice(0, HISTORY_MAX_LINES);
 /** The reader's rows as plain lines: amount always positive, direction separate, the time when the row prints one. Pure. */
 export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
-   doc.transactions
-      .filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0)
-      .slice(0, HISTORY_MAX_LINES)
-      .map((t) => {
-         const time = clock(`${t.source_text}`);
-         return {
-            date: t.date.slice(0, 10),
-            time,
-            amount: Math.abs(t.amount),
-            dir: t.amount > 0 ? ('in' as const) : ('out' as const),
-            text: `${t.description} ${t.source_text}`.slice(0, 200)
-         };
-      });
+   usableRows(doc).map((t) => {
+      const time = clock(`${t.source_text}`);
+      return {
+         date: t.date.slice(0, 10),
+         time,
+         amount: Math.abs(t.amount),
+         dir: t.amount > 0 ? ('in' as const) : ('out' as const),
+         text: `${t.description} ${t.source_text}`.slice(0, 200)
+      };
+   });
 
 /** Words around a sender's name that say nothing about who it is. */
 const NOT_A_NAME = new Set(
@@ -167,8 +168,9 @@ export const historyFacts = (
    const lines = toLines(doc);
    const gaps = historyGaps(lines, today);
    const dates = lines.map((l) => l.date).sort();
-   const ins = lines.filter((l) => l.dir === 'in');
-   const loans = requestIdLoans(doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date)).slice(0, HISTORY_MAX_LINES));
+   const rows = usableRows(doc);
+   // Not money they got: a loan we can prove (requestIdLoans), and their own payment coming back (cameBack).
+   const notTheirs = new Set([...requestIdLoans(rows), ...rows.filter(cameBack)]);
    const night = nightPays(lines, lists.merchants);
    const unnamed = unnamedRuns(doc.transactions).slice(0, 6);
    return {
@@ -181,12 +183,13 @@ export const historyFacts = (
       stops_early: gaps.stopsEarly,
       missing: gaps.missing,
       short: gaps.short,
-      largest_in: [...ins]
+      // Nobody is asked who sent them their own payment back.
+      largest_in: lines
+         .filter((l, i) => l.dir === 'in' && !cameBack(rows[i]))
          .sort((a, b) => b.amount - a.amount)
          .slice(0, 3)
          .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
-      // A loan is not money they earn: without the ones we can prove (requestIdLoans).
-      money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0) - loans.reduce((n, t) => n + t.amount, 0)),
+      money_in: Math.round(rows.reduce((n, t) => (t.amount > 0 && !notTheirs.has(t) ? n + t.amount : n), 0)),
       bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
       ...(night ? { night_pays: night } : {}),
       ...(unnamed.length ? { unnamed_pays: unnamed } : {})

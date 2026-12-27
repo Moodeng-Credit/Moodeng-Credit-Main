@@ -1,5 +1,6 @@
 // A statement in another currency (George, 2026-12-27): a Wise history in Australian dollars was kept as if the dollars were
-// pesos. 1,000 dollars read as ₱1,000, so the app called the account quiet and asked for a second bank.
+// pesos: 1,000 dollars read as ₱1,000. (The question for a second account was right, for another reason: people are paid on
+// Wise and spend from another account. It is asked for every account in another currency: statementRead's seen.foreign.)
 //   - Every file's rows are turned into pesos before they join the statement (rates: foreignPay.ts, the only list). A row
 //     from another currency keeps its code in `cur`; no `cur` = pesos. The printed amount stays in source_text.
 //   - A currency we have no rate for is never read as pesos: its rows keep their own amount and never count as money in.

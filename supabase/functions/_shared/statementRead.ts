@@ -116,8 +116,10 @@ export type StatementReadReply =
         /**
          * What every file so far shows, last 35 days: money in and the number of rows. The phone uses it to ask for
          * a second account when this one shows little (machine.isQuiet). Left out for a long PDF (not every row read).
+         * foreign = every row is in another currency (Wise, PayPal, Payoneer): asked for the account they spend from,
+         * however much comes in (2026-12-27: pay lands on Wise, betting and bills are on the account they spend from).
          */
-        seen?: { money_in: number; rows: number };
+        seen?: { money_in: number; rows: number; foreign?: true };
         intake_read?: unknown;
      };
 
@@ -432,6 +434,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const moneyIn = m ? historyFacts({ transactions: once.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) }, lists, null, today).money_in : once === recent ? facts.money_in : historyFacts({ transactions: once }, lists, null, today).money_in;
    // Money in a currency we have no rate for: how much came in is not known, so nothing is said about it.
    const noRate = recent.some((t) => t.cur && !PER_USD[t.cur]);
+   // Known from the first row on, also for a long PDF and for a currency we have no rate for.
+   const foreign = recent.length > 0 && recent.every((t) => t.cur);
    const spans = counted.filter((r): r is Range => Boolean(r));
    const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
@@ -534,7 +538,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       ...(worst === 'unreadable' && results.filter((x) => x.out.problem === 'unreadable').every((x) => 'cut' in x && x.cut) ? { cut: true } : {}),
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
-      ...(pageCapped || row.page_capped || noRate ? {} : { seen: { money_in: Math.round(Number(moneyIn) || 0), rows: recent.length } }),
+      ...((pageCapped || row.page_capped || noRate) && !foreign ? {} : { seen: { money_in: Math.round(Number(moneyIn) || 0), rows: recent.length, ...(foreign ? { foreign: true as const } : {}) } }),
       ...(intakeRead ? { intake_read: intakeRead } : {})
    };
 }

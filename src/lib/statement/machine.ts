@@ -34,8 +34,11 @@ export type ReadReply = {
    cut?: boolean;
    locked_path: string | null;
    coverage: CoverageView & { window: Range };
-   /** Money in and rows over every file so far; missing on an older reader or a long PDF (then nobody is asked). */
-   seen?: { money_in: number; rows: number } | null;
+   /**
+    * Money in and rows over every file so far; missing on an older reader or a long PDF (then nobody is asked).
+    * foreign = every row is in another currency (Wise, PayPal, Payoneer).
+    */
+   seen?: { money_in: number; rows: number; foreign?: boolean } | null;
    intake_read?: unknown;
 };
 
@@ -147,16 +150,19 @@ export const canSubmit = (c: Pick<CoverageView, 'complete'> | null, thatIsAll: b
 // other lenders and that the account is theirs. But it is not where their money moves, so before Send we ask once
 // for the account they use most (Maya, their bank…). Its pages join the same statement. Never blocks: "This is
 // the only one I use" sends it as it is and the team card says so.
+// An account in another currency (Wise, PayPal) is where pay lands, not where it is spent (2026-12-27): asked too, however
+// much comes in.
 /** Less money in than this over the days seen = a quiet account. */
 export const QUIET_IN_PHP = 5000;
 /** Fewer rows than this = a quiet account, whatever the amounts. */
 export const QUIET_ROWS = 5;
-/** Does what was read so far show little? Unknown (an older reader, a long PDF) = no. Pure. */
+/** Do we still need the account they use most: little money here, or another currency? Unknown (an older reader, a long PDF) = no. Pure. */
 export const isQuiet = (seen: ReadReply['seen']) =>
-   Boolean(seen) &&
-   Number.isFinite(seen?.money_in) &&
-   Number.isFinite(seen?.rows) &&
-   ((seen?.money_in ?? 0) < QUIET_IN_PHP || (seen?.rows ?? 0) < QUIET_ROWS);
+   seen?.foreign === true ||
+   (Boolean(seen) &&
+      Number.isFinite(seen?.money_in) &&
+      Number.isFinite(seen?.rows) &&
+      ((seen?.money_in ?? 0) < QUIET_IN_PHP || (seen?.rows ?? 0) < QUIET_ROWS));
 /**
  * The days are all in, so Send stays in reach: on the steps for one more account and on the card of a refused picture
  * there was only "Add it again", and nobody could send the full month we already had (2026-12-27). Pure.
