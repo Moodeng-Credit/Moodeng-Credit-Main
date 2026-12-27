@@ -67,6 +67,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
+import { requestAlreadyIn } from '@/lib/requestAlreadyIn';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
 import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
@@ -125,6 +126,7 @@ import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestMo
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import { CurrentLimitProvider } from '@/views/dashboard-v2/currentLimit';
@@ -763,31 +765,21 @@ function RequestBoard$() {
    // still to pay instead of a form with $0 to borrow. Not while a request is being sent (it uses the limit itself),
    // in the tours, or for Indonesia (its own form). `formOpen` is the form really being on screen: the question cards
    // before it, the saved request and the team's copy all follow it.
-   const payFirst = useMemo(
-      () =>
-         isAuthenticated &&
-         isBorrower &&
-         !isIndo &&
-         !isReferralTestMode &&
-         !isLenderTourPreview &&
-         !shouldShowBorrowerTour &&
-         !isSubmitting &&
-         effectiveCreditLimit > 0 &&
-         availableCreditLimit <= 0
-            ? openLoanFirst(borrowerCreditLoans)
-            : null,
-      [
-         availableCreditLimit,
-         borrowerCreditLoans,
-         effectiveCreditLimit,
-         isAuthenticated,
-         isBorrower,
-         isIndo,
-         isLenderTourPreview,
-         isReferralTestMode,
-         isSubmitting,
-         shouldShowBorrowerTour
-      ]
+   const isLimitUsedUp =
+      isAuthenticated &&
+      isBorrower &&
+      !isIndo &&
+      !isReferralTestMode &&
+      !isLenderTourPreview &&
+      !shouldShowBorrowerTour &&
+      !isSubmitting &&
+      effectiveCreditLimit > 0 &&
+      availableCreditLimit <= 0;
+   const payFirst = useMemo(() => (isLimitUsedUp ? openLoanFirst(borrowerCreditLoans) : null), [borrowerCreditLoans, isLimitUsedUp]);
+   // The same with nothing to pay yet: a request that waits uses the whole limit, so say it is already in.
+   const requestIn = useMemo(
+      () => (isLimitUsedUp && payFirst === null ? requestAlreadyIn(borrowerCreditLoans) : null),
+      [borrowerCreditLoans, isLimitUsedUp, payFirst]
    );
    const cardsV2 = useCardsV2Enabled();
    // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
@@ -811,7 +803,9 @@ function RequestBoard$() {
       opened: showModal && payFirst === null && !signFirst && !signDealFirst,
       ready: hasLoadedRequestBoardLoans
    });
-   const formOpen = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   // A raise they claim there can free part of the limit: only after it, "your request is already in".
+   const formWanted = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   const formOpen = formWanted && requestIn === null;
    const handleClaimedFirst = (newLimit: number) => {
       claimFirst.onClaimed();
       const amount = amountAfterClaim(loanAmount, availableCreditLimit, newLimit - usedCreditAmount);
@@ -1025,7 +1019,7 @@ function RequestBoard$() {
    refreshMyRequestRef.current = myRequest.refresh;
    const cardLanguage = locale === 'fil' ? 'fil' : 'en';
    const [dismissedRequest, setDismissedRequest] = useState(dismissedRequestCard);
-   const draftInMotion = !formOpen && !payFirst && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
+   const draftInMotion = !formOpen && !payFirst && !requestIn && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
    const myDraft = draftInMotion && requestCardId(draftInMotion) !== dismissedRequest ? draftInMotion : null;
    const pendingTeamDraftRef = useRef<LoanRequestDraftRow | null>(null);
    const teamDraftTimerRef = useRef<number | null>(null);
@@ -1067,9 +1061,9 @@ function RequestBoard$() {
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
       // The loans can load a moment after the form opened: with nothing left to borrow, what it had is not a request.
-      if (payFirst) cancelTeamDraft();
+      if (payFirst || requestIn) cancelTeamDraft();
       else if (!formOpen) flushTeamDraft();
-   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst]);
+   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst, requestIn]);
    const writeTeamDraftNow = useCallback(
       (step: LoanRequestStopStep) => {
          if (!canMirrorTeamDraft) return;
@@ -1320,7 +1314,7 @@ function RequestBoard$() {
             return;
          }
 
-         if (freshAvailable <= 0 && payFirst) {
+         if (freshAvailable <= 0 && (payFirst || requestIn)) {
             setShowModal(true);
             return;
          }
@@ -2565,6 +2559,16 @@ function RequestBoard$() {
       setPendingSubmittedRequestId(null);
    }, [pendingSubmittedRequestId]);
 
+   // From the "your request is already in" card: to that request on the board, like after sending it.
+   const handleSeeMyRequest = () => {
+      handleCloseModal();
+      if (!requestIn) return;
+      setSearchLoan('');
+      setCustomAmount('');
+      setFilters(getDefaultRequestFilters());
+      setHighlightedRequestId(requestIn.loanId);
+   };
+
    const firstName = user?.displayName?.split(' ')[0] || user?.username?.split(' ')[0] || user?.username || 'there';
    const displayFirstName =
       effectiveUser?.displayName?.split(' ')[0] || effectiveUser?.username?.split(' ')[0] || effectiveUser?.username || firstName;
@@ -3205,6 +3209,9 @@ function RequestBoard$() {
             <OldLoanFirst onClose={handleCloseModal}>
                <LoanDealCard deal={loanDeal} locale={locale} />
             </OldLoanFirst>
+         ) : null}
+         {formWanted && requestIn ? (
+            <RequestAlreadyInCard onSee={handleSeeMyRequest} request={requestIn} status={sentRequestCard(myRequest.read, requestIn.loanId)} />
          ) : null}
          {showModal && claimFirst.step === 'wait' && payFirst === null && !signFirst && !signDealFirst ? <LoanFormLoading /> : null}
          {claimFirst.step === 'claim' ? (

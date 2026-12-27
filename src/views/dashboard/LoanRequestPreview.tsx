@@ -5,6 +5,7 @@ import { toLocalDateString } from '@/utils/dateFormatters';
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
@@ -12,6 +13,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { loanDealSample } from '@/lib/loanDeal';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
 import { openLoanFirst } from '@/lib/openLoanFirst';
+import type { RequestCard } from '@/lib/requestStatus';
 import type { LoanAccessStatus, User } from '@/types/authTypes';
 import { LoanStatus, RepaymentStatus } from '@/types/loanTypes';
 
@@ -55,6 +57,15 @@ const PREVIEW_OWED: Record<string, Parameters<typeof openLoanFirst>[0]> = {
    ]
 };
 
+// ?in=team|needs|board|call|day|two: the card shown while a waiting request uses the whole limit; anything else, its place isn't known.
+const PREVIEW_STATUS: Record<string, RequestCard> = {
+   team: { key: 'team', now: 1, items: [] },
+   needs: { key: 'needs_you', now: 0, items: [{ kind: 'paper', label: 'Payslip' }] },
+   board: { key: 'on_board', now: 3, items: [] },
+   call: { key: 'call', now: 1, items: [] },
+   two: { key: 'team', now: 1, items: [] }
+};
+
 export default function LoanRequestPreview() {
    const clickOutsideRef = useRef<HTMLDivElement>(null);
    const successRef = useRef<HTMLDivElement>(null);
@@ -94,6 +105,18 @@ export default function LoanRequestPreview() {
    if (owed) {
       const offer = oldLoan ? <OldLoanCard locale={locale} onStarted={() => {}} plan={oldLoanSample('offered')} preview /> : null;
       return <OpenLoanFirstCard offer={offer} onClose={() => {}} onRepay={() => {}} open={owed} />;
+   }
+
+   const waiting = params.get('in');
+   if (waiting !== null) {
+      const count = waiting === 'two' ? 2 : 1;
+      return (
+         <RequestAlreadyInCard
+            onSee={() => {}}
+            request={{ loanId: 'preview-request', count, amount: 15 * count, isDayOver: waiting === 'day' }}
+            status={PREVIEW_STATUS[waiting] ?? null}
+         />
+      );
    }
 
    if (deal?.contract) {
