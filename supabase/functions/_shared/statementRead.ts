@@ -35,6 +35,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
+import { currencyOf, PER_USD } from './foreignPay.ts';
 import { cutOffRefused, type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
@@ -53,6 +54,7 @@ import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, pho
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname, typedTries } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
+import { countedCurrency, moneyInOnce, pesosOf, rowsInPesos, type StatementTx } from './statementMoney.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -190,6 +192,17 @@ const NO_DATE = /^\s*nodate\s*:|(transaction|history|list|rows?|entries)[^.]*\b(
 export const undatedList = (reason: string | null | undefined) => NO_DATE.test(String(reason ?? ''));
 const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
 
+/**
+ * The list of a pay app like Wise, PayPal or Payoneer in their own name (2026-12-27: two of these were refused as "a photo"). The
+ * reader calls it freelance_earnings, the type for a freelancer's payouts. Their name, dated rows, and money going out as
+ * well as in: an account's history. An earnings page (Upwork) shows no name or nothing going out, and stays refused. Pure.
+ */
+const ownWalletList = (doc: Extracted | null, accountNames: readonly string[]): boolean => {
+   if (doc?.doc_type !== 'freelance_earnings' || !doc.holder_name || !accountNames.some((n) => namesMatch(doc.holder_name, n))) return false;
+   const dated = doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(String(t.date ?? '')) && Number.isFinite(t.amount));
+   return dated.some((t) => t.amount > 0) && dated.some((t) => t.amount < 0);
+};
+
 /** One file's read → its problem (if any) and the rows that count. Pure. */
 export const classifyRead = (
    r: { read: IncomeProofRead; doc: Extracted | null },
@@ -204,7 +217,7 @@ export const classifyRead = (
    const noDates = amounts.length > 0 && !amounts.some((t) => /^\d{4}-\d{2}-\d{2}/.test(String(t.date ?? '')));
    if ((!docType || HISTORY_TYPES.has(docType)) && !(r.read.period_start || r.read.period_end) && (noDates || undatedList(r.read.problem ?? r.doc?.unreadable_reason)))
       return { problem: 'unreadable', docWord: null, rows: [], undated: true };
-   if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
+   if (docType && !HISTORY_TYPES.has(docType) && !ownWalletList(r.doc, ctx.accountNames)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
       // Refused for its cut-off amounts (incomeDocs cutOffRefused, never with the switch off): the photo is clear, so the card asks for the whole page, not a clearer one.
@@ -371,15 +384,18 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // Pages of a long scan nobody could read (and no listed name in the ones read): not passed quietly, asked for again.
          if (!r || (scanned?.unread && !scanned.names.length)) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
+         // Another currency (Wise in Australian dollars): pesos from here on, never the bare number (statementMoney.ts).
+         const cur = r.doc?.currency ?? r.read.currency;
+         const rows = rowsInPesos(c.rows, cur);
          // Rows on the photo but not one line in the betting read: that read saw nothing, so it is not a check.
          if (photo) base.gambling = photoMark(photo, c.rows.length);
          if (photo?.bet) base.bet = photo.bet;
          // Every page of the file was read: what it prints can be held against its rows (cutOf).
          const { period_end: end, opening_balance: open, closing_balance: close } = r.doc ?? {};
-         if (!c.problem && !longScan && !(r.failedPages ?? 0) && (base.pages ?? 0) <= STATEMENT_MAX_PAGES && isIsoDay(end) && open != null && close != null) base.printed = { to: end, open, close };
+         if (!c.problem && !longScan && !(r.failedPages ?? 0) && (base.pages ?? 0) <= STATEMENT_MAX_PAGES && isIsoDay(end) && open != null && close != null) base.printed = { to: end, open: pesosOf(open, cur), close: pesosOf(close, cur) };
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today, { photo: base.mime.startsWith('image/') });
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true, cut: c.cut === true };
       })
    );
    // Our reader broke (no AI credit, no answer): nothing is known about their file. Never "wrong document" or "can't read
@@ -405,12 +421,17 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const coverage = coverageOf(counted, today, { minDays, month });
    if (coverage.month) for (const x of results) if (x.out.problem === 'old' && x.out.to && x.out.to >= coverage.month.to) x.out.problem = null;
    const since = [addDays(today, -(LOOKBACK_DAYS - 1)), ...(coverage.month ? [coverage.month.from] : [])].sort()[0];
-   const recent = merged.filter((t) => t.date.slice(0, 10) >= since && t.date.slice(0, 10) <= today);
+   const recent: StatementTx[] = merged.filter((t) => t.date.slice(0, 10) >= since && t.date.slice(0, 10) <= today);
    const lists = await deps.lists().catch(() => DEFAULT_LISTS);
    const facts = historyFacts({ transactions: recent }, lists, null, today);
+   // Two currencies: the money in of one of them only, the pay sent on from Wise to the bank is the same money twice.
+   const countedIn = countedCurrency(recent);
+   const once = moneyInOnce(recent, countedIn);
    // Money in is one month's: with last month's statement accepted, pages of this month never add to it.
    const m = coverage.month;
-   const moneyIn = m ? historyFacts({ transactions: recent.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) }, lists, null, today).money_in : facts.money_in;
+   const moneyIn = m ? historyFacts({ transactions: once.filter((t) => t.date.slice(0, 10) >= m.from && t.date.slice(0, 10) <= m.to) }, lists, null, today).money_in : once === recent ? facts.money_in : historyFacts({ transactions: once }, lists, null, today).money_in;
+   // Money in a currency we have no rate for: how much came in is not known, so nothing is said about it.
+   const noRate = recent.some((t) => t.cur && !PER_USD[t.cur]);
    const spans = counted.filter((r): r is Range => Boolean(r));
    const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
@@ -422,7 +443,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       .flatMap((f) => (Array.isArray(f.gambling?.names) ? f.gambling.names : []));
    const summary: Record<string, unknown> = {
       days_covered: coverage.days,
-      income_in_php: moneyIn,
+      income_in_php: noRate && !moneyIn ? null : moneyIn,
       date_from: spans.length ? spans.map((r) => r.from).sort()[0] : null,
       date_to: spans.length ? spans.map((r) => r.to).sort().slice(-1)[0] : null,
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
@@ -452,20 +473,30 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    // Registration: the same read is the income questions' GCash history (the interviewer follows up on it).
    let intakeRead: unknown;
    if (row.context === 'registration' && row.pre_screening_id && firstRead && merged.length) {
+      // Every row is in pesos by now (rowsInPesos), so the read is too. Its own currency stays only when we have no rate for it.
+      const paper = currencyOf(firstRead.read.currency);
+      const inPesos = countedIn ? { currency: 'PHP' } : {};
       const synth: IncomeProofRead = {
          ...firstRead.read,
+         ...(paper === 'PHP' ? {} : inPesos),
          period_start: summary.date_from as string | null,
          period_end: summary.date_to as string | null,
          months_covered: Math.max(1, Math.round(coverage.days / 30)),
          transactions: recent.length,
          monthly_in: moneyIn
       };
-      const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
+      const doc = firstRead.doc
+         ? {
+              ...firstRead.doc,
+              ...(paper === 'PHP' ? {} : { ...inPesos, opening_balance: firstRead.doc.opening_balance && pesosOf(firstRead.doc.opening_balance, paper), closing_balance: firstRead.doc.closing_balance && pesosOf(firstRead.doc.closing_balance, paper) }),
+              transactions: once
+           }
+         : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
       // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
       // Pay is worked out from every deposit read and the days every file shows, not from the last 35 days against the
       // first date of all (2026-12-24: each payday before those 35 days then counted as "no pay").
-      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today, pay: { rows: merged, seen: spans } });
+      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today, pay: { rows: moneyInOnce(merged, countedIn), seen: spans } });
       // TOO THIN (2026-12-13): a few days, or a history that ended weeks ago, is not a month of income: it stays the
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
@@ -475,9 +506,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
       // view already know. Their own money in is not asked about as someone else's (the account's real name).
-      if (doc && read.readable && (read.currency ?? 'PHP').toUpperCase() === 'PHP' && deps.asksOn) {
+      // Peso papers and peso rows only: "₱35,000 came in" says nothing to somebody whose screen shows 1,000 dollars.
+      if (doc && read.readable && paper === 'PHP' && deps.asksOn) {
          if (await deps.asksOn(userId, row.pre_screening_id).catch(() => false)) {
-            const facts = scanFacts(doc, { holderName: account.names[0] ?? null });
+            const facts = scanFacts({ ...doc, transactions: once.filter((t) => !t.cur) }, { holderName: account.names[0] ?? null });
             const lines = Array.isArray(doc.payslip?.deduction_lines) && doc.payslip.deduction_lines.length > 0;
             intakeRead = withAsks(read, asksOf('gcash', facts, { lines }));
          }
@@ -502,7 +534,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       ...(worst === 'unreadable' && results.filter((x) => x.out.problem === 'unreadable').every((x) => 'cut' in x && x.cut) ? { cut: true } : {}),
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
-      ...(pageCapped || row.page_capped ? {} : { seen: { money_in: Math.round(Number(moneyIn) || 0), rows: recent.length } }),
+      ...(pageCapped || row.page_capped || noRate ? {} : { seen: { money_in: Math.round(Number(moneyIn) || 0), rows: recent.length } }),
       ...(intakeRead ? { intake_read: intakeRead } : {})
    };
 }

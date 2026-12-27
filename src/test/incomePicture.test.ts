@@ -66,7 +66,15 @@ describe('deductionType', () => {
       expect(deductionType('HDMF SLOAN')).toBe('loans');
       for (const label of ['SSS SLOAN', 'Pag-IBIG MP Ln', 'SUNNY SAVINGS BANK', 'SUNNYBANK', 'Demo Lending Corp', 'Tendo Deduction'])
          expect([label, isLoanLine(label)]).toEqual([label, true]);
-      for (const label of ['SSS Contribution', 'HDMF MP2 - 1', 'Provident Fund', 'Cooperative Share', 'Meals', 'Other Deductions', 'Total Deductions'])
+      for (const label of [
+         'SSS Contribution',
+         'HDMF MP2 - 1',
+         'Provident Fund',
+         'Cooperative Share',
+         'Meals',
+         'Other Deductions',
+         'Total Deductions'
+      ])
          expect([label, isLoanLine(label)]).toEqual([label, false]);
       // The label alone does not say what a bank line is for: the sort stays, and they are asked (notAddingUp.ts).
       expect(deductionType('SUNNYBANK')).toBe('unexplained');
@@ -83,6 +91,21 @@ describe('deductionType', () => {
 });
 
 describe('payslip split', () => {
+   it('a 13th month: the printed pay is shown, the normal pay is kept next to it, from a photo and from a paper', () => {
+      const slip = {
+         employer: 'Test Works Inc.',
+         gross_pay: 28000,
+         net_pay: 27000,
+         total_deductions: 1000,
+         one_time_pay: [{ label: '13th Month Pay', amount: 18000 }]
+      };
+      const photo = buildIncomePicture({ docs: [], scans: [scan({ payslip: { ...slip, deductions: [] } })] })?.payslip;
+      const paper = buildIncomePicture({ docs: [payslipDoc(slip)], scans: [] })?.payslip;
+      for (const p of [photo, paper]) expect(p).toMatchObject({ gross: 28000, net: 27000, oneTime: { php: 18000, normalNet: 9000 } });
+      const plain = buildIncomePicture({ docs: [payslipDoc({ ...slip, one_time_pay: undefined })], scans: [] })?.payslip;
+      expect(plain).not.toHaveProperty('oneTime');
+   });
+
    it('lines by kind, shares of gross that add up to the whole', () => {
       const pic = buildIncomePicture({
          docs: [],

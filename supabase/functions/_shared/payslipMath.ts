@@ -1,5 +1,6 @@
 // A payslip's money and whether it adds up. Pure, and light to import: the website's checks read this too, and incomeDocs.ts
 // (which re-exports it) brings a PDF reader along.
+import type { PayLine } from './oneTimePay.ts';
 import { settledByLines } from './payslipLines.ts';
 
 type Nullable<T> = T | null;
@@ -34,6 +35,11 @@ export type Payslip = {
     */
    pay_date?: Nullable<string>;
    paid_to?: Nullable<string>;
+   /**
+    * 13th month, bonuses and other pay that does not come every payday, as printed (oneTimePay.ts). Still inside gross_pay and
+    * net_pay above, which stay as printed. Absent = none on it, or a read from before 2026-12-27.
+    */
+   one_time_pay?: PayLine[];
 };
 
 type ListedSlip = { period_start: string | null; period_end: string | null; gross_pay: number | null; net_pay: number | null };

@@ -70,7 +70,8 @@ import { againstPapers, ASK_ROUNDS_SWITCH, askRounds, nextRound, REQUEST_QUESTIO
 import { loadDoubts } from './notAddingUpLoad.ts';
 import { type NudgePaper, paperLines } from './paperNudge.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
-import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
+import { frequencyOf, type HalfAsk, halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
+import { normalPay, oneTimeLines } from './oneTimePay.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
@@ -222,6 +223,8 @@ export type Metrics = {
    net_pay: Nullable<number>;
    /** Payslips: pay before deductions. Absent on rows saved before 2026-12-03 (backfilled by migration). */
    gross_pay?: Nullable<number>;
+   /** 13th month and bonuses on the payslip, left out of net_pay and gross_pay here (oneTimePay.ts). Absent = none. */
+   one_time_pay?: number;
    /**
     * Money in per month after taking out what is plainly not income (notIncomeRows): what stands in for income
     * when there is no payslip and no pay deposit. Null = the read can't be trusted, so no figure at all. Absent
@@ -283,7 +286,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
-- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. If it still does not fit, copy the numbers as printed: never change one, or work one out, to make the sum fit. When there are several payslips, "payslip" is ONE of them, the newest: gross_pay, total_deductions, net_pay and every deduction all come from that one paper, never added up or mixed with another payslip's. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed.
+- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to", "one_time_pay"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. If it still does not fit, copy the numbers as printed: never change one, or work one out, to make the sum fit. When there are several payslips, "payslip" is ONE of them, the newest: gross_pay, total_deductions, net_pay and every deduction all come from that one paper, never added up or mixed with another payslip's. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed. one_time_pay: the pay lines on that payslip that do not come every payday: 13th or 14th month pay, a year-end, mid-year, Christmas or anniversary bonus, a cash gift, unused leave paid out in cash, signing or loyalty pay: [{"label": "13th Month Pay", "amount": 12000}], each copied as printed, with the amount of this pay period only (never a year-to-date, accrued or balance column). They stay inside gross_pay and net_pay: never take them out yourself. [] when there is none. Basic pay, overtime, night differential, holiday pay, allowances, commission, incentives and attendance or performance bonuses are normal pay: leave those out.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -484,6 +487,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
          .sort((a, b) => b.monthly - a.monthly)
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
+   // A month of pay, so without the 13th month and one-time bonuses. The payslip itself keeps its printed numbers.
+   const slip = doc.payslip ? normalPay(doc.payslip) : null;
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
    const notIncome = notIncomeRows(tx);
    const incomeIn = round2(Math.max(0, totalIn - notIncome.reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
@@ -506,8 +511,9 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       regular_deposits: regular,
       pay,
       largest_in: largest && totalIn > 0 ? { amount: largest.amount, share: round2(largest.amount / totalIn), ref: largest.ref } : null,
-      net_pay: doc.payslip?.net_pay ?? null,
-      gross_pay: doc.payslip?.gross_pay ?? null
+      net_pay: slip?.net ?? null,
+      gross_pay: slip?.gross ?? null,
+      ...(slip?.one_time ? { one_time_pay: slip.one_time } : {})
    };
 };
 
@@ -717,6 +723,9 @@ export const monthlyIncome = (metrics: Metrics) => {
    return metrics.pay?.monthly || (metrics.income_in !== undefined ? (metrics.income_in ?? 0) : metrics.monthly_in);
 };
 
+/** A payslip's take-home pay without the 13th month and one-time bonuses; null = no payslip, or nothing else on it. Pure. */
+const slipPay = (doc: Pick<Extracted, 'payslip'>): number | null => (doc.payslip ? normalPay(doc.payslip).net : null);
+
 /**
  * Regular pay is shown: a payslip's net pay, or the deposit that looks like pay (metrics.pay: about a month
  * apart, a real share of the money in). Until 2026-12-12 ANY amount seen in two calendar months counted
@@ -724,7 +733,7 @@ export const monthlyIncome = (metrics: Metrics) => {
  * "Regular income ✅" and earned the 20 points. Rows saved before `pay` existed keep the old rule. Pure.
  */
 export const hasRegularPay = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics) =>
-   !!doc.payslip?.net_pay || (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay);
+   !!slipPay(doc) || (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay);
 
 /** monthlyIncome in USD. */
 export const monthlyIncomeUsd = (doc: Extracted, metrics: Metrics) => {
@@ -779,7 +788,8 @@ export const FIRST_LOAN_USD = { amount: 20, repay: 22 };
  */
 export const payPicture = (doc: Extracted, metrics: Metrics, loan: Pick<LoanContext, 'total_repayment'> | null) => {
    const p = doc.payslip;
-   const gross = p?.gross_pay && p.gross_pay > 0 ? p.gross_pay : null;
+   const normal = p ? normalPay(p) : null;
+   const gross = normal?.gross && normal.gross > 0 ? normal.gross : null;
    const deductions = p?.total_deductions != null && p.total_deductions >= 0 ? p.total_deductions : null;
    const leftoverUsd = monthlyIncomeUsd(doc, metrics);
    const repay = loan?.total_repayment ?? FIRST_LOAN_USD.repay;
@@ -789,7 +799,9 @@ export const payPicture = (doc: Extracted, metrics: Metrics, loan: Pick<LoanCont
       gross_pay: gross,
       deductions,
       deduction_share: gross && deductions != null ? Math.round((deductions / gross) * 100) / 100 : null,
-      leftover_monthly: p?.net_pay ?? null,
+      leftover_monthly: normal?.net ?? null,
+      // Said to the opinion, so that it does not take the bonus for a second, higher pay.
+      ...(normal?.one_time ? { one_time_pay_not_counted: normal.one_time } : {}),
       leftover_usd: leftoverUsd,
       repay_share_of_leftover: leftoverUsd ? Math.round((repay / leftoverUsd) * 100) / 100 : null,
       repay_judged: loan ? 'their loan' : `a first loan (repay $${FIRST_LOAN_USD.repay}), nothing asked yet`,
@@ -1175,7 +1187,8 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    const detectedMonthly = monthlyIncome(metrics);
    const incomeUsd = monthlyIncomeUsd(doc, metrics);
    // People often say their gross salary: a stated figure near the payslip's gross pay fits.
-   const grossFits = p?.gross_pay != null && p.gross_pay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= p.gross_pay * 1.15;
+   const grossPay = p ? normalPay(p).gross : null;
+   const grossFits = grossPay != null && grossPay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= grossPay * 1.15;
    if (ctx.statedMonthlyIncome && STATED_IN.has((doc.currency ?? 'PHP').toUpperCase()) && detectedMonthly > 0 && ctx.statedMonthlyIncome > detectedMonthly * 2 && !grossFits) {
       flags.push({
          code: 'income_below_stated',
@@ -1326,7 +1339,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    const income = monthlyIncome(metrics);
    const parts: ScorePart[] = [{ label: 'a money paper we could read', points: 20 }];
    // 1. A paper that says the pay.
-   const says = !!doc.payslip?.net_pay || (SAYS_TYPES.has(doc.doc_type) && income > 0);
+   const says = !!slipPay(doc) || (SAYS_TYPES.has(doc.doc_type) && income > 0);
    if (says) parts.push({ label: doc.payslip?.net_pay ? 'a payslip says the pay' : 'the platform says the earnings', points: 30 });
    else if (doc.doc_type === 'business_permit') parts.push({ label: 'a record of the business (says no income)', points: 20 });
    // 2. Money seen landing: judged from the deposits alone (a payslip sent in the same send says, it does not land).
@@ -1386,9 +1399,14 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
       lines.push(
          `Net pay ${money(doc.payslip.net_pay, cur)} (gross ${money(doc.payslip.gross_pay, cur)}, deductions ${money(doc.payslip.total_deductions, cur)})${doc.payslip.employer ? ` from ${doc.payslip.employer}` : ''}.`
       );
+      const normal = normalPay(doc.payslip);
+      if (normal.one_time > 0) {
+         const names = oneTimeLines(doc.payslip.one_time_pay).map((l) => `"${l.label.slice(0, 60)}"`).join(', ');
+         lines.push(`🎁 ${money(normal.one_time, cur)} of it is 13th-month or one-time bonus pay (${names}), not counted${normal.net != null ? `: a normal payday is ${money(normal.net, cur)}` : ''}.`);
+      }
       const pay = payPicture(doc, metrics, null);
       if (pay.deduction_share != null && pay.deduction_share >= 0.5) {
-         lines.push(`💸 Deductions take ${Math.round(pay.deduction_share * 100)}% of gross (likely salary loans, already paid before payday). Leftover ${money(doc.payslip.net_pay, cur)}/month is what repays us.`);
+         lines.push(`💸 Deductions take ${Math.round(pay.deduction_share * 100)}% of gross (likely salary loans, already paid before payday). Leftover ${money(pay.leftover_monthly ?? doc.payslip.net_pay, cur)}/month is what repays us.`);
       }
    }
    const job = jobStability(doc, metrics);
@@ -1834,6 +1852,7 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
    ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
    ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {}),
    // Null too: the second look asks for the money only, and a pay date or bank it did not copy is not "not printed".
+   ...(first.one_time_pay !== undefined && again.one_time_pay === undefined ? { one_time_pay: first.one_time_pay } : {}),
    ...(first.pay_date !== undefined && again.pay_date == null ? { pay_date: first.pay_date } : {}),
    ...(first.paid_to !== undefined && again.paid_to == null ? { paid_to: first.paid_to } : {})
 });
@@ -1913,6 +1932,12 @@ export const moneyCutOff = (raw: Record<string, unknown>): boolean => {
    return raw.money_cut_off === true && !rows.some((t) => t && numOrNull(t.amount) != null);
 };
 
+/** The 13th month and bonuses the reader copied, only when there are any: a payslip without them keeps its old shape. Pure. */
+const oneTimeOf = (p: Record<string, unknown>): Pick<Payslip, 'one_time_pay'> => {
+   const lines = oneTimeLines(sectionsOf(p.one_time_pay));
+   return lines.length ? { one_time_pay: lines } : {};
+};
+
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
 /** The mark on one answer: also when the reader calls the page unreadable, unless that is for a blurry or dark photo. Pure. */
@@ -1951,7 +1976,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
       period_end: strOrNull(raw.period_end),
       opening_balance: numOrNull(raw.opening_balance),
       closing_balance: numOrNull(raw.closing_balance),
-      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...payoutOf(p), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
+      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...payoutOf(p), ...oneTimeOf(p), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
       fields: arr<Record<string, unknown>>(raw.fields).map((f) => ({
          key: String(f.key ?? ''),
          label: String(f.label ?? f.key ?? ''),
@@ -1980,7 +2005,8 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
          net_pay: numOrNull(x.net_pay),
          employer: strOrNull(x.employer),
          frequency: frequencyOf(x.frequency),
-         ...(numOrNull(x.total_deductions) != null ? { total_deductions: numOrNull(x.total_deductions) as number, deduction_sections: sectionsOf(x.deduction_sections) } : {})
+         ...(numOrNull(x.total_deductions) != null ? { total_deductions: numOrNull(x.total_deductions) as number, deduction_sections: sectionsOf(x.deduction_sections) } : {}),
+         ...oneTimeOf(x)
       })),
       // Only when the reader was asked for it and saw more than one account (ACCOUNTS_NOTE).
       ...(arr<unknown>(raw.page_accounts).length
@@ -2086,8 +2112,17 @@ export const pdfJpegs = (bytes: Uint8Array, max = 6): Uint8Array[] => {
 /** A photo's own full read of its payslip knows the deductions best: they go with it onto the list (payslipSum.ts). Pure. */
 const withTotals = (doc: Extracted, slips: Slip[]): Slip[] => {
    const p = doc.payslip;
-   const own = p?.total_deductions != null ? slipOf(p, slips) : undefined;
-   return own ? slips.map((s) => (s === own ? { ...s, total_deductions: p?.total_deductions as number, deduction_sections: p?.deduction_sections ?? [] } : s)) : slips;
+   const own = p && (p.total_deductions != null || p.one_time_pay?.length) ? slipOf(p, slips) : undefined;
+   if (!p || !own) return slips;
+   return slips.map((s) =>
+      s !== own
+         ? s
+         : {
+              ...s,
+              ...(p.total_deductions != null ? { total_deductions: p.total_deductions, deduction_sections: p.deduction_sections ?? [] } : {}),
+              ...(p.one_time_pay?.length ? { one_time_pay: p.one_time_pay } : {})
+           }
+   );
 };
 
 // ---- Joining the photos of one history (2026-12-27) ---------------------------------------------------
@@ -2204,7 +2239,6 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const payslip = (whole[0] ?? withPayslip[0])?.payslip ?? null;
    // A page whose payslip the AI did not list still counts as one, with its own days. Photographed twice, it is one.
    const slips = read.flatMap((p) => withTotals(p, p.slips?.length || halfPayslip(p) ? (p.slips ?? []) : slipsOf(p)));
-   const sameSlip = (a: Slip, b: Slip) => a.period_start === b.period_start && a.period_end === b.period_end && a.gross_pay === b.gross_pay && a.net_pay === b.net_pay;
    return {
       readable: true,
       unreadable_reason: null,
@@ -2221,7 +2255,7 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       transactions,
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
       id_numbers: read.flatMap((p) => p.id_numbers ?? []),
-      slips: slips.filter((s, i) => slips.findIndex((o) => sameSlip(o, s)) === i),
+      slips: slipsOnce(slips, (s) => JSON.stringify([s.period_start, s.period_end, s.gross_pay, s.net_pay])),
       ...(parts.some((p) => p.money_cut_off) ? { money_cut_off: true as const } : {})
    };
 };
@@ -2282,10 +2316,12 @@ export const onePayslip = (doc: Extracted): Extracted => {
    if (doc.doc_type !== 'payslip' || !p || slips.length < 2 || slipOf(p, slips)) return doc;
    const newest = slips.filter((s) => s.net_pay != null).sort((a, b) => (b.period_end ?? '').localeCompare(a.period_end ?? ''))[0];
    if (!newest) return doc;
+   const { one_time_pay: _notIts, ...rest } = p;
    return {
       ...doc,
       payslip: {
-         ...p,
+         ...rest,
+         ...(newest.one_time_pay?.length ? { one_time_pay: newest.one_time_pay } : {}),
          employer: newest.employer ?? p.employer,
          gross_pay: newest.gross_pay,
          net_pay: newest.net_pay,
@@ -2619,6 +2655,8 @@ export type IncomeProofRead = {
    /** Payslip only: pay before deductions, the deductions, and who pays them (2026-11-30). */
    gross_pay?: number | null;
    total_deductions?: number | null;
+   /** 13th month and bonuses on it, already left out of net_pay and gross_pay. Absent = none. */
+   one_time_pay?: number;
    employer?: string | null;
    /** How stable the pay looks, from the document only (jobStability). */
    job?: JobStability['kind'] | null;
@@ -2740,6 +2778,7 @@ export const readIncomeDoc = async (
       monthly_income_usd: monthlyIncomeUsd(doc, metrics),
       net_pay: metrics.net_pay,
       gross_pay: metrics.gross_pay ?? null,
+      ...(metrics.one_time_pay ? { one_time_pay: metrics.one_time_pay } : {}),
       total_deductions: added ? round2(added.gross! - added.net!) : (doc.payslip?.total_deductions ?? null),
       employer: doc.payslip?.employer ?? null,
       job: jobStability(doc, metrics).kind,
@@ -3054,7 +3093,7 @@ export const PAYSLIP_MONTH_SWITCH = 'payslip_month';
 export const PAYSLIP_LIST_NOTE = `
 
 ONE MORE KEY in the json object, "payslips":
-- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly", "total_deductions": 1500, "deduction_sections": [{"label": "Government", "amount": 1500}]}]. total_deductions and deduction_sections follow the same rules as in "payslip", for this payslip only, copied as printed: never change a number to make it add up, null when not printed. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly", "total_deductions": 1500, "deduction_sections": [{"label": "Government", "amount": 1500}], "one_time_pay": []}]. total_deductions and deduction_sections follow the same rules as in "payslip", for this payslip only, copied as printed: never change a number to make it add up, null when not printed. one_time_pay: this payslip's own lines, by the same rule as in "payslip"; [] when there is none. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
 
 /**
  * The money in one read, worked out with today's sums, so two reads of the same files can be compared (2026-12-22:
@@ -3072,6 +3111,7 @@ export const readNumbers = (doc: Extracted) => {
       months: m.months_covered,
       gross_pay: m.gross_pay ?? null,
       net_pay: m.net_pay,
+      one_time_pay: m.one_time_pay ?? 0,
       total_in: m.total_in,
       total_out: m.total_out,
       income_in: m.income_in ?? null,
@@ -3129,7 +3169,9 @@ export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'peri
    if (doc.slips?.length) return doc.slips;
    const p = doc.payslip;
    if (!p) return [];
-   return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null }];
+   // Its deductions only with a 13th month on it: they say whether that is inside the gross (normalPay).
+   const extra = p.one_time_pay?.length ? { one_time_pay: p.one_time_pay, ...(p.total_deductions != null ? { total_deductions: p.total_deductions } : {}) } : {};
+   return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null, ...extra }];
 };
 
 const pesoSlipsOf = (docs: Extracted[]): Slip[] => docs.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP').flatMap(slipsOf);
@@ -3203,14 +3245,19 @@ export const withoutPayPapers = <M extends Metrics | null>(metrics: M): M => {
    return rest as M;
 };
 
-/** The metrics with the month's pay in them (only when the payslips cover one). Pure. */
+/**
+ * The metrics with the month's pay in them (only when the payslips cover one). A payslip for the 13th month alone has no
+ * normal pay on it: then the payslip next to it in the send counts, as it shows. Pure.
+ */
 export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics =>
    !month
       ? metrics
       : {
            ...metrics,
            pay_month: { status: month.status, count: month.count },
-           ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {})
+           ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {}),
+           ...(month.status !== 'full' && metrics.one_time_pay && metrics.net_pay == null && metrics.gross_pay == null ? { net_pay: month.net, gross_pay: month.gross } : {}),
+           ...(month.status === 'full' && month.one_time ? { one_time_pay: month.one_time } : {})
         };
 
 const listed = (xs: string[], and: string) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}` : (xs[0] ?? ''));

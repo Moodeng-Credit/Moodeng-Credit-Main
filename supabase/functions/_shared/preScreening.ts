@@ -294,6 +294,7 @@ export const lockedPdfFacts = (r: IncomeProofRead) => ({
    ...(walletLines(r.wallet).length ? { wallet_pattern: walletLines(r.wallet) } : {}),
    ...(r.money ? { money: r.money } : {}),
    net_pay: r.net_pay,
+   ...(r.one_time_pay ? { one_time_pay_not_counted: r.one_time_pay } : {}),
    warnings: r.warnings
 });
 

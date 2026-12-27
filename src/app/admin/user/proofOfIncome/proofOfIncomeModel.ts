@@ -290,6 +290,8 @@ export function factsOf(doc: Pick<ProofDoc, 'doc_type' | 'extracted'>, metrics: 
    if (role === 'says') {
       const net = num(m.net_pay);
       if (net != null && net > 0) out.push(`${money(net, cur)} take-home pay`);
+      const extra = num(m.one_time_pay);
+      if (extra != null && extra > 0) out.push(`${money(extra, cur)} of 13th-month or bonus pay not counted`);
    } else if (role === 'lands') {
       const inMonth = num(m.monthly_in);
       if (inMonth != null && inMonth > 0) out.push(`${money(inMonth, cur)} a month coming in (all money, not only pay)`);

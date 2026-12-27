@@ -22,6 +22,7 @@ import { docMeaningOf, type IncomeDoc, incomeProofLine, type IncomeStrength, inc
 import { CLAIM_TEAM_LABEL } from '@/lib/evidence/labels';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, usable } from '@/lib/intake/cards';
 
+import { oneTimeLines } from '../../../supabase/functions/_shared/oneTimePay';
 import { reconcilePayslip } from '../../../supabase/functions/_shared/payslipMath';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -75,6 +76,8 @@ export type ScanFactsView = {
       employer: string | null;
       gross_pay: number | null;
       net_pay: number | null;
+      /** 13th month and bonuses inside the pay above, not part of a normal month (oneTimePay.ts); [] = none read. */
+      one_time_pay: Array<{ label: string; amount: number }>;
       total_deductions: number | null;
       deductions: Array<{ label: string; amount: number; kind: DeductionKind }>;
       hire_date: string | null;
@@ -121,6 +124,11 @@ export function parseScanFacts(raw: unknown): ScanFactsView {
               employer: str(ps.employer),
               gross_pay: num(ps.gross_pay),
               net_pay: num(ps.net_pay),
+              one_time_pay: oneTimeLines(
+                 list(ps.one_time_pay)
+                    .map(obj)
+                    .map((l) => ({ label: str(l.label) ?? '', amount: num(l.amount) ?? 0 }))
+              ),
               total_deductions: num(ps.total_deductions),
               deductions: list(ps.deductions)
                  .map(obj)

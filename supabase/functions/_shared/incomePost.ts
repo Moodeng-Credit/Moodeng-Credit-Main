@@ -22,6 +22,7 @@ type Patch = {
       total_out?: number;
       net_pay?: number | null;
       gross_pay?: number | null;
+      one_time_pay?: number | null;
       pay?: { amount: number; description: string } | null;
    } | null;
    flags?: Flag[] | null;
@@ -109,7 +110,13 @@ const showsFact = (p: Patch): string | null => {
    const c = p.extracted?.currency;
    if (!m) return null;
    if (m.net_pay != null || m.gross_pay != null)
-      return [m.net_pay != null ? `${money(m.net_pay, c)} take-home` : null, m.gross_pay != null ? `${money(m.gross_pay, c)} before deductions` : null].filter(Boolean).join(', ');
+      return [
+         m.net_pay != null ? `${money(m.net_pay, c)} take-home` : null,
+         m.gross_pay != null ? `${money(m.gross_pay, c)} before deductions` : null,
+         m.one_time_pay ? `${money(m.one_time_pay, c)} of 13th-month or bonus pay not counted` : null
+      ]
+         .filter(Boolean)
+         .join(', ');
    if (!m.total_in && !m.total_out) return null;
    return `${money(m.total_in ?? 0, c)} came in, ${money(m.total_out ?? 0, c)} went out${m.pay ? `. Regular pay seen: ${money(m.pay.amount, c)} (“${short(m.pay.description, 50)}”)` : ''}`;
 };
