@@ -1795,6 +1795,13 @@ export type PdfOpen = {
    refuseCutOff?: boolean;
    /** unread_photo_blocks setting on (unreadPhotos.ts): a photo or file that can't be read refuses the send. Absent = left out, as before. */
    refuseUnread?: boolean;
+   /**
+    * A PDF with no text and no JPEG page inside goes to the photo reader as it is, up to WHOLE_PDF_PAGES pages: Android's
+    * "save photo as PDF" keeps the picture in a form pdfJpegs can't take out (2026-12-27: a clear electric bill refused
+    * three times as "we can't read this", and no AI had seen it). For one-page papers only (evidenceCardRead.ts): a
+    * history or a payslip is read page by page. Needs photoReader. Absent = exactly as before.
+    */
+   wholePdf?: boolean;
    /** Every answer as the reader gave it, and whether it read PDF text (incomeDocDry.ts). Absent = nobody looks. */
    onRaw?: (raw: Record<string, unknown>, text: boolean) => void;
 };
@@ -2497,6 +2504,9 @@ const readPhotos = async (reader: PhotoReader, photos: PagePhoto[], from: number
    return net != null && printed.length && !printed.some((n) => Math.abs(n - net) <= 1) ? settled : joined;
 };
 
+/** The longest scanned PDF handed to the photo reader whole (PdfOpen.wholePdf): a bill is one or two pages. */
+export const WHOLE_PDF_PAGES = 4;
+
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
@@ -2511,6 +2521,17 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          }
          // No text: a scan. Read the page photos inside it instead.
          const scans = pdfJpegs(f.bytes);
+         if (!scans.length && open.wholePdf && open.photoReader && texts.length > 0 && texts.length <= WHOLE_PDF_PAGES) {
+            pages.push({
+               file,
+               pdf: true,
+               parts: [
+                  { type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, scanned PDF) ---` },
+                  { type: 'image_url', image_url: { url: `data:application/pdf;base64,${toBase64(f.bytes)}`, detail: 'high' } }
+               ]
+            });
+            continue;
+         }
          if (!scans.length) {
             unreadable.push(f.name);
             continue;
@@ -2794,6 +2815,7 @@ export const readIncomeDoc = async (
          ...(opts.onPagesFailed ? { onPagesFailed: opts.onPagesFailed } : {}),
          ...(opts.splitAccounts ? { splitAccounts: true } : {}),
          ...(opts.photoReader ? { photoReader: opts.photoReader } : {}),
+         ...(opts.wholePdf ? { wholePdf: true } : {}),
          ...(opts.refuseCutOff ? { refuseCutOff: true } : {}),
          ...(opts.refuseUnread ? { refuseUnread: true } : {}),
          ...(opts.onRaw ? { onRaw: opts.onRaw } : {}),

@@ -4,7 +4,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fileMarkers } from './fileForensics.ts';
-import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForWords, reusedIn, riskOf, scoreOf } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForWords, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
@@ -60,11 +60,20 @@ type SavedScan = { userId: string | null; origin: string; slot?: string | null; 
 const hasOwnChecks = (origin: string, slot: string | null | undefined) => origin === 'income_doc' && slot !== 'dashboard_bill';
 
 const WHERE: Record<string, string> = { statement: 'money history', intake_card: 'sign-up paper', proof_request: 'proof link', income_doc: 'bill' };
+/**
+ * Scanned PDFs whose picture can't be taken out. A bill like that is read as the PDF itself (incomeDocs.ts wholePdf), so
+ * this check looks at the PDF itself too: else a paper marked SAMPLE would pass, only because a phone saved it as PDF.
+ * `texts` = pdfWords(files), one for each PDF. Pure.
+ */
+export const wholeScans = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): T[] =>
+   files.filter((f) => f.mime === 'application/pdf').filter((f, i) => (texts[i] ?? '').trim().length <= 40 * WHOLE_PDF_PAGES && !photosForWords([f]).length);
+
 /** Does it say itself that it is not real (samplePaper.ts)? Null = no, or the switch is off. */
-const sampleOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes'>): Promise<SampleFound | null> => {
+const sampleOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slot'>): Promise<SampleFound | null> => {
    if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
    const files = asFiles(s.paths, s.bytes);
-   return await sampleIn(photosForWords(files), await pdfWords(files), () => geminiKeyOf(svc));
+   const texts = await pdfWords(files);
+   return await sampleIn([...photosForWords(files), ...(s.slot === 'dashboard_bill' ? wholeScans(files, texts) : [])], texts, () => geminiKeyOf(svc));
 };
 /** The team hears it at once, and the account is closed by the rule. */
 const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound): Promise<void> => {
