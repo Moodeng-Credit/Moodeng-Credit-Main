@@ -56,7 +56,8 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 A listed name in a history they send with pre-screening, as proof of income, on a proof link, or as the 30-day
 money history before a loan request turns them down automatically
-(George, 2026-12-13), when ₱1,000 or more was bet in all. Since 2026-12-27 they are held and asked first: see the next part.
+(George, 2026-12-13), when ₱1,000 or more was bet in all. Since 2026-12-27 not if they look like an agent of a betting site: see
+the next two parts.
 
 | Who                                 | What happens                                                                                                    |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -75,13 +76,38 @@ proof link. On a proof link nothing is automatic when the history is in another 
 betting, when it is a general word ("casino"), or when the file is not a money history (a payslip of a casino worker).
 Check one link again: `kyc-cross-check` `{"proof_bets": "<proof request id>"}` shows it, `"dry": false` does it.
 
+## ₱1,000 or more: no, unless they look like an agent
+
+George, 2026-12-27: "reject people who are gambling unless it looks like they are a gambling agent". With
+`telegram_bot_settings.request_decline` → `"gambling_unless_agent": true`, the table above counts again, and `_shared/agentLook.ts`
+says who is held instead (code only, no AI), from every history they sent:
+
+| Sign      | When                                                                                            |
+| --------- | ----------------------------------------------------------------------------------------------- |
+| volume    | ₱20,000 or more a month comes in from other people, in an account with 30 or more lines a month |
+| one way   | 5 or more bets, and at most 10% of that money came back from the sites                          |
+| one place | half or more of the money that comes in is from one and the same person, 5 times or more        |
+| players   | 5 or more bets right after about the same amount came in, from 3 or more different people       |
+
+- **They said they are an agent** (sign-up answer or chat): one sign is enough.
+- **They said nothing:** volume, and also one way or one place. Not when half or more of what they bet came back to them.
+- **They said they bet themselves:** never an agent.
+- **No payment to a site in what we could read:** we can't tell, so held too.
+
+Pay never counts as other people's money: only money from a named person or phone number does. Held = asked as in the next part;
+who then says they work for a site goes on with the agent questions, and shows their agent page and receipts. A person decides.
+Somebody who loads accounts for neighbours and is paid in cash looks like a player here: they are turned down unless they told us.
+The amounts are our own, tried on 28 histories; no proven agent yet. The team's post always says why. Undo a no: `/reopen @user`.
+A loan request of somebody whose betting was found before this rule still waits for a person, as in the next part.
+
 ## ₱1,000 or more: asked first
 
 George, 2026-12-27: "design a better way". The table above said no before anybody asked whose bets they were. Somebody who loads
 accounts for neighbours pays many betting names in small amounts, gets the money in cash, adds a few pesos and has no
 partnership with any site: in a history that looks just like a player.
 
-With `telegram_bot_settings.request_decline` → `"gambling_ask_first": true`, for the first two rows of the table:
+With `telegram_bot_settings.request_decline` → `"gambling_ask_first": true`, for the first two rows of the table (since the evening of
+2026-12-27 only for who looks like an agent, or where we can't tell):
 
 1. **Held, not turned down.** No automatic yes; a request, open or new, waits off the board (`team_check`).
 2. **Asked on Messenger**, once for a person (`public.bet_ask_start`, then the betting questions below, matter `held`), at most
@@ -113,9 +139,8 @@ agent, something else, none. The server reads the answer back (`_shared/gamingAn
 | Agent, but something is not said yet    | Asked first, at most three fixed questions: what they do and which site, how much and whose account, own betting. |
 | No, but held for money that doesn't fit | When ₱100,000 or more a month that is not pay goes through in 60 lines or more, they are asked what it is.        |
 
-Betting of ₱1,000 or more in their history turns people down automatically, with one exception: they told us at sign-up that
-they are an agent, and ₱20,000 or more a month that is not pay comes in over 30 lines or more. Then a request waits off the
-board and a person decides. Saying "agent" with no players' money in the history changes nothing.
+Betting of ₱1,000 or more in their history turns people down automatically, unless they look like an agent (the part above). Then a
+request waits off the board and a person decides. Saying "agent" with no sign of it in the history changes nothing.
 Switch: `telegram_bot_settings.betting_agents` = `on` or `off` (turned down as before).
 
 ## The goal: every betting question answered

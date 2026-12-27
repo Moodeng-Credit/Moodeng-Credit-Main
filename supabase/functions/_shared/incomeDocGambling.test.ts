@@ -396,3 +396,81 @@ Deno.test('asked first changes nothing else: observe, let back in, a little bett
    assertEquals(await run(fakeSvc(null, 0, null, null, null, null, null, on), { php: 300, open: 0 }), ['held', false]);
    assertEquals(await run(fakeSvc(null, 0, null, null, null, null, { stage: 'proof', php: 900, over: 500 }, on)), ['asked', false]);
 });
+
+// ---- A no again, unless they look like an agent (George 2026-12-27, later that day) ------------------
+
+const DAYS = Array.from({ length: 28 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+const betRow = (date: string, time: string, description: string, amount: number) => ({ date, amount, balance: null, description, source_text: `${date} ${time} ${description}` });
+const bets = (back: number) => ({
+   merchants: ['Play Zone'],
+   name: null,
+   before: null,
+   docs: [
+      {
+         id: 'd1',
+         rows: DAYS.flatMap((d) => [
+            betRow(d, '09:00 AM', 'Transfer from 09180000001 to 09170000001', 2000),
+            betRow(d, '03:00 PM', 'Payment to Play Zone', -900),
+            ...(back ? [betRow(d, '05:00 PM', 'Received from Play Zone', back)] : [])
+         ])
+      }
+   ]
+});
+const lookSvc = (load: unknown, setting: Record<string, unknown>) => {
+   const rpcs: string[] = [];
+   const wrote: string[] = [];
+   const svc = {
+      rpcs,
+      wrote,
+      rpc(fn: string) {
+         rpcs.push(fn);
+         return Promise.resolve({ data: fn === 'bet_whose_load' ? load : fn === 'bet_ask_start' ? 'asking' : fn === 'hold_request_for_bets' ? { amount: 15 } : null, error: null });
+      },
+      from(table: string) {
+         const q: Record<string, unknown> = {};
+         for (const m of ['select', 'eq', 'not', 'in', 'is', 'order', 'limit']) q[m] = () => q;
+         for (const m of ['update', 'insert', 'upsert']) q[m] = () => (wrote.push(table), q);
+         q.maybeSingle = () => Promise.resolve({ data: null, error: null });
+         q.then = (resolve: (v: unknown) => unknown) =>
+            resolve(table === 'telegram_bot_settings' ? { data: [{ key: 'request_decline', value: JSON.stringify(setting) }], error: null } : { count: 0, data: [], error: null });
+         return q;
+      }
+   };
+   // deno-lint-ignore no-explicit-any
+   return svc as any;
+};
+const NEW_RULE = { gambling_ask_first: true, gambling_unless_agent: true };
+const ana = { username: 'ana', loan_access_status: 'pending' };
+
+Deno.test('₱1,000 or more: looks like an agent, or we can’t tell = held and asked, nobody turned down', async () => {
+   const agent = lookSvc(bets(0), NEW_RULE);
+   const a = await rejectForGambling(agent, 'u1', ana, 'proof of income', BIG);
+   assertEquals(a?.done, 'held');
+   assert(a?.line.includes('May be an agent of a betting site') && a?.line.includes('Their $15 request waits off the board') && a?.line.includes('We ask on Messenger'));
+   assert(agent.rpcs.includes('bet_ask_start') && !agent.wrote.length);
+
+   const dark = lookSvc({ merchants: ['Play Zone'], docs: [] }, NEW_RULE);
+   const c = await rejectForGambling(dark, 'u1', ana, 'proof of income', BIG);
+   assertEquals(c?.done, 'held');
+   assert(c?.line.includes("We can't tell") && !dark.wrote.length);
+});
+
+Deno.test('₱1,000 or more and they play: no more questions first; with the new switch off they are asked as before', async () => {
+   const plays = lookSvc(bets(800), NEW_RULE);
+   const r = await rejectForGambling(plays, 'u1', ana, 'proof of income', BIG);
+   // The made-up database has no such user, so the no itself does not go through here: what counts is that it went for it.
+   assert(r?.done !== 'held');
+   assert(!plays.rpcs.includes('bet_ask_start'));
+
+   const before = lookSvc(bets(800), { gambling_ask_first: true });
+   const b = await rejectForGambling(before, 'u1', ana, 'proof of income', BIG);
+   assertEquals(b?.done, 'held');
+   assert(b?.line.includes('Nobody is turned down before we asked') && !before.rpcs.includes('bet_whose_load'));
+});
+
+Deno.test('a little betting, somebody let back in, or a rejected person: the look is not even made', async () => {
+   const small = lookSvc(bets(800), NEW_RULE);
+   assertEquals((await rejectForGambling(small, 'u1', ana, 'proof of income', { php: 900, open: 0 }))?.done, 'held');
+   assert(!small.rpcs.includes('bet_whose_load'));
+   assertEquals(await rejectForGambling(lookSvc(bets(800), NEW_RULE), 'u1', { loan_access_status: 'rejected' }, 'proof of income', BIG), null);
+});
