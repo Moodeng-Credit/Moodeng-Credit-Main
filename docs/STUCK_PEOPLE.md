@@ -359,6 +359,7 @@ sign-in, an answer, a paper).
 | --- | --- |
 | 3 hours | A reminder: the words of "Send an update", so what is done, what is missing, one button. Once more a day later. |
 | 12 hours, nothing from us in that time either, and most papers are in | The offer of a call, once (see below). |
+| 3 days | "What stopped you?": did something not work, was it not clear, is a paper hard to get? Once, no list of papers. |
 | 5 days, and 4 days after the first reminder | A warning: "we will pause your application on Friday, January 1". |
 | About 7 days, on the day we named, at least 2 days after the warning | Paused. They are told it is not a no. |
 
@@ -369,6 +370,8 @@ sign-in, an answer, a paper).
   job, betting, their loans, weak answers) = no offer by itself. No booking reminder after it (that one says "you passed"), and a message that reached nobody
   takes the yes back. Code: `_shared/quietCall.ts`,
   migration `20261228030000_quiet_call_offer.sql`. Its own switch: `telegram_bot_settings.quiet_call_offer` = `on`.
+- **"What stopped you?"** (George, 2026-12-28) goes out when nothing of ours went out since their third quiet day. In the database it
+  is an `ask`, so it counts as a reminder. Their answer is read like every other message (`stuck_chats`) and the team sees it.
 - **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
   they do. The team gets a post when it starts and when it ends.
 - **Messenger while the chat is open** (23 hours after they last wrote). After that a notification, with WhatsApp or an email

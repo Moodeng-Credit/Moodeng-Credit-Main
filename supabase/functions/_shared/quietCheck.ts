@@ -6,6 +6,8 @@
 //   ask     3 hours quiet: what is still open, in the words of their own Home card (personUpdate.ts). Once more a day later.
 //   call    12 hours quiet, and most of their papers are here: "let us finish it together on a call". On the call we tell
 //           them what is still missing (George, 2026-12-28). Once. A yes for a call only: public.quiet_call_ready.
+//   help    3 days quiet: "what stopped you?" (George, 2026-12-28: "If it's 3 or 4 days old, just reply to them. Why haven't they
+//           finished? If there's anything we can do to help them"). Once, and no list of papers a second time. Saved as an ask.
 //   warn    5 days quiet: "we will pause your application on <day>".
 //   pause   on that day, about 7 days quiet. Not a no: it ends by itself with the next thing they do.
 //   lost    no way of ours reaches them (their chat is closed, no email, no app notifications): never warned, never paused.
@@ -29,6 +31,8 @@ export const TEAM_HOLD_MS = 20 * HOUR;
 export const MAX_ASKS = 2;
 /** Someone who comes back for a moment every day still gets at most this many in 14 days. */
 export const MAX_ASKS_14_DAYS = 4;
+/** From here on we ask what stopped them, once, in place of the reminder. */
+export const HELP_AFTER_MS = 3 * DAY;
 export const WARN_AFTER_MS = 5 * DAY;
 /** The days they had to answer count from our first reminder too: not from a time when they waited for us. */
 export const WARN_AFTER_ASK_MS = 4 * DAY;
@@ -68,7 +72,7 @@ export type QuietRow = {
    /** Most of their papers are here: what is still missing (public.quiet_call_ready). Filled in by quietCall.ts. */
    call_missing?: string[] | null;
 };
-export type QuietKind = 'ask' | 'call' | 'warn' | 'pause' | 'lost';
+export type QuietKind = 'ask' | 'help' | 'call' | 'warn' | 'pause' | 'lost';
 export type Due = { kind: QuietKind; why?: undefined } | { kind: null; why: string };
 
 const no = (why: string): Due => ({ kind: null, why });
@@ -103,10 +107,13 @@ export const quietDue = (r: QuietRow, now: number, reach: boolean): Due => {
    const late = r.asks >= 1 && quiet >= WARN_AFTER_MS && since(r.asked_first, now) >= WARN_AFTER_ASK_MS;
    if (late && since(r.told_at, now) < WARN_GAP_MS) return no('told_lately');
    if (late && !r.chat_read) return no('chat_not_read');
-   if (!late && r.asks >= MAX_ASKS) return no('asked');
+   // Something of ours went out after their third quiet day: that was the question.
+   const help = !late && quiet >= HELP_AFTER_MS;
+   const helped = r.told_at !== null && Date.parse(r.told_at) >= Date.parse(r.act_at) + HELP_AFTER_MS;
+   if (help ? helped : !late && r.asks >= MAX_ASKS) return no('asked');
    if (!late && r.own_asks >= MAX_ASKS_14_DAYS) return no('asked_enough');
    if (!reach || r.fails >= MAX_FAILS) return { kind: 'lost' };
-   return { kind: late ? 'warn' : 'ask' };
+   return { kind: late ? 'warn' : help ? 'help' : 'ask' };
 };
 
 // ── the words ──
@@ -155,6 +162,28 @@ export const quietText = (kind: Exclude<QuietKind, 'lost'>, w: UpdateText, first
               button: { title: 'Pick a time', path: CALL_PATH }
            };
    const button = w.button ? { title: fil ? 'Ituloy' : 'Continue', path: w.button.path } : null;
+   if (kind === 'help')
+      return fil
+         ? {
+              title: 'Ano ang pumigil sa iyo?',
+              text: [
+                 `${hi} Hindi pa tapos ang application mo, at gusto ka naming tulungan.`,
+                 'Ano ang nangyari? May hindi ba gumana, may hindi malinaw, o may papel na mahirap kunin? O nagbago na ang isip mo? Okay lang din iyon.',
+                 'Mag-reply lang dito sa sarili mong salita.'
+              ].join('\n\n'),
+              short: 'Hindi pa tapos ang application mo. May hindi ba gumana o hindi malinaw? Sabihin mo sa amin at tutulungan ka namin.',
+              button
+           }
+         : {
+              title: 'What stopped you?',
+              text: [
+                 `${hi} Your application is not finished yet, and we would like to help.`,
+                 'What happened? Did something not work, was something not clear, or is a paper hard to get? Or did you change your mind? That is okay too.',
+                 'Just reply here in your own words.'
+              ].join('\n\n'),
+              short: 'Your application is not finished yet. Did something not work, or was it not clear? Tell us and we will help.',
+              button
+           };
    if (kind === 'warn') {
       const day = pauseOn ? dayWords(pauseOn, w.lang) : '';
       return fil

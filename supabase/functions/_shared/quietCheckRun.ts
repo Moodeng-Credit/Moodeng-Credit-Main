@@ -214,7 +214,8 @@ const one = async (svc: Svc, row: QuietRow, now: number, dry: boolean, out: Deps
       ? await svc.rpc('quiet_call_claim', { p_user: row.user_id, p_act: row.act_at, p_step: words.step, p_body: t.text })
       : await svc.rpc('quiet_claim', {
            p_user: row.user_id,
-           p_kind: due.kind,
+           // 'help' is an ask to the database: counted with the reminders.
+           p_kind: due.kind === 'help' ? 'ask' : due.kind,
            p_act: row.act_at,
            p_step: words.step,
            p_body: t.text,
@@ -254,7 +255,7 @@ const endPauses = async (svc: Svc, rows: QuietRow[], now: number, dry: boolean):
    return back;
 };
 
-const ORDER: Record<QuietKind, number> = { pause: 0, warn: 1, call: 2, ask: 3, lost: 4 };
+const ORDER: Record<QuietKind, number> = { pause: 0, warn: 1, call: 2, help: 3, ask: 4, lost: 5 };
 
 const chatOf = async (svc: Svc, out: Deps): Promise<string | null> => {
    const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['stuck_post_chat_id', 'prescreen_chat_id']);
@@ -351,6 +352,7 @@ export const runQuietCheck = async (
          ...(dry ? { dry, daytime: isDaytimeManila(now) } : {}),
          people: rows.length,
          asked: count('ask'),
+         asked_what_stopped: count('help'),
          offered_call: count('call'),
          warned: count('warn'),
          paused: count('pause'),

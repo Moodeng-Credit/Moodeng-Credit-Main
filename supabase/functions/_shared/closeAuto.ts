@@ -73,6 +73,7 @@ export function autoFor(p: StuckPerson, path: PathFacts, a: AutoFacts | null | u
          p.stage === 'interview_start' ? 'start the interview' : p.stage === 'interview_open' ? 'finish the interview' : p.stage === 'asked' ? 'answer our question' : 'do the next step';
       const line = {
          ask: `The AI reminds ${first} to ${what}.`,
+         help: `The AI asks ${first} what stopped them, and if we can help.`,
          call: `The AI offers ${first} a call: most papers are in. On the call we say what is still missing.`,
          warn: `The AI asks ${first} one last time. No answer = a pause, not a no.`,
          pause: `The AI pauses this. ${first} did not answer. It opens again when they come back.`
