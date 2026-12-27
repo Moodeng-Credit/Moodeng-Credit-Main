@@ -111,7 +111,6 @@ export const quietDue = (r: QuietRow, now: number, reach: boolean): Due => {
    const help = !late && quiet >= HELP_AFTER_MS;
    const helped = r.told_at !== null && Date.parse(r.told_at) >= Date.parse(r.act_at) + HELP_AFTER_MS;
    if (help ? helped : !late && r.asks >= MAX_ASKS) return no('asked');
-   if (help && !r.chat_read) return no('chat_not_read');
    if (!late && r.own_asks >= MAX_ASKS_14_DAYS) return no('asked_enough');
    if (!reach || r.fails >= MAX_FAILS) return { kind: 'lost' };
    return { kind: late ? 'warn' : help ? 'help' : 'ask' };

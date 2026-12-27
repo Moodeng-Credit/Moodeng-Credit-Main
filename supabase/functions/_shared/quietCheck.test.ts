@@ -85,8 +85,8 @@ Deno.test('3 quiet days: what stopped you, once, also after two reminders', () =
    assertEquals(due(quiet(5.2, 5, 46, { asks: 3 })), 'warn');
    assertEquals(due(quiet(3.1, 2.9, 10, { asks: 2 })), 'told_lately');
    assertEquals(due(quiet(3.1, 2.9, 40, { asks: 2, own_asks: 4 })), 'asked_enough');
-   // They wrote something nobody has read: maybe they told us already.
-   assertEquals(due(quiet(3.1, 2.9, 40, { asks: 2, chat_read: false })), 'chat_not_read');
+   // Our reader only looks at the last days: a question does not wait for it, like the reminder. A warning does.
+   assertEquals(due({ act_at: ago(10 * DAY), wrote_at: ago(10 * DAY), out_at: null, chat_read: false }), 'help');
    for (const lang of ['en', 'fil'] as const) {
       const t = quietText('help', words(lang), 'Maria', null);
       assert(!/•|pause|reject|loan|utang/i.test(t.text), t.text);
