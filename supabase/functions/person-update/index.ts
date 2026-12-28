@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { runAnswerCopies } from '../_shared/answerCopyRun.ts';
 import { isInternalRequest, isServerCaller } from '../_shared/internalAuth.ts';
 import { draftUpdate, sendUpdate } from '../_shared/personUpdateSend.ts';
 import { runQuietCheck } from '../_shared/quietCheckRun.ts';
@@ -18,6 +19,8 @@ import { answerStillInterested, askOne, runStillInterested } from '../_shared/st
 //   {"still_interested": true}  the timer (pg_cron 'still-interested-10min'), with `start`, `dry` and `ids` as above
 //   ... "ask": "<user id>"      that person now (loan-access, in place of the 2nd sign-up reminder)
 //   ... "answered": "<id>", "answer": "yes" | "no", "first_no"   they answered (sendpulse-events): what we say back
+// Also a copy of what they answered in the app, into their Messenger chat (_shared/answerCopyRun.ts). The same callers:
+//   {"app_answers": true}  the timer (pg_cron 'app-answers-5min'), with `start`, `dry` and `ids` as above
 // The words: _shared/personUpdate.ts. What was sent: public.person_updates (migration 20261227100000).
 
 const corsHeaders = {
@@ -34,6 +37,7 @@ type Body = {
    text?: string;
    quiet_check?: boolean;
    still_interested?: boolean;
+   app_answers?: boolean;
    ask?: string;
    answered?: string;
    answer?: string;
@@ -72,6 +76,14 @@ serve(async (req) => {
          const work = runStillInterested(svc, { dry: body.dry === true, ids: body.ids });
          if (body.start !== true || typeof EdgeRuntime === 'undefined') return json(await work);
          EdgeRuntime.waitUntil(work.then((r) => console.log('[still interested]', JSON.stringify(r))));
+         return json({ ok: true, started: true });
+      }
+
+      if (body?.app_answers === true) {
+         if (!(await isServerCaller(svc, req))) return json({ error: 'unauthorized' }, 401);
+         const work = runAnswerCopies(svc, { dry: body.dry === true, ids: body.ids });
+         if (body.start !== true || typeof EdgeRuntime === 'undefined') return json(await work);
+         EdgeRuntime.waitUntil(work.then((r) => console.log('[app answers]', JSON.stringify(r))));
          return json({ ok: true, started: true });
       }
 
