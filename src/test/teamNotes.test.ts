@@ -53,6 +53,16 @@ describe('team notes', () => {
       expect(host.textContent).toContain('Why it was OK: both loans paid on time');
    });
 
+   it('no notes: one line, with its button next to it, gone while one is being written', async () => {
+      await show();
+      const title = host.querySelector('h3')!;
+      expect(title.textContent).toBe('Team notesNone.');
+      expect(title.parentElement?.contains(button('Add a note'))).toBe(true);
+      expect(host.querySelectorAll('p')).toHaveLength(0);
+      await click('Add a note');
+      expect(host.textContent).not.toContain('None.');
+   });
+
    it('Sorted takes a note away', async () => {
       spy.reply = [NOTE];
       await show();

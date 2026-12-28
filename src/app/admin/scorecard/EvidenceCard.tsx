@@ -27,8 +27,11 @@ import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeMode
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 
+import { whoseTitle } from '../../../../supabase/functions/_shared/betWhose';
+
 // The evidence card: is each thing covered, and how good is it. Drawn from evidenceRows.ts; display only. Each row is a box
-// (tiles.css) and its colour means one thing: butter, two figures we hold do not agree, so ask; blush, betting was found;
+// (tiles.css) and its colour means one thing: butter, something to ask (two figures we hold do not agree, or nothing is left);
+// blush, betting was found;
 // rice, we hold something. A gap has no colour, and one we never asked about says so. The picture says what the row is
 // about, the pill at the right how it stands.
 
@@ -129,17 +132,26 @@ function useCutOff(line: RefObject<HTMLElement | null>, closed: boolean): boolea
 
 type Places = { grid: string; label: string; links: string; word: string; text: string; rest: string };
 /** Where the parts of a row go. Closed, a row is two lines: the text is under the label, or next to it when there is room.
- *  Opened on the narrow card, the text has a whole line for itself and the links come after it. */
+ *  Opened it can be long, so the text has the whole width for itself: on the narrow card the links come after it, on the wide
+ *  one the status moves up next to the label. */
 function placesOf(narrow: boolean, open: boolean): Places {
+   if (!narrow && open)
+      return {
+         grid: 'grid-cols-[2.375rem_auto_minmax(0,1fr)_auto]',
+         label: 'col-start-2 row-start-1',
+         word: 'col-start-3 row-start-1 ml-1.5',
+         text: 'col-start-2 col-end-5 row-start-2 mt-0.5',
+         links: 'col-start-4 row-start-1',
+         rest: 'col-start-2 col-end-5 row-start-3'
+      };
    if (!narrow)
       return {
          grid: 'grid-cols-[2.375rem_11.25rem_minmax(0,1fr)_auto] grid-rows-[auto_1fr]',
          label: 'col-start-2 row-start-1',
          word: 'col-start-2 row-start-2 mt-0.5',
-         // Opened it can be long: over both lines, so the status stays right under the label.
-         text: `col-start-3 row-start-1 ml-3 ${open ? 'row-span-2' : ''}`,
+         text: 'col-start-3 row-start-1 ml-3',
          links: 'col-start-4 row-start-1',
-         rest: `col-start-3 col-end-5 ml-3 ${open ? 'row-start-3' : 'row-start-2'}`
+         rest: 'col-start-3 col-end-5 row-start-2 ml-3'
       };
    return {
       grid: 'grid-cols-[2.375rem_minmax(0,1fr)_auto_auto]',
@@ -151,6 +163,9 @@ function placesOf(narrow: boolean, open: boolean): Places {
    };
 }
 
+/** `says` = words of the row's second fact that the details say again: open, they are read there only. */
+type Detail = { label: string; body: ReactNode; says?: string };
+
 function Row({
    r,
    narrow,
@@ -160,7 +175,7 @@ function Row({
 }: {
    r: EvidenceRow;
    narrow: boolean;
-   detail?: { label: string; body: ReactNode };
+   detail?: Detail;
    notes?: TeamPaperNote[];
    papers?: RowPapers;
 }) {
@@ -175,6 +190,7 @@ function Row({
    const cutOff = useCutOff(line, !open);
    // Amber and red lines are the reason to open the row: never cut.
    const warns = r.state === 'ask' || r.state === 'found';
+   const more = open && detail?.says ? r.more?.replace(detail.says, '').replace(/^\. /, '') : r.more;
    const about = detail?.label ?? (cutOff ? r.label : null);
    // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
    const at = placesOf(narrow, open);
@@ -247,11 +263,11 @@ function Row({
                title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
             >
                <span className={open ? 'block' : ''}>{r.fact}</span>
-               {r.more && !warns ? <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span> : null}
+               {more && !warns ? <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? more : `· ${more}`}</span> : null}
             </div>
-            {(r.more && warns) || notes?.length || see?.say?.row === r.key ? (
+            {(more && warns) || notes?.length || see?.say?.row === r.key ? (
                <div className={`min-w-0 break-words ${at.rest}`}>
-                  {r.more && warns ? <p className="mt-0.5 font-semibold">{r.more}</p> : null}
+                  {more && warns ? <p className="mt-0.5 font-semibold">{more}</p> : null}
                   {notes?.map((n) => (
                      <TheirNote key={n.paper} n={n} />
                   ))}
@@ -348,7 +364,7 @@ export function EvidenceCardBody({
    // Notes about a paper no row is about.
    const loose = notesForRow(notes, null);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
-   const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {
+   const detailOf = (r: EvidenceRow): Detail | undefined => {
       if (r.key === 'payslip' && (card.income?.payslip || card.income?.payslips.length))
          return {
             label: 'what is taken from the pay',
@@ -357,6 +373,7 @@ export function EvidenceCardBody({
       if (r.key === 'gambling' && (card.goes || card.whoseBetting))
          return {
             label: card.whoseBetting ? 'whose betting, and where the money goes' : 'where the money goes',
+            says: card.whoseBetting ? whoseTitle(card.whoseBetting.whose) : undefined,
             body: (
                <div className="space-y-3">
                   {card.whoseBetting ? (
@@ -365,11 +382,8 @@ export function EvidenceCardBody({
                      </StatGroup>
                   ) : null}
                   {card.goes ? (
-                     // Its two columns go by the window's width, not the card's.
                      <StatGroup name="goes" title="Money out">
-                        <div className={narrow ? '[&_ul]:!grid-cols-1' : ''}>
-                           <MoneyGoesBlock goes={card.goes} said={said} />
-                        </div>
+                        <MoneyGoesBlock goes={card.goes} narrow={narrow} said={said} />
                      </StatGroup>
                   ) : null}
                </div>

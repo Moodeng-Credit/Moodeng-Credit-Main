@@ -4,6 +4,8 @@ import { Peso } from '@/app/admin/bento/Bento';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import { AnswerPair, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import {
+   signedMoney as amount,
+   basicsFor,
    billsWords,
    type HouseholdBudget,
    householdMoney,
@@ -26,8 +28,6 @@ const LEFT_TEXT = {
 const PAY_FROM = { payslip: 'payslip', seen: 'seen landing', said: 'they say' } as const;
 
 type Line = { key: string; art: BentoIconName; label: string; php: number | null; from: string };
-
-const amount = (n: number) => (n < 0 ? `−${householdMoney(-n)}` : householdMoney(n));
 
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
@@ -52,17 +52,15 @@ function linesOf(h: HouseholdBudget): Line[] {
    ];
    if (h.sendsPhp > 0) lines.push(cost('sends', 'family', 'Family and paluwagan', h.sendsPhp));
    // What is left is not said again here: it is in the two boxes above.
-   if (h.needsPhp != null && h.leftAfterNeeds != null) {
-      // Kids answered, other people not: at least this many live on it.
-      const n = h.peopleMin ?? h.people ?? 1;
+   // Kids answered, other people not: at least this many live on it.
+   if (h.needsPhp != null && h.leftAfterNeeds != null)
       lines.push({
          key: 'needs',
          art: 'family',
-         label: `Basics for ${h.needsAtLeast ? 'at least ' : ''}${n === 1 ? 'one person' : `${n} people`}`,
+         label: `Basics for ${basicsFor(h)}`,
          php: -h.needsPhp,
          from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}`
       });
-   }
    return lines;
 }
 
@@ -139,7 +137,6 @@ function Question({ text, id }: { text: string; id: string }) {
 
 export function MoneyLeftBlock({ household: h, narrow = false }: { household: HouseholdBudget; narrow?: boolean }) {
    const lines = linesOf(h);
-   const people = h.peopleMin ?? h.people ?? 1;
    const loans = h.pay?.loans.length ? h.pay : null;
    const later = (
       <>
@@ -211,7 +208,7 @@ export function MoneyLeftBlock({ household: h, narrow = false }: { household: Ho
                <Answer
                   missing="kids"
                   name="after-basics"
-                  of={`${h.notAsked ? 'basics ' : ''}for ${h.needsAtLeast ? 'at least ' : ''}${people === 1 ? 'one person' : `${people} people`}`}
+                  of={`${h.notAsked ? 'basics ' : ''}for ${basicsFor(h)}`}
                   php={h.leftAfterNeeds}
                   title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
                   tone="nori"

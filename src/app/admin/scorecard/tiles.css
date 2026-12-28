@@ -21,6 +21,9 @@
    grid-template-columns: repeat(2, minmax(0, 1fr));
    gap: 6px;
 }
+.ev-tiles[data-three] {
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .ev-tiles[data-four] {
    grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -188,6 +191,45 @@
    overflow: hidden;
    border-radius: 8px;
    box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+}
+
+/* Where the money went: many small boxes under each other, so flat ones. A name has its whole line, and the picture is at
+   the end of the figure's line. */
+.ev-goes {
+   gap: 5px;
+}
+.ev-goes .ev-tile {
+   padding: 6px 9px 7px;
+}
+.ev-goes .ev-name {
+   gap: 5px;
+   letter-spacing: -0.01em;
+}
+.ev-goes :is(.ev-fig-row, .ev-note) {
+   margin-top: 2px;
+}
+.ev-goes .ev-share {
+   display: flex;
+   align-items: center;
+   gap: 5px;
+}
+.ev-goes .ev-share img {
+   width: 24px;
+   height: 24px;
+   margin: -8px -3px -6px 0;
+}
+/* Who got it: only they can say, or what they said. */
+.ev-goes-ask,
+.ev-goes-said {
+   display: flex;
+   align-items: center;
+   gap: 4px;
+   margin-top: 2px;
+   font-weight: 700;
+   color: var(--bento-warn);
+}
+.ev-goes-said {
+   color: var(--bento-ok);
 }
 
 /* A box that is one button: the figures on top of the call sheet. */
@@ -359,16 +401,23 @@ button.ev-tile:focus-visible {
 .ev-chips[data-more-right] {
    --fade-right: 20px;
 }
+/* The dark chip that lies on the marked one, with its own white word. */
 .ev-pill {
    position: absolute;
-   z-index: -1;
+   z-index: 1;
    top: 2px;
    left: 0;
+   overflow: hidden;
    width: 0;
    height: 30px;
    border-radius: 12px;
    background: var(--bento-nori);
    box-shadow: 0 2px 0 var(--bento-nori-edge);
+   color: #fff;
+   pointer-events: none;
+}
+.ev-pill:not([data-placed]) {
+   visibility: hidden;
 }
 /* How far down the left side they are. In the gap under the bar, so it takes no height. */
 .ev-progress {
@@ -402,35 +451,25 @@ button.ev-tile:focus-visible {
 .ev-progress[data-walk='back'] .ev-walker {
    transform: scaleX(-1);
 }
-.ev-chip {
-   position: relative;
+.ev-chip,
+.ev-pill-face {
    display: inline-flex;
    flex: none;
    align-items: center;
-   gap: 4px;
-   min-height: 30px;
-   padding: 0 8px;
-   border-radius: 12px;
-   color: var(--bento-ink);
+   gap: 3px;
+   height: 30px;
+   padding: 0 7px 0 5px;
    font: 600 13px/1 var(--bento-body);
    white-space: nowrap;
 }
-/* The white of a chip is a layer of its own, so the dark fill can lie between it and the word. It needs `data-no-press` on
-   the button: the filter and the scale of globals.css would lift the white over the fill. */
-.ev-chip::before {
-   content: '';
-   position: absolute;
-   z-index: -2;
-   inset: 0;
-   border-radius: inherit;
+.ev-chip {
+   border-radius: 12px;
    background: #fff;
    box-shadow: 0 2px 0 var(--bento-rim);
+   color: var(--bento-ink);
 }
-.ev-chip:hover::before {
+.ev-chip:hover {
    background: #faf6ff;
-}
-.ev-chip[aria-current] {
-   color: #fff;
 }
 .ev-chip:focus-visible {
    outline: 2px solid var(--bento-purple);
@@ -443,19 +482,21 @@ button.ev-tile:focus-visible {
    outline: 3px solid var(--bento-taro-edge);
    outline-offset: 2px;
 }
-@media (prefers-reduced-motion: reduce) {
-   button.ev-chip {
-      transition: none;
-   }
-}
 @media (prefers-reduced-motion: no-preference) {
    .ev-pill[data-placed] {
       transition:
          transform 180ms ease-out,
          width 180ms ease-out;
    }
-   button.ev-chip {
-      transition: color 180ms ease-out;
+   .ev-pill-face {
+      animation: ev-came 120ms ease-out;
+   }
+   /* Only for a press. While they scroll the line and the hippo stay with the hand. */
+   .ev-progress[data-glide] .ev-progress-fill {
+      transition: transform 180ms ease-out;
+   }
+   .ev-progress[data-glide] .ev-walker {
+      transition: translate 180ms ease-out;
    }
    .ev-landed {
       position: relative;

@@ -128,6 +128,10 @@ describe('what is left', () => {
    it('below zero is amber', () => {
       const v = see({ docs, user: { about_kids: 3, about_others: 1, loan_checkin: costs(9000, 2000, 3000) } });
       expect(v.tile('left')).toMatchObject({ value: '−₱7,000', line: 'and ₱14,000 monthly costs', warn: true });
+      // The row under it says the same, first and in the same colour, and the bar above marks the part.
+      expect(v.row('left')).toMatchObject({ state: 'ask', word: 'Ask about it' });
+      expect(v.row('left').fact.startsWith('−₱7,000 after basics for ')).toBe(true);
+      expect(needsAttention([v.row('left')])).toBe(true);
    });
 });
 
