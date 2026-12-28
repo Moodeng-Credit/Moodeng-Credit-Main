@@ -2,6 +2,7 @@
 // and "What doesn't add up" (George, 2026-12-22: it was found, and none of them said so). Pure: no I/O, no clock.
 import { type BetSize, betWords, isSmallBetting, statementBet } from './betSize.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { isWebPayFind } from './webPays.ts';
 
 /** proof_requests.bet_find, written by proofBets.ts. `counts` = the rule applies to it (app_private.betting_finds reads it). */
 export type BetFind = {
@@ -163,7 +164,9 @@ const TEAM_ASK = /\.\s+(?:Please|It can misread)\b.*$/s;
 export const paperSeen = (d: PaperRow): BetSeen | null => {
    const flags = list(d.flags).map(obj);
    const sure = flags.find((f) => f.code === 'gambling' && (f.severity === 'red' || f.severity === 'orange'));
-   const flag = sure ?? flags.find((f) => f.code === 'gambling_maybe');
+   // A name comes before “Web Pay” paid again and again (webPays.ts): that one names nobody.
+   const maybe = flags.filter((f) => f.code === 'gambling_maybe');
+   const flag = sure ?? maybe.find((f) => !isWebPayFind(f)) ?? maybe[0];
    if (!flag) return null;
    const by = str(d.decided_by);
    if (d.decision === 'approved' && by && !/^(?:auto|AI)/.test(by)) return null;

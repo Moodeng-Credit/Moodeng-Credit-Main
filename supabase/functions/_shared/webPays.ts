@@ -9,7 +9,8 @@
 // are smaller and differ). It MAY BE betting, it is not proven: somebody can pay three small bills on a website too.
 //   - the team is told and looks: no automatic yes, no automatic no, no points off (incomeDocPhotos.ts 'gambling_maybe');
 //   - its pesos are never added to what was bet;
-//   - nothing about it is asked of or said to the borrower.
+//   - nothing about it is asked of or said to the borrower: the AI that writes questions for them never gets this flag
+//     (incomeDocPhotos.ts flagsForOpinion).
 // Saved under its own key, never inside `unnamed_pays`: whoever reads that key words a run as "QR payments of ₱X" to the
 // borrower.
 //
@@ -74,6 +75,11 @@ export const webRunsWords = (runs: readonly WebRun[]): string => {
    return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(' and ');
 };
 
+/** How the flag on a paper starts: that is how it is told from the other "may be betting" flags. */
+const WEB_MAYBE = '🎰 May be betting: “Web Pay” payments';
 /** The flag on a paper (GAMBLING_MAYBE_FLAG). betFind.ts paperSeen cuts it from ". Please" on. Pure. */
 export const webMaybeDetail = (runs: readonly WebRun[]): string =>
-   `🎰 May be betting: “Web Pay” payments with no name, again and again on one day: ${webRunsWords(runs)}. Online betting sites are often paid this way. Please ask for the screen of one of these payments: it names who got the money.`;
+   `${WEB_MAYBE} with no name, again and again on one day: ${webRunsWords(runs)}. Online betting sites are often paid this way. Please ask for the screen of one of these payments: it names who got the money.`;
+/** Is this flag the Web Pay one? Pure. */
+export const isWebPayFind = (f: { code?: unknown; detail?: unknown }): boolean =>
+   f.code === 'gambling_maybe' && typeof f.detail === 'string' && f.detail.startsWith(WEB_MAYBE);

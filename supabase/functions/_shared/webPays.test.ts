@@ -2,7 +2,15 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import { paperSeen } from './betFind.ts';
-import { GAMBLING_MAYBE_FLAG, gamblingHeld, isBackupFind, isSaidBet } from './incomeDocPhotos.ts';
+import {
+   flagsForOpinion,
+   GAMBLING_MAYBE_FLAG,
+   gamblingHeld,
+   isBackupFind,
+   isSaidBet,
+   keepBackupFinds,
+   withWebPayNote
+} from './incomeDocPhotos.ts';
 import { computeMetrics, type Extracted, riskOf, runChecks, scoreOf, verdictOf } from './incomeDocs.ts';
 import { historyFacts } from './intakeHistory.ts';
 import { type DoubtInput, notAddingUp } from './notAddingUp.ts';
@@ -11,7 +19,7 @@ import { linesToAsk, payslipLoanQuestions } from './payslipLoanAsk.ts';
 import { preScreenCard } from './preScreenCard.ts';
 import { scanFacts } from './scanFacts.ts';
 import { statementCardText } from './statementCard.ts';
-import { isWebPay, mostWebRuns, savedWebRuns, webMaybeDetail, webRuns, webRunsWords } from './webPays.ts';
+import { isWebPay, isWebPayFind, mostWebRuns, savedWebRuns, webMaybeDetail, webRuns, webRunsWords } from './webPays.ts';
 
 const WEB = 'Online Payment - Web Pay';
 const row = (date: string, time: string, amount: number, description = WEB) => ({
@@ -275,4 +283,46 @@ Deno.test('the team’s lines also load a history that only has these', async ()
       filters.filter((f) => f.includes('payslip')),
       ['doc_type.eq.payslip,facts->unnamed_pays.not.is.null,facts->web_pays.not.is.null']
    );
+});
+
+// ── what keeps it away from the borrower, and in front of the team ─────────────────────────────
+const WEB_FLAG = { code: GAMBLING_MAYBE_FLAG, severity: 'orange' as const, detail: webMaybeDetail(RUN) };
+const NAMED_FLAG = {
+   code: GAMBLING_MAYBE_FLAG,
+   severity: 'orange' as const,
+   detail: '🎰 May be betting, not on our list: TestPlay. Please look at the photos.'
+};
+const OTHER_FLAG = {
+   code: 'income_below_stated',
+   severity: 'orange' as const,
+   detail: 'Said 30000/month in their bio; this document shows about 9000.'
+};
+
+Deno.test('the AI that writes questions for the borrower never gets it; the other flags pass as before', () => {
+   assert(isWebPayFind(WEB_FLAG));
+   assert(!isWebPayFind(NAMED_FLAG) && !isWebPayFind(OTHER_FLAG) && !isWebPayFind({ code: 'gambling', detail: WEB_FLAG.detail }));
+   assertEquals(flagsForOpinion([OTHER_FLAG, WEB_FLAG, NAMED_FLAG]), [OTHER_FLAG, NAMED_FLAG]);
+});
+
+Deno.test('the same photos checked again: it stays, once; betting found for certain decides', () => {
+   assertEquals(keepBackupFinds({ red: null, hold: [] }, [WEB_FLAG, NAMED_FLAG]).hold, [WEB_FLAG]);
+   assertEquals(keepBackupFinds({ red: null, hold: [WEB_FLAG] }, [WEB_FLAG]).hold, [WEB_FLAG]);
+   const red = { red: { code: 'gambling', severity: 'red' as const, detail: '🎰 Gambling in the history: 3 lines.' }, hold: [] };
+   assertEquals(keepBackupFinds(red, [WEB_FLAG]), red);
+});
+
+Deno.test('the “No gambling” check next to it: its line, and never a ✅', () => {
+   const check = { key: 'gambling', label: 'No gambling', status: 'pass' as const, notes: [] as string[] };
+   assertEquals(withWebPayNote(check, [OTHER_FLAG, WEB_FLAG]), { ...check, status: 'warn', notes: [WEB_FLAG.detail] });
+   assertEquals(withWebPayNote(check, [OTHER_FLAG, NAMED_FLAG]), check);
+   const failed = { ...check, status: 'fail' as const, notes: ['🎰 Gambling in the history: 3 lines.'] };
+   assertEquals(withWebPayNote(failed, [WEB_FLAG]), { ...failed, notes: [...failed.notes, WEB_FLAG.detail] });
+   const said = { ...check, status: 'warn' as const, notes: [WEB_FLAG.detail] };
+   assertEquals(withWebPayNote(said, [WEB_FLAG]), said);
+});
+
+Deno.test('the loan request post: a name the AI calls betting is said before “Web Pay”', () => {
+   assert(paperSeen({ flags: [WEB_FLAG, NAMED_FLAG] })?.text.includes('TestPlay'));
+   assert(paperSeen({ flags: [NAMED_FLAG, WEB_FLAG] })?.text.includes('TestPlay'));
+   assert(paperSeen({ flags: [WEB_FLAG] })?.text.includes('“Web Pay” payments'));
 });
