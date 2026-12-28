@@ -7,13 +7,14 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
-import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/path.css';
+import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
 import MissingItems from '@/app/admin/stuck/MissingItems';
-import { dotWords, PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
+import { PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
+import { pathStops, stopWords } from '@/app/admin/stuck/pathStops';
 import { loadStuckAll } from '@/app/admin/stuck/stuckApi';
 import {
    isStep,
@@ -197,9 +198,8 @@ export default function StuckPeopleSection({ preview }: Props) {
          </div>
          <p className="bento-stuck-about">
             How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days,
-            and everyone who still waits for your yes or no.
-            Somebody who has not sent the interview leaves the list when they do not answer us for a day. Red is missing: tap it to see
-            why and what counts. Tap a person to see more.
+            and everyone who still waits for your yes or no. Somebody who has not sent the interview leaves the list when they do not answer
+            us for a day. Red is missing: tap it to see why and what counts. Tap a person to see more.
          </p>
 
          <div role="group" aria-label="Whose move" className="bento-chips">
@@ -462,7 +462,8 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
    // Not for somebody told a moment ago, or whom nothing reaches. Claude is for exactly those too.
    const canTell = !update?.fresh && row.reach.tone !== 'warn';
    const [item, setItem] = useState<string | null>(null);
-   const opens = useMemo(() => new Set(row.items.map((i) => i.dot)), [row.items]);
+   const { groups, items, done, total } = useMemo(() => pathStops(path, row.items), [path, row.items]);
+   const opens = useMemo(() => new Set(items.map((i) => i.dot)), [items]);
    const [, work] = rowLinks(row);
    // The whole card opens, as before; what is a button or a text on its own does its own thing.
    const onCard = (e: MouseEvent) => {
@@ -486,7 +487,13 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                   {rank}
                </span>
             </span>
-            <button type="button" className="bento-sr-who" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+            <button
+               type="button"
+               className="bento-sr-who"
+               aria-expanded={open}
+               aria-controls={open ? panelId : undefined}
+               onClick={onToggle}
+            >
                <b>{row.name}</b>
                <span>
                   {row.stageWords}
@@ -534,7 +541,7 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                      ) : null
                   }
                   canTell={canTell}
-                  items={row.items}
+                  items={items}
                   onPick={setItem}
                   picked={item}
                />
@@ -542,13 +549,15 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
             {path ? (
                <span className="bento-sr-path">
                   <PathLine
+                     done={done}
+                     groups={groups}
                      late={row.late}
                      onDot={(dot) => {
-                        const key = row.items.find((i) => i.dot === dot)?.key ?? null;
+                        const key = items.find((i) => i.dot === dot)?.key ?? null;
                         setItem((was) => (was === key ? null : key));
                      }}
                      opens={opens}
-                     path={path}
+                     total={total}
                      waiting={row.waiting}
                   />
                </span>
@@ -607,12 +616,13 @@ function Opened({ row, folder, id, listed, tell, onSent }: OpenedProps) {
          <UpdateBox name={row.name} onSent={onSent} seen={row.update} start={tell} userId={row.userId} />
          {row.path ? (
             <ul className="bento-sr-dots" data-testid="stuck-dots">
-               {row.path.dots
-                  .filter((d) => d.state !== 'none' && (d.state !== 'later' || d.words))
-                  .map((d) => (
-                     <li data-here={d.here ? '' : undefined} key={d.key}>
-                        <PathMark dot={d} />
-                        <span>{dotWords(d)}</span>
+               {pathStops(row.path, row.items)
+                  .groups.flatMap((g) => g.stops)
+                  .filter((s) => s.mark !== 'none' && (s.mark !== 'later' || s.full))
+                  .map((s) => (
+                     <li data-here={s.here ? '' : undefined} key={s.key}>
+                        <PathMark mark={s.mark} />
+                        <span>{stopWords(s)}</span>
                      </li>
                   ))}
             </ul>

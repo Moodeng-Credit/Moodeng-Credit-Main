@@ -1,111 +1,118 @@
 'use client';
 
-import { Check, Clock, Eye, type LucideIcon } from 'lucide-react';
+import { Check, Clock, Eye, type LucideIcon, X } from 'lucide-react';
 
 import '@/app/admin/bento/path.css';
+import { type Mark, MARK_WORDS, type StopGroup, type StopKey, stopWords } from '@/app/admin/stuck/pathStops';
 import type { StepKey } from '@/app/admin/stuck/stuckModel';
 
-import { PATH_KEYS, type PathDot, pathLabel, type PathState, type PersonPath } from '../../../../supabase/functions/_shared/personPath';
+import { PATH_KEYS, pathLabel } from '../../../../supabase/functions/_shared/personPath';
 
-// The line of dots (George, 2026-12-27): every part of the way to a loan, each its own colour and its name under it.
-// Filled with a tick = finished. Red with a "!" = they still have to do it. Clock = being checked. Eye = one of us must look.
-// Small and pale = not asked yet. The dot they stand on is bigger, its name is bold and says how long.
-// Rules: supabase/functions/_shared/personPath.ts. Look: bento/path.css.
+// The line of dots (George, 2026-12-27 and 28): the whole way to a loan in four parts, a dot for every step. The colour and
+// the sign say one thing everywhere: green tick = we checked it and it is good, or our yes; plain purple = they did it,
+// nobody judged it; red "!" = missing; red cross = it speaks against them; eye = one of us must look; clock = under way.
+// A word under each name says the same. What holds them up has a pin; its number is on the button that explains it.
+// Rules: pathStops.ts. Look: bento/path.css.
 
-const ICON: Partial<Record<PathState, LucideIcon>> = { done: Check, checking: Clock, person: Eye };
-export const STATE_WORDS: Record<PathState, string> = {
-   done: 'done',
-   missing: 'missing',
-   checking: 'being checked',
-   person: 'needs one of us',
-   later: 'comes later',
-   none: 'not needed'
-};
-export const dotWords = (d: PathDot) => `${d.name}: ${STATE_WORDS[d.state]}${d.words ? `, ${d.words}` : ''}`;
+const ICON: Partial<Record<Mark, LucideIcon>> = { good: Check, bad: X, wait: Clock, look: Eye };
 
-export function PathMark({ dot, here = false }: { dot: { key: PathDot['key'] | 'plain'; state: PathState }; here?: boolean }) {
-   const Icon = ICON[dot.state];
+export function PathMark({ mark, here = false }: { mark: Mark; here?: boolean }) {
+   const Icon = ICON[mark];
    return (
-      <span className="bento-path-dot" data-dot={dot.key} data-here={here ? '' : undefined} data-state={dot.state}>
-         {Icon ? <Icon aria-hidden strokeWidth={3.2} /> : null}
+      <span aria-hidden className="bento-path-dot" data-here={here ? '' : undefined} data-mark={mark}>
+         {Icon ? <Icon strokeWidth={3.2} /> : null}
       </span>
    );
 }
 
 type LineProps = {
-   path: PersonPath;
+   groups: readonly StopGroup[];
+   done: number;
+   total: number;
    /** "5 days": how long they have stood on their dot. */
    waiting?: string;
    late?: boolean;
-   /** Dots that open something: the missing ones, on a page that has their buttons (MissingItems.tsx). */
-   opens?: ReadonlySet<PathDot['key']>;
-   onDot?: (key: PathDot['key']) => void;
+   /** Dots that open something: the ones with a button (MissingItems.tsx). */
+   opens?: ReadonlySet<StopKey>;
+   onDot?: (key: StopKey) => void;
 };
 
-/** One person's line. For a screen reader it is one sentence; a mouse gets the words of each dot. */
-export function PathLine({ path, waiting = '', late = false, opens, onDot }: LineProps) {
-   const here = path.dots.find((d) => d.here);
-   const open = path.dots.filter((d) => !d.here && (d.state === 'missing' || d.state === 'person' || d.state === 'checking'));
+/** One person's line. For a screen reader it is a few sentences; a mouse gets the words of each dot. */
+export function PathLine({ groups, done, total, waiting = '', late = false, opens, onDot }: LineProps) {
+   const stops = groups.flatMap((g) => g.stops);
+   const here = stops.find((s) => s.here);
+   const open = stops.filter((s) => !s.here && s.pin);
    return (
       <span className="bento-path" data-testid="path-line">
          <span className="sr-only">
-            {path.done} of {path.total} done.
-            {here ? ` Stands on ${dotWords(here)}${waiting ? `, for ${waiting}` : ''}.` : ''}
-            {open.length ? ` Also open: ${open.map(dotWords).join('; ')}.` : ''}
+            {done} of {total} done.
+            {here ? ` Stands on ${stopWords(here)}${waiting ? `, for ${waiting}` : ''}.` : ''}
+            {open.length ? ` Also open: ${open.map(stopWords).join('; ')}.` : ''}
          </span>
-         <span aria-hidden className="bento-path-dots">
-            {path.dots.map((d) => {
-               const stop = {
-                  className: 'bento-path-stop',
-                  'data-here': d.here ? '' : undefined,
-                  'data-state': d.state,
-                  title: dotWords(d)
-               };
-               const inside = (
-                  <>
-                     <PathMark dot={d} here={d.here} />
-                     <span className="bento-path-name">{d.label}</span>
-                     {d.here && waiting ? (
-                        <span className="bento-path-wait" data-late={late ? '' : undefined}>
-                           {waiting}
-                        </span>
-                     ) : null}
-                  </>
-               );
-               // A shortcut for a finger or a mouse: the same thing has its own button in words, for the keyboard too.
-               return onDot && opens?.has(d.key) ? (
-                  <button key={d.key} {...stop} onClick={() => onDot(d.key)} tabIndex={-1} type="button">
-                     {inside}
-                  </button>
-               ) : (
-                  <span key={d.key} {...stop}>
-                     {inside}
+         <span aria-hidden className="bento-path-groups">
+            {groups.map((g) => (
+               <span className="bento-path-group" data-group={g.key} key={g.key}>
+                  <span className="bento-path-title">{g.label}</span>
+                  <span className="bento-path-dots">
+                     {g.stops.map((s) => {
+                        const stop = {
+                           className: 'bento-path-stop',
+                           'data-here': s.here ? '' : undefined,
+                           'data-key': s.key,
+                           'data-mark': s.mark,
+                           title: stopWords(s)
+                        };
+                        const inside = (
+                           <>
+                              <span className="bento-path-pin" data-on={s.pin ? '' : undefined}>
+                                 {s.pin ? <b>{s.pin}</b> : null}
+                              </span>
+                              <PathMark here={s.here} mark={s.mark} />
+                              <span className="bento-path-name">{s.label}</span>
+                              {s.word ? <span className="bento-path-word">{s.word}</span> : null}
+                              {s.here && waiting ? (
+                                 <span className="bento-path-wait" data-late={late ? '' : undefined}>
+                                    {waiting}
+                                 </span>
+                              ) : null}
+                           </>
+                        );
+                        // A shortcut for a finger or a mouse: the same thing has its own button in words, for the keyboard too.
+                        return onDot && opens?.has(s.key) ? (
+                           <button key={s.key} {...stop} onClick={() => onDot(s.key)} tabIndex={-1} type="button">
+                              {inside}
+                           </button>
+                        ) : (
+                           <span key={s.key} {...stop}>
+                              {inside}
+                           </span>
+                        );
+                     })}
                   </span>
-               );
-            })}
+               </span>
+            ))}
          </span>
       </span>
    );
 }
 
-const KEY: ReadonlyArray<[PathState, string]> = [
-   ['done', 'Done'],
-   ['missing', 'Missing'],
-   ['checking', 'Being checked'],
-   ['person', 'Needs one of us'],
-   ['later', 'Comes later']
-];
+const KEY: readonly Mark[] = ['sent', 'good', 'missing', 'bad', 'look', 'wait', 'later'];
 /** What the marks mean. */
 export function PathKeyLine() {
    return (
       <p className="bento-path-key">
-         {KEY.map(([state, words]) => (
-            <span key={state}>
-               <PathMark dot={{ key: 'plain', state }} />
-               {words}
+         {KEY.map((mark) => (
+            <span key={mark}>
+               <PathMark mark={mark} />
+               {mark === 'good' ? 'Good, or our yes' : MARK_WORDS[mark]}
             </span>
          ))}
-         <span>The big dot is where they stand, and how long.</span>
+         <span>
+            <span aria-hidden className="bento-path-pin" data-on="">
+               <b>1</b>
+            </span>
+            Holds them up
+         </span>
       </p>
    );
 }
