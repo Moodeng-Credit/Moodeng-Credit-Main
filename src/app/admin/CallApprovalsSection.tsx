@@ -697,7 +697,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             </button>
             <div>
                <h2>
-                  <BentoIcon inline name="calendar" size={26} />
+                  <BentoIcon inline name="calendar" size={22} />
                   {dayLabel(dayStart, now)}
                </h2>
                <p className="calls-quiet">

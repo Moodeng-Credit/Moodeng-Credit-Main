@@ -14,6 +14,8 @@ export function whoOf(person: Person): { name: string; handle: string | null } {
 
 export type PaperCheck = { key: string; tone: BentoTone; label: string; notes: string[] };
 
-/** "Readable, Income, 3 more": a few names for the shut fold. Pure. */
-export const someNames = (names: readonly string[], show = 2): string =>
-   names.length > show + 1 ? `${names.slice(0, show).join(', ')}, ${names.length - show} more` : names.join(', ');
+/** "Readable, Income, 3 more": a few names for the shut fold. A name can be a whole sentence, so its dot goes. Pure. */
+export const someNames = (names: readonly string[], show = 2): string => {
+   const plain = names.map((name) => name.replace(/\.$/, ''));
+   return plain.length > show + 1 ? `${plain.slice(0, show).join(', ')}, ${plain.length - show} more` : plain.join(', ');
+};

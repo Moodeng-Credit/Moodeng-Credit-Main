@@ -225,7 +225,7 @@ export default function IncomeDocsSection({
                   declining={declining === doc.id}
                   doc={doc}
                   focused={doc === focused}
-                  isNew={newSince !== undefined ? Date.parse(doc.created_at) > newSince : null}
+                  isNew={newSince !== undefined && Date.parse(doc.created_at) > newSince}
                   key={doc.id}
                   onApprove={() => void decide(doc, 'approved', null)}
                   onChange={() => setChanging(doc.id)}
