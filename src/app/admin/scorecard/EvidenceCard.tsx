@@ -99,31 +99,6 @@ function useCutOff(line: RefObject<HTMLElement | null>, closed: boolean): boolea
    return cut;
 }
 
-/** The row's columns: its sign, the label, and two on the right for the links and the status. */
-const SIGN_PX = 24;
-const GAP_PX = 4;
-/** Do the label, the links and the status fit on one line? By the width each needs, not by whether it wrapped. */
-function useOneLine(row: RefObject<HTMLElement | null>, narrow: boolean): boolean {
-   const [fits, setFits] = useState(true);
-   useLayoutEffect(() => {
-      const el = row.current;
-      const [label, links, word] = ['label', 'links', 'word'].map((k) => el?.querySelector<HTMLElement>(`[data-part="${k}"]`));
-      if (!narrow || !el || !label || !links || !word) return undefined;
-      const look = () => {
-         label.style.whiteSpace = 'nowrap';
-         const text = label.getBoundingClientRect().width;
-         label.style.whiteSpace = '';
-         setFits(SIGN_PX + text + GAP_PX + links.offsetWidth + GAP_PX + word.offsetWidth <= el.clientWidth);
-      };
-      look();
-      if (typeof ResizeObserver === 'undefined') return undefined;
-      const ro = new ResizeObserver(look);
-      ro.observe(el);
-      return () => ro.disconnect();
-   });
-   return fits;
-}
-
 type Places = { grid: string; label: string; links: string; word: string; text: string; rest: string };
 /** Where the parts of a row go. Closed, a row is two lines: the text is under the label, or next to it when there is room. */
 function placesOf(narrow: boolean, oneLine: boolean, open: boolean): Places {
@@ -173,7 +148,8 @@ function Row({
    const warns = r.state === 'ask' || r.state === 'found';
    const about = detail?.label ?? (cutOff ? r.label : null);
    const parts = useRef<HTMLDivElement>(null);
-   const at = placesOf(narrow, useOneLine(parts, narrow), open);
+   // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
+   const at = placesOf(narrow, false, open);
    const seeButton = useRef<HTMLButtonElement>(null);
    // The sums and the paper are read side by side, so the sums open with it.
    useEffect(() => {

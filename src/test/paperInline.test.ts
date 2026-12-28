@@ -235,39 +235,32 @@ describe('the papers under a row', () => {
       expect(all('[data-cell="payslip"] [data-testid="see-paper"]')).toHaveLength(1);
    });
 
-   it('on the narrow card the links go to the end of the second line when the first has no room, never to a third', async () => {
-      // The label takes `label` px, the links 134 and the status 60; the row has 360.
-      const width = (label: number) => {
-         vi.stubGlobal(
-            'ResizeObserver',
-            class {
-               cb: (e: unknown[]) => void;
-               constructor(cb: (e: unknown[]) => void) {
-                  this.cb = cb;
-               }
-               observe() {
-                  this.cb([{ contentRect: { width: 390 } }]);
-               }
-               disconnect() {}
+   it('on the narrow card every row is laid out the same: label and status, then the text with the links at its end', async () => {
+      vi.stubGlobal(
+         'ResizeObserver',
+         class {
+            cb: (e: unknown[]) => void;
+            constructor(cb: (e: unknown[]) => void) {
+               this.cb = cb;
             }
-         );
-         vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360);
-         vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-            return this.dataset.part === 'links' ? 134 : 60;
-         });
-         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: label } as DOMRect);
-      };
-      const line = (part: string) => /row-start-(\d)/.exec(q(`[data-cell="payslip"] ${part}`)?.className ?? '')?.[1];
+            observe() {
+               this.cb([{ contentRect: { width: 390 } }]);
+            }
+            disconnect() {}
+         }
+      );
+      const line = (cell: string, part: string) => /row-start-(\d)/.exec(q(`[data-cell="${cell}"] ${part}`)?.className ?? '')?.[1];
       try {
-         width(50);
          await draw();
-         expect([line('[data-part="links"]'), line('[data-part="word"]'), line('[data-testid="evidence-line"]')]).toEqual(['1', '1', '2']);
-         act(() => root.unmount());
-         root = createRoot(host);
-         width(170);
-         await draw();
-         expect([line('[data-part="links"]'), line('[data-part="word"]'), line('[data-testid="evidence-line"]')]).toEqual(['2', '1', '2']);
+         // A short label and a long one: the links are in the same place, so they line up down the card.
+         for (const cell of ['payslip', 'left'])
+            expect([
+               line(cell, '[data-part="links"]'),
+               line(cell, '[data-part="word"]'),
+               line(cell, '[data-testid="evidence-line"]')
+            ]).toEqual(['2', '1', '2']);
       } finally {
+         vi.unstubAllGlobals();
          vi.restoreAllMocks();
       }
    });
