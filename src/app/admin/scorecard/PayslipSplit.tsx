@@ -1,5 +1,23 @@
+import {
+   Baby,
+   Banknote,
+   Building2,
+   Calculator,
+   CalendarDays,
+   CircleHelp,
+   Clock,
+   Gift,
+   HandCoins,
+   Landmark,
+   type LucideIcon,
+   MessageCircleQuestion,
+   PiggyBank,
+   ReceiptText,
+   UsersRound
+} from 'lucide-react';
+
 import { dayMonth } from '@/app/admin/scorecard/evidenceRows';
-import { AmountLine, BigFigure, BoxPair, FoldBox, MoreDetail } from '@/app/admin/scorecard/FoldBox';
+import { BoxPair, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import { govCheck, govVerdict } from '@/app/admin/scorecard/govDeductions';
 import type { HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import {
@@ -10,7 +28,9 @@ import {
    type PayslipPicture,
    type PayslipsTotal
 } from '@/app/admin/scorecard/incomePicture';
+import { renamed, shortNames } from '@/app/admin/scorecard/lineNames';
 import { BAR_FILL } from '@/app/admin/scorecard/scorecardLook';
+import { Stat, StatGrid, StatGroup, TileBox } from '@/app/admin/scorecard/StatTiles';
 
 // Opened under the evidence card's Payslip row. At once: a month of pay (one payslip when we hold no whole month) with who
 // lives on it, where the pay goes as a bar, and what to ask. One tap further: what the government part should be, and each
@@ -22,6 +42,16 @@ const OPEN_KEYS = new Set(['deduction_lines', 'unexplained']);
 type Money = (n: number) => string;
 
 /** "them, 2 kids and 1 other person"; null = kids were never answered. */
+/** The lines of one kind, by the names the team uses ("SSS", "Pag-IBIG loan"). The words as printed show on hover. */
+function LineNames({ labels }: { labels: string[] }) {
+   const printed = renamed(labels) ? `As printed: ${labels.join(', ')}` : undefined;
+   return (
+      <span data-testid="line-names" title={printed}>
+         {shortNames(labels).join(', ')}
+      </span>
+   );
+}
+
 function whoLives(h: HouseholdBudget | null | undefined): string | null {
    if (h?.kids == null) return null;
    const many = (n: number) => (n >= 5 ? '5 or more' : String(n));
@@ -57,7 +87,7 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
       <>
          <div
             aria-label={`Gross pay split: ${bar.map((b) => `${b.label} ${pct(b.share)}`).join(', ')}`}
-            className="flex h-3.5 w-full gap-px overflow-hidden rounded"
+            className="ev-bar"
             data-testid="income-bar"
             role="img"
          >
@@ -71,22 +101,35 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
                />
             ))}
          </div>
-         <ul className="mt-2 space-y-1">
-            {bar.map((b) => (
-               <li className="flex items-baseline gap-2 text-[13px]" data-part-row={b.key} key={b.key}>
-                  <span aria-hidden="true" className={`${BAR_FILL[b.key]} size-2.5 shrink-0 translate-y-px rounded-sm`} />
-                  <span className="min-w-0 flex-1 text-white">
-                     {b.label}
-                     {b.lines.length ? <span className="text-[#a89bb8]"> ({b.lines.map((l) => l.label).join(', ')})</span> : null}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-white">{money(b.php)}</span>
-                  <span className="w-10 shrink-0 text-right tabular-nums text-[#a89bb8]">{pct(b.share)}</span>
-               </li>
+         <StatGrid className="mt-2">
+            {bar.map((b, i) => (
+               <Stat
+                  aside={pct(b.share)}
+                  key={b.key}
+                  label={b.label}
+                  fill={BAR_FILL[b.key]}
+                  icon={BAR_ICON[b.key]}
+                  name={b.key}
+                  note={b.lines.length ? <LineNames labels={b.lines.map((l) => l.label)} /> : undefined}
+                  // The last one alone in its row takes the row.
+                  wide={bar.length % 2 === 1 && i === bar.length - 1}
+               >
+                  {money(b.php)}
+               </Stat>
             ))}
-         </ul>
+         </StatGrid>
       </>
    );
 }
+
+const BAR_ICON: Record<BarPart['key'], LucideIcon> = {
+   government: Landmark,
+   loans: HandCoins,
+   attendance: Clock,
+   company: Building2,
+   unexplained: CircleHelp,
+   left: PiggyBank
+};
 
 type Gov = { check: ReturnType<typeof govCheck>; fund: string; one: boolean };
 
@@ -110,29 +153,36 @@ function GovBlock({ gov, money, wide }: { gov: Gov; money: Money; wide: boolean 
    return (
       <div className="text-[13px]" data-testid="gov-check" data-verdict={verdict}>
          {seenPhp == null && !partly ? (
-            <p className="text-white">The payslip{gov.one ? ' does' : 's do'} not list what was taken.</p>
+            <p className="ev-note mb-1.5">The payslip{gov.one ? ' does' : 's do'} not list what was taken.</p>
          ) : null}
-         <dl>
+         <StatGrid>
             {partly ? (
-               <AmountLine label={`Listed on ${partly.count} of ${partly.of} payslips`}>{money(partly.php)}</AmountLine>
+               <Stat icon={ReceiptText} label={`Listed on ${partly.count} of ${partly.of} payslips`}>
+                  {money(partly.php)}
+               </Stat>
             ) : seenPhp != null ? (
-               <AmountLine label={`On the payslip${gov.one ? '' : 's'}`}>{money(seenPhp)}</AmountLine>
+               <Stat icon={ReceiptText} label={`On the payslip${gov.one ? '' : 's'}`}>
+                  {money(seenPhp)}
+               </Stat>
             ) : null}
-            <AmountLine label={`By the official rates${partly ? ', whole month' : ''}`}>about {money(e.totalPhp)}</AmountLine>
-         </dl>
-         <dl
-            className={`mt-1.5 grid gap-x-4 gap-y-0.5 border-t border-[#2a1453] pt-1.5 text-[#a89bb8] ${wide ? 'grid-cols-4' : 'grid-cols-2'}`}
-         >
+            <Stat
+               icon={Calculator}
+               label={`By the official rates${partly ? ', whole month' : ''}`}
+               note="Our estimate"
+               wide={!partly && seenPhp == null}
+            >
+               {`about ${money(e.totalPhp)}`}
+            </Stat>
+         </StatGrid>
+         <StatGrid className="mt-1.5" four={wide}>
             {parts.map(([label, php]) => (
-               <div className={`flex flex-wrap items-baseline gap-x-2 ${wide ? '' : 'justify-between'}`} key={label}>
-                  <dt>{label}</dt>
-                  <dd className="tabular-nums">{money(php)}</dd>
-               </div>
+               <Stat key={label} label={label} small tone="white">
+                  {money(php)}
+               </Stat>
             ))}
-         </dl>
-         <p className="mt-0.5 text-[#a89bb8]">Our estimate</p>
+         </StatGrid>
          {partly ? (
-            <p className="mt-1 text-[#a89bb8]">
+            <p className="ev-note mt-1.5">
                Not compared:{' '}
                {partly.totalOnly > 1
                   ? `${partly.totalOnly} payslips show`
@@ -140,9 +190,9 @@ function GovBlock({ gov, money, wide }: { gov: Gov; money: Money; wide: boolean 
                only a total.
             </p>
          ) : verdict === 'more' ? (
-            <p className="mt-1 text-amber-300">{moreThanRates(gov, money)}</p>
+            <p className="ev-note mt-1.5 !font-semibold !text-[#92400e]">{moreThanRates(gov, money)}</p>
          ) : verdict === 'less' ? (
-            <div className="mt-1 text-[#a89bb8]">
+            <div className="ev-note mt-1.5">
                <p>Less than the rates.</p>
                <p>Not paid, or on a payslip we do not hold.</p>
             </div>
@@ -156,31 +206,37 @@ function EachPayslip({ income, money, narrow }: { income: IncomePicture; money: 
    // The same employer on every line says nothing.
    const jobs = new Set(income.payslips.map((p) => p.employer ?? '')).size > 1;
    return (
-      <ul className="divide-y divide-[#2a1453] text-[13px]" data-testid="payslip-each">
+      <ul className="space-y-2 text-[13px]" data-testid="payslip-each">
          {income.payslips.map((p) => {
             const taken = p.bar.filter((b) => b.key !== 'left' && b.php > 0);
             return (
-               <li
-                  className="py-1.5 first:pt-0 last:pb-0"
-                  data-in-month={counted.has(p) || undefined}
-                  key={`${p.period} ${p.gross} ${p.net}`}
-               >
-                  <div className={narrow ? '' : 'flex items-baseline justify-between gap-3'}>
-                     <h5 className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                        <span className="font-semibold text-white">{datesOf(p.periodStart, p.period) ?? 'Dates not read'}</span>
-                        {jobs && p.employer ? <span className="font-normal text-[#cfc6dd]">{p.employer}</span> : null}
-                        {counted.has(p) ? (
-                           <span className="rounded bg-[#2a1453] px-1.5 text-[12px] font-normal text-[#cfc6dd]">in the month</span>
-                        ) : null}
-                     </h5>
-                     <p className={`flex shrink-0 gap-3 tabular-nums text-white ${narrow ? 'justify-between' : ''}`}>
-                        <span className={narrow ? '' : 'w-28 text-right'}>{money(p.gross)} pay</span>
-                        <span className={narrow ? '' : 'w-36 text-right'}>{money(p.net)} received</span>
-                     </p>
-                  </div>
-                  <p className="text-[#a89bb8]">
-                     {taken.length ? `Taken: ${taken.map((b) => `${b.label} ${money(b.php)}`).join(', ')}` : 'Nothing taken'}
-                  </p>
+               <li data-in-month={counted.has(p) || undefined} key={`${p.period} ${p.gross} ${p.net}`}>
+                  <h5 className="mb-1 flex min-w-0 flex-wrap items-baseline gap-x-2">
+                     <span className="ev-box-title !mb-0">{datesOf(p.periodStart, p.period) ?? 'Dates not read'}</span>
+                     {jobs && p.employer ? <span className="font-normal text-[#cfc6dd]">{p.employer}</span> : null}
+                     {counted.has(p) ? (
+                        <span className="rounded bg-[#2a1453] px-1.5 text-[12px] font-normal text-[#cfc6dd]">in the month</span>
+                     ) : null}
+                  </h5>
+                  <StatGrid four={!narrow && taken.length > 0 && taken.length <= 2}>
+                     <Stat label="Pay" small tone="white">
+                        {money(p.gross)}
+                     </Stat>
+                     <Stat label="Received" small tone="white">
+                        {money(p.net)}
+                     </Stat>
+                     {taken.length ? (
+                        taken.map((b) => (
+                           <Stat key={b.key} label={`Taken: ${b.label}`} small tone="white">
+                              {money(b.php)}
+                           </Stat>
+                        ))
+                     ) : (
+                        <Stat label="Taken" small tone="white" wide words>
+                           Nothing
+                        </Stat>
+                     )}
+                  </StatGrid>
                </li>
             );
          })}
@@ -231,82 +287,98 @@ export function PayslipSplit({
    // Alone in its row: the whole width of a wide card.
    const wide = !narrow && !more;
    const govBox = gov ? (
-      <FoldBox key="gov" name="gov" title="Government deductions">
+      <StatGroup key="gov" name="gov" title="Government deductions">
          <GovBlock gov={gov} money={money} wide={wide} />
-      </FoldBox>
+      </StatGroup>
    ) : null;
    const kids = household?.kids ? who : null;
    const several = income.payslips.length > 1;
+   const weeks = month != null && month.count >= 4;
+   // The boxes of the month: with an odd count the first one takes a row of its own.
+   const tiles = 2 + (month?.oneTime ? 1 : 0) + (weeks ? 1 : 0) + (who ? 1 : 0);
    const govLater = more ? null : govBox;
    return (
       <div className="space-y-2" data-testid="payslip-split">
-         <FoldBox
-            name="month"
-            title={!month ? 'One payslip' : month.count >= 4 ? `${month.count} weeks of pay` : 'A month of pay'}
-            tone="answer"
-         >
-            <div className="space-y-1 text-[13px] text-white">
-               <div data-testid={month ? 'payslip-month' : 'payslip-one'}>
-                  <p>
-                     <BigFigure>{money(drawn.net)}</BigFigure> received
-                  </p>
-                  <p className="tabular-nums">of {money(drawn.gross)} pay</p>
-                  <p className="text-[#a89bb8]">
-                     {month ? `${plural(month.count)}${dates ? `, ${dates}` : ''}` : (dates ?? 'Dates not read')}
-                  </p>
-               </div>
+         <StatGroup name="month" title={!month ? 'One payslip' : weeks ? `${month.count} weeks of pay` : 'A month of pay'}>
+            <StatGrid>
+               {/* The figure of a usual month, the same one the row above says: 13th-month or bonus pay has its own box. */}
+               <Stat
+                  big
+                  icon={Banknote}
+                  label={!month ? 'Received' : weeks ? `Received in ${month.count} weeks` : 'Received a month'}
+                  note={month ? `${plural(month.count)}${dates ? `, ${dates}` : ''}` : (dates ?? 'Dates not read')}
+                  testid={month ? 'payslip-month' : 'payslip-one'}
+                  tone="nori"
+                  wide={tiles % 2 === 1}
+               >
+                  {money(month?.oneTime?.normalNet ?? drawn.net)}
+               </Stat>
+               <Stat icon={ReceiptText} label="Before deductions" name="gross">
+                  {money(drawn.gross - (month?.oneTime?.php ?? 0))}
+               </Stat>
                {month?.oneTime ? (
-                  <dl data-testid="payslip-one-time">
-                     <AmountLine label="13th month or bonus in it">{money(month.oneTime.php)}</AmountLine>
-                     <AmountLine label="Received without it">{money(month.oneTime.normalNet)}</AmountLine>
-                  </dl>
+                  <Stat
+                     icon={Gift}
+                     label="13th month or bonus"
+                     note={`On top. ${money(month.net)} received with it.`}
+                     testid="payslip-one-time"
+                  >
+                     {money(month.oneTime.php)}
+                  </Stat>
                ) : null}
-               {month && month.count >= 4 ? (
-                  <dl data-testid="payslip-weeks">
-                     <AmountLine label="Received in a full month">
-                        about {money(Math.round(((month.oneTime?.normalNet ?? month.net) * 52) / 12 / month.count))}
-                     </AmountLine>
-                  </dl>
-               ) : null}
-               {short ? (
-                  <p className="text-amber-300" data-testid="payslip-short">
-                     {short.have === 1
-                        ? `This is 1 of ${short.need} payslips for the month.`
-                        : `We hold ${short.have} of the ${short.need} payslips for the month.`}{' '}
-                     Contributions are often taken on {short.need === 2 ? 'the other one' : 'another one'}.
-                  </p>
+               {month && weeks ? (
+                  <Stat icon={CalendarDays} label="In a full month" testid="payslip-weeks">
+                     {`about ${money(Math.round(((month.oneTime?.normalNet ?? month.net) * 52) / 12 / month.count))}`}
+                  </Stat>
                ) : null}
                {who ? (
-                  <p data-testid="payslip-who">
-                     Lives on it: {who}
-                     {household?.others == null ? ', others not asked' : ''}
-                  </p>
+                  <Stat
+                     icon={household?.kids ? Baby : UsersRound}
+                     label="Lives on it"
+                     note={household?.others == null ? 'Others not asked' : undefined}
+                     testid="payslip-who"
+                     words
+                  >
+                     {who}
+                  </Stat>
                ) : null}
-            </div>
-         </FoldBox>
-         <FoldBox name="split" title="Where the pay goes">
+               {short ? (
+                  <Stat
+                     icon={CalendarDays}
+                     label="Not the whole month"
+                     note={`Contributions are often taken on ${short.need === 2 ? 'the other one' : 'another one'}.`}
+                     testid="payslip-short"
+                     tone="butter"
+                     wide
+                  >
+                     {`${short.have} of ${short.need} payslips`}
+                  </Stat>
+               ) : null}
+            </StatGrid>
+         </StatGroup>
+         <StatGroup name="split" title="Where the pay goes">
             <Split bar={drawn.bar} money={money} />
-         </FoldBox>
+         </StatGroup>
          <BoxPair
             boxes={[
                // More than the rates explain is a reason to ask, so it is not kept for later.
                more ? govBox : null,
                asks ? (
-                  <FoldBox key="ask" name="ask" title="To ask" tone="ask">
-                     <ul className="space-y-1.5 text-[13px]" data-testid="payslip-open">
+                  <TileBox icon={MessageCircleQuestion} key="ask" name="ask" title="To ask" tone="butter">
+                     <ul className="space-y-1.5" data-testid="payslip-open">
                         {open.map((m) => (
-                           <li data-missing={m.key} key={m.key}>
-                              <p className={drawn.taken >= HEAVY_SHARE ? 'text-amber-300' : 'text-white'}>{m.text}.</p>
-                              <p className="text-[#a89bb8]">{m.why}.</p>
+                           <li data-heavy={drawn.taken >= HEAVY_SHARE || undefined} data-missing={m.key} key={m.key}>
+                              <p className="font-semibold">{m.text}.</p>
+                              <p className="ev-quiet">{m.why}.</p>
                            </li>
                         ))}
                         {more ? (
-                           <li className="text-amber-300" data-missing="over_rates">
+                           <li className="font-semibold" data-missing="over_rates">
                               {moreThanRates(more, money)} Ask what it is: often a loan repaid through {more.fund} or Pag-IBIG.
                            </li>
                         ) : null}
                      </ul>
-                  </FoldBox>
+                  </TileBox>
                ) : null
             ]}
             narrow={narrow}
@@ -315,18 +387,16 @@ export function PayslipSplit({
             <MoreDetail>
                {govLater}
                {several ? (
-                  <FoldBox name="each" title="Each payslip">
+                  <StatGroup name="each" title="Each payslip">
                      <EachPayslip income={income} money={money} narrow={narrow} />
-                  </FoldBox>
+                  </StatGroup>
                ) : null}
                {kids ? (
-                  <FoldBox name="who" title="Who lives on this money">
-                     <div className="text-[13px] text-[#a89bb8]">
-                        <p className="text-white first-letter:uppercase">{kids}</p>
-                        <p>Children do not change what is taken.</p>
-                        <p>They change what the family needs.</p>
-                     </div>
-                  </FoldBox>
+                  <TileBox icon={Baby} name="who" title="Who lives on this money">
+                     <p className="font-semibold first-letter:uppercase">{kids}</p>
+                     <p className="ev-quiet">Children do not change what is taken.</p>
+                     <p className="ev-quiet">They change what the family needs.</p>
+                  </TileBox>
                ) : null}
             </MoreDetail>
          ) : null}

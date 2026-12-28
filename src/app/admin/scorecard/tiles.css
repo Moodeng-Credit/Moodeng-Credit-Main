@@ -1,0 +1,164 @@
+/* The small boxes of the evidence card, in the admin's bento look (bento.css): rice-cream boxes with a soft top edge,
+   one deep purple box for the figure that matters, butter where there is something to ask, blush where something is
+   wrong. A name in quiet type, the figure in the title font, at most one short line under it. Plain classes, so the
+   generated stylesheet (adminFigmaLook.css) leaves them alone. */
+@import '../bento/bento.css';
+
+.ev-title {
+   margin: 0 0 6px 2px;
+   font: 800 15px/1.2 var(--bento-title);
+   letter-spacing: -0.01em;
+   color: var(--bento-ink);
+}
+.ev-tiles {
+   display: grid;
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+   gap: 6px;
+   margin: 0;
+}
+.ev-tiles[data-four] {
+   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ev-tile {
+   position: relative;
+   min-width: 0;
+   margin: 0;
+   padding: 9px 11px 10px;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   color: var(--bento-ink);
+   font: 500 13px/1.3 var(--bento-body);
+}
+.ev-tile[data-wide] {
+   grid-column: 1 / -1;
+}
+.ev-tile[data-small] {
+   padding: 7px 10px 8px;
+   border-radius: 13px;
+}
+.ev-tile[data-tone='nori'] {
+   background: var(--bento-nori);
+   box-shadow: inset 0 4px 0 var(--bento-nori-edge);
+   color: #fff;
+}
+.ev-tile[data-tone='butter'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 3px 0 var(--bento-butter-edge);
+}
+.ev-tile[data-tone='blush'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+}
+.ev-tile[data-tone='white'] {
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+.ev-name {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   margin: 0;
+   font-weight: 600;
+   color: var(--bento-ink2);
+}
+.ev-tile[data-tone='nori'] :is(.ev-name, .ev-note) {
+   color: #d9c9ff;
+}
+.ev-tile:is([data-tone='butter'], [data-tone='blush']) :is(.ev-name, .ev-note, .ev-share) {
+   color: #4a3a12;
+}
+.ev-fig-row {
+   display: flex;
+   align-items: baseline;
+   justify-content: space-between;
+   gap: 8px;
+   margin: 4px 0 0;
+}
+.ev-fig {
+   min-width: 0;
+   font: 800 19px/1.1 var(--bento-title);
+   letter-spacing: -0.01em;
+   font-variant-numeric: tabular-nums;
+}
+.ev-fig::first-letter {
+   text-transform: uppercase;
+}
+.ev-tile[data-big] .ev-fig {
+   font-size: 28px;
+}
+.ev-tile[data-small] .ev-fig {
+   font-size: 16px;
+}
+/* Words where a figure would be: smaller, so two or three fit on a line. */
+.ev-tile[data-words] .ev-fig {
+   font-size: 16px;
+   line-height: 1.2;
+}
+.ev-share {
+   flex: none;
+   font-weight: 700;
+   color: var(--bento-ink2);
+   font-variant-numeric: tabular-nums;
+}
+.ev-note {
+   margin: 3px 0 0;
+   color: var(--bento-ink2);
+}
+/* A little sticker before the name: a white disc, or the colour of its part of the bar. */
+.ev-ico {
+   display: grid;
+   flex: none;
+   place-items: center;
+   width: 24px;
+   height: 24px;
+   border-radius: 9px;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+   color: var(--bento-purple);
+}
+.ev-ico:not([data-fill]) {
+   background: #fff;
+}
+.ev-ico svg {
+   width: 14px;
+   height: 14px;
+}
+.ev-ico[data-fill] {
+   color: #fff;
+}
+.ev-tile[data-tone='nori'] .ev-ico {
+   background: rgb(255 255 255 / 0.16);
+   box-shadow: none;
+   color: #fff;
+}
+.ev-tile[data-tone='butter'] .ev-ico {
+   color: var(--bento-warn);
+}
+/* A box with a title and words in it, not one figure. */
+.ev-box-title {
+   display: flex;
+   align-items: center;
+   gap: 6px;
+   margin: 0 0 4px;
+   font: 800 14px/1.2 var(--bento-title);
+   color: var(--bento-ink);
+}
+.ev-box :is(p, li) {
+   margin: 0;
+   color: var(--bento-ink);
+}
+.ev-box .ev-quiet {
+   color: var(--bento-ink2);
+}
+.ev-tile[data-tone='butter'] .ev-quiet {
+   color: #4a3a12;
+}
+/* The bar the boxes under it explain. */
+.ev-bar {
+   display: flex;
+   gap: 2px;
+   height: 16px;
+   overflow: hidden;
+   border-radius: 8px;
+   box-shadow: 0 2px 0 rgb(4 0 51 / 0.13);
+}

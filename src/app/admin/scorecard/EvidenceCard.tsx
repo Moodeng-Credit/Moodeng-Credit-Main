@@ -1,15 +1,14 @@
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
-import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
-import { FoldBox } from '@/app/admin/scorecard/FoldBox';
+import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
-import { LINK_BTN } from '@/app/admin/scorecard/scorecardLook';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
 import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
@@ -100,22 +99,43 @@ function useCutOff(line: RefObject<HTMLElement | null>, closed: boolean): boolea
    return cut;
 }
 
+type Places = { grid: string; label: string; links: string; word: string; text: string; rest: string };
+/** Where the parts of a row go. Closed, a row is two lines: the text is under the label, or next to it when there is room. */
+function placesOf(narrow: boolean, oneLine: boolean, open: boolean): Places {
+   if (!narrow)
+      return {
+         grid: 'grid-cols-[1.25rem_11.25rem_minmax(0,1fr)_auto] grid-rows-[auto_1fr]',
+         label: 'col-start-2 row-start-1',
+         word: 'col-start-2 row-start-2',
+         // Opened it can be long: over both lines, so the status stays right under the label.
+         text: `col-start-3 row-start-1 ml-3 ${open ? 'row-span-2' : ''}`,
+         links: 'col-start-4 row-start-1',
+         rest: `col-start-3 col-end-5 ml-3 ${open ? 'row-start-3' : 'row-start-2'}`
+      };
+   return {
+      grid: 'grid-cols-[1.25rem_minmax(0,1fr)_auto_auto]',
+      label: `col-start-2 row-start-1 ${oneLine ? '' : 'col-end-4'}`,
+      word: 'col-start-4 row-start-1 whitespace-nowrap',
+      text: `col-start-2 row-start-2 mt-0.5 ${oneLine ? 'col-end-5' : ''}`,
+      links: oneLine ? 'col-start-3 row-start-1' : 'col-start-3 col-end-5 row-start-2 mt-0.5',
+      rest: 'col-start-2 col-end-5 row-start-3'
+   };
+}
+
 function Row({
    r,
    narrow,
    detail,
    notes,
-   papers,
-   startOpen = false
+   papers
 }: {
    r: EvidenceRow;
    narrow: boolean;
    detail?: { label: string; body: ReactNode };
    notes?: TeamPaperNote[];
    papers?: RowPapers;
-   startOpen?: boolean;
 }) {
-   const [open, setOpen] = useState(startOpen);
+   const [open, setOpen] = useState(false);
    const id = useId();
    const { Icon, tone } = LOOK[r.state];
    const see = papers && mayHavePaper(r) ? papers : null;
@@ -127,6 +147,9 @@ function Row({
    // Amber and red lines are the reason to open the row: never cut.
    const warns = r.state === 'ask' || r.state === 'found';
    const about = detail?.label ?? (cutOff ? r.label : null);
+   const parts = useRef<HTMLDivElement>(null);
+   // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
+   const at = placesOf(narrow, false, open);
    const seeButton = useRef<HTMLButtonElement>(null);
    // The sums and the paper are read side by side, so the sums open with it.
    useEffect(() => {
@@ -152,81 +175,69 @@ function Row({
          data-state={r.state}
          ref={li}
       >
-         <div className={narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}>
-            <div className="flex items-start gap-2">
-               <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
-               <div className={narrow ? 'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3' : 'min-w-0'}>
-                  <p className="text-sm font-bold leading-snug text-white">{r.label}</p>
-                  <p className={`text-[13px] font-semibold leading-snug ${tone}`} data-testid="evidence-word">
-                     {r.word}
-                  </p>
-               </div>
-            </div>
-            <div className={`min-w-0 break-words text-[13px] leading-snug ${narrow ? 'mt-0.5 pl-6' : ''}`}>
-               {/* Closed: one line, cut with an ellipsis. Open: all of it. */}
-               <div
-                  className={open ? 'text-white' : 'line-clamp-1 text-white'}
-                  data-testid="evidence-line"
-                  ref={line}
-                  title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
-               >
-                  <span className={open ? 'block' : ''}>{r.fact}</span>
-                  {r.more && !warns ? (
-                     <span className={`text-[#a89bb8] ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span>
+         <div className={`grid items-start gap-x-1 text-[13px] leading-snug ${at.grid}`} ref={parts}>
+            <Icon aria-hidden="true" className={`col-start-1 row-start-1 mt-0.5 size-4 ${tone}`} />
+            <p className={`text-sm font-bold leading-snug text-white ${at.label}`}>
+               <span data-part="label">{r.label}</span>
+            </p>
+            {see || about ? (
+               <div className={`-my-0.5 flex justify-self-end gap-x-1 whitespace-nowrap ${at.links}`} data-part="links">
+                  {see ? (
+                     <FoldLink
+                        aria-busy={see.opening === r.key || undefined}
+                        aria-controls={paperOpen ? panelId : undefined}
+                        aria-label={`${paperOpen ? 'Hide' : 'See'} the paper: ${r.label}`}
+                        data-testid="see-paper"
+                        onClick={() => see.opening !== r.key && see.see(r)}
+                        onFocus={() => see.warm?.()}
+                        onPointerEnter={() => see.warm?.()}
+                        open={paperOpen}
+                        ref={seeButton}
+                     >
+                        {see.opening === r.key ? 'Opening…' : paperOpen ? 'Hide' : 'Paper'}
+                     </FoldLink>
+                  ) : null}
+                  {about ? (
+                     <FoldLink
+                        aria-controls={detail && open ? id : undefined}
+                        aria-label={`Details: ${about}`}
+                        data-testid="row-details"
+                        onClick={() => setOpen((v) => !v)}
+                        open={open}
+                     >
+                        Details
+                     </FoldLink>
                   ) : null}
                </div>
-               {r.more && warns ? <p className={`mt-0.5 ${tone}`}>{r.more}</p> : null}
-               {notes?.map((n) => (
-                  <TheirNote key={n.paper} n={n} />
-               ))}
-               {see || about ? (
-                  <div className="-ml-1 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                     {see ? (
-                        <button
-                           aria-busy={see.opening === r.key || undefined}
-                           aria-controls={paperOpen ? panelId : undefined}
-                           aria-expanded={paperOpen}
-                           aria-label={`${paperOpen ? 'Hide' : 'See'} the paper: ${r.label}`}
-                           className={LINK_BTN}
-                           data-testid="see-paper"
-                           onClick={() => see.opening !== r.key && see.see(r)}
-                           onFocus={() => see.warm?.()}
-                           onPointerEnter={() => see.warm?.()}
-                           ref={seeButton}
-                           type="button"
-                        >
-                           {see.opening === r.key ? 'Opening…' : paperOpen ? 'Hide the paper' : 'See the paper'}
-                           <ChevronDown
-                              aria-hidden="true"
-                              className={`size-3.5 transition-transform motion-reduce:transition-none ${paperOpen ? 'rotate-180' : ''}`}
-                           />
-                        </button>
-                     ) : null}
-                     {about ? (
-                        <button
-                           aria-controls={detail && open ? id : undefined}
-                           aria-expanded={open}
-                           aria-label={`Details: ${about}`}
-                           className={LINK_BTN}
-                           data-testid="row-details"
-                           onClick={() => setOpen((v) => !v)}
-                           type="button"
-                        >
-                           Details
-                           <ChevronDown
-                              aria-hidden="true"
-                              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
-                           />
-                        </button>
-                     ) : null}
-                  </div>
-               ) : null}
-               {see?.say?.row === r.key ? (
-                  <p className="mt-0.5 text-[#a89bb8]" role="status">
-                     {see.say.text}
-                  </p>
+            ) : null}
+            <p className={`justify-self-start font-semibold ${tone} ${at.word}`} data-part="word" data-testid="evidence-word">
+               {r.word}
+            </p>
+            {/* Closed: one line, cut with an ellipsis. Open: all of it. */}
+            <div
+               className={`min-w-0 break-words text-white ${at.text} ${open ? '' : 'line-clamp-1'}`}
+               data-testid="evidence-line"
+               ref={line}
+               title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
+            >
+               <span className={open ? 'block' : ''}>{r.fact}</span>
+               {r.more && !warns ? (
+                  <span className={`text-[#a89bb8] ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span>
                ) : null}
             </div>
+            {(r.more && warns) || notes?.length || see?.say?.row === r.key ? (
+               <div className={`min-w-0 break-words ${at.rest}`}>
+                  {r.more && warns ? <p className={`mt-0.5 ${tone}`}>{r.more}</p> : null}
+                  {notes?.map((n) => (
+                     <TheirNote key={n.paper} n={n} />
+                  ))}
+                  {see?.say?.row === r.key ? (
+                     <p className="mt-0.5 text-[#a89bb8]" role="status">
+                        {see.say.text}
+                     </p>
+                  ) : null}
+               </div>
+            ) : null}
          </div>
          {/* The whole width under the row, on a rail that starts at the row's own sign: this belongs to that row. */}
          {detail && open ? (
@@ -383,15 +394,7 @@ export function EvidenceCardBody({
             <FoldBox className="mt-3" key={g.name} name={g.name} title={g.title} tone="group">
                <ul>
                   {g.rows.map((r) => (
-                     <Row
-                        detail={detailOf(r)}
-                        key={r.key}
-                        narrow={narrow}
-                        notes={notesForRow(notes, r.key)}
-                        papers={papers}
-                        r={r}
-                        startOpen={r.key === 'left'}
-                     />
+                     <Row detail={detailOf(r)} key={r.key} narrow={narrow} notes={notesForRow(notes, r.key)} papers={papers} r={r} />
                   ))}
                </ul>
             </FoldBox>
