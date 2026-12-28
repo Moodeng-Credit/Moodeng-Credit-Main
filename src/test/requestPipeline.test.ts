@@ -50,6 +50,29 @@ describe('pipelineRow', () => {
       expect([board.stage, board.steps.find((x) => x.key === 'check')?.words]).toEqual(['board', 'Sent again Jan 15: nobody has looked']);
    });
 
+   it('what the app did with the link by itself says so, and a person stays a person', () => {
+      const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
+      if (!bea?.link || !bea.request) throw new Error('u-bea');
+      const linkBy = (reviewed_by: string, review = 'ok') =>
+         pipelineRow(
+            {
+               ...bea,
+               request: { ...bea.request, hold: null, hold_since: null },
+               link: { ...bea.link, submitted_at: '2026-01-13T03:00:00Z', review, reviewed_by, reviewed_at: '2026-01-14T02:00:00Z' }
+            } as typeof bea,
+            FIXTURE_NOW
+         );
+      const last = (...args: Parameters<typeof linkBy>) => linkBy(...args).linkLines.at(-1);
+      expect(last('Papers read clean')).toBe('Filled out correctly, closed by the app Jan 14, 9:00 AM');
+      expect(last('Papers ask again', 'ask_again')).toBe('Something missing, the app asked again Jan 14, 9:00 AM');
+      for (const by of ['Papers pass', 'Papers rule', 'Papers last check']) expect(last(by), by).toBe('Closed by the app Jan 14, 9:00 AM');
+      expect(last('Team member')).toBe('Looked at, good: Team member Jan 14, 9:00 AM');
+      const check = (by: string) => linkBy(by).steps.find((x) => x.key === 'check')?.words;
+      expect(check('Papers read clean')).toBe('Filled out correctly, closed by the app Jan 14');
+      expect(check('Papers rule')).toBe('Closed by the app Jan 14');
+      expect(check('Team member')).toBe('Looked at Jan 14');
+   });
+
    it('a little betting: off the board, our move, the row says how much, Approve puts it on the board', () => {
       const bea = PIPELINE_FIXTURES.find((x) => x.user_id === 'u-bea');
       if (!bea?.request) throw new Error('u-bea');
@@ -168,12 +191,18 @@ describe('groupRows + currentStep', () => {
       expect(rowWords(r)).toBe('No call booked yet');
       expect(groupRows([r])[0].key).toBe('borrower');
       // The call is over and nobody said yes or no: that one is ours.
-      const done = pipelineRow({ ...ana, access: 'pending', stuck: { ...stuck, stage: 'call', whose: 'us', blocker: 'call_done_no_decision' } }, FIXTURE_NOW);
+      const done = pipelineRow(
+         { ...ana, access: 'pending', stuck: { ...stuck, stage: 'call', whose: 'us', blocker: 'call_done_no_decision' } },
+         FIXTURE_NOW
+      );
       expect(done.whose).toBe('us');
       expect(rowWords(done)).toBe('Call done: yes or no?');
       // No yes yet, a rejected account, or the read failed: as before.
       const old = 'Not approved to borrow yet: decide on their page first.';
-      expect(pipelineRow({ ...ana, access: 'none', stuck: { ...stuck, stage: 'decision', whose: 'us', blocker: 'team_decision' } }, FIXTURE_NOW).headline).toBe(old);
+      expect(
+         pipelineRow({ ...ana, access: 'none', stuck: { ...stuck, stage: 'decision', whose: 'us', blocker: 'team_decision' } }, FIXTURE_NOW)
+            .headline
+      ).toBe(old);
       expect(pipelineRow({ ...ana, access: 'none', stuck: null }, FIXTURE_NOW).headline).toBe(old);
       expect(pipelineRow({ ...ana, access: 'rejected', stuck }, FIXTURE_NOW).stage).toBe('blocked');
    });

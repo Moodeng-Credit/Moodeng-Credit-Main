@@ -15,7 +15,7 @@ export const BATCH_HOURS = '9:00, 15:00 and 21:00';
 const READER: Record<PaperReader, { chip: string; words: string; ask: string }> = {
    claude: {
       chip: 'Claude, in batches',
-      words: `Claude reads every new paper in the next batch on George’s computer (${BATCH_HOURS} Philippine time). Until then the paper waits, and the person’s page says so. Gemini still does the videos and the chat.`,
+      words: `Claude reads every new paper in the next batch on George’s computer (${BATCH_HOURS} Philippine time). Until then the paper says “Waits for Claude” on Income papers and on the person’s page, and there is nothing to do. Gemini still does the videos and the chat.`,
       ask: 'Switch to Claude? New papers will wait for the next batch.'
    },
    gemini: {

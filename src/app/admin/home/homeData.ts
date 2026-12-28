@@ -148,6 +148,7 @@ function paperItems(papers: readonly PaperToDecide[]): HomeWorkItem[] {
          userId: first.userId,
          waitingSince: first.waitingSince,
          later: first.later,
+         ...(first.first ? { first: true } : {}),
          href: first.href
       };
    });

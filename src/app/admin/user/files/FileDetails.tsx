@@ -1,4 +1,5 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
+import { paperWaitsForClaude, WAITS_FOR_CLAUDE_LINE } from '@/app/admin/incomeDocModel';
 import type { FilesInput } from '@/app/admin/user/files/filesModel';
 import IncomeDocDecide from '@/app/admin/user/IncomeDocDecide';
 import {
@@ -34,7 +35,10 @@ export function FileDetails({
    const help = helpOf(doc, metrics);
    // Read wrong here and right in another send: what was said about the wrong number is not shown.
    const right = readRightIn(doc, input.docs);
-   const ai = right ? null : aiSplitOf(doc);
+   const waits = paperWaitsForClaude(doc);
+   // While Claude's answer is being put in, it says "Still being read" as any other paper.
+   const inLine = waits && doc.status === 'failed';
+   const ai = right || inLine ? null : aiSplitOf(doc);
    const landed = landedPays(input.docs);
    const flags = right ? withoutMisread(doc, worryFlags(doc, landed)) : worryFlags(doc, landed);
    const ask = right ? null : aiAskOf(doc);
@@ -44,6 +48,7 @@ export function FileDetails({
    return (
       <div className="max-w-prose space-y-2 text-[13px] leading-relaxed text-white" data-user={userId} id={`file-details-${doc.id}`}>
          {right ? <p className="text-[#a89bb8]">{misreadLine(doc, right)}</p> : null}
+         {inLine ? <p>{WAITS_FOR_CLAUDE_LINE}</p> : null}
          {ai ? (
             <p>
                {ai.first} {ai.rest}
@@ -67,12 +72,12 @@ export function FileDetails({
                A {meaning.label} does not show: {meaning.not_shown.join(', ').toLowerCase()}
             </p>
          ) : null}
-         <p className={CONTACT[contact.tone]}>{contact.text}</p>
+         {inLine ? null : <p className={CONTACT[contact.tone]}>{contact.text}</p>}
          {doc.decision ? (
             <p className="text-[#a89bb8]">
                Team {doc.decision} it{doc.decision_reason ? `: ${doc.decision_reason}` : ''}
             </p>
-         ) : onChanged && !rejected ? (
+         ) : onChanged && !rejected && !waits ? (
             <IncomeDocDecide docId={doc.id} onChanged={onChanged} />
          ) : null}
       </div>

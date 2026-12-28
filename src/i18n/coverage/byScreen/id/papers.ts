@@ -1,5 +1,14 @@
 // Indonesian for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'Dokumenmu sudah kami terima 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban. Tidak perlu mengirimnya lagi.',
+   'You can go back and send your request now.': 'Kamu bisa kembali dan mengirim permintaanmu sekarang.',
+   'You can finish your loan request after we read it.': 'Kamu bisa menyelesaikan permintaan pinjamanmu setelah kami membacanya.',
+   'You can close this page.': 'Kamu boleh tutup halaman ini.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kalau kami butuh hal lain, kami akan mengirimimu pesan di Messenger. Kamu boleh tutup halaman ini.',
    'That didn’t send. Try again.': 'Belum terkirim. Coba lagi.',
    'Too many sends today. Try again tomorrow.': 'Terlalu banyak kiriman hari ini. Coba lagi besok.',
    'That file is too big. Send one under 10 MB.': 'File itu terlalu besar. Kirim yang di bawah 10 MB.',
@@ -159,12 +168,8 @@ export const idPapers: Record<string, string> = {
       'Slip gaji terbarumu, atau riwayat GCash, Maya, atau bank yang menunjukkan namamu dan uang yang kamu terima.',
    'Send another document': 'Kirim dokumen lain',
    'Thanks, we got it!': 'Terima kasih, sudah kami terima!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'Pembaca dokumen kami sedang tidak berfungsi. Kami akan membaca dokumenmu nanti.',
    'The team is reviewing your document.': 'Tim sedang memeriksa dokumenmu.',
    'No need to send it again.': 'Tidak perlu mengirimnya lagi.',
-   'Please come back later to finish your loan request.': 'Silakan kembali lagi nanti untuk menyelesaikan permintaan pinjamanmu.',
-   'Please come back later.': 'Silakan kembali lagi nanti.',
    'Next: send your loan request.': 'Berikutnya: kirim permintaan pinjamanmu.',
    'The team can check your document while lenders see it.': 'Tim bisa memeriksa dokumenmu sementara lender melihat permintaanmu.',
    'This is taking longer than usual.': 'Ini lebih lama dari biasanya.',
@@ -272,7 +277,6 @@ export const idPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'Sudah masuk! Lagi aku baca 👀',
    'Stay here about 1 minute. I may have a question for you.': 'Tunggu di sini sekitar 1 menit. Mungkin aku punya pertanyaan.',
    'Got it, thank you! 💜': 'Sudah aku terima, terima kasih! 💜',
-   'You can close this page and go back.': 'Kamu boleh tutup halaman ini dan kembali.',
    'I can’t read this one 🥺': 'Aku tidak bisa membaca yang ini 🥺',
    'Add a clearer photo, or a different paper.': 'Tambahkan foto yang lebih jelas, atau dokumen lain.',
    'This PDF has a password 🔒': 'PDF ini pakai kata sandi 🔒',
@@ -835,8 +839,8 @@ export const idPapers: Record<string, string> = {
       'Pinjaman $60 ke atas butuh riwayat minimal dua bulan. Yang terakhir menunjukkan sekitar 5 minggu. Tolong kirim riwayat GCash, Maya, atau bank 2–3 bulan terakhir (screenshot boleh), atau slip gaji terbarumu.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Kami masih membaca dokumen yang kamu kirim. Coba lagi satu menit lagi.',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'Dokumenmu sudah ada di kami, tapi pembaca kami sedang tidak berfungsi. Tidak perlu kirim lagi. Tolong kembali lagi nanti untuk menyelesaikan permintaanmu.',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'Kami membaca dokumen baru beberapa kali sehari. Kami akan mengirimimu pesan begitu ada jawaban, supaya kamu bisa menyelesaikan permintaanmu. Tidak perlu mengirimnya lagi.',
    'This is under': 'Ini atas nama',
    'Which one can’t you get?': 'Mana yang tidak bisa kamu dapatkan?',
    'Why can’t you get it?': 'Kenapa tidak bisa kamu dapatkan?',

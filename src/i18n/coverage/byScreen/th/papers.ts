@@ -1,5 +1,14 @@
 // Thai for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'เราได้รับเอกสารของคุณแล้ว 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ ไม่ต้องส่งอีก',
+   'You can go back and send your request now.': 'คุณกลับไปส่งคำขอของคุณได้เลยตอนนี้',
+   'You can finish your loan request after we read it.': 'คุณทำคำขอเงินกู้ให้เสร็จได้หลังจากเราอ่านเอกสารแล้ว',
+   'You can close this page.': 'คุณปิดหน้านี้ได้เลย',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง ถ้าเราต้องการอะไรเพิ่ม เราจะส่งข้อความหาคุณทาง Messenger คุณปิดหน้านี้ได้เลย',
    'That didn’t send. Try again.': 'ส่งไม่สำเร็จ ลองอีกครั้ง',
    'Too many sends today. Try again tomorrow.': 'วันนี้ส่งหลายครั้งเกินไป ลองอีกครั้งพรุ่งนี้',
    'That file is too big. Send one under 10 MB.': 'ไฟล์นั้นใหญ่เกินไป ส่งไฟล์ที่เล็กกว่า 10 MB',
@@ -154,12 +163,8 @@ export const thPapers: Record<string, string> = {
       'สลิปเงินเดือนล่าสุด หรือประวัติ GCash, Maya หรือธนาคาร ที่แสดงชื่อของคุณและเงินที่ได้รับ',
    'Send another document': 'ส่งเอกสารอื่น',
    'Thanks, we got it!': 'ขอบคุณ เราได้รับแล้ว!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'ระบบอ่านเอกสารของเราใช้งานไม่ได้ในขณะนี้ เราจะอ่านเอกสารของคุณภายหลัง',
    'The team is reviewing your document.': 'ทีมงานกำลังตรวจเอกสารของคุณ',
    'No need to send it again.': 'ไม่ต้องส่งอีก',
-   'Please come back later to finish your loan request.': 'โปรดกลับมาภายหลังเพื่อทำคำขอเงินกู้ให้เสร็จ',
-   'Please come back later.': 'โปรดกลับมาภายหลัง',
    'Next: send your loan request.': 'ต่อไป: ส่งคำขอเงินกู้ของคุณ',
    'The team can check your document while lenders see it.': 'ทีมงานตรวจเอกสารของคุณได้ระหว่างที่ผู้ให้กู้เห็นคำขอ',
    'This is taking longer than usual.': 'ใช้เวลานานกว่าปกติ',
@@ -262,7 +267,6 @@ export const thPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'ได้รับแล้ว! กำลังอ่านอยู่ 👀',
    'Stay here about 1 minute. I may have a question for you.': 'รออยู่หน้านี้ประมาณ 1 นาที ฉันอาจมีคำถามถามคุณ',
    'Got it, thank you! 💜': 'ได้รับแล้ว ขอบคุณ! 💜',
-   'You can close this page and go back.': 'คุณปิดหน้านี้แล้วกลับไปได้เลย',
    'I can’t read this one 🥺': 'ฉันอ่านอันนี้ไม่ออก 🥺',
    'Add a clearer photo, or a different paper.': 'เพิ่มรูปที่ชัดกว่านี้ หรือเอกสารอื่น',
    'This PDF has a password 🔒': 'PDF นี้มีรหัสผ่าน 🔒',
@@ -779,8 +783,8 @@ export const thPapers: Record<string, string> = {
    'Loans of $60 or more need at least two months of history. Your last one shows about 5 weeks. Please send your last 2–3 months of GCash, Maya or bank history (screenshots are fine), or your latest payslips.':
       'เงินกู้ตั้งแต่ $60 ขึ้นไปต้องมีประวัติอย่างน้อยสองเดือน ฉบับล่าสุดของคุณแสดงประมาณ 5 สัปดาห์ โปรดส่งประวัติ GCash, Maya หรือธนาคาร 2–3 เดือนล่าสุดของคุณ (ใช้ภาพหน้าจอได้) หรือสลิปเงินเดือนล่าสุด',
    'We’re still reading the document you sent. Please try again in a minute.': 'เรากำลังอ่านเอกสารที่คุณส่ง โปรดลองอีกครั้งในหนึ่งนาที',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'เราได้รับเอกสารของคุณแล้ว แต่ระบบอ่านของเราใช้งานไม่ได้ในตอนนี้ ไม่ต้องส่งอีก โปรดกลับมาภายหลังเพื่อทำคำขอให้เสร็จ',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'เราอ่านเอกสารใหม่วันละหลายครั้ง เราจะส่งข้อความหาคุณเมื่อมีคำตอบ เพื่อให้คุณทำคำขอให้เสร็จได้ ไม่ต้องส่งอีก',
    'This is under': 'บิลนี้เป็นชื่อของ',
    'Which one can’t you get?': 'อันไหนที่คุณหาไม่ได้?',
    'Why can’t you get it?': 'ทำไมถึงหาไม่ได้?',
