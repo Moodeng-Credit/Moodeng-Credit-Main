@@ -17,7 +17,7 @@ import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
-const AdsHomeCard = lazy(() => import('@/app/admin/ads/AdsHomeCard'));
+const AdsHomeCard = lazy(() => import('@/app/admin/ads/SpendHomeCard'));
 
 // Admin → Home: the first screen, for today's work. "Are people paying us back?" on top, as George asked; then the late
 // people to write to; then who is close to a loan, a card each; then what waits for our yes or no (this week only), as

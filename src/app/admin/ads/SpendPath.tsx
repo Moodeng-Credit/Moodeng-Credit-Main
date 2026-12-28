@@ -1,6 +1,6 @@
-import { AdsIcon, type AdsIconName } from '@/app/admin/ads/AdsIcon';
-import { cash, count, dayWords, spanWords } from '@/app/admin/ads/adsLook';
-import { type AdsMoney, type AdsReport, type AdsScope, biggestDrop, share, type StepRow, stepRows } from '@/app/admin/ads/adsModel';
+import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
+import { cash, count, dayWords, spanWords } from '@/app/admin/ads/spendLook';
+import { type AdsMoney, type AdsReport, type AdsScope, biggestDrop, share, type StepRow, stepRows } from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
@@ -10,16 +10,16 @@ import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 type Props = { report: AdsReport; scope: AdsScope; unit: AdsMoney };
 
 const ICONS: Record<StepRow['key'], AdsIconName> = {
-   shown: 'ads-shown',
-   clicks: 'ads-click',
-   opened: 'ads-page',
-   account: 'ads-account',
-   messenger: 'ads-chat',
-   finished: 'ads-form',
-   approved: 'ads-approved',
-   request: 'ads-request',
-   funded: 'ads-loan',
-   repaid: 'ads-paid'
+   shown: 'spend-shown',
+   clicks: 'spend-click',
+   opened: 'spend-page',
+   account: 'spend-account',
+   messenger: 'spend-chat',
+   finished: 'spend-form',
+   approved: 'spend-approved',
+   request: 'spend-request',
+   funded: 'spend-loan',
+   repaid: 'spend-paid'
 };
 
 /** What the biggest drop says, in one sentence. Our own no is part of "Approved", so it never reads as people leaving. */
@@ -67,15 +67,15 @@ export default function AdsPath({ report, scope, unit }: Props) {
       return (
          <li
             key={row.key}
-            className="ads-step"
+            className="spend-step"
             data-kind={meta ? 'meta' : 'ours'}
             data-empty={empty ? '' : undefined}
             data-drop={isDrop ? '' : undefined}
          >
-            <span className="ads-step-pin" aria-hidden>
+            <span className="spend-step-pin" aria-hidden>
                <AdsIcon name={ICONS[row.key]} size={34} fallback={i + 1} />
             </span>
-            <span className="ads-step-name">
+            <span className="spend-step-name">
                <b>{row.label}</b>
                {isDrop ? (
                   <BentoState tone="warn" pill>
@@ -83,59 +83,59 @@ export default function AdsPath({ report, scope, unit }: Props) {
                   </BentoState>
                ) : null}
             </span>
-            <span className="ads-step-count">
-               <span className="ads-label">People </span>
+            <span className="spend-step-count">
+               <span className="spend-label">People </span>
                <b className="bento-num">{empty ? 'Nobody yet' : count(row.count)}</b>
             </span>
-            <span className="ads-step-on">
+            <span className="spend-step-on">
                {i > 0 && row.fromBefore !== null && !empty ? (
-                  <span className="ads-step-share">
-                     <span className="ads-label">Goes on </span>
+                  <span className="spend-step-share">
+                     <span className="spend-label">Goes on </span>
                      <b>{share(row.fromBefore)}</b>
                      <span className="sr-only"> of the step before</span>
-                     <span className="ads-meter" aria-hidden>
+                     <span className="spend-meter" aria-hidden>
                         <span style={{ width: `${Math.max(2, row.fromBefore * 100)}%` }} />
                      </span>
                   </span>
                ) : null}
-               {note ? <span className="ads-step-note">{note}</span> : null}
+               {note ? <span className="spend-step-note">{note}</span> : null}
             </span>
-            <span className="ads-step-cost">
-               <span className="ads-label">One costs </span>
+            <span className="spend-step-cost">
+               <span className="spend-label">One costs </span>
                <b className="bento-num">{cost}</b>
-               {row.key === 'shown' && row.cost !== null ? <span className="ads-sub">for 1,000</span> : null}
-               {row.few && !meta ? <span className="ads-few">Too few to trust</span> : null}
+               {row.key === 'shown' && row.cost !== null ? <span className="spend-sub">for 1,000</span> : null}
+               {row.few && !meta ? <span className="spend-few">Too few to trust</span> : null}
             </span>
          </li>
       );
    };
 
    return (
-      <div className="bento-tray ads-tray" role="group" aria-labelledby="ads-path-title">
-         <div className="ads-head">
-            <h2 id="ads-path-title">From the ad to a loan paid back</h2>
+      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-path-title">
+         <div className="spend-head">
+            <h2 id="spend-path-title">From the ad to a loan paid back</h2>
          </div>
          {drop ? (
-            <p className="ads-say" data-tone="butter">
+            <p className="spend-say" data-tone="butter">
                <BentoState tone="warn">{dropWords(rows, drop)}</BentoState>
             </p>
          ) : null}
 
-         <div className="ads-path-cols" aria-hidden>
+         <div className="spend-path-cols" aria-hidden>
             <span />
             <span>Step</span>
             <span>People</span>
             <span>Goes on from the step before</span>
             <span>One costs</span>
          </div>
-         <p className="ads-path-who">Meta counts these</p>
-         <ol className="ads-path">{rows.slice(0, ours).map(line)}</ol>
+         <p className="spend-path-who">Meta counts these</p>
+         <ol className="spend-path">{rows.slice(0, ours).map(line)}</ol>
 
-         <p className="ads-path-who">
+         <p className="spend-path-who">
             We count these
             <span>Meta counts sign-ups in its own way, so its number and ours differ. That is normal.</span>
          </p>
-         <StatGrid className="ads-tiles ads-seam">
+         <StatGrid className="spend-tiles spend-seam">
             <Stat label="Sign-ups, Meta’s count" tone="white">
                {count(report.meta.signups)}
             </Stat>
@@ -146,7 +146,7 @@ export default function AdsPath({ report, scope, unit }: Props) {
                {count(report.people.tagged.account)}
             </Stat>
          </StatGrid>
-         <ol className="ads-path" start={ours + 1}>
+         <ol className="spend-path" start={ours + 1}>
             {rows.slice(ours).map((row, i) => line(row, i + ours))}
          </ol>
       </div>

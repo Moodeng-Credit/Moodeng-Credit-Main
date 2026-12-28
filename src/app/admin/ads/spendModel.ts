@@ -1,5 +1,5 @@
 // Admin → Money → Facebook ads: what the ads cost, and what one person costs at every step, from the click to the loan
-// that is paid back. Pure: no reads, no clock. The numbers come from admin_ads_report (adsApi.ts).
+// that is paid back. Pure: no reads, no clock. The numbers come from admin_ads_report (spendApi.ts).
 //
 // Two ways to count, because the ad tag often gets lost between the Facebook app and the browser:
 //   tagged  people whose account carries our ad tag. Sure to be from the ad, but some are missing: the cost looks too high.

@@ -110,7 +110,7 @@ import TeamNotesSection from './TeamNotesSection';
 import TestLabSection from './TestLabSection';
 import WhatsAppInboxSection from './WhatsAppInboxSection';
 
-const AdsSection = lazy(() => import('@/app/admin/ads/AdsSection'));
+const AdsSection = lazy(() => import('@/app/admin/ads/SpendSection'));
 
 /** The pages that show the people and loans this file loads. Every other page loads its own, and says so itself. */
 const USES_SHARED_DATA: ReadonlySet<AdminTab> = new Set(['home', 'users', 'requests', 'risk']);

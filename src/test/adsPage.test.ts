@@ -4,23 +4,23 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/adsFixtures';
-import type { AdsReport } from '@/app/admin/ads/adsModel';
+import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/spendFixtures';
+import type { AdsReport } from '@/app/admin/ads/spendModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const loadAdsReport = vi.fn<(from: string | null, to: string | null) => Promise<AdsReport>>();
 class AdsOffError extends Error {}
-vi.mock('@/app/admin/ads/adsApi', () => ({
+vi.mock('@/app/admin/ads/spendApi', () => ({
    AdsOffError,
    loadAdsReport: (from: string | null, to: string | null) => loadAdsReport(from, to),
    readMetaAgain: async () => undefined
 }));
 // The chart has its own tests; here only the numbers around it matter.
-vi.mock('@/app/admin/ads/AdsDaysChart', () => ({ default: () => null }));
+vi.mock('@/app/admin/ads/SpendDaysChart', () => ({ default: () => null }));
 
-const { default: AdsSection } = await import('@/app/admin/ads/AdsSection');
-const { default: AdsHomeCard } = await import('@/app/admin/ads/AdsHomeCard');
+const { default: AdsSection } = await import('@/app/admin/ads/SpendSection');
+const { default: AdsHomeCard } = await import('@/app/admin/ads/SpendHomeCard');
 
 let root: Root;
 let host: HTMLDivElement;
@@ -40,8 +40,8 @@ const page = async (report: AdsReport) => {
    await show(createElement(AdsSection));
 };
 const card = () => show(createElement(AdsHomeCard, { onOpen: () => undefined }));
-const steps = () => [...host.querySelectorAll('.ads-step')];
-const step = (name: string) => steps().find((li) => li.querySelector('.ads-step-name b')?.textContent === name)!.textContent!;
+const steps = () => [...host.querySelectorAll('.spend-step')];
+const step = (name: string) => steps().find((li) => li.querySelector('.spend-step-name b')?.textContent === name)!.textContent!;
 const press = (words: string) =>
    act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === words)!.click());
 
@@ -52,6 +52,30 @@ describe('Admin → Facebook ads', () => {
       expect(step('New account')).toContain('436');
       expect(step('New account')).toContain('$0.19 to $0.58');
       expect(step('Approved')).toContain('Biggest drop');
+   });
+
+   it('has no name an ad blocker hides: classes, ids and pictures', async () => {
+      const names = () =>
+         [...host.querySelectorAll('*')].flatMap((el) => [...el.classList, el.id, el.getAttribute('src')?.split('/').pop() ?? '']);
+      await page(adsFixture);
+      expect(names().filter((name) => /(^|-)(ads?|fb|facebook|sponsor|promo|banner)(-|$)/i.test(name))).toEqual([]);
+      await card();
+      expect(names().filter((name) => /(^|-)(ads?|fb|facebook|sponsor|promo|banner)(-|$)/i.test(name))).toEqual([]);
+   });
+
+   it('leaves out today when it says "a day", because today only just began', async () => {
+      const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+      const [day] = adsFixture.days;
+      await page({
+         ...adsFixture,
+         thbPerUsd: 32,
+         days: [
+            { ...day, spend: 64 },
+            { ...day, day: today, spend: 0 }
+         ]
+      });
+      const stat = [...host.querySelectorAll('.ev-tile')].find((tile) => tile.textContent?.startsWith('Spent a day'));
+      expect(stat?.textContent).toContain('$2.00');
    });
 
    it('counts only people with our ad tag when asked to', async () => {
@@ -101,7 +125,7 @@ describe('Admin → Facebook ads', () => {
       await press('Place');
       const more = [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Show all'));
       if (more) await act(async () => more.click());
-      const row = (name: string) => [...host.querySelectorAll('.ads-who-row')].find((li) => li.querySelector('b')?.textContent === name)!;
+      const row = (name: string) => [...host.querySelectorAll('.spend-who-row')].find((li) => li.querySelector('b')?.textContent === name)!;
       expect(row('Tiny').textContent).not.toContain('%');
       expect(row(first.label).textContent).toContain('%');
       expect(row('Nowhere').textContent).not.toContain('Too few');

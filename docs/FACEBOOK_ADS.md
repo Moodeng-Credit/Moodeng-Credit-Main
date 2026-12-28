@@ -35,9 +35,9 @@ Meta gives no sign-ups per place. The page then says nothing for that number, ne
 | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Reads Meta every hour (minute 52), or when an admin presses "Look again" (at most every 5 minutes) | `supabase/functions/meta-ads`, `_shared/metaAds.ts`   |
 | Tables, saving, the report, the hourly job                                                         | `supabase/migrations/20261229000000_facebook_ads.sql` |
-| Costs and shares (pure rules, with tests)                                                          | `src/app/admin/ads/adsModel.ts`                       |
-| The page and the Home card                                                                         | `src/app/admin/ads/`, `src/app/admin/bento/ads.css`   |
-| The icons                                                                                          | `public/icons/bento/ads-*.webp`                       |
+| Costs and shares (pure rules, with tests)                                                          | `src/app/admin/ads/spendModel.ts`                     |
+| The page and the Home card                                                                         | `src/app/admin/ads/`, `src/app/admin/bento/spend.css` |
+| The icons                                                                                          | `public/icons/bento/spend-*.webp`                     |
 
 ## Settings
 
