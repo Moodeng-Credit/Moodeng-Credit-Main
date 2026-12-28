@@ -2,6 +2,7 @@ import { type MouseEvent, type ReactNode, type RefObject, useCallback, useEffect
 
 import { ChevronUp, ExternalLink, Maximize2 } from 'lucide-react';
 
+import { BOX_EDGE, BOX_TITLE } from '@/app/admin/scorecard/scorecardLook';
 import { freshLink, listLink } from '@/app/admin/user/files/filesApi';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
@@ -358,26 +359,33 @@ export function PaperInline({
    return (
       <section
          aria-label={`Papers: ${label}`}
-         className="ph-no-capture mt-3 space-y-5"
+         className={`ph-no-capture mt-2 space-y-2 bg-[#120429] px-3 py-2.5 ${BOX_EDGE}`}
+         data-box="papers"
          data-clarity-mask="true"
          data-testid="paper-inline"
          id={id}
       >
+         <h4 className={BOX_TITLE}>{items.length === 1 ? 'The paper' : `The papers: ${items.length}`}</h4>
          {items.map((item, at) => {
             const many = item.files.length;
             const start = quoted?.key === item.key ? quoted : { file: 0, page: undefined };
             const nameOf = (n: number) => (many > 1 ? `${item.name}, file ${n + 1} of ${many}` : item.name);
             const big = (n: number) => onBig(item.key, n, n === start.file ? start.page : undefined);
             return (
-               <article aria-label={item.name} data-testid="inline-paper" key={item.key}>
-                  <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
-                     <p className="min-w-0 text-[13px] leading-snug text-[#a89bb8]">
-                        <span className="text-sm font-bold text-white">{item.name}</span>
+               <article
+                  aria-label={item.name}
+                  className="overflow-hidden rounded-lg border border-[#2a1453] bg-[#1c0a3a]"
+                  data-testid="inline-paper"
+                  key={item.key}
+               >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-[#2a1453] bg-[#241044] px-2.5 py-1.5">
+                     <div className="min-w-0 text-[13px] leading-snug text-[#a89bb8]">
+                        <h5 className="inline text-sm font-bold text-white">{item.name}</h5>
                         {many > 1 ? `, ${many} files` : ''}. {item.place}, {bkkDateTime(item.at)}
-                     </p>
+                     </div>
                      <FileButtons file={item.files[start.file] ?? item.files[0]} onBig={() => big(start.file)} what={item.name} />
                   </div>
-                  <div className="space-y-2">
+                  <div className="space-y-2 p-2">
                      {item.files.map((file, n) => (
                         <div data-file={file.path} key={file.path}>
                            {n > 0 ? (

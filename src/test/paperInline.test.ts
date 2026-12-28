@@ -173,6 +173,7 @@ describe('the papers under a row', () => {
       expect(panel?.getAttribute('aria-label')).toBe('Papers: Payslip');
       expect(panel?.className).toContain('ph-no-capture');
       expect(panel?.dataset.clarityMask).toBe('true');
+      expect(panel?.querySelector('h4')?.textContent).toBe('The papers: 2');
       expect(alts()).toEqual(['Payslip, page 1 of 3', 'Payslip, page 2 of 3', 'Payslip, page 3 of 3', 'Payslip']);
       expect(q('dialog')).toBeNull();
       const sums = q('[data-cell="payslip"] [data-testid="payslip-split"]');
@@ -185,6 +186,53 @@ describe('the papers under a row', () => {
       expect(see('payslip')?.textContent).toBe('See the paper');
       expect(onPaperOpen.mock.calls).toEqual([[true], [false]]);
       expect(io.load).toHaveBeenCalledTimes(1);
+   });
+
+   it('the rows lie in titled blocks, in order, and a fold opens inside its own row', async () => {
+      await draw();
+      const blocks = all('[data-testid="evidence-card"] > [data-testid="fold-box"]');
+      const rows = (b: HTMLElement) => [...b.querySelectorAll<HTMLElement>('[data-cell]')].map((r) => r.dataset.cell);
+      expect(blocks.map((b) => document.getElementById(b.getAttribute('aria-labelledby') ?? '')?.outerHTML.slice(0, 3))).toEqual([
+         '<h3',
+         '<h3',
+         '<h3'
+      ]);
+      expect(blocks.map((b) => b.querySelector('h3')?.textContent)).toEqual(['Their pay', 'Where the money goes', 'Also checked']);
+      expect(rows(blocks[0])).toEqual(['payslip', 'history', 'landing', 'route', 'payday']);
+      expect(rows(blocks[1])).toEqual(['bills', 'gambling', 'left']);
+      expect(rows(blocks[2]).length).toBeGreaterThan(0);
+      expect(q('[data-cell="left"] [data-box="after-bills"]')).not.toBeNull();
+   });
+
+   it('a closed row is one line with all of it in its title; "Details" opens it and says what it opens', async () => {
+      await draw();
+      const line = () => q('[data-cell="payslip"] [data-testid="evidence-line"]');
+      const details = () => q('[data-cell="payslip"] [data-testid="row-details"]');
+      expect(line()?.className).toContain('line-clamp-1');
+      expect(line()?.title).toContain('received');
+      expect(details()?.textContent).toBe('Details');
+      expect(details()?.getAttribute('aria-label')).toBe('Details: what is taken from the pay');
+      expect(details()?.getAttribute('aria-expanded')).toBe('false');
+      await tap(details());
+      expect(line()?.className).not.toContain('line-clamp-1');
+      expect(line()?.hasAttribute('title')).toBe(false);
+      expect(details()?.getAttribute('aria-expanded')).toBe('true');
+      expect(q('[data-cell="left"] [data-testid="row-details"]')?.getAttribute('aria-label')).toBe('Details: the sum');
+   });
+
+   it('a row that is cut off can be opened though nothing folds out under it', async () => {
+      const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(40);
+      try {
+         await draw();
+         const details = () => q('[data-cell="payday"] [data-testid="row-details"]');
+         expect(details()?.getAttribute('aria-label')).toBe('Details: Payday');
+         await tap(details());
+         expect(q('[data-cell="payday"] [data-testid="evidence-line"]')?.className).not.toContain('line-clamp-1');
+         await tap(details());
+         expect(details()?.getAttribute('aria-expanded')).toBe('false');
+      } finally {
+         tall.mockRestore();
+      }
    });
 
    it('another row takes its place, and the page keeps the room it gave', async () => {

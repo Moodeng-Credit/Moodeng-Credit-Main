@@ -1,13 +1,15 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
+import { FoldBox } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
+import { LINK_BTN } from '@/app/admin/scorecard/scorecardLook';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
 import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
@@ -49,9 +51,6 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
    requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
 };
 
-const ROW_BTN =
-   'inline-flex items-center gap-1 rounded px-1 py-0.5 text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
-
 /** Their own words about a paper, on the day they wrote them. Never in a recording of the team's screen either. */
 function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
    return (
@@ -85,6 +84,22 @@ function useIntoView(row: RefObject<HTMLElement | null>, on: boolean) {
    }, [on, row]);
 }
 
+/** Is the row's one line cut off? Measured while it is cut, so an opened row still knows it can be closed again. */
+function useCutOff(line: RefObject<HTMLElement | null>, closed: boolean): boolean {
+   const [cut, setCut] = useState(false);
+   useLayoutEffect(() => {
+      const el = line.current;
+      if (!el || !closed) return undefined;
+      const look = () => setCut(el.scrollHeight > el.clientHeight + 1);
+      look();
+      if (typeof ResizeObserver === 'undefined') return undefined;
+      const ro = new ResizeObserver(look);
+      ro.observe(el);
+      return () => ro.disconnect();
+   });
+   return cut;
+}
+
 function Row({
    r,
    narrow,
@@ -107,6 +122,11 @@ function Row({
    const paperOpen = see?.openRow === r.key;
    const panelId = useId();
    const li = useRef<HTMLLIElement>(null);
+   const line = useRef<HTMLDivElement>(null);
+   const cutOff = useCutOff(line, !open);
+   // Amber and red lines are the reason to open the row: never cut.
+   const warns = r.state === 'ask' || r.state === 'found';
+   const about = detail?.label ?? (cutOff ? r.label : null);
    const seeButton = useRef<HTMLButtonElement>(null);
    // The sums and the paper are read side by side, so the sums open with it.
    useEffect(() => {
@@ -126,7 +146,12 @@ function Row({
       return () => window.clearTimeout(timer);
    }, [paperOpen]);
    return (
-      <li className="scroll-mt-16 border-t border-[#2a1453] py-2.5" data-cell={r.key} data-state={r.state} ref={li}>
+      <li
+         className="scroll-mt-16 border-t border-[#2a1453] py-2.5 first:border-t-0 last:pb-0"
+         data-cell={r.key}
+         data-state={r.state}
+         ref={li}
+      >
          <div className={narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}>
             <div className="flex items-start gap-2">
                <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
@@ -138,12 +163,23 @@ function Row({
                </div>
             </div>
             <div className={`min-w-0 break-words text-[13px] leading-snug ${narrow ? 'mt-0.5 pl-6' : ''}`}>
-               <p className="text-white">{r.fact}</p>
-               {r.more ? <p className={`mt-0.5 ${r.state === 'ask' || r.state === 'found' ? tone : 'text-[#a89bb8]'}`}>{r.more}</p> : null}
+               {/* Closed: one line, cut with an ellipsis. Open: all of it. */}
+               <div
+                  className={open ? 'text-white' : 'line-clamp-1 text-white'}
+                  data-testid="evidence-line"
+                  ref={line}
+                  title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
+               >
+                  <span className={open ? 'block' : ''}>{r.fact}</span>
+                  {r.more && !warns ? (
+                     <span className={`text-[#a89bb8] ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span>
+                  ) : null}
+               </div>
+               {r.more && warns ? <p className={`mt-0.5 ${tone}`}>{r.more}</p> : null}
                {notes?.map((n) => (
                   <TheirNote key={n.paper} n={n} />
                ))}
-               {see || detail ? (
+               {see || about ? (
                   <div className="-ml-1 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                      {see ? (
                         <button
@@ -151,7 +187,7 @@ function Row({
                            aria-controls={paperOpen ? panelId : undefined}
                            aria-expanded={paperOpen}
                            aria-label={`${paperOpen ? 'Hide' : 'See'} the paper: ${r.label}`}
-                           className={ROW_BTN}
+                           className={LINK_BTN}
                            data-testid="see-paper"
                            onClick={() => see.opening !== r.key && see.see(r)}
                            onFocus={() => see.warm?.()}
@@ -166,15 +202,17 @@ function Row({
                            />
                         </button>
                      ) : null}
-                     {detail ? (
+                     {about ? (
                         <button
-                           aria-controls={id}
+                           aria-controls={detail && open ? id : undefined}
                            aria-expanded={open}
-                           className={ROW_BTN}
+                           aria-label={`Details: ${about}`}
+                           className={LINK_BTN}
+                           data-testid="row-details"
                            onClick={() => setOpen((v) => !v)}
                            type="button"
                         >
-                           {open ? `Hide ${detail.label}` : `Show ${detail.label}`}
+                           Details
                            <ChevronDown
                               aria-hidden="true"
                               className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
@@ -188,13 +226,14 @@ function Row({
                      {see.say.text}
                   </p>
                ) : null}
-               {detail && open ? (
-                  <div className="mt-2" id={id}>
-                     {detail.body}
-                  </div>
-               ) : null}
             </div>
          </div>
+         {/* The whole width under the row, on a rail that starts at the row's own sign: this belongs to that row. */}
+         {detail && open ? (
+            <div className={`ml-[7px] mt-2 border-l-2 border-[#2a1453] ${narrow ? 'pl-2' : 'pl-3.5'}`} id={id}>
+               {detail.body}
+            </div>
+         ) : null}
          {see && paperOpen ? (
             <PaperInline
                id={panelId}
@@ -228,6 +267,21 @@ function LastFive({ last5 }: { last5: Scorecard['last5'] }) {
    );
 }
 
+const GROUPS = [
+   { name: 'pay', title: 'Their pay', keys: ['payslip', 'history', 'landing', 'route', 'payday'] },
+   { name: 'out', title: 'Where the money goes', keys: ['bills', 'gambling', 'left'] }
+];
+/** The rows in titled blocks, in the card's own order. A key no block names stays with the row above it. */
+function groupRows(rows: EvidenceRow[]) {
+   const blocks = GROUPS.map((g) => ({ ...g, rows: [] as EvidenceRow[] }));
+   let at = blocks[0];
+   for (const r of rows) {
+      at = blocks.find((b) => b.keys.includes(r.key)) ?? at;
+      at.rows.push(r);
+   }
+   return blocks.filter((b) => b.rows.length);
+}
+
 export function EvidenceCardBody({
    card,
    checklist,
@@ -256,21 +310,36 @@ export function EvidenceCardBody({
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);
    const weak = weakMustText(view.weakMusts);
+   // Notes about a paper no row is about.
+   const loose = notesForRow(notes, null);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
    const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {
       if (r.key === 'payslip' && (card.income?.payslip || card.income?.payslips.length))
-         return { label: 'what is taken from the pay', body: <PayslipSplit household={card.household} income={card.income} /> };
+         return {
+            label: 'what is taken from the pay',
+            body: <PayslipSplit household={card.household} income={card.income} narrow={narrow} />
+         };
       if (r.key === 'gambling' && (card.goes || card.whoseBetting))
          return {
             label: card.whoseBetting ? 'whose betting, and where the money goes' : 'where the money goes',
             body: (
-               <>
-                  {card.whoseBetting ? <WhoseBettingBlock {...card.whoseBetting} /> : null}
-                  {card.goes ? <MoneyGoesBlock goes={card.goes} said={said} /> : null}
-               </>
+               <div className="space-y-2">
+                  {card.whoseBetting ? (
+                     <FoldBox className="[&>div]:mb-0" name="whose" title="Whose betting it is">
+                        <WhoseBettingBlock {...card.whoseBetting} />
+                     </FoldBox>
+                  ) : null}
+                  {card.goes ? (
+                     // Its two columns go by the window's width, not the card's.
+                     <FoldBox className={narrow ? '[&_ul]:!grid-cols-1' : ''} name="goes" title="Money out">
+                        <MoneyGoesBlock goes={card.goes} said={said} />
+                     </FoldBox>
+                  ) : null}
+               </div>
             )
          };
-      if (r.key === 'left' && card.household) return { label: 'the sum', body: <MoneyLeftBlock household={card.household} /> };
+      if (r.key === 'left' && card.household)
+         return { label: 'the sum', body: <MoneyLeftBlock household={card.household} narrow={narrow} /> };
       return undefined;
    };
    return (
@@ -310,37 +379,46 @@ export function EvidenceCardBody({
                ) : null}
             </div>
          </div>
-         <ul className="mt-3 border-b border-[#2a1453]">
-            {view.rows.map((r) => (
-               <Row
-                  detail={detailOf(r)}
-                  key={r.key}
-                  narrow={narrow}
-                  notes={notesForRow(notes, r.key)}
-                  papers={papers}
-                  r={r}
-                  startOpen={r.key === 'left'}
-               />
-            ))}
-         </ul>
-         {notesForRow(notes, null).map((n) => (
-            <TheirNote about key={n.paper} n={n} />
+         {groupRows(view.rows).map((g) => (
+            <FoldBox className="mt-3" key={g.name} name={g.name} title={g.title} tone="group">
+               <ul>
+                  {g.rows.map((r) => (
+                     <Row
+                        detail={detailOf(r)}
+                        key={r.key}
+                        narrow={narrow}
+                        notes={notesForRow(notes, r.key)}
+                        papers={papers}
+                        r={r}
+                        startOpen={r.key === 'left'}
+                     />
+                  ))}
+               </ul>
+            </FoldBox>
          ))}
-         <h3 className="mt-4 text-sm font-bold text-white">Also checked</h3>
-         <ul className="mt-1.5 space-y-1.5">
-            {view.also.map((a) => {
-               const { Icon, tone, word } = ALSO_LOOK[a.state];
-               return (
-                  <li className="flex items-start gap-2 text-[13px] leading-snug" data-cell={a.key} data-state={a.state} key={a.key}>
-                     <Icon aria-label={word} className={`mt-px size-4 shrink-0 ${tone}`} role="img" />
-                     <p className="min-w-0 break-words">
-                        <span className="font-bold text-white">{a.label}</span> <span className="text-[#cfc6dd]">{a.fact}</span>
-                        {a.key === 'repays' ? <LastFive last5={card.last5} /> : null}
-                     </p>
-                  </li>
-               );
-            })}
-         </ul>
+         {loose.length ? (
+            <div className="mt-3 px-3">
+               {loose.map((n) => (
+                  <TheirNote about key={n.paper} n={n} />
+               ))}
+            </div>
+         ) : null}
+         <FoldBox className="mt-3" name="also" title="Also checked" tone="group">
+            <ul className="mt-1.5 space-y-1.5">
+               {view.also.map((a) => {
+                  const { Icon, tone, word } = ALSO_LOOK[a.state];
+                  return (
+                     <li className="flex items-start gap-2 text-[13px] leading-snug" data-cell={a.key} data-state={a.state} key={a.key}>
+                        <Icon aria-label={word} className={`mt-px size-4 shrink-0 ${tone}`} role="img" />
+                        <p className="min-w-0 break-words">
+                           <span className="font-bold text-white">{a.label}</span> <span className="text-[#cfc6dd]">{a.fact}</span>
+                           {a.key === 'repays' ? <LastFive last5={card.last5} /> : null}
+                        </p>
+                     </li>
+                  );
+               })}
+            </ul>
+         </FoldBox>
       </div>
    );
 }

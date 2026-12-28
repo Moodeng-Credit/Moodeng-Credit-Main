@@ -108,6 +108,8 @@ export type PayslipsTotal = {
    bar: BarPart[];
    /** 'lines' only when every payslip in it has its kinds read (or nothing taken from it at all); else 'total'. */
    detail: 'lines' | 'total';
+   /** Of these payslips: how many list any kind of deduction, and how many show only a total taken. */
+   listed?: { count: number; totalOnly: number };
    /** First and last day covered, YYYY-MM-DD, when read. */
    from: string | null;
    to: string | null;
@@ -462,6 +464,7 @@ function addUp(slips: PayslipPicture[]): PayslipsTotal {
       taken: (gross - net) / gross,
       bar,
       detail: slips.every(kindsRead) ? 'lines' : 'total',
+      listed: { count: slips.filter((p) => p.detail === 'lines').length, totalOnly: slips.filter((p) => !kindsRead(p)).length },
       from: byStart[0].periodStart,
       to: slips[0].period
    };
