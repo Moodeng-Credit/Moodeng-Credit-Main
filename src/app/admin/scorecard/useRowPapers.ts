@@ -7,7 +7,7 @@ import { papersForRow, quotedSpot } from '@/app/admin/user/files/theatreModel';
 import { useRequestFiles } from '@/app/admin/useRequestFiles';
 
 // "See the paper" on the evidence card: the papers behind one row, in the big view. Their files are read on the first
-// tap, never before: the card is on every call sheet and most openings never look at a paper.
+// tap, or when the pointer reaches the button: the card is on every call sheet and most openings never look at a paper.
 
 const NONE: RowPaper[] = [];
 /** These say something was seen, so there may be a paper to look at. */
@@ -16,6 +16,8 @@ export const mayHavePaper = (r: EvidenceRow): boolean => SEEN.has(r.state);
 
 export type RowPapers = {
    see: (r: EvidenceRow) => void;
+   /** Starts reading their files, a tap is likely. Opens nothing. */
+   warm?: () => void;
    /** The row whose papers are being opened. */
    opening: EvidenceRow['key'] | null;
    /** What to say under a row whose papers could not be shown. */
@@ -58,10 +60,12 @@ export function useRowPapers(userId: string) {
           : null;
    const rows: RowPapers = {
       see: (r) => {
-         if (files.failed || files.notLoaded.length) files.again();
+         // Files read before the first tap are shown even when some places failed, as on a tap without that.
+         if (files.failed || (about && files.notLoaded.length)) files.again();
          setAsked(true);
          setAbout({ row: r.key, label: r.label, fact: r.fact, quote: r.quote });
       },
+      warm: () => setAsked(true),
       opening: about && !ready && !files.failed ? about.row : null,
       say: about && text ? { row: about.row, text } : null
    };
