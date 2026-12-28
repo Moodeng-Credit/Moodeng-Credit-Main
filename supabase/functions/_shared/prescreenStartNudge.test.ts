@@ -2,9 +2,10 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 Deno.env.set('TELEGRAM_BOT_TOKEN', Deno.env.get('TELEGRAM_BOT_TOKEN') ?? 'test');
 Deno.env.set('UNSUBSCRIBE_SECRET', 'test-secret');
-const { connectedAt, emailRetryDue, lastChatMoment, runPrescreenStartNudges, startNudgeDue, startNudgeEmail, startNudgeText, startNudgeWhatsAppText } = await import(
+const { connectedAt, emailRetryDue, runPrescreenStartNudges, startNudgeDue, startNudgeEmail, startNudgeText, startNudgeWhatsAppText } = await import(
    './prescreenStartNudge.ts'
 );
+const { lastChatMoment } = await import('./stillInterested.ts');
 type Senders = import('./prescreenStartNudge.ts').Senders;
 
 const H = 3600000;
@@ -213,7 +214,9 @@ const runWith = async (person: Record<string, unknown>, o: { rows?: Record<strin
       email: (to: string) => (calls.push(`email ${to}`), o.emailFails ? Promise.reject(new Error('refused')) : Promise.resolve({})),
       telegram: () => (calls.push('team post'), Promise.resolve({})),
       adminChat: () => Promise.resolve('chat'),
-      teamStepIn: () => (calls.push('team?'), Promise.resolve(o.team === true))
+      teamStepIn: () => (calls.push('team?'), Promise.resolve(o.team === true)),
+      // "Still interested?" has its own test below; here it is not possible.
+      ask: () => Promise.resolve(false)
    } as unknown as Senders;
    const res = (await runPrescreenStartNudges(svc, o.at ?? DAY, { dry: o.dry }, out)) as Record<string, unknown>;
    const first = calls.length;
@@ -313,4 +316,41 @@ Deno.test('run: at night, or when the interviews cannot be read, nothing goes ou
    const a = await runWith({}, { messenger: true, talksError: true, rows: open });
    assertEquals([a.res.ok, a.calls, a.writes.length], [false, [], 0]);
    assertEquals((await runWith({}, { messenger: true })).ors[1], 'prescreen_start_nudges.lt.2,prescreen_start_nudge_result.eq.unreached');
+});
+
+Deno.test('run: the 2nd reminder asks "still interested?" on Messenger; not possible = the reminder as it was', async () => {
+   const { fakeSvc } = await import('./fakeSvc.test-helper.ts');
+   const now = Date.parse('2026-12-15T06:00:00Z'); // 14:00 Manila
+   const go = async (nudges: number, can: boolean) => {
+      const base = fakeSvc({
+         telegram_bot_settings: [],
+         users: [
+            {
+               id: 'u1', username: 'u1', display_name: 'Test Person', messenger_psid: 'c1', preferred_locale: 'en', messenger_verified_at: new Date(now - 30 * 3600_000).toISOString(),
+               whatsapp_verified_at: null, prescreen_start_nudges: nudges, prescreen_start_nudged_at: nudges ? new Date(now - 25 * 3600_000).toISOString() : null, prescreen_start_nudge_result: null,
+               prescreen_path: true, is_test: false, loan_access_status: 'none', account_status: 'active', user_role: 'borrower', ghosted_at: null, blocked_for_good_at: null, email: null, email_unsubscribed_at: null
+            }
+         ],
+         pre_screenings: [],
+         messenger_contacts: [{ contact_id: 'c1', last_seen_at: new Date(now - 20 * 3600_000).toISOString(), stopped_at: null }]
+      });
+      const svc = { ...base, from: (t: string) => { const b = base.from(t) as Record<string, unknown>; b.or = () => b; return b; } };
+      const calls: string[] = [];
+      const out = {
+         ask: () => (calls.push('ask'), Promise.resolve(can)),
+         messenger: () => (calls.push('reminder'), Promise.resolve({ ok: true })),
+         contact: () => Promise.resolve(null),
+         push: () => Promise.resolve(null),
+         whatsapp: () => Promise.resolve({ ok: false }),
+         email: () => Promise.resolve(),
+         telegram: () => Promise.resolve({}),
+         adminChat: () => Promise.resolve(null),
+         teamStepIn: () => Promise.resolve(false)
+      } as unknown as Senders;
+      await runPrescreenStartNudges(svc, now, {}, out);
+      return [calls, base.rows.users[0].prescreen_start_nudge_result];
+   };
+   assertEquals(await go(0, true), [['reminder'], 'Messenger']);
+   assertEquals(await go(1, true), [['ask'], 'Messenger']);
+   assertEquals(await go(1, false), [['ask', 'reminder'], 'Messenger']);
 });

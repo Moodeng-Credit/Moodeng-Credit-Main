@@ -1,5 +1,5 @@
 // Looks up, shows and sends the update of personUpdate.ts: person-update, and close-people (closeWork.ts). quietCheckRun.ts
-// reads the same card and words and never sends from here. A person's own press goes out as their reply (`humanAgent`); a timer's never.
+// and stillInterestedRun.ts read the same card and words and never send from here. A person's own press goes out as their reply (`humanAgent`); a timer's never.
 // Order: read their card → words → (the team looks at it and presses Send) → written down → sent → which way took it.
 import { SITE_URL } from './loanAccess.ts';
 import { type PathFacts, personPath } from './personPath.ts';

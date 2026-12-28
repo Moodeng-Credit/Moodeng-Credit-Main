@@ -35,6 +35,8 @@ import { noPapersToday } from './noPapersToday.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { FOLLOW_UP_TEMPLATE, getMessengerContact, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
 import { firstNameFor } from './signupNoPapers.ts';
+import { BEFORE_CLOSE_MS, CHAT_OPEN_MS, lastChatMoment, SIGN_IN_HINT } from './stillInterested.ts';
+import { askStillInterested } from './stillInterestedCall.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { unsubscribeUrl } from './unsubscribe.ts';
 
@@ -45,10 +47,6 @@ export const FIRST_AFTER_MS = 3600000;
 export const SECOND_AFTER_MS = 24 * 3600000;
 export const GIVE_UP_AFTER_MS = 7 * 86400000;
 export const MAX_NUDGES = 2;
-/** Our own cut-off for Messenger's 24 hours, the same hour of margin as sendpulse.ts and messengerDirect.ts. */
-export const CHAT_OPEN_MS = 23 * 3600000;
-/** The 2nd reminder goes out in this last part of the open chat: two hourly runs, so one that is skipped is not the end. */
-export const BEFORE_CLOSE_MS = 2 * 3600000;
 export const MIN_GAP_MS = 4 * 3600000;
 /** A 2nd reminder that reached nobody is tried again by email after this long. */
 export const EMAIL_RETRY_AFTER_MS = 20 * 3600000;
@@ -71,19 +69,6 @@ export type StartNudgeUser = {
 export const connectedAt = (u: Pick<StartNudgeUser, 'messenger_verified_at' | 'whatsapp_verified_at'>): number => {
    const times = [u.messenger_verified_at, u.whatsapp_verified_at].map((t) => Date.parse(t ?? '')).filter((t) => !Number.isNaN(t));
    return times.length ? Math.min(...times) : NaN;
-};
-
-/**
- * The last daytime moment we can still write to them on Messenger. When the chat closes at night, or before 10:45
- * (fewer than two runs that morning, at 09:40 and 10:40), that is 21:00 the evening before. Pure.
- */
-export const lastChatMoment = (lastWroteAt: number): number => {
-   const closes = lastWroteAt + CHAT_OPEN_MS;
-   const manila = closes + MANILA_OFFSET_MS;
-   const midnight = Math.floor(manila / DAY_MS) * DAY_MS;
-   const hour = (manila - midnight) / 3600000;
-   if (hour >= 10.75 && hour < 21) return closes;
-   return midnight - MANILA_OFFSET_MS + (hour >= 21 ? 21 : -3) * 3600000;
 };
 
 /**
@@ -130,11 +115,6 @@ const LEAD: Record<1 | 2, { en: string; fil: string }> = {
       en: '👋 Your spot is still open! Finish the short questions about your work and income, then you can book your call.',
       fil: '👋 Bukas pa ang slot mo! Tapusin ang maikling tanong tungkol sa trabaho at kita mo, tapos puwede ka nang mag-book ng call.'
    }
-};
-
-const SIGN_IN_HINT = {
-   en: 'Asked to sign in? Use the number or email you signed up with, we text you a code.',
-   fil: 'Pinapa-sign in ka? Gamitin ang number o email na ginamit mo, ite-text namin ang code.'
 };
 
 /** The Messenger text. Pure. */
@@ -203,7 +183,8 @@ export const senders = {
    email: sendEmail,
    telegram: sendTelegramMessage,
    adminChat: getAdminChatId,
-   teamStepIn
+   teamStepIn,
+   ask: askStillInterested
 };
 export type Senders = typeof senders;
 
@@ -277,7 +258,11 @@ const sendOne = async (svc: SupabaseClient, u: Candidate, nudge: 1 | 2, stopped:
    const first = (u.display_name ?? '').trim().split(/\s+/)[0] || null;
    const target = whatsAppTarget(u);
    const [messenger, push, sms, whatsapp] = await Promise.all([
-      u.messenger_psid
+      // The 2nd one asks if they are still interested, with a yes and a no to tap: a tap keeps the chat open. Not possible
+      // (switch off, the chat has closed, asked before) = the reminder as it was.
+      u.messenger_psid && nudge === 2 && (await out.ask(svc, u.id))
+         ? Promise.resolve(true)
+         : u.messenger_psid
          ? out.messenger(u.messenger_psid, {
               text: startNudgeText(nudge, locale, first),
               card: {
