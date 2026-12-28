@@ -204,11 +204,11 @@ describe('CallSentBack', () => {
       ]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
-      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.rounded-2xl')];
+      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.papers-card')];
       const fresh = cards.find((c) => c.textContent?.includes('Bank statement fresh'));
       const seen = cards.find((c) => c.textContent?.includes('Bank statement seen'));
-      expect(fresh?.textContent).toContain('NEW');
-      expect(seen?.textContent).not.toContain('NEW');
+      expect(fresh?.querySelector('[data-tone="new"]')?.textContent).toBe('New');
+      expect(seen && !seen.querySelector('[data-tone="new"]')).toBe(true);
       expect(Number(window.localStorage.getItem('moodeng.callSheetSeen.u1'))).toBeGreaterThan(Date.parse('2026-12-02T07:00:00.000Z'));
    });
 
@@ -231,7 +231,9 @@ describe('CallSentBack', () => {
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
       const rows = [...host.querySelectorAll('[data-testid="unread-paper"]')];
-      expect(rows.map((row) => row.querySelector('p')?.textContent)).toEqual(['⚠️ The bill: our AI could not read it. Please check it.']);
+      expect(rows.map((row) => row.querySelector('.bento-state')?.textContent)).toEqual([
+         'The bill: our AI could not read it. Please check it.'
+      ]);
       await act(async () => rows[0].querySelector('button')?.click());
       expect(admin.incomeDocumentUrl).toHaveBeenCalledWith('u1/evidence/bill-1.jpg');
       expect(open).toHaveBeenCalledWith('https://example.test/f.jpg', '_blank', 'noopener');
