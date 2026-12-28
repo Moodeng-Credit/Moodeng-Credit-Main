@@ -182,7 +182,8 @@ export const viAffiliate: Record<string, string> = {
    'Friend signs up': 'Bạn của bạn đăng ký',
    'They open the link and make an account. Done, you’re linked.': 'Họ mở liên kết và tạo tài khoản. Xong, hai bạn đã được liên kết.',
    'No link? Give your code': 'Không có liên kết? Đưa mã của bạn',
-   'On the first screen “Who invited you?” they type:': 'Ở màn hình đầu tiên “Ai đã mời bạn?” họ nhập:',
+   'On the sign-up page they tap “Have an invite code?” and type:':
+      'Ở trang đăng ký, họ nhấn “Bạn có mã mời không?” rồi nhập:',
    'Friend repays on time': 'Bạn của bạn trả đúng hạn',
    'You get a stamp + $2 🎉': 'Bạn nhận một con dấu + $2 🎉',
    'How to invite': 'Cách mời bạn bè',

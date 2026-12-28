@@ -1,5 +1,6 @@
 // Filipino for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filSignup: Record<string, string> = {
+   'Have an invite code?': 'May invite code ka ba?',
    'Check your email address and try again.': 'I-check ang email address mo at subukan ulit.',
    'Check your mobile number and try again.': 'I-check ang mobile number mo at subukan ulit.',
    'Something went wrong. Try again in a moment.': 'May nangyaring mali. Subukan ulit maya-maya.',

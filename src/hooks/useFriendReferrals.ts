@@ -50,6 +50,28 @@ export function useFriendReferrals(enabled = true) {
 }
 
 /**
+ * The loan form's code card is only for people nobody has invited yet: a team code (users.redeemed_referral_code_id) or
+ * a friend's code both count. Held still while the form is open: a code added there must not start the form over.
+ */
+export function useHasInviter(hasTeamCode: boolean, formOpen: boolean, enabled: boolean) {
+   const userId = useSelector((state: RootState) => state.auth?.user?.id) ?? '';
+   const rewards = useQuery({
+      queryKey: rewardsKey(userId),
+      queryFn: getMyRewards,
+      enabled: enabled && !hasTeamCode && Boolean(userId) && isSupabaseBrowserConfigured(),
+      staleTime: 60_000
+   });
+   const hasInviter = hasTeamCode || rewards.data?.wasReferred === true;
+   const [held, setHeld] = useState(hasInviter);
+
+   useEffect(() => {
+      if (!formOpen) setHeld(hasInviter);
+   }, [formOpen, hasInviter]);
+
+   return held;
+}
+
+/**
  * Rewards right after a repayment: the cached copy predates it, so refetch once and only report
  * ready when the fresh streak is in (the repay success screen must not flash the old streak).
  */
