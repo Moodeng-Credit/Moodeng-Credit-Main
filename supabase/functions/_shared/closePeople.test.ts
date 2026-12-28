@@ -113,7 +113,7 @@ Deno.test('no answer for a day after we checked in: no card', () => {
    assertEquals(closeBoard(all, NOW).map((p) => p.userId).sort(), ['further', 'never', 'today']);
 });
 
-Deno.test('graded and no yes or no from us: on the board however long, as ours, the oldest first; never who is closed', () => {
+Deno.test('graded and no yes or no from us: on the board however long, as ours, the closest to a loan first; never who is closed', () => {
    const waits = (id: string, days: number, o: Partial<StuckPerson> = {}, p: Partial<PathFacts> = {}): CardInput => {
       const at = { stage: 'decision', blocker: 'team_decision', whose: 'us', ...o };
       return { person: person({ user_id: id, name: id, since: h(24 * days), ...at }), path: path({ user_id: id, ...at, yes: false, call_outcome: null, id_ok: false, request: false, papers: [], ...p }) };
@@ -122,7 +122,8 @@ Deno.test('graded and no yes or no from us: on the board however long, as ours, 
       [
          waits('day1', 1, {}, { papers: path().papers }),
          waits('day12', 12, {}, { papers: [{ id: 'papers_history', tone: 'theirs', name: 'x' }, { id: 'papers_payslips', tone: 'theirs', name: 'y' }] }),
-         waits('day38', 38),
+         // 38 days, but two papers are missing: below somebody who is closer.
+         waits('day38', 38, {}, { papers: [{ id: 'papers_history', tone: 'theirs', name: 'x' }, { id: 'papers_payslips', tone: 'theirs', name: 'y' }] }),
          waits('rejected', 12, { stage: 'closed', blocker: 'rejected', whose: 'nobody' }),
          waits('blocked', 12, { stage: 'closed', blocker: 'blocked', whose: 'nobody' }),
          // A no from before, and an answer to a later link: not a missing yes or no.
@@ -132,7 +133,7 @@ Deno.test('graded and no yes or no from us: on the board however long, as ours, 
       ],
       NOW
    );
-   assertEquals(board.map((p) => [p.userId, p.plan.doer, p.todo?.label]), [['day38', 'you', 'Say yes or no'], ['day12', 'you', 'Say yes or no'], ['day1', 'you', 'Say yes or no']]);
+   assertEquals(board.map((p) => [p.userId, p.plan.doer, p.todo?.label]), [['day1', 'you', 'Say yes or no'], ['day38', 'you', 'Say yes or no'], ['day12', 'you', 'Say yes or no']]);
 });
 
 Deno.test('the next look is 6 AM, noon, 6 PM or midnight in Bangkok; messages go out by day in Manila', () => {
