@@ -5,12 +5,12 @@ import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
 import { freshLink } from '@/app/admin/user/files/filesApi';
-import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
+import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
 import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
 import '@/app/admin/user/files/paperTheatre.css';
-import { keptPdf } from '@/app/admin/user/files/pdfKeep';
-import { openPdf, type PdfPages } from '@/app/admin/user/files/pdfPages';
+import { pdfOf } from '@/app/admin/user/files/pdfOpen';
+import type { PdfPages } from '@/app/admin/user/files/pdfPages';
 import { MARK_LOOK, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
 import { useMarks } from '@/app/admin/user/files/useMarks';
 
@@ -23,26 +23,6 @@ const BTN =
    'inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#3d1f6e] px-3 text-[13px] font-semibold text-white hover:bg-[#241044] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] disabled:opacity-40';
 const LINK =
    'inline-flex items-center gap-1 rounded text-[13px] font-semibold text-[#c9a7ff] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]';
-
-const download = async (link: string | Promise<string>): Promise<ArrayBuffer> => {
-   const r = await fetch(await link);
-   if (!r.ok) throw new Error(String(r.status));
-   return r.arrayBuffer();
-};
-/** The PDF, kept open for the next time. `ready` is the link made with the list. It may have run out, or be the locked file
- *  from before a password came in, so when it does not work a new link is tried. */
-const pdfOf = (file: SentFile, ready: string | undefined): Promise<PdfPages> =>
-   keptPdf(file.path, async () => {
-      // A chat file has only its own link: nothing newer to try.
-      if (ready && !file.url) {
-         try {
-            return await openPdf(download(ready));
-         } catch {
-            // The new link below.
-         }
-      }
-      return openPdf(download(freshLink(file)));
-   });
 
 /** Runs it once the browser has nothing else to do. Gives back how to call it off. */
 const whenIdle = (run: () => void): (() => void) => {

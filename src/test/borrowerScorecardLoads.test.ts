@@ -213,7 +213,8 @@ describe('call sheet: the risk check fails on first load', () => {
          expect(host.querySelector('[data-testid="truth-funnel"]')?.innerHTML).toBe(funnelBefore);
          await tick(30_000);
          expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
-         expect(count('rpc:admin_user_dossier')).toBe(1);
+         // The card's own, and the files list it reads ahead of the first tap (with "Files they sent" on the page: that one's).
+         expect(count('rpc:admin_user_dossier')).toBe(2);
       } finally {
          vi.useRealTimers();
       }

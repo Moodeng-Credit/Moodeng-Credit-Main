@@ -253,7 +253,7 @@ describe('RequestPipelineSection', () => {
       loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [slip], sentFor: { d1: 'papers_payslips' } } });
       await show({ facts: PIPELINE_FIXTURES });
       await tap('Bea Cruz');
-      expect(loadFiles).toHaveBeenCalledWith('u-bea');
+      expect(loadFiles).toHaveBeenCalledWith('u-bea', undefined, { fresh: false });
       const paper = host.querySelector('[data-paper=papers_payslips]')!;
       expect(paper.textContent).toContain('Right kind of document');
       expect(paper.textContent).toContain('Strong proof of income');

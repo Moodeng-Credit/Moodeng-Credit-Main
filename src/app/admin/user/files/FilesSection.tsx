@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Check, ChevronDown, FileText, FileVideo, ImageOff, TriangleAlert, Undo2, X } from 'lucide-react';
 
@@ -262,9 +262,13 @@ export default function FilesSection({
    const [placedBy, setPlacedBy] = useState<LabelCheck[]>([]);
    const [open, setOpen] = useState<{ key: string; file: number } | null>(null);
 
+   /** What the list was last read for: a changed reloadKey means a paper came or went, so it is read again for real. */
+   const readFor = useRef({ userId, reloadKey });
    useEffect(() => {
       let live = true;
-      void loadFiles(userId, evidenceLoad).then((l) => {
+      const fresh = readFor.current.userId === userId && readFor.current.reloadKey !== reloadKey;
+      readFor.current = { userId, reloadKey };
+      void loadFiles(userId, evidenceLoad, { fresh }).then((l) => {
          if (!live) return;
          setLoad(l);
          setPlacedBy(l.input.checks);

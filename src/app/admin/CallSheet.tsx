@@ -519,6 +519,8 @@ export default function CallSheet({
    const [profile, setProfile] = useState<CallSheetProfile | null>(null);
    const [screening, setScreening] = useState<CallScreening | null>(null);
    const [answers, setAnswers] = useState<ScreeningAnswers>({});
+   /** Papers dropped down in the evidence card: the left side gets more room, so a page is large enough to read. */
+   const [paperOpen, setPaperOpen] = useState(false);
    const [notes, setNotes] = useState('');
    const [redFlags, setRedFlags] = useState('');
    const [score, setScore] = useState<number | null>(null);
@@ -920,7 +922,9 @@ export default function CallSheet({
                   {error}
                </p>
             ) : null}
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] lg:items-start">
+            <div
+               className={`grid gap-5 lg:items-start ${paperOpen ? 'lg:grid-cols-[minmax(0,min(44rem,55%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
+            >
                {/* Left: who they are and what we can prove. Stays in view while the host fills in the right side. */}
                <aside
                   aria-label="About them"
@@ -932,6 +936,7 @@ export default function CallSheet({
                   <BorrowerScorecard
                      ambitionOverride={profile ? (answers.ambition ?? null) : undefined}
                      jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
+                     onPaperOpen={setPaperOpen}
                      userId={row.userId}
                   />
                   {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}

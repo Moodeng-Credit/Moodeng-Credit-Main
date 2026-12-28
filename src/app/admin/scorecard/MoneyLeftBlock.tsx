@@ -46,11 +46,13 @@ function linesOf(h: HouseholdBudget): Line[] {
    if (h.sendsPhp > 0) lines.push(cost('sends', 'Family and paluwagan', h.sendsPhp));
    if (h.leftAfterBills != null) lines.push({ key: 'left-bills', label: 'Left after bills', php: h.leftAfterBills, from: '', sum: true });
    if (h.needsPhp != null && h.leftAfterNeeds != null) {
+      // Kids answered, other people not: at least this many live on it.
+      const n = h.peopleMin ?? h.people ?? 1;
       lines.push({
          key: 'needs',
-         label: `Basics for ${h.people === 1 ? 'one person' : `${h.people} people`}`,
+         label: `Basics for ${h.needsAtLeast ? 'at least ' : ''}${n === 1 ? 'one person' : `${n} people`}`,
          php: -h.needsPhp,
-         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each`
+         from: `our estimate, ${householdMoney(NEEDS_PER_PERSON_PHP)} each${h.needsAtLeast ? '; other people not asked yet' : ''}`
       });
       lines.push({
          key: 'left-needs',
@@ -63,13 +65,22 @@ function linesOf(h: HouseholdBudget): Line[] {
    return lines;
 }
 
+/** Who lives on the money, also when only one of the two questions was answered. */
+function whoText(h: HouseholdBudget): string {
+   const both = householdText(h);
+   if (both) return both;
+   const many = (n: number) => (n >= 5 ? '5 or more' : String(n));
+   if (h.kids != null)
+      return h.kids === 0
+         ? 'Them, no kids. Other people: not asked yet'
+         : `Them + ${many(h.kids)} kid${h.kids === 1 ? '' : 's'}. Other people: not asked yet`;
+   if (h.others) return `Them + ${many(h.others)} other${h.others === 1 ? '' : 's'}. Kids: not asked yet`;
+   return 'Not asked yet';
+}
+
 export function MoneyLeftBlock({ household: h }: { household: HouseholdBudget }) {
    const lines = linesOf(h);
-   const who =
-      householdText(h) ??
-      (h.kids != null
-         ? `${h.kids >= 5 ? '5 or more' : h.kids} kid${h.kids === 1 ? '' : 's'}, other people not asked yet`
-         : 'Not asked yet');
+   const who = whoText(h);
    return (
       <div className="text-[13px]" data-testid="scorecard-household">
          {lines.length ? (

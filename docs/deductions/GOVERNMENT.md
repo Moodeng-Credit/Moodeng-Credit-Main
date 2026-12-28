@@ -26,6 +26,34 @@ From the payslips where these are itemised (10 people):
 - Many employers take the whole month's contributions on one of the two payslips, so one half-month payslip
   can show ₱0 and the other the full amount. One person's two payslips showed exactly this.
 
+## By the official rates
+
+What the rates take from one month of pay, the employee's part (`expectedGov`, `src/app/admin/scorecard/govDeductions.ts`,
+rates as of 2026-12-28):
+
+| What            | Rate                                                                             | Least | Most   |
+| --------------- | -------------------------------------------------------------------------------- | ----- | ------ |
+| SSS             | 5% of the pay, placed in ₱500 steps from ₱5,000 to ₱35,000                       | ₱250  | ₱1,750 |
+| GSIS            | 9% of the pay, instead of SSS, for government employees                          |       |        |
+| PhilHealth      | 2.5% of the pay, counted from ₱10,000 to ₱100,000                                | ₱250  | ₱2,500 |
+| Pag-IBIG        | 2% of the pay up to ₱10,000 (1% for pay of ₱1,500 or less)                       |       | ₱200   |
+| Withholding tax | The monthly table since 1 Jan 2023, after the three above. Nothing up to ₱20,833 | ₱0    |        |
+
+| Pay a month | Together | Share of the pay |
+| ----------- | -------- | ---------------- |
+| ₱12,000     | ₱1,100   | 9%               |
+| ₱18,000     | ₱1,550   | 9%               |
+| ₱25,000     | ₱2,389   | 10%              |
+| ₱40,000     | ₱5,568   | 14%              |
+| ₱120,000    | ₱25,213  | 21%              |
+
+- **Children change nothing.** The tax exemptions for dependents were repealed by the TRAIN law (RA 10963).
+- **An estimate, for the team only.** It takes the whole gross. The real rules use the basic salary and leave out
+  allowances that are not taxed, so it tends to run a little high.
+- **Compare a whole month**, not one half-month payslip (see above).
+- The tax table is from the law. The other rates are as two payroll guides print them, because the agencies publish
+  their tables as pictures. Check them again when a rate changes.
+
 ## What it tells us
 
 - **Good sign.** These lines mean the job is real and registered. A payslip with no government lines at all is
@@ -40,6 +68,7 @@ From the payslips where these are itemised (10 people):
 - A government employer or GSIS on the payslip marks the job as a government job (`jobStability`,
   `_shared/incomeDocs.ts`).
 - Not scored on its own.
+- The call sheet's hidden-loan question counts the amount by the official rates as normal, before it asks what the rest is.
 
 ## Open questions for George
 

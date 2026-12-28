@@ -12,6 +12,9 @@ import type { DossierUser } from '@/app/admin/user/userDossierModel';
 
 const income = (over: Partial<IncomePicture> = {}): IncomePicture => ({
    payslip: null,
+   payslips: [],
+   payslipsMonth: null,
+   monthShort: null,
    payslipUnreadable: false,
    landing: null,
    history: null,
@@ -23,6 +26,7 @@ const income = (over: Partial<IncomePicture> = {}): IncomePicture => ({
 const slip = (net = 8000, gross = 9500): NonNullable<IncomePicture['payslip']> => ({
    employer: 'Sample Trading',
    period: '2026-11-30',
+   periodStart: '2026-11-16',
    periodDays: 15,
    gross,
    net,
@@ -158,6 +162,47 @@ describe('payslip and the pay landing', () => {
       expect(v.row('payslip')).toMatchObject({ state: 'covered' });
       expect(v.row('payslip').fact).toContain('₱9,500 gross, ₱8,000 received');
       expect(v.row('landing')).toMatchObject({ state: 'missing', fact: 'A payslip says the pay. No history to see it land in' });
+   });
+   it('two halves sent apart read as the month, and never change the state', () => {
+      const total = {
+         count: 2,
+         days: 30,
+         gross: 24000,
+         net: 22150,
+         taken: 1850 / 24000,
+         bar: [],
+         detail: 'lines' as const,
+         from: '2026-11-01',
+         to: '2026-11-30'
+      };
+      // The one read best is the older half.
+      const older = { ...slip(10300, 11000), periodStart: '2026-11-01', period: '2026-11-15' };
+      const one = income({ payslip: older, payslips: [slip(11850, 13000), older] });
+      const both = { ...one, payslipsMonth: total };
+      const papers: ChecklistItem[][] = [
+         [paper('payslips', 'ok')],
+         [paper('payslips', 'missing', 'On file, whole month not confirmed')],
+         [paper('payslips', 'missing')],
+         [paper('payslips', 'unknown')],
+         [paper('payslips', 'not_needed', 'Not needed: family sends money')],
+         []
+      ];
+      for (const p of papers) {
+         const [before, after] = [one, both].map((pic) => view({ income: pic, papers: p }).row('payslip'));
+         expect([after.state, after.word, after.quote]).toEqual([before.state, before.word, before.quote]);
+      }
+      const partly = view({ income: both, papers: papers[1] }).row('payslip');
+      expect(partly).toMatchObject({ state: 'partly', more: 'Not accepted yet' });
+      expect(partly.fact).toContain('₱22,150 received in a month, 2 payslips added up');
+      expect(partly.fact).toContain('to 30 Nov');
+      expect(view({ income: one, papers: papers[1] }).row('payslip').more).toBe('Not yet the whole month');
+      // Without the 13th month on them, like the sum under "Money left each month".
+      const bonus = { ...both, payslipsMonth: { ...total, net: 32150, oneTime: { php: 10000, normalNet: 22150 } } };
+      expect(view({ income: bonus, papers: papers[1] }).row('payslip').fact).toContain('₱22,150 received in a month');
+      // One payslip for the whole month keeps its own words.
+      const whole = { ...one, payslipsMonth: { ...total, count: 1 } };
+      expect(view({ income: whole, papers: papers[1] }).row('payslip')).toMatchObject({ state: 'partly', more: 'Not accepted yet' });
+      expect(view({ income: whole, papers: papers[1] }).row('payslip').fact).toContain('₱11,000 gross, ₱10,300 received');
    });
    it('a half-month payslip is partly, and says the month is not shown', () => {
       const v = view({ income: income({ payslip: slip() }), papers: [paper('payslips', 'missing', 'On file, whole month not confirmed')] });
