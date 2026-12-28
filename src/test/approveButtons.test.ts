@@ -95,11 +95,15 @@ describe('the two buttons', () => {
       vi.unstubAllGlobals();
    });
 
+   // One look at "the account they spend from" when the buttons are drawn; the yes is what matters here.
+   const saved = () => rpc.mock.calls.filter(([name]) => name !== 'spending_states');
+
    it('for call: the pre-screening yes, never loan access', async () => {
       await draw();
       await press('Approve for call');
       expect(confirm.mock.calls[0][0]).toContain("can't borrow yet");
-      expect(rpc.mock.calls).toEqual([['decide_pre_screening', { p_id: 's1', p_decision: 'good', p_reason: null }]]);
+      expect(saved()).toEqual([['decide_pre_screening', { p_id: 's1', p_decision: 'good', p_reason: null }]]);
+      expect(confirm.mock.calls[0][0]).not.toContain('spend from');
       expect(run.mock.calls[0][0]).toBe('call');
       expect(workDone).toHaveBeenCalledWith('pre-screening');
       expect(approveLoan).not.toHaveBeenCalled();
@@ -110,7 +114,19 @@ describe('the two buttons', () => {
       await press('Approve for loan');
       expect(confirm.mock.calls[0][0]).toContain('for a LOAN without a call');
       expect(approveLoan).toHaveBeenCalledWith('u1');
-      expect(rpc).not.toHaveBeenCalled();
+      expect(saved()).toEqual([]);
+   });
+
+   it('the account they spend from not seen: said beside the button and in the question, and a person can still say yes', async () => {
+      rpc.mockImplementation((name: string) =>
+         name === 'spending_states' ? { data: [{ user_id: 'u1', state: 'missing', words: 'only 9 days of GCash seen' }] } : { error: null }
+      );
+      await draw();
+      expect(box.textContent).toContain('Account they spend from not seen: only 9 days of GCash seen');
+      await press('Approve for call');
+      expect(confirm.mock.calls[0][0]).toContain('not seen: only 9 days of GCash seen');
+      expect(confirm.mock.calls[0][0]).toContain('for a CALL anyway?');
+      expect(saved()).toHaveLength(1);
    });
 
    it('nothing happens when the question is answered with no', async () => {

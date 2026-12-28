@@ -88,6 +88,7 @@ import {
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { noCallYetLine, spendingState } from './spendingRule.ts';
 import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
@@ -994,6 +995,13 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    if (row.user_id && (await cleanForLoan(svc, row.user_id)).clean) {
       await postLoanOffer(svc, row, card, true);
       return 'loan';
+   }
+   // No call before we have seen a month of the account they spend from (spendingRule.ts, George 2026-12-28; switch
+   // spending_first). The team gets one line; what they send is looked at again as any paper.
+   const spending = await spendingState(svc, row.user_id);
+   if (spending && spending.state !== 'seen') {
+      await sendTelegramMessage(card.chat, noCallYetLine(spending), { replyToMessageId: card.msg }).catch(() => undefined);
+      return 'papers';
    }
    const { data: saved } = await svc
       .from('pre_screenings')

@@ -10,6 +10,7 @@ import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import { useCallFaces } from '@/app/admin/CallFaces';
 import { bangkokToday, clock, dayBefore, dayLabel, isDay, loadApplicants } from '@/app/admin/newApplicants';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { useNotSeen } from '@/app/admin/spendingSeen';
 import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 
 import { type Applicant, type ApplicantsPage, countLine, GROUPS } from '../../../supabase/functions/_shared/newApplicantsList';
@@ -135,6 +136,7 @@ function SortView({
 }) {
    const faces = useCallFaces((people ?? []).map((a) => a.userId));
    const clean = useCleanForLoan((people ?? []).filter((a) => a.screenId).map((a) => a.userId));
+   const notSeen = useNotSeen((people ?? []).filter((a) => a.screenId).map((a) => a.userId));
    const [stillOpen, setStillOpen] = useState<string[]>([]);
    const [lowestFirst, setLowestFirst] = useState(false);
    const decided = useRef<string[]>([]);
@@ -192,6 +194,7 @@ function SortView({
                   <SortBoard
                      clean={clean}
                      faces={faces}
+                     notSeen={notSeen}
                      onConfirm={confirm}
                      onDone={() => onDecided(decided.current)}
                      onDraft={draftAsk}

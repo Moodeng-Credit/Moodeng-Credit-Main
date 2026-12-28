@@ -204,10 +204,10 @@ Deno.test({
       assertEquals(on.gemini, off.gemini);
       assertEquals(on.other, off.other);
       // The same writes, plus "where your pay arrives" worked out again after each history / payslip copy (2026-12-15,
-      // documentScans.ts landingAfterScan): only pay_landings, only with the setting on.
+      // documentScans.ts landingAfterScan) and which account they spend from (spendingAccount.ts): only with the setting on.
       assertEquals(
          on.calls
-            .filter((c) => c.op !== 'select' && c.table !== 'pay_landings')
+            .filter((c) => c.op !== 'select' && c.table !== 'pay_landings' && c.table !== 'spending_seen')
             .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined, ...('bet_find' in (c.payload as object) ? { bet_find: 'x' } : {}) })]),
          off.calls
             .filter((c) => c.op !== 'select')

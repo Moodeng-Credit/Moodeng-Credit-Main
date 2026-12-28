@@ -43,9 +43,11 @@ import {
    sideName,
    sideOf,
    type Sides,
+   notSeenWarning,
    YES_MEANS
 } from '@/app/admin/sortBoard/sortBoardModel';
 import { useSortDrag } from '@/app/admin/sortBoard/useSortDrag';
+import { ALL_SEEN, type NotSeen } from '@/app/admin/spendingSeen';
 
 import type { AskDraft } from '../../../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant } from '../../../../supabase/functions/_shared/newApplicantsList';
@@ -78,6 +80,8 @@ type Props = {
    faces: Record<string, AdminCallFace>;
    /** All clean: their yes is for a loan, without a call. */
    clean?: Clean;
+   /** Who we have not seen the spending account of, and what is missing. */
+   notSeen?: NotSeen;
    onConfirm: (moves: SortMove[], onResult: (r: SortResult) => void) => Promise<SortResult[]>;
    /** The question we would ask them. Sends nothing. */
    onDraft: (screenId: string) => Promise<AskDraft>;
@@ -152,6 +156,7 @@ function Person({
    a,
    face,
    loan,
+   notSeen,
    side,
    open,
    lifted,
@@ -167,6 +172,8 @@ function Person({
    face?: AdminCallFace;
    /** All clean: no call needed. */
    loan: boolean;
+   /** The account they spend from was not seen: what is missing. */
+   notSeen?: string;
    side: Side;
    open: boolean;
    lifted: boolean;
@@ -190,6 +197,7 @@ function Person({
       <div className="sb-facts">
          {waiting ? null : standing}
          {loan ? <BentoState tone="good">All papers in, nothing odd: no call needed</BentoState> : null}
+         {notSeen ? <BentoState tone="bad">{notSeen}</BentoState> : null}
          <p className="break-words">{a.job ?? <span className="bento-dim">No job given</span>}</p>
          {a.earns ? <p className="bento-dim break-words">{a.earns.charAt(0).toUpperCase() + a.earns.slice(1)}</p> : null}
          <BentoState className="sb-applied" tone={applied.long ? 'warn' : 'plain'}>
@@ -425,7 +433,7 @@ function SummaryList({
    );
 }
 
-export default function SortBoard({ people, faces, clean = NOBODY, onConfirm, onDraft, onDone }: Props) {
+export default function SortBoard({ people, faces, clean = NOBODY, notSeen = ALL_SEEN, onConfirm, onDraft, onDone }: Props) {
    const [sides, setSides] = useState<Sides>({});
    const [reasons, setReasons] = useState<Reasons>({});
    const [boxes, setBoxes] = useState<AskBoxes>({});
@@ -453,6 +461,7 @@ export default function SortBoard({ people, faces, clean = NOBODY, onConfirm, on
    const moves = useMemo(() => movesOf(people, sides, reasons, boxes, clean), [people, sides, reasons, boxes, clean]);
    const loanN = lists.yes.filter((a) => clean.has(a.userId)).length;
    const callN = lists.yes.length - loanN;
+   const blind = lists.yes.filter((a) => !clean.has(a.userId) && notSeen.has(a.userId)).map((a) => a.name);
    const anyLoan = people.some((a) => canSort(a) && clean.has(a.userId));
    const writing = lists.ask.filter((a) => (boxes[a.userId]?.state ?? 'writing') === 'writing').length;
    const cannot = lists.ask.length - writing - lists.ask.filter((a) => canAsk(boxes[a.userId])).length;
@@ -716,6 +725,7 @@ export default function SortBoard({ people, faces, clean = NOBODY, onConfirm, on
                            face={faces[a.userId]}
                            key={a.userId}
                            loan={clean.has(a.userId)}
+                           notSeen={notSeen.get(a.userId)}
                            lifted={drag?.id === a.userId}
                            box={boxes[a.userId]}
                            onBox={(box) => setBox(a.userId, box)}
@@ -861,6 +871,7 @@ export default function SortBoard({ people, faces, clean = NOBODY, onConfirm, on
                   </div>
                   {phase === 'review' ? (
                      <>
+                        {blind.length ? <BentoState tone="bad">{notSeenWarning(blind)}</BentoState> : null}
                         {noReasonIds.length ? (
                            <div className="bento-box sb-sum" data-tone="butter">
                               <p>

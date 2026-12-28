@@ -12,6 +12,7 @@ import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { callAnywayAsk, callAnywayRows, spendingState } from './spendingRule.ts';
 import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { stampPreScreenPost } from './teamPostStamp.ts';
@@ -342,6 +343,12 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
       // Everything is in and nothing is odd: no call needed, so ✅ asks which yes it is.
       if (parsed.step === 'good' && p?.user_id && p.team_decision === null && (await cleanForLoan(svc, p.user_id)).clean) {
          await Promise.all([answer('Everything is in and nothing looks odd, so no call is needed. Which one?'), setButtons(loanChoiceRows(parsed.id, true))]);
+         return true;
+      }
+      // The account they spend from was not seen yet: say so and ask once more (spendingRule.ts, switch spending_first).
+      const spending = parsed.step === 'good' && p?.team_decision === null ? await spendingState(svc, p.user_id) : null;
+      if (spending && spending.state !== 'seen') {
+         await Promise.all([answer(callAnywayAsk(spending)), setButtons(callAnywayRows(parsed.id))]);
          return true;
       }
    }

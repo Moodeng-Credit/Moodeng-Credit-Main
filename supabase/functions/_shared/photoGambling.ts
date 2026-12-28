@@ -27,6 +27,26 @@ export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unr
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : []);
 const uniq = (v: string[]) => [...new Set(v)];
 
+/** Files whose rows never reach the statement's own sum: a photo we set aside. */
+const SET_ASIDE = new Set(['wrong_doc', 'unreadable']);
+type AsideFile = { problem?: string | null; gambling?: PhotoMark | null; bet?: { php?: number; open?: number; days?: Array<{ d: string; php: number }> } | null };
+/**
+ * Betting payments on photos that were set aside ("wrong document"): the name is on our list and an amount was read, so
+ * money was paid, whatever the page is called (until 2026-12-28 nobody counted it). A name alone still
+ * says nothing: that stays "please look". `byDay` = the days the rows already count, never counted twice; two photos of
+ * one day count once, the most seen. Pure.
+ */
+export const asideBets = (files: readonly AsideFile[] | null | undefined, byDay: ReadonlyArray<{ d: string; php: number }> = []): { names: string[]; php: number; days: Array<{ d: string; php: number }> } => {
+   const paid = (files ?? []).filter((f) => SET_ASIDE.has(f?.problem ?? '') && Number(f?.bet?.php) > 0 && list(f?.gambling?.names).length > 0);
+   const known = new Set(byDay.map((x) => x.d));
+   const most = new Map<string, number>();
+   for (const f of paid) for (const x of f.bet?.days ?? []) if (!known.has(x.d)) most.set(x.d, Math.max(most.get(x.d) ?? 0, x.php));
+   const days = [...most].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, php]) => ({ d, php }));
+   // A photo whose day we could not read: the biggest of them, as two can be the same one.
+   const undated = Math.max(0, ...paid.filter((f) => !f.bet?.days?.length).map((f) => Number(f.bet?.php) || 0));
+   return { names: uniq(paid.flatMap((f) => list(f.gambling?.names))), php: undated + days.reduce((s, x) => s + x.php, 0), days };
+};
+
 /** A statement row (files with their marks), or the risk check's facts (counted in SQL: statement_facts). */
 export type BettingFacts = {
    bet_total_php?: number | null;

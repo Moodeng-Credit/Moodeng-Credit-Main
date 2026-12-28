@@ -43,7 +43,7 @@ import { idOutsideMarket } from '../_shared/marketCountry.ts';
 import { checkPapersOnFile, trySamplePapers } from '../_shared/paperChecksRun.ts';
 import { runPaperNudge } from '../_shared/paperNudge.ts';
 import { retryPapers, wakeClaudePapers } from '../_shared/paperRetry.ts';
-import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
+import { payLandingBackfill, refreshPayLandingAfterRead, spendingSweep } from '../_shared/payLanding.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
@@ -439,6 +439,8 @@ serve(async (req) => {
       proof_ask_missing?: string;
       /** A link that asks for a screenshot of one "Web Pay" payment (webPayAskRun.ts). "dry": true = who and the words only. */
       web_pay_ask?: boolean;
+      /** People whose newest history was not looked at for "the account they spend from" (payLanding.ts spendingSweep). "ids" = only these, "dry": true = only shows it. */
+      spending_sweep?: boolean;
       /** Betting in a proof link's files, again (proofBets.ts); only shows it unless "dry": false. */
       proof_bets?: string;
       /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
@@ -891,6 +893,13 @@ serve(async (req) => {
    if (body.web_pay_ask === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await webPayAskRun(svc, { dry: body.dry === true }));
+   }
+   // Every 15 min, only when somebody is due (cron spending-sweep-15min): which account they spend from, and did we see a month
+   // of it (spendingAccount.ts). Reads what is saved already, saves one row a person, tells nobody anything.
+   if (body.spending_sweep === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const users = Array.isArray(body.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string' && UUID_RE.test(x)) : undefined;
+      return jsonResponse(await spendingSweep(svc, { dry: body.dry === true, users, limit: typeof body.limit === 'number' ? body.limit : undefined }));
    }
    // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
    // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.

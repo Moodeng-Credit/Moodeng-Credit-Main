@@ -262,7 +262,7 @@ Deno.test('papers rule off (missing / off / odd): no papers call, only the look 
       const c = papersCase(value, 'good', { on: true, missing: ['The bill'], asked: true });
       const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line');
       c.restore();
-      assertEquals([r, c.rpcs, c.sent.length], [false, ['clean_for_loan'], 0]);
+      assertEquals([r, c.rpcs, c.sent.length], [false, ['clean_for_loan', 'spending_states'], 0]);
       assertEquals(
          c.svc.writes.map((w) => `${w.table}:${w.op}`),
          ['pre_screenings:update']
@@ -286,11 +286,24 @@ Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', 
    const c = papersCase('on', 'good', { on: true, missing: [] });
    const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
    c.restore();
-   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen', 'clean_for_loan'], 0]);
+   assertEquals([r, c.rpcs, c.sent.length], [false, ['papers_for_prescreen', 'clean_for_loan', 'spending_states'], 0]);
    assertEquals(
       c.svc.writes.map((w) => `${w.table}:${w.op}`),
       ['pre_screenings:update']
    );
+});
+
+Deno.test('the account they spend from not seen: no ✅ by itself, one team line, nothing to the borrower', async () => {
+   for (const state of ['missing', 'checking']) {
+      const c = papersCase('on', null, { on: true, missing: [] });
+      const papers = c.svc.rpc;
+      c.svc.rpc = (fn: string) =>
+         fn === 'spending_states' ? Promise.resolve({ data: [{ user_id: 'u1', state, words: 'only 9 days of GCash seen, not a whole month' }], error: null }) : papers(fn);
+      const r = await autoGoodForTests(c.svc as never, row, card, 'AI', 'line', DAY);
+      c.restore();
+      assertEquals([r, c.svc.writes.length, c.sent.length], ['papers', 0, 1]);
+      assertEquals(c.sent[0].includes('No call yet') && c.sent[0].includes('"reply_to_message_id":9'), true);
+   }
 });
 
 // ---- The follow-up nudge skips anyone who got a "no papers" message today (signupNoPapers.ts, noPapersToday.ts) -------

@@ -49,7 +49,7 @@ import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from 
 import { addDays, coverageOf, type Coverage, fileRange, isIsoDay, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, thinStatement } from './statementCoverage.ts';
 import { type GapRow, tailCut } from './photoGaps.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
-import type { PhotoMark } from './photoGambling.ts';
+import { asideBets, type PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname, typedTries } from './statementPasswords.ts';
@@ -441,26 +441,28 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
    const firstRead = results.find((x) => x.read?.read.readable)?.read ?? null;
-   // Listed names printed on the photos, this call's and the earlier ones' (a file read again counts as read now). Not
-   // from a file that is not a history at all: that one is for the team to look at (photoGambling.bettingView).
-   const photoNames = [...row.files.filter((f) => !paths.includes(f.path)), ...results.map((x) => x.out)]
-      .filter((f) => f.problem !== 'wrong_doc')
-      .flatMap((f) => (Array.isArray(f.gambling?.names) ? f.gambling.names : []));
+   // Listed names printed on the photos, this call's and the earlier ones' (a file read again counts as read now). Not the
+   // bare name on a file that is not a history at all: that one is for the team to look at (photoGambling.bettingView).
+   // Betting PAID on such a file does count (photoGambling.asideBets).
+   const allFiles = [...row.files.filter((f) => !paths.includes(f.path)), ...results.map((x) => x.out)];
+   const photoNames = allFiles.filter((f) => f.problem !== 'wrong_doc').flatMap((f) => (Array.isArray(f.gambling?.names) ? f.gambling.names : []));
+   const betByDay = betDays(
+      toLines({ transactions: recent })
+         .filter((l) => l.dir === 'out' && matchGambling(l.text, lists.merchants))
+         .map((l) => ({ d: l.date, php: l.amount }))
+   );
+   const aside = asideBets(allFiles, betByDay);
    const summary: Record<string, unknown> = {
       days_covered: coverage.days,
       income_in_php: noRate && !moneyIn ? null : moneyIn,
       date_from: spans.length ? spans.map((r) => r.from).sort()[0] : null,
       date_to: spans.length ? spans.map((r) => r.to).sort().slice(-1)[0] : null,
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
-      bet_total_php: Math.round(facts.bet.total),
+      bet_total_php: Math.round(facts.bet.total + aside.php),
       bet_days: facts.bet.days,
-      bet_by_day: betDays(
-         toLines({ transactions: recent })
-            .filter((l) => l.dir === 'out' && matchGambling(l.text, lists.merchants))
-            .map((l) => ({ d: l.date, php: l.amount }))
-      ),
+      bet_by_day: betDays([...betByDay, ...aside.days]),
       // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
-      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...photoNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
+      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...photoNames, ...aside.names, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
       bet_hold: facts.bet.hold,
       lender_out_php: Math.round(facts.bet.lenderOut),
       lender_names: facts.bet.lenders.slice(0, 8),

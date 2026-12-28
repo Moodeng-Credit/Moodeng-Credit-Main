@@ -28,6 +28,7 @@ import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
+import { useNotSeen } from '@/app/admin/spendingSeen';
 import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -286,6 +287,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    // ✅ Approve for call / ❌ Not a fit — same as the Telegram card's buttons (❌ turns their account down).
    // ❌ asks why first (the reason teaches the AI, same list as the Telegram card).
    const [askingReason, setAskingReason] = useState<string | null>(null);
+   const notSeen = useNotSeen(rows.flatMap((r) => (r.user_id && r.status !== 'open' && !r.team_decision ? [r.user_id] : [])));
    const decide = useCallback(
       async (row: PreScreening, decision: 'good' | 'not_fit', reason?: string) => {
          if (
@@ -295,6 +297,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             )
          )
             return;
+         const missing = decision === 'good' && row.user_id ? notSeen.get(row.user_id) : undefined;
+         if (missing && !window.confirm(`${missing}.\n\nApprove ${row.name} for a call anyway?`)) return;
          setAskingReason(null);
          setBusy(row.id);
          const { error: rpcError } = await getSupabaseBrowserClient().rpc('decide_pre_screening', {
@@ -309,7 +313,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
          }
          setBusy(null);
       },
-      [load]
+      [load, notSeen]
    );
 
    const { ordered, recent, older } = paperQueue(queue);
@@ -655,6 +659,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            </span>
                         ) : row.status === 'open' ? null : (
                            <>
+                              {row.user_id && notSeen.has(row.user_id) ? (
+                                 <span className="w-full text-sm font-semibold text-red-300">{notSeen.get(row.user_id)}</span>
+                              ) : null}
                               {/* A rejected account cannot book, and an approved one is past the call: the message would be wrong. */}
                               {row.user?.loan_access_status === 'rejected' || row.user?.loan_access_status === 'approved' ? null : (
                                  <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
