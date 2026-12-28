@@ -2,8 +2,11 @@
 // "picked · Change" fold). Styled like the rest of pre-screening (src/app/screen/page.tsx, AboutYouStep).
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
+import AnswerIcon from '@/components/AnswerIcon';
+
 import { UI } from '@/app/screen/intake/copy';
 import type { Lang, Text } from '@/lib/intake/cards';
+import type { AnswerIcons } from '@/lib/intake/icons';
 import { formatPeso, pesoKeystroke } from '@/lib/intake/ui';
 
 const fieldClass =
@@ -32,7 +35,8 @@ export function OptionList({
    lang,
    onPick,
    twoColumns = false,
-   icons
+   icons,
+   pictures
 }: {
    options: readonly Opt[];
    value: string | null | undefined;
@@ -41,28 +45,38 @@ export function OptionList({
    twoColumns?: boolean;
    /** EVIDENCE: a small logo before an option (where pay lands). None = the plain option, as before. */
    icons?: Partial<Record<string, ReactNode>>;
+   /** The clay icon before each option (with the card pictures on). It wins over `icons`. */
+   pictures?: AnswerIcons;
 }) {
    return (
       <div className={twoColumns ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'} role="radiogroup">
-         {options.map((o) => (
-            <button
-               aria-checked={value === o.id}
-               className={optionClass(value === o.id)}
-               key={o.id}
-               onClick={() => onPick(o.id)}
-               role="radio"
-               type="button"
-            >
-               {icons?.[o.id] ? (
-                  <span className="flex items-center gap-3">
-                     {icons[o.id]}
-                     {o.label[lang]}
-                  </span>
-               ) : (
-                  o.label[lang]
-               )}
-            </button>
-         ))}
+         {options.map((o) => {
+            const picture = pictures?.[o.id];
+            return (
+               <button
+                  aria-checked={value === o.id}
+                  className={`${optionClass(value === o.id)}${picture ? (twoColumns ? ' !px-3 max-[374px]:!px-2' : ' max-[340px]:!px-3') : ''}`}
+                  key={o.id}
+                  onClick={() => onPick(o.id)}
+                  role="radio"
+                  type="button"
+               >
+                  {picture ? (
+                     <span className={`flex items-center ${twoColumns ? 'gap-2 leading-tight max-[374px]:gap-1.5' : 'gap-3 max-[340px]:gap-2'}`}>
+                        <AnswerIcon picture={picture} size={twoColumns ? 'md' : 'lg'} />
+                        {o.label[lang]}
+                     </span>
+                  ) : icons?.[o.id] ? (
+                     <span className="flex items-center gap-3">
+                        {icons[o.id]}
+                        {o.label[lang]}
+                     </span>
+                  ) : (
+                     o.label[lang]
+                  )}
+               </button>
+            );
+         })}
       </div>
    );
 }
@@ -75,7 +89,8 @@ export function Chips({
    onChange,
    multi = false,
    tall = false,
-   label
+   label,
+   pictures
 }: {
    options: readonly Opt[];
    value: string | string[] | null | undefined;
@@ -85,27 +100,39 @@ export function Chips({
    /** 44 px chips (the rent card with "How do you pay it?" on). */
    tall?: boolean;
    label?: Text;
+   /** The clay icon in each chip (with the card pictures on). */
+   pictures?: AnswerIcons;
 }) {
    const picked = (id: string) => (Array.isArray(value) ? value.includes(id) : value === id);
    return (
       <div>
          {label ? <span className={labelClass}>{label[lang]}</span> : null}
          <div aria-label={label?.[lang]} className="flex flex-wrap gap-2" role="group">
-            {options.map((o) => (
-               <button
-                  aria-pressed={picked(o.id)}
-                  className={chipClass(picked(o.id), tall)}
-                  key={o.id}
-                  onClick={() => {
-                     if (!multi) return onChange(o.id);
-                     const list = Array.isArray(value) ? value : [];
-                     onChange(list.includes(o.id) ? list.filter((x) => x !== o.id) : [...list, o.id]);
-                  }}
-                  type="button"
-               >
-                  {o.label[lang]}
-               </button>
-            ))}
+            {options.map((o) => {
+               const picture = pictures?.[o.id];
+               return (
+                  <button
+                     aria-pressed={picked(o.id)}
+                     className={chipClass(picked(o.id), tall)}
+                     key={o.id}
+                     onClick={() => {
+                        if (!multi) return onChange(o.id);
+                        const list = Array.isArray(value) ? value : [];
+                        onChange(list.includes(o.id) ? list.filter((x) => x !== o.id) : [...list, o.id]);
+                     }}
+                     type="button"
+                  >
+                     {picture ? (
+                        <span className="-ml-1.5 flex items-center gap-1 text-left">
+                           <AnswerIcon picture={picture} size="sm" />
+                           {o.label[lang]}
+                        </span>
+                     ) : (
+                        o.label[lang]
+                     )}
+                  </button>
+               );
+            })}
          </div>
       </div>
    );

@@ -13,12 +13,13 @@ import {
    recheckLines
 } from '@/components/aboutYou/moneyNowCopy';
 import { answersFrom, changeDraft, draftFrom, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
-import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
+import { chip, ChipText, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { OPTIONS } from '@/lib/intake/cards';
+import { ANSWER_ICONS, type AnswerIcons, BACKUP_ICONS, paybackIcons } from '@/lib/intake/icons';
 import {
    CHECKIN_HOURS,
    type CheckinAnswers,
@@ -70,10 +71,13 @@ function MultiChips({
    options,
    value,
    onChange,
-   testId
+   testId,
+   icons
 }: {
    label: string;
    hint?: string;
+   /** A picture before each answer, by its id. */
+   icons?: AnswerIcons;
    options: ReadonlyArray<{ id: string; text: string }>;
    value: string[];
    onChange: (v: string[]) => void;
@@ -91,7 +95,7 @@ function MultiChips({
                   onClick={() => onChange(value.includes(o.id) ? value.filter((x) => x !== o.id) : [...value, o.id])}
                   type="button"
                >
-                  {o.text}
+                  <ChipText picture={icons?.[o.id]} text={o.text} />
                </button>
             ))}
          </div>
@@ -240,6 +244,7 @@ export default function MoneyNowStep({
                {step === 0 ? (
                   <>
                      <ChoiceChips
+                        icons={ANSWER_ICONS.work}
                         label={copy.work}
                         onPick={(work) => set({ work })}
                         options={(['job', 'sell', 'family', 'none'] as const).map((id) => ({ id, text: copy.workOpt[id] }))}
@@ -248,6 +253,7 @@ export default function MoneyNowStep({
                      />
                      {d.work === 'job' || d.work === 'sell' ? (
                         <ChoiceChips
+                           icons={ANSWER_ICONS.jobstart}
                            label={d.work === 'job' ? copy.jobHowLong : copy.sellHowLong}
                            onPick={(jobstart) => set({ jobstart })}
                            options={chipsOf(OPTIONS.jobstart, lang)}
@@ -259,6 +265,7 @@ export default function MoneyNowStep({
                         <>
                            <ChoiceChips
                               cols={3}
+                              icons={ANSWER_ICONS.worktime}
                               label={copy.jobType}
                               onPick={(wtype) => set({ wtype })}
                               options={chipsOf(OPTIONS.worktime, lang)}
@@ -346,6 +353,7 @@ export default function MoneyNowStep({
                         <>
                            <MultiChips
                               hint={copy.tapAll}
+                              icons={ANSWER_ICONS.sidefrom}
                               label={copy.sideFrom}
                               onChange={(sideFrom) => set({ sideFrom })}
                               options={chipsOf(OPTIONS.sidefrom, lang)}
@@ -381,6 +389,7 @@ export default function MoneyNowStep({
                         <>
                            <MultiChips
                               hint={copy.tapAll}
+                              icons={ANSWER_ICONS.owe}
                               label={copy.oweWho}
                               onChange={(debtsWho) => set({ debtsWho })}
                               options={chipsOf(OPTIONS.owe, lang)}
@@ -452,6 +461,7 @@ export default function MoneyNowStep({
                {step === 4 ? (
                   <>
                      <ChoiceChips
+                        icons={paybackIcons(d.work)}
                         label={copy.payback}
                         onPick={(payback) => set({ payback })}
                         options={chipsOf(checkinPaybackOptions(a), lang)}
@@ -459,6 +469,7 @@ export default function MoneyNowStep({
                         value={d.payback}
                      />
                      <ChoiceChips
+                        icons={BACKUP_ICONS}
                         label={copy.backup}
                         onPick={(backup) => set({ backup })}
                         options={chipsOf(checkinBackupOptions(a), lang)}

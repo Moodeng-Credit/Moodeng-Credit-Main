@@ -1,5 +1,6 @@
 import { ChoiceChips, NameBox } from '@/components/aboutYou/moneyParts';
 
+import { ANSWER_ICONS } from '@/lib/intake/icons';
 import { isAccountName, PAY_BANKS, type PayWhere } from '@/lib/payRoute';
 
 // "Where does your pay arrive?": GCash, Maya, a bank by name, or cash. On the "How do you get paid?" card, and again
@@ -58,6 +59,7 @@ export function PayPlacePicker({
       <>
          <ChoiceChips
             hint={copy.whereHint}
+            icons={ANSWER_ICONS.lands}
             label={copy.where}
             onPick={(where) => onChange({ ...value, where })}
             options={options.map((id) => ({ id, text: copy.places[id] }))}
@@ -66,6 +68,7 @@ export function PayPlacePicker({
          />
          {value.where === 'bank' ? (
             <ChoiceChips
+               icons={ANSWER_ICONS.banks}
                label={copy.bank}
                onPick={(bank) => onChange({ ...value, bank })}
                options={[

@@ -36,6 +36,7 @@ import {
    type UploadValue
 } from '@/lib/intake/cards';
 import type { SeenFacts } from '@/lib/intake/evidence';
+import { cardIcons } from '@/lib/intake/icons';
 import { photoNumberOf } from '@/lib/intake/variety';
 import { firstShots, type GuideKey, guideWords, sheetFor, signupProofGuide } from '@/lib/papersGuide';
 import type { HowToStep } from '@/lib/statement/howto';
@@ -71,6 +72,8 @@ type Props = {
    evidence?: EvidenceParts;
    /** The rules stamped on the pre-screening (FULL LIST: hours a day, the GScore). Absent = as without the full list. */
    reads?: IntakeReads;
+   /** The card pictures are on (switch intake_pictures): a small clay icon before each answer too. Absent = words only. */
+   pictures?: boolean;
 };
 
 export type EvidenceParts = {
@@ -174,7 +177,8 @@ export default function IntakeCard({
    payHalves,
    onAddMore,
    evidence,
-   reads
+   reads,
+   pictures
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -456,6 +460,8 @@ export default function IntakeCard({
       );
    }
 
+   const icons = pictures ? cardIcons(card, answers) : undefined;
+
    switch (card) {
       case 'worktime': {
          const v = (draft ?? {}) as { type?: string; days?: number | null; hours?: number | null };
@@ -471,6 +477,7 @@ export default function IntakeCard({
                         lang={lang}
                         onPick={(id) => openWith({ type: id, days: v.days ?? null, ...(full ? { hours: v.hours ?? null } : {}) })}
                         options={OPTIONS.worktime}
+                        pictures={icons}
                         value={v.type}
                      />
                   }
@@ -526,6 +533,7 @@ export default function IntakeCard({
                      multi
                      onChange={(f) => set({ ...v, from: f as string[] })}
                      options={OPTIONS.sidefrom}
+                     pictures={icons}
                      value={v.from ?? []}
                   />
                   <PesoBox id="intake-side" label={UI.aboutMonth} lang={lang} onChange={(n) => set({ ...v, amount: n })} value={v.amount} />
@@ -603,6 +611,7 @@ export default function IntakeCard({
                         lang={lang}
                         onPick={(id) => (id === 'other' ? openWith({ who: 'other', other: v.other ?? '' }) : pick({ who: id }))}
                         options={OPTIONS.billsby}
+                        pictures={icons}
                         value={v.who}
                      />
                   }
@@ -680,6 +689,7 @@ export default function IntakeCard({
                      multi
                      onChange={(w) => set({ ...v, who: w as string[] })}
                      options={OPTIONS.owe}
+                     pictures={icons}
                      value={v.who ?? []}
                   />
                   <PesoBox
@@ -732,6 +742,7 @@ export default function IntakeCard({
                                 : pick({ v: id })
                         }
                         options={options}
+                        pictures={icons}
                         value={v.v}
                      />
                   }
@@ -840,6 +851,7 @@ export default function IntakeCard({
                               : pick({ v: id })
                         }
                         options={OPTIONS.purpose}
+                        pictures={icons}
                         twoColumns
                         value={v.v}
                      />
@@ -879,6 +891,7 @@ export default function IntakeCard({
                lang={lang}
                onPick={(id) => pick(id)}
                options={options}
+               pictures={icons}
                value={draft as string | undefined}
             />
          );

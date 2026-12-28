@@ -1,6 +1,8 @@
 import { chipClass, labelClass } from '@/components/aboutYou/familyParts';
+import AnswerIcon from '@/components/AnswerIcon';
 
 import type { LocaleCode } from '@/i18n/translations';
+import type { AnswerIcons, AnswerPicture } from '@/lib/intake/icons';
 import { nameOf, signOf } from '@/lib/payCurrency';
 
 // The peso box, the No / Yes row and the tap chip shared by the "Your pay" card (PayStep) and the "Your money now"
@@ -13,8 +15,26 @@ export const withCommas = (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g
 export const chip = (on: boolean) =>
    `min-h-12 rounded-[14px] border-2 px-3 py-1.5 text-[15px] leading-tight font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(on)}`;
 
+/** A chip's words, with the answer's picture before them (over them when three share a row). */
+export function ChipText({ text, picture, stacked = false }: { text: string; picture?: AnswerPicture; stacked?: boolean }) {
+   if (!picture) return text;
+   return (
+      <span className={stacked ? 'flex flex-col items-center gap-2 pt-2 max-[340px]:pt-0' : '-mx-1 flex items-center gap-2 text-left max-[374px]:gap-1.5'}>
+         <AnswerIcon picture={picture} />
+         {text}
+      </span>
+   );
+}
+
 /** The question over a row: bold words and an optional grey line under them. */
-export function Label({ text, hint }: { text: string; hint?: string }) {
+export function Label({ text, hint, picture }: { text: string; hint?: string; picture?: AnswerPicture }) {
+   if (picture)
+      return (
+         <span className="flex items-center gap-2">
+            <AnswerIcon picture={picture} />
+            <Label hint={hint} text={text} />
+         </span>
+      );
    return (
       <span className={labelClass}>
          {text}
@@ -94,10 +114,22 @@ const SWITCH = {
 const nameIn = (currency: string | null, lang: LocaleCode): string => {
    if (lang === 'en' || lang === 'fil') return nameOf(currency);
    if (!currency) return lang === 'th' ? 'เปโซ' : 'peso';
-   return 'DisplayNames' in Intl ? (new Intl.DisplayNames([lang], { type: 'currency' }).of(currency) ?? nameOf(currency)) : nameOf(currency);
+   return 'DisplayNames' in Intl
+      ? (new Intl.DisplayNames([lang], { type: 'currency' }).of(currency) ?? nameOf(currency))
+      : nameOf(currency);
 };
 /** Under the first money box, only for someone abroad: the other currency. Our guess is from their connection, so it can be wrong. */
-export function CurrencySwitch({ offered, inPesos, lang, onSwitch }: { offered: string; inPesos: boolean; lang: LocaleCode; onSwitch: () => void }) {
+export function CurrencySwitch({
+   offered,
+   inPesos,
+   lang,
+   onSwitch
+}: {
+   offered: string;
+   inPesos: boolean;
+   lang: LocaleCode;
+   onSwitch: () => void;
+}) {
    return (
       <button
          className="-my-2 min-h-[44px] self-start text-left text-[14px] font-bold text-[#6b55f7] underline underline-offset-2 dark:text-[#b9aef9]"
@@ -120,7 +152,8 @@ export function ChoiceChips<T extends string | number>({
    value,
    onPick,
    testId,
-   cols = 2
+   cols = 2,
+   icons
 }: {
    label: string;
    hint?: string;
@@ -129,6 +162,8 @@ export function ChoiceChips<T extends string | number>({
    onPick: (id: T) => void;
    testId: string;
    cols?: 2 | 3 | 7;
+   /** A picture before each answer, by its id. */
+   icons?: AnswerIcons;
 }) {
    return (
       <div className="flex flex-col gap-2" data-testid={testId}>
@@ -145,7 +180,7 @@ export function ChoiceChips<T extends string | number>({
                   role="radio"
                   type="button"
                >
-                  {o.text}
+                  <ChipText picture={icons?.[String(o.id)]} stacked={cols === 3} text={o.text} />
                </button>
             ))}
          </div>
@@ -164,7 +199,8 @@ export function YesAmount({
    value,
    onChange,
    currency = null,
-   testId
+   testId,
+   picture
 }: {
    label: string;
    hint?: string;
@@ -175,10 +211,12 @@ export function YesAmount({
    onChange: (v: YesAmountValue) => void;
    currency?: string | null;
    testId: string;
+   /** A picture before the question. */
+   picture?: AnswerPicture;
 }) {
    return (
       <div className="flex flex-col gap-2" data-testid={testId}>
-         <Label hint={hint} text={label} />
+         <Label hint={hint} picture={picture} text={label} />
          <div aria-label={label} className="grid grid-cols-2 gap-2" role="radiogroup">
             {[false, true].map((yes) => (
                <button
@@ -194,7 +232,13 @@ export function YesAmount({
             ))}
          </div>
          {value.yes ? (
-            <Peso currency={currency} label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
+            <Peso
+               currency={currency}
+               label={ask}
+               onChange={(text) => onChange({ yes: true, text })}
+               testId={`${testId}-amount`}
+               value={value.text}
+            />
          ) : null}
       </div>
    );
@@ -238,7 +282,11 @@ export function NameBox({
             type="text"
             value={value}
          />
-         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">{bad}</span> : null}
+         {bad ? (
+            <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">
+               {bad}
+            </span>
+         ) : null}
       </label>
    );
 }
