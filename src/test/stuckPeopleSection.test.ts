@@ -638,6 +638,27 @@ describe('The person page line', () => {
       expect(host.querySelector('[data-testid=update-box] button')?.textContent).toBe('Send an update');
    });
 
+   it('draws no dots until the list and the checklist are read: a paper that is here was "Not here" for a moment', async () => {
+      loadChecklist.mockResolvedValue({
+         answer: 'them',
+         line: 'Told to book a call.',
+         lines: [{ key: 'job', label: 'Job', state: 'done', text: 'shown' }]
+      });
+      let come!: (load: StuckLoad) => void;
+      loadStuckPeople.mockReturnValue(new Promise((done) => (come = done)));
+      await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+      expect(host.querySelector('[data-testid=where-now]')?.textContent).toContain('Told to book a call.');
+      expect(host.querySelector('[data-testid=person-path-reading]')?.textContent).toBe('Reading what they sent…');
+      expect(host.querySelector('[data-testid=person-path]')).toBeNull();
+      await act(async () => come({ on: true, facts: STUCK_FIXTURES, at: STUCK_NOW }));
+      expect(host.querySelector('[data-testid=person-path-reading]')).toBeNull();
+      expect(host.querySelector('[data-testid=person-path] .bento-path-stop[data-here]')?.textContent).toContain('Payslip');
+      // The list could not be read: the dots still come, from what the checklist and their steps say.
+      loadStuckPeople.mockRejectedValue(new Error('down'));
+      await render(createElement(StuckLine, { userId: 'u-faye', key: 'down' }), '/admin/user/u-faye');
+      expect(host.querySelector('[data-testid=person-path]')).not.toBeNull();
+   });
+
    it('someone who stopped over 7 days ago keeps the line, with no link to a list that does not have them', async () => {
       await render(createElement(StuckLine, { userId: 'u-ivy' }), '/admin/user/u-ivy');
       const line = host.querySelector('[data-testid=where-now]')!;

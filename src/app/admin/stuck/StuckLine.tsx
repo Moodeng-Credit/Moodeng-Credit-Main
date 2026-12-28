@@ -56,6 +56,9 @@ export default function StuckLine({ userId, status, turn = 0, preview }: Props) 
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
    const [list, setList] = useState<Checklist | null>(preview?.checklist ?? null);
    const [path, setPath] = useState<PathFacts | null>(preview?.path ?? null);
+   // The list and the checklist say what is really here: dots drawn before both have answered said "Payslip: Not here" of
+   // somebody who had sent it (2026-12-28). A list that could not be read counts as an answer.
+   const [open, setOpen] = useState(preview ? 0 : 2);
 
    const folder = useClaudeFolder(preview);
    const readFor = useRef(`${status}:${turn}`);
@@ -71,12 +74,16 @@ export default function StuckLine({ userId, status, turn = 0, preview }: Props) 
          setList(null);
          setPath(null);
       }
+      setOpen(2);
+      const answered = () => !cancelled && setOpen((n) => n - 1);
       loadStuckPeople(changed, OLD_LIST_OK_MS)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
-         .catch(() => undefined);
+         .catch(() => undefined)
+         .finally(answered);
       loadChecklist(userId)
          .then((checklist) => !cancelled && setList(checklist))
-         .catch(() => undefined);
+         .catch(() => undefined)
+         .finally(answered);
       loadPaths([userId])
          .then((paths) => !cancelled && setPath(paths?.[userId] ?? null))
          .catch(() => undefined);
@@ -121,7 +128,12 @@ export default function StuckLine({ userId, status, turn = 0, preview }: Props) 
                {gap}
             </p>
          ))}
-         {line ? (
+         {line && open > 0 ? (
+            <p className="mt-3" data-testid="person-path-reading" role="status">
+               Reading what they sent…
+            </p>
+         ) : null}
+         {line && open <= 0 ? (
             <div className="mt-3 max-w-[860px]" data-testid="person-path">
                <p className="bento-path-said mb-2">
                   <b>
@@ -143,7 +155,7 @@ export default function StuckLine({ userId, status, turn = 0, preview }: Props) 
                />
             </div>
          ) : null}
-         {items.length > 0 ? (
+         {items.length > 0 && open <= 0 ? (
             <div className="bento mt-3">
                <MissingItems
                   canTell={Boolean(path && listed) && !row?.update?.fresh && row?.reach.tone !== 'warn'}
