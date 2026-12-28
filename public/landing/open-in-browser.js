@@ -286,17 +286,26 @@
          };
          Array.prototype.forEach.call(wrap.querySelectorAll('[data-iab-open]'), function (open) {
             open.addEventListener('click', function () {
-               track('iab_prompt_open_tapped', { via: open.getAttribute('data-via') || 'button' });
+               var via = open.getAttribute('data-via') || 'button';
+               track('iab_prompt_open_tapped', { via: via });
                copyLink(open.hasAttribute('data-via') ? null : open);
                setTimeout(function () {
-                  if (document.visibilityState === 'visible') showPointer(true);
+                  // Did Chrome take over? Recorded so "tapped but never arrived" can be told apart: Chrome
+                  // didn't open (still_here), or it did and they left there (left_page).
+                  var stillHere = document.visibilityState === 'visible';
+                  track('iab_prompt_open_result', { via: via, result: stillHere ? 'still_here' : 'left_page', link_copied: linkCopied });
+                  if (stillHere) showPointer(true);
                }, 1500);
             });
          });
          Array.prototype.forEach.call(wrap.querySelectorAll('[data-iab-safari], [data-iab-hippo]'), function (el) {
             el.addEventListener('click', function () {
-               track('iab_prompt_open_tapped', { via: el.hasAttribute('data-iab-hippo') ? 'hippo' : 'safari_button' });
+               var via = el.hasAttribute('data-iab-hippo') ? 'hippo' : 'safari_button';
+               track('iab_prompt_open_tapped', { via: via });
                copyLink(el.hasAttribute('data-iab-hippo') ? null : el).then(function () {
+                  // iPhone: nothing opens by itself, the menu steps show. Whether the link got copied is
+                  // what decides if they can still paste it in Safari.
+                  track('iab_prompt_open_result', { via: via, result: 'guide_shown', link_copied: linkCopied });
                   showPointer(false);
                });
             });
