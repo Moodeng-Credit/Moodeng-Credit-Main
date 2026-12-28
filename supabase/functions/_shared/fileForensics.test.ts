@@ -66,3 +66,17 @@ Deno.test('same rows across accounts', () => {
    const b = rowKeys([{ date: '2026-10-01', amount: 500 }, { date: '2026-10-02', amount: -100 }, { date: '2026-10-09', amount: 50 }]);
    assertEquals(Math.round(rowOverlap(a, b) * 100), 67);
 });
+
+const pdfWith = (width: number, height: number, producer = 'BPI') => {
+   const enc = new TextEncoder();
+   const picture = [...jpeg(width, height), ...enc.encode('Photoshop 3.0 File written by Adobe Photoshop')];
+   return new Uint8Array([...enc.encode(`%PDF-1.3\n1 0 obj <</Producer (${producer})>> endobj\n2 0 obj <<>> stream\r\n`), ...picture, ...enc.encode('\r\nendstream endobj\n%%EOF')]);
+};
+
+Deno.test("a bank's own banner in a PDF says nothing about the paper", () => {
+   assertEquals(fileMarkers(pdfWith(1200, 240)).editor, null);
+   // The PDF itself saved by an editor, a page that is one edited picture, and an edited photo still count.
+   assertEquals(fileMarkers(pdfWith(1200, 240, 'Adobe Photoshop 25.0')).editor, 'Photoshop');
+   assertEquals(fileMarkers(pdfWith(1240, 1754)).editor, 'Photoshop');
+   assertEquals(fileMarkers(new Uint8Array([...jpeg(1200, 240), ...new TextEncoder().encode('Adobe Photoshop')])).editor, 'Photoshop');
+});
