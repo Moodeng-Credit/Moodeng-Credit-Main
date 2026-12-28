@@ -6,7 +6,7 @@
 //
 // It asks nothing and decides nothing. Quiet while a person of the team is in the chat (2 hours), like every message of ours.
 // Switch: telegram_bot_settings.app_answers_since = the time to start from. No row = off.
-import { type CopyItem, copyText, isSecret } from './answerCopy.ts';
+import { type CopyItem, copyText, isLeftOut } from './answerCopy.ts';
 import { hideLongNumbers } from './chatAnswers.ts';
 import { langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { TEAM_QUIET_MS } from './preScreenLoop.ts';
@@ -44,8 +44,8 @@ const copyOne = async (svc: Svc, d: Due, now: number, dry: boolean, out: Deps): 
    if (dry) return { ...no(d.skip ?? 'would_send'), answers: c?.refs.length ?? 0, ...(c ? { text: c.text } : {}) };
    if (!d.contact_id) return no('no_messenger');
    if (await out.teamStepIn(svc, d.contact_id, new Date(now - TEAM_QUIET_MS).toISOString())) return no('team');
-   // A password is never copied: written down as well, so it is not looked at again every five minutes.
-   const refs = [...(c?.refs ?? []), ...d.items.filter(isSecret).map((i) => i.ref)];
+   // What is never copied is written down as well, so it is not looked at again every five minutes.
+   const refs = [...(c?.refs ?? []), ...d.items.filter(isLeftOut).map((i) => i.ref)];
    if (!refs.length) return no('nothing_to_say');
    // Ours first, then sent: two runs never send the same answer, and one that failed is not sent twice.
    const { data: mine, error } = await svc.rpc('app_answers_claim', { p_user: d.user_id, p_contact: d.contact_id, p_refs: refs });
