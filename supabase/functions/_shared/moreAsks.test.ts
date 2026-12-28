@@ -171,8 +171,8 @@ const svc = (log: string[], claimed = true) => ({
 });
 Deno.test('the message: what we need, and the website; the try is saved first, told only when it went out', async () => {
    const log: string[] = [];
-   const out = { takes: () => Promise.resolve(true), teamStepIn: () => Promise.resolve(false), send: (_: unknown, c: { text?: string }) => (log.push(c.text!), Promise.resolve({ ok: true as const })) };
-   assertEquals(await tellAboutQuestions(svc(log), {}, out), { on: true, sent: 1 });
+   const out = { takes: () => Promise.resolve(true), settled: () => Promise.resolve([]), teamStepIn: () => Promise.resolve(false), send: (_: unknown, c: { text?: string }) => (log.push(c.text!), Promise.resolve({ ok: true as const })) };
+   assertEquals(await tellAboutQuestions(svc(log), {}, out), { on: true, sent: 1, settled: 0 });
    assertEquals([log[0], log.length, log[2]], ['marked', 3, 'marked']);
    const refused: string[] = [];
    await tellAboutQuestions(svc(refused), {}, { ...out, send: () => Promise.resolve({ ok: false as const, reason: 'send_failed' as const }) });
@@ -181,7 +181,7 @@ Deno.test('the message: what we need, and the website; the try is saved first, t
 });
 Deno.test('nothing while the team is in the chat, on a dry run, or when already told', async () => {
    const log: string[] = [];
-   const out = { takes: () => Promise.resolve(true), teamStepIn: () => Promise.resolve(true), send: () => (log.push('sent'), Promise.resolve({ ok: true as const })) };
+   const out = { takes: () => Promise.resolve(true), settled: () => Promise.resolve([]), teamStepIn: () => Promise.resolve(true), send: () => (log.push('sent'), Promise.resolve({ ok: true as const })) };
    await tellAboutQuestions(svc(log), {}, out);
    await tellAboutQuestions(svc(log), { dry: true }, { ...out, teamStepIn: () => Promise.resolve(false) });
    assertEquals(log, []);
