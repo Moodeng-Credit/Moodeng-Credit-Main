@@ -7,6 +7,8 @@ import { Check, Plus, X } from 'lucide-react';
 import { agentProofPicks, createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
 import AgentProofPicks from '@/app/admin/AgentProofPicks';
 import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
+import StillOwesNote from '@/app/admin/StillOwesNote';
+import { owesMoney, useStillOwes } from '@/app/admin/useStillOwes';
 import {
    customItemId,
    MAX_ITEMS,
@@ -24,7 +26,8 @@ import { agentItems, type Picked } from '../../../supabase/functions/_shared/age
 // "Ask for proof": pick what they said on the call (works at a company, visa abroad, business…), add
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
 // right away, and ready to copy into the chat too. If they already have a link that still works, it's
-// shown at the top to copy again, so nobody makes a second one by accident. Used from the Call sheet and Admin → Proof requests.
+// shown at the top to copy again, so nobody makes a second one by accident. Somebody who still owes us gets a red line on top
+// (stillOwes.ts). Used from the Call sheet and Admin → Proof requests.
 
 type Custom = ProofItem & { draft: true };
 
@@ -136,6 +139,7 @@ export default function ProofRequestComposer({
    const [made, setMade] = useState<{ token: string; items: ProofItem[] } | null>(null);
    // undefined = still checking; null = no open link. One read when the modal opens, no polling.
    const [existing, setExisting] = useState<OpenProofLink | null | undefined>(undefined);
+   const owes = useStillOwes(userId);
    // "Proof they are an agent": picks = the casino payments they have to show, each checked on the picture. Read on the first tick.
    const [agent, setAgent] = useState<{ on: boolean; busy: boolean; unsure: boolean; sites: string[]; picks: Picked | null }>({
       on: false,
@@ -185,6 +189,7 @@ export default function ProofRequestComposer({
       ...customs.filter((c) => c.kind === 'question' && c.label.trim()).map(({ id, kind, label }) => ({ id, kind, label: label.trim() }))
    ];
    const tooMany = items.length > MAX_ITEMS;
+   const things = `${items.length} ${items.length === 1 ? 'thing' : 'things'}`;
 
    const create = async () => {
       setBusy(true);
@@ -235,6 +240,7 @@ export default function ProofRequestComposer({
                </div>
             ) : (
                <div className="mt-4 space-y-4">
+                  <StillOwesNote owes={owes} />
                   {existing ? (
                      <section className="rounded-lg border border-[#d9d2ff] bg-[#f7f5ff] p-3">
                         <p className="text-[14px] font-bold">They already have a link that works</p>
@@ -368,7 +374,7 @@ export default function ProofRequestComposer({
 
                   <button
                      className={`w-full ${MAIN_BUTTON}`}
-                     disabled={busy || agent.busy || existing === undefined || !items.length || tooMany}
+                     disabled={busy || agent.busy || existing === undefined || owes === undefined || !items.length || tooMany}
                      onClick={() => void create()}
                      type="button"
                   >
@@ -376,11 +382,11 @@ export default function ProofRequestComposer({
                         ? 'Making the link…'
                         : existing === undefined
                           ? 'Checking for a link they already have…'
-                          : items.length
-                            ? existing
-                               ? `Make a new link for ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
-                               : `Make the link for ${items.length} ${items.length === 1 ? 'thing' : 'things'}`
-                            : 'Pick at least one thing'}
+                          : owes === undefined
+                            ? 'Checking if they still owe us…'
+                            : !items.length
+                              ? 'Pick at least one thing'
+                              : `Make ${existing ? 'a new' : 'the'} link ${owesMoney(owes) ? 'anyway, ' : ''}for ${things}`}
                   </button>
                </div>
             )}
