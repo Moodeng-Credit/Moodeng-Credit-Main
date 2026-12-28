@@ -139,6 +139,29 @@ describe('the team sees what they said', () => {
       expect(plain).not.toContain('They said');
       expect(plain.match(/Ask who this is/g)).toHaveLength(2);
    });
+
+   it('one box for each place the money goes, one figure in it, and butter on who to ask about', () => {
+      const g = goes();
+      if (!g) throw new Error('no money picture');
+      const host = document.createElement('div');
+      host.innerHTML = renderToStaticMarkup(
+         createElement(MoneyGoesBlock, { goes: g, said: new Map([['person:9183334444', 'family' as const]]), narrow: true })
+      );
+      const kinds = [...host.querySelectorAll<HTMLElement>('.ev-tile[data-kind-row]')];
+      expect(kinds.map((k) => k.dataset.kindRow)).toEqual(g.kinds.map((k) => k.kind));
+      for (const k of kinds) {
+         expect(k.textContent?.match(/₱/g)).toHaveLength(1);
+         expect(k.textContent).toMatch(/\d+%/);
+         expect(k.querySelectorAll('img[alt=""]')).toHaveLength(1);
+      }
+      const who = [...host.querySelectorAll<HTMLElement>('.ev-tile[data-recipient]')];
+      expect(who).toHaveLength(g.recipients.length);
+      for (const w of who) expect(w.textContent?.match(/₱/g)).toHaveLength(1);
+      // Answered: no longer butter. Not theirs to explain (a lender): never was.
+      const butter = who.filter((w) => w.dataset.tone === 'butter');
+      expect(butter.map((w) => [w.dataset.recipient, w.querySelector('[data-ask]') !== null])).toEqual([['account', true]]);
+      expect(who.filter((w) => w.querySelector('[data-said]')).map((w) => w.dataset.recipient)).toEqual(['person']);
+   });
 });
 
 describe('askRows (what the scorecard stores)', () => {

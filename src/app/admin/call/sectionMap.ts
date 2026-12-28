@@ -53,6 +53,8 @@ const SCROLLER = '[data-part-scroller]';
 /** A little air under the bar; on a phone the sheet's header (two or three lines) lies over the top. */
 const AIR = 8;
 const UNDER_HEADER = 160;
+/** Sent to what scrolls just before a jump, so the bar can tell it from scrolling by hand. */
+export const JUMP = 'part-jump';
 
 /**
  * Puts an element at the top of what scrolls, at once: no animation to wait for. Not scrollIntoView: the boxes of the
@@ -63,5 +65,6 @@ export function jumpTo(el: HTMLElement) {
    while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
    if (!box) return;
    const air = box.matches(SCROLLER) ? AIR : UNDER_HEADER;
+   box.dispatchEvent(new Event(JUMP));
    box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - air;
 }

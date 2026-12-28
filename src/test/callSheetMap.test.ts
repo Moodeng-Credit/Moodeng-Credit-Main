@@ -142,8 +142,13 @@ describe('the bar', () => {
       scrollTo(9999);
       expect([marked(), place()]).toEqual(['filled', '5 of 5']);
       expect(host.querySelectorAll('[aria-current]')).toHaveLength(1);
-      // Only the marked one has its picture: with one on each, half the chips would be out of sight.
-      expect([...host.querySelectorAll<HTMLElement>('[data-chip] img')].map((i) => i.dataset.art)).toEqual(['pencil']);
+      // Each has its picture, marked or not: a chip that gets one only when marked pushes the others aside.
+      const pictures = () => [...host.querySelectorAll<HTMLElement>('[data-chip] img')].map((i) => i.dataset.art);
+      expect(pictures()).toEqual(['brief', 'note', 'look', 'checks', 'pencil']);
+      const faces = () => chips().map((c) => c.innerHTML);
+      const before = faces();
+      scrollTo(500);
+      expect(faces()).toEqual(before);
    });
 
    it('has no chip for a part that draws nothing, and gets one when it comes', async () => {
@@ -196,22 +201,30 @@ const setCalm = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ match
 const ends = (el: Element) => act(() => void el.dispatchEvent(new Event('animationend', { bubbles: true })));
 
 describe('its movement', () => {
-   it('the fill lies under the marked chip, and may slide only once it has a place', () => {
-      // No layout in jsdom: nothing to lie under.
+   it('the fill lies on the marked chip with its word and picture, and may slide only once it has a place', () => {
+      // No layout in jsdom: nothing to lie on.
       expect(pill().dataset.placed).toBeUndefined();
       vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
          return this.dataset.chip ? chips().indexOf(this) * 70 + 2 : 0;
       });
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-         return this.dataset.chip ? (this.hasAttribute('aria-current') ? 88 : 66) : 0;
+         // As wide as its word and its picture, and nothing else: being marked changes neither.
+         return this.dataset.chip ? 20 + (this.textContent?.length ?? 0) * 8 + this.querySelectorAll('img').length * 16 : 0;
       });
+      const widths = () => chips().map((c) => c.offsetWidth);
+      const start = widths();
+      const face = () => [pill().textContent, pill().querySelector('img')?.dataset.art];
       scrollTo(500);
       expect(marked()).toBe('notes');
-      // The global look of a button under the mouse would lift the chip's white over the fill (tiles.css).
+      // The global look of a button under the mouse would move the chip away from its fill (tiles.css).
       expect(chips().every((c) => c.hasAttribute('data-no-press'))).toBe(true);
-      expect([pill().style.transform, pill().style.width, pill().dataset.placed]).toEqual(['translateX(72px)', '88px', '']);
+      expect([pill().style.transform, pill().style.width, pill().dataset.placed]).toEqual(['translateX(72px)', '76px', '']);
+      expect(face()).toEqual(['Notes', 'note']);
+      expect(widths()).toEqual(start);
       scrollTo(1200);
-      expect([pill().style.transform, pill().style.width]).toEqual(['translateX(142px)', '88px']);
+      expect([pill().style.transform, pill().style.width]).toEqual(['translateX(142px)', '100px']);
+      expect(face()).toEqual(['Evidence', 'look']);
+      expect(widths()).toEqual(start);
       expect(pill().getAttribute('aria-hidden')).toBe('true');
    });
 
@@ -227,6 +240,31 @@ describe('its movement', () => {
       await changed();
       expect(thinLine().style.getPropertyValue('--at')).toBe('0.5000');
       expect([thinLine().getAttribute('aria-hidden'), thinLine().textContent]).toEqual(['true', '']);
+   });
+
+   it('the line and the hippo glide for a press only: by hand they stay with the hand', async () => {
+      const glides = () => thinLine().dataset.glide !== undefined;
+      const scrolls = async (y?: number) => {
+         if (y != null) side.scrollTop = y;
+         side.dispatchEvent(new Event('scroll'));
+         await act(async () => new Promise((r) => requestAnimationFrame(() => r())));
+      };
+      await scrolls(300);
+      expect(glides()).toBe(false);
+      act(() => chips()[2].click());
+      expect(glides()).toBe(true);
+      // The scroll the press made itself.
+      await scrolls();
+      expect(glides()).toBe(true);
+      expect(thinLine().style.getPropertyValue('--at')).toBe((592 / 1450).toFixed(4));
+      // They took over.
+      await scrolls(700);
+      expect(glides()).toBe(false);
+      // And it ends on its own.
+      act(() => chips()[0].click());
+      expect(glides()).toBe(true);
+      await act(async () => new Promise((r) => setTimeout(r, 320)));
+      expect(glides()).toBe(false);
    });
 
    it('the hippo walks only while the side moves, and looks where it goes', async () => {

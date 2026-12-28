@@ -35,10 +35,20 @@ export function StatGroup({ name, title, children }: { name: string; title: stri
    );
 }
 
-/** Two boxes in a row; four in a row where the card is wide and the figures are short. */
-export function StatGrid({ children, four = false, className = '' }: { children: ReactNode; four?: boolean; className?: string }) {
+/** Two boxes in a row; three or four in a row where the card is wide and the figures are short. */
+export function StatGrid({
+   children,
+   three = false,
+   four = false,
+   className = ''
+}: {
+   children: ReactNode;
+   three?: boolean;
+   four?: boolean;
+   className?: string;
+}) {
    return (
-      <dl className={`ev-tiles ${className}`} data-four={four ? '' : undefined}>
+      <dl className={`ev-tiles ${className}`} data-four={four ? '' : undefined} data-three={three ? '' : undefined}>
          {children}
       </dl>
    );
@@ -59,7 +69,8 @@ export function Stat({
    aside,
    testid,
    name,
-   line
+   line,
+   data
 }: {
    label: ReactNode;
    /** The figure, or two or three words. */
@@ -85,6 +96,8 @@ export function Stat({
    name?: string;
    /** Which line of a sum it is. */
    line?: string;
+   /** Other names of the box (`data-*`). */
+   data?: Record<`data-${string}`, string>;
 }) {
    return (
       <div
@@ -97,6 +110,7 @@ export function Stat({
          data-tone={tone}
          data-wide={wide ? '' : undefined}
          data-words={words ? '' : undefined}
+         {...data}
       >
          <dt className="ev-name">
             {icon ? <Sticker fill={fill} icon={icon} /> : fill ? <span aria-hidden="true" className={`ev-key ${fill}`} /> : null}

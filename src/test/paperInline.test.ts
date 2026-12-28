@@ -13,8 +13,11 @@ import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
+import { betFacts } from '../../supabase/functions/_shared/betWhose';
+
 const io = vi.hoisted(() => ({
    docs: [] as unknown[],
+   evidence: null as unknown,
    load: vi.fn(),
    fresh: vi.fn(),
    open: vi.fn(),
@@ -29,7 +32,7 @@ vi.mock('@/app/admin/sharedLoads', () => ({
    sharedVideoAnswers: async () => null,
    sharedProofRequests: async () => []
 }));
-vi.mock('@/app/admin/user/evidenceApi', () => ({ sharedEvidence: async () => null, loadPaperNotes: async () => [] }));
+vi.mock('@/app/admin/user/evidenceApi', () => ({ sharedEvidence: async () => io.evidence, loadPaperNotes: async () => [] }));
 vi.mock('@/app/admin/scorecard/MissedByChecks', () => ({ MissedByChecks: () => null }));
 vi.mock('@/app/admin/scorecard/PapersPassBlock', () => ({ PapersPassBlock: () => null }));
 vi.mock(
@@ -136,6 +139,7 @@ const alts = () => all('[data-testid="paper-inline"] img').map((i) => i.getAttri
 
 beforeEach(() => {
    vi.clearAllMocks();
+   io.evidence = null;
    io.docs = [PDF, PHOTO, HISTORY];
    io.load.mockResolvedValue({ failed: [], input: input([PDF, PHOTO, HISTORY, BILL]) });
    io.fresh.mockImplementation(async (f: { path: string }) => `https://x.test/fresh/${f.path}`);
@@ -299,6 +303,38 @@ describe('the papers under a row', () => {
       expect(q('[data-part="evidence"]')?.dataset.attention).toBe(
          String(q('[data-cell][data-state="ask"], [data-cell][data-state="found"]') !== null)
       );
+   });
+
+   it('on the wide card an opened row has the whole width for its text, with the status next to the label', async () => {
+      await draw();
+      const at = (part: string) => q(`[data-cell="payslip"] ${part}`)?.className ?? '';
+      expect(at('[data-testid="evidence-line"]')).toContain('col-start-3');
+      await tap(q('[data-cell="payslip"] [data-testid="row-details"]'));
+      expect(at('[data-testid="evidence-line"]')).toContain('col-start-2 col-end-5 row-start-2');
+      expect(at('[data-part="word"]')).toContain('col-start-3 row-start-1');
+      expect(at('[data-part="links"]')).toContain('col-start-4 row-start-1');
+   });
+
+   it('Gambling says whose betting it is once: in the row, and opened only in its details', async () => {
+      const whose = { result: 'family', says: 'family', said: [], money: 'cant_tell', pro: [], con: [], clash: [], next: 'none' };
+      io.evidence = {
+         rows: [],
+         scans: [],
+         prescreen: null,
+         statements: [],
+         proofRequests: [],
+         receiptBets: [],
+         betWhose: { whose, facts: betFacts([]), read_at: '2026-12-02T02:00:00Z' }
+      };
+      await draw();
+      const row = () => q('[data-cell="gambling"]');
+      const times = () => row()?.textContent?.split('We can’t prove that').length;
+      expect(times()).toBe(2);
+      await tap(row()?.querySelector('[data-testid="row-details"]'));
+      expect(row()?.querySelector('[data-box="whose"]')?.textContent).toContain('We can’t prove that');
+      expect(times()).toBe(2);
+      await tap(row()?.querySelector('[data-testid="row-details"]'));
+      expect(times()).toBe(2);
    });
 
    it('a row that is cut off can be opened though nothing folds out under it', async () => {

@@ -1,5 +1,5 @@
 import type { EvidenceKey, EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
-import { type HouseholdBudget, householdMoney } from '@/app/admin/scorecard/householdBudget';
+import { type HouseholdBudget, signedMoney as money } from '@/app/admin/scorecard/householdBudget';
 import { type IncomePicture, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { Scorecard } from '@/app/admin/scorecard/scorecardModel';
 
@@ -19,7 +19,6 @@ export type GlanceTile = {
    row: EvidenceKey;
 };
 
-const money = (n: number) => (n < 0 ? `−${householdMoney(-n)}` : householdMoney(n));
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** How many payslips the month of pay was made of: the same order as buildHouseholdBudget picks them in. */

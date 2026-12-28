@@ -1,6 +1,6 @@
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { billsWords, householdMoney } from '@/app/admin/scorecard/householdBudget';
+import { basicsFor, billsWords, householdMoney, signedMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import type { PaperRef, Quote } from '@/app/admin/scorecard/paperRef';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
@@ -22,14 +22,15 @@ import { saysNothing, whoseTitle } from '../../../../supabase/functions/_shared/
 //
 // Two things are kept apart on purpose:
 //   "Not asked" is our gap, never the borrower's. It is grey and never reads as missing.
-//   "Does not match" (and its colour) needs two real figures that code compared. Doubt is never a warning.
+//   "Does not match" (and its colour) needs two real figures that code compared. Doubt is never a warning. The same colour
+//   says "ask about it" when the sum itself comes out below zero.
 // Team only, display only: no stored number, limit or decision reads it. Pure: no I/O, no clock.
 
 export type EvidenceState =
    | 'covered'
    /** Some of it: a short history, a payslip not seen landing, a figure that is only their word. */
    | 'partly'
-   /** Something to ask about: two figures we hold do not agree, nothing is left, or they spoke of betting themselves. */
+   /** Something to ask about: two figures we hold do not agree, nothing is left after bills or basics, or they spoke of betting themselves. */
    | 'ask'
    /** Betting in their own papers. */
    | 'found'
@@ -474,20 +475,23 @@ function leftRow(card: Scorecard): EvidenceRow {
    const slip = card.income?.payslip;
    const quote = h.payFrom === 'payslip' ? quoteOf(slip?.from) : h.payFrom === 'seen' ? quoteOf(card.income?.landing?.from) : undefined;
    const costs = h.sendsPhp > 0 ? 'rent, bills, debts and money to family' : 'rent, bills and debts';
-   if (h.leftAfterBills == null)
-      return row('left', LABEL.left, 'partly', `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`, { quote });
-   if (h.leftAfterBills <= 0)
+   if (h.leftAfterBills != null && h.leftAfterBills <= 0)
       return row('left', LABEL.left, 'ask', `Pay is ${from}, and ${costs} take all of it`, { word: 'Nothing left', quote });
-   return row(
-      'left',
-      LABEL.left,
-      h.payFrom === 'said' ? 'partly' : 'covered',
-      `${householdMoney(h.leftAfterBills)} of ${from}, after ${costs}`,
-      {
-         word: h.payFrom === 'said' ? 'Said only' : 'Worked out',
+   const fact =
+      h.leftAfterBills == null
+         ? `Pay is ${from}. Not asked yet: ${h.notAsked ?? 'rent and bills'}`
+         : `${householdMoney(h.leftAfterBills)} of ${from}, after ${costs}`;
+   // By how much comes first: a closed row is one line. The same figure as the box in the details and the one on top.
+   if (h.leftAfterNeeds != null && h.leftAfterNeeds < 0)
+      return row('left', LABEL.left, 'ask', `${signedMoney(h.leftAfterNeeds)} after basics for ${basicsFor(h)}. ${fact}`, {
+         word: 'Ask about it',
          quote
-      }
-   );
+      });
+   if (h.leftAfterBills == null) return row('left', LABEL.left, 'partly', fact, { quote });
+   return row('left', LABEL.left, h.payFrom === 'said' ? 'partly' : 'covered', fact, {
+      word: h.payFrom === 'said' ? 'Said only' : 'Worked out',
+      quote
+   });
 }
 
 const ALSO: ReadonlyArray<{ key: CellKey; label: string }> = [

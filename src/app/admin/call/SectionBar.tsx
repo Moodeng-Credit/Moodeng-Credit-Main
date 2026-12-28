@@ -1,14 +1,14 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { calm, markLanding, rowScroll, scrolled } from '@/app/admin/call/motion';
-import { currentPart, jumpTo, type MapPart, PART_NAMES, type PartKey, partsOn, placeText } from '@/app/admin/call/sectionMap';
+import { currentPart, JUMP, jumpTo, type MapPart, PART_NAMES, type PartKey, partsOn, placeText } from '@/app/admin/call/sectionMap';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import '@/app/admin/scorecard/tiles.css';
 
-// The bar above the call sheet's left side: one chip for each part that is there, the one in view filled and with its
-// picture (a picture on each would push half of the chips out of sight), and its place
-// ("3 of 8"). The fill slides from chip to chip, and a thin line under them, with a
-// little hippo on its end, says how far down they are. A press jumps. A dot on a chip: something in that part is marked amber or red.
+// The bar above the call sheet's left side: one chip with its picture for each part that is there, the one in view filled,
+// and its place ("3 of 8"). No chip ever changes its width, so none of them moves. The fill is a chip of its own that lies on
+// the marked one and slides to the next, and a thin line under them, with a little hippo on its end, says how far down they
+// are. A press jumps. A dot on a chip: something in that part is marked amber or red.
 
 const ART: Record<PartKey, BentoIconName> = {
    brief: 'brief',
@@ -27,6 +27,10 @@ const STRIP = 0.05;
 
 /** This long after the last scroll they have stopped. */
 const STILL_MS = 140;
+/** A press moves the side in one step; the line and the hippo take it as smoothly as the fill (tiles.css). */
+const GLIDE_MS = 180;
+/** Time for the first frame of it. */
+const LATE_MS = 100;
 /** Any part of a chip out of sight; not 1, for the rounding of a zoomed page. */
 const WHOLE = 0.98;
 
@@ -49,9 +53,27 @@ function useSectionInView(scroller: HTMLElement | null, line: RefObject<HTMLElem
       let lineFrame = 0;
       let stopped = 0;
       let was = scroller.scrollTop;
+      let glide = 0;
+      let jumped = false;
+      const glided = () => {
+         window.clearTimeout(glide);
+         glide = 0;
+         jumped = false;
+         delete line.current?.dataset.glide;
+      };
+      const onJump = () => {
+         glided();
+         if (!line.current) return;
+         line.current.dataset.glide = '';
+         jumped = true;
+         glide = window.setTimeout(glided, GLIDE_MS + LATE_MS);
+      };
       const drawLine = () => line.current?.style.setProperty('--at', scrolled(scroller).toFixed(4));
       const walk = () => {
          lineFrame = 0;
+         // The first scroll after a press is the jump itself; the next is by hand, and the line stays with the hand.
+         if (jumped) jumped = false;
+         else if (glide) glided();
          drawLine();
          const el = line.current;
          const now = scroller.scrollTop;
@@ -60,12 +82,13 @@ function useSectionInView(scroller: HTMLElement | null, line: RefObject<HTMLElem
          el.dataset.walk = now < was ? 'back' : 'on';
          was = now;
          window.clearTimeout(stopped);
-         stopped = window.setTimeout(() => delete el.dataset.walk, STILL_MS);
+         stopped = window.setTimeout(() => delete el.dataset.walk, glide ? GLIDE_MS : STILL_MS);
       };
       const onScroll = () => {
          lineFrame ||= requestAnimationFrame(walk);
       };
       scroller.addEventListener('scroll', onScroll, { passive: true });
+      scroller.addEventListener(JUMP, onJump);
       let watched: Element[] = [];
       const look = () => {
          const box = scroller.getBoundingClientRect();
@@ -119,7 +142,9 @@ function useSectionInView(scroller: HTMLElement | null, line: RefObject<HTMLElem
          cancelAnimationFrame(frame);
          cancelAnimationFrame(lineFrame);
          window.clearTimeout(stopped);
+         glided();
          scroller.removeEventListener('scroll', onScroll);
+         scroller.removeEventListener(JUMP, onJump);
          strip?.disconnect();
          end?.disconnect();
          changes.disconnect();
@@ -139,7 +164,7 @@ function useSectionInView(scroller: HTMLElement | null, line: RefObject<HTMLElem
    return { ...shown, go };
 }
 
-/** The dark fill lies behind the words of the marked chip and slides to the next one. */
+/** The dark fill lies on the marked chip and slides to the next one. */
 function usePill(row: RefObject<HTMLElement | null>, pill: RefObject<HTMLElement | null>, current: PartKey | null, chips: string) {
    useLayoutEffect(() => {
       const line = row.current;
@@ -192,12 +217,24 @@ function useMoreChips(row: RefObject<HTMLElement | null>, chips: string) {
    }, [row, chips]);
 }
 
+/** What is on a chip, and on the fill that covers it. */
+function ChipFace({ part, attention }: { part: PartKey; attention: boolean }) {
+   return (
+      <>
+         <BentoIcon eager name={ART[part]} size={16} />
+         {PART_NAMES[part]}
+         {attention ? <span aria-hidden="true" className="ev-dot size-2 rounded-full bg-[#f59e0b]" /> : null}
+      </>
+   );
+}
+
 export default function SectionBar({ scroller }: { scroller: HTMLElement | null }) {
    const row = useRef<HTMLDivElement>(null);
    const pill = useRef<HTMLSpanElement>(null);
    const thinLine = useRef<HTMLSpanElement>(null);
    const { parts, current, go } = useSectionInView(scroller, thinLine);
    const chips = parts.map((p) => p.key).join();
+   const marked = parts.find((p) => p.key === current);
    // Ready before the first press: the flash is shorter than a slow picture.
    useEffect(() => {
       new Image().src = '/icons/bento/move-spark.webp';
@@ -227,30 +264,28 @@ export default function SectionBar({ scroller }: { scroller: HTMLElement | null 
       // On a phone the two sides are one page under a tall header: no bar there.
       <nav aria-label="Parts of this side" className="relative hidden min-h-9 shrink-0 items-center gap-2 pr-1 lg:flex">
          <div className="ev-chips relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-0.5 pb-1 pt-0.5" ref={row}>
-            <span aria-hidden="true" className="ev-pill" data-testid="part-pill" ref={pill} />
-            {parts.map(({ key, attention }) => {
-               const on = key === current;
-               return (
-                  <button
-                     aria-current={on || undefined}
-                     className="ev-chip"
-                     data-chip={key}
-                     data-no-press=""
-                     key={key}
-                     onClick={() => go(key)}
-                     type="button"
-                  >
-                     {on ? <BentoIcon name={ART[key]} size={18} /> : null}
-                     {PART_NAMES[key]}
-                     {attention ? (
-                        <>
-                           <span aria-hidden="true" className="ev-dot size-2 rounded-full bg-[#f59e0b]" />
-                           <span className="sr-only">needs attention</span>
-                        </>
-                     ) : null}
-                  </button>
-               );
-            })}
+            {parts.map(({ key, attention }) => (
+               <button
+                  aria-current={key === current || undefined}
+                  className="ev-chip"
+                  data-chip={key}
+                  data-no-press=""
+                  key={key}
+                  onClick={() => go(key)}
+                  type="button"
+               >
+                  <ChipFace attention={attention} part={key} />
+                  {attention ? <span className="sr-only">needs attention</span> : null}
+               </button>
+            ))}
+            {/* On top of the chips, with a word of its own: on its way it covers their dark words, never lies under them. */}
+            <span aria-hidden="true" className="ev-pill" data-testid="part-pill" ref={pill}>
+               {marked ? (
+                  <span className="ev-pill-face" key={marked.key}>
+                     <ChipFace attention={marked.attention} part={marked.key} />
+                  </span>
+               ) : null}
+            </span>
          </div>
          <span className="shrink-0 text-[13px] tabular-nums text-[#6b6280]" data-testid="part-place">
             {placeText(

@@ -359,3 +359,10 @@ export function householdText(b: Pick<HouseholdBudget, 'kids' | 'others' | 'peop
 }
 
 export const householdMoney = peso;
+/** An amount that can be below zero: "−₱2,100". */
+export const signedMoney = (n: number) => (n < 0 ? `−${peso(-n)}` : peso(n));
+/** Who the basics are counted for: "4 people", "at least 2 people", "one person". */
+export function basicsFor(h: Pick<HouseholdBudget, 'people' | 'peopleMin' | 'needsAtLeast'>): string {
+   const n = h.peopleMin ?? h.people ?? 1;
+   return `${h.needsAtLeast ? 'at least ' : ''}${n === 1 ? 'one person' : `${n} people`}`;
+}
