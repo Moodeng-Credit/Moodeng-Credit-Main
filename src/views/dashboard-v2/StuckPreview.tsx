@@ -20,10 +20,18 @@ const ANA: Checklist = {
       { key: 'job', label: 'Job', state: 'done', text: 'on their payslip' },
       { key: 'pay', label: 'Pay', state: 'done', text: 'payslips for the whole month: here' },
       { key: 'history', label: 'Money history', state: 'done', text: 'here' },
-      { key: 'betting', label: 'Betting', state: 'person', text: 'betting, by their own answers' },
+      {
+         key: 'betting',
+         label: 'Betting',
+         state: 'person',
+         text: 'betting seen in what they sent',
+         warn: ['betting seen in what they sent']
+      },
       { key: 'loans', label: 'Other loans', state: 'done', text: 'none seen' },
       { key: 'bills', label: 'Bills', state: 'none', text: 'no bill asked for yet' }
-   ]
+   ],
+   betting: [{ src: 'statement', at: '2026-12-22T05:00:00Z', php: 680, open: false, names: ['Made-up Bingo'] }],
+   decided: null
 };
 const FAYE: Checklist = {
    answer: 'them',
@@ -36,7 +44,9 @@ const FAYE: Checklist = {
       { key: 'betting', label: 'Betting', state: 'done', text: 'none seen' },
       { key: 'loans', label: 'Other loans', state: 'seen', text: 'borrowing to repay other loans (a person has said yes since)' },
       { key: 'bills', label: 'Bills', state: 'missing', text: 'electric bill: not here yet' }
-   ]
+   ],
+   betting: [],
+   decided: { what: 'call', by: 'Rosa', at: '2026-12-08T05:00:00Z' }
 };
 
 /**

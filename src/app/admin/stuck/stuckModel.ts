@@ -603,8 +603,14 @@ export type Checklist = {
    answer: ChecklistAnswer;
    /** The database's one sentence: where they stand. */
    line: string;
-   lines: Array<{ key: string; label: string; state: ChecklistState; text: string }>;
+   lines: Array<{ key: string; label: string; state: ChecklistState; text: string; warn?: string[] }>;
+   /** Where betting was found, the largest first. Not there = the database does not say. */
+   betting?: BetFind[];
+   /** Who said yes or no, and to what. null = nobody yet; not there = the database does not say. */
+   decided?: Decided | null;
 };
+export type BetFind = { src: string; at: string | null; php: number | null; open: boolean; names: string[] };
+export type Decided = { what: 'call' | 'loan' | 'no'; by: string | null; at: string | null };
 
 const ANSWERS: Record<ChecklistAnswer, string> = {
    ready: 'Ready',
@@ -619,16 +625,32 @@ export const checklistAnswer = (c: Checklist | null): string => (c ? ANSWERS[c.a
 
 const CHECKLIST_STATES: readonly string[] = ['done', 'missing', 'checking', 'person', 'seen', 'later', 'none'];
 
+const str = (x: unknown): string | null => (typeof x === 'string' && x ? x : null);
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((n): n is string => typeof n === 'string' && Boolean(n)) : []);
+
 /** The server's answer. An answer or a state this page does not know is dropped, never guessed. Pure. */
 export function parseChecklist(raw: unknown): Checklist | null {
-   const c = (raw ?? null) as { answer?: unknown; line?: unknown; lines?: unknown } | null;
+   const c = (raw ?? null) as { answer?: unknown; line?: unknown; lines?: unknown; betting?: unknown; decided?: unknown } | null;
    if (!c || typeof c.answer !== 'string' || !(c.answer in ANSWERS)) return null;
    const lines = (Array.isArray(c.lines) ? c.lines : []).flatMap((l: unknown): Checklist['lines'] => {
-      const { key, label, state, text } = (l ?? {}) as Record<string, unknown>;
+      const { key, label, state, text, warn } = (l ?? {}) as Record<string, unknown>;
       if (typeof key !== 'string' || typeof label !== 'string' || !label || !CHECKLIST_STATES.includes(state as string)) return [];
-      return [{ key, label, state: state as ChecklistState, text: typeof text === 'string' ? text : '' }];
+      return [
+         { key, label, state: state as ChecklistState, text: str(text) ?? '', ...(Array.isArray(warn) ? { warn: strings(warn) } : {}) }
+      ];
    });
-   return { answer: c.answer as ChecklistAnswer, line: typeof c.line === 'string' ? c.line : '', lines };
+   const out: Checklist = { answer: c.answer as ChecklistAnswer, line: str(c.line) ?? '', lines };
+   if (Array.isArray(c.betting))
+      out.betting = c.betting.map((b: unknown): BetFind => {
+         const { src, at, php, open, names } = (b ?? {}) as Record<string, unknown>;
+         return { src: str(src) ?? '', at: str(at), php: typeof php === 'number' ? php : null, open: open === true, names: strings(names) };
+      });
+   if (c.decided === null) out.decided = null;
+   else if (c.decided) {
+      const { what, by, at } = c.decided as Record<string, unknown>;
+      if (what === 'call' || what === 'loan' || what === 'no') out.decided = { what, by: str(by), at: str(at) };
+   }
+   return out;
 }
 
 /** The function is not there yet: the page stays as it was. Something else missing inside it is a real fault. Pure. */

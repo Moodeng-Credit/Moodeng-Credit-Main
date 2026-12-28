@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 
 import MissingItems from '@/app/admin/stuck/MissingItems';
 import { PathLine } from '@/app/admin/stuck/PathLine';
+import { decisionWords, pathStops } from '@/app/admin/stuck/pathStops';
 import { loadChecklist, loadPaths, loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import {
    type Checklist,
@@ -25,13 +26,16 @@ import UpdateBox from '@/app/admin/stuck/UpdateBox';
 
 // The person page, near the top: the step this person stands on, what stops them and for how long, in the same words
 // as the Stuck people list and the team's Telegram post, their line of dots, "Send an update" and "Get unstuck with Claude" for someone on that list,
-// and the one checklist (ID, job, pay, money history, betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
+// who said yes and to what, a numbered pin on what holds them up, and, folded, the one checklist (ID, job, pay, money
+// history, betting, other loans, bills). Nothing when they are not stuck and there is nothing to list, when the database does not
 // have it yet, or when it could not be read.
 
 type Props = {
    userId: string;
    /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
    status?: string | null;
+   /** Goes up with every change made on this page. A yes for a call leaves their access as it was. */
+   turn?: number;
    /** For tests and the look check: skip the database. */
    preview?: { facts: StuckFacts[]; now: number; checklist?: Checklist | null; path?: PathFacts | null; claude?: string };
 };
@@ -48,20 +52,20 @@ const MARK: Record<ChecklistState, { icon: LucideIcon; tone: string; words: stri
    none: { icon: Minus, tone: 'text-[#8a7d9b]', words: 'not needed' }
 };
 
-export default function StuckLine({ userId, status, preview }: Props) {
+export default function StuckLine({ userId, status, turn = 0, preview }: Props) {
    const [got, setGot] = useState<{ facts: StuckFacts[]; now: number } | null>(preview ?? null);
    const [list, setList] = useState<Checklist | null>(preview?.checklist ?? null);
    const [path, setPath] = useState<PathFacts | null>(preview?.path ?? null);
 
    const folder = useClaudeFolder(preview);
-   const readFor = useRef(status);
+   const readFor = useRef(`${status}:${turn}`);
    const [item, setItem] = useState<string | null>(null);
 
    useEffect(() => {
       if (preview) return undefined;
       let cancelled = false;
-      const changed = readFor.current !== status;
-      readFor.current = status;
+      const changed = readFor.current !== `${status}:${turn}`;
+      readFor.current = `${status}:${turn}`;
       if (changed) {
          setGot(null);
          setList(null);
@@ -79,7 +83,7 @@ export default function StuckLine({ userId, status, preview }: Props) {
       return () => {
          cancelled = true;
       };
-   }, [preview, userId, status]);
+   }, [preview, userId, status, turn]);
 
    const where = got ? whereNow(got.facts, userId, got.now) : null;
    const lines = list?.lines ?? [];
@@ -92,6 +96,8 @@ export default function StuckLine({ userId, status, preview }: Props) {
    const facts = got?.facts.find((f) => f.user_id === userId);
    const row = facts && where ? stuckRow(facts, now, path) : null;
    const line = row?.path ?? (path ? personPath(path, now) : null);
+   const { groups, items, done, total } = pathStops(line, row?.items ?? [], list);
+   const decided = decisionWords(list);
    const whose = checklistAnswer(list) || (where ? WHOSE[where.row.list] : '');
    return (
       <div className="ph-no-capture mt-2.5 text-sm text-[#a89bb8]" data-clarity-mask="true">
@@ -115,27 +121,43 @@ export default function StuckLine({ userId, status, preview }: Props) {
                {gap}
             </p>
          ))}
-         {row && row.items.length > 0 ? (
-            <div className="bento">
-               <MissingItems
-                  canTell={Boolean(path && listed) && !row.update?.fresh && row.reach.tone !== 'warn'}
-                  items={row.items}
-                  onPick={setItem}
-                  picked={item}
+         {line ? (
+            <div className="mt-3 max-w-[860px]" data-testid="person-path">
+               <p className="bento-path-said mb-2">
+                  <b>
+                     {done} of {total} steps done.
+                  </b>{' '}
+                  {decided}
+               </p>
+               <PathLine
+                  done={done}
+                  groups={groups}
+                  late={where?.row.late}
+                  onDot={(dot) => {
+                     const key = items.find((i) => i.dot === dot)?.key ?? null;
+                     setItem((was) => (was === key ? null : key));
+                  }}
+                  opens={new Set(items.map((i) => i.dot))}
+                  total={total}
+                  waiting={where?.row.waiting}
                />
             </div>
          ) : null}
-         {line ? (
-            <div className="mt-3 max-w-[760px]" data-testid="person-path">
-               <PathLine
-                  late={where?.row.late}
-                  onDot={(dot) => {
-                     const key = row?.items.find((i) => i.dot === dot)?.key ?? null;
-                     setItem((was) => (was === key ? null : key));
-                  }}
-                  opens={new Set(row?.items.map((i) => i.dot))}
-                  path={line}
-                  waiting={where?.row.waiting}
+         {items.length > 0 ? (
+            <div className="bento mt-3">
+               <MissingItems
+                  canTell={Boolean(path && listed) && !row?.update?.fresh && row?.reach.tone !== 'warn'}
+                  items={items}
+                  onPick={setItem}
+                  picked={item}
+                  title={items.some((i) => i.pin) ? 'What holds them up' : undefined}
+                  renderActions={(i) =>
+                     i.dot === 'betting' ? (
+                        <a className="bento-btn" href="#evidence-card">
+                           See where it was found
+                        </a>
+                     ) : null
+                  }
                />
             </div>
          ) : null}
@@ -150,21 +172,24 @@ export default function StuckLine({ userId, status, preview }: Props) {
             </div>
          ) : null}
          {lines.length ? (
-            <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2" data-testid="checklist">
-               {lines.map((l) => {
-                  const { icon: Icon, tone, words: mark } = MARK[l.state];
-                  return (
-                     <li className="flex min-w-0 items-start gap-1.5" data-state={l.state} key={l.key}>
-                        <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
-                        <span className="min-w-0 break-words">
-                           <span className="font-semibold text-white">{l.label}</span>
-                           <span className="sr-only"> ({mark})</span>
-                           {l.text ? `: ${l.text}` : null}
-                        </span>
-                     </li>
-                  );
-               })}
-            </ul>
+            <details className="mt-3">
+               <summary className="cursor-pointer font-semibold text-white">Everything we checked ({lines.length})</summary>
+               <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2" data-testid="checklist">
+                  {lines.map((l) => {
+                     const { icon: Icon, tone, words: mark } = MARK[l.state];
+                     return (
+                        <li className="flex min-w-0 items-start gap-1.5" data-state={l.state} key={l.key}>
+                           <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+                           <span className="min-w-0 break-words">
+                              <span className="font-semibold text-white">{l.label}</span>
+                              <span className="sr-only"> ({mark})</span>
+                              {l.text ? `: ${l.text}` : null}
+                           </span>
+                        </li>
+                     );
+                  })}
+               </ul>
+            </details>
          ) : null}
       </div>
    );

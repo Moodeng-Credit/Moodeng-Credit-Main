@@ -56,8 +56,8 @@ const chip = (label: string) => [...host.querySelectorAll('.bento-chip')].find((
 const rowOf = (name: string) => [...host.querySelectorAll('[data-testid=stuck-row]')].find((r) => r.textContent?.includes(name))!;
 /** "signup:done … yes*:person": the dots of one line, * = the one they stand on. */
 const dotsOf = (el: Element) =>
-   [...el.querySelectorAll('[data-testid=path-line] .bento-path-dot')]
-      .map((d) => `${d.getAttribute('data-dot')}${d.hasAttribute('data-here') ? '*' : ''}:${d.getAttribute('data-state')}`)
+   [...el.querySelectorAll('[data-testid=path-line] .bento-path-stop')]
+      .map((d) => `${d.getAttribute('data-key')}${d.hasAttribute('data-here') ? '*' : ''}:${d.getAttribute('data-mark')}`)
       .join(' ');
 const type = (text: string) =>
    act(async () => {
@@ -100,7 +100,9 @@ describe('Stuck people page', () => {
       expect(chip('Our system')).toBe('Our system1');
       expect(chip('All')).toBe('All11');
       expect(names()).toEqual(['Bea Cruz', 'Carlo Mendoza', 'Ana Reyes']);
-      expect(host.querySelector('.bento-stuck-about')?.textContent).toContain('Only people who stopped in the last 7 days, and everyone who still waits for your yes or no.');
+      expect(host.querySelector('.bento-stuck-about')?.textContent).toContain(
+         'Only people who stopped in the last 7 days, and everyone who still waits for your yes or no.'
+      );
       const first = [...host.querySelectorAll('[data-testid=stuck-row]')][0];
       expect(first.textContent).toContain('Our check · $15 · 7 of 10 done');
       expect(first.textContent).toContain('Request for $15 held: they sent back what we asked Dec 20, nobody has looked (5 days).');
@@ -115,7 +117,7 @@ describe('Stuck people page', () => {
       await show();
       const faye = rowOf('Faye Villanueva');
       expect(dotsOf(faye)).toBe(
-         'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:later funded:later'
+         'signup:sent messenger:sent interview:sent payslip*:missing history:good bills:missing yes:good call:sent id:good request:later funded:later'
       );
       expect([...faye.querySelectorAll('.bento-path-name')].map((n) => n.textContent)).toEqual([
          'Signed up',
@@ -130,11 +132,11 @@ describe('Stuck people page', () => {
          'Request',
          'Funded'
       ]);
-      expect(faye.querySelector('.bento-path-stop[data-here]')?.textContent).toBe('Payslip3 days');
+      expect(faye.querySelector('.bento-path-stop[data-here]')?.textContent).toBe('1PayslipNot here3 days');
       // Said once: under the dot, not in the corner as well.
       expect(faye.querySelector('.bento-sr-wait')).toBeNull();
       expect(faye.querySelector('[data-testid=path-line] .sr-only')?.textContent).toBe(
-         '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet.'
+         '7 of 11 done. Stands on Payslip: Not here. Payslips for the whole month: not here yet, for 3 days. Also open: Bills: Not here. Electric bill: not here yet.'
       );
       // A step we do not know: no dots, and the days stay in the corner.
       expect(dotsOf(rowOf('Mara Lim'))).toBe('');
@@ -153,10 +155,14 @@ describe('Stuck people page', () => {
 
    describe('what is missing, as red buttons', () => {
       const items = (name: string) =>
-         [...rowOf(name).querySelectorAll('.bento-miss-item')].map((b) => `${b.getAttribute('data-who')}: ${b.querySelector('b')?.textContent}`);
+         [...rowOf(name).querySelectorAll('.bento-miss-item')].map(
+            (b) => `${b.getAttribute('data-who')}: ${b.querySelector('b')?.textContent}`
+         );
       const more = () => host.querySelector('[data-testid=missing-more]');
       const press = (name: string, item: string) =>
-         act(async () => ([...rowOf(name).querySelectorAll('.bento-miss-item')].find((b) => b.textContent?.includes(item)) as HTMLButtonElement).click());
+         act(async () =>
+            ([...rowOf(name).querySelectorAll('.bento-miss-item')].find((b) => b.textContent?.includes(item)) as HTMLButtonElement).click()
+         );
 
       it('one button for each thing, how many on top, and the sentence is not said twice', async () => {
          await show();
@@ -207,7 +213,7 @@ describe('Stuck people page', () => {
       it('the red dot itself opens it too; a finished dot is no button', async () => {
          await show();
          const dots = [...rowOf('Faye Villanueva').querySelectorAll('[data-testid=path-line] .bento-path-stop')];
-         expect(dots.filter((d) => d.tagName === 'BUTTON').map((d) => d.textContent)).toEqual(['Payslip3 days', 'Bills']);
+         expect(dots.filter((d) => d.tagName === 'BUTTON').map((d) => d.textContent)).toEqual(['1PayslipNot here3 days', '2BillsNot here']);
          await act(async () => (dots[5] as HTMLButtonElement).click());
          expect(more()?.textContent).toContain('Electric bill');
          expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
@@ -287,7 +293,11 @@ describe('Stuck people page', () => {
 
       it('not on a phone: there is no Claude to open there', async () => {
          claudeFolder.mockResolvedValue('/made/up');
-         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+         vi.stubGlobal('matchMedia', (q: string) => ({
+            matches: q.includes('coarse'),
+            addEventListener: () => {},
+            removeEventListener: () => {}
+         }));
          await show();
          expect(host.querySelector('.bento-unstick')).toBeNull();
          expect(claudeFolder).not.toHaveBeenCalled();
@@ -409,14 +419,14 @@ describe('Stuck people page', () => {
       expect([...opened.querySelectorAll('button, input, textarea, select')].map((b) => b.textContent)).toEqual(['Send an update']);
       // The dots in words, without the ones that say nothing yet.
       expect([...opened.querySelectorAll('[data-testid=stuck-dots] li')].map((l) => l.textContent)).toEqual([
-         'Signed up, first questions: done',
-         'Messenger connected: done',
-         'Interview: done',
-         'Payslip (income proof): needs one of us, payslips for the whole month: sent, nobody has looked yet',
-         'GCash or bank statement: done, one month of GCash or bank history: here',
-         'Bills and other papers: comes later, the loan form asks for it',
-         'Our yes: needs one of us, waiting for your yes or no',
-         'ID check: comes later, the loan form asks for it'
+         'Signed up: Done',
+         'Messenger: Connected',
+         'Interview: Sent',
+         'Payslip: Look at it. Payslips for the whole month: sent, nobody has looked yet',
+         'GCash or bank: Good. One month of GCash or bank history: here',
+         'Bills: Comes later. The loan form asks for it',
+         'Our yes: Yes or no? Waiting for your yes or no',
+         'ID: Comes later. The loan form asks for it'
       ]);
       await tap('Ana Reyes');
       expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
@@ -624,7 +634,7 @@ describe('The person page line', () => {
       );
       expect(line.querySelector('a')?.getAttribute('href')).toBe('/admin/stuck?person=u-faye');
       // Under it their dots, and the update button.
-      expect(host.querySelector('[data-testid=person-path] .bento-path-stop[data-here]')?.textContent).toBe('Payslip3 days');
+      expect(host.querySelector('[data-testid=person-path] .bento-path-stop[data-here]')?.textContent).toBe('1PayslipNot here3 days');
       expect(host.querySelector('[data-testid=update-box] button')?.textContent).toBe('Send an update');
    });
 
@@ -679,6 +689,41 @@ describe('The person page line', () => {
          'Money history (missing): not here yet',
          'Betting (later)'
       ]);
+   });
+   it('a yes for a call reads the person again: their access stays as it was', async () => {
+      await render(createElement(StuckLine, { userId: 'u-ana', status: 'none', turn: 0 }), '/admin/user/u-ana');
+      expect(loadStuckPeople).toHaveBeenLastCalledWith(false);
+      loadChecklist.mockClear();
+      await render(createElement(StuckLine, { userId: 'u-ana', status: 'none', turn: 1 }), '/admin/user/u-ana');
+      expect(loadStuckPeople).toHaveBeenLastCalledWith(true);
+      expect(loadChecklist).toHaveBeenCalledTimes(1);
+   });
+   it('betting has its own dot and button, and the page says nobody decided', async () => {
+      loadChecklist.mockResolvedValue({
+         ...LIST,
+         answer: 'us',
+         lines: [
+            {
+               key: 'betting',
+               label: 'Betting',
+               state: 'person',
+               text: 'betting seen in what they sent',
+               warn: ['betting seen in what they sent']
+            }
+         ],
+         betting: [{ src: 'sign-up', at: '2026-12-22T05:00:00Z', php: 680, open: false, names: [] }],
+         decided: null
+      });
+      await render(createElement(StuckLine, { userId: 'u-ana' }), '/admin/user/u-ana');
+      const stop = host.querySelector('[data-testid=person-path] [data-key=betting]')!;
+      expect(stop.getAttribute('data-mark')).toBe('bad');
+      expect(stop.textContent).toContain('Betting₱680');
+      expect(host.querySelector('[data-testid=person-path]')?.textContent).toContain('Nobody has said yes or no yet.');
+      expect(host.querySelector('[data-testid=missing-items]')?.textContent).toContain('₱680, in what they sent at sign-up, found Dec 22');
+      const pin = stop.querySelector('.bento-path-pin')?.textContent;
+      await act(async () => (stop as HTMLButtonElement).click());
+      expect(host.querySelector('.bento-miss-item[aria-expanded=true] .bento-miss-dot')?.textContent).toBe(pin);
+      expect(host.querySelector('[data-testid=missing-more] a')?.getAttribute('href')).toBe('#evidence-card');
    });
    it('someone the 45-day list no longer has still gets their answer; an empty list adds nothing', async () => {
       loadChecklist.mockResolvedValue({ ...LIST, answer: 'ready' });

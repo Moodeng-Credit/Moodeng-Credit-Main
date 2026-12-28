@@ -1,5 +1,8 @@
 import type { OpenItem } from '../../../../supabase/functions/_shared/stuckItems';
 
+/** The dot does not matter for the words. */
+type Item = Omit<OpenItem, 'dot'>;
+
 // What a tap on a missing thing says (MissingItems.tsx): what we have now, what would count, and who does the next step.
 // The rules in words are those of Approvals → AI rules (rulesMap/rulesCatalog.ts); nothing is decided here. Pure.
 
@@ -63,7 +66,7 @@ const OUR_WHY: Record<string, string> = {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const end = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
-function nowWords(i: OpenItem): string {
+function nowWords(i: Item): string {
    if (i.who === 'reading') return 'It came, and our AI is reading it now.';
    if (i.who === 'later') return 'Nobody asked for it yet, so they are not behind with it.';
    if (i.who === 'us') return OUR_WHY[i.why] ?? (i.why ? end(cap(i.why)) : 'It came, and nobody has looked at it yet.');
@@ -75,7 +78,7 @@ function nowWords(i: OpenItem): string {
 }
 
 /** `canTell` = "Send an update" can go to them now. Pure. */
-export function itemWords(i: OpenItem, canTell: boolean): ItemWords {
+export function itemWords(i: Item, canTell: boolean): ItemWords {
    return {
       now: nowWords(i),
       counts: i.who === 'us' ? '' : (PAPER_COUNTS[i.key] ?? STEP_COUNTS[i.key] ?? ''),
