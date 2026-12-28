@@ -36,6 +36,8 @@ const SAY = 'still_interested';
 const TOLD_MS = 12 * HOUR;
 /** Something of ours went out just now: not on top of it. */
 const OUT_QUIET_MS = HOUR;
+/** Trying again ten minutes later does not help. */
+const REFUSED = new Set(['send_failed', 'unsubscribed']);
 type Row = {
    user_id: string;
    contact_id: string;
@@ -105,8 +107,10 @@ const askRow = async (svc: Svc, row: Row, now: number, dry: boolean, out: Deps):
          .from('still_interested')
          .delete()
          .eq('id', (saved as { id: string }).id);
-      await unsay(svc, row.contact_id, SAY);
-      return no(sent.reason ?? 'send_failed');
+      // Facebook refused it (they blocked the Page or closed their account), and both ways of sending were tried: "said"
+      // stays, so the next runs leave them alone for ONCE_MIN. Anything else was on our side: the next run tries again.
+      if (!REFUSED.has(sent.reason)) await unsay(svc, row.contact_id, SAY);
+      return no(sent.reason);
    }
    return { user_id: row.user_id, asked: true, step: words.step };
 };
