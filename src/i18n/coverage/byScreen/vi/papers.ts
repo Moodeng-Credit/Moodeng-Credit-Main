@@ -1,5 +1,14 @@
 // Vietnamese for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28).
+   'We got your paper 💜': 'Chúng tôi đã nhận được giấy tờ của bạn 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời. Bạn không cần gửi lại.',
+   'You can go back and send your request now.': 'Bạn có thể quay lại và gửi yêu cầu ngay bây giờ.',
+   'You can finish your loan request after we read it.': 'Bạn có thể hoàn tất yêu cầu vay sau khi chúng tôi đọc xong.',
+   'You can close this page.': 'Bạn có thể đóng trang này.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Nếu cần thêm gì, chúng tôi sẽ nhắn cho bạn qua Messenger. Bạn có thể đóng trang này.',
    'That didn’t send. Try again.': 'Chưa gửi được. Thử lại.',
    'Too many sends today. Try again tomorrow.': 'Hôm nay bạn đã gửi quá nhiều lần. Thử lại vào ngày mai.',
    'That file is too big. Send one under 10 MB.': 'Tệp đó quá lớn. Gửi tệp dưới 10 MB.',
@@ -165,12 +174,8 @@ export const viPapers: Record<string, string> = {
       'Phiếu lương mới nhất, hoặc lịch sử GCash, Maya hay ngân hàng có tên của bạn và số tiền bạn nhận.',
    'Send another document': 'Gửi giấy tờ khác',
    'Thanks, we got it!': 'Cảm ơn, chúng tôi đã nhận được!',
-   'Our reader isn’t working right now. We’ll read your paper later.':
-      'Hệ thống đọc giấy tờ của chúng tôi đang không hoạt động. Chúng tôi sẽ đọc giấy tờ của bạn sau.',
    'The team is reviewing your document.': 'Đội ngũ đang xem giấy tờ của bạn.',
    'No need to send it again.': 'Bạn không cần gửi lại.',
-   'Please come back later to finish your loan request.': 'Vui lòng quay lại sau để hoàn tất yêu cầu vay.',
-   'Please come back later.': 'Vui lòng quay lại sau.',
    'Next: send your loan request.': 'Tiếp theo: gửi yêu cầu vay của bạn.',
    'The team can check your document while lenders see it.': 'Đội ngũ có thể kiểm tra giấy tờ của bạn trong lúc người cho vay xem yêu cầu.',
    'This is taking longer than usual.': 'Việc này lâu hơn bình thường.',
@@ -279,7 +284,6 @@ export const viPapers: Record<string, string> = {
    'Got it! I’m reading it now 👀': 'Nhận được rồi! Mình đang đọc đây 👀',
    'Stay here about 1 minute. I may have a question for you.': 'Hãy ở lại đây khoảng 1 phút. Có thể mình sẽ hỏi bạn một câu.',
    'Got it, thank you! 💜': 'Nhận được rồi, cảm ơn bạn! 💜',
-   'You can close this page and go back.': 'Bạn có thể đóng trang này và quay lại.',
    'I can’t read this one 🥺': 'Mình không đọc được cái này 🥺',
    'Add a clearer photo, or a different paper.': 'Thêm ảnh rõ hơn, hoặc giấy tờ khác.',
    'This PDF has a password 🔒': 'PDF này có mật khẩu 🔒',
@@ -837,8 +841,8 @@ export const viPapers: Record<string, string> = {
       'Khoản vay từ $60 trở lên cần lịch sử ít nhất hai tháng. Bản gần nhất của bạn cho thấy khoảng 5 tuần. Vui lòng gửi lịch sử GCash, Maya hoặc ngân hàng 2–3 tháng gần nhất của bạn (ảnh chụp màn hình cũng được), hoặc phiếu lương mới nhất.',
    'We’re still reading the document you sent. Please try again in a minute.':
       'Chúng tôi vẫn đang đọc giấy tờ bạn gửi. Vui lòng thử lại sau một phút.',
-   'We have your paper, but our reader isn’t working right now. No need to send it again. Please come back later to finish your request.':
-      'Chúng tôi đã có giấy tờ của bạn, nhưng hệ thống đọc đang không hoạt động. Không cần gửi lại. Vui lòng quay lại sau để hoàn tất yêu cầu.',
+   'We read new papers a few times a day. We will message you when we have an answer, so you can finish your request. No need to send it again.':
+      'Chúng tôi đọc giấy tờ mới vài lần mỗi ngày. Chúng tôi sẽ nhắn cho bạn khi có câu trả lời để bạn hoàn tất yêu cầu. Bạn không cần gửi lại.',
    'This is under': 'Hóa đơn này đứng tên',
    'Which one can’t you get?': 'Bạn không lấy được giấy tờ nào?',
    'Why can’t you get it?': 'Vì sao bạn không lấy được?',
@@ -875,4 +879,17 @@ export const viPapers: Record<string, string> = {
    'Help us open it, or send screenshots instead.': 'Giúp chúng tôi mở tệp, hoặc gửi ảnh chụp màn hình.',
    'This PDF is locked. From GCash? Type your GCash number. If not, type the file’s password.':
       'PDF này bị khóa. Từ GCash? Nhập số GCash của bạn. Nếu không, nhập mật khẩu của tệp.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'About some payments in your history': 'Về một số khoản thanh toán trong lịch sử của bạn',
+   'Where the money for these payments came from': 'Tiền cho các khoản này đến từ đâu',
+   'Some payments in your history went out to apps and sites. Tell us what they were for, and who uses this account.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi biết các khoản đó để làm gì, và ai dùng tài khoản này.',
+   'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.':
+      'Trong lịch sử của bạn có một số khoản chuyển đến các ứng dụng và trang web. Hãy cho chúng tôi thấy số tiền đó đến từ đâu: biên lai, hoặc tin nhắn của bạn với người đã gửi tiền.',
+   'Receipts from the people you paid for': 'Biên lai từ những người bạn trả giúp',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Chúng tôi đã chọn các khoản này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người đã gửi tiền đó cho bạn.',
+   'Receipts for paying them out': 'Biên lai bạn đã trả lại cho họ',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Số tiền này đến từ ứng dụng hoặc trang web. Hãy gửi biên lai cho thấy bạn đã đưa nó cho đúng người.'
 };

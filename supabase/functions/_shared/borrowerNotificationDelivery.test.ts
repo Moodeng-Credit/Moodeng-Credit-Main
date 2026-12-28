@@ -65,3 +65,18 @@ Deno.test('funded WhatsApp template: name and amount', async () => {
    assertEquals(t.name, 'moodeng_loan_funded');
    assertEquals(t.components?.[0].parameters.map((p) => p.text), ['maria', '20']);
 });
+
+Deno.test('funded card: the cash-out video, in their language, only where the loan becomes pesos', () => {
+   const buttons = (o: Parameters<typeof buildMessengerContent>[3], l: typeof loan & { funding_method?: string } = loan) => {
+      const card = buildMessengerContent('funded', l, undefined, o)!.card!;
+      const all = [card.button, ...(card.moreButtons ?? [])];
+      assert(all.length <= 3 && all.every((b) => b.title.length <= 20)); // Messenger's limits
+      return all.map((b) => b.url).filter((u) => u.includes('/watch/'));
+   };
+   for (const firstLoan of [true, false]) {
+      assertEquals(buttons({ firstLoan, cashOut: 'fil' }), ['https://moodeng.app/watch/gcrypto/fil']);
+      assertEquals(buttons({ firstLoan, cashOut: 'en' }), ['https://moodeng.app/watch/gcrypto/en']);
+      assertEquals(buttons({ firstLoan, cashOut: null }), []); // Indonesia
+      assertEquals(buttons({ firstLoan, cashOut: 'en' }, { ...loan, funding_method: 'walt_manual' }), []);
+   }
+});

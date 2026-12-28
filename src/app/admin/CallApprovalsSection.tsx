@@ -22,6 +22,7 @@ import {
    nextToDecide,
    relativeStart,
    type ScheduleState,
+   splitCalls,
    waitingLabel
 } from '@/app/admin/callApprovalsModel';
 import CallBriefCard from '@/app/admin/CallBrief';
@@ -324,13 +325,16 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    );
 
    const groups = useMemo(() => groupCallApprovals(hostRows, now), [hostRows, now]);
-   // The one honest count: every host's. The filter only changes what is listed.
-   const toDecide = useMemo(() => groupCallApprovals(rows ?? [], now).needsDecision.length, [rows, now]);
-   const hiddenToDecide = toDecide - groups.needsDecision.length;
+   // The one honest count: every host's, and only this week's, as on Home. The filter only changes what is listed.
+   const allToDecide = useMemo(() => groupCallApprovals(rows ?? [], now).needsDecision, [rows, now]);
+   const toDecide = useMemo(() => splitCalls(allToDecide, now).recent.length, [allToDecide, now]);
+   const hiddenToDecide = allToDecide.length - groups.needsDecision.length;
    // Who sent proof back since their call (📥 on their line).
    const sentBack = useSentBack(hostRows, now);
 
    const line = useMemo(() => buildCallLine(groups, now), [groups, now]);
+   // What waits for more than a week stands under its own line, and is not in the count.
+   const waiting = useMemo(() => splitCalls(line.waiting, now), [line, now]);
    // Faces for everyone still ahead or waiting (not the 30 days of finished calls).
    const faceIds = useMemo(
       () => [...groups.needsDecision, ...groups.upcoming].map((r) => r.userId),
@@ -516,7 +520,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       label: 'Calls',
       path: CALLS_PATH,
       ids: (tab === 'upcoming'
-         ? [...line.onNow, ...(line.upNext ? [line.upNext] : []), ...line.waiting, ...line.later]
+         ? [...line.onNow, ...(line.upNext ? [line.upNext] : []), ...waiting.recent, ...waiting.older, ...line.later]
          : completedShown
       ).map((r) => r.userId)
    };
@@ -966,10 +970,16 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                            No calls booked in the next 2 weeks. 🎉
                         </p>
                      ) : null}
-                     {line.waiting.length ? (
+                     {waiting.recent.length ? (
                         <div>
-                           {heading('⏳ Still to decide', line.waiting.length)}
-                           <ul className="mt-2 space-y-2">{line.waiting.map((r) => renderRow(r, 'open', true))}</ul>
+                           {heading('⏳ Still to decide', waiting.recent.length)}
+                           <ul className="mt-2 space-y-2">{waiting.recent.map((r) => renderRow(r, 'open', true))}</ul>
+                        </div>
+                     ) : null}
+                     {waiting.older.length ? (
+                        <div>
+                           {heading('Older than a week, still undecided', waiting.older.length)}
+                           <ul className="mt-2 space-y-2">{waiting.older.map((r) => renderRow(r, 'open', true))}</ul>
                         </div>
                      ) : null}
                      {laterByDay.map((day) => (

@@ -163,8 +163,8 @@ export const viPublic: Record<string, string> = {
    'See what you need': 'Xem bạn cần gì',
    'Take a photo of your ID and a quick selfie in the app. You do it one time, before your first request goes out. It shows moo-lenders that a real person is asking.':
       'Chụp ảnh giấy tờ tùy thân và một ảnh selfie nhanh trong ứng dụng. Bạn chỉ làm một lần, trước khi yêu cầu đầu tiên được gửi đi. Việc này cho moo-lender thấy có một người thật đang yêu cầu vay.',
-   'Choose how much to borrow, the date you will pay back (any day, 7 to 40 days away) and your reason. You see what you pay back before you send anything.':
-      'Chọn số tiền muốn vay, ngày trả lại (bất kỳ ngày nào, từ 7 đến 40 ngày sau) và lý do của bạn. Bạn thấy số tiền phải trả lại trước khi gửi bất cứ thứ gì.',
+   'Choose how much to borrow, the date you will pay back (any day, 7 to 31 days away) and your reason. You see what you pay back before you send anything.':
+      'Chọn số tiền muốn vay, ngày trả lại (bất kỳ ngày nào, từ 7 đến 31 ngày sau) và lý do của bạn. Bạn thấy số tiền phải trả lại trước khi gửi bất cứ thứ gì.',
    'Buy USDC with your pesos, send it to your own Moodeng wallet, then pay on the Repay screen. You are finished only when your loan shows as paid.':
       'Mua USDC bằng peso, gửi đến ví Moodeng của chính bạn, rồi trả trên màn hình "Trả nợ". Chỉ khi ứng dụng cho thấy khoản vay của bạn đã được trả thì mới là xong.',
    'Build your credit record': 'Xây dựng hồ sơ tín dụng của bạn',

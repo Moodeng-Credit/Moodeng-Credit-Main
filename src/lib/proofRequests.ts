@@ -151,7 +151,7 @@ export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`
 /** The message the team pastes into Messenger when they send the link by hand. Pure. */
 export const proofLinkMessage = (firstName: string | null, token: string, items?: ProofItem[]) =>
    isAgentLink(items)
-      ? `Hi${firstName ? ` ${firstName}` : ''}! You told us you work for a betting site. Please show us that the money in your history was for your players. We picked the payments, you will see them here (about 5 minutes, no sign-in needed):\n${proofLink(token)}`
+      ? `Hi${firstName ? ` ${firstName}` : ''}! You told us about the work you do for other people with an app or site. Please show us that the payments in your history were for them. We picked the payments, you will see them here (about 5 minutes, no sign-in needed):\n${proofLink(token)}`
       : `Hi${firstName ? ` ${firstName}` : ''}! Thanks for the call 😊 To finish your application, please send the proof we talked about here (about 2 minutes, no sign-in needed):\n${proofLink(token)}`;
 
 /** The bits of an open link the admin sees again when they reopen "Ask for proof". */

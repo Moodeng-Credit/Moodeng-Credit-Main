@@ -1,6 +1,7 @@
 // Admin → Requests as a pipeline (George, 2026-12-18): every loan request in motion, one row per person, the same
 // steps for everyone in order, and the step each one is stuck on, whose move it is and for how long.
 // Facts: public.admin_request_pipeline (migration 20261218060000). This file is pure: it only reads those facts.
+import { isFreshWork } from '@/app/admin/freshRequest';
 import { holdWords } from '@/app/admin/loanRequestHold';
 import { type CheckLine, checkLines, failedOn, type NotChecked, type PaperCheck } from '@/app/admin/paperCheckLines';
 import { callFirst, paperLine, type PaperLine, type StuckFact, type WhyPaper } from '@/app/admin/unsentWhy';
@@ -44,7 +45,12 @@ export type PipelineFacts = {
       hold: string | null;
       hold_since: string | null;
       /** Why a person has to look ('team_check'): what was bet, from public.request_declines. */
-      check?: { bet_php?: number | null; bet_open?: number | null; bet_names?: string[] | null; bet_hidden?: Array<{ d: string; php: number }> | null } | null;
+      check?: {
+         bet_php?: number | null;
+         bet_open?: number | null;
+         bet_names?: string[] | null;
+         bet_hidden?: Array<{ d: string; php: number }> | null;
+      } | null;
    } | null;
    link: {
       id: string;
@@ -200,6 +206,15 @@ const isLookedAt = (l: PipelineFacts['link']) =>
 const isAnswered = (l: PipelineFacts['link']) => Boolean(l && l.status === 'submitted' && !isLookedAt(l));
 const isAsked = (l: PipelineFacts['link']) => Boolean(l && l.status === 'open');
 
+/** The names the app closes a link with. None of them is a person who looked. */
+const APP_CLOSERS = new Set(['Papers pass', 'Papers rule', 'Papers last check']);
+/** What the app did with the link by itself, or null: a person did it. Pure. */
+export function appReview(l: PipelineFacts['link']): string | null {
+   if (l?.reviewed_by === 'Papers read clean') return 'Filled out correctly, closed by the app';
+   if (l?.reviewed_by === 'Papers ask again') return 'Something missing, the app asked again';
+   return l && APP_CLOSERS.has(l.reviewed_by ?? '') ? 'Closed by the app' : null;
+}
+
 /** The proof link's story, one line per thing that happened. Pure. */
 export function linkLines(l: PipelineFacts['link']): string[] {
    if (!l) return [];
@@ -212,7 +227,9 @@ export function linkLines(l: PipelineFacts['link']): string[] {
    if (!again) out.push(...sentBack);
    if (l.declined_at) out.push(`Said they can't ${bkk(l.declined_at)}`);
    if (l.reviewed_at)
-      out.push(`${l.review === 'ok' ? 'Looked at, good' : 'Asked again'}: ${l.reviewed_by ?? 'team'} ${bkk(l.reviewed_at)}`);
+      out.push(
+         `${appReview(l) ?? `${l.review === 'ok' ? 'Looked at, good' : 'Asked again'}: ${l.reviewed_by ?? 'team'}`} ${bkk(l.reviewed_at)}`
+      );
    if (again) out.push(...sentBack);
    if (l.removed_at) out.push(`Request removed ${bkk(l.removed_at)}`);
    return out;
@@ -536,13 +553,20 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             whose: 'us',
             since: req.hold_since,
             headline: hidden.length
-               ? `Sent ${money(req.amount)}, off the board. May be hiding betting: ${hidden.slice(0, 3).map((h) => `₱${Math.round(Number(h.php)).toLocaleString('en-US')} on ${h.d}`).join(', ')} is in an older history and not in the new one. Compare them.`
+               ? `Sent ${money(req.amount)}, off the board. May be hiding betting: ${hidden
+                    .slice(0, 3)
+                    .map((h) => `₱${Math.round(Number(h.php)).toLocaleString('en-US')} on ${h.d}`)
+                    .join(', ')} is in an older history and not in the new one. Compare them.`
                : `Sent ${money(req.amount)}, off the board. Their history shows ${bet}: you decide.`,
             steps: steps({
                form,
                papers: [papersState(false), papersWords, null],
                sent,
-               check: ['now', hidden.length ? 'Betting may be hidden: a person must compare' : 'A little betting: a person must decide', req.hold_since],
+               check: [
+                  'now',
+                  hidden.length ? 'Betting may be hidden: a person must compare' : 'A little betting: a person must decide',
+                  req.hold_since
+               ],
                board: ['todo', '', null],
                funded: ['todo', '', null]
             }),
@@ -605,7 +629,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             papers: [papersRaw.length ? (papersDone ? 'done' : 'todo') : 'skip', papersWords, null],
             sent,
             check: isLookedAt(f.link)
-               ? ['done', `Looked at ${bkkDay(f.link?.reviewed_at)}`, f.link?.reviewed_at ?? null]
+               ? ['done', `${appReview(f.link) ?? 'Looked at'} ${bkkDay(f.link?.reviewed_at)}`, f.link?.reviewed_at ?? null]
                : f.link?.reviewed_at
                  ? ['done', `Sent again ${bkkDay(f.link.submitted_at)}: nobody has looked`, f.link.submitted_at]
                  : ['done', 'Not needed', null],
@@ -661,9 +685,16 @@ export function stageCounts(rows: PipelineRow[]): Record<Stage, number> {
 export const isActive = (r: PipelineRow) => r.stage !== 'funded' && r.stage !== 'removed';
 
 export type GroupKey = 'us' | 'borrower' | 'board' | 'blocked' | 'funded' | 'removed';
-export type RowGroup = { key: GroupKey; title: string; hint: string; folded: boolean; rows: PipelineRow[] };
+/** 'us-older' = our move for more than a week (freshRequest.ts): its own list, so "Needs you" is about now. */
+export type RowGroup = { key: GroupKey | 'us-older'; title: string; hint: string; folded: boolean; rows: PipelineRow[] };
 const GROUPS: ReadonlyArray<Omit<RowGroup, 'rows'>> = [
    { key: 'us', title: 'Needs you', hint: '', folded: false },
+   {
+      key: 'us-older',
+      title: 'Older than a week, still undecided',
+      hint: 'They still wait for us. Not in the count on Home.',
+      folded: false
+   },
    { key: 'borrower', title: 'Waiting on them', hint: '', folded: false },
    { key: 'board', title: 'On the board', hint: '', folded: false },
    { key: 'blocked', title: 'Can’t borrow now', hint: 'Rejected, or still owes a loan.', folded: true },
@@ -679,10 +710,18 @@ export function groupOf(r: PipelineRow): GroupKey {
    return 'borrower';
 }
 
-/** The page's lists in reading order, empty ones left out; inside each, the order of sortRows. Pure. */
-export function groupRows(rows: PipelineRow[]): RowGroup[] {
+/** Our move, and it came to us this week: what "Needs you", the sidebar and Home count. Pure. */
+export const needsUsNow = (r: PipelineRow, now: number): boolean => groupOf(r) === 'us' && isFreshWork(r.since, now);
+
+/**
+ * The page's lists in reading order, empty ones left out; inside each, the order of sortRows. With `now`, what has been
+ * our move for more than a week gets its own list. Pure.
+ */
+export function groupRows(rows: PipelineRow[], now?: number): RowGroup[] {
    const sorted = sortRows(rows);
-   return GROUPS.map((g) => ({ ...g, rows: sorted.filter((r) => groupOf(r) === g.key) })).filter((g) => g.rows.length > 0);
+   const listOf = (r: PipelineRow): RowGroup['key'] =>
+      now !== undefined && groupOf(r) === 'us' && !needsUsNow(r, now) ? 'us-older' : groupOf(r);
+   return GROUPS.map((g) => ({ ...g, rows: sorted.filter((r) => listOf(r) === g.key) })).filter((g) => g.rows.length > 0);
 }
 
 /**

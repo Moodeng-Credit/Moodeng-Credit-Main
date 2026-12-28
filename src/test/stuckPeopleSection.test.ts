@@ -12,18 +12,17 @@ import type { Checklist, Paths, StuckFacts } from '@/app/admin/stuck/stuckModel'
 
 const loadStuckPeople = vi.fn<(fresh?: boolean) => Promise<StuckLoad>>();
 const loadChecklist = vi.fn<(userId: string) => Promise<Checklist | null>>();
-const loadJoinedSince = vi.fn<(from: number) => Promise<string[]>>();
 let paths: Paths | null = STUCK_PATHS;
 const draftUpdate = vi.fn<(userId: string) => Promise<UpdateDraft>>();
 const sendUpdate = vi.fn<(userId: string, step: string, text: string) => Promise<UpdateSent>>();
 vi.mock('@/app/admin/stuck/stuckApi', () => ({
    loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh),
+   OLD_LIST_OK_MS: 600_000,
    loadStuckAll: async (fresh?: boolean): Promise<StuckAll> => {
       const list = await loadStuckPeople(fresh);
       return list.on ? { ...list, paths } : list;
    },
    loadPaths: async (ids: string[]) => (paths ? Object.fromEntries(ids.flatMap((id) => (paths?.[id] ? [[id, paths[id]]] : []))) : null),
-   loadJoinedSince: (from: number) => loadJoinedSince(from),
    loadChecklist: (userId: string) => loadChecklist(userId),
    draftUpdate: (userId: string) => draftUpdate(userId),
    sendUpdate: (userId: string, step: string, text: string) => sendUpdate(userId, step, text)
@@ -31,9 +30,14 @@ vi.mock('@/app/admin/stuck/stuckApi', () => ({
 const getAdminCallFaces = vi.fn<(ids: string[]) => Promise<object>>(async () => ({}));
 vi.mock('@/app/admin/adminSupabase', () => ({ getAdminCallFaces: (ids: string[]) => getAdminCallFaces(ids) }));
 vi.mock('@/lib/supabase/client', () => ({ isSupabaseBrowserConfigured: false, getSupabaseBrowserClient: () => ({}) }));
+// Where Claude works on this admin's computer: nobody has it unless a test says so. The link itself is the real one.
+const claudeFolder = vi.fn<() => Promise<string | null>>();
+vi.mock('@/app/admin/close/closeApi', async (real) => ({
+   ...(await real<typeof import('@/app/admin/close/closeApi')>()),
+   claudeFolder: () => claudeFolder()
+}));
 
 const { default: StuckPeopleSection } = await import('@/app/admin/stuck/StuckPeopleSection');
-const { default: StuckHomePanel } = await import('@/app/admin/stuck/StuckHomePanel');
 const { default: StuckLine } = await import('@/app/admin/stuck/StuckLine');
 
 let root: Root;
@@ -71,13 +75,14 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = vi.fn();
    loadStuckPeople.mockReset().mockResolvedValue({ on: true, facts: STUCK_FIXTURES, at: STUCK_NOW });
    loadChecklist.mockReset().mockResolvedValue(null);
-   loadJoinedSince.mockReset().mockResolvedValue([]);
    paths = STUCK_PATHS;
    draftUpdate.mockReset();
    sendUpdate.mockReset();
    getAdminCallFaces.mockClear();
+   claudeFolder.mockReset().mockResolvedValue(null);
 });
 afterEach(() => {
+   vi.unstubAllGlobals();
    act(() => root.unmount());
    host.remove();
    vi.useRealTimers();
@@ -110,7 +115,7 @@ describe('Stuck people page', () => {
       await show();
       const faye = rowOf('Faye Villanueva');
       expect(dotsOf(faye)).toBe(
-         'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:missing funded:later'
+         'signup:done messenger:done interview:done payslip*:missing history:done bills:missing yes:done call:done id:done request:later funded:later'
       );
       expect([...faye.querySelectorAll('.bento-path-name')].map((n) => n.textContent)).toEqual([
          'Signed up',
@@ -129,7 +134,7 @@ describe('Stuck people page', () => {
       // Said once: under the dot, not in the corner as well.
       expect(faye.querySelector('.bento-sr-wait')).toBeNull();
       expect(faye.querySelector('[data-testid=path-line] .sr-only')?.textContent).toBe(
-         '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet; Loan request sent: missing, not sent.'
+         '7 of 11 done. Stands on Payslip (income proof): missing, payslips for the whole month: not here yet, for 3 days. Also open: Bills and other papers: missing, electric bill: not here yet.'
       );
       // A step we do not know: no dots, and the days stay in the corner.
       expect(dotsOf(rowOf('Mara Lim'))).toBe('');
@@ -144,6 +149,84 @@ describe('Stuck people page', () => {
          'They asked us something (Dec 24, 6:20 PM), nobody answered yet.'
       ]);
       expect(gaps('Bea Cruz')).toEqual([]);
+   });
+
+   describe('what is missing, as red buttons', () => {
+      const items = (name: string) =>
+         [...rowOf(name).querySelectorAll('.bento-miss-item')].map((b) => `${b.getAttribute('data-who')}: ${b.querySelector('b')?.textContent}`);
+      const more = () => host.querySelector('[data-testid=missing-more]');
+      const press = (name: string, item: string) =>
+         act(async () => ([...rowOf(name).querySelectorAll('.bento-miss-item')].find((b) => b.textContent?.includes(item)) as HTMLButtonElement).click());
+
+      it('one button for each thing, how many on top, and the sentence is not said twice', async () => {
+         await show();
+         expect(items('Faye Villanueva')).toEqual(['them: Payslips for the whole month', 'them: Electric bill']);
+         expect(rowOf('Faye Villanueva').querySelector('.bento-miss-count')?.textContent).toBe('2 things missing');
+         expect(rowOf('Faye Villanueva').querySelector('[data-testid=stuck-gap]')).toBeNull();
+         // Steps that are no paper have one too; ours are not counted as missing.
+         expect(items('Gino')).toEqual(['them: The interview']);
+         expect(items('Bea Cruz')).toEqual(['us: Your check of the request', 'us: Other papers']);
+         expect(rowOf('Bea Cruz').querySelector('.bento-miss-count')).toBeNull();
+         // A sentence without the data behind it stays a sentence.
+         expect(items('Ana Reyes')).toEqual([]);
+      });
+
+      it('a tap says what came, what counts and what to do; the row itself stays closed', async () => {
+         await show();
+         await press('Jun', 'history');
+         expect(more()?.textContent).toContain('Missing from them: One month of GCash or bank history');
+         expect(more()?.textContent).toContain('What came covers only 12 days.');
+         expect(more()?.textContent).toContain('What counts: One month of the account they are paid in');
+         expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
+         // One at a time; what nobody asked for is never called missing.
+         await press('Jun', 'Electric bill');
+         expect(host.querySelectorAll('[data-testid=missing-more]')).toHaveLength(1);
+         expect(more()?.textContent).toContain('Not asked yet: Electric bill');
+         expect(more()?.querySelector('button')).toBeNull();
+         await press('Jun', 'Electric bill');
+         expect(more()).toBeNull();
+         expect(draftUpdate).not.toHaveBeenCalled();
+      });
+
+      it('“Send an update” in it opens the words, and sends nothing', async () => {
+         draftUpdate.mockResolvedValue({ ok: false, reason: 'nothing_to_say' });
+         await show();
+         await press('Faye Villanueva', 'Payslips');
+         await act(async () => (more()?.querySelector('button') as HTMLButtonElement).click());
+         expect(draftUpdate).toHaveBeenCalledWith('u-faye');
+         expect(sendUpdate).not.toHaveBeenCalled();
+      });
+
+      it('ours lead to where the work is', async () => {
+         await show();
+         await press('Bea Cruz', 'Your check');
+         expect(more()?.textContent).toContain('Lenders do not see it yet.');
+         expect(more()?.querySelector('a')?.getAttribute('href')).toBe('/admin/requests?person=u-bea');
+      });
+
+      it('the red dot itself opens it too; a finished dot is no button', async () => {
+         await show();
+         const dots = [...rowOf('Faye Villanueva').querySelectorAll('[data-testid=path-line] .bento-path-stop')];
+         expect(dots.filter((d) => d.tagName === 'BUTTON').map((d) => d.textContent)).toEqual(['Payslip3 days', 'Bills']);
+         await act(async () => (dots[5] as HTMLButtonElement).click());
+         expect(more()?.textContent).toContain('Electric bill');
+         expect(host.querySelector('[data-testid=stuck-opened]')).toBeNull();
+      });
+
+      it('a tap anywhere else on the card still opens the person', async () => {
+         await show();
+         await act(async () => (rowOf('Faye Villanueva').querySelector('.bento-sr-foot') as HTMLElement).click());
+         expect(host.querySelector('[data-testid=stuck-opened]')).not.toBeNull();
+      });
+
+      it('the person page has the same buttons', async () => {
+         await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+         const all = [...host.querySelectorAll<HTMLButtonElement>('.bento-miss-item')];
+         expect(all.map((b) => b.querySelector('b')?.textContent)).toEqual(['Payslips for the whole month', 'Electric bill']);
+         expect(host.querySelector('[data-testid=where-gap]')).toBeNull();
+         await act(async () => all[1].click());
+         expect(more()?.textContent).toContain('We asked for it, and nothing has come yet.');
+      });
    });
 
    it('who comes first can be changed', async () => {
@@ -162,6 +245,62 @@ describe('Stuck people page', () => {
       expect(host.querySelector('[role=status]')?.textContent).toContain('The dots could not be loaded. The list itself is right.');
       expect(host.querySelector('[data-testid=path-counts]')).toBeNull();
       expect(rowOf('Bea Cruz').querySelector('.bento-sr-wait')?.textContent).toBe('Waiting 5 days');
+   });
+
+   describe('"Get unstuck with Claude"', () => {
+      const claudeOf = (el: Element) => el.querySelector<HTMLAnchorElement>('a.bento-unstick');
+
+      it('nobody sees it without Claude on their computer', async () => {
+         await show();
+         expect(names()).toHaveLength(11);
+         expect(host.querySelector('.bento-unstick')).toBeNull();
+         expect(host.querySelector('[data-claude]')).toBeNull();
+      });
+
+      it('stands on every row, also where "Send an update" cannot help, and in the opened row', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await show();
+         const rows = [...host.querySelectorAll('[data-testid=stuck-row]')];
+         expect(rows).toHaveLength(11);
+         expect(rows.every((r) => claudeOf(r))).toBe(true);
+         // Some have only Claude: told a moment ago, or no way to reach them.
+         expect(rows.filter((r) => !r.textContent?.includes('Send an update')).length).toBeGreaterThan(0);
+         await tap('Ana Reyes');
+         expect(host.querySelectorAll('[data-testid=stuck-opened] a.bento-unstick')).toHaveLength(1);
+         expect(rowOf('Ana Reyes').querySelectorAll('a.bento-unstick')).toHaveLength(1);
+      });
+
+      it('the link says who by number only, and how; nothing goes out before a yes', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await show();
+         const link = claudeOf(rowOf('Ana Reyes'))!;
+         expect(link.textContent).toBe('Get unstuck with Claude');
+         expect(link.getAttribute('aria-label')).toBe('Get Ana Reyes unstuck with Claude');
+         expect(link.href.startsWith('claude://code/new?')).toBe(true);
+         const asked = new URL(link.href).searchParams;
+         expect(asked.get('folder')).toBe('/made/up');
+         expect(asked.get('q')).toContain('https://moodeng.app/admin/user/u-ana (user id u-ana)');
+         expect(asked.get('q')).toContain('/made/up/.claude/skills/get-unstuck/SKILL.md');
+         expect(asked.get('q')).toContain('Only show me the message before it goes out, and send it when I say yes.');
+         expect(link.href).not.toMatch(/Ana|Reyes|borrower/);
+      });
+
+      it('not on a phone: there is no Claude to open there', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+         await show();
+         expect(host.querySelector('.bento-unstick')).toBeNull();
+         expect(claudeFolder).not.toHaveBeenCalled();
+      });
+
+      it('on the person page, only for somebody on the list', async () => {
+         claudeFolder.mockResolvedValue('/made/up');
+         await render(createElement(StuckLine, { userId: 'u-faye' }), '/admin/user/u-faye');
+         expect(claudeOf(host)?.href).toContain('u-faye');
+         await render(createElement(StuckLine, { userId: 'u-ivy', key: 'ivy' }), '/admin/user/u-ivy');
+         expect(host.querySelector('[data-testid=where-now]')).not.toBeNull();
+         expect(claudeOf(host)).toBeNull();
+      });
    });
 
    describe('"Send an update"', () => {
@@ -387,7 +526,7 @@ describe('Stuck people page', () => {
    it('a link to one person opens their list with their row open', async () => {
       await show('/admin/stuck?person=u-faye');
       expect(button('Waiting on them').getAttribute('aria-pressed')).toBe('true');
-      expect(host.querySelector('[data-open] .bento-sr-words')?.textContent).toBe(
+      expect(host.querySelector('[data-open] .bento-sr-words')?.firstChild?.textContent).toBe(
          'Loan form for $20 not sent: Electric bill and Payslip missing, 3 days.'
       );
       expect(host.querySelector('[data-testid=stuck-opened]')?.textContent).toContain('Missing papersElectric bill, Payslip');
@@ -473,92 +612,6 @@ describe('Stuck people page', () => {
       await tap('Show 10 more');
       expect(names()).toHaveLength(130);
       expect(host.textContent).not.toContain('shown');
-   });
-});
-
-describe('Stuck people on Home', () => {
-   it('shows how many stand on each dot, and the five closest to a loan with their dots', async () => {
-      const onOpen = vi.fn();
-      await render(createElement(StuckHomePanel, { onOpen }), '/admin');
-      expect(host.querySelector('h3')?.textContent).toBe('How far people are');
-      const body = host.querySelector('[data-testid=stuck-home]')!;
-      expect(body.querySelector('p')?.textContent).toBe('3 need you · 7 waiting on them · 1 our system');
-      const list = [...body.querySelectorAll('[data-testid=stuck-home-top] li')];
-      expect(list.map((li) => li.querySelector('a')?.textContent)).toEqual([
-         'Bea Cruz',
-         'Faye Villanueva',
-         'Elmer Dela Cruz',
-         'Carlo Mendoza',
-         'Ana Reyes'
-      ]);
-      expect(list.map((li) => li.querySelector('.bento-path-stop[data-here]')?.textContent)).toEqual([
-         'Request5 days',
-         'Payslip3 days',
-         'Call7 days',
-         'Call22 h',
-         'Our yes2 days'
-      ]);
-      expect(body.querySelectorAll('[data-testid=path-counts] button')).toHaveLength(11);
-      expect(list[0].querySelector('a')?.getAttribute('href')).toBe('/admin/user/u-bea');
-      await act(async () => (host.querySelector('[data-testid=stuck-home-open]') as HTMLButtonElement).click());
-      expect(onOpen).toHaveBeenCalledTimes(1);
-   });
-
-   it('everyone who signed up yesterday or today has a row of their own, however far they are from a loan', async () => {
-      const joined = (n: number, at: string): StuckFacts => ({
-         ...STUCK_FIXTURES.find((f) => f.user_id === 'u-ivy')!,
-         user_id: `u-new-${n}`,
-         name: `New Person${String(n).padStart(2, '0')}`,
-         joined_at: at,
-         since: at
-      });
-      // Bangkok: the first one came the day before yesterday, a minute to midnight.
-      const fresh = [
-         joined(0, '2026-12-23T16:59:00Z'),
-         joined(1, '2026-12-23T17:00:00Z'),
-         ...Array.from({ length: 11 }, (_, i) => joined(i + 2, `2026-12-25T01:${10 + i}:00Z`))
-      ];
-      const facts = [...STUCK_FIXTURES.filter((f) => !f.joined_at || f.joined_at < '2026-12-23T17:00:00Z'), ...fresh];
-      loadStuckPeople.mockResolvedValue({ on: true, facts, at: STUCK_NOW });
-      loadJoinedSince.mockResolvedValue([...fresh.slice(1).map((f) => f.user_id), 'u-said-no', 'u-also-no']);
-      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(loadJoinedSince).toHaveBeenCalledWith(Date.parse('2026-12-23T17:00:00Z'));
-      const box = host.querySelector('[data-testid=stuck-home-new]')!;
-      expect(box.querySelector('p')?.textContent).toBe('New since yesterday 12');
-      const rows = () => [...box.querySelectorAll('li')].map((li) => li.textContent ?? '');
-      expect(rows()).toHaveLength(10);
-      expect(rows()[0]).toContain('New Person01Signed up yesterday, 12:00 AM');
-      expect(rows()[1]).toContain('New Person02Signed up today, 8:10 AM');
-      await tap('Show all 12');
-      expect(rows()).toHaveLength(12);
-      expect(box.textContent).not.toContain('New Person00');
-      expect(box.textContent).toContain('2 more signed up and are not in this list: we said no');
-      await tap('Show fewer');
-      expect(rows()).toHaveLength(10);
-   });
-
-   it('the sign-ups could not be counted: the new people are there, and nothing is said about the others', async () => {
-      loadJoinedSince.mockRejectedValue(new Error('down'));
-      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.querySelector('[data-testid=stuck-home-new] li')).not.toBeNull();
-      expect(host.textContent).not.toContain('more signed up');
-   });
-
-   it('is not there while the list is not switched on; says so when it could not be read', async () => {
-      loadStuckPeople.mockResolvedValue({ on: false });
-      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.textContent).toBe('');
-      loadStuckPeople.mockRejectedValue(new Error('down'));
-      act(() => root.unmount());
-      root = createRoot(host);
-      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.textContent).toContain('Couldn’t load this list. Open it to try again.');
-   });
-
-   it('says so when nobody is stuck', async () => {
-      loadStuckPeople.mockResolvedValue({ on: true, facts: [], at: STUCK_NOW });
-      await render(createElement(StuckHomePanel, { onOpen: vi.fn() }), '/admin');
-      expect(host.textContent).toContain('Nobody got stuck in the last 7 days.');
    });
 });
 

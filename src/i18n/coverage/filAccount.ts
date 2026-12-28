@@ -71,13 +71,13 @@ export const filipinoCoverageAccount: Record<string, string> = {
    'Close edit request': 'Isara',
    'How much (USDC)': 'Magkano (USDC)',
    '30 days to pay': '30 araw para magbayad',
-   '7 to 40 days away': '7 hanggang 40 araw mula ngayon',
+   '7 to 31 days away': '7 hanggang 31 araw mula ngayon',
    "What it's for": 'Para saan ito',
    'Borrow $20.00, pay back': 'Hihiram ng $20.00, magbabayad ng',
    'in 2 parts:': 'sa 2 hati:',
    'You can only lower the amount here (up to $20). To borrow more, delete this request and ask again.':
       'Babaan lang ang puwede rito (hanggang $20). Para humiram ng mas malaki, i-delete ang request na ito at mag-request ulit.',
-   'Pick a date 7 to 40 days from today.': 'Pumili ng petsa na 7 hanggang 40 araw mula ngayon.',
+   'Pick a date 7 to 31 days from today.': 'Pumili ng petsa na 7 hanggang 31 araw mula ngayon.',
 
    // Loan request: what they pay back is low
    'For $20.00 over a month or less, moo-lenders usually look for at least':

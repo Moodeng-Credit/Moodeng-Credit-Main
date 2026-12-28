@@ -1183,4 +1183,25 @@ export const idScreen: Record<string, string> = {
    'Like selling clothes, ₱2,000': 'Seperti jualan baju, ₱2,000',
    'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
       'File ini terkunci, jadi aku tidak bisa membukanya. Tambahkan screenshot atau fotonya saja.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Does money for other people pass through your GCash or bank?': 'Apakah ada uang orang lain yang lewat GCash atau bankmu?',
+   'If yes, for what, and about how much a month? If no, just type "No".':
+      'Kalau ya, untuk apa, dan kira-kira berapa per bulan? Kalau tidak, ketik saja "No".',
+   'No, only my own money': 'Tidak, hanya uangku sendiri',
+   'Yes, I sell load or pay bills for people': 'Ya, aku jual pulsa atau bayar tagihan untuk orang lain',
+   'Yes, I cash in or cash out for people': 'Ya, aku bantu isi saldo atau tarik uang untuk orang lain',
+   'Yes, for an app or site I work with': 'Ya, untuk aplikasi atau situs tempatku bekerja',
+   'Yes, something else': 'Ya, yang lain',
+   'What do you do there? Tap all that fit': 'Apa yang kamu lakukan di sana? Ketuk semua yang cocok',
+   'People sign up with my link': 'Orang daftar lewat link-ku',
+   'I load accounts for people': 'Aku isi saldo akun orang lain',
+   'I cash out for people': 'Aku tarik uang untuk orang lain',
+   'Which app, site or business?': 'Aplikasi, situs, atau usaha apa?',
+   'Type its name': 'Ketik namanya',
+   'Whose account does the money go through?': 'Uangnya lewat rekening siapa?',
+   'My own': 'Punyaku sendiri',
+   'Another account': 'Rekening lain',
+   'Both': 'Dua-duanya',
+   'Some payments went out to apps and sites. About how much a month?':
+      'Ada beberapa pembayaran ke aplikasi dan situs. Kira-kira berapa sebulan?'
 };

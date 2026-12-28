@@ -1,5 +1,14 @@
 // Filipino for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28). FIL: native check
+   'We got your paper 💜': 'Natanggap na namin ang papel mo 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na. Hindi na kailangang i-send ulit.',
+   'You can go back and send your request now.': 'Puwede ka nang bumalik at i-send ang request mo ngayon.',
+   'You can finish your loan request after we read it.': 'Matatapos mo ang loan request mo pagkatapos naming basahin ito.',
+   'You can close this page.': 'Puwede mo nang isara ang page na ito.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Kung may kailangan pa kami, magme-message kami sa iyo sa Messenger. Puwede mo nang isara ang page na ito.',
    'Uploading 1 of 3': 'Ina-upload ang 1 sa 3',
    'Your application is waiting, not rejected. One question from the team:':
       'Naghihintay ang application mo, hindi ito rejected. Isang tanong mula sa team:',
@@ -81,4 +90,11 @@ export const filPapers: Record<string, string> = {
    'Type the file’s password. It is often in the email that came with it.':
       'I-type ang password ng file. Madalas nasa email ito na kasama ng file.',
    'Help us open it, or send screenshots instead.': 'Tulungan kaming buksan ito, o mag-send ng screenshots.',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Receipts from the people you paid for': 'Mga resibo ng mga taong ipinagbayad mo',
+   'We picked these payments from your history. For each one, send the GCash receipt of the person who sent you that money.':
+      'Pinili namin ang mga bayad na ito mula sa history mo. Para sa bawat isa, i-send ang GCash receipt ng taong nagpadala sa iyo ng perang iyon.',
+   'Receipts for paying them out': 'Mga resibo ng ibinigay mo sa kanila',
+   'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
+      'Galing sa app o site ang perang ito. I-send ang resibong nagpapakita na ibinigay mo ito sa taong dapat makatanggap.'
 };

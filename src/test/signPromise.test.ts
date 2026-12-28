@@ -52,7 +52,7 @@ describe('the signed promise', () => {
    it('the proof before it: what to send, and no promise yet', async () => {
       await page(PROOF_PAGE_BETTING_SAMPLE);
       expect(host.textContent).toContain('One more thing');
-      expect(host.textContent).toContain('Proof that people sent you the money');
+      expect(host.textContent).toContain('Where the money for these payments came from');
       expect(host.querySelector('[data-testid="sign-promise"]')).toBeNull();
    });
    it('sends the name and the language they read; a refusal is said in plain words', async () => {

@@ -20,6 +20,17 @@ From George, 2026-12-13:
 - Playtime
 - Playmate
 - S5 Casino, "S5com" on a GCash history (added 2026-12-26). Never "S5" alone.
+- Added 2026-12-28 (George: "we only have a list and maybe there's more"), from names seen in real histories and
+  PAGCOR's own lists of licensed online gaming companies (15 Dec 2026 and the three lists before it):
+  - Seen in real histories: OKPlay (OKBet's second brand; company Gavin Ventures, also printed with Ekxinum), HawkGaming
+    (now Ninogaming; company Gemini Gaming), Juan365 (company Skyline Nexus), FBM E-Motion / FBM Play, Hann Online,
+    Stotsenberg Leisure (Casino Plus's company), SuperAce, CP by SLPHC.
+  - About 60 more licensed names (789Bingo, Winzir, Betano, Filbet, LakiWin, Karera Live, Wilyonaryo and so on) and the
+    companies behind names already on the list (Trojans Well = Bet88, NEMO Interactive = ArionPlay, Glowlight = S5).
+  - Left out on purpose: names made of ordinary words or of three or four characters (Sports Plus, Big Bunny, Table
+    Game, Fairplay, Lucky 88, SG8, PS88, IGO), and "Stotsenberg", "Hann", "FBM", "Gemini" alone (a hotel, a hotel,
+    three letters, an ordinary company word). The full list is `GAMBLING_SEED`.
+  - No public source says how each company prints on a GCash or Maya history. When a history shows a new print, add it.
 
 Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
 or the company behind one. Spelling and spacing don't matter ("BINGO PLUS", "bingoplus", "GameZone").
@@ -50,7 +61,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Income interview      | the history lines the borrower sends                                                    | `_shared/intakeInterviewSignals.ts` (`bettingRead`)         |
 | Payments with no name | the same round amount to QR codes 3 times or more a day: a question, never a find       | `_shared/unnamedPays.ts`                                    |
 | Their own answers     | a betting site they name when we ask about a paper                                      | `_shared/incomeDocPhotos.ts` (`saidBetFlag`)                |
-| Sign-up questions     | what they do in their free time, and if they play games, bet or work as an agent        | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts`    |
+| Sign-up questions     | what they do in their free time, and if money for other people passes through           | `_shared/freetimeGambling.ts`, `_shared/gamingAnswer.ts`    |
 
 ## What a find does
 
@@ -128,8 +139,11 @@ Anything but `true` = the automatic no of the table. Look at what it would ask a
 George, 2026-12-26: ask gaming, gambling and being an agent for a betting site apart; check that a lot goes in and out; then
 ask what kind of agent. "It's kinda gray": a stated agent can still borrow.
 
-The sign-up question `gaming` is tapped (`src/app/screen/GamingPicker.tsx`, `src/lib/gamingPick.ts`): games for fun, bets,
-agent, something else, none. The server reads the answer back (`_shared/gamingAnswer.ts`), also when it was typed.
+The sign-up question `gaming` is tapped. Since 2026-12-27 it asks "Does money for other people pass through your GCash or bank?"
+(`src/app/screen/MoneyPicker.tsx`, `src/lib/gamingPick.ts`). A sign-up from before keeps its older question
+(`GamingPicker.tsx`): games for fun, bets, agent, something else, none. The server reads both back
+(`_shared/gamingAnswer.ts`), also when it was typed. A yes to the new one is an honest answer and never a no: it counts as work
+for a betting site only when the name they give is on the list, or when betting was found in what they sent.
 
 | What they say                           | What happens                                                                                                      |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -142,6 +156,11 @@ agent, something else, none. The server reads the answer back (`_shared/gamingAn
 Betting of ₱1,000 or more in their history turns people down automatically, unless they look like an agent (the part above). Then a
 request waits off the board and a person decides. Saying "agent" with no sign of it in the history changes nothing.
 Switch: `telegram_bot_settings.betting_agents` = `on` or `off` (turned down as before).
+
+Our questions ask what a payment was for and who it went to, by its amount, day and time; whether it is betting is for us to
+decide (2026-12-27). Who asks what we look at is told the truth (`support-chat/knowledge.md`), and the agreement a person signs
+says that it is about betting. After they send a history they also tap who uses the account (`borrower_statements.used_by`):
+the team sees it, it decides nothing.
 
 ## The goal: every betting question answered
 
@@ -300,6 +319,21 @@ betting by name in other papers, and for the others we do not know. So it is **a
   automatic yes, and no automatic no.
 - Not covered: other amounts every time, two a day, amounts under ₱500, a day split over two screenshots, and a sign-up
   history before any paper or loan request (the team sees it, the app does not ask yet).
+
+## Transfers with no name
+
+George, 2026-12-28. Some bank apps write every transfer as "Inter-bank fund transfer" and nothing more. A history like that was
+read as "regular transfers out, no gambling lines", so where the money goes was called shown. `_shared/noNameTransfers.ts`:
+
+- in a **peso bank history**, 60% or more of the money out goes in transfers that say neither who nor where, 8 or more of them
+  and ₱5,000 or more. Cash withdrawals, fees, QR payments and GCash "Send Money" are not counted;
+- and no **other account** of theirs shows at least half of the same days (another kind of wallet, another known bank, or
+  another account number).
+
+Then they are asked for the last 30 days of the account the money goes to (`moreAsks.ts`, question `p9`, flag
+`spending_account_not_sent`, switch `more_paper_asks`). Until it is here nothing is approved by itself and "All clean" is not
+said. It takes no points and turns nobody down. A typed answer goes to the team and does not lift it; the paper does, and so
+does a yes from the team. At sign-up the goal check then says "where the money goes" is not shown.
 
 ## How much was bet
 

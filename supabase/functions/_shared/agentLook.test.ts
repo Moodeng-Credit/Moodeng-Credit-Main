@@ -81,3 +81,12 @@ Deno.test('loaded: their name, what they said before, and never a guess when it 
    assertEquals(broken.look, 'cant_tell');
    assert(!broken.why.includes('down'));
 });
+
+Deno.test('they said that money for other people passes through: one more sign than "nothing comes back" is needed', () => {
+   assertEquals(look(LOSES_PAY, { moves: true }).look, 'plays');
+   assertEquals(look(COMES_BACK, { moves: true }).look, 'plays');
+   const r = look(ONE_PLACE, { moves: true });
+   assertEquals(r.look, 'agent');
+   assertStringIncludes(r.why, 'they pay for other people');
+   assertEquals(look(ONE_PLACE, { moves: true, says: 'me' }).look, 'plays');
+});

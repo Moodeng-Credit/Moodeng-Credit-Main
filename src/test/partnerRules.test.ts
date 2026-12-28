@@ -98,7 +98,8 @@ describe('a partner’s page shows money and counts, never people', () => {
       const html = page(`/affiliate-preview${q}`);
       expect(html).toContain('partner-totals');
       expect(html).toContain('Never take a friend’s payment');
-      expect(html).toContain('Friend 3');
+      expect(html).toMatch(/ID [0-9A-F]{8}</);
+      expect(html).not.toMatch(/Friend \d/);
       expect(html).not.toMatch(people);
    });
    it('the team still sees who (admin view)', () => {

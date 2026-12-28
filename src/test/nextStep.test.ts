@@ -13,7 +13,9 @@ import { buildPhraseMap, getTranslation } from '@/i18n/phraseTranslation';
 import type { InfoNeeded } from '@/lib/infoNeeded';
 import { nextStepLocale, nextStepSince, nextStepWords } from '@/lib/nextStepCopy';
 import {
+   boardStatusCard,
    homeStatusCard,
+   isCallStep,
    isNextStepSlow,
    isPrivateNextStepLink,
    NEXT_STEP_KEYS,
@@ -130,7 +132,8 @@ describe('the card', () => {
       expect(nextStepLocale('en', 'xx')).toBe('en');
    });
    it('has a sample for every step', () => {
-      expect(new Set(NEXT_STEP_SAMPLE_IDS.map((id) => NEXT_STEP_SAMPLES[id].step))).toEqual(new Set(NEXT_STEP_KEYS));
+      // What the card shows: "call_released" is the server's book_call with the reason it knows.
+      expect(new Set(NEXT_STEP_SAMPLE_IDS.map((id) => nextStepCard(NEXT_STEP_SAMPLES[id], { now })?.step))).toEqual(new Set(NEXT_STEP_KEYS));
    });
    it('never promises a loan, says how limits grow, or blames a read', () => {
       for (const id of NEXT_STEP_SAMPLE_IDS) {
@@ -175,6 +178,25 @@ describe('the card', () => {
       const w = nextStepWords(c, 'en');
       expect([c.turn, w.title, w.action]).toEqual(['you', 'The time of your call has passed', 'Pick a new time']);
       expect([w.title, w.line].join(' ')).not.toMatch(/miss|join/i);
+   });
+   it('a time they did not confirm was given back: the card says so, and offers a new one', () => {
+      const c = card('call_released');
+      const w = nextStepWords(c, 'en');
+      expect([c.step, c.turn, c.link]).toEqual(['call_released', 'you', '/onboarding/connect']);
+      expect([w.title, w.action]).toEqual(['Your call time was not confirmed', 'Pick a new time']);
+      // Never booked, or cancelled by our team: the plain words.
+      expect(card('book_call').step).toBe('book_call');
+      expect(nextStepCard({ ...NEXT_STEP_SAMPLES.book_call, blocker: 'call_not_booked' }, { now })?.step).toBe('book_call');
+   });
+   it('the request board: every step before the gate, only the call after it', () => {
+      for (const id of ['connect', 'reading', 'book_call', 'closed_applied'] as const) expect(boardStatusCard(card(id), true)?.step).toBe(card(id).step);
+      expect(boardStatusCard(null, true)).toBeNull();
+      // Through the gate: the board keeps its own cards, except while the call still comes first.
+      for (const id of ['book_call', 'call_released', 'call_booked', 'call_done'] as const) expect(boardStatusCard(card(id), false)).not.toBeNull();
+      // An amount from a form they never sent changes nothing: the call still comes first.
+      expect(boardStatusCard({ ...card('book_call'), amount: 15 }, false)?.step).toBe('book_call');
+      for (const id of ['request', 'reading', 'send_papers', 'team_check', 'on_board'] as const) expect(boardStatusCard(card(id), false)).toBeNull();
+      expect([isCallStep(card('call_released')), isCallStep(card('request')), isCallStep(null)]).toEqual([true, false, false]);
    });
    it('booking a call never names a step: the page asks what is missing first', () => {
       for (const step of ['book_call', 'rebook_call', 'call_again'] as const)

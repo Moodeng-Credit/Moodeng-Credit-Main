@@ -149,12 +149,14 @@ describe('Calls: deciding, counting and the views', () => {
    it('counts every host, and says how many the filter hides', async () => {
       window.localStorage.setItem('moodeng_admin_calls_host', 'emma');
       await mount();
-      expect(order()).toEqual(['ana', 'cely']);
-      expect(counted).toHaveBeenLastCalledWith(3);
+      // Ana waits for more than a week: under her own line, and not in the count.
+      expect(order()).toEqual(['cely', 'ana']);
+      expect(host.textContent).toContain('Older than a week, still undecided 1');
+      expect(counted).toHaveBeenLastCalledWith(2);
       expect(host.textContent).toContain('1 more to decide for other hosts');
       expect(card('ana').textContent).toContain('waiting 9 days');
       await press(button(host, 'Show all'));
-      expect(order()).toEqual(['ana', 'ben', 'cely']);
+      expect(order()).toEqual(['ben', 'cely', 'ana']);
       expect(host.textContent).not.toContain('for other hosts');
    });
 
@@ -190,7 +192,7 @@ describe('Calls: deciding, counting and the views', () => {
       await press(button(sheet('ana'), 'Next call'));
       expect(sheet('ben')).not.toBeNull();
       expect(api.decide).not.toHaveBeenCalled();
-      expect(counted).toHaveBeenLastCalledWith(3);
+      expect(counted).toHaveBeenLastCalledWith(2);
    });
 
    it('still says what happened when a decided request leaves the list', async () => {
@@ -215,13 +217,13 @@ describe('Calls: deciding, counting and the views', () => {
       await mount('/admin/calls?view=waiting&sheet=ben');
       expect(host.querySelector('[data-view="waiting"]')).not.toBeNull();
       expect(sheet('ben')).not.toBeNull();
-      expect(counted).toHaveBeenLastCalledWith(3);
+      expect(counted).toHaveBeenLastCalledWith(2);
       await press(button(host, 'Calendar and hours'));
       expect(host.querySelector('[data-view="hours"]')).not.toBeNull();
       const calls = Array.from(host.querySelectorAll('[role="tab"]')).find((b) => b.textContent?.startsWith('Calls')) as HTMLElement;
-      expect(calls.textContent).toBe('Calls3');
+      expect(calls.textContent).toBe('Calls2');
       await press(calls);
-      expect(order()).toEqual(['ana', 'ben', 'cely']);
+      expect(order()).toEqual(['ben', 'cely', 'ana']);
    });
 
    it('opens each new linked sheet while Calls is open, and closing takes it out of the address', async () => {
@@ -251,7 +253,7 @@ describe('Calls: deciding, counting and the views', () => {
       expect(JSON.parse(window.localStorage.getItem('moodeng.admin.trail') ?? '{}')).toMatchObject({
          label: 'Calls',
          path: '/admin/calls',
-         ids: ['ana', 'ben', 'cely']
+         ids: ['ben', 'cely', 'ana']
       });
    });
 });

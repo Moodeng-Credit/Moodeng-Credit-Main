@@ -219,8 +219,8 @@ export const viBoardRequest: Record<string, string> = {
    'Repay within 14 days.': 'Trả nợ trong vòng 14 ngày.',
    'Borrow $5 or $10': 'Vay $5 hoặc $10',
    'Your repayment is set for you': 'Số tiền trả đã được tính sẵn cho bạn',
-   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).':
-      'Mỗi khoản vay cộng thêm 10%, nên bạn không phải tính gì cả. Bạn chọn số tiền và ngày trả (7 đến 40 ngày).',
+   'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).':
+      'Mỗi khoản vay cộng thêm 10%, nên bạn không phải tính gì cả. Bạn chọn số tiền và ngày trả (7 đến 31 ngày).',
    'A little early!': 'Hơi sớm một chút!',
    'Tap ✅ again 1 hour before your call — your calendar will remind you.':
       'Nhấn ✅ lần nữa 1 giờ trước cuộc gọi — lịch của bạn sẽ nhắc bạn.',
@@ -317,14 +317,14 @@ export const viBoardRequest: Record<string, string> = {
    'and tap Message.': 'và nhấn Nhắn tin.',
    'You can only lower the amount here (up to $20). To borrow more, delete this request and ask again.':
       'Ở đây bạn chỉ có thể giảm số tiền (tối đa $20). Muốn vay nhiều hơn, hãy xóa yêu cầu này rồi gửi lại.',
-   'Pick a date 7 to 40 days from today.': 'Chọn một ngày cách hôm nay từ 7 đến 40 ngày.',
+   'Pick a date 7 to 31 days from today.': 'Chọn một ngày cách hôm nay từ 7 đến 31 ngày.',
    'Tell moo-lenders a bit more (at least 40 characters).': 'Kể thêm một chút cho moo-lender (ít nhất 40 ký tự).',
    'Edit your request': 'Sửa yêu cầu của bạn',
    'Close edit request': 'Đóng phần sửa yêu cầu',
    'How much (USDC)': 'Số tiền (USDC)',
    'Repayment date': 'Ngày trả nợ',
    '30 days to pay': '30 ngày để trả',
-   '7 to 40 days away': 'Cách hôm nay 7 đến 40 ngày',
+   '7 to 31 days away': 'Cách hôm nay 7 đến 31 ngày',
    'All at once': 'Trả một lần',
    'In 2 parts': 'Chia làm 2 lần',
    "What it's for": 'Vay để làm gì',

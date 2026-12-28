@@ -234,6 +234,8 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
    },
    {
       id: 'betting_seen',
+      // Since 2026-12-27 the question names no site and does not say betting (George: people hide it once we tell them what
+      // we look for). `line`, `a` and `b` are for the team and the AI. The page does not offer "someone else" as a tap.
       title: 'Betting seen in the money history (spec 3.11): asked kindly, compared with the read',
       test: (s) => {
          if (!s.bet || s.bet.total <= 0) return null;
@@ -245,12 +247,12 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             line: `${peso(s.bet.total)} to ${name} on ${s.bet.days} day${s.bet.days === 1 ? '' : 's'}`,
             ask: [
                {
-                  en: `We see about ${peso(s.bet.total)} going to ${name} this month. Is that right?`,
-                  fil: `May nakita kaming mga ${peso(s.bet.total)} na napunta sa ${name} ngayong buwan. Tama ba iyon?`
+                  en: `We see about ${peso(s.bet.total)} going out to apps and sites this month. Is that right?`,
+                  fil: `May nakita kaming mga ${peso(s.bet.total)} na lumabas papunta sa mga app at site ngayong buwan. Tama ba iyon?`
                },
                {
-                  en: `About ${peso(s.bet.total)} went to ${name}. Is it yours, or did someone else use your account?`,
-                  fil: `Mga ${peso(s.bet.total)} ang napunta sa ${name}. Sa’yo ba iyon, o may ibang gumamit ng account mo?`
+                  en: `About ${peso(s.bet.total)} went out to apps and sites this month. Is that about right, or is it less?`,
+                  fil: `Mga ${peso(s.bet.total)} ang lumabas papunta sa mga app at site ngayong buwan. Tama ba iyon, o mas mababa?`
                }
             ],
             options: [
@@ -511,6 +513,90 @@ export const GAMBLING_SEED: readonly string[] = [
    // 2026-12-26 (George): S5 Casino; GCash prints "Payment to S5com". Never "S5" alone: a phone, a flat, a class.
    'S5.com',
    'S5 Casino',
+   // 2026-12-28 (George: "we only have a list and maybe there's more"). Names Claude's read saw in real histories, checked
+   // against PAGCOR's own lists of 15 Dec 2026 and the three before it. The first two were on the team's list only.
+   'SuperAce',
+   'Super Ace',
+   'CP by SLPHC',
+   // OKBet's second brand and its companies ("Gavin Ventures Inc_OKplay", "Ekxinum Inc_OKBet").
+   'OKPlay',
+   'Gavin Ventures',
+   'Ekxinum',
+   // Casino Plus's company. Never "Stotsenberg" alone: the same company runs a hotel in Clark.
+   'Stotsenberg Leisure',
+   // One company, renamed in 2026.
+   'HawkGaming',
+   'Ninogaming',
+   'Gemini Gaming',
+   'Juan365',
+   'Skyline Nexus',
+   // Never "FBM" or "Hann" alone: three letters, and Hann is also a hotel in Clark.
+   'FBM E-Motion',
+   'FBM Play',
+   'FBM Casino',
+   'Hann Online',
+   'Hann Live Online',
+   // The companies behind names already above (Bet88, ArionPlay, S5, the lotto, Solaire's second site, NuStar's, DigiPlus's).
+   'Trojans Well',
+   'NEMO Interactive',
+   'Glowlight Corp',
+   'Pacific Online Systems',
+   'FUNaloMAX',
+   'MegaFUNalo',
+   'Casino Maxx',
+   'PeryaPlay',
+   'PeryaPlus',
+   'NumeroPlus',
+   // Other sites PAGCOR lists. Only names nobody else uses: a brand made of ordinary words ("Sports Plus", "Big Bunny",
+   // "Table Game", "Fairplay", "Lucky 88") or of three or four characters ("SG8", "PS88", "IGO") is left out on purpose.
+   '789Bingo',
+   '789Games',
+   'CrazyWinGo',
+   'CrazyWin',
+   'HappyBinGo',
+   'VIPLuckyi',
+   'LuckyTok',
+   'Tongitstok',
+   'PanaloPlay',
+   'Patokbet',
+   'Patokgame',
+   'SwerteGame',
+   'Karera Live',
+   'Jackpot Combo',
+   'GGPoker',
+   'Filbet',
+   'FilSlots',
+   'Betano',
+   'Fastwin',
+   'Fastspin',
+   'BilyarBet',
+   'Lucky Taya',
+   'KKbet',
+   'SayaKing',
+   'Bigwin29',
+   'LakiWin',
+   'LakiPlay',
+   'LakiCasino',
+   'DeskGame',
+   'DeskWin',
+   'Winzir',
+   'WOWPerya',
+   'Wilyonaryo',
+   'MegaPerya',
+   'PhilWeb',
+   // Were on PAGCOR's list in 2024 or 2025, gone now: still in older histories.
+   'Bling Win',
+   'Luckpot',
+   'Piso Game',
+   'SuloBet',
+   'Anibet',
+   'Bethub',
+   'PlayPal77',
+   'Jade SportsBet',
+   // Licensed abroad, taking players here.
+   'Ivibet',
+   'Dashking88',
+   'Hellspin',
    'Lotto',
    'PCSO',
    'Slots',
@@ -560,7 +646,10 @@ export const LENDER_SEED: readonly string[] = [
    'Lendpinoy',
    'Crezu',
    'Vidalia',
-   'OKPeso'
+   'OKPeso',
+   // Not one lender: the bill in GCash and Maya that several loan apps collect their repayments through (Dragonpay).
+   'Dragon Loans',
+   'Dragon Loan'
 ];
 
 const spaced = (s: string) =>

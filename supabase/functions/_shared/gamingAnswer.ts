@@ -1,6 +1,11 @@
-// "Do you play games, bet, or work as an agent for a betting site?" (George, 2026-12-26: "are you involved in gaming,
-// gambling, or are you an AGENT for gambling websites. If yes, check if there is a lot of ins and outs, then ask what kind
-// of agent"). Reads what they answered, holds it against the money in their history, and says what is still to ask.
+// Work for a betting site (George, 2026-12-26: "are you involved in gaming, gambling, or are you an AGENT for gambling
+// websites. If yes, check if there is a lot of ins and outs, then ask what kind of agent"). Reads what they answered at
+// sign-up, holds it against the money in their history, and says what is still to ask.
+//
+// Since 2026-12-27 the sign-up asks "Does money for other people pass through your GCash or bank?" (George: "if we keep telling
+// them upfront users will find ways to hiding it"). A yes can be Grab, a sari-sari store or a betting site, so it counts as work
+// for a betting site only when the name they give is one, or when betting was found in what they sent (freetimeGambling.ts
+// agentSaidIn). The question before it named betting; its answers stay saved and are still read here.
 //
 //   plays games        → nothing. Gaming is not gambling.
 //   bets               → the 🎰 line, as before (freetimeGambling.ts).
@@ -21,8 +26,13 @@ export type AgentSaid = {
    /** Where the players' money goes, in their words. */
    money: string | null;
    ownBets: 'never' | 'sometimes' | 'often' | null;
+   /** They told us that they move money for other people, not that it is for a betting site. */
+   pass?: true;
 };
-export type GamingSaid = { bets: string | null; agent: AgentSaid | null; other: string | null };
+export type PassKind = 'load' | 'cash' | 'app' | 'other';
+/** "Yes" to the question about other people's money: what for, the name they gave, what they earn, and whose account. */
+export type PassSaid = { kinds: PassKind[]; jobs: string[]; name: string; earnsPhp: number; account: string };
+export type GamingSaid = { bets: string | null; agent: AgentSaid | null; other: string | null; pass: PassSaid | null };
 
 const AGENT =
    /I am an agent for a betting or casino site\. What I do: (.+?)\. Site: (.+?)\. I earn about ₱([\d,]+) a month\. Players[’'] money: (.+?)\. I bet there myself: (never|sometimes|often)\./;
@@ -30,10 +40,53 @@ const BETS = /I bet or play casino games, (.+?) a month\./;
 const OTHER = /I earn extra from something else: (.+)$/s;
 const TAPPED =
    /^(?:No$|I play games for fun\.|I bet or play casino games, |I am an agent for a betting or casino site\. What I do: |I earn extra from something else: )/;
+// The question about other people's money. The name is theirs and can hold a full stop, so the end of the line is matched too.
+const OWN_MONEY = 'No, only my own money.';
+const PASS =
+   /^Yes, money for other people passes through: (.+?)\.(?: What I do there: (.+?)\.)? App, site or business: (.+)\. I earn about ₱([\d,]+) a month\. Whose account: (my own|another account|both)\.$/s;
+const PASS_WORDS: Record<PassKind, string> = {
+   load: 'I sell load or pay bills for people',
+   cash: 'I cash in or cash out for people',
+   app: 'I work with an app or site',
+   other: 'something else'
+};
+const PASS_KINDS = Object.keys(PASS_WORDS) as PassKind[];
+
+/** Is this an answer to the question about other people's money (not to the older one)? Pure. */
+export const answersMoney = (text: string | null | undefined): boolean => {
+   const t = (text ?? '').trim();
+   return t === OWN_MONEY || PASS.test(t);
+};
+/** What a yes says about work for a betting site, once we know it is one (agentSaidIn). Pure. */
+export const passAgent = (p: PassSaid): AgentSaid => ({
+   jobs: [...p.kinds.map((k) => PASS_WORDS[k]), ...p.jobs],
+   site: p.name,
+   earnsPhp: p.earnsPhp,
+   money: p.account,
+   ownBets: null,
+   pass: true
+});
 
 /** An answer the page built from taps. Null = they typed it themselves. Pure. */
 export const tappedGaming = (text: string | null | undefined): GamingSaid | null => {
    const t = (text ?? '').trim();
+   if (t === OWN_MONEY) return { bets: null, agent: null, other: null, pass: null };
+   const p = PASS.exec(t);
+   if (p) {
+      const kinds = p[1].split(', ');
+      return {
+         bets: null,
+         agent: null,
+         other: null,
+         pass: {
+            kinds: PASS_KINDS.filter((k) => kinds.includes(PASS_WORDS[k])),
+            jobs: p[2]?.split(', ') ?? [],
+            name: p[3].trim(),
+            earnsPhp: Number(p[4].replace(/,/g, '')),
+            account: p[5]
+         }
+      };
+   }
    if (!TAPPED.test(t)) return null;
    const a = AGENT.exec(t);
    return {
@@ -47,7 +100,8 @@ export const tappedGaming = (text: string | null | undefined): GamingSaid | null
               ownBets: a[5] as AgentSaid['ownBets']
            }
          : null,
-      other: OTHER.exec(t)?.[1].trim() ?? null
+      other: OTHER.exec(t)?.[1].trim() ?? null,
+      pass: null
    };
 };
 
@@ -117,6 +171,8 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 /** What the team reads first. The part after it is on the card, in the held note and on the person's page. */
 export const ANSWERS_FLAG = '🎰 Betting / game money in their answers: ';
 const AGENT_START = `${ANSWERS_FLAG}agent for a betting site, they say so`;
+/** They never said the word: they said that money for other people goes through them, and it points at a betting site. */
+const PASS_START = `${ANSWERS_FLAG}may be an agent for a betting site. They say that money for other people passes through`;
 const NOT_SAID = 'Not said yet: ';
 const ANSWERED = 'They answered our questions about it: read them.';
 
@@ -134,7 +190,7 @@ export const agentFlag = (a: AgentSaid, m: MoneySeen | null): string => {
       a.jobs.join(', '),
       a.site ? `site ${a.site}` : '',
       a.earnsPhp != null ? `earns about ${peso(a.earnsPhp)} a month` : '',
-      a.money ? `players’ money: ${a.money}` : '',
+      a.money ? (a.pass ? `whose account: ${a.money}` : `players’ money: ${a.money}`) : '',
       a.ownBets === 'never' ? 'says they never bet there' : a.ownBets ? `bets there themselves: ${a.ownBets}` : ''
    ].filter(Boolean);
    const seen = !m
@@ -148,10 +204,10 @@ export const agentFlag = (a: AgentSaid, m: MoneySeen | null): string => {
       : a.ownBets === 'never'
         ? 'You decide: OK only if their own pay covers the loan without this money. Keep the first loan to $15.'
         : 'You decide: they bet there too, so look at it as betting.';
-   return `${AGENT_START}${bits.length ? ` (${bits.join('; ')})` : ''}. ${seen} ${next}`;
+   return `${a.pass ? PASS_START : AGENT_START}${bits.length ? ` (${bits.join('; ')})` : ''}. ${seen} ${next}`;
 };
 
-export const isAgentFlag = (flag: string): boolean => flag.startsWith(AGENT_START);
+export const isAgentFlag = (flag: string): boolean => flag.startsWith(AGENT_START) || flag.startsWith(PASS_START);
 /** They are an agent, and we have not asked everything yet: asked first, then a person decides (heldAsk.ts). Pure. */
 export const isAgentOpen = (flag: string): boolean => isAgentFlag(flag) && flag.includes(NOT_SAID);
 /** The same line once they answered: there is nothing left to ask, a person reads it. Pure. */
@@ -162,7 +218,10 @@ export const agentAnswered = (flag: string): string => (isAgentOpen(flag) ? `${f
 export type GamingAsk = { team: string; en: string; local: string };
 const byMarket = (market: string | null | undefined, fil: string, id: string) => (market === 'ID' ? id : fil);
 
-/** What is still to ask an agent, at most three questions. Nothing when they said it all. Pure. */
+/**
+ * What is still to ask an agent, at most three questions. Nothing when they said it all. None of them names betting: somebody
+ * who only told us about "an app I work with" would learn from it what we look for (George 2026-12-27). Pure.
+ */
 export const agentAsks = (a: AgentSaid, market?: string | null): GamingAsk[] => {
    const missing = agentMissing(a);
    const out: GamingAsk[] = [];
@@ -170,11 +229,11 @@ export const agentAsks = (a: AgentSaid, market?: string | null): GamingAsk[] => 
    if (!a.jobs.length || !a.site)
       out.push({
          team: '🎰 Agent: what kind, and which site',
-         en: 'You told us you earn from a gaming or betting site. What do you do there: do friends sign up with your link, do you load accounts for players, or do you cash out for them? Please also write the name of the site.',
+         en: 'You told us that you earn from an app or a site. What do you do there: do people sign up with your link, do you load accounts for people, or do you cash out for them? Please also write the name of the app or site.',
          local: byMarket(
             market,
-            'Sabi mo kumikita ka sa isang gaming o betting site. Ano ang ginagawa mo roon: nagsa-sign up ba ang mga kaibigan mo gamit ang link mo, naglo-load ka ba ng account ng mga player, o nagka-cash out ka para sa kanila? Pakisulat din ang pangalan ng site.',
-            'Kamu bilang dapat uang dari situs game atau taruhan. Apa yang kamu lakukan di sana: teman daftar lewat link kamu, kamu isi saldo akun pemain, atau kamu tarik uang untuk mereka? Tulis juga nama situsnya.'
+            'Sabi mo kumikita ka sa isang app o site. Ano ang ginagawa mo roon: nagsa-sign up ba ang mga tao gamit ang link mo, naglo-load ka ba ng account para sa mga tao, o nagka-cash out ka para sa kanila? Pakisulat din ang pangalan ng app o site.',
+            'Kamu bilang dapat uang dari sebuah aplikasi atau situs. Apa yang kamu lakukan di sana: orang daftar lewat link kamu, kamu isi saldo akun orang lain, atau kamu tarik uang untuk mereka? Tulis juga nama aplikasi atau situsnya.'
          )
       });
    if (missing.some((x) => x.startsWith('how much') || x.startsWith('where')))
@@ -190,11 +249,11 @@ export const agentAsks = (a: AgentSaid, market?: string | null): GamingAsk[] => 
    if (!a.ownBets)
       out.push({
          team: '🎰 Agent: do they bet there themselves',
-         en: 'Do you also bet or play there yourself, and about how much in a month?',
+         en: 'Do you also use it yourself, with your own money? If yes, about how much goes in and out in a month?',
          local: byMarket(
             market,
-            'Tumataya o naglalaro ka rin ba mismo roon, at mga magkano kada buwan?',
-            'Apakah kamu juga ikut bertaruh atau main di sana, dan kira-kira berapa per bulan?'
+            'Ginagamit mo rin ba ito para sa sarili mo, gamit ang sarili mong pera? Kung oo, mga magkano ang pumapasok at lumalabas kada buwan?',
+            'Apakah kamu juga memakainya sendiri, dengan uangmu sendiri? Kalau ya, kira-kira berapa yang masuk dan keluar per bulan?'
          )
       });
    return out;
@@ -206,12 +265,12 @@ const about = (n: number) => peso(n >= 10_000 ? Math.round(n / 1000) * 1000 : Ma
 export const busyAsk = (m: MoneySeen, market?: string | null): GamingAsk => {
    const [php, days] = [about(notPay(m)), m.days];
    return {
-      team: `🎰 ${peso(notPay(m))} in over ${m.days} days that is not pay: asked what it is, and if it is work for a gaming or betting site`,
-      en: `About ${php} came into your account in ${days} days that is not marked as pay. What is this money? If it is from work for a gaming or betting site, like loading accounts or cashing out for players, please tell us what you do there and which site.`,
+      team: `🎰 ${peso(notPay(m))} in over ${m.days} days that is not pay: asked what it is, and if it is work with an app or site`,
+      en: `About ${php} came into your account in ${days} days that is not marked as pay. What is this money? If it is from work with an app, a site or a store, like loading accounts or cashing out for people, please tell us what you do there and which one it is.`,
       local: byMarket(
          market,
-         `Mga ${php} ang pumasok sa account mo sa loob ng ${days} araw na hindi nakamarkang sahod. Ano ang perang ito? Kung galing ito sa trabaho para sa gaming o betting site, gaya ng pag-load ng account o pag-cash out para sa mga player, pakisabi kung ano ang ginagawa mo roon at kung anong site.`,
-         `Sekitar ${php} masuk ke rekening kamu dalam ${days} hari dan tidak ditandai sebagai gaji. Uang apa ini? Kalau dari kerja untuk situs game atau taruhan, seperti isi saldo akun atau tarik uang untuk pemain, tolong ceritakan apa yang kamu lakukan di sana dan situs apa.`
+         `Mga ${php} ang pumasok sa account mo sa loob ng ${days} araw na hindi nakamarkang sahod. Ano ang perang ito? Kung galing ito sa trabaho sa isang app, site o tindahan, gaya ng pag-load ng account o pag-cash out para sa mga tao, pakisabi kung ano ang ginagawa mo roon at kung alin ito.`,
+         `Sekitar ${php} masuk ke rekening kamu dalam ${days} hari dan tidak ditandai sebagai gaji. Uang apa ini? Kalau dari kerja dengan aplikasi, situs atau toko, seperti isi saldo akun atau tarik uang untuk orang lain, tolong ceritakan apa yang kamu lakukan di sana dan yang mana.`
       )
    };
 };

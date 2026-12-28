@@ -1180,4 +1180,25 @@ export const thScreen: Record<string, string> = {
    'Like selling clothes, ₱2,000': 'เช่น ขายเสื้อผ้า ₱2,000',
    'This file is locked, so I can’t open it. Add a screenshot or photo of it instead.':
       'ไฟล์นี้ล็อกอยู่ ฉันเลยเปิดไม่ได้ เพิ่มภาพหน้าจอหรือรูปถ่ายแทนนะ',
+   // The question about other people's money, and payments without the word betting (2026-12-27). Native check.
+   'Does money for other people pass through your GCash or bank?': 'มีเงินของคนอื่นผ่าน GCash หรือบัญชีธนาคารของคุณไหม?',
+   'If yes, for what, and about how much a month? If no, just type "No".':
+      'ถ้ามี เพื่ออะไร และประมาณเดือนละเท่าไหร่? ถ้าไม่มี พิมพ์ "No" ได้เลย',
+   'No, only my own money': 'ไม่มี มีแค่เงินของฉันเอง',
+   'Yes, I sell load or pay bills for people': 'มี ฉันขายเติมเงินมือถือหรือจ่ายบิลให้คนอื่น',
+   'Yes, I cash in or cash out for people': 'มี ฉันรับฝากหรือถอนเงินให้คนอื่น',
+   'Yes, for an app or site I work with': 'มี สำหรับแอปหรือเว็บที่ฉันทำงานด้วย',
+   'Yes, something else': 'มี เรื่องอื่น',
+   'What do you do there? Tap all that fit': 'คุณทำอะไรที่นั่น? แตะทุกข้อที่ใช่',
+   'People sign up with my link': 'มีคนสมัครผ่านลิงก์ของฉัน',
+   'I load accounts for people': 'ฉันเติมเงินเข้าบัญชีให้คนอื่น',
+   'I cash out for people': 'ฉันถอนเงินให้คนอื่น',
+   'Which app, site or business?': 'แอป เว็บ หรือธุรกิจอะไร?',
+   'Type its name': 'พิมพ์ชื่อ',
+   'Whose account does the money go through?': 'เงินผ่านบัญชีของใคร?',
+   'My own': 'ของฉันเอง',
+   'Another account': 'บัญชีอื่น',
+   'Both': 'ทั้งสองอย่าง',
+   'Some payments went out to apps and sites. About how much a month?':
+      'มีการจ่ายเงินบางรายการไปยังแอปและเว็บต่าง ๆ ประมาณเดือนละเท่าไหร่?'
 };

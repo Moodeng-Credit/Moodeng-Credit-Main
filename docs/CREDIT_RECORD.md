@@ -107,7 +107,7 @@ Each cut part of the home page comes back when its piece is built:
 8. For `/agencies` and the companies section: the confirm step (works here + payday), the payday list,
    the worker's consent up front, taking the repayment from pay, automatic when paid in USDC, and where
    "Talk to us" goes.
-9. A due date that moves when the real payday moves. Today the date is fixed (7 to 40 days), and the
+9. A due date that moves when the real payday moves. Today the date is fixed (7 to 31 days), and the
    home page says so: "Late pay does not move your date."
 10. A log of late paydays per employer: how many days late, and whether the pay landed.
 
@@ -196,7 +196,8 @@ Not changed, on purpose:
   before funding.
 - Limits: `get_public_credit_limit` still answers anyone who has a user id. A visitor no longer gets user
   ids from us.
-- The home page's "Just funded" list: initials, amount and time of the last six funded loans.
+- The home page's "Just funded" list: amount, group, day and rounded wait of the last six funded loans (no
+  initials and no clock time since 28 December 2026).
 
 ## Open decisions (George)
 

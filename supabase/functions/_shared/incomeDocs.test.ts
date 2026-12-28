@@ -1371,3 +1371,61 @@ Deno.test('"Outgoing transfer for request ID" printed without a minus is money i
    // Nothing paid back to ACSLIV on these papers: could be any payout, so it is not called a loan.
    assertEquals(notIncomeRows(read(tx(-800, loan))), []);
 });
+
+// ---- 2026-12-27: a loan is never their pay (made-up rows) ----
+
+/** The same money in twice, a month apart (T1 and T3), and nothing else coming in. */
+const twice = (line: string, others: ReturnType<typeof tx>[] = []) =>
+   base({
+      doc_type: 'bank_statement',
+      period_start: '2026-09-20',
+      period_end: '2026-10-18',
+      opening_balance: null,
+      closing_balance: null,
+      transactions: [tx('2026-09-20', 4000, 4100, line), tx('2026-09-24', -2500, 1600, 'Buy Load'), tx('2026-10-18', 4000, 5600, line), ...others]
+   });
+const acsliv = tx('2026-10-10', -4300, 100, 'Xendit - ACSLIV00000000000001');
+
+for (const [name, doc] of [
+   ['a request-ID loan next to an ACSLIV repayment', twice('Outgoing transfer for request ID 0000001', [acsliv])],
+   ['a GLoan', twice('GLoan disbursement')],
+   ['money from Maya Credit', twice('Received money from Maya Credit')],
+   ['a MoreTyme cash loan', twice('Credit: MoreTyme cash request')],
+   ['their own payment coming back', twice('Refund for card payment')]
+] as const) {
+   Deno.test(`never pay: ${name}, twice, a month apart`, () => {
+      const m = computeMetrics(doc);
+      assertEquals(m.not_income?.map((x) => x.refs), [['T1', 'T3']]);
+      assertEquals([m.pay, m.regular_deposits, m.income_in], [null, [], 0]);
+      assertEquals(monthlyIncome(m), 0);
+      assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: doc.doc_type, ...m }), null);
+      // So it earns no points for pay, says so on the card, and can't approve itself without a pay paper.
+      const flags = runChecks(doc, m, smallLoan);
+      assertEquals(['no_regular_income', 'no_income_left'].filter((code) => !flags.some((f) => f.code === code)), []);
+      assert(!scoreParts(doc, m, flags).parts.some((p) => p.label === 'regular pay lands'));
+      assert(payNotShown(flags, needsPayPaper(doc, [])));
+      const memo = buildMemo(doc, m, flags);
+      assert(memo.includes('Not counted as income') && !memo.includes('Looks like pay') && !memo.includes('Same amount again'));
+   });
+}
+
+Deno.test('never pay: the salary on the same paper is still the pay, also next to a loan of about the same amount', () => {
+   const doc = twice('GLoan disbursement', [tx('2026-09-30', 4200, null, 'Transfer from ACME'), tx('2026-10-30', 4200, null, 'Transfer from ACME')]);
+   const m = computeMetrics({ ...doc, period_end: '2026-10-30' });
+   assertEquals([m.pay?.monthly, m.pay?.refs], [4200, ['T4', 'T5']]);
+   assertEquals(m.regular_deposits.map((r) => r.refs), [['T4', 'T5']]);
+});
+
+Deno.test('pay cashed out the same day is "in and out", and still their pay', () => {
+   const doc = base({
+      transactions: [
+         tx('2026-08-15', 12000, null, 'Transfer from ACME'),
+         tx('2026-08-15', -12000, null, 'ATM withdrawal'),
+         tx('2026-09-15', 12000, null, 'Transfer from ACME'),
+         tx('2026-09-15', -12000, null, 'ATM withdrawal')
+      ]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.not_income?.map((x) => x.kind), ['in_and_out']);
+   assertEquals([m.pay?.monthly, m.pay?.refs], [12000, ['T1', 'T3']]);
+});

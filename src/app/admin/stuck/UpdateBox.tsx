@@ -19,6 +19,8 @@ const REFUSED: Record<string, string> = {
    no_person: 'This account is gone.',
    already_told: `Somebody sent them an update in the last ${UPDATE_HOURS} hours, so this one did not go out.`,
    not_delivered: 'It did not reach them. You can try again.',
+   heard_lately: 'They heard from us in the last 20 hours, so this one did not go out.',
+   own_card: 'Something changed since the list was made. Press “Check now” and look at their card.',
    text_length: 'The message is too short or too long.',
    moved_on: 'They did something in the meantime, so the words changed. Please read them again. Nothing was sent.'
 };
@@ -26,7 +28,7 @@ const REFUSED: Record<string, string> = {
 export const refusedWords = ({ reason, words, papers }: { reason: string; words?: string; papers?: string[] }) =>
    reason === 'papers_first'
       ? `Still missing: ${papers?.length ? papers.join(', ') : 'a paper'}. An update now would say there is nothing to do, so nothing was sent. Ask for it first: “Ask them” in New applicants, or “Ask for proof” on the call sheet.`
-      : (words ?? REFUSED[reason] ?? 'It did not go out.');
+      : (words ?? REFUSED[reason] ?? 'Something went wrong. Nothing was sent.');
 const errorWords = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.');
 
 const WAY: Record<string, string> = { Messenger: 'Messenger', push: 'a notification on their phone', email: 'email' };

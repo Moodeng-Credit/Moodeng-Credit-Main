@@ -66,9 +66,20 @@ export const nextRound = <Q extends AskQuestion>(asked: readonly Q[], still: rea
    const round = roundOf(asked) + 1;
    if (round > max) return null;
    // New ids first: the AI numbers its questions from q1 on every read, so an id says nothing about what was asked.
-   const added = freshQuestions(still.map((q, i) => ({ ...q, id: `r${round}_q${i + 1}` })), asked).slice(0, 2);
+   // One about help with paying keeps its name behind the round (aboutHelp), or its answer would not be known as one.
+   const added = freshQuestions(still.map((q, i) => ({ ...q, id: aboutHelp(q) ? `r${round}_${q.id}` : `r${round}_q${i + 1}` })), asked).slice(0, 2);
    return added.length ? { questions: [...asked, ...added], added, round, answers_reviewed_at: null } : null;
 };
+
+/**
+ * A question about other money: side income, a partner or family who helps (notAddingUp.ts otherMoney). What they say there
+ * is for the team only. The AI that reads a paper again can approve it, so it never gets these answers. Pure.
+ */
+export const aboutHelp = (q: { id: string }): boolean => /^(r\d+_)?d_help_/.test(q.id);
+const FOLLOWS = new Set(['help_partner', 'help_agree', 'help_side']);
+/** What to ask next once they answered one of those on this paper: "do they know about this loan?" only after "she earns …". Pure. */
+export const followUps = (doubts: Doubts | null, asked: readonly Asked[]): Doubts['lines'] =>
+   asked.some(aboutHelp) ? (doubts?.lines ?? []).filter((l) => FOLLOWS.has(l.key) && l.borrower) : [];
 
 /** Their answers our own papers speak against (notAddingUp.ts `debts_answer`). Pure. */
 export const againstPapers = (doubts: Doubts | null): Doubts['lines'] => (doubts?.lines ?? []).filter((l) => l.key === 'debts_answer');

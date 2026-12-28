@@ -2,6 +2,8 @@ import { sendTelegramMessage } from './telegram.ts';
 import { rewardDueDate } from './rewardDueDate.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
+import { claimedIncome, isPlacedBand, withSaidPay } from './saidPay.ts';
+import { loadSignUpPay } from './saidPayLoad.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { chatFetch } from './mainAi.ts';
@@ -124,7 +126,7 @@ Reply in JSON only:
 
 const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    const uid = loan.borrower_user_id!;
-   const [userRes, sheetRes, transcriptRes, loansRes, capRes, docRes] = await Promise.all([
+   const [userRes, sheetRes, transcriptRes, loansRes, capRes, docRes, signUp] = await Promise.all([
       svc
          .from('users')
          .select('username, created_at, profession, income_type, income_description, monthly_income, monthly_expenses, other_income, payday_type, cs, is_didit, is_world_id, redeemed_referral_code_id, loan_access_approved_at, video_call_starts_at')
@@ -134,7 +136,8 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
       svc.from('call_transcripts').select('summary, risk_level').eq('user_id', uid).not('summary', 'is', null).order('call_started_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('loans').select('id, loan_amount, created_at, funded_at, due_date, repaid_at, repayment_status, loan_status').eq('borrower_user_id', uid).not('funded_at', 'is', null).order('funded_at'),
       svc.from('borrower_loan_caps').select('cap_usd, note').eq('user_id', uid).maybeSingle(),
-      svc.from('income_documents').select('verdict, decision, score').eq('user_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      svc.from('income_documents').select('verdict, decision, score').eq('user_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      loadSignUpPay(svc, uid)
    ]);
    const user = userRes.data ?? {};
 
@@ -178,6 +181,7 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
 
    return {
       user,
+      signUp,
       onboarding,
       sheet: sheetRes.data ?? null,
       transcript: transcriptRes.data ?? null,
@@ -292,6 +296,10 @@ const storeNextLoanRead = async (svc: SupabaseClient, loan: Loan, read: Read) =>
    }
 };
 
+/** Our own pay band, said as ours: it is not in the sign-up form, and it can be lower than what they said. Pure. */
+export const placedPayLine = (code: unknown): string[] =>
+   isPlacedBand(code) ? [`PAY BAND WE PLACED THEM IN (ours, not their words: the lower of what they said and what their papers show): ${claimedIncome(code)!.label} a month`] : [];
+
 /** Post the read as a reply to the "Loan repaid" card. Never throws. */
 export const postRepayNextLoanRead = async (
    svc: SupabaseClient,
@@ -326,7 +334,8 @@ export const postRepayNextLoanRead = async (
          `NEXT LOAN: ${ctx.verified ? `up to ${usd(ctx.nextAmount)}, repay about ${usd(Math.round(ctx.nextAmount * 1.1 * 100) / 100)}` : 'not ID-verified, no increase'}`,
          `ONBOARDING: ${ctx.onboarding}`,
          `LOAN HISTORY (oldest first): ${JSON.stringify(ctx.history)}`,
-         `SIGN-UP FORM: ${JSON.stringify(ctx.user)}`,
+         `SIGN-UP FORM: ${JSON.stringify(withSaidPay(ctx.user, ctx.signUp))}`,
+         ...placedPayLine(ctx.user.monthly_income),
          `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(deepWithoutPasswords(ctx.sheet)) : 'none'}`,
          `ZOOM CALL SUMMARY: ${ctx.transcript ? JSON.stringify(ctx.transcript) : 'none'}`,
          `PROOF OF INCOME: ${ctx.doc ? JSON.stringify(ctx.doc) : 'none'}`,

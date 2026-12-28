@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
-import { type FundSignal, fundSignals, linkLine, type SignalTopic } from '@/components/funding/fundSignals';
+import { type FundSignal, fundSignals, linkLine, payBandLine, type SignalTopic } from '@/components/funding/fundSignals';
 import type { useBorrowerRead } from '@/components/funding/useBorrowerRead';
 
 import { BentoState } from '@/app/admin/bento/Bento';
@@ -181,7 +181,7 @@ const evidence = (input: TierPanelInput): string[] => {
             d.team_decision && `team: ${d.team_decision}`
          )
       ),
-      input.signup_income_band_usd && `Sign-up answer: $${input.signup_income_band_usd.replace('_', ' to ').replace('plus', '+')} a month`,
+      payBandLine(input.signup_income_band_usd),
       ps?.score != null && line(`Pre-screening: ${ps.score}/100`, ps.verdict),
       input.team_tier_note && `Team note: ${input.team_tier_note}`,
       input.payday && `Payday: ${input.payday}`

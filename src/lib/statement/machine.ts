@@ -80,6 +80,7 @@ export type View =
    | 'read'
    | 'saw'
    | 'follow'
+   | 'users'
    | 'quiet'
    | 'done'
    | 'cant'

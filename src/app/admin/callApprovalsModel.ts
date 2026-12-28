@@ -1,4 +1,5 @@
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
+import { splitByAge } from '@/app/admin/freshRequest';
 
 // Sorting for the Call approvals tab: who needs a decision now, whose call is still ahead, and
 // which calls are done (approved, no-show, rejected). Kept pure so it's unit-testable.
@@ -80,6 +81,18 @@ export const groupCallApprovals = (rows: AdminCallApprovalRow[], now: number): C
 const waitingSinceMs = (row: AdminCallApprovalRow): number | null => {
    const at = startMs(row) || Date.parse(row.request?.createdAt ?? '');
    return Number.isNaN(at) ? null : at;
+};
+
+// This week's calls to decide and the older ones, the same split as on Home (freshRequest.ts).
+export const splitCalls = (
+   rows: AdminCallApprovalRow[],
+   now: number
+): { recent: AdminCallApprovalRow[]; older: AdminCallApprovalRow[] } => {
+   const { recent, older } = splitByAge(
+      rows.map((row) => ({ id: row.userId, waitingSince: row.callStartsAt ?? row.request?.createdAt, row })),
+      now
+   );
+   return { recent: recent.map((item) => item.row), older: older.map((item) => item.row) };
 };
 
 // "waiting 3 days", counted in whole days.

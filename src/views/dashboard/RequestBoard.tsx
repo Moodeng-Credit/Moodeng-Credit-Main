@@ -25,6 +25,7 @@ import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ReachStep, { useReachCard } from '@/components/aboutYou/ReachStep';
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
+import NextStepCard from '@/components/NextStepCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
@@ -40,6 +41,7 @@ import { useClickOutside } from '@/hooks/useClickOutside';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
+import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
@@ -67,6 +69,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { openLoanFirst } from '@/lib/openLoanFirst';
+import { requestAlreadyIn } from '@/lib/requestAlreadyIn';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
 import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
@@ -80,6 +83,7 @@ import {
 import { ID_PATHS } from '@/lib/idTrack';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { lazyPage } from '@/lib/lazyPage';
+import { isCallStep } from '@/lib/nextStepModel';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
@@ -125,6 +129,7 @@ import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestMo
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import LoanDealCard from '@/views/dashboard/components/LoanDealCard';
 import OpenLoanFirstCard, { OldLoanFirst } from '@/views/dashboard/components/OpenLoanFirstCard';
+import RequestAlreadyInCard from '@/views/dashboard/components/RequestAlreadyInCard';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import OldLoanCard from '@/views/dashboard-v2/components/OldLoanCard';
 import { CurrentLimitProvider } from '@/views/dashboard-v2/currentLimit';
@@ -763,31 +768,21 @@ function RequestBoard$() {
    // still to pay instead of a form with $0 to borrow. Not while a request is being sent (it uses the limit itself),
    // in the tours, or for Indonesia (its own form). `formOpen` is the form really being on screen: the question cards
    // before it, the saved request and the team's copy all follow it.
-   const payFirst = useMemo(
-      () =>
-         isAuthenticated &&
-         isBorrower &&
-         !isIndo &&
-         !isReferralTestMode &&
-         !isLenderTourPreview &&
-         !shouldShowBorrowerTour &&
-         !isSubmitting &&
-         effectiveCreditLimit > 0 &&
-         availableCreditLimit <= 0
-            ? openLoanFirst(borrowerCreditLoans)
-            : null,
-      [
-         availableCreditLimit,
-         borrowerCreditLoans,
-         effectiveCreditLimit,
-         isAuthenticated,
-         isBorrower,
-         isIndo,
-         isLenderTourPreview,
-         isReferralTestMode,
-         isSubmitting,
-         shouldShowBorrowerTour
-      ]
+   const isLimitUsedUp =
+      isAuthenticated &&
+      isBorrower &&
+      !isIndo &&
+      !isReferralTestMode &&
+      !isLenderTourPreview &&
+      !shouldShowBorrowerTour &&
+      !isSubmitting &&
+      effectiveCreditLimit > 0 &&
+      availableCreditLimit <= 0;
+   const payFirst = useMemo(() => (isLimitUsedUp ? openLoanFirst(borrowerCreditLoans) : null), [borrowerCreditLoans, isLimitUsedUp]);
+   // The same with nothing to pay yet: a request that waits uses the whole limit, so say it is already in.
+   const requestIn = useMemo(
+      () => (isLimitUsedUp && payFirst === null ? requestAlreadyIn(borrowerCreditLoans) : null),
+      [borrowerCreditLoans, isLimitUsedUp, payFirst]
    );
    const cardsV2 = useCardsV2Enabled();
    // Their old loan plan (src/lib/oldLoanPlan.ts), only once the form is wanted; null for everyone else.
@@ -811,7 +806,9 @@ function RequestBoard$() {
       opened: showModal && payFirst === null && !signFirst && !signDealFirst,
       ready: hasLoadedRequestBoardLoans
    });
-   const formOpen = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   // A raise they claim there can free part of the limit: only after it, "your request is already in".
+   const formWanted = showModal && payFirst === null && !signFirst && !signDealFirst && claimFirst.step === 'form';
+   const formOpen = formWanted && requestIn === null;
    const handleClaimedFirst = (newLimit: number) => {
       claimFirst.onClaimed();
       const amount = amountAfterClaim(loanAmount, availableCreditLimit, newLimit - usedCreditAmount);
@@ -1021,11 +1018,13 @@ function RequestBoard$() {
    const canMirrorTeamDraft = Boolean(user?.id) && effectiveUser?.id === user?.id && isBorrower;
    // "Your request" (switch request_status_card): where their request is and what is missing. Off = nothing below changes.
    const myRequest = useRequestStatus(canMirrorTeamDraft && !shouldShowBorrowerTour ? user?.id : null);
+   // Their next step in the words home uses, in place of the apply card.
+   const boardNext = useNextStepInstead(user, journey, canMirrorTeamDraft && !shouldShowBorrowerTour && !isIndo);
    const refreshMyRequestRef = useRef(myRequest.refresh);
    refreshMyRequestRef.current = myRequest.refresh;
    const cardLanguage = locale === 'fil' ? 'fil' : 'en';
    const [dismissedRequest, setDismissedRequest] = useState(dismissedRequestCard);
-   const draftInMotion = !formOpen && !payFirst && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
+   const draftInMotion = !formOpen && !payFirst && !requestIn && myRequest.read?.request?.stage === 'draft' ? myRequest.read.request : null;
    const myDraft = draftInMotion && requestCardId(draftInMotion) !== dismissedRequest ? draftInMotion : null;
    const pendingTeamDraftRef = useRef<LoanRequestDraftRow | null>(null);
    const teamDraftTimerRef = useRef<number | null>(null);
@@ -1067,9 +1066,9 @@ function RequestBoard$() {
    useEffect(() => flushTeamDraft, [flushTeamDraft]);
    useEffect(() => {
       // The loans can load a moment after the form opened: with nothing left to borrow, what it had is not a request.
-      if (payFirst) cancelTeamDraft();
+      if (payFirst || requestIn) cancelTeamDraft();
       else if (!formOpen) flushTeamDraft();
-   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst]);
+   }, [cancelTeamDraft, flushTeamDraft, formOpen, payFirst, requestIn]);
    const writeTeamDraftNow = useCallback(
       (step: LoanRequestStopStep) => {
          if (!canMirrorTeamDraft) return;
@@ -1320,7 +1319,7 @@ function RequestBoard$() {
             return;
          }
 
-         if (freshAvailable <= 0 && payFirst) {
+         if (freshAvailable <= 0 && (payFirst || requestIn)) {
             setShowModal(true);
             return;
          }
@@ -1751,7 +1750,7 @@ function RequestBoard$() {
               {
                  target: '[data-tour-target="loan-repayment-amount"]',
                  title: 'Your repayment is set for you',
-                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).',
+                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 31 days).',
                  durationMs: 6400
               },
               {
@@ -2565,6 +2564,16 @@ function RequestBoard$() {
       setPendingSubmittedRequestId(null);
    }, [pendingSubmittedRequestId]);
 
+   // From the "your request is already in" card: to that request on the board, like after sending it.
+   const handleSeeMyRequest = () => {
+      handleCloseModal();
+      if (!requestIn) return;
+      setSearchLoan('');
+      setCustomAmount('');
+      setFilters(getDefaultRequestFilters());
+      setHighlightedRequestId(requestIn.loanId);
+   };
+
    const firstName = user?.displayName?.split(' ')[0] || user?.username?.split(' ')[0] || user?.username || 'there';
    const displayFirstName =
       effectiveUser?.displayName?.split(' ')[0] || effectiveUser?.username?.split(' ')[0] || effectiveUser?.username || firstName;
@@ -2708,10 +2717,12 @@ function RequestBoard$() {
                                              </span>
                                              <span className="whitespace-nowrap text-md-b3 font-semibold text-md-red-800">Not Verified</span>
                                           </span>
-                                          {/* Narrow phones: the journey card right below has the same action as a big button. */}
-                                          <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
-                                             <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
-                                          </span>
+                                          {/* The card right below has the same action as a big button (always, once it is their next step). */}
+                                          {boardNext.card || boardNext.soon ? null : (
+                                             <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
+                                                <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
+                                             </span>
+                                          )}
                                        </button>
                                     )
                                  ) : (
@@ -2824,11 +2835,12 @@ function RequestBoard$() {
                   ) : null}
 
                   {/* Missing Messenger or WhatsApp: say so before they fill in a request. */}
-                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? <ContactLinesCard next="loan" /> : null}
+                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode && !boardNext.card ? <ContactLinesCard next="loan" /> : null}
 
                   {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public. An unsent request takes its
-                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. */}
-                  {myDraft && myRequest.card ? (
+                      place (its ✕ brings Apply back): only they see it, and a tap goes to what is missing. Not while the call
+                      comes first. */}
+                  {myDraft && myRequest.card && !isCallStep(boardNext.card) ? (
                      <RequestStatusCard
                         busy={isOpeningLoanRequest}
                         card={myRequest.card}
@@ -2837,6 +2849,12 @@ function RequestBoard$() {
                         onDismiss={() => setDismissedRequest(dismissRequestCard(myDraft))}
                         request={myDraft}
                      />
+                  ) : boardNext.card ? (
+                     <div data-tour-target="request-apply-card">
+                        <NextStepCard card={boardNext.card} language={cardLanguage} where="board" />
+                     </div>
+                  ) : boardNext.soon ? (
+                     <div aria-hidden="true" className="h-[196px] rounded-md-lg border border-[#f0f0f0] bg-md-primary-100" />
                   ) : isAuthenticated && isBorrower && hasSelectedRole ? (
                      <div
                         className={`bg-md-primary-100 border rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3 ${
@@ -3205,6 +3223,9 @@ function RequestBoard$() {
             <OldLoanFirst onClose={handleCloseModal}>
                <LoanDealCard deal={loanDeal} locale={locale} />
             </OldLoanFirst>
+         ) : null}
+         {formWanted && requestIn ? (
+            <RequestAlreadyInCard onSee={handleSeeMyRequest} request={requestIn} status={sentRequestCard(myRequest.read, requestIn.loanId)} />
          ) : null}
          {showModal && claimFirst.step === 'wait' && payFirst === null && !signFirst && !signDealFirst ? <LoanFormLoading /> : null}
          {claimFirst.step === 'claim' ? (

@@ -25,6 +25,7 @@ import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchCha
 
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
+import NextStepCard from '@/components/NextStepCard';
 import PayOnlyInApp from '@/components/PayOnlyInApp';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -40,6 +41,7 @@ import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
+import { useNextStepInstead } from '@/hooks/useNextStepInstead';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { autoPaySaidNo, useAutoRepayActiveLoans, useAutoRepayNotPaying } from '@/hooks/useAutoRepaySetup';
 import { FUNDED_EPS, missingCents } from '@/views/repay/missingCents';
@@ -1085,6 +1087,12 @@ export default function Repay() {
    const journey = useVerificationJourney();
    const hasCompletedBaseWalletSetup = baseWalletLock.isConfirmedBorrowerWallet;
    const hasPaidBefore = usePreviewLoans ? previewAllPaid : paidLoans(repayLoans, user.id).length > 0;
+   // Nothing to pay and never had a loan: their next step in the words home uses, not in words of this page.
+   const nextInstead = useNextStepInstead(
+      user,
+      journey,
+      user?.userRole === 'borrower' && !selectedLoan && !hasPaidBefore && !usePreviewLoans && !isWaltRepay
+   );
    const emptyRepayState = !selectedLoan
       ? hasPaidBefore
          ? {
@@ -4126,6 +4134,17 @@ export default function Repay() {
                         </span>
                      </div>
                   </section>
+            ) : nextInstead.card ? (
+               <section className="flex flex-col gap-4 px-5 pt-6">
+                  <NextStepCard card={nextInstead.card} language={locale === 'fil' ? 'fil' : 'en'} where="repay" />
+                  {nextInstead.card.turn === 'none' ? null : (
+                     <p className="px-3 text-center text-md-b2 font-medium leading-[21px] text-md-neutral-1000">
+                        Repayments will show here after a moo-lender funds your first loan.
+                     </p>
+                  )}
+               </section>
+            ) : nextInstead.soon ? (
+               <section aria-hidden="true" className="min-h-[430px]" />
             ) : (
                <section className="flex min-h-[430px] flex-col items-center justify-center px-6 text-center">
                   <h2 className="text-md-h5 font-semibold text-[#040033]">{emptyRepayState?.title ?? 'No repayments yet'}</h2>

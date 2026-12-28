@@ -43,7 +43,7 @@ stable security definer
 set search_path to ''
 as $function$
   with who as (
-    select u.*, c.last_seen_at as seen, c.stopped_at as stopped, c.last_out_at as wrote_out
+    select u.*, c.last_seen_at as seen, c.stopped_at as stopped, c.last_out_at as wrote_out, c.team_typed_at as team_typed
     from public.users u
     join public.messenger_contacts c on c.contact_id = u.messenger_psid
     where u.messenger_verified_at is not null
@@ -62,8 +62,14 @@ as $function$
         -- The same chat on another account the team has decided on: this one is a left-over.
         when exists (select 1 from public.users o where o.messenger_psid = w.messenger_psid and o.id <> w.id
                        and (o.loan_access_status::text in ('approved', 'rejected') or o.blocked_for_good_at is not null)) then 'other_account'
+        when exists (select 1 from public.same_email_accounts(w.id) m join public.users o on o.id = m.id
+                      where o.loan_access_status::text in ('approved', 'rejected') or o.blocked_for_good_at is not null) then 'other_account'
         when w.stopped >= w.seen then 'stopped'
         when w.seen <= now() - interval '23 hours' then 'chat_closed'
+        -- As in quiet_rows: no loan any more, something they asked that nobody answered, a person of the team wrote by hand.
+        when sc.problem = 'no_loan' and sc.problem_at >= w.seen - interval '1 hour' then 'said_no_loan'
+        when sc.problem <> 'none' and not coalesce(sc.answered, false) then 'waits_for_us'
+        when w.team_typed > now() - interval '20 hours' then 'team_in_chat'
         when exists (select 1 from public.still_interested s where s.contact_id = w.messenger_psid and s.answer = 'no' and s.asked_at > now() - interval '90 days') then 'said_no'
         when exists (select 1 from public.still_interested s where s.contact_id = w.messenger_psid and s.asked_at > now() - interval '12 hours') then 'asked_lately'
         when (select count(*) from public.still_interested s where s.contact_id = w.messenger_psid and s.asked_at > now() - interval '14 days') >= 3 then 'asked_enough'
@@ -80,6 +86,7 @@ as $function$
              and not exists (select 1 from public.pre_screenings p where p.user_id = w.id and (p.status <> 'open' or p.team_decision is not null)) then 'signup_reminder'
       end as skip
     from who w
+    left join public.stuck_chats sc on sc.user_id = w.id
   )
   select l.id, l.messenger_psid, l.seen, l.wrote_out, l.asked, l.last_step, l.told_at, l.skip
   from looked l

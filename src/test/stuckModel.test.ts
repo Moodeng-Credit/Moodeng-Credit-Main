@@ -5,28 +5,27 @@ import { STAGES as REQUEST_STAGES } from '@/app/admin/requestPipeline';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import {
    blockerWords,
+   checklistAnswer,
    detailFacts,
-   homeSummary,
-   isPathsMissing,
+   isChecklistMissing,
    isListMissing,
+   isPathsMissing,
    LIST_DAYS,
    onList,
+   parseChecklist,
+   quietRows,
    reachView,
    rowLinks,
    seenWords,
+   type SortKey,
    stageWords,
    type StuckFacts,
    stuckRow,
    stuckRows,
-   type SortKey,
    stuckView,
-   updateSeen,
    tabCounts,
    toldWords,
-   checklistAnswer,
-   isChecklistMissing,
-   parseChecklist,
-   quietRows,
+   updateSeen,
    whereNow
 } from '@/app/admin/stuck/stuckModel';
 
@@ -389,7 +388,10 @@ describe('stuck people: the lists', () => {
       expect(rows.find((r) => r.userId === 'u-elmer')?.update).toEqual({ words: 'Update sent 3 h ago by Rosa', fresh: true });
       const at = '2026-12-24T12:00:00Z';
       expect(updateSeen({ at, by: null, ways: ['email'] }, NOW)).toEqual({ words: 'Update sent 17 h ago', fresh: false });
-      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({ words: 'Update sent 3 h ago, it reached nobody', fresh: false });
+      expect(updateSeen({ at: '2026-12-25T02:00:00Z', by: 'Rosa', ways: [] }, NOW)).toEqual({
+         words: 'Update sent 3 h ago, it reached nobody',
+         fresh: false
+      });
       expect(updateSeen(null, NOW)).toBeNull();
    });
 
@@ -414,22 +416,7 @@ describe('stuck people: the lists', () => {
    });
 });
 
-describe('stuck people: Home, the person page, and where a row leads', () => {
-   it('Home: the three numbers and the five closest to a loan', () => {
-      const home = homeSummary(rows, NOW);
-      expect(home.line).toBe('3 need you · 7 waiting on them · 1 our system');
-      expect(home.top.map((r) => `${r.name} ${r.path?.here} ${r.waiting}`)).toEqual([
-         'Bea Cruz request 5 days',
-         'Faye Villanueva payslip 3 days',
-         'Elmer Dela Cruz call 7 days',
-         'Carlo Mendoza call 22 h',
-         'Ana Reyes yes 2 days'
-      ]);
-      expect(home.steps).toEqual(stuckView(rows, { tab: 'all' }).steps);
-      expect(homeSummary(stuckRows([person({ whose: 'us' })], NOW), NOW).line).toBe('1 needs you · 0 waiting on them · 0 our system');
-      expect(homeSummary([], NOW).top).toEqual([]);
-   });
-
+describe('stuck people: the person page, and where a row leads', () => {
    it('the person page: step, the same sentence, how long; nothing for someone who is not stuck', () => {
       expect(whereNow(STUCK_FIXTURES, 'u-gino', NOW)?.words).toBe(
          `Started, not finished · ${STUCK_FIXTURES.find((f) => f.user_id === 'u-gino')?.team_line}`
@@ -501,7 +488,12 @@ describe('the one checklist', () => {
       const c = parseChecklist({
          answer: 'us',
          line: 'Nobody decided yet.',
-         lines: [{ key: 'id', label: 'ID', state: 'done', text: 'checked' }, { key: 'x', label: 'New', state: 'odd', text: '' }, null, { key: 'pay', label: 'Pay', state: 'person' }]
+         lines: [
+            { key: 'id', label: 'ID', state: 'done', text: 'checked' },
+            { key: 'x', label: 'New', state: 'odd', text: '' },
+            null,
+            { key: 'pay', label: 'Pay', state: 'person' }
+         ]
       });
       expect(c?.lines).toEqual([
          { key: 'id', label: 'ID', state: 'done', text: 'checked' },

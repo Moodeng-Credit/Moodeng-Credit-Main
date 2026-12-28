@@ -66,6 +66,14 @@ export const cashOutQuestion = (lang: CashOutLang, firstLoan = false) =>
 // The funded card's second button.
 export const CASH_OUT_BUTTON = { title: '💸 How to cash out', url: CASH_OUT_URL };
 
+/** Our own spoken video of the whole way (George, 2026-12-28), opened in their language; the page
+ *  (public/cash-out-video.html) has Tagalog and English, so a wrong guess is one tap away. */
+export const cashOutVideoUrl = (app: 'gcrypto' | 'pdax', lang: CashOutLang) => `${SITE}/watch/${app}/${lang}`;
+export const watchButton = (app: 'gcrypto' | 'pdax', lang: CashOutLang) => ({
+   title: lang === 'fil' ? '▶️ Panoorin' : '▶️ Watch how',
+   url: cashOutVideoUrl(app, lang)
+});
+
 const NAMES: Array<[RegExp, CashOutChoice]> = [
    [/^(bank\s*)?qr(\s*code)?$/, 'qr'],
    [/^g\s*crypto$/, 'gcrypto'],
@@ -144,7 +152,9 @@ const FIL_TEXT: Record<CashOutChoice, string> = {
 /** The steps for one way, plus a card with its buttons. */
 export const buildCashOutReply = (choice: CashOutChoice, lang: CashOutLang = 'en'): { text: string; card: MessengerCard } => {
    const reply = buildEnglishReply(choice);
-   return lang === 'fil' ? { ...reply, text: FIL_TEXT[choice] } : reply;
+   if (lang !== 'fil') return reply;
+   const card = choice === 'gcrypto' || choice === 'pdax' ? { ...reply.card, moreButtons: [watchButton(choice, 'fil')] } : reply.card;
+   return { text: FIL_TEXT[choice], card };
 };
 
 const buildEnglishReply = (choice: CashOutChoice): { text: string; card: MessengerCard } => {
@@ -175,7 +185,7 @@ const buildEnglishReply = (choice: CashOutChoice): { text: string; card: Messeng
             card: {
                title: 'GCrypto: USDC on Base',
                button: { title: 'Cash out now', url: CASH_OUT_URL },
-               moreButtons: [{ title: '▶️ Watch how', url: 'https://www.youtube.com/watch?v=m5-cD7v4SLg' }]
+               moreButtons: [watchButton('gcrypto', 'en')]
             }
          };
       case 'pdax':
@@ -193,10 +203,7 @@ const buildEnglishReply = (choice: CashOutChoice): { text: string; card: Messeng
             card: {
                title: 'PDAX: USDC on Base',
                button: { title: 'Cash out now', url: CASH_OUT_URL },
-               moreButtons: [
-                  { title: '▶️ Find address', url: 'https://www.youtube.com/watch?v=q8F8H1UzBEU' },
-                  { title: '▶️ Sell for pesos', url: 'https://www.youtube.com/shorts/IyObBHW3Sbg' }
-               ]
+               moreButtons: [watchButton('pdax', 'en')]
             }
          };
       case 'maya':

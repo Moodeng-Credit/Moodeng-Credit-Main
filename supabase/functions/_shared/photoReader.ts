@@ -11,6 +11,7 @@
 //
 // Plugged in through PdfOpen.photoReader (incomeDocs.ts extractOnce), so every form that reads a paper uses it.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { CLAUDE_MODEL } from './claudeLine.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
@@ -38,7 +39,7 @@ export type PhotoReader = {
 /** The tested words, said to be for a history only: payslips, bills and letters come through the same reader. */
 export const PHOTO_NOTE = `
 
-The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE}`;
+The next part is only for a picture that shows a transaction history. For any other paper, skip it.${STATEMENT_NOTE} Also add a top-level "institution_shown": "yes" when the bank's or app's own name, or its logo with the name in it, can be read in this picture; "no" when it can't, also when you know the bank only from the colours, the layout or the words in the rows. A bank named inside a transaction is not the name of this account.`;
 
 const picture = (p: PagePhoto): GeminiPart => ({ inlineData: { mimeType: p.mime, data: p.data } });
 
@@ -68,12 +69,18 @@ export type PhotoReaderDeps = {
    /** Tokens and tries of each request (Test lab). */
    onUsage?: (u: { input: number; output: number; tries: number }) => void;
    alert?: (source: string, status: number) => Promise<void>;
+   /** Claude may read these pictures when it is the paper reader (claudeLine.ts): only where a paper can wait. Absent = Gemini. */
+   line?: boolean;
 };
 
 export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
    const deadline = Date.now() + (deps.budgetMs ?? PHOTO_READER_BUDGET_MS);
+   let claude = false;
    return {
-      model: GEMINI_MODEL,
+      /** Who read the pictures so far: Claude's batch once it gave an answer. */
+      get model() {
+         return claude ? CLAUDE_MODEL : GEMINI_MODEL;
+      },
       ...(deps.dates ? { dates: deps.dates } : {}),
       read: async (photos, { system, feature, together }) => {
          const key = await deps.key().catch(() => null);
@@ -83,12 +90,13 @@ export const makePhotoReader = (deps: PhotoReaderDeps): PhotoReader => {
             photoRequests(photos, together).map((parts) =>
                callAskingAgain(
                   (signal) =>
-                     geminiTry(key, statementRequest(parts, 'high', now, ARM_MAX_OUTPUT_TOKENS, system), signal, deps.fetchImpl ?? fetch, GEMINI_MODEL, feature),
+                     geminiTry(key, statementRequest(parts, 'high', now, ARM_MAX_OUTPUT_TOKENS, system), signal, deps.fetchImpl ?? fetch, GEMINI_MODEL, feature, deps.line === true),
                   { ...deps.calls, deadline }
                )
             )
          );
          for (const o of outcomes) deps.onUsage?.({ input: o.input, output: o.output, tries: o.tries });
+         if (outcomes.some((o) => o.by === CLAUDE_MODEL && o.raw)) claude = true;
          const error = callsError(outcomes);
          const slow = outcomes.filter((o) => o.asks > 1).length;
          if (slow) console.warn(JSON.stringify({ evt: 'photo_reader_slow', photos: outcomes.length, asked_again: slow, ms: Date.now() - now, error }));
@@ -142,8 +150,8 @@ export const resetPhotoReaderCache = (): void => {
  * What a reader's options get: { photoReader } when the switch is on, else nothing. Made for ONE read: its time starts
  * now. Never throws; a switch that can't be read is off.
  */
-export const photoReaderFor = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, opts: { budgetMs?: number } = {}): Promise<{ photoReader?: PhotoReader }> =>
+export const photoReaderFor = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, opts: { budgetMs?: number; line?: boolean } = {}): Promise<{ photoReader?: PhotoReader }> =>
    photoReaderIf(await switchOn(svc), svc, opts);
 /** The same, for a form that already read the switch with its other settings. */
-export const photoReaderIf = (on: boolean, svc: Pick<SupabaseClient, 'rpc'>, opts: { budgetMs?: number } = {}): { photoReader?: PhotoReader } =>
+export const photoReaderIf = (on: boolean, svc: Pick<SupabaseClient, 'rpc'>, opts: { budgetMs?: number; line?: boolean } = {}): { photoReader?: PhotoReader } =>
    on ? { photoReader: makePhotoReader({ key: () => geminiKeyOf(svc), dates: () => historyDatesOn(svc), ...opts }) } : {};

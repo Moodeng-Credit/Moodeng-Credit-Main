@@ -178,6 +178,13 @@ export function nextStepWords(
             line: 'Pick a new time to keep going.',
             action: 'Pick a new time'
          };
+      case 'call_released':
+         return {
+            turn: c.you,
+            title: 'Your call time was not confirmed',
+            line: 'Pick a new time to keep going.',
+            action: 'Pick a new time'
+         };
       // The time passed over a day ago and nobody wrote down if they joined: nobody "missed" anybody.
       case 'call_again':
          return {

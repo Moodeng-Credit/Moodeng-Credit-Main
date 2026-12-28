@@ -1,6 +1,5 @@
 // "How do you get paid?": the saved answer, and the team's line about it on a loan request. Kept apart from payRoute.ts
 // (which reads the histories) so the loan-request function only carries this much.
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { currencyOf, PER_USD, typedMoney } from './foreignPay.ts';
 import { landedInstead } from './payLanded.ts';
@@ -68,7 +67,9 @@ export const payRouteFrom = (v: unknown): PayRoute | null => {
    return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, ...own, who: o.who!, from: line(o.from, 60), ...(line(o.was, 40) ? { was: line(o.was, 40) } : {}) };
 };
 
-type Svc = Pick<SupabaseClient, 'from'>;
+// The website's type check reads this file too (theirBank.ts), so no import from the web here.
+// deno-lint-ignore no-explicit-any
+type Svc = { from: (table: string) => any };
 const ICON: Record<PayRouteCheck['status'], string> = { matched: '✅', mismatch: '⚠️', not_found: '⚠️', no_history: '❔', cash: '💵' };
 /**
  * The team's line on a loan request: what they said, and what their history shows. `landing` = their pay_landings row: pay

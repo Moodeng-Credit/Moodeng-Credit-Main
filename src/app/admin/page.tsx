@@ -27,6 +27,7 @@ import {
    UsersStagesChart
 } from '@/app/admin/charts/lazyCharts';
 import ClaudeReadsSection from '@/app/admin/claudeReads/ClaudeReadsSection';
+import ReaderStrip from '@/app/admin/claudeReads/ReaderStrip';
 import CollectSection from '@/app/admin/collect/CollectSection';
 import { lateGroup } from '@/app/admin/collect/lateItems';
 import { useLateCounts } from '@/app/admin/collect/useLateCounts';
@@ -36,6 +37,7 @@ import FilloutSection from '@/app/admin/FilloutSection';
 import FraudSection from '@/app/admin/FraudSection';
 import { homeChipCounts } from '@/app/admin/home/homeWorkModel';
 import { useHomeWork } from '@/app/admin/home/homeWorkStore';
+import RequestsWaiting from '@/app/admin/home/RequestsWaiting';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
@@ -554,6 +556,8 @@ function AdminPanel() {
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
+         {/* On the Requests page they are the list itself. */}
+         {activeTab === 'requests' ? null : <RequestsWaiting group={work.find((group) => group.key === 'requests')} />}
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
          ) : null}
@@ -729,7 +733,7 @@ function AdminPanel() {
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
          {activeTab === 'new-applicants' ? <NewApplicantsSection /> : null}
-         {activeTab === 'claude-reads' ? <ClaudeReadsSection /> : null}
+         {activeTab === 'claude-reads' ? <ClaudeReadsSection top={<ReaderStrip />} /> : null}
          {activeTab === 'stuck' ? <StuckPeopleSection /> : null}
          {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
          {activeTab === 'ai-rules' ? <AiRulesSection /> : null}

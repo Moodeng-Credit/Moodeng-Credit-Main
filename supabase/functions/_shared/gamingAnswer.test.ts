@@ -155,3 +155,28 @@ Deno.test('no long dash in a question, and none says what a good answer is', () 
 Deno.test('an agent never gets an automatic yes', () => {
    assert(plainRedFlags({ answers: said(AGENT) } as never).some((f) => f.includes('agent for a betting site')));
 });
+
+// ---- "Does money for other people pass through your GCash or bank?" (2026-12-27) ------------------------
+const PASS = (kinds: string, name: string, jobs = '') =>
+   `Yes, money for other people passes through: ${kinds}.${jobs ? ` What I do there: ${jobs}.` : ''} App, site or business: ${name}. I earn about ₱3,000 a month. Whose account: my own.`;
+const APP = 'I work with an app or site';
+const LOAD = 'I sell load or pay bills for people';
+
+Deno.test('the new question: "only my own money" and honest work are nothing for the team', () => {
+   for (const ok of ['No, only my own money.', 'No', PASS(LOAD, 'my sari-sari store'), PASS(APP, 'Grab'), PASS(`${LOAD}, something else`, 'Ana’s Bakery')])
+      assertEquals([freetimeGamblingFlag(said(ok)), agentSaidIn(said(ok))], [null, null], ok);
+});
+
+Deno.test('the new question: a site on the betting list, or betting we found, makes it work for one', () => {
+   const site = said(PASS(APP, 'BingoPlus', 'people sign up with my link'));
+   assertEquals(agentSaidIn(site)?.jobs, ['I work with an app or site', 'people sign up with my link']);
+   const flag = freetimeGamblingFlag(site);
+   assert(flag?.startsWith('🎰 Betting / game money in their answers:'), String(flag));
+   assert(heldKind(flag!) !== null);
+   // The name says nothing to us, until betting shows in their history.
+   const unknown = said(PASS(APP, 'Lucky Hippo'));
+   assertEquals(agentSaidIn(unknown), null);
+   assert(agentSaidIn(unknown, true));
+   // Load for the neighbours never makes anybody an agent by itself.
+   assertEquals(agentSaidIn(said(PASS(LOAD, 'my store')), true), null);
+});

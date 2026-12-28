@@ -47,10 +47,11 @@ Deno.test('the AI is down, or the save did not take: a person reads it', async (
 });
 
 Deno.test('messages: the question, the agreement', () => {
-   const q = sendMessage([{ id: 'bet_explain', kind: 'question', label: 'Who made the betting payments?', hint: 'We saw payments to Play Zone in your history.' }], null, BETTING_RULE);
-   assertStringIncludes(q.body, 'waiting, not rejected. We saw payments to Play Zone');
+   const q = sendMessage([{ id: 'bet_explain', kind: 'question', label: 'About some payments in your history', hint: 'We saw payments to Play Zone in your history.' }], null, BETTING_RULE);
+   assertStringIncludes(q.body, 'waiting, not rejected. We have one question about your money history');
+   assert(!q.body.includes('Play Zone'));
    const c = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'x', terms: 'limit' }], null, BETTING_RULE);
-   assert(!c.title.includes('proof') && c.body.includes('agreement about betting'));
+   assert(!c.title.includes('proof') && c.body.includes('read our agreement') && !/bet/i.test(c.body));
 });
 
 Deno.test('the team lines say what happened', () => {

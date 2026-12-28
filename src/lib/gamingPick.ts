@@ -105,3 +105,74 @@ export const gamingAnswerText = (m: GamingPick): string => {
       .join(' ')
       .slice(0, 600);
 };
+
+// ---- "Does money for other people pass through your GCash or bank?" ---------------------------------
+// In its place since 2026-12-27 (George: "if we keep telling them upfront users will find ways to hiding it"). Same id. It asks
+// about the money and names no reason, and it finds more than the old one did: whoever works for a betting site moves other
+// people's money, and so does whoever cashes in or sells load for the neighbours. Both are honest answers and neither is a no.
+
+/** The question from before. A sign-up that started with it keeps it, taps and all. */
+export const OLD_GAMING_TEXT = 'Do you play games, bet, or work as an agent for a betting site?';
+/** The page shows the new taps, unless this sign-up started with the old question. Pure. */
+export const asksMoney = (question: { id: string; text: string }): boolean => question.id === GAMING_ID && question.text !== OLD_GAMING_TEXT;
+
+export type PassChoice = 'own' | 'load' | 'cash' | 'app' | 'other';
+export const PASS_CHOICES: ReadonlyArray<{ id: PassChoice; label: string }> = [
+   { id: 'own', label: 'No, only my own money' },
+   { id: 'load', label: 'Yes, I sell load or pay bills for people' },
+   { id: 'cash', label: 'Yes, I cash in or cash out for people' },
+   { id: 'app', label: 'Yes, for an app or site I work with' },
+   { id: 'other', label: 'Yes, something else' }
+];
+/** [what they tap, what the answer says] */
+export const PASS_JOBS: ReadonlyArray<[string, string]> = [
+   ['People sign up with my link', 'people sign up with my link'],
+   ['I load accounts for people', 'I load accounts for people'],
+   ['I cash out for people', 'I cash out for people'],
+   ['Another job there', 'another job there']
+];
+export const PASS_ACCOUNT: ReadonlyArray<[string, string]> = [
+   ['My own', 'my own'],
+   ['Another account', 'another account'],
+   ['Both', 'both']
+];
+const PASS_SAYS: Record<Exclude<PassChoice, 'own'>, string> = {
+   load: 'I sell load or pay bills for people',
+   cash: 'I cash in or cash out for people',
+   app: 'I work with an app or site',
+   other: 'something else'
+};
+
+export type PassPick = { picks: PassChoice[]; jobs: string[]; name: string; earns: string; account: string | null };
+export const EMPTY_PASS: PassPick = { picks: [], jobs: [], name: '', earns: '', account: null };
+
+/** One tap on the list: "No, only my own money" stands alone. Pure. */
+export const togglePass = (m: PassPick, id: PassChoice): PassPick => {
+   if (id === 'own') return { ...EMPTY_PASS, picks: m.picks.includes('own') ? [] : ['own'] };
+   const without = m.picks.filter((p) => p !== 'own');
+   return { ...m, picks: without.includes(id) ? without.filter((p) => p !== id) : [...without, id] };
+};
+/** They said yes to something: the few questions after it are asked. Pure. */
+export const passesMoney = (m: PassPick): boolean => m.picks.some((p) => p !== 'own');
+
+/** Everything asked for what they tapped is there. Pure. */
+export const passReady = (m: PassPick): boolean =>
+   m.picks.length > 0 &&
+   (!passesMoney(m) ||
+      ((!m.picks.includes('app') || m.jobs.length > 0) && oneLine(m.name, 80).length >= 2 && pesosOf(m.earns) != null && !!m.account));
+
+/** The answer the server reads. '' until it is complete (so Next stays off). Pure. */
+export const passAnswerText = (m: PassPick): string => {
+   if (!passReady(m)) return '';
+   if (!passesMoney(m)) return 'No, only my own money.';
+   const kinds = PASS_CHOICES.flatMap((c) => (c.id !== 'own' && m.picks.includes(c.id) ? [PASS_SAYS[c.id]] : []));
+   const jobs = m.picks.includes('app') ? PASS_JOBS.filter(([l]) => m.jobs.includes(l)).map(([, s]) => s) : [];
+   const account = PASS_ACCOUNT.find(([l]) => l === m.account)?.[1] ?? m.account;
+   return [
+      `Yes, money for other people passes through: ${kinds.join(', ')}.`,
+      ...(jobs.length ? [`What I do there: ${jobs.join(', ')}.`] : []),
+      `App, site or business: ${oneLine(m.name, 80)}.`,
+      `I earn about ₱${pesosOf(m.earns)!.toLocaleString('en-US')} a month.`,
+      `Whose account: ${account}.`
+   ].join(' ');
+};

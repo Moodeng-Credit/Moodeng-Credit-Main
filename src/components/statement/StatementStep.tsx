@@ -730,7 +730,7 @@ export function useStatementStep({
          const t = window.setTimeout(() => setReadStep((n) => n + 1), READ_STEP_MS);
          return () => window.clearTimeout(t);
       }
-      const t = window.setTimeout(() => go(result?.income_in_php ? 'saw' : 'done'), REACT_MS);
+      const t = window.setTimeout(() => go(result?.income_in_php ? 'saw' : 'users'), REACT_MS);
       return () => window.clearTimeout(t);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by step
    }, [view, readStep]);
@@ -981,7 +981,7 @@ export function useStatementStep({
                      <Main
                         onClick={() =>
                            after(L('saw_fb'), () =>
-                              go(context === 'loan_request' && needsFollowUp(result?.bet_total_php) ? 'follow' : 'done')
+                              go(context === 'loan_request' && needsFollowUp(result?.bet_total_php) ? 'follow' : 'users')
                            )
                         }
                      >
@@ -994,12 +994,13 @@ export function useStatementStep({
          break;
       }
       case 'follow': {
-         // The interviewer's own betting follow-up (betting_seen), asked once, after Send. Its answer ids are kept.
+         // The interviewer's own betting follow-up (betting_seen), asked once, after Send. Its answer ids are kept. Since
+         // 2026-12-27 it names no site and offers no "that wasn't me" to tap: whoever has more to say can tell us in the chat.
          scene = {
             bg: 'bay',
             hip: 'h-phone',
             view: 'talk',
-            lines: [{ text: reply ?? L('bt_q', { bet: pesoWords(result?.bet_total_php), shop: result?.bet_name ?? 'betting' }) }]
+            lines: [{ text: reply ?? L('bt_q', { bet: pesoWords(result?.bet_total_php) }) }]
          };
          card = reply ? (
             <Body />
@@ -1009,13 +1010,36 @@ export function useStatementStep({
                lang={lang}
                onNext={(a) => {
                   if ('id' in a) void markStatement(sidRef.current, 'followup', a.id);
-                  after(L('bt_fb'), () => go('done'));
+                  after(L('bt_fb'), () => go('users'));
                }}
                options={[
                   { id: 'bet_yes', label: CARD_STRINGS.btA[lang] },
                   { id: 'bet_less', label: CARD_STRINGS.btB[lang] },
-                  { id: 'bet_more', label: L('bt_c') },
-                  { id: 'bet_not_me', label: CARD_STRINGS.btD[lang] }
+                  { id: 'bet_more', label: L('bt_c') }
+               ]}
+               said={false}
+            />
+         );
+         break;
+      }
+      case 'users': {
+         // Who uses this account? Asked of everybody, right after they sent it and before anybody has looked at it (George,
+         // 2026-12-27). It is for the team: nothing is decided by it.
+         scene = { bg: 'home', hip: 'h-phone', view: 'talk', lines: [{ text: reply ?? L('us_q') }] };
+         card = reply ? (
+            <Body />
+         ) : (
+            <AskCard
+               allowType={false}
+               lang={lang}
+               onNext={(a) => {
+                  if ('id' in a) void markStatement(sidRef.current, 'used_by', a.id);
+                  after(L('bt_fb'), () => go('done'));
+               }}
+               options={[
+                  { id: 'me', label: L('us_me') },
+                  { id: 'me_and_other', label: L('us_both') },
+                  { id: 'not_mine', label: L('us_other') }
                ]}
                said={false}
             />
@@ -1502,7 +1526,7 @@ export function useStatementStep({
          )
       });
    }
-   if (reply && view !== 'saw' && view !== 'follow' && view !== 'altdrop') scene = { ...scene, lines: [{ text: reply }] };
+   if (reply && view !== 'saw' && view !== 'follow' && view !== 'users' && view !== 'altdrop') scene = { ...scene, lines: [{ text: reply }] };
    if (strict) {
       const facts: MeterFacts = {
          answered,

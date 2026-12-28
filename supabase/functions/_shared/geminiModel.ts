@@ -1,3 +1,5 @@
+import { claudeInstead } from './claudeLine.ts';
+
 // The Gemini model every pre-screening call uses (its own file so geminiPreScreen.ts and prescreenV2.ts
 // can both import it without importing each other in a circle).
 export const GEMINI_MODEL = 'gemini-3.8-flash';
@@ -28,13 +30,21 @@ export const geminiStudioKey = (key: string): string => {
 // and not 5xx or a timeout (the callers have their own waits, and a second try is billed again).
 const VERTEX_REFUSED = [401, 402, 403, 404, 429];
 
-/** One generateContent call, through Vertex when the switch is on. `init` without the key; the answer is the same either way. */
+/**
+ * One generateContent call, through Vertex when the switch is on. `init` without the key; the answer is the same either way.
+ * `line` = the caller's feature, given only by calls Claude may answer when it is the paper reader (claudeLine.ts).
+ */
 export const geminiFetch = async (
    key: string,
    init: { method: 'POST'; headers: Record<string, string>; body: string; signal?: AbortSignal },
    model: string = GEMINI_MODEL,
-   fetchImpl: typeof fetch = fetch
+   fetchImpl: typeof fetch = fetch,
+   line?: string
 ): Promise<Response> => {
+   if (line) {
+      const claude = await claudeInstead(line, init.body);
+      if (claude) return claude;
+   }
    const ask = (base: string, k: string) =>
       fetchImpl(`${base}/${model}:generateContent`, { ...init, headers: { ...init.headers, 'x-goog-api-key': k } });
    const { vertex, studio } = geminiKeys(key);

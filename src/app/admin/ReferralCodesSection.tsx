@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { createAffiliateInviteLink } from '@/lib/affiliateInvite';
+import { createAffiliateInviteLink, parsePayPerFriend } from '@/lib/affiliateInvite';
 
 import {
    type AdminReferralClaim,
@@ -95,6 +95,7 @@ export default function ReferralCodesSection() {
    const [filter, setFilter] = useState<CodeFilter>('all');
 
    const [newCode, setNewCode] = useState('');
+   const [newPayout, setNewPayout] = useState('');
    const [newMaxUses, setNewMaxUses] = useState('');
    const [newExpiresAt, setNewExpiresAt] = useState('');
    const [creating, setCreating] = useState(false);
@@ -124,6 +125,11 @@ export default function ReferralCodesSection() {
          setError('Enter a code first.');
          return;
       }
+      const payout = parsePayPerFriend(newPayout, { allowZero: true });
+      if (payout === null) {
+         setError('Type the pay per friend you agreed, up to $100. Type 0 if this code pays nobody.');
+         return;
+      }
       const maxUses = newMaxUses.trim() === '' ? null : Number(newMaxUses);
       if (maxUses != null && (!Number.isInteger(maxUses) || maxUses <= 0)) {
          setError('Max uses must be a whole number above zero, or empty for unlimited.');
@@ -137,6 +143,7 @@ export default function ReferralCodesSection() {
       try {
          const created = await createReferralCode({
             code,
+            payout_amount: payout,
             max_uses: maxUses,
             expires_at: expiresAt
          });
@@ -144,10 +151,11 @@ export default function ReferralCodesSection() {
             action: 'referral_code_created',
             target_table: 'referral_codes',
             target_id: created.id,
-            metadata: { code: created.code, max_uses: maxUses, expires_at: expiresAt }
+            metadata: { code: created.code, payout_amount: payout, max_uses: maxUses, expires_at: expiresAt }
          });
          setCodes((prev) => [created, ...prev]);
          setNewCode('');
+         setNewPayout('');
          setNewMaxUses('');
          setNewExpiresAt('');
       } catch (err) {
@@ -155,7 +163,7 @@ export default function ReferralCodesSection() {
       } finally {
          setCreating(false);
       }
-   }, [newCode, newExpiresAt, newMaxUses]);
+   }, [newCode, newExpiresAt, newMaxUses, newPayout]);
 
    const toggleActive = useCallback(async (c: AdminReferralCode) => {
       setBusy(c.id);
@@ -555,6 +563,16 @@ export default function ReferralCodesSection() {
                      className="rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-2 font-mono text-base font-bold uppercase text-white placeholder:normal-case placeholder:text-[#6f6385]"
                   />
                </label>
+               <label className="flex w-40 flex-col gap-1 text-sm font-bold text-[#a89bb8]">
+                  Pay per friend ($)
+                  <input
+                     value={newPayout}
+                     onChange={(e) => setNewPayout(e.target.value)}
+                     inputMode="decimal"
+                     placeholder="as agreed"
+                     className="rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-2 text-base font-bold text-white placeholder:text-[#6f6385]"
+                  />
+               </label>
                <label className="flex w-32 flex-col gap-1 text-sm font-bold text-[#a89bb8]">
                   Max uses
                   <input
@@ -584,8 +602,9 @@ export default function ReferralCodesSection() {
                </button>
             </div>
             <p className="mt-2 text-sm font-medium text-[#6f6385]">
-               Leave max uses and expiry empty for a code that works forever. Expiry is end of that day, your local time. A code only
-               records who invited the borrower — it doesn&apos;t change their credit limit.
+               Pay per friend is what you agreed with this partner. They see it before they sign up. Type 0 if the code pays nobody. Leave
+               max uses and expiry empty for a code that works forever. Expiry is end of that day, your local time. A code only records who
+               invited the borrower — it doesn&apos;t change their credit limit.
             </p>
          </article>
 

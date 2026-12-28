@@ -76,7 +76,7 @@ const buildLenderDistribution = (loans: Loan[], userProfiles: Record<string, Use
       (acc, loan) => {
          const lenderId = loan.lenderUser || 'unknown';
          const profile = lenderId === 'unknown' ? undefined : userProfiles[lenderId];
-         const lenderName = profile?.username || lenderId;
+         const lenderName = profile?.username || 'unknown';
 
          if (!acc[lenderId]) {
             acc[lenderId] = {

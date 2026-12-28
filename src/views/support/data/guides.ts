@@ -31,7 +31,7 @@ Step 3: Join a video call
 You pick the time. You talk to a real person from our team for about 15 minutes. Have your ID ready.
 
 Step 4: Send your request
-If the team approves you, tap "Apply for a loan". Choose the amount, up to your limit. Pick the date you will pay it back, any day from 7 to 40 days away. Then write a clear reason.
+If the team approves you, tap "Apply for a loan". Choose the amount, up to your limit. Pick the date you will pay it back, any day from 7 to 31 days away. Then write a clear reason.
 You see the full amount to pay back before you send anything. Example: borrow $15, pay back $16.50.
 The app also checks your ID one time. You take a photo of your ID and a selfie.
 
@@ -288,7 +288,7 @@ Hakbang 3: Sumali sa video call
 Ikaw ang pipili ng oras. Makakausap mo ang isang totoong tao mula sa team namin nang mga 15 minuto. Ihanda ang ID mo.
 
 Hakbang 4: I-send ang request mo
-Kapag na-approve ka ng team, i-tap ang "Mag-apply ng loan". Piliin ang halaga, hanggang sa limit mo. Piliin ang petsa kung kailan ka magbabayad, kahit anong araw, 7 hanggang 40 araw mula ngayon. Tapos magsulat ng malinaw na dahilan.
+Kapag na-approve ka ng team, i-tap ang "Mag-apply ng loan". Piliin ang halaga, hanggang sa limit mo. Piliin ang petsa kung kailan ka magbabayad, kahit anong araw, 7 hanggang 31 araw mula ngayon. Tapos magsulat ng malinaw na dahilan.
 Makikita mo ang buong halagang babayaran mo bago ka mag-send ng kahit ano. Halimbawa: hiram $15, bayad $16.50.
 Iche-check din ng app ang ID mo nang isang beses. Kukunan mo ng photo ang ID mo at magse-selfie ka.
 
@@ -533,7 +533,7 @@ Langkah 3: Ikut video call
 Kamu yang memilih waktunya. Kamu bicara dengan orang sungguhan dari tim kami selama sekitar 15 menit. Siapkan ID kamu.
 
 Langkah 4: Kirim permintaan
-Jika tim menyetujui kamu, ketuk "Ajukan pinjaman". Pilih jumlahnya, sampai limit kamu. Pilih tanggal kamu akan membayar kembali, hari apa saja, 7 sampai 40 hari lagi. Lalu tulis alasan yang jelas.
+Jika tim menyetujui kamu, ketuk "Ajukan pinjaman". Pilih jumlahnya, sampai limit kamu. Pilih tanggal kamu akan membayar kembali, hari apa saja, 7 sampai 31 hari lagi. Lalu tulis alasan yang jelas.
 Kamu melihat jumlah penuh yang harus dibayar kembali sebelum mengirim apa pun. Contoh: pinjam $15, bayar kembali $16.50.
 Aplikasi juga memeriksa ID kamu satu kali. Kamu mengambil foto ID dan selfie.
 
@@ -778,7 +778,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
 คุณเลือกเวลาเอง คุณจะได้คุยกับทีมงานตัวจริงของเราประมาณ 15 นาที เตรียมบัตรของคุณให้พร้อม
 
 ขั้นตอนที่ 4: ส่งคำขอ
-หากทีมงานอนุมัติ ให้แตะ "ขอเงินกู้" เลือกจำนวนเงินไม่เกินวงเงินของคุณ เลือกวันที่จะชำระคืน วันไหนก็ได้ในอีก 7 ถึง 40 วัน แล้วเขียนเหตุผลให้ชัดเจน
+หากทีมงานอนุมัติ ให้แตะ "ขอเงินกู้" เลือกจำนวนเงินไม่เกินวงเงินของคุณ เลือกวันที่จะชำระคืน วันไหนก็ได้ในอีก 7 ถึง 31 วัน แล้วเขียนเหตุผลให้ชัดเจน
 คุณจะเห็นยอดเต็มที่ต้องชำระคืนก่อนส่งคำขอ ตัวอย่าง: ยืม $15 ชำระคืน $16.50
 แอปจะตรวจบัตรของคุณหนึ่งครั้งด้วย โดยคุณถ่ายรูปบัตรและเซลฟี่
 
@@ -1023,7 +1023,7 @@ Bước 3: Tham gia cuộc gọi video
 Bạn chọn giờ gọi. Bạn nói chuyện với một người thật trong đội ngũ của chúng tôi trong khoảng 15 phút. Hãy chuẩn bị sẵn giấy tờ tùy thân.
 
 Bước 4: Gửi yêu cầu
-Nếu đội ngũ duyệt cho bạn, hãy nhấn "Đăng ký vay". Chọn số tiền, tối đa bằng hạn mức của bạn. Chọn ngày bạn sẽ trả lại, bất kỳ ngày nào từ 7 đến 40 ngày sau. Rồi viết một lý do rõ ràng.
+Nếu đội ngũ duyệt cho bạn, hãy nhấn "Đăng ký vay". Chọn số tiền, tối đa bằng hạn mức của bạn. Chọn ngày bạn sẽ trả lại, bất kỳ ngày nào từ 7 đến 31 ngày sau. Rồi viết một lý do rõ ràng.
 Bạn thấy toàn bộ số tiền phải trả lại trước khi gửi bất cứ thứ gì. Ví dụ: vay $15, trả lại $16.50.
 Ứng dụng cũng kiểm tra giấy tờ tùy thân của bạn một lần. Bạn chụp ảnh giấy tờ tùy thân và chụp một ảnh selfie.
 

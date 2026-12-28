@@ -7,7 +7,7 @@ import { cleanPaydays } from '@/lib/paydayDates';
  * Their payday, for due dates on payday + 1 (public.my_payday_due, 20261213190000_payday_plus_one).
  *   paydays: day(s) of the month (31 = last day); [] = none we can use.
  *   exact:   they told us the exact day(s), or "My pay day changes". false = the form asks the day question.
- *   due:     the server's payday + 1 due day (7..40 days out), or null. The form computes the same day itself
+ *   due:     the server's payday + 1 due day (7..31 days out, at most 37), or null. The form computes the same day itself
  *            (src/lib/paydayDates.ts) so a fresh answer moves the date at once.
  * null = the switch is off (or the function isn't there, or the read failed): the form asks nothing, 30 days.
  * Plain state, no React Query: the request form is also rendered without a QueryClient (tests, previews).
@@ -19,7 +19,7 @@ export const parsePaydayDue = (raw: unknown): PaydayDue | null => {
    const o = raw as { on?: unknown; due?: unknown; days?: unknown; paydays?: unknown; exact?: unknown };
    if (o.on !== true) return null;
    const days = Number(o.days);
-   const dueOk = typeof o.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.due) && Number.isFinite(days) && days >= 6 && days <= 41;
+   const dueOk = typeof o.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.due) && Number.isFinite(days) && days >= 6 && days <= 38;
    return {
       paydays: cleanPaydays(o.paydays),
       exact: o.exact === true,

@@ -59,14 +59,14 @@ import {
    idRepayIdrChoices,
    idUsdForIdr
 } from '@/lib/loanMarket';
-import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import {
    buildPaydaySplit,
+   lastPickDay,
    paydayBefore,
    paydayDueDay,
    paydayDueOptions,
    paydayDueSuggestion,
-   paydayLabel,
    paydayWindowFromDays,
    readPaydayWindow,
    splitFitsPaydays
@@ -117,6 +117,7 @@ import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
+import PaydayDateAdvice from '@/views/dashboard/components/PaydayDateAdvice';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
@@ -1126,7 +1127,7 @@ export default function LoanRequestModal({
    const lowRepaymentCheck = () => {
       // Indonesia loans are capped at 1.5× over 7–14 days; the 10%-a-month nudge doesn't apply.
       if (isIdLoan) return null;
-      // Every other loan is a flat 10% whatever the date (7–40 days, 2026-12-03), pre-filled, and the server takes
+      // Every other loan is a flat 10% whatever the date (7–31 days), pre-filled, and the server takes
       // nothing else (enforce_new_loan_terms). "A little low… use $16.95" on a 39-day loan was wrong, and its button
       // made a request the server refuses (George, 2026-12-13).
       if (fixedTermTotal != null) return null;
@@ -1280,11 +1281,6 @@ export default function LoanRequestModal({
    // They may pick another day; a day that is not a payday + 1 gets one suggestion (George, 2026-12-13).
    const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today) : [];
    const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate) : null;
-   const paydaySentence = (() => {
-      const label = paydayLabel(paydays);
-      if (!label) return '';
-      return `Your payday${paydays.length > 1 ? 's are' : ' is'} the ${label[0].toLowerCase()}${label.slice(1)}.`;
-   })();
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
       onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
@@ -1762,7 +1758,7 @@ export default function LoanRequestModal({
    // runs on RequestBoard's amount/repayment/date state (drafts, auto-submit and the /documents return
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
-   // Payday + 1 (above): the latest payday + 1 that is 7..40 days out, else 30 days.
+   // Payday + 1 (above): the latest payday + 1 they can pick, else 30 days.
    const fixedTermDate = paydayDue ?? formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : withOldLoanExtra(fixedRepayment(Number(loanAmount), { split: splitOn }), oldLoanExtra, splitOn);
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
@@ -1774,10 +1770,10 @@ export default function LoanRequestModal({
       if (!loanAmount && limitAmount > 0) setLoanAmount(String(limitAmount));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- on open (or a new limit) only; a cleared field stays cleared
    }, [isOpen, isIdLoan, limitAmount]);
-   // Borrowers pick the date again (George, 2026-12-03): any day 7..40 days out, still 10%. The suggestion above
+   // Borrowers pick the date again (George, 2026-12-03): any day 7..31 days out (lastPickDay), still 10%. The suggestion above
    // fills the field until they pick a day themselves; a stale or out-of-range date goes back to the suggestion.
    const pickMinDate = formatDateInputValue(addDays(todayDate, PICK_MIN_DAYS));
-   const pickMaxDate = formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS));
+   const pickMaxDate = lastPickDay(paydays, today);
    const datePickedRef = useRef(false);
    useEffect(() => {
       if (!isOpen) datePickedRef.current = false;
@@ -3527,7 +3523,7 @@ export default function LoanRequestModal({
                                        <div
                                           className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
                                        >
-                                          {/* Tap the date or the calendar to pick another day (7..40 days out). */}
+                                          {/* Tap the date or the calendar to pick another day (7..31 days out). */}
                                           <input
                                              readOnly
                                              aria-label="Repayment date"
@@ -3548,27 +3544,15 @@ export default function LoanRequestModal({
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        {paydaySuggestion ? (
-                                          <div
-                                             className="flex flex-col gap-md-1 rounded-md-input border border-md-yellow-700 bg-md-yellow-100 p-md-2"
-                                             data-testid="payday-date-advice"
-                                             role="status"
-                                          >
-                                             <p className="text-md-b2 font-semibold text-md-heading">{paydaySentence}</p>
-                                             <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                We recommend paying the day after, when your salary is in.
-                                             </p>
-                                             <button
-                                                className="self-start rounded-full border border-md-primary-1200 bg-md-neutral-100 px-md-3 py-md-1 text-md-b2 font-semibold text-md-primary-1200 transition duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
-                                                data-testid="payday-date-use"
-                                                onClick={() => {
-                                                   pickDate(parseIsoDate(paydaySuggestion));
-                                                   setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
-                                                }}
-                                                type="button"
-                                             >
-                                                {`Use ${formatMilestoneDay(paydaySuggestion)} · ${Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days`}
-                                             </button>
-                                          </div>
+                                          <PaydayDateAdvice
+                                             paydays={paydays}
+                                             suggestion={paydaySuggestion}
+                                             todayDay={today}
+                                             onUse={(day) => {
+                                                pickDate(parseIsoDate(day));
+                                                setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
+                                             }}
+                                          />
                                        ) : (
                                           <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
                                              {paydayKnown && paydayDueDays.includes(selectedDate)
@@ -3962,7 +3946,7 @@ export default function LoanRequestModal({
                      disabled={
                         isIdLoan
                            ? { before: todayDate, after: maxLoanDate }
-                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: addDays(todayDate, PICK_MAX_DAYS) }
+                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: parseIsoDate(pickMaxDate) ?? todayDate }
                      }
                      fixedWeeks
                      showOutsideDays

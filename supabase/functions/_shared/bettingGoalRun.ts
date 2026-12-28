@@ -16,7 +16,7 @@
 // Switches: telegram_bot_settings.betting_goal_since = the time to start from; no row = off (in SQL). goal_questions_since =
 // the same for the other questions, for people graded after it.
 import { adminUserUrl } from './adminCards.ts';
-import { askedWords, type Picked, UNSURE_WORDS } from './agentProof.ts';
+import { askedWords, type Picked, type PickedPayment, UNSURE_WORDS } from './agentProof.ts';
 import { agentPicks, type AgentPicks, askAgent } from './agentProofAsk.ts';
 import { isApplicantAsk } from './applicantAskWords.ts';
 import { type Link, linkAt, roundsOf, type Screen, talkOf } from './betTalk.ts';
@@ -43,15 +43,18 @@ import {
    type Matter,
    matterOf,
    type Move,
+   needsPicks,
    nextMove,
    NO_ANSWER_MS,
    openGoals,
    type Part,
+   picksOf,
    READ_PROMPT,
    readInput,
    type Same,
    settleGoals,
-   teamPost
+   teamPost,
+   withPicks
 } from './bettingGoal.ts';
 import { whoseNow } from './betWhoseRun.ts';
 import { askTwice, readChat } from './chatAnswers.ts';
@@ -69,6 +72,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const MAX_CHAT = 60;
 const MAX_TRIES = 6;
+/** Looking at their history again before the message goes out. */
+const PICKS_MS = 40_000;
 const SORT_URL = 'https://moodeng.app/admin/new-applicants?view=sort';
 const REQUESTS_URL = 'https://moodeng.app/admin/requests';
 
@@ -125,8 +130,11 @@ export type GoalDeps = {
    post: (svc: Svc, text: string, userId: string, username: string | null, approved: boolean) => Promise<void>;
    /** How much they bet, next to their pay: for somebody held for it. */
    facts: (svc: Svc, userId: string) => Promise<HeldFacts | null>;
-   /** An agent who said it all shows it with receipts (agentProof.ts): which payments, and the link. */
-   picks: (svc: Svc, userId: string) => Promise<AgentPicks>;
+   /**
+    * Which payments to betting sites we are sure about. An agent who said it all shows it with receipts (agentProof.ts), and a
+    * question about their history names them (`forMs` = shorter, the message still has to go out).
+    */
+   picks: (svc: Svc, userId: string, forMs?: number) => Promise<AgentPicks>;
    askProof: (svc: Svc, userId: string, picked: Picked) => Promise<boolean>;
    /** Whose betting it looks like (betWhose.ts), a few lines under the post. Never throws; [] = nothing to add. */
    whose: (svc: Svc, userId: string, dry: boolean) => Promise<string[]>;
@@ -265,7 +273,8 @@ export const runOne = async (
       before && link && before.link_id !== link.id ? { ...before, state: 'open', rounds: 0, asked_at: null, told_at: null } : before;
    const flags = (Array.isArray(s.auto_check?.flags) ? s.auto_check!.flags : []).filter((f): f is string => typeof f === 'string');
    const asked = [
-      ...links.flatMap((l) => l.items.map((i) => i.label)),
+      // Our betting links no longer say so in their words (2026-12-27); what they are is in their ids (app_private.bet_gate).
+      ...links.flatMap((l) => l.items.map((i) => (i.id?.startsWith('bet_') ? `${i.label} (betting)` : i.label))),
       ...(s.followup_sent_at ? (s.followup_questions ?? []).map((q) => q.en ?? '') : []),
       ...roundsOf(s).flatMap((r) => r.questions ?? [])
    ].filter(Boolean);
@@ -373,11 +382,13 @@ export const runOne = async (
    const first = goals;
    let covered: Same = new Map();
    let found: Goal[] = [];
+   // The payments we named to them earlier: without these, "that was for my sister" says nothing.
+   const named = picksOf(before?.goals ?? []);
    if (openGoals(goals).length) {
       // A part that only repeats our points is told again on every read, so it is never asked twice.
       if (fresh || parts.length || more.some((m) => !(saved?.goals ?? []).some((g) => g.key === m.key))) {
          const files = links.flatMap((l) => l.ai_read?.lines ?? []);
-         const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files, more));
+         const raw = await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, parts, lines, files, more, named ?? []));
          const got = foundIn(raw, goals, lines);
          covered = got.covered;
          if (got.agent && matter !== 'agent') {
@@ -391,7 +402,7 @@ export const runOne = async (
       // New points that this read opened (they turn out to be an agent, or say they bet): their words may hold them already.
       const fresher = openGoals(goals).filter((g) => !first.some((b) => b.key === g.key));
       if (found.length && fresher.length) {
-         const again = foundIn(await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, [], lines, [], more)), goals, lines);
+         const again = foundIn(await deps.ai('betting_goal', READ_PROMPT, readInput(matter, goals, [], lines, [], more, named ?? [])), goals, lines);
          const kept = again.goals.length
             ? keepChecked(again.goals, await deps.ai('betting_goal_check', CHECK_PROMPT, checkInput(again.goals, parts, lines, more)))
             : [];
@@ -406,12 +417,14 @@ export const runOne = async (
       }
    }
 
+   goals = withPicks(goals, named);
+
    const theirs = recent.filter((m) => m.fromPerson).map((m) => Date.parse(m.at));
    const lastWrote = Math.max(0, ...theirs, due.last_wrote ? Date.parse(due.last_wrote) : 0) || null;
    const askedAt = saved?.state === 'asked' && saved.asked_at ? Date.parse(saved.asked_at) : null;
    // "I am an agent" is an answer too, also when nothing on the new list is settled by it.
    const progress = (before?.matter === 'held' && matter === 'agent') || goals.some((g) => g.state !== 'open' && !(saved?.goals ?? []).some((b) => b.key === g.key && b.state !== 'open'));
-   const asks = goalAsks(matter, goals, parts, covered, u.market, more);
+   let asks = goalAsks(matter, goals, parts, covered, u.market, more);
    const typed = Math.max(teamTyped(recent) ?? 0, (contact && (await deps.typed(svc, contact))) || 0) || null;
    const move = nextMove({
       goals,
@@ -476,6 +489,20 @@ export const runOne = async (
    }
 
    if (move.do === 'ask') {
+      // Which of their payments the question names. Looked up once; first it is saved that we looked, so a run that is stopped
+      // halfway asks without them the next time, and never looks again and again.
+      if (needsPicks(goals)) {
+         if (!o.dry && !(await take({ state: 'open', goals: withPicks(row.goals, []), retry_at: iso(now + HOUR / 4) })))
+            return { ...result, move: 'nothing', why: 'another run has it' };
+         const paid: PickedPayment[] = await deps.picks(svc, due.user_id, PICKS_MS).then(
+            (p) => p.picked?.paid ?? [],
+            (err) => (console.error('[betting goal] payments not looked up:', err instanceof Error ? err.message : err), [])
+         );
+         goals = withPicks(goals, paid);
+         row.goals = listed(goals, covered);
+         result.goals = goals;
+         asks = goalAsks(matter, goals, parts, covered, u.market, more);
+      }
       const text = askText(s.name ?? u.display_name, asks, langOf(u), askedBefore);
       if (o.dry) return { ...result, text, talk: lines };
       // Taken first, sent after.

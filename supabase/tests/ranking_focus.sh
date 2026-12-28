@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs 20261227191000_ranking_focus.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins
+# Runs 20261227191000_ranking_focus.sql, and 20261227200000 after it, on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins
 # of the quiet check, the real functions it changes, the update twice, the quiet check's own tests again (nothing may
 # change there), then ranking_focus.test.sql. Made-up people only.
 set -euo pipefail
@@ -25,5 +25,8 @@ cut_fn 20261226100000_agent_proof.sql app_private.betting_goal_line
   awk "/pg_get_functiondef\('app_private.betting_goal_people/ { on = 1 } on { print } on && /^  end if;/ { exit }" $M/20261227080000_betting_ask_first.sql
   echo 'end; $patch$;'; } | run
 for _ in 1 2; do run -1 -f $M/20261227191000_ranking_focus.sql; done
+cut_fn 20261227140000_stuck_what_is_missing.sql app_private.stuck_chat_waits
+run -1 -f $M/20261227200000_waits_for_us_stays.sql
+run -1 -f $M/20261227235800_team_message_holds_reminder.sql
 PGOPTIONS='' psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -v run_tests=1 -f supabase/tests/quiet_check.test.sql 2>&1 | grep -c 'ok ' | sed 's/$/ checks of the quiet check still pass/'
 PGOPTIONS='' psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -v run_tests=1 -f supabase/tests/ranking_focus.test.sql 2>&1 | sed 's/^psql:[^ ]* //' | grep -v '^$'

@@ -1,5 +1,5 @@
 // Asks "are you still interested?" on Messenger and takes the answer. Words and timing: stillInterested.ts. Who may be
-// asked: public.still_interested_rows (migration 20261228060000).
+// asked: public.still_interested_rows (migration 20261228140000).
 //
 //   askStillInterested   one person. Used by the timed job below and by the 2nd sign-up reminder (prescreenStartNudge.ts),
 //                        so nobody gets both.
@@ -7,8 +7,9 @@
 //                        `dry: true` sends and saves nothing; with `ids` (users) it shows the words for those people, or why not.
 //   handleStillInterested   sendpulse-events: their tap, or a short yes / no typed by hand.
 //
-// Quiet while a person of the team is in the chat (2 hours) and for accounts that are settled. Somebody who still owes a
-// paper is never told "nothing to do now". Nothing here changes an application: a no goes to the team, who decide.
+// Quiet while a person of the team is in the chat (2 hours; a message by hand: 20 hours, in the database), and for accounts
+// that are settled. Somebody who still owes a paper is never told "nothing to do now". Nothing here changes an application:
+// a no goes to the team, who decide.
 //
 // Switch: telegram_bot_settings.still_interested = 'on'. Anything else = off: nobody is asked, a tap on an old button is
 // still answered.

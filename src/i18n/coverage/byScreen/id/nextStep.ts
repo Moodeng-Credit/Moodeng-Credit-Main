@@ -23,6 +23,7 @@ export const idNextStep: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'Sesuai jam di HP-mu. Gabung di sini saat waktunya tiba.',
    'See my call': 'Lihat panggilanku',
    'Thanks for joining the call. Our team is deciding.': 'Terima kasih sudah ikut panggilan. Tim kami sedang memutuskan.',
+   'Your call time was not confirmed': 'Waktu panggilanmu belum dikonfirmasi',
    'The time of your call has passed': 'Waktu panggilanmu sudah lewat',
    'You can request now': 'Kamu bisa mengajukan sekarang',
    'You started a request but did not send it': 'Kamu mulai membuat permintaan tapi belum mengirimnya',

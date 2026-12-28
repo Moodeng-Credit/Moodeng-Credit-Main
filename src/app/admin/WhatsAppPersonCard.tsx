@@ -6,6 +6,8 @@ import type { PersonCard } from '@/app/admin/adminSupabase';
 import { daysPastDue, dueNow, type LateLoan, lateOwed } from '@/app/admin/lateRule';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
+import { saidPayText } from '../../../supabase/functions/_shared/saidPay';
+
 const DAY = 86_400_000;
 
 export const relativeTime = (iso: string | null | undefined) => {
@@ -282,7 +284,7 @@ export default function WhatsAppPersonCard({
                               <Row label="Job (call)">{call.role}</Row>
                            ) : null}
                            {app?.incomeType ? <Row label="Work">{workLabel[app.incomeType] ?? app.incomeType}</Row> : null}
-                           {app?.monthlyIncome ? <Row label="Income">{bandLabel(app.monthlyIncome)}</Row> : null}
+                           {app?.monthlyIncome ? <Row label="Income">{saidPayText(app.monthlyIncome, null) ?? bandLabel(app.monthlyIncome)}</Row> : null}
                            {app?.monthlyExpenses ? <Row label="Expenses">{bandLabel(app.monthlyExpenses)}</Row> : null}
                            {payday ? <Row label="Payday">{payday}</Row> : null}
                            {app?.otherIncome ? <Row label="Other income">{app.otherIncome}</Row> : null}

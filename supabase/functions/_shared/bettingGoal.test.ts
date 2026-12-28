@@ -18,10 +18,14 @@ import {
    listed,
    matterOf,
    nextMove,
+   needsPicks,
    openGoals,
+   picksOf,
+   readInput,
    type Same,
    settleGoals,
-   teamPost
+   teamPost,
+   withPicks
 } from './bettingGoal.ts';
 import { agentFlag, ANSWERS_FLAG } from './gamingAnswer.ts';
 
@@ -322,7 +326,7 @@ Deno.test('held: for other people, with what they add = settled; for themselves 
    );
    assertEquals(goalAsks('held', both, [], NONE, 'PH').length, 1);
    // Alone, the question says which payments it means.
-   assertStringIncludes(goalAsks('held', both, [], NONE, 'PH')[0].en, 'casino or betting site that you made for other people');
+   assertStringIncludes(goalAsks('held', both, [], NONE, 'PH')[0].en, 'payments that you made for other people');
    assertEquals(openGoals(settleGoals('held', [], [], [goal('whose', { state: 'refused', said: 'no comment' })], NONE)), []);
 });
 
@@ -382,6 +386,49 @@ Deno.test('held: "it was all me" = the post says reject, everybody else is weigh
          rounds: 1,
          papersOpen: false
       });
-   assertStringIncludes(post('me'), 'their own betting: reject');
+   assertStringIncludes(post('me'), 'own betting, so reject');
    assertStringIncludes(post('others'), 'OK only if their own pay covers the loan');
+});
+
+// ---- Nothing we ask says what we look for (George 2026-12-27) -------------------------------------------
+const NAMES_IT = /\b(bet|bets|betting|gambl\w*|casino|sabong|sugal|taya|itinataya|judi|taruhan|players?|pemain)\b/i;
+const PAID = [
+   { php: 500, who: 'Play Zone', day: '2026-12-05', at: '20:14' },
+   { php: 1300, who: 'Casino Plus', day: '2026-12-07', at: null }
+];
+
+Deno.test('a question about their history, a hold or work for a site names no betting, in any language', () => {
+   for (const matter of ['history', 'held', 'agent'] as const)
+      for (const picks of [null, [], PAID.slice(0, 1), PAID]) {
+         const goals = withPicks(settleGoals(matter, [], [], [], NONE), picks);
+         const asks = goalAsks(matter, goals, [], NONE, 'PH');
+         assert(asks.length > 0, matter);
+         const said = asks.flatMap((a) => [a.en, a.local]).concat(goalAsks(matter, goals, [], NONE, 'ID').map((a) => a.local));
+         for (const text of said) assert(!NAMES_IT.test(text) && !/Play Zone|Casino Plus/.test(text), `${matter}: ${text}`);
+      }
+});
+
+Deno.test('the payments: looked up once, kept on their point, named with the time only when it is sure', () => {
+   const open = settleGoals('held', [], [], [], NONE);
+   assert(needsPicks(open));
+   assert(!needsPicks(withPicks(open, [])));
+   assert(!needsPicks(settleGoals('agent', [], [], [], NONE)));
+   assertEquals(picksOf(withPicks(open, PAID)), PAID);
+   assertEquals(picksOf(open), null);
+   const one = goalAsks('held', withPicks(open, PAID.slice(0, 1)), [], NONE, 'PH')[0];
+   assertStringIncludes(one.en, 'a payment in your history: ₱500 on 5 Dec at 8:14 PM. What was it for');
+   assertStringIncludes(one.local, '₱500 noong 5 Dec nang 8:14 PM');
+   assertStringIncludes(goalAsks('held', withPicks(open, PAID), [], NONE, 'PH')[0].en, '₱500 on 5 Dec at 8:14 PM and ₱1,300 on 7 Dec. What were they for');
+});
+
+Deno.test('the AI and the team know where the payments went, the person was not told', () => {
+   const goals = withPicks(settleGoals('held', [], [], [], NONE), PAID);
+   const input = JSON.parse(readInput('held', goals, [], LINES, [], [], PAID));
+   assertEquals(input.payments.length, 2);
+   assertStringIncludes(input.payments[0], 'to Play Zone');
+   const post = (rounds: number) =>
+      teamPost({ who: 'Ana', matter: 'held', goals: withPicks([{ key: 'whose', label: LABEL.whose, state: 'answered', said: 'akin po', value: 'me' }], PAID), ended: { how: 'done' }, rounds, papersOpen: false });
+   assertStringIncludes(post(1), 'without saying where they went');
+   assertStringIncludes(post(1), 'Play Zone');
+   assert(!post(0).includes('without saying where they went'));
 });

@@ -23,6 +23,7 @@ export const viNextStep: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'Theo giờ trên điện thoại của bạn. Đến giờ thì tham gia tại đây.',
    'See my call': 'Xem cuộc gọi của tôi',
    'Thanks for joining the call. Our team is deciding.': 'Cảm ơn bạn đã tham gia cuộc gọi. Đội ngũ của chúng tôi đang quyết định.',
+   'Your call time was not confirmed': 'Giờ cuộc gọi của bạn chưa được xác nhận',
    'The time of your call has passed': 'Đã qua giờ cuộc gọi của bạn',
    'You can request now': 'Bạn có thể gửi yêu cầu rồi',
    'You started a request but did not send it': 'Bạn đã bắt đầu một yêu cầu nhưng chưa gửi',

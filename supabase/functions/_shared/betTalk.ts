@@ -1,6 +1,7 @@
 // Everything the two sides said about somebody's betting, from every place it can be: the sign-up, the follow-up rounds, the
 // links and Messenger. Used by the betting questions (bettingGoalRun.ts) and by "whose betting is it" (betWhoseRun.ts). Pure.
 import type { Line } from './bettingGoal.ts';
+import { answersMoney } from './gamingAnswer.ts';
 import type { PageMessage } from './metaConversation.ts';
 
 export type Screen = {
@@ -34,20 +35,31 @@ const SIGNUP_ASKED: Record<string, string> = {
    freetime_money: 'Do you earn anything from that, or from online games or entertainment?',
    gaming: 'Do you play games, bet, or work as an agent for a betting site?'
 };
+/** The question about other people's money has the same id since 2026-12-27: their answer shows which of the two they got. */
+const MONEY_ASKED = 'Does money for other people pass through your GCash or bank?';
 type Rounds = Array<{ questions?: string[]; answers?: string[]; at?: string }>;
 export const roundsOf = (s: Screen): Rounds => (Array.isArray(s.asks?._followups) ? (s.asks!._followups as Rounds) : []);
 export const linkAt = (l: Link) => l.sent_at ?? l.created_at;
 
+/** "Who uses this account?", tapped when they sent their history (public.bet_whose_load). */
+export type AccountSaid = { by: string; at: string | null } | null;
+const USED_BY: Record<string, string> = { me: 'Only me', me_and_other: 'Me and someone else', not_mine: 'It is not my account' };
+
 /** Everything both sides said about them, from every place, oldest first. Pure. */
-export const talkOf = (s: Screen, links: Link[], chat: PageMessage[], gradedAt: string): Line[] => {
+export const talkOf = (s: Screen, links: Link[], chat: PageMessage[], gradedAt: string, account: AccountSaid = null): Line[] => {
    const out: Array<Omit<Line, 'n'>> = [];
    const put = (who: Line['who'], where: string, at: string | null | undefined, text: string | null | undefined) => {
       if (text?.trim()) out.push({ who, where, at: at ?? gradedAt, text: text.trim().slice(0, 1500) });
    };
    for (const a of (Array.isArray(s.grade?.answers) ? s.grade!.answers : []) as Array<{ q?: string; transcript?: string; text?: string }>) {
       if (!a?.q || !SIGNUP_ASKED[a.q]) continue;
-      put('us', 'sign-up', gradedAt, SIGNUP_ASKED[a.q]);
-      put('them', 'sign-up', gradedAt, a.transcript ?? a.text);
+      const said = a.transcript ?? a.text;
+      put('us', 'sign-up', gradedAt, answersMoney(said) ? MONEY_ASKED : SIGNUP_ASKED[a.q]);
+      put('them', 'sign-up', gradedAt, said);
+   }
+   if (account && USED_BY[account.by]) {
+      put('us', 'with their history', account.at, 'Who uses this account?');
+      put('them', 'with their history', account.at, USED_BY[account.by]);
    }
    const inChat = new Set(chat.map((m) => (m.text ?? '').trim()));
    for (const r of roundsOf(s)) {

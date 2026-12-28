@@ -2,6 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { HOME_WORK_LOADERS, type HomeWorkLoader } from '@/app/admin/home/homeData';
 import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
+import { tryTwice } from '@/app/admin/home/tryTwice';
+import { forgetStuckPeople } from '@/app/admin/stuck/stuckApi';
 import { type AdminLiveTable, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 // Admin → Home, the worklist: one shared copy of the groups. The chips on every page, the sidebar badge and Home
@@ -28,8 +30,11 @@ export interface HomeWorkStore {
    retry: (key: string) => Promise<void>;
 }
 
-/** Built from its loaders so tests can hand in their own. */
-export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
+/** Built from its loaders so tests can hand in their own. `load` = how one is read: once, unless told otherwise. */
+export function createHomeWorkStore(
+   loaders: HomeWorkLoader[],
+   load: (read: HomeWorkLoader['load']) => ReturnType<HomeWorkLoader['load']> = (read) => read()
+): HomeWorkStore {
    let groups: HomeWorkGroup[] = loaders.flatMap((loader) =>
       loader.groups.map((info) => ({ ...info, items: [], total: 0, state: 'loading' as const }))
    );
@@ -46,7 +51,7 @@ export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
    const read = async (loader: HomeWorkLoader) => {
       const keys = new Set(loader.groups.map((info) => info.key));
       try {
-         put(await loader.load());
+         put(await load(loader.load));
       } catch (error) {
          console.error(`Home: could not load ${[...keys].join(', ')}`, error);
          // What we knew stays on screen, marked as not up to date.
@@ -113,27 +118,52 @@ export function createHomeWorkStore(loaders: HomeWorkLoader[]): HomeWorkStore {
    };
 }
 
-const homeWork = createHomeWorkStore(HOME_WORK_LOADERS);
+const homeWork = createHomeWorkStore(HOME_WORK_LOADERS, (read) => tryTwice(read));
 export const retryHomeWork = homeWork.retry;
 
 /** Call after a decision or a payment is saved, so every count drops at once: the paper tables are not live. */
-export const homeWorkDone = (...keys: string[]): void => keys.forEach((key) => void homeWork.done(key));
+export const homeWorkDone = (...keys: string[]): void => {
+   // That list also says who was asked something, and is kept for a while.
+   if (keys.includes('pre-screening') || keys.includes('proof-requests')) forgetStuckPeople();
+   keys.forEach((key) => void homeWork.done(key));
+};
 
-// People change all day long. At most one round of reads per 20 seconds for that; what is decided here is read at once.
-const CHANGED_GAP_MS = 20_000;
-let changedAt = 0;
-let changedLater: number | null = null;
-function readChanged(): void {
-   if (changedLater != null) return;
-   const wait = changedAt + CHANGED_GAP_MS - Date.now();
+// People change all day long, and one round of reads costs the database seconds. So at most one round per 2 minutes
+// for what others change, and per 20 seconds when a button was just pressed here: that may be their own decision.
+export const OTHERS_GAP_MS = 2 * 60_000;
+export const OWN_GAP_MS = 20_000;
+/** Sending a loan takes a while: a change this long after the press can still be theirs. */
+export const OWN_PRESS_MS = 60_000;
+
+/** When to read again after a live change. The first change after a quiet time is read at once. */
+export function createChangedReader(read: () => void): { changed: () => void; pressed: () => void } {
+   let readAt = -Infinity;
+   let pressedAt = -Infinity;
+   let planned: { due: number; timer: ReturnType<typeof setTimeout> } | null = null;
    const go = () => {
-      changedLater = null;
-      changedAt = Date.now();
-      void homeWork.changed();
+      planned = null;
+      readAt = Date.now();
+      read();
    };
-   if (wait <= 0) go();
-   else changedLater = window.setTimeout(go, wait);
+   return {
+      changed: () => {
+         const now = Date.now();
+         const due = readAt + (now - pressedAt < OWN_PRESS_MS ? OWN_GAP_MS : OTHERS_GAP_MS);
+         if (planned && planned.due <= due) return;
+         if (planned) clearTimeout(planned.timer);
+         if (due <= now) go();
+         else planned = { due, timer: setTimeout(go, due - now) };
+      },
+      pressed: () => {
+         pressedAt = Date.now();
+      }
+   };
 }
+
+const changedReader = createChangedReader(() => void homeWork.changed());
+const onPress = (event: MouseEvent): void => {
+   if (event.target instanceof Element && event.target.closest('button')) changedReader.pressed();
+};
 
 const REFRESH_EVERY_MS = 5 * 60_000;
 
@@ -151,11 +181,13 @@ export function useHomeWork(enabled = true): HomeWorkGroup[] {
       refresh();
       const timer = window.setInterval(refresh, REFRESH_EVERY_MS);
       document.addEventListener('visibilitychange', refresh);
+      // The same function each time, so more than one screen adds it once.
+      document.addEventListener('click', onPress, true);
       return () => {
          window.clearInterval(timer);
          document.removeEventListener('visibilitychange', refresh);
       };
    }, [enabled]);
-   useAdminLiveReload(LIVE_TABLES, () => (enabled ? readChanged() : undefined));
+   useAdminLiveReload(LIVE_TABLES, () => (enabled ? changedReader.changed() : undefined));
    return groups;
 }

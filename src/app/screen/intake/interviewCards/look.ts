@@ -56,11 +56,14 @@ const WORDS: Record<string, Record<string, CardKey>> = {
    payday: { day: 'qpDay', week: 'qpWeek', d1530: 'qp1530', changes: 'qpChanges' },
    said_vs_shown: { proof_right: 'helpO1', sales: 'helpO2', cash: 'helpO3', other_account: 'helpO4' },
    lump_vs_rate: { team: 'f1Team' },
-   betting_seen: { bet_yes: 'btA', bet_less: 'btB', bet_not_me: 'btD' }
+   betting_seen: { bet_yes: 'btA', bet_less: 'btB' }
 };
+/** The engine still takes these, but the page does not offer them: a ready excuse is what a gambler taps (2026-12-27). */
+const NOT_SHOWN: Record<string, string[]> = { betting_seen: ['bet_not_me'] };
 export const optionsOf = (q: Ask, options: Array<{ id: string; label: string }>, lang: ILang) => {
    const map = WORDS[q.kind === 'follow' ? (q.contra ?? '') : q.kind === 'fact' ? (q.fact ?? '') : ''] ?? {};
-   return options.map((o) => (map[o.id] ? { ...o, label: S(map[o.id], lang) } : o));
+   const hidden = (q.kind === 'follow' && NOT_SHOWN[q.contra ?? '']) || [];
+   return options.filter((o) => !hidden.includes(o.id)).map((o) => (map[o.id] ? { ...o, label: S(map[o.id], lang) } : o));
 };
 
 /** Her short reply after an answer (700 ms after it is typed), before the next question. */

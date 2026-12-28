@@ -73,8 +73,8 @@ export const PROOF_PAGE_BETTING_SAMPLE: ProofPagePreview = {
          {
             id: 'bet_business',
             kind: 'proof',
-            label: 'Proof that people sent you the money',
-            hint: 'We saw payments to Play Zone in your history. If they were for your customers, show us that they sent you the money: GCash receipts or your chats with them.'
+            label: 'Where the money for these payments came from',
+            hint: 'Some payments in your history went out to apps and sites. Show us where that money came from: receipts, or your chats with the people who sent it.'
          }
       ]
    }

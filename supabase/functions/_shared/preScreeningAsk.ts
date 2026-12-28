@@ -484,9 +484,10 @@ const NOTHING_TO_ASK = 'nothing more to ask in the chat, only the papers on thei
  * they are held for money that does not fit them and a lot of it goes in and out: what it is, with this work named. Never
  * the same question twice. Pure.
  */
+const betSeenIn = (grade: unknown): boolean => Number((grade as { gambling?: { count?: unknown } | null } | null)?.gambling?.count) > 0;
 export const gamingQuestions = (row: Pick<Row, 'grade' | 'answers' | 'asks' | 'followup_questions' | 'intake_reads'>, worries: string[], market: string | null): FollowupQuestion[] => {
    const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
-   const agent = agentSaidIn(row.grade?.answers);
+   const agent = agentSaidIn(row.grade?.answers, betSeenIn(row.grade));
    const money = moneySeen(row.intake_reads);
    const all = agent ? agentAsks(agent, market) : oddMoneyHeld(worries) && busyMoney(money) ? [busyAsk(money, market)] : [];
    return all.filter((q) => !asked.includes(q.en));
@@ -745,7 +746,7 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (grade?.urgency?.urgent) out.push('says they urgently need the loan');
    if (grade?.urgency?.caps) out.push('typed answers in CAPS');
    // Free-time questions (Emma 2026-12-03): betting or game money in what they said, or an agent for a betting site (2026-12-26).
-   const freetime = freetimeGamblingFlag(grade?.answers, money);
+   const freetime = freetimeGamblingFlag(grade?.answers, money, betSeenIn(grade));
    if (freetime) out.push(freetime);
    // Whatever the score and the warnings say: a paper nobody has read never gets an automatic ✅ (George 2026-12-22).
    if ((grade as { pdf_locked?: boolean } | null | undefined)?.pdf_locked) out.push(LOCKED_PDF_FLAG);

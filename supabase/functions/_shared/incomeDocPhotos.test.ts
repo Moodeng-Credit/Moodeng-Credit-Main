@@ -565,6 +565,33 @@ e2e('an answer their payslips speak against: the team is told and proof is asked
    for (const r of [await go('₱3,000 left, until January'), await go('It was a one time deduction', { decided_by: 'Emma' })]) assertEquals(ids(r.w.doc()), [q.id]);
 });
 
+// Who helps them pay (notAddingUp.ts otherMoney): for the team. The AI here can approve the paper, so it never hears it.
+e2e('answers about help with paying: in the team post, never in what the AI reads, and no second opinion for them alone', async () => {
+   const partner = { id: 'd_help_partner', team: 'They picked “family will help”.', en: 'About how much do they earn, and how often are they paid?', local: null, kind: 'text' };
+   const pay = { id: 'q1', team: 'Payday?', en: 'When is your payday?', local: null, kind: 'text' };
+   const asked = '2026-12-20T00:00:00.000Z';
+   const go = async (questions: Any[], answers: Any[]) => {
+      const w = withId('Ben Demo Santos', {
+         docs: [{ ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: { ...SLIP, holder_name: 'Ben Demo Santos' }, metrics: {}, checks: [], score: 80, flags: [], questions, answers, questions_asked_at: asked }]
+      });
+      w.tables.loan_checkins = [{ user_id: U, created_at: new Date().toISOString(), answers: { payback: 'family' } }];
+      w.tables.telegram_bot_settings.push({ key: 'income_doc_auto_lean_lend', value: 'on' });
+      const sent = await run(null, () => reviewWithAnswers(w.svc, D(1), 'key'));
+      return { w, sent, ai: sent.filter((x) => x.includes('their_answers_to_our_questions')) };
+   };
+   const words = '₱20,000 a month, my husband, BingoPlus cashier';
+   const answer = (id: string, a: string, at: string) => ({ id, a, at, via: 'page' });
+   // Both are new: the AI reads the payday and never the husband.
+   const both = await go([pay, partner], [answer('q1', 'Every 15th', '2026-12-21T00:00:00Z'), answer(partner.id, words, '2026-12-21T00:00:00Z')]);
+   assert(both.ai.length > 0 && both.ai.every((x) => x.includes('Every 15th') && !x.includes('husband') && !x.includes('20,000 a month')));
+   assert(toTeam(both.sent).includes('my husband'));
+   // Only the husband is new: no second opinion, nothing approved, and the next question goes out.
+   const alone = await go([pay, partner], [answer('q1', 'Every 15th', '2026-12-19T00:00:00Z'), answer(partner.id, words, '2026-12-21T00:00:00Z')]);
+   assertEquals([alone.ai.length, alone.w.doc().decision ?? null, alone.w.doc().flags], [0, null, []]);
+   assert(toTeam(alone.sent).includes('my husband') && toTeam(alone.sent).includes('The AI did not read these answers'));
+   assertEquals([ids(alone.w.doc()), alone.w.doc().answers_reviewed_at], [['q1', 'd_help_partner', 'r2_d_help_agree'], null]);
+});
+
 e2e('asked about a paper from before: dry says it, then it is saved, and only once', async () => {
    const done = { ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, questions: [{ id: 'p1' }], answers: [{ id: 'p1', a: 'No' }], answers_reviewed_at: 'x' };
    const w = withId('Ben Demo Santos', { docs: [done] });

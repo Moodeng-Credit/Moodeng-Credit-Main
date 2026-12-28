@@ -162,7 +162,7 @@ export const RULES: Rule[] = [
       id: 'betsay',
       group: 'answers',
       name: 'Betting in their answers',
-      when: 'They talk about betting or game money.',
+      when: 'They talk about betting or game money, or money for other people passes through for a site on our betting list.',
       effect: 'hold',
       then: HELD,
       mark: /betting \/ game money/
@@ -581,7 +581,7 @@ export const RULES: Rule[] = [
    ...(
       [
          ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
-         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate the team agreed to.'],
+         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
          ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
@@ -743,6 +743,14 @@ export const RULES: Rule[] = [
       then: 'The team sees the most likely reason and one question.'
    },
    {
+      id: 'i_noname',
+      group: 'inside',
+      name: 'Money leaves with no name on it',
+      when: 'In a bank history, 60% or more of the money out goes in transfers that name nobody (8 or more, ₱5,000 or more), and no other account of theirs shows those days.',
+      effect: 'ask',
+      then: 'We ask for the account the money goes to. No automatic yes until it is here. Never a no by itself.'
+   },
+   {
       id: 'd_bet',
       group: 'decline',
       name: 'Betting, ₱1,000 or more',
@@ -858,6 +866,15 @@ export const RULES: Rule[] = [
       effect: 'no',
       then: 'The request is taken down. They can ask again.',
       on: (s) => json(s.proof_guard).on === true
+   },
+   {
+      id: 'w_last',
+      group: 'wait',
+      name: 'Last check by itself',
+      when: 'Someone we approved asked for a loan, and their papers came back and are read.',
+      effect: 'note',
+      then: 'All in and nothing open: the request goes up by itself, and a person still funds. Betting under ₱1,000: the app asks them about it first. Something only they can answer: the app asks once more. Anything else: the team is told once, with exactly what is open. It never says no.',
+      on: isOn('last_check')
    },
    {
       id: 'w_pass',

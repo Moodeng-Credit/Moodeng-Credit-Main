@@ -11,6 +11,7 @@
 import { toBase64 } from './base64.ts';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { byClaude, CLAUDE_MODEL } from './claudeLine.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { readerSystem } from './incomeDocs.ts';
 import type { TryResult } from './statementCalls.ts';
@@ -75,15 +76,17 @@ export const geminiTry = async (
    signal: AbortSignal,
    fetchImpl: typeof fetch = fetch,
    model: string = GEMINI_MODEL,
-   feature: string = READER_TEST_FEATURE
+   feature: string = READER_TEST_FEATURE,
+   /** Claude may answer this one when it is the paper reader (claudeLine.ts). */
+   line = false
 ): Promise<TryResult> => {
    const res = await geminiFetch(key, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify(body)
-   }, model, fetchImpl);
-   const fail = { status: res.status, raw: null, input: 0, output: 0, finish: null, cutOff: false };
+   }, model, fetchImpl, line ? feature : undefined);
+   const fail = { status: res.status, raw: null, input: 0, output: 0, finish: null, cutOff: false, ...(byClaude(res) ? { by: CLAUDE_MODEL } : {}) };
    if (!res.ok) return { ...fail, error: `gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 400)}` };
    const json = (await res.json()) as {
       candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;

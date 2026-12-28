@@ -17,6 +17,8 @@ vi.mock('react-redux', async (original) => ({
    ...(await original<object>()),
    useSelector: (pick: (state: unknown) => unknown) => pick({ auth: { user: { id: 'boss', username: 'boss' } } })
 }));
+// The second try of a failed read comes at once here, not after 4 seconds.
+vi.mock('@/app/admin/home/tryTwice', () => ({ tryTwice: (read: () => Promise<unknown>) => read().catch(read) }));
 vi.mock('@/hooks/useIsFundingAdmin', () => ({ useIsFundingAdmin: () => false }));
 vi.mock('@/app/admin/user/files/pdfPages', () => ({}));
 // Live updates without the connection: `changed()` tells every part on the screen that a table changed.
@@ -47,6 +49,7 @@ beforeEach(() => {
    db.tables.admin_users = [{ id: 'a1', user_id: 'boss', role: 'admin', active: true, display_name: 'Boss' }];
    db.rpc.admin_directory_bundle = () => ({ users: db.tables.users, loans: db.tables.loans });
    for (const kept of ['admin', 'users', 'homeLoans', 'loanLabels'] as const) forget(kept);
+   window.localStorage.clear();
 });
 afterEach(() => {
    vi.restoreAllMocks();
@@ -91,10 +94,48 @@ describe('the admin page', () => {
       await page.end();
    });
 
-   it('Home: the late people are one line of what waits for you', async () => {
+   it('Home: the late people have their own box with the same 12, the newest late first, and the money waits for a tap', async () => {
       const page = await open('/admin');
-      expect(await page.shows(/People late on a loan ?12/)).toBe(true);
-      expect(page.text()).toContain('12 people late with $186.00.');
+      const names = () => [...page.box.querySelectorAll('[data-testid="home-late-row"] a[href^="/admin/user/"]')].map((a) => a.textContent);
+      expect(await page.shows(/Money ?12.*12 People late.*12 ?people late ?· ?\$186\.00/)).toBe(true);
+      expect(names()).toEqual([1, 2, 3, 4, 5].map((n) => `Late Number${n}`));
+      const button = (words: string) =>
+         [...page.box.querySelectorAll('button')].find((one) => one.textContent?.includes(words)) as HTMLButtonElement;
+      await act(async () => button('Show all 12').click());
+      expect(names()).toEqual(Array.from({ length: 12 }, (_, i) => `Late Number${i + 1}`));
+      // Marked "not counted": on no list of late people.
+      for (const name of ['Zelda', 'Wigan', 'Xander']) expect(page.text()).not.toContain(name);
+      // The money card reads the database only once somebody opens it.
+      expect(page.text()).not.toContain('12 people late with $186.00.');
+      await act(async () => button('Money with borrowers').click());
+      expect(await page.shows('12 people late with $186.00.')).toBe(true);
+      await page.end();
+   });
+
+   it('Home: when the late loans cannot be read it says so, and never that nobody is late', async () => {
+      db.fail.add('loans');
+      const page = await open('/admin');
+      expect(await page.shows('Could not load who is late.')).toBe(true);
+      expect(page.text()).not.toMatch(/Nobody is late|Nothing needs you|\d+ People late/);
+      db.fail.delete('loans');
+      const again = page.box.querySelector('[data-testid="home-late"] [role="alert"] button') as HTMLButtonElement;
+      await act(async () => again.click());
+      expect(await page.shows(/12 ?people late ?· ?\$186\.00/)).toBe(true);
+      // The same tap brings the number in the menu and on top back.
+      expect(await page.shows(/Money ?12.*12 People late/)).toBe(true);
+      await page.end();
+   });
+
+   it('Home: when the Messenger times cannot be read, nobody is called "not contacted"', async () => {
+      db.fail.add('messenger_contacts');
+      const page = await open('/admin');
+      expect(await page.shows('Could not load what we already did.')).toBe(true);
+      expect(page.text()).toContain('Last contact not loaded');
+      expect(page.text()).not.toContain('No contact saved yet');
+      db.fail.delete('messenger_contacts');
+      // Back from the other tab: it reads them again.
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      expect(await page.shows('No contact saved yet')).toBe(true);
       await page.end();
    });
 

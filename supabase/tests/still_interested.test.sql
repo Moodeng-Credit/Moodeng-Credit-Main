@@ -1,4 +1,4 @@
--- Who may be asked "are you still interested?" (20261228060000_still_interested.sql). Run with still_interested.sh.
+-- Who may be asked "are you still interested?" (20261228140000_still_interested.sql). Run with still_interested.sh.
 \if :{?stand_ins}
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -8,7 +8,10 @@ end $$;
 create table public.users (id uuid primary key default gen_random_uuid(), username text, is_test boolean default false, user_role text default 'borrower', account_status text default 'active',
   loan_access_status text default 'none', blocked_for_good_at timestamptz, ghosted_at timestamptz, messenger_psid text, messenger_verified_at timestamptz, whatsapp_verified_at timestamptz,
   prescreen_path boolean default true, prescreen_start_nudges integer default 2, created_at timestamptz default now());
-create table public.messenger_contacts (contact_id text primary key, last_seen_at timestamptz, stopped_at timestamptz, last_out_at timestamptz);
+create table public.messenger_contacts (contact_id text primary key, last_seen_at timestamptz, stopped_at timestamptz, last_out_at timestamptz, team_typed_at timestamptz);
+create table public.stuck_chats (user_id uuid primary key, problem text default 'none', problem_at timestamptz, answered boolean default true);
+alter table public.users add column email text;
+create function public.same_email_accounts(p uuid) returns table (id uuid) language sql stable as $f$ select o.id from public.users o, public.users u where u.id = p and o.id <> p and o.email = u.email $f$;
 create table public.person_updates (id uuid default gen_random_uuid(), user_id uuid, ways text[], created_at timestamptz default now());
 create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, status text, team_decision text, draft_at timestamptz);
 create table public.intake_interviews (pre_screening_id uuid, updated_at timestamptz, not_now_until date, help jsonb);
@@ -63,6 +66,20 @@ begin
   perform pg_temp.want('lender', pg_temp.skip('lender'), 'not_a_borrower');
   perform pg_temp.person('twin'); insert into public.users (username, messenger_psid, loan_access_status) values ('twin2', 'twin', 'approved');
   perform pg_temp.want('the same chat, approved on another account', pg_temp.skip('twin'), 'other_account');
+
+  v := pg_temp.person('mail'); update public.users set email = 'a@example.com' where id = v;
+  insert into public.users (username, email, loan_access_status) values ('mail2', 'a@example.com', 'approved');
+  perform pg_temp.want('the same email, approved on another account', pg_temp.skip('mail'), 'other_account');
+  v := pg_temp.person('question'); insert into public.stuck_chats values (v, 'question', now() - interval '20 hours', false);
+  perform pg_temp.want('asked us something, nobody answered', pg_temp.skip('question') || pg_temp.due('question'), 'waits_for_usfalse');
+  update public.stuck_chats set answered = true where user_id = v;
+  perform pg_temp.want('answered', pg_temp.skip('question'), 'ask');
+  v := pg_temp.person('noloan'); insert into public.stuck_chats values (v, 'no_loan', now() - interval '20 hours', true);
+  perform pg_temp.want('said they do not want the loan', pg_temp.skip('noloan'), 'said_no_loan');
+  perform pg_temp.person('hand'); update public.messenger_contacts set team_typed_at = now() - interval '15 hours' where contact_id = 'hand';
+  perform pg_temp.want('the team wrote by hand 15 hours ago', pg_temp.skip('hand') || pg_temp.due('hand'), 'team_in_chatfalse');
+  update public.messenger_contacts set team_typed_at = now() - interval '21 hours' where contact_id = 'hand';
+  perform pg_temp.want('21 hours ago', pg_temp.skip('hand'), 'ask');
 
   perform pg_temp.person('stop'); update public.messenger_contacts set stopped_at = now() - interval '1 hour' where contact_id = 'stop';
   perform pg_temp.want('wrote stop', pg_temp.skip('stop'), 'stopped');

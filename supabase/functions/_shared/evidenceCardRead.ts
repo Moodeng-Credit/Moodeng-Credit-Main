@@ -461,6 +461,8 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
                  : { bill: true, feature: 'bill_read_dashboard' }),
             ...(scans ? { scan: true } : {}),
             ...(definitions ? { definitions: true } : {}),
+            // A photo a phone saved as PDF: the AI looks at the PDF itself when the picture can't be taken out of it.
+            wholePdf: true,
             ...photoReaderIf(photos === true, svc)
          }).catch(() => null);
          // The AI was down or gave nothing usable: ours, never "a bad photo".

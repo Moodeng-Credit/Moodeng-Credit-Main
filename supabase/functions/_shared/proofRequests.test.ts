@@ -156,7 +156,7 @@ Deno.test('the real send looks up where their statement stops; a failed look-up 
    }
 });
 
-Deno.test('betting we accepted before: the ask says it waits and names what we saw; the promise is its own message', () => {
+Deno.test('betting we accepted before: the ask says it waits, and never what we saw; the promise is its own message', () => {
    const ask = sendMessage(
       [
          {
@@ -169,7 +169,7 @@ Deno.test('betting we accepted before: the ask says it waits and names what we s
       null,
       BETTING_RULE
    );
-   assert(ask.body.startsWith('Your request is waiting, not rejected. We saw payments to Play Zone in your history. It takes'));
+   assert(ask.body.startsWith('Your request is waiting, not rejected. We need one more thing about your money history. It takes'));
    const sign = sendMessage([{ id: 'bet_promise', kind: 'promise', label: 'Sign your promise' }], null, BETTING_RULE);
    assert(sign.title.includes('we accept your proof') && sign.body.includes('type your full name'));
    assert(!/call/i.test(ask.body + sign.body));
@@ -192,14 +192,29 @@ Deno.test('a statement from sign-up or the pre-screening is on file for the payd
 
 Deno.test('an agent: what to show and why, and nothing about how the application stands', () => {
    const items = [
-      { id: 'bet_business', kind: 'proof' as const, label: 'Receipts from your players' },
+      { id: 'bet_business', kind: 'proof' as const, label: 'Receipts from the people you paid for' },
       { id: 'agent_page', kind: 'proof' as const, label: 'Your agent page' }
    ];
    for (const by of ['Agent check', 'George']) {
       const said = sendMessage(items, null, by);
-      assert(said.title.includes('agent') && said.body.includes('it was for your players'));
+      assert(said.title.includes('the work you do') && said.body.includes('were for them'));
       assert(!/reject|approved|waiting|the call/i.test(said.title + said.body));
    }
    // Asked again: the team's own words, as on any link.
    assert(sendMessage(items, 'Please send the receipt for ₱500.', 'Agent check').body.includes('Please send the receipt for ₱500.'));
+});
+
+Deno.test('no message about a betting link says betting: it shows on a locked phone, and people hide what we name', () => {
+   const named = /\b(bet|bets|betting|gambl\w*|casino|sabong|player\w*|play zone)\b/i;
+   const hint = 'We saw payments to Play Zone in your history. Betting, or for a player?';
+   for (const by of [BETTING_RULE, 'Agent check', 'George'])
+      for (const items of [
+         [{ id: 'bet_explain', kind: 'question' as const, label: 'Who made the betting payments?', hint }],
+         [{ id: 'bet_business', kind: 'proof' as const, label: 'Proof', hint }],
+         [{ id: 'bet_promise', kind: 'promise' as const, label: 'Sign your promise', terms: 'limit' }],
+         [{ id: 'bet_business', kind: 'proof' as const, label: 'x', hint }, { id: 'agent_page', kind: 'proof' as const, label: 'y' }]
+      ]) {
+         const said = sendMessage(items as Parameters<typeof sendMessage>[0], null, by);
+         assert(!named.test(`${said.title} ${said.body}`), `${by}: ${said.title} ${said.body}`);
+      }
 });

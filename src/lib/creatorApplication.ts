@@ -227,15 +227,55 @@ export async function fetchAdminCreatorApplications(): Promise<AdminCreatorAppli
    return (data as AdminCreatorApplication[] | null) ?? [];
 }
 
+export interface PartnerApproval {
+   code: string;
+   /** Pay per friend, agreed with this partner. */
+   payout: number;
+   label: string;
+}
+
+/**
+ * Makes the partner's code with the agreed pay BEFORE they are approved: the approval reuses a code that exists and keeps
+ * its pay, while a code it has to make itself gets $5. A code that was already there is only used again when an earlier try
+ * for this same person made it, so nobody else's code or pay changes.
+ */
+async function savePartnerCode(id: string, { code: rawCode, payout, label }: PartnerApproval): Promise<void> {
+   const supabase = getSupabaseBrowserClient();
+   const code = rawCode.trim().toUpperCase();
+   const name = label.trim();
+   const applications = await fetchAdminCreatorApplications();
+   if (applications.find((a) => a.id === id)?.status !== 'pending') throw new Error('Someone already decided this one. Reload the page.');
+
+   const { data: old, error } = await supabase.from('referral_codes').select('id, owner_user_id, label').eq('code', code).maybeSingle();
+   if (error) throw error;
+   if (old && (old.owner_user_id || old.label !== name || applications.some((a) => a.referral_code === code))) {
+      throw new Error(`The code ${code} is already used. Choose another one.`);
+   }
+   const { data: saved, error: saveError } = old
+      ? await supabase.from('referral_codes').update({ payout_amount: payout }).eq('id', old.id).select('payout_amount').single()
+      : await supabase
+           .from('referral_codes')
+           .insert({ code, label: name, channel: 'person', payout_amount: payout })
+           .select('payout_amount')
+           .single();
+   if (saveError) throw saveError;
+   if (Number(saved.payout_amount) !== payout) throw new Error('The pay per friend was not saved, so nothing was sent. Try again.');
+}
+
+/** Approving needs the code and the agreed pay. The pay is saved first: if that fails, they are not approved and get no email. */
 export async function decideCreatorApplication(
    id: string,
    decision: 'approved' | 'rejected',
-   code?: string
+   approval?: PartnerApproval
 ): Promise<{ partner_link: string | null }> {
+   if (decision === 'approved') {
+      if (!approval) throw new Error('Type the pay per friend first.');
+      await savePartnerCode(id, approval);
+   }
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_decide_creator_application', {
       p_id: id,
       p_decision: decision,
-      p_code: code ?? null
+      p_code: approval?.code ?? null
    });
    if (error) throw error;
    return (data as { partner_link: string | null }) ?? { partner_link: null };

@@ -2,9 +2,10 @@
 // time?" then "Do you earn anything from that, or from online games or entertainment?". A betting / casino /
 // e-sabong answer, or money from online games, is a plain red flag: never auto ✅, the team reads it.
 // Since 2026-12-26 the second one is "Do you play games, bet, or work as an agent for a betting site?" (id "gaming",
-// gamingAnswer.ts), tapped on the page. Answers to the old question are still read here.
+// gamingAnswer.ts), tapped on the page. Since 2026-12-27 it asks if money for other people passes through their account, with
+// the same id. Answers to all of them are still read here.
 // Pure: no AI, no database.
-import { type AgentSaid, agentFlag, ANSWERS_FLAG, GAMING_ID, type MoneySeen, tappedGaming, typedAgent } from './gamingAnswer.ts';
+import { type AgentSaid, agentFlag, ANSWERS_FLAG, GAMING_ID, type MoneySeen, passAgent, type PassSaid, tappedGaming, typedAgent } from './gamingAnswer.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 
 export const FREETIME_IDS = ['freetime', 'freetime_money', GAMING_ID] as const;
@@ -94,9 +95,20 @@ const gameIn =
    (t) =>
       GAME_MONEY.test(t) && (!opensWithNo(earn) || MONEY.test(t) || AMOUNT.test(earn)) ? 'online games' : null;
 
-/** Do they say they work as an agent for a betting site, tapped or in their own words? Graded or saved answers. Pure. */
-export const agentSaidIn = (answers: Said): AgentSaid | null => {
+/** They said yes to "Does money for other people pass through your GCash or bank?", and what they told us about it. Pure. */
+export const passSaidIn = (answers: Said): PassSaid | null => tappedGaming(saidIn(answers, GAMING_ID))?.pass ?? null;
+
+/**
+ * Do they say they work as an agent for a betting site, tapped or in their own words? Graded or saved answers.
+ * `betSeen` = betting was found in what they sent. "An app I work with" can be Grab: it counts only when the name they typed is a
+ * betting site, or together with betting that was found. Selling load alone never counts (agentLook.ts looks at that). Pure.
+ */
+export const agentSaidIn = (answers: Said, betSeen = false): AgentSaid | null => {
    const tapped = tappedGaming(saidIn(answers, GAMING_ID));
+   if (tapped?.pass) {
+      const { name, kinds } = tapped.pass;
+      return saidYes(name, gamblingIn) || (betSeen && kinds.some((k) => k === 'app' || k === 'cash')) ? passAgent(tapped.pass) : null;
+   }
    if (tapped) return tapped.agent;
    for (const id of [GAMING_ID, 'freetime_money', 'freetime']) {
       const text = saidIn(answers, id);
@@ -106,9 +118,9 @@ export const agentSaidIn = (answers: Said): AgentSaid | null => {
    return null;
 };
 
-/** The 🎰 line when these answers point at gambling or game money, else null. `money` = what their history shows. Pure. */
-export const freetimeGamblingFlag = (answers: Said, money: MoneySeen | null = null): string | null => {
-   const agent = agentSaidIn(answers);
+/** The 🎰 line when these answers point at gambling or game money, else null. `money` = what their history shows, `betSeen` as in agentSaidIn. Pure. */
+export const freetimeGamblingFlag = (answers: Said, money: MoneySeen | null = null, betSeen = false): string | null => {
+   const agent = agentSaidIn(answers, betSeen);
    if (agent) return agentFlag(agent, money);
    const free = saidIn(answers, 'freetime');
    const gaming = saidIn(answers, GAMING_ID);

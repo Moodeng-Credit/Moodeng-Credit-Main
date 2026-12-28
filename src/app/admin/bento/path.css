@@ -1,5 +1,5 @@
 /* The line of dots (stuck/PathLine.tsx) and the update box (stuck/UpdateBox.tsx). Every part of the way to a loan has its
-   own colour; its state is a shape as well, so the line reads without colour: filled with a tick = done, ring = missing,
+   own colour; its state is a shape as well, so the line reads without colour: filled with a tick = done, red "!" = missing,
    clock = being checked, eye = needs one of us, small and pale = later. Names always stand under the dots. */
 .bento-path {
    display: block;
@@ -100,6 +100,31 @@
    background: var(--bento-butter);
    color: var(--bento-ink);
 }
+/* Missing is red on every dot, with a halo: it is the one thing to see first. */
+.bento-path-dot[data-state='missing'] {
+   --dot: var(--bento-bad);
+   border-color: var(--bento-bad);
+   background: var(--bento-blush);
+   box-shadow: 0 0 0 3px rgb(182 4 19 / 0.18);
+   color: var(--bento-bad);
+   font: 800 16px/1 var(--bento-title);
+}
+.bento-path-dot[data-state='missing']::before {
+   content: '!';
+}
+.bento-path-stop[data-state='missing'] .bento-path-name {
+   color: var(--bento-bad);
+   font-weight: 800;
+}
+button.bento-path-stop {
+   color: inherit;
+   font: inherit;
+   cursor: pointer;
+}
+button.bento-path-stop:hover .bento-path-name {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
 .bento-path-dot[data-state='later'] {
    width: 14px;
    height: 14px;
@@ -164,11 +189,6 @@
    border-radius: 24px;
    background: #fff;
    box-shadow: 0 3px 0 var(--bento-rim);
-}
-/* On a white panel (Home): a quiet box instead of a white one. */
-.bento-path-counts[data-on='white'] {
-   background: #faf6ff;
-   box-shadow: none;
 }
 .bento-path-counts button.bento-path-stop {
    padding: 4px 0 6px;

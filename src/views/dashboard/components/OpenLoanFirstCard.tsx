@@ -76,16 +76,25 @@ const NotNow = ({ label, onClose }: { label: string; onClose: () => void }) => (
 export function OldLoanFirst({
    children,
    onClose,
-   testId = 'old-loan-first'
+   testId = 'old-loan-first',
+   label
 }: {
    children: ReactNode;
    /** "Not now". Null = no such button (the card's own button is the only way on). */
    onClose: (() => void) | null;
    testId?: string;
+   /** Its name for a screen reader. */
+   label?: string;
 }) {
    const locale = useOptionalLocalization()?.locale ?? 'en';
    return (
-      <div aria-modal="true" className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-testid={testId} role="dialog">
+      <div
+         aria-label={label}
+         aria-modal="true"
+         className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page"
+         data-testid={testId}
+         role="dialog"
+      >
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             {children}
             {onClose ? <NotNow label={(COPY[locale] ?? COPY.en).close} onClose={onClose} /> : null}

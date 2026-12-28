@@ -67,8 +67,10 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
       sub: t('GCash → Transactions → screenshot.', 'GCash → Transactions → screenshot.')
    },
    g1: {
-      title: t('Some payments look like betting. About how much a month?', 'May mga bayad na mukhang sugal. Mga magkano kada buwan?'),
-      sub: t('No wrong answer.', 'Walang maling sagot.')
+      title: t(
+         'Some payments went out to apps and sites. About how much a month?',
+         'May mga bayad na napunta sa mga app at site. Mga magkano kada buwan?' // FIL: native check
+      )
    },
    g2: { title: t('Has it ever made you miss a bill?', 'May bill ka na bang hindi nabayaran dahil dito?') },
    people: { title: t('Who do you support?', 'Sino ang sinusuportahan mo?') },

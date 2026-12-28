@@ -42,7 +42,8 @@ export function clearParkedAffiliateInvite(): void {
 export interface AffiliateInviteInfo {
    code: string;
    label: string | null;
-   payout: number;
+   /** What they earn per friend, agreed with each partner. Null = not known here: say no amount, never a guess. */
+   payout: number | null;
    /** Someone else already owns the code. */
    claimed: boolean;
    /** The signed-in person already owns it. */
@@ -57,7 +58,7 @@ export async function fetchAffiliateInvite(token: string): Promise<AffiliateInvi
    return {
       code: String(row.code ?? ''),
       label: typeof row.label === 'string' ? row.label : null,
-      payout: Number(row.payout ?? 5) || 5,
+      payout: Number(row.payout) > 0 ? Number(row.payout) : null,
       claimed: row.claimed === true,
       mine: row.mine === true
    };
@@ -70,7 +71,19 @@ export async function claimAffiliateInvite(token: string): Promise<{ code: strin
    return { code: String(row.code ?? ''), role: typeof row.role === 'string' ? row.role : null };
 }
 
-/** Admin: the sign-up link for a code (creates the code if it's new). */
+/**
+ * Pay per friend as the team types it: "7", "7.50" or "$7". Null when it is empty or not an amount we'd pay.
+ * There is no default: the pay is agreed with each partner (George, 2026-12-27). 0 only where a code may pay nobody.
+ */
+export function parsePayPerFriend(raw: string, opts: { allowZero?: boolean } = {}): number | null {
+   const clean = raw.trim().replace(/^\$\s*/, '');
+   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
+   const amount = Number(clean);
+   if (amount > 100 || (amount === 0 && !opts.allowZero)) return null;
+   return amount;
+}
+
+/** Admin: the sign-up link for a code that exists. It keeps the pay per friend set on the code. */
 export async function createAffiliateInviteLink(code: string, label?: string): Promise<string> {
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_create_affiliate_invite', {
       p_code: code,

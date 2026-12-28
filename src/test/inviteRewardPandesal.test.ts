@@ -182,7 +182,7 @@ describe('Pandesal mode on every invite screen', () => {
       expect(page).toContain('Pandesal per friend who pays on time');
       expect(page).toContain('Claim 30 Pandesal');
       expect(page).toContain('Pandesal earned');
-      expect(page).toContain('Friend 3 30 Pandesal');
+      expect(page).toContain('ID 8B41D703 30 Pandesal');
       expect(page).not.toMatch(/\$\d/);
    });
    it('/affiliate for a partner code is unchanged by the switch (no Pandesal anywhere)', () => {

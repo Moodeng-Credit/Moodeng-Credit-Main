@@ -11,7 +11,7 @@ const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }) }));
 
 const { default: ClaudeReadsSection } = await import('@/app/admin/claudeReads/ClaudeReadsSection');
-const { decidePath, geminiSaid, inOrder, missedBet, papersLine, tally, teamSaid } =
+const { betLooks, decidePath, geminiSaid, inOrder, missedBet, papersLine, tally, teamSaid } =
    await import('@/app/admin/claudeReads/claudeReadsModel');
 
 // Admin → All tools → Claude's answers. Made-up people.
@@ -85,11 +85,52 @@ describe('what each one said', () => {
       expect(missedBet(row('1', { main_ai: [] }))).toBe(0);
    });
 
+   it('says agent, gambler or cannot tell from the money, and when that does not fit what they say', () => {
+      const bet = { found: true, names: ['Bingo Plus'], total_out: 3977 };
+      // An answer from before the label: nothing shown.
+      expect(betLooks(bet)).toBeNull();
+      expect(betLooks({ ...bet, found: false, looks: 'gambler' })).toBeNull();
+      expect(betLooks(null)).toBeNull();
+      expect(
+         betLooks({
+            ...bet,
+            came_back: 0,
+            from_people: 0,
+            people: 0,
+            looks: 'gambler',
+            they_say: 'for_others',
+            looks_why: 'Paid from her own pay. '
+         })
+      ).toEqual({
+         looks: 'a gambler',
+         numbers: '₱3,977 to the sites, nothing came back, no money from other people',
+         says: 'They say it was for other people.',
+         why: 'Paid from her own pay.',
+         clash: true
+      });
+      const agent = betLooks({
+         ...bet,
+         total_out: 38353,
+         came_back: 1200,
+         from_people: 41000,
+         people: 14,
+         looks: 'agent',
+         they_say: 'agent'
+      });
+      expect(agent?.looks).toBe('an agent');
+      expect(agent?.numbers).toBe('₱38,353 to the sites, ₱1,200 came back, ₱41,000 came in from 14 other people');
+      expect(agent?.clash).toBe(false);
+      // Saying "I bet myself" is never a clash, and "can't tell" is never one either.
+      expect(betLooks({ ...bet, looks: 'gambler', they_say: 'self' })?.clash).toBe(false);
+      expect(betLooks({ ...bet, looks: 'cant_tell', they_say: 'agent' })).toMatchObject({ looks: "can't tell", clash: false });
+   });
+
    it('the team: only what a person decided, never an automatic one', () => {
       const team = (answer: string, by: string | null) => teamSaid(row('1', { team: [{ kind: 'income', answer, by }] }));
       expect(team('declined', 'George')).toBe('reject');
       expect(team('ask_again', 'team')).toBe('ask');
-      for (const by of ['auto (AI lend)', 'AI (auto ❌: betting)', 'Papers pass']) expect(team('approved', by), by).toBeNull();
+      for (const by of ['auto (AI lend)', 'AI (auto ❌: betting)', 'Papers pass', 'Papers last check'])
+         expect(team('approved', by), by).toBeNull();
    });
    it('who was right: only answers a person marked, and Gemini only where it had answered', () => {
       const rows = [
@@ -181,5 +222,44 @@ describe('the page', () => {
       await tap('Claude is right');
       expect(box.textContent).toContain('Not saved');
       expect(button('Claude is right')).toBeTruthy();
+   });
+   it('with betting: its own list, a pill for each label, and says when there is no label yet', async () => {
+      const bet = (id: string, looks?: 'agent' | 'gambler' | 'cant_tell') =>
+         row(id, { read: { ...row(id).read, betting: { found: true, names: ['Bingo Plus'], total_out: 3977, looks } } });
+      rpc.mockResolvedValue({
+         data: [
+            row('plain'),
+            bet('a', 'agent'),
+            bet('g', 'gambler'),
+            bet('c', 'cant_tell'),
+            { ...bet('n'), judged: 'right', right_outcome: 'lend' }
+         ],
+         error: null
+      });
+      await open();
+      const chip = button('With betting')!;
+      expect(chip.textContent).toBe('With betting 4');
+      expect(chip.getAttribute('aria-pressed')).toBe('false');
+      await tap('With betting');
+      expect(button('With betting')!.getAttribute('aria-pressed')).toBe('true');
+      const cards = [...box.querySelectorAll('[data-testid="claude-read"]')];
+      expect(cards).toHaveLength(4);
+      const card = (id: string) => cards.find((c) => c.querySelector('h2')!.textContent === `Person ${id}`)!;
+      const pill = (id: string, words: string) =>
+         [...card(id).querySelectorAll('.bento-state[data-pill]')].find((p) => p.textContent === words)?.getAttribute('data-tone');
+      expect(pill('a', 'Looks like an agent')).toBe('warn');
+      expect(pill('g', 'Looks like a gambler')).toBe('bad');
+      expect(pill('c', "Can't tell")).toBe('plain');
+      const NO_LABEL = 'Agent or gambler: no label yet. Claude writes it from the next batch on.';
+      expect(cards.filter((c) => c.textContent!.includes(NO_LABEL))).toEqual([card('n')]);
+      // The sentence with the numbers stays under it.
+      expect(card('g').textContent).toContain('From the money, this looks like: a gambler. ₱3,977 to the sites');
+   });
+   it('nobody with betting: the list says so, not "all checked"', async () => {
+      rpc.mockResolvedValue({ data: [row('1')], error: null });
+      await open();
+      expect(box.textContent).not.toContain('no label yet');
+      await tap('With betting');
+      expect(box.textContent).toContain('Claude found no betting in the last 30 days.');
    });
 });

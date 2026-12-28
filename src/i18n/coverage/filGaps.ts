@@ -412,6 +412,7 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Your phone’s time. Join here when it is time.': 'Oras sa phone mo. Dito ka sasali pagdating ng oras.',
    'See my call': 'Tingnan ang call ko',
    'Thanks for joining the call. Our team is deciding.': 'Salamat sa pagsali sa call. Nagde-decide na ang team namin.',
+   'Your call time was not confirmed': 'Hindi na-confirm ang oras ng call mo',
    'The time of your call has passed': 'Lampas na ang oras ng call mo',
    'You can request now': 'Puwede ka nang mag-request',
    'You started a request but did not send it': 'May sinimulan kang request pero hindi mo pa nase-send',

@@ -33,6 +33,8 @@ export type TryResult = {
    finish: string | null;
    cutOff: boolean;
    error: string | null;
+   /** Set when it was not the model that was asked: Claude's batch (claudeLine.ts). */
+   by?: string;
 };
 
 /** One call after its tries. Never thrown: a failure is `error`. Tokens add up over every try that was billed. */
@@ -45,6 +47,7 @@ export type CallOutcome = {
    out_of_time: boolean;
    tries: number;
    error: string | null;
+   by?: string;
 };
 
 export type CallOptions = {
@@ -104,6 +107,7 @@ export const callWithRetries = async (attempt: (signal: AbortSignal) => Promise<
       out.finish = r.finish;
       out.cut_off = r.cutOff;
       out.error = r.error;
+      if (r.by) out.by = r.by;
       if (r.raw && !r.error) {
          out.raw = r.raw;
          return out;

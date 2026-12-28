@@ -7,6 +7,7 @@ import { useAccount } from 'wagmi';
 
 import { listOwedAffiliates, markPayoutsPaid, type OwedAffiliate } from '@/app/admin/affiliatePayouts';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
+import { affiliateTxId } from '@/lib/affiliateDashboard';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { txExplorerUrl } from '@/lib/txExplorer';
 import { sendUsdc } from '@/lib/web3/sendUsdc';
@@ -149,7 +150,7 @@ export function AffiliatePayCard({
             {affiliate.items.map((i) => (
                <li key={`${i.source}-${i.id}`} className="flex justify-between gap-3">
                   <span className="min-w-0 truncate">
-                     {i.label}{' '}
+                     <span className="font-mono text-xs">ID {affiliateTxId(i.id)}</span> · {i.label}{' '}
                      <span className="text-[#8a7da0]">
                         · {new Date(i.created_at).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok' })}
                      </span>

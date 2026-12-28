@@ -12,8 +12,8 @@ const partner: PaydayPartner = {
    ahead: 5,
    amount: 10,
    items: [
-      { amount: '5.00', label: 'CODE: Friend A repaid' },
-      { amount: 10, label: 'CODE: Friend B repaid' }
+      { id: '3f9a2c1b-0000-4000-8000-000000000001', amount: '5.00', label: 'CODE: Friend A repaid' },
+      { id: '8b41d703-0000-4000-8000-000000000002', amount: 10, label: 'CODE: Friend B repaid' }
    ],
    rules_missing: false
 };
@@ -22,7 +22,9 @@ Deno.test('payday card: what to send, where, each line, money already sent ahead
    const text = paydayCard(partner, 'Dec 30');
    assert(text.startsWith('💸 Payday Dec 30: pay Ana Test $10.00 USDC'));
    assert(text.includes('To (USDC on Base): 0xabc'));
-   assert(text.includes('• $5.00 — CODE: Friend A repaid'));
+   assert(text.includes('• $5.00 — ID 3F9A2C1B'));
+   // The payday group must never learn who was funded or repaid.
+   assert(!text.includes('Friend A') && !text.includes('Friend B') && !text.includes('repaid'));
    assert(text.includes('Already paid ahead: −$5.00 (total owed $15.00)'));
    assert(!text.includes('not signed'));
 });
