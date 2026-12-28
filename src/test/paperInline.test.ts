@@ -178,12 +178,13 @@ describe('the papers under a row', () => {
       expect(q('dialog')).toBeNull();
       const sums = q('[data-cell="payslip"] [data-testid="payslip-split"]');
       expect(sums && panel && sums.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(see('payslip')?.textContent).toBe('Hide the paper');
+      expect(see('payslip')?.textContent).toBe('Hide');
+      expect(see('payslip')?.getAttribute('aria-label')).toBe('Hide the paper: Payslip');
       expect(see('payslip')?.getAttribute('aria-expanded')).toBe('true');
       expect(onPaperOpen.mock.calls).toEqual([[true]]);
       await tap(see('payslip'));
       expect(q('[data-testid="paper-inline"]')).toBeNull();
-      expect(see('payslip')?.textContent).toBe('See the paper');
+      expect(see('payslip')?.textContent).toBe('Paper');
       expect(onPaperOpen.mock.calls).toEqual([[true], [false]]);
       expect(io.load).toHaveBeenCalledTimes(1);
    });
@@ -201,6 +202,10 @@ describe('the papers under a row', () => {
       expect(rows(blocks[0])).toEqual(['payslip', 'history', 'landing', 'route', 'payday']);
       expect(rows(blocks[1])).toEqual(['bills', 'gambling', 'left']);
       expect(rows(blocks[2]).length).toBeGreaterThan(0);
+      // Nothing is open to begin with, the money left included.
+      expect(all('[data-testid="evidence-card"] [aria-expanded="true"]')).toEqual([]);
+      expect(q('[data-cell="left"] [data-box="after-bills"]')).toBeNull();
+      await tap(q('[data-cell="left"] [data-testid="row-details"]'));
       expect(q('[data-cell="left"] [data-box="after-bills"]')).not.toBeNull();
    });
 
@@ -218,6 +223,53 @@ describe('the papers under a row', () => {
       expect(line()?.hasAttribute('title')).toBe(false);
       expect(details()?.getAttribute('aria-expanded')).toBe('true');
       expect(q('[data-cell="left"] [data-testid="row-details"]')?.getAttribute('aria-label')).toBe('Details: the sum');
+   });
+
+   it('the links have short words and their full names, once each, on the line of the label', async () => {
+      await draw();
+      const links = all('[data-cell="payslip"] [data-part="links"] button');
+      expect(links.map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
+         ['Paper', 'See the paper: Payslip'],
+         ['Details', 'Details: what is taken from the pay']
+      ]);
+      expect(all('[data-cell="payslip"] [data-testid="see-paper"]')).toHaveLength(1);
+   });
+
+   it('on the narrow card the links go to the end of the second line when the first has no room, never to a third', async () => {
+      // The label takes `label` px, the links 134 and the status 60; the row has 360.
+      const width = (label: number) => {
+         vi.stubGlobal(
+            'ResizeObserver',
+            class {
+               cb: (e: unknown[]) => void;
+               constructor(cb: (e: unknown[]) => void) {
+                  this.cb = cb;
+               }
+               observe() {
+                  this.cb([{ contentRect: { width: 390 } }]);
+               }
+               disconnect() {}
+            }
+         );
+         vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360);
+         vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.part === 'links' ? 134 : 60;
+         });
+         vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: label } as DOMRect);
+      };
+      const line = (part: string) => /row-start-(\d)/.exec(q(`[data-cell="payslip"] ${part}`)?.className ?? '')?.[1];
+      try {
+         width(50);
+         await draw();
+         expect([line('[data-part="links"]'), line('[data-part="word"]'), line('[data-testid="evidence-line"]')]).toEqual(['1', '1', '2']);
+         act(() => root.unmount());
+         root = createRoot(host);
+         width(170);
+         await draw();
+         expect([line('[data-part="links"]'), line('[data-part="word"]'), line('[data-testid="evidence-line"]')]).toEqual(['2', '1', '2']);
+      } finally {
+         vi.restoreAllMocks();
+      }
    });
 
    it('a row that is cut off can be opened though nothing folds out under it', async () => {
@@ -242,7 +294,7 @@ describe('the papers under a row', () => {
       const row = other?.closest('li')?.dataset.cell;
       await tap(other);
       expect(all('[data-testid="paper-inline"]').map((p) => p.closest('li')?.dataset.cell)).toEqual([row]);
-      expect(see('payslip')?.textContent).toBe('See the paper');
+      expect(see('payslip')?.textContent).toBe('Paper');
       expect(onPaperOpen.mock.calls).toEqual([[true]]);
    });
 
