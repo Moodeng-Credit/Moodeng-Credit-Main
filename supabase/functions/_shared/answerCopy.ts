@@ -51,7 +51,11 @@ const cut = (s: string): string => {
 };
 /** Never put in a chat, whatever the question was. */
 const SECRET = /\b(password|passcode|pass\s?word|pin|mpin|otp|cvv|one[- ]time|(verification|security|log\s?in) code)\b/i;
-export const isSecret = (i: Pick<CopyItem, 'q' | 'a'>): boolean => SECRET.test(i.q) || SECRET.test(i.a ?? '');
+/** We never write in their chat that we look at betting (George). The app may still have asked it in such words. */
+const BETTING =
+   /\b(bet|bets|betting|bettor|gaming|gambl\w*|casino|bingo\w*|sabong|slots?|jili\w*|wager\w*|lotto|e-?games?|online games?|sugal|pagsusugal|taya|tumataya|pustahan|judi)\b/i;
+/** Never copied: a password or a code, and a question about betting. */
+export const isLeftOut = (i: Pick<CopyItem, 'q' | 'a'>): boolean => SECRET.test(i.q) || SECRET.test(i.a ?? '') || BETTING.test(i.q);
 
 /** "I don't have this", "I cannot send it": thanks fits, praise does not. When in doubt, thanks. */
 const CANT = /\b(can(no|['’]?)t|can not|do(n['’]?t| not) have|wala|hindi ko|tidak bisa|tidak punya)\b/i;
@@ -82,7 +86,7 @@ export const copyText = (o: {
    let missing = false;
    let size = head.length + 160;
    for (const i of o.items) {
-      const a = isSecret(i) ? null : answerLine(i, o.lang);
+      const a = isLeftOut(i) ? null : answerLine(i, o.lang);
       if (!a) continue;
       const pair = `${hide(cut(i.q))}\n➡️ ${hide(a)}`;
       // Two payslips, the same question about both, the same answer: said once.

@@ -54,6 +54,19 @@ Deno.test('a password or a code is left out, long numbers are hidden', () => {
    assertEquals(c.refs, ['b']);
 });
 
+Deno.test('a question about betting is never written in their chat; what they say themselves stays', () => {
+   for (const q of [
+      'Could you tell us more about the gaming or betting transfers on your account?',
+      'We noticed about ₱500 went to BingoPlus this month. Is that you?',
+      'Do you play online casino, sabong or any betting games with money?',
+      'Nagsusugal ka ba o tumataya online?'
+   ])
+      assertEquals(say([item({ q })]), null, q);
+   for (const q of ['Between November 27 and 28 several deposits arrived. Were those from work?', 'Is it better to call you at night?'])
+      assert(say([item({ q })]), q);
+   assert(say([item({ q: 'Who did you send ₱500 to?', a: 'my partner plays bingo' })])!.text.includes('plays bingo'));
+});
+
 Deno.test('Tagalog and Indonesian', () => {
    const fil = say([item()], { lang: 'fil', first: null })!.text;
    assert(fil.startsWith('Hi! Sinagot mo ang mga tanong namin') && fil.endsWith('Ang galing! 👍 Natanggap namin ang mga sagot mo.'));

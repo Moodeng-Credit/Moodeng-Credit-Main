@@ -384,7 +384,7 @@ arrived and the team sees what is going on.
   the link. Copied: our questions about a paper, the questions on a proof link (and a paper they say they cannot send), and the
   follow-up questions of the sign-up interview once it is sent. A photo or a video is only named.
 - **Not copied**: what they answered on Messenger itself, lines our own code wrote in place of an answer, questions whose shown words
-  were not kept, and anything about a password or a code. Long numbers are hidden. Words: `_shared/answerCopy.ts`.
+  were not kept, a question that names betting, and anything about a password or a code. Long numbers are hidden. Words: `_shared/answerCopy.ts`.
 - **When**: 5 minutes after their last answer, and for at most 24 hours. Held while the team is in the chat (2 hours), while they wait for an
   answer from us, while a question of ours waits for theirs, and at night when it could not go out at once. At most one per half hour.
   Not with a closed chat (Facebook, 24 hours), and not to anyone turned down, blocked or paused. `public.app_answers_due(users)` says
