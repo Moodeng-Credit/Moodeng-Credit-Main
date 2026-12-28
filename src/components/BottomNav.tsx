@@ -19,21 +19,21 @@ interface NavTab {
 type NavItem = NavTab | { type: 'primary-action' };
 
 const BORROWER_TABS: NavTab[] = [
-   { label: 'Request Board', path: '/request-board', icon: 'request-board.png' },
-   { label: 'Repay', path: '/repay', icon: 'repay.png', requiresRole: true },
-   { label: 'Dashboard', path: '/dashboard', icon: 'dashboard.png', requiresRole: true },
-   { label: 'History', path: '/history', icon: 'history.png', requiresRole: true },
-   { label: 'Account', path: '/account', icon: 'account.png' }
+   { label: 'Request Board', path: '/request-board', icon: 'request-board.svg' },
+   { label: 'Repay', path: '/repay', icon: 'repay.svg', requiresRole: true },
+   { label: 'Dashboard', path: '/dashboard', icon: 'dashboard.svg', requiresRole: true },
+   { label: 'History', path: '/history', icon: 'history.svg', requiresRole: true },
+   { label: 'Account', path: '/account', icon: 'account.svg' }
 ];
 
 // Shown in Repay's slot for the first 24h after a loan is funded (see shouldShowCashOutTab).
-const CASH_OUT_TAB: NavTab = { label: 'Cash out', path: '/withdraw', icon: 'wallet.png', requiresRole: true };
+const CASH_OUT_TAB: NavTab = { label: 'Cash out', path: '/withdraw', icon: 'wallet.svg', requiresRole: true };
 
 const LENDER_TABS: NavTab[] = [
-   { label: 'Request Board', path: '/request-board', icon: 'request-board.png' },
-   { label: 'Dashboard', path: '/lender/dashboard', icon: 'dashboard.png' },
-   { label: 'History', path: '/history', icon: 'history.png' },
-   { label: 'Account', path: '/account', icon: 'account.png' }
+   { label: 'Request Board', path: '/request-board', icon: 'request-board.svg' },
+   { label: 'Dashboard', path: '/lender/dashboard', icon: 'dashboard.svg' },
+   { label: 'History', path: '/history', icon: 'history.svg' },
+   { label: 'Account', path: '/account', icon: 'account.svg' }
 ];
 
 const REPAY_ACTION_TABS: NavItem[] = [BORROWER_TABS[0], BORROWER_TABS[2], { type: 'primary-action' }, BORROWER_TABS[3], BORROWER_TABS[4]];

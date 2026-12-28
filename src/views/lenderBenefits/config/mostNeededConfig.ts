@@ -78,7 +78,7 @@ export const mostNeededCards: CardData[] = [
       id: 'world-id-corridors',
       regionLabel: 'ID',
       regionDetail: 'one-time check',
-      regionSymbols: [{ label: 'ID card', value: '/icons/national-id-3d.webp', type: 'image' }],
+      regionSymbols: [{ label: 'ID card', value: '/icons/clay/id-checked.webp', type: 'image' }],
       title: 'One person, one account',
       titleColor: 'text-indigo-500',
       accentColor: '#6366f1',
