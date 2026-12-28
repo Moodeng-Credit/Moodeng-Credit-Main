@@ -137,8 +137,10 @@ export function BentoFold({
             type="button"
          >
             {art ? <BentoIcon inline name={art} size={26} /> : null}
-            <span className="bento-fold-title">{title}</span>
-            {hint && !open ? <span className="bento-fold-hint">{hint}</span> : null}
+            <span className="bento-fold-words">
+               <span className="bento-fold-title">{title}</span>
+               {hint && !open ? <span className="bento-fold-hint">{hint}</span> : null}
+            </span>
             <ChevronDown aria-hidden className="bento-fold-arrow" strokeWidth={2.6} />
          </button>
          {open ? (

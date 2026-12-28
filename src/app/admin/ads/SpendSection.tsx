@@ -22,11 +22,22 @@ import {
    stepOne,
    wholeDays
 } from '@/app/admin/ads/spendLook';
-import { type AdsMoney, type AdsReport, type AdsScope, type AdsStep, costOf, FEW, startScope } from '@/app/admin/ads/spendModel';
+import {
+   type AdsMoney,
+   type AdsReport,
+   type AdsScope,
+   type AdsStep,
+   canStillWrite,
+   costOf,
+   FEW,
+   seenTooOften,
+   startScope
+} from '@/app/admin/ads/spendModel';
 import AdsPath from '@/app/admin/ads/SpendPath';
 import { AdsMore, AdsPlan } from '@/app/admin/ads/SpendPlan';
 import { AdsPoster } from '@/app/admin/ads/SpendPoster';
 import { BentoState } from '@/app/admin/bento/Bento';
+import { BentoFold } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/spend.css';
 import { RangeSwitch } from '@/app/admin/charts/chartKit';
@@ -47,7 +58,7 @@ const UNITS = [
 const SCOPES = [
    { id: 'facebook', label: 'From Facebook' },
    { id: 'all', label: 'Everyone' },
-   { id: 'tagged', label: 'With our ad tag' }
+   { id: 'tagged', label: 'Our ad tag' }
 ] as const;
 const errorWords = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That did not work.');
 
@@ -179,8 +190,8 @@ export default function AdsSection({ preview }: Props) {
 
          <div className="spend-controls">
             <RangeSwitch label="Which days" onChange={setRange} options={ADS_RANGES} value={range} />
-            <RangeSwitch label="Who counts as a new account" onChange={setPicked} options={SCOPES} value={scope} />
             {report && !report.thbPerUsd ? null : <RangeSwitch label="Money in" onChange={setUnit} options={UNITS} value={unit} />}
+            <RangeSwitch label="Who counts as a new account" onChange={setPicked} options={SCOPES} value={scope} />
          </div>
 
          {trouble ? (
@@ -229,9 +240,25 @@ export default function AdsSection({ preview }: Props) {
                   />
                </Suspense>
                <AdsAds posters={posters} report={report} unit={money} />
-               <AdsWho report={report} scope={scope} unit={money} />
-               <AdsMore report={report} unit={money} />
-               <AdsWinBack report={report} scope={scope} />
+               <div className="bento-tray spend-tray spend-folds">
+                  <BentoFold art="people" hint="Age, place, phone" title="Who the ads reach">
+                     <AdsWho report={report} scope={scope} unit={money} />
+                  </BentoFold>
+                  <BentoFold
+                     art="chat"
+                     hint={canStillWrite(report) ? `${count(canStillWrite(report))} we can still write to` : 'Nobody to write to'}
+                     title="Who to win back"
+                  >
+                     <AdsWinBack report={report} />
+                  </BentoFold>
+                  <BentoFold
+                     art="bulb"
+                     hint={seenTooOften(report) ? 'Time for a new ad' : 'How fast people go, what we lent'}
+                     title="Good to know"
+                  >
+                     <AdsMore report={report} unit={money} />
+                  </BentoFold>
+               </div>
             </div>
          ) : null}
       </section>

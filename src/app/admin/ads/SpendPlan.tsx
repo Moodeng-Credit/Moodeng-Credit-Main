@@ -11,7 +11,8 @@ import {
    type AdsStep,
    budgetPlan,
    PLAN_DAYS,
-   type PlanLength
+   type PlanLength,
+   seenTooOften
 } from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { RangeSwitch } from '@/app/admin/charts/chartKit';
@@ -84,18 +85,12 @@ export function AdsMore({ report, unit }: Omit<Shared, 'scope'>) {
    const { reach, hoursTo, lentUsd, meta, thbPerUsd: rate } = report;
    const perDollar = lentUsd > 0 && rate && meta.spend > 0 ? meta.spend / lentUsd : null;
    return (
-      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-more-title">
-         <div className="spend-head">
-            <h2 id="spend-more-title">
-               <AdsIcon name="spend-know" size={36} />
-               Good to know
-            </h2>
-         </div>
+      <div className="spend-fold-in">
          <StatGrid className="spend-tiles spend-know">
             <Stat label="People who saw the ads" note={reach ? 'Each person counted once' : 'Meta has not told us for these days'}>
                {reach ? count(reach.people) : '–'}
             </Stat>
-            <Stat label="Times each one saw it" note={reach && reach.times >= 3 ? 'Often. Time for a new ad' : undefined}>
+            <Stat label="Times each one saw it" note={seenTooOften(report) ? 'Often. Time for a new ad' : undefined}>
                {reach ? reach.times.toLocaleString('en-US', { maximumFractionDigits: 1 }) : '–'}
             </Stat>
             <Stat label="Lent to these people">{`$${lentUsd.toLocaleString('en-US', { maximumFractionDigits: 2 })}`}</Stat>
@@ -116,7 +111,7 @@ export function AdsMore({ report, unit }: Omit<Shared, 'scope'>) {
                {count(report.interviewsMissed)}
             </Stat>
          </StatGrid>
-         {reach && reach.times >= 3 ? (
+         {seenTooOften(report) ? (
             <p className="spend-say">
                <BentoState tone="warn">The same people see the ad again and again. A new poster can help.</BentoState>
             </p>
