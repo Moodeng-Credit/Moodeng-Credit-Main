@@ -1,0 +1,927 @@
+/* Money → Bills, All loans and Credit line in the bento look (bento.css): the answer first in boxes, one figure per
+   small box, rows like the Users page, the long parts shut until tapped. Plain classes, so the generated stylesheet
+   (adminFigmaLook.css) leaves them alone. */
+@import './bento.css';
+@import './page.css';
+
+.money {
+   display: grid;
+   gap: 16px;
+   min-width: 0;
+}
+.money > * {
+   min-width: 0;
+}
+.money h2 {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px 10px;
+   font-size: 22px;
+}
+.money h3 {
+   font-size: 18px;
+   line-height: 1.2;
+}
+.money-count {
+   display: inline-grid;
+   min-width: 28px;
+   height: 28px;
+   place-items: center;
+   padding: 0 8px;
+   border-radius: 14px;
+   background: var(--bento-taro);
+   font: 800 16px/1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+.money-count[data-tone='warn'] {
+   background: var(--bento-butter);
+}
+.money-count[data-tone='bad'] {
+   background: var(--bento-blush);
+   color: var(--bento-bad);
+}
+.money-dim {
+   color: var(--bento-ink2);
+}
+.money-mono {
+   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+   font-size: 14px;
+   overflow-wrap: anywhere;
+}
+.money-num {
+   font-family: var(--bento-title);
+   font-weight: 800;
+   font-variant-numeric: tabular-nums;
+   letter-spacing: -0.01em;
+   white-space: nowrap;
+}
+.money .ev-tile {
+   font-size: 14px;
+}
+.money .ev-tiles {
+   gap: 8px;
+}
+.money-section {
+   display: grid;
+   gap: 10px;
+}
+.money-section > header {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px 12px;
+   padding: 4px 6px 0;
+}
+.money-section > header > :last-child:not(:first-child) {
+   margin-left: auto;
+}
+.money-section[data-quiet] h2 {
+   font-size: 19px;
+   color: var(--bento-ink2);
+}
+.money-words {
+   max-width: 68ch;
+   padding: 0 6px;
+   color: var(--bento-ink2);
+}
+
+/* A message: what went wrong, what to watch, what worked. Never by colour alone: an icon stands before the words. */
+.money-note {
+   display: flex;
+   align-items: flex-start;
+   gap: 10px;
+   padding: 12px 16px;
+   border-radius: 18px;
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+   font-weight: 600;
+   overflow-wrap: anywhere;
+}
+.money-note > svg {
+   width: 22px;
+   height: 22px;
+   flex: none;
+   margin-top: 1px;
+}
+.money-note > div {
+   min-width: 0;
+   flex: 1;
+}
+.money-note[data-tone='bad'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 0 0 2px var(--bento-blush-edge);
+   color: #7a0410;
+}
+.money-note[data-tone='warn'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+   color: #4a3a12;
+}
+.money-note[data-tone='good'] {
+   color: var(--bento-ok);
+}
+.money-note .bento-link {
+   min-height: 0;
+   color: inherit;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+
+/* Waiting, and nothing there. */
+.money-wait,
+.money-none {
+   display: flex;
+   align-items: center;
+   gap: 12px;
+   padding: 20px 18px;
+   font-weight: 600;
+}
+.money-none {
+   font: 800 20px/1.2 var(--bento-title);
+}
+.money-wait span {
+   width: 12px;
+   height: 12px;
+   flex: none;
+   border-radius: 50%;
+   background: var(--bento-purple);
+   animation: money-wait 1s ease-in-out infinite alternate;
+}
+@keyframes money-wait {
+   to {
+      opacity: 0.25;
+   }
+}
+
+/* The top of a page: the number that matters and the one thing to press. */
+.money-top {
+   display: grid;
+   gap: 8px;
+}
+.money-hero-label {
+   font-weight: 700;
+}
+.money-hero .money-num {
+   display: block;
+   margin-top: 2px;
+   font-size: 44px;
+   line-height: 1.05;
+}
+.money-hero p:last-child {
+   margin-top: 4px;
+   color: #d9c9ff;
+}
+.money-pay {
+   display: grid;
+   align-content: center;
+   gap: 12px;
+}
+.money-pay .bento-btn {
+   width: 100%;
+}
+.money-pay-line {
+   display: flex;
+   align-items: flex-start;
+   gap: 8px;
+   font-weight: 700;
+}
+.money-pay-line[data-tone='warn'] {
+   color: var(--bento-warn);
+}
+.money-pay-line svg {
+   width: 20px;
+   height: 20px;
+   flex: none;
+   margin-top: 1px;
+}
+@media (min-width: 720px) {
+   .money-top {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+   }
+}
+.money-wallet {
+   display: inline-flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 8px;
+   min-height: 44px;
+   padding: 4px 14px 4px 8px;
+   border-radius: 22px;
+   background: #fff;
+   box-shadow: 0 3px 0 var(--bento-rim);
+   font-weight: 700;
+}
+.money-wallet small {
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 600;
+}
+
+/* Rows. On a phone: who, the amount; under them what it is and the button. */
+.money-rows {
+   display: grid;
+   gap: 8px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.money-row {
+   display: grid;
+   grid-template-columns: auto minmax(0, 1fr) auto;
+   align-items: start;
+   gap: 6px 12px;
+   min-width: 0;
+   padding: 13px 14px 12px;
+   border-radius: 20px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 4px 0 var(--bento-rice-edge);
+}
+.money-row[data-tone='late'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 4px 0 var(--bento-blush-edge);
+}
+.money-row[data-tone='ask'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 4px 0 var(--bento-butter-edge);
+}
+.money-row[data-tone='quiet'] {
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+.money-row[data-open] {
+   box-shadow:
+      inset 0 4px 0 var(--bento-rice-edge),
+      0 0 0 3px var(--bento-ink);
+}
+.money-row-lead {
+   grid-column: 1;
+   grid-row: 1 / span 2;
+}
+.money-row-who {
+   grid-column: 2;
+   min-width: 0;
+}
+.money-row:not(:has(> .money-row-lead)) > .money-row-who {
+   grid-column: 1 / span 2;
+}
+.money-row-who h3 {
+   overflow-wrap: anywhere;
+}
+.money-row-who h3 a:hover {
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.money-row-who p,
+.money-row-more p {
+   margin-top: 2px;
+   color: var(--bento-ink2);
+   line-height: 1.3;
+   overflow-wrap: anywhere;
+}
+.money-row .bento-state {
+   align-items: flex-start;
+}
+.money-row-who .bento-state,
+.money-row-more .bento-state {
+   margin-top: 4px;
+}
+.money-row-more {
+   grid-column: 2 / -1;
+   min-width: 0;
+}
+.money-row-more > .bento-state {
+   display: flex;
+}
+.money-row-more > .money-code {
+   display: block;
+   margin-bottom: -8px;
+}
+.money-row-amount {
+   grid-column: 3;
+   text-align: right;
+   line-height: 1.2;
+}
+.money-row-amount .money-num {
+   display: block;
+   font-size: 24px;
+}
+.money-row-amount small,
+.money-cell small {
+   display: block;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+.money-row-rest {
+   grid-column: 1 / -1;
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-end;
+   gap: 8px 18px;
+   min-width: 0;
+}
+.money-row-who + .money-row-rest:not(.money-row-rest[data-wide]) {
+   grid-column: 2 / -1;
+}
+.money-cell {
+   min-width: 0;
+   line-height: 1.25;
+}
+.money-cell b {
+   font-weight: 700;
+}
+.money-cell[data-tone='bad'] b {
+   color: var(--bento-bad);
+}
+.money-row-acts {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: flex-end;
+   gap: 8px;
+   margin-left: auto;
+}
+.money-row-panel {
+   grid-column: 1 / -1;
+   min-width: 0;
+   margin-top: 4px;
+   padding: 14px;
+   border-radius: 16px;
+   background: #fffcf5;
+   box-shadow: inset 0 0 0 2px var(--bento-rice-edge);
+}
+.money-tags {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 4px 6px;
+   margin-top: 5px;
+}
+.money-tag {
+   max-width: 100%;
+   padding: 1px 9px;
+   border-radius: 12px;
+   background: var(--bento-taro);
+   color: var(--bento-ink);
+   font-size: 14px;
+   font-weight: 600;
+   line-height: 1.5;
+}
+.money-tag[data-tone='ask'] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 1.5px var(--bento-butter-edge);
+}
+.money-tag[data-tone='bad'] {
+   background: #fff;
+   box-shadow: inset 0 0 0 1.5px var(--bento-blush-edge);
+   color: var(--bento-bad);
+}
+.money-tag[data-tone='good'] {
+   background: #fff;
+   box-shadow: inset 0 0 0 1.5px #9bd3bf;
+   color: var(--bento-ok);
+}
+.money-row-photo {
+   width: 46px;
+   height: 50px;
+}
+
+/* A tick box big enough for a thumb. */
+.money-check {
+   display: grid;
+   width: 44px;
+   height: 44px;
+   place-items: center;
+   margin: -4px 0 0 -6px;
+   cursor: pointer;
+}
+.money-check input {
+   appearance: none;
+   display: grid;
+   width: 30px;
+   height: 30px;
+   place-items: center;
+   margin: 0;
+   border: 3px solid var(--bento-ink);
+   border-radius: 10px;
+   background: #fff;
+   cursor: pointer;
+}
+.money-check input::after {
+   content: '';
+   width: 15px;
+   height: 9px;
+   margin-top: -3px;
+   border: solid #fff;
+   border-width: 0 0 4px 4px;
+   rotate: -45deg;
+   opacity: 0;
+}
+.money-check input:checked {
+   background: var(--bento-purple);
+   border-color: var(--bento-purple);
+}
+.money-check input:checked::after {
+   opacity: 1;
+}
+.money-check input:disabled {
+   border-color: #b9b2c9;
+   background: #f1eef7;
+   cursor: not-allowed;
+}
+
+/* A loan's code: there for whoever needs it, behind a tap. */
+.money-code {
+   display: inline-block;
+   max-width: 100%;
+}
+.money-code summary {
+   display: inline-flex;
+   align-items: center;
+   gap: 4px;
+   min-height: 44px;
+   color: var(--bento-purple);
+   font-weight: 700;
+   cursor: pointer;
+   list-style: none;
+}
+.money-code summary::-webkit-details-marker {
+   display: none;
+}
+.money-code summary svg {
+   width: 18px;
+   height: 18px;
+}
+.money-code[open] summary svg {
+   rotate: 180deg;
+}
+.money-code[open] summary {
+   min-height: 32px;
+}
+@media (min-width: 640px) {
+   .money-code summary {
+      min-height: 32px;
+   }
+}
+
+/* What to do now: one box, one button. */
+.money-do {
+   display: grid;
+   gap: 8px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.money-do-box {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr) auto;
+   align-items: center;
+   gap: 8px 16px;
+}
+.money-do-box > div:first-child {
+   grid-column: 1 / -1;
+   min-width: 0;
+}
+.money-do-box h3 {
+   display: flex;
+   align-items: flex-start;
+   gap: 8px;
+   font-size: 20px;
+}
+.money-do-box h3 svg {
+   width: 22px;
+   height: 22px;
+   flex: none;
+   margin-top: 1px;
+}
+.money-do-box p {
+   margin-top: 4px;
+   color: #4a3a12;
+   line-height: 1.35;
+}
+.money-do-box[data-tone='white'] p {
+   color: var(--bento-ink2);
+}
+.money-do-box .money-num {
+   font-size: 30px;
+}
+.money-do-act {
+   grid-column: 2;
+   display: flex;
+   flex-wrap: wrap;
+   justify-content: flex-end;
+   gap: 8px;
+   max-width: 100%;
+}
+.money-do-box:not(:has(> .money-num)) .money-do-act {
+   grid-column: 1 / -1;
+}
+.money-do-act > span {
+   color: var(--bento-warn);
+   font-weight: 700;
+}
+@media (min-width: 720px) {
+   .money-do-box {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+   }
+   .money-do-box > div:first-child {
+      grid-column: 1;
+   }
+   .money-do-box .money-num {
+      grid-column: 2;
+   }
+   .money-do-act,
+   .money-do-box:not(:has(> .money-num)) .money-do-act {
+      grid-column: 3;
+   }
+}
+
+/* Two groups of small boxes side by side on a wide screen. */
+.money-pots {
+   display: grid;
+   gap: 18px;
+}
+.money-pots .ev-title {
+   font-size: 18px;
+   justify-content: space-between;
+   flex-wrap: wrap;
+}
+.money-pots .ev-title small {
+   color: var(--bento-ink2);
+   font: 600 14px/1.3 var(--bento-body);
+}
+@media (min-width: 900px) {
+   .money-pots {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+   }
+}
+
+/* Parts of one amount: a bar and what each colour is, with its figure. */
+.money-bar {
+   margin-top: 10px;
+}
+.money-bar-line {
+   display: flex;
+   height: 12px;
+   overflow: hidden;
+   border-radius: 6px;
+   background: var(--bento-taro);
+}
+.money-bar-key {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 2px 16px;
+   margin-top: 6px;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+.money-bar-key span {
+   display: inline-flex;
+   align-items: center;
+   gap: 6px;
+}
+.money-bar-key i {
+   width: 10px;
+   height: 10px;
+   border-radius: 3px;
+}
+.money-bar-key b {
+   color: var(--bento-ink);
+   font-variant-numeric: tabular-nums;
+}
+.money-fill-out {
+   background: var(--bento-purple);
+}
+.money-fill-free {
+   background: #10a37f;
+}
+.money-fill-send {
+   background: #e0a112;
+}
+
+/* The summary over a list: one figure per small box, in one row that moves sideways on a phone. */
+.money-sum {
+   display: flex;
+   gap: 8px;
+   margin: 0 -12px;
+   padding: 0 12px 4px;
+   overflow-x: auto;
+   scrollbar-width: none;
+}
+.money-sum::-webkit-scrollbar {
+   display: none;
+}
+.money-sum > span {
+   display: flex;
+   flex: none;
+   flex-direction: column;
+   min-width: 96px;
+   padding: 9px 13px 10px;
+   border-radius: 16px;
+   background: var(--bento-rice);
+   box-shadow: inset 0 3px 0 var(--bento-rice-edge);
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 600;
+   line-height: 1.25;
+}
+.money-sum b {
+   color: var(--bento-ink);
+   font: 800 24px/1.1 var(--bento-title);
+   font-variant-numeric: tabular-nums;
+}
+.money-sum > span[data-tone='bad'] {
+   background: var(--bento-blush);
+   box-shadow: inset 0 3px 0 var(--bento-blush-edge);
+   color: #7a0410;
+}
+.money-sum > span[data-tone='nori'] {
+   background: var(--bento-nori);
+   box-shadow: inset 0 4px 0 var(--bento-nori-edge);
+   color: #d9c9ff;
+}
+.money-sum > span[data-tone='nori'] b {
+   color: #fff;
+}
+@media (min-width: 640px) {
+   .money-sum {
+      flex-wrap: wrap;
+      overflow: visible;
+   }
+}
+
+/* Search, order and the small switches over a list. */
+.money-tools {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 12px;
+}
+.money-search {
+   position: relative;
+   flex: 1 1 260px;
+   min-width: 0;
+}
+.money-search svg {
+   position: absolute;
+   top: 50%;
+   left: 14px;
+   width: 20px;
+   height: 20px;
+   translate: 0 -50%;
+   color: var(--bento-purple);
+   pointer-events: none;
+}
+.money-search .bento-field {
+   min-height: 48px;
+   padding-left: 42px;
+}
+.money-pick {
+   display: inline-flex;
+   align-items: center;
+   gap: 8px;
+   color: var(--bento-ink2);
+   font-weight: 600;
+}
+.money-pick select,
+.money-field select {
+   min-height: 44px;
+   max-width: 100%;
+   padding: 0 12px;
+   border: 2px solid var(--bento-taro-edge);
+   border-radius: 14px;
+   background: #fff;
+   color: var(--bento-ink);
+   font-weight: 700;
+}
+.money-switch {
+   display: inline-flex;
+   align-items: center;
+   gap: 8px;
+   min-height: 44px;
+   padding: 0 14px;
+   border-radius: 22px;
+   background: #fff;
+   box-shadow: 0 3px 0 var(--bento-rim);
+   font-weight: 700;
+}
+.money-switch svg {
+   width: 18px;
+   height: 18px;
+}
+.money-switch[aria-pressed='true'] {
+   background: var(--bento-butter);
+   box-shadow: 0 3px 0 var(--bento-butter-edge);
+}
+
+/* A form: every field with its name over it. */
+.money-form {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+   align-items: end;
+   gap: 10px 12px;
+}
+.money-field {
+   display: grid;
+   gap: 4px;
+   min-width: 0;
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 700;
+}
+.money-field :is(input, select, textarea) {
+   width: 100%;
+   font-size: 16px;
+   font-weight: 600;
+}
+.money-field textarea.bento-field {
+   min-height: 112px;
+   padding: 10px 14px;
+   line-height: 1.4;
+}
+.money-acts {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+}
+.money-acts > [data-end] {
+   margin-left: auto;
+}
+
+/* Facts in two columns: the name, then what it is. */
+.money-facts {
+   display: grid;
+   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+   gap: 10px 16px;
+   margin: 0;
+}
+.money-facts dt {
+   color: var(--bento-ink2);
+   font-size: 14px;
+   font-weight: 600;
+}
+.money-facts dd {
+   margin: 0;
+   font-weight: 700;
+   overflow-wrap: anywhere;
+}
+.money-facts[data-list] {
+   grid-template-columns: minmax(0, 1fr) auto;
+   gap: 8px 16px;
+}
+.money-facts[data-list] dd {
+   text-align: right;
+   font-variant-numeric: tabular-nums;
+}
+.money-tx {
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+}
+.money-tx a {
+   color: var(--bento-purple);
+   text-decoration: underline;
+   text-underline-offset: 3px;
+}
+.money-tx [data-missing] {
+   color: var(--bento-bad);
+   font-weight: 700;
+}
+
+/* The parts of the credit line: shut until tapped, one open at a time. The look of a fold is page.css. */
+.money-parts {
+   display: grid;
+   gap: 8px;
+}
+.money-part {
+   scroll-margin-top: 90px;
+}
+.money-part .bento-fold-body {
+   display: grid;
+   gap: 14px;
+   padding-top: 6px;
+}
+.money-part .bento-fold-head b {
+   display: inline-grid;
+   min-width: 26px;
+   height: 26px;
+   flex: none;
+   place-items: center;
+   padding: 0 7px;
+   border-radius: 13px;
+   background: var(--bento-taro);
+   font: 800 15px/1 var(--bento-title);
+}
+.money-part .bento-fold-head b[data-alert] {
+   background: var(--bento-butter);
+   box-shadow: inset 0 0 0 1.5px var(--bento-butter-edge);
+}
+.money-part .bento-fold-hint {
+   display: none;
+}
+@media (min-width: 640px) {
+   .money-part .bento-fold-hint {
+      display: block;
+   }
+}
+.money-inner-chips {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+}
+.money-box-title {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 6px 12px;
+   margin-bottom: 8px;
+}
+.money-list {
+   display: grid;
+   gap: 6px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+.money-list li {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 2px 12px;
+   overflow-wrap: anywhere;
+}
+.money-list li > b:first-child {
+   flex: none;
+}
+.money-meter {
+   display: inline-block;
+   width: 64px;
+   height: 8px;
+   margin-right: 8px;
+   overflow: hidden;
+   border-radius: 4px;
+   background: var(--bento-taro);
+   vertical-align: middle;
+}
+.money-meter i {
+   display: block;
+   height: 100%;
+   background: #10a37f;
+}
+
+/* From 900 px a row is one line: who, the amount, its figures, the buttons. */
+@media (min-width: 900px) {
+   .money-row[data-wide] {
+      grid-template-columns: auto minmax(0, 1.25fr) minmax(120px, auto) minmax(0, 2fr);
+      align-items: center;
+      gap: 6px 20px;
+   }
+   .money-row[data-wide] > .money-row-rest {
+      grid-column: 4;
+      grid-row: 1;
+      flex-wrap: nowrap;
+      align-items: center;
+   }
+   .money-row[data-wide] > .money-row-rest > .money-cell {
+      flex: 1 1 0;
+   }
+   .money-row[data-wide] > .money-row-rest > .money-row-acts {
+      flex: none;
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   .money-wait span {
+      animation: none;
+   }
+}
+
+/* The line under a title: whose money, the rate, links, the wallet. */
+.money-line {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 6px 14px;
+   padding: 0 6px;
+}
+.money-line > [data-end] {
+   margin-left: auto;
+}
+.money .money-tiles-4 {
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+   .money .money-tiles-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+   }
+}
+.money .money-tiles-3 {
+   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+   .money .money-tiles-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+}
+.money-facts[data-stack] {
+   grid-template-columns: minmax(0, 1fr);
+}
