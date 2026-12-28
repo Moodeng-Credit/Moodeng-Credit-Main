@@ -6,7 +6,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import { type ClaudeSkill, loadClaudeSkill } from '@/app/admin/claudeRules/claudeRulesApi';
 import { buildSkillZip, skillFiles } from '@/app/admin/claudeRules/skillZip';
 
-// Approvals → Claude's rules (/admin/claude-rules): the rules Claude follows when it reads people's papers, and a button
+// All tools → Claude's rules (/admin/claude-rules): the rules Claude follows when it reads people's papers, and a button
 // that saves them as a skill a team member adds to their own Claude. The text comes from the database, never from this
 // repo, and is never recorded. Nothing can be changed here.
 

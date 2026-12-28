@@ -78,8 +78,7 @@ export const navGroups: NavGroup[] = [
          { id: 'income-docs', label: 'Income papers', section: 'Papers' },
          { id: 'proof-requests', label: 'Proof requests', section: 'Papers' },
          { id: 'rejected', label: 'Rejected', section: 'Look back' },
-         { id: 'ai-rules', label: 'AI rules', section: 'Look back' },
-         { id: 'claude-rules', label: 'Claude’s rules', section: 'Look back' }
+         { id: 'ai-rules', label: 'AI rules', section: 'Look back' }
       ]
    },
    {
@@ -123,6 +122,7 @@ export const navGroups: NavGroup[] = [
          { id: 'risk', label: 'Risk profiles', section: 'Checks', hidden: true },
          { id: 'income-checks', label: 'Income check', section: 'Checks', hidden: true },
          { id: 'claude-reads', label: 'Claude’s answers', section: 'Checks', hidden: true },
+         { id: 'claude-rules', label: 'Claude’s rules', section: 'Checks', hidden: true },
          { id: 'ai-brain', label: 'AI lessons', section: 'Checks', hidden: true },
          { id: 'test-lab', label: 'Test lab', section: 'Checks', hidden: true },
          { id: 'audience', label: 'Who signs up', section: 'Reports', hidden: true },

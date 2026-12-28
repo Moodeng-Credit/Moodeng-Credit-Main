@@ -13,9 +13,9 @@ describe('admin navigation', () => {
       expect(new Set(navTabs).size).toBe(navTabs.length);
    });
 
-   it('keeps the sidebar short: a few areas and about twenty pages', () => {
+   it('keeps the sidebar short: a few areas and fewer than twenty pages', () => {
       expect(navGroups.length).toBeLessThanOrEqual(7);
-      expect(inSidebar.length).toBeLessThanOrEqual(21);
+      expect(inSidebar.length).toBeLessThanOrEqual(20);
    });
 
    it('opens on Home, with the daily tools ahead of the rarely used ones', () => {
