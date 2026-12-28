@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as FilesApi from '@/app/admin/user/files/filesApi';
 import type * as MarksModule from '@/app/admin/user/files/useMarks';
+import { partsOn } from '@/app/admin/call/sectionMap';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
@@ -263,6 +264,34 @@ describe('the papers under a row', () => {
          vi.unstubAllGlobals();
          vi.restoreAllMocks();
       }
+   });
+
+   it('the main figures go where the page wants them, and nowhere without a place; a press opens the row they are from', async () => {
+      await draw();
+      expect(document.querySelector('[data-testid="glance"]')).toBeNull();
+      const slot = document.createElement('div');
+      act(() => root.render(null));
+      act(() => root.render(h(BorrowerScorecard, { userId: USER, dossier, glanceSlot: slot })));
+      expect(slot.querySelectorAll('[data-testid="glance-loading"] > div')).toHaveLength(4);
+      await settle();
+      expect(slot.querySelector('[data-testid="glance-loading"]')).toBeNull();
+      expect([...slot.querySelectorAll('button')].map((b) => (b as HTMLElement).dataset.tile)).toEqual(['pay', 'left', 'who', 'betting']);
+      expect(slot.querySelector('[data-tile="pay"]')?.textContent).toBe('Pay a month₱22,0002 payslips');
+      expect(q('[data-cell="payslip"] [data-testid="evidence-line"]')?.textContent).toContain('₱22,000 received');
+      const details = () => q('[data-cell="payslip"] [data-testid="row-details"]')?.getAttribute('aria-expanded');
+      expect(details()).toBe('false');
+      document.body.append(slot);
+      await tap(slot.querySelector('[data-tile="pay"]'));
+      expect(details()).toBe('true');
+      // Again: it stays open.
+      await tap(slot.querySelector('[data-tile="pay"]'));
+      expect(details()).toBe('true');
+      slot.remove();
+      expect(partsOn(host).map((x) => x.key)).toEqual(['evidence', 'told']);
+      expect(q('[data-part="told"] [data-testid="emma-checklist"]')).not.toBeNull();
+      expect(q('[data-part="evidence"]')?.dataset.attention).toBe(
+         String(q('[data-cell][data-state="ask"], [data-cell][data-state="found"]') !== null)
+      );
    });
 
    it('a row that is cut off can be opened though nothing folds out under it', async () => {

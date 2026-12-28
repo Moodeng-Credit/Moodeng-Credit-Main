@@ -168,3 +168,22 @@ it('papers dropped down in the card give the left side more room, until they are
    await act(async () => api.paperOpen?.(false));
    expect(wide()).toBe(false);
 });
+
+it('the bar lies above what scrolls on the left side, and only parts that draw something are on it', async () => {
+   await mount();
+   await wait(50);
+   const aside = host.querySelector('aside[aria-label="About them"]');
+   expect([...(aside?.children ?? [])].map((e) => e.tagName)).toEqual(['NAV', 'DIV']);
+   expect(aside?.className).not.toContain('overflow-y-auto');
+   expect(aside?.children[1].className).toContain('lg:overflow-y-auto');
+   expect([...(aside?.querySelectorAll('[data-chip]') ?? [])].map((e) => e.textContent)).toEqual(['Files', 'Filled in']);
+   expect([...(aside?.querySelectorAll('[data-part]') ?? [])].map((e) => (e as HTMLElement).dataset.part)).toEqual([
+      'brief',
+      'notes',
+      'sent',
+      'files',
+      'videos',
+      'checks',
+      'filled'
+   ]);
+});
