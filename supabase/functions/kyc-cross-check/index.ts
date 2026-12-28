@@ -61,6 +61,7 @@ import {
    tryProofQuestions
 } from '../_shared/proofRequests.ts';
 import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
+import { trySettled } from '../_shared/settledInChat.ts';
 import { tryReceiptBets } from '../_shared/receiptBets.ts';
 import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
@@ -431,6 +432,7 @@ serve(async (req) => {
       last_check?: string;
       paper_nudge?: boolean;
       paper_questions_tell?: boolean;
+      settled_try?: string[];
       more_asks_try?: number;
       proof_recheck?: string;
       /** A proof link with something still missing: the app asks again by itself (askMissing.ts). "dry": true = the words only. */
@@ -929,13 +931,24 @@ serve(async (req) => {
    if (body.proof_guard === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const guard = await runProofGuard(svc, { dry: body.dry === true });
-      // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
-      const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
-      // Same job: papers asked for with no request held for them (paperNudge.ts, switch paper_nudge off = nothing).
-      const papers = body.dry === true ? undefined : await runPaperNudge(svc, { dry: false });
-      // Same job: requests that wait on papers they sent back, when no call of their own came (lastCheck.ts, switch last_check).
-      const lastChecks = body.dry === true ? undefined : await startLastChecks(svc);
-      return jsonResponse({ ...guard, questions, papers, lastChecks });
+      if (body.dry === true) return jsonResponse(guard);
+      const rest = (async () => {
+         // Same job: requests that wait on papers they sent back, when no call of their own came (lastCheck.ts, switch last_check).
+         const lastChecks = await startLastChecks(svc);
+         // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
+         const questions = await tellAboutQuestions(svc);
+         // Same job: papers asked for with no request held for them (paperNudge.ts, switch paper_nudge off = nothing).
+         const papers = await runPaperNudge(svc, { dry: false });
+         return { questions, papers, lastChecks };
+      })();
+      // It reads chats, and the database's own calls wait only 30 seconds: answer now and work on.
+      if (typeof EdgeRuntime === 'undefined') return jsonResponse({ ...guard, ...(await rest) });
+      EdgeRuntime.waitUntil(
+         rest
+            .then((r) => console.log('[after proof guard]', JSON.stringify(r).slice(0, 1500)))
+            .catch((err) => console.error('after proof guard failed', err instanceof Error ? err.message : err))
+      );
+      return jsonResponse({ ...guard, started: true });
    }
    // {"last_check": loan id}: is anything still open on this request? ({"dry": true} only shows it.) It answers at once and
    // works on: the database's own calls wait only 30 seconds.
@@ -963,6 +976,11 @@ serve(async (req) => {
    if (body.paper_questions_tell === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tellAboutQuestions(svc, { dry: true }));
+   }
+   // {"settled_try": [paper ids]} = which questions on these papers the Messenger chat settles already. Sends and saves nothing.
+   if (Array.isArray(body.settled_try)) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await trySettled(svc, body.settled_try.filter((x) => typeof x === 'string' && UUID_RE.test(x))));
    }
    if (body.proof_fund_anyway || body.proof_back_on_board) {
       const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
