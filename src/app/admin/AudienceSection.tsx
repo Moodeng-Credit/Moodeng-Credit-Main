@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { type AudienceRow, type AudienceSummary, getAudienceSummary } from '@/app/admin/adminSupabase';
+import { PageIcon } from '@/app/admin/PageIcon';
 
 const cardClass = 'rounded-3xl border border-[#2a1453] bg-[#1c0a3a]';
 
@@ -182,7 +183,10 @@ export default function AudienceSection() {
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Audience</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="audience" />
+               Audience
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                Who our users are, by place, age, gender, job and income — with how many borrowed, repaid and were late. Lenders and test
                accounts are left out. Hover a row for the full numbers.

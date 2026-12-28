@@ -27,6 +27,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/spend.css';
 import { RangeSwitch } from '@/app/admin/charts/chartKit';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
 // Money → Facebook ads (/admin/ads): what the ads cost, and what one person costs at every step, from the ad to the
@@ -113,7 +114,10 @@ export default function AdsSection({ preview }: Props) {
    if (off) {
       return (
          <section className="bento bento-spend" data-testid="ads">
-            <h1>Facebook ads</h1>
+            <h1>
+               <PageIcon tab="ads" />
+               Facebook ads
+            </h1>
             <p className="mt-3">These numbers are not ready yet. They show here as soon as the ads report is switched on.</p>
          </section>
       );
@@ -135,7 +139,10 @@ export default function AdsSection({ preview }: Props) {
    return (
       <section className="bento bento-spend" data-testid="ads">
          <div className="spend-title">
-            <h1>Facebook ads</h1>
+            <h1>
+               <PageIcon tab="ads" />
+               Facebook ads
+            </h1>
             {preview ? null : (
                <button type="button" className="bento-link" disabled={busy} onClick={() => void lookAgain()}>
                   <RotateCw

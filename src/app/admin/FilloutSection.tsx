@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
 import CallSheet from '@/app/admin/CallSheet';
 import type { ScreeningAnswers } from '@/app/admin/callSheetData';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Admin → People → Fillout (/admin/fillout): every Screening Questions form the hosts filled in on
@@ -173,7 +174,10 @@ export default function FilloutSection() {
          ) : null}
          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-               <h2 className="text-lg font-semibold text-[#1f1f1f]">Fillout — Screening Questions</h2>
+               <h2 className="text-lg font-semibold text-[#1f1f1f]">
+                  <PageIcon tab="fillout" />
+                  Fillout — Screening Questions
+               </h2>
                <p className="text-sm text-[#7a7a7a]">
                   Every screening form filled in on an onboarding call. Click a row to open the call sheet.
                </p>

@@ -9,6 +9,7 @@ import { type AdminCallFace, listRequestPipeline } from '@/app/admin/adminSupaba
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { errorMessage } from '@/app/admin/requestLook';
 import RequestPanel from '@/app/admin/RequestPanel';
 import {
@@ -280,7 +281,10 @@ export default function RequestPipelineSection({
          <div hidden={Boolean(row) && !wide}>
             <RulesMap side="loan" people={mapPeople} />
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-               <h1>Loan requests</h1>
+               <h1>
+                  <PageIcon tab="requests" />
+                  Loan requests
+               </h1>
                {given ? null : (
                   <>
                      <button type="button" disabled={loading} onClick={() => void load()} className="bento-link">

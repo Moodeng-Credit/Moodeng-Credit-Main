@@ -23,6 +23,7 @@ import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperL
 import { BentoState } from '@/app/admin/bento/Bento';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { paperWaitsForClaude, WAITS_FOR_CLAUDE, WAITS_FOR_CLAUDE_LINE } from '@/app/admin/incomeDocModel';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import PersonLink from '@/app/admin/trail/PersonLink';
@@ -270,6 +271,7 @@ export default function IncomeDocsSection({
             <div className="flex flex-wrap items-end justify-between gap-3">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="income-docs" />
                      Income papers{' '}
                      {queue ? (
                         <span className="text-base font-bold text-[#a89bb8]">

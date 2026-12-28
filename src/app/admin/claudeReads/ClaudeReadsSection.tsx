@@ -24,6 +24,7 @@ import {
    teamSaid,
    withBetting
 } from '@/app/admin/claudeReads/claudeReadsModel';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 // All tools → Claude's answers (/admin/claude-reads): what Claude suggested in the batches on George's computer, next to
@@ -303,7 +304,10 @@ export default function ClaudeReadsSection({ preview, top }: Props) {
 
    return (
       <section className="bento ph-no-capture" data-clarity-mask="True" data-testid="claude-reads">
-         <h1>Claude’s answers</h1>
+         <h1>
+            <PageIcon tab="claude-reads" />
+            Claude’s answers
+         </h1>
          <p className="mt-2 max-w-[62ch]">
             Claude read these papers in the batch George runs, next to Gemini. Say if each answer is right. Nothing here approves, turns
             down or messages anyone.

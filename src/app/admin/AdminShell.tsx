@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown, Menu, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { ADMIN_ICONS, AREA_ICONS, type NavGroup } from '@/app/admin/adminNav';
+import { ADMIN_ICONS, AREA_ICONS, isAdminTab, type NavGroup } from '@/app/admin/adminNav';
 import '@/app/admin/bento/shell.css';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
@@ -286,6 +286,7 @@ export default function AdminShell({
                               data-tone={decision.tone}
                               className="bento-decision"
                            >
+                              {isAdminTab(decision.tab) ? <BentoIcon eager name={ADMIN_ICONS[decision.tab]} size={22} /> : null}
                               <b>{decision.count}</b> {decision.label}
                            </Link>
                         ))

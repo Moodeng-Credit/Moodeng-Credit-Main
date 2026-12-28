@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import BorrowerCostSection from '@/app/admin/BorrowerCostSection';
 import { Tabs } from '@/app/admin/creditLineUi';
+import { PageIcon } from '@/app/admin/PageIcon';
 
 // Admin → Real cost: what loans really cost borrowers, for all recent loans or for the credit line only.
 // The choice is in the address (?scope=credit-line); no scope = all recent loans.
@@ -29,7 +30,10 @@ export default function CostSection() {
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Borrower real cost</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="real-cost" />
+               Borrower real cost
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                {scope === 'credit-line'
                   ? 'Team only. The same real-cost analytics for the loans funded from the credit line (BitRepo) only, since it started: our fee, the exchange-rate move and exchange fees.'

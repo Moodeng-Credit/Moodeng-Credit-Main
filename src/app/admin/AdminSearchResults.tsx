@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 
 import { Link } from 'react-router-dom';
 
+import { ADMIN_ICONS, isAdminTab } from '@/app/admin/adminNav';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // The rows under the admin search box, shared by every place that has one: a heading per kind, the row itself, and
 // on a person the small links to their call sheet and requests when they have them.
@@ -43,6 +45,7 @@ export default function AdminSearchResults({ rows, activeKey, follow, onHover, o
             const person = result.kind === 'user' ? result : null;
             const body = (
                <>
+                  {isAdminTab(result.id) ? <BentoIcon className="self-center" name={ADMIN_ICONS[result.id]} size={24} /> : null}
                   <span className="shrink-0 text-sm font-black text-white">{result.title}</span>
                   <span className={`min-w-0 text-xs text-[#a89bb8] ${result.kind === 'ai' ? '' : 'truncate'}`}>{result.detail}</span>
                </>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ADMIN_ICONS, adminTabPath, type NavGroup, type NavItem } from '@/app/admin/adminNav';
 import { tabAbout } from '@/app/admin/adminSearchHints';
 import { Panel } from '@/app/admin/creditLineUi';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Admin → All tools: every page that is not in the menu, in one list, each with a line saying what it is for.
@@ -43,7 +44,10 @@ export default function ToolsSection({ groups }: { groups: NavGroup[] }) {
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">All tools</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="tools" />
+               All tools
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                Tools you need now and then. What you use every day is in the menu, and the search at the top finds any of these by name.
             </p>
