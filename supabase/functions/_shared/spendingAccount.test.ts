@@ -3,7 +3,8 @@ import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { statementSeen } from './betFind.ts';
 import type { HistoryDoc } from './payLanding.ts';
 import { asideBets } from './photoGambling.ts';
-import { callAnywayAsk, callAnywayRows, noCallYetLine, spendingOf, spendingState, wentTo } from './spendingAccount.ts';
+import { spendingOf, wentTo } from './spendingAccount.ts';
+import { callAnywayAsk, callAnywayRows, noCallYetLine, spendingState } from './spendingRule.ts';
 
 const TODAY = '2026-12-28';
 const day = (n: number) => new Date(Date.UTC(2026, 10, 28 + n)).toISOString().slice(0, 10);
