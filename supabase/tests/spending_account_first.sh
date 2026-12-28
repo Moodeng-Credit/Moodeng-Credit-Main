@@ -28,6 +28,7 @@ quiet -d "$d" -c "$job
   create table public.document_scans (user_id uuid, doc_type text, created_at timestamptz default now());
   alter table public.income_documents add column status text, add column doc_type text, add column analyzed_at timestamptz;"
 for _ in 1 2; do { part 1; part 4; part 5; } | psql -qX1 -v ON_ERROR_STOP=1 -d "$d" 2>&1 >/dev/null | grep -v NOTICE || true; done
+for _ in 1 2; do quiet -1 -d "$d" -f $M/20261228220000_spending_due_pending.sql; done
 createdb -T "$d" "${db}_a2"
 echo 'the checklist as before while the switch is off:'
 psql -qXAt -d "${db}_a2" -v run_tests=1 -f $T/person_checklist.test.sql 2>&1 | show

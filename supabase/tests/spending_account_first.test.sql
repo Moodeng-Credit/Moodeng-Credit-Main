@@ -47,6 +47,8 @@ select pg_temp.is('the buttons', (select string_agg(s.state, ',' order by s.user
 update public.users set loan_access_status = 'none';
 select pg_temp.scan(7, '1 hour');
 select pg_temp.is('who has to be looked at: a newer paper, or never looked at', (select string_agg(right(user_id::text, 1), ',' order by user_id) from public.spending_due(20)), '4,7');
+update public.users set loan_access_status = 'pending' where id = pg_temp.u(4);
+select pg_temp.is('also somebody who booked a call', (select string_agg(right(user_id::text, 1), ',' order by user_id) from public.spending_due(20)), '4,7');
 select pg_temp.is('nobody outside may read the table', (select has_table_privilege('anon', 'public.spending_seen', 'select')::text || has_table_privilege('authenticated', 'public.spending_seen', 'select')::text), 'falsefalse');
 create or replace function auth.role() returns text language sql stable as $$ select 'authenticated'::text $$;
 create or replace function private.current_user_is_admin() returns boolean language sql stable as $$ select false $$;
