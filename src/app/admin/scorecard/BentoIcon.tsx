@@ -40,6 +40,7 @@ export const BENTO_ICONS = [
    'medal',
    'megaphone',
    'newperson',
+   'no',
    'note',
    'office',
    'papers',

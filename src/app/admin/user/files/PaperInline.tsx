@@ -359,7 +359,7 @@ export function PaperInline({
    return (
       <section
          aria-label={`Papers: ${label}`}
-         className={`ph-no-capture mt-2 space-y-2 bg-[#120429] px-3 py-2.5 ${BOX_EDGE}`}
+         className={`ev-open ph-no-capture mt-2 space-y-2 bg-[#120429] px-3 py-2.5 ${BOX_EDGE}`}
          data-box="papers"
          data-clarity-mask="true"
          data-testid="paper-inline"

@@ -157,7 +157,7 @@ export const ADMIN_ICONS: Readonly<Record<AdminTab, BentoIconName>> = {
    'income-docs': 'payslip',
    'proof-requests': 'papers',
    // Not 'cross': that one is a plus, like a pharmacy's, and reads as "add" or "doctor".
-   rejected: 'folder',
+   rejected: 'no',
    'ai-rules': 'robot',
    collect: 'basket',
    loans: 'loan',

@@ -344,8 +344,66 @@ button.ev-tile:focus-visible {
 .ev-tag[data-tone='butter'] span {
    color: #4a3a12;
 }
-/* The chips of the bar over the left side. */
+/* The chips of the bar over the left side. An end of the row with more chips behind it fades out. */
+.ev-chips {
+   --fade-left: 0px;
+   --fade-right: 0px;
+   isolation: isolate;
+   scroll-padding-inline: 24px;
+   scrollbar-width: none;
+   mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
+}
+.ev-chips[data-more-left] {
+   --fade-left: 20px;
+}
+.ev-chips[data-more-right] {
+   --fade-right: 20px;
+}
+.ev-pill {
+   position: absolute;
+   z-index: -1;
+   top: 2px;
+   left: 0;
+   width: 0;
+   height: 30px;
+   border-radius: 12px;
+   background: var(--bento-nori);
+   box-shadow: 0 2px 0 var(--bento-nori-edge);
+}
+/* How far down the left side they are. In the gap under the bar, so it takes no height. */
+.ev-progress {
+   position: absolute;
+   right: 0;
+   bottom: -4px;
+   left: 0;
+   height: 2px;
+   container-type: inline-size;
+   background: var(--bento-taro);
+   pointer-events: none;
+}
+.ev-progress-fill {
+   display: block;
+   height: 100%;
+   background: var(--bento-nori);
+   transform: scaleX(var(--at, 0));
+   transform-origin: left;
+}
+/* The hippo on the end of the line. It stands over the edge of the chips, under their words, and walks only while the side
+   moves (data-walk); the strip has eight steps next to each other. */
+.ev-walker {
+   position: absolute;
+   bottom: -3px;
+   left: 0;
+   width: 18px;
+   height: 18px;
+   background: url('/icons/bento/move-walk.webp') 0 0 / 144px 18px no-repeat;
+   translate: calc(var(--at, 0) * (100cqw - 18px));
+}
+.ev-progress[data-walk='back'] .ev-walker {
+   transform: scaleX(-1);
+}
 .ev-chip {
+   position: relative;
    display: inline-flex;
    flex: none;
    align-items: center;
@@ -353,21 +411,142 @@ button.ev-tile:focus-visible {
    min-height: 30px;
    padding: 0 8px;
    border-radius: 12px;
-   background: #fff;
-   box-shadow: 0 2px 0 var(--bento-rim);
    color: var(--bento-ink);
    font: 600 13px/1 var(--bento-body);
    white-space: nowrap;
 }
-.ev-chip:hover {
+/* The white of a chip is a layer of its own, so the dark fill can lie between it and the word. It needs `data-no-press` on
+   the button: the filter and the scale of globals.css would lift the white over the fill. */
+.ev-chip::before {
+   content: '';
+   position: absolute;
+   z-index: -2;
+   inset: 0;
+   border-radius: inherit;
+   background: #fff;
+   box-shadow: 0 2px 0 var(--bento-rim);
+}
+.ev-chip:hover::before {
    background: #faf6ff;
 }
 .ev-chip[aria-current] {
-   background: var(--bento-nori);
-   box-shadow: 0 2px 0 var(--bento-nori-edge);
    color: #fff;
 }
 .ev-chip:focus-visible {
    outline: 2px solid var(--bento-purple);
    outline-offset: 1px;
+}
+
+/* Movement: where they are and what just changed. Each one runs once, but for two that go on only as long as
+   what they are about: the walk while they scroll, the waiting hippo while the figures load. None for who asked for less. */
+.ev-landed-calm {
+   outline: 3px solid var(--bento-taro-edge);
+   outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+   button.ev-chip {
+      transition: none;
+   }
+}
+@media (prefers-reduced-motion: no-preference) {
+   .ev-pill[data-placed] {
+      transition:
+         transform 180ms ease-out,
+         width 180ms ease-out;
+   }
+   button.ev-chip {
+      transition: color 180ms ease-out;
+   }
+   .ev-landed {
+      position: relative;
+      border-radius: 8px;
+      animation: ev-landed 900ms ease-in;
+   }
+   .ev-landed:is(.ev-row, summary) {
+      border-radius: 16px;
+      animation-name: ev-landed-box;
+   }
+   .ev-landed::after {
+      content: '';
+      position: absolute;
+      top: -8px;
+      right: -4px;
+      width: 22px;
+      height: 22px;
+      background: url('/icons/bento/move-spark.webp') center / contain no-repeat;
+      opacity: 0;
+      pointer-events: none;
+      animation: ev-spark 600ms ease-out;
+   }
+   .ev-progress[data-walk] .ev-walker {
+      animation: ev-walk 700ms steps(8) infinite;
+   }
+   .ev-hold {
+      animation: ev-hold 700ms ease-in-out infinite alternate;
+   }
+   .ev-open {
+      animation: ev-open 160ms ease-out;
+   }
+   .ev-came > * {
+      animation: ev-came 120ms ease-out;
+   }
+   .ev-dot {
+      animation: ev-dot 200ms ease-out;
+   }
+}
+/* A heading has no room around its words: the spread gives it some without moving anything. */
+@keyframes ev-landed {
+   from {
+      background-color: var(--bento-taro);
+      box-shadow: 0 0 0 6px var(--bento-taro);
+   }
+   to {
+      background-color: transparent;
+      box-shadow: 0 0 0 6px transparent;
+   }
+}
+@keyframes ev-landed-box {
+   from {
+      background-color: var(--bento-taro);
+   }
+}
+@keyframes ev-spark {
+   from {
+      opacity: 0;
+      transform: scale(0.2) rotate(-40deg);
+   }
+   35% {
+      opacity: 1;
+      transform: scale(1);
+   }
+   to {
+      opacity: 0;
+      transform: scale(0.7) rotate(20deg);
+   }
+}
+@keyframes ev-walk {
+   to {
+      background-position-x: -144px;
+   }
+}
+@keyframes ev-hold {
+   to {
+      transform: translateY(-3px);
+   }
+}
+@keyframes ev-open {
+   from {
+      opacity: 0;
+      transform: translateY(-4px);
+   }
+}
+@keyframes ev-came {
+   from {
+      opacity: 0;
+   }
+}
+@keyframes ev-dot {
+   from {
+      transform: scale(0);
+   }
 }

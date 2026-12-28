@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useR
 
 import { Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
+import { calm } from '@/app/admin/call/motion';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import {
@@ -97,7 +98,6 @@ function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
 
 /** Long enough for the wider layout to be drawn. */
 const INTO_VIEW_MS = 80;
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** Brings a row to the top of what scrolls once its papers are open. The page gives the card more room at that moment and
  *  the rows are laid out again, so it waits until they are. */
 function useIntoView(row: RefObject<HTMLElement | null>, on: boolean) {
@@ -265,7 +265,7 @@ function Row({
          </div>
          {/* The whole width of the row's own box, on white: this belongs to that row. */}
          {detail && open ? (
-            <div className="ev-in" id={id}>
+            <div className="ev-in ev-open" id={id}>
                {detail.body}
             </div>
          ) : null}
