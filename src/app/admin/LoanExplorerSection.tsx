@@ -20,6 +20,7 @@ import { LoanCode, MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { DEFAULT_LOAN_TIMEZONE, formatDeadlineForViewer, getLoanTimezone } from '@/lib/loanDeadline';
 
 import AdminDeadline from './AdminDeadline';
 import { type AdminLoanRecord, listAdminLoans, type LoanExplorerStatus, setEntityTest } from './adminSupabase';
@@ -230,15 +231,23 @@ export default function LoanExplorerSection({ top }: { /** Shown under the title
                      const part = status === 'requested' || status === 'repaid' ? null : partText(l);
                      const mark = labelOf(l, labels)?.notCounted;
                      const open = openId === l.id;
+                     const dueAt = part ? (dueNow(l) ?? l.due_date) : l.due_date;
+                     // The day only on the row ("Dec 26"); the clock time is in the opened part.
+                     const dueDay =
+                        dueAt && !Number.isNaN(new Date(dueAt).getTime())
+                           ? formatDeadlineForViewer(
+                                dueAt,
+                                getLoanTimezone({ dueTimezone: l.due_timezone }, DEFAULT_LOAN_TIMEZONE)
+                             ).borrower.split(',')[0]
+                           : 'No date';
                      const name = partyName(l.borrower, 'No name');
                      const username = l.borrower?.username && l.borrower.username !== name ? `@${l.borrower.username}` : null;
                      return (
                         <li
-                           className="money-row"
+                           className="money-row money-loan"
                            data-loan={l.id}
                            data-open={open ? '' : undefined}
                            data-tone={overdue && !mark ? 'late' : undefined}
-                           data-wide=""
                            key={l.id}
                         >
                            <BentoPhoto className="money-row-lead money-row-photo" name={name} />
@@ -250,64 +259,70 @@ export default function LoanExplorerSection({ top }: { /** Shown under the title
                                  {l.market === 'ID' ? <IndonesiaBadge compact /> : null}
                               </h3>
                               {username ? <p>{username}</p> : null}
-                              <p>
-                                 <AdminLiveRow className="rounded-xl" ids={[l.id]}>
-                                    <BentoState tone={STATE_TONE[status] ?? 'plain'}>{ADMIN_STATUS_META[status].label}</BentoState>
-                                 </AdminLiveRow>
-                              </p>
-                              {mark || l.is_test ? (
-                                 <p className="money-tags">
-                                    {mark ? (
-                                       <span className="money-tag" data-tone="ask" title={NOT_COUNTED_VIEW[mark].title}>
-                                          {NOT_COUNTED_VIEW[mark].label}, not counted
-                                       </span>
-                                    ) : null}
-                                    {l.is_test ? <span className="money-tag">Test</span> : null}
-                                 </p>
+                           </div>
+                           <div className="money-loan-state">
+                              <AdminLiveRow className="rounded-xl" ids={[l.id]}>
+                                 <BentoState tone={STATE_TONE[status] ?? 'plain'}>{ADMIN_STATUS_META[status].label}</BentoState>
+                              </AdminLiveRow>
+                              {mark ? (
+                                 <span className="money-tag" data-tone="ask" title={NOT_COUNTED_VIEW[mark].title}>
+                                    {NOT_COUNTED_VIEW[mark].label}, not counted
+                                 </span>
                               ) : null}
+                              {l.is_test ? <span className="money-tag">Test</span> : null}
                            </div>
                            <div className="money-row-amount">
-                              <span className="money-num">{money(l.loan_amount)}</span>
-                              <small>to repay {money(l.total_repayment_amount)}</small>
-                              <small>repaid {l.repaid_amount == null ? 'nothing yet' : money(l.repaid_amount)}</small>
+                              <span
+                                 aria-label={`${money(l.loan_amount)} lent, ${money(l.total_repayment_amount)} to repay`}
+                                 className="money-num"
+                                 role="text"
+                              >
+                                 {money(l.loan_amount)} → {money(l.total_repayment_amount)}
+                              </span>
+                              {Number(l.repaid_amount ?? 0) > 0 ? <small>repaid {money(l.repaid_amount)}</small> : null}
                            </div>
-                           <div className="money-row-rest">
-                              <div className="money-cell" data-tone={overdue ? 'bad' : undefined}>
-                                 <small>Due</small>
-                                 {dueNote ? <b>{dueNote}</b> : null}
-                                 {part ? <span className="block">{part}</span> : null}
-                                 <span className="block">
-                                    <AdminDeadline dueDate={part ? (dueNow(l) ?? l.due_date) : l.due_date} dueTimezone={l.due_timezone} />
-                                 </span>
-                              </div>
-                              <div className="money-row-acts">
-                                 {status === 'requested' ? (
-                                    <button
-                                       className="bento-btn"
-                                       data-kind="bad"
-                                       onClick={() => setRemoving(l)}
-                                       title="Remove this request and tell the borrower why"
-                                       type="button"
-                                    >
-                                       Remove
-                                    </button>
-                                 ) : null}
+                           <div className="money-loan-due" data-tone={overdue ? 'bad' : undefined}>
+                              {dueNote ? <b>{dueNote}</b> : null}
+                              <span>{dueDay}</span>
+                           </div>
+                           <div className="money-row-acts">
+                              {status === 'requested' ? (
                                  <button
-                                    aria-expanded={open}
-                                    aria-label={open ? 'Show less' : 'Show more'}
                                     className="bento-btn"
-                                    onClick={() => setOpenId(open ? null : l.id)}
-                                    title="Loan code, lender, requested date, test tag"
+                                    data-kind="bad"
+                                    onClick={() => setRemoving(l)}
+                                    title="Remove this request and tell the borrower why"
                                     type="button"
                                  >
-                                    More
-                                    <ChevronDown aria-hidden className={`size-[18px] ${open ? 'rotate-180' : ''}`} strokeWidth={2.6} />
+                                    Remove
                                  </button>
-                              </div>
+                              ) : null}
+                              <button
+                                 aria-expanded={open}
+                                 aria-label={open ? 'Show less' : 'Show more'}
+                                 className="bento-btn"
+                                 onClick={() => setOpenId(open ? null : l.id)}
+                                 title="Due time, loan code, lender, requested date, test tag"
+                                 type="button"
+                              >
+                                 More
+                                 <ChevronDown aria-hidden className={`size-[18px] ${open ? 'rotate-180' : ''}`} strokeWidth={2.6} />
+                              </button>
                            </div>
                            {open ? (
                               <div className="money-row-panel">
                                  <dl className="money-facts">
+                                    <div>
+                                       <dt>Due</dt>
+                                       <dd>
+                                          <AdminDeadline dueDate={dueAt} dueTimezone={l.due_timezone} />
+                                          {part ? <span className="block">{part}</span> : null}
+                                       </dd>
+                                    </div>
+                                    <div>
+                                       <dt>Repaid</dt>
+                                       <dd>{l.repaid_amount == null ? 'Nothing yet' : money(l.repaid_amount)}</dd>
+                                    </div>
                                     <div>
                                        <dt>Lender</dt>
                                        <dd>

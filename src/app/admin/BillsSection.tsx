@@ -256,7 +256,7 @@ export default function BillsSection() {
             </p>
          ) : (
             <>
-               <div className="bento-tray money-top">
+               <div className="bento-tray money-top" data-slim="">
                   <div className="bento-box money-hero" data-tone="nori">
                      <p className="money-hero-label">Due now</p>
                      <span className="money-num" data-testid="bills-due">
@@ -300,9 +300,12 @@ export default function BillsSection() {
                               {group.list.length}
                            </span>
                         </h2>
-                        {group.id === 'now' ? <span className="money-dim">Ticked ones are paid together</span> : null}
+                        {group.id === 'now' ? (
+                           <span className="money-dim">Ticked ones are paid together</span>
+                        ) : group.words ? (
+                           <span className="money-dim">{group.words}</span>
+                        ) : null}
                      </header>
-                     {group.words ? <p className="money-words">{group.words}</p> : null}
                      <ul className="money-rows">
                         {group.list.map((b) => (
                            <BillRow
