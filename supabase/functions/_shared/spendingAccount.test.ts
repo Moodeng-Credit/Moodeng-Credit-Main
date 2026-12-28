@@ -54,6 +54,13 @@ Deno.test('too short, too quiet, emptied as cash, nothing here', () => {
    // Half a year old says nothing about now.
    assertEquals(spendingOf([gcash(undefined, { period_start: '2026-06-01', period_end: '2026-06-30' })], TODAY).seen, false);
 });
+Deno.test('the words name the account they pay from most, never a guess at the bank', () => {
+   const quiet = bank([row(1, 9_000, 'PAYROLL'), row(2, -900, 'Grocery store')]);
+   const s = spendingOf([quiet, gcash(times(9, -500, 'Payment to Sari Store'), { period_start: day(20) })], TODAY);
+   assertEquals([s.why, s.words], ['short', 'only 10 days of GCash seen, not a whole month']);
+   const pages = history('bank_statement', null, times(12, -2_000, 'Cash withdrawal ATM'));
+   assertStringIncludes(spendingOf([pages, bank([row(3, -100, 'Grocery store')], { period_end: day(4) })], TODAY).words, 'out of their bank as cash');
+});
 Deno.test('a month over several screenshots, and a page with no bank name', () => {
    const [a, b] = [gcash(times(6, -500, 'Payment to Sari Store'), { period_end: day(14) }), gcash([row(20, -500, 'Payment to Water'), row(21, -700, 'Payment to Light')], { period_start: day(15) })];
    assertEquals(spendingOf([a, b], TODAY).seen, true);

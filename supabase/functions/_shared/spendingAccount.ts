@@ -100,7 +100,8 @@ export const wentTo = (t: Row, at: string, ownName: string | null): { kind: 'cas
    return to ? { kind: 'moved', to } : { kind: 'shown' };
 };
 
-type Account = { app: string; rows: Row[]; days: Set<string>; holder: string | null };
+/** `label` = what the team reads: the app, or "their bank" when most of its rows came from pages that print no name. */
+type Account = { app: string; label: string; rows: Row[]; days: Set<string>; holder: string | null };
 const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? ''));
 
 /** Every history of one person → have we seen the account they spend from? Pesos only. Pure. */
@@ -110,7 +111,7 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
    for (const h of histories) {
       if ((h.currency ?? 'PHP').toUpperCase() !== 'PHP') continue;
       const app = appOf(h);
-      const a: Account = accounts.get(app) ?? { app, rows: [], days: new Set(), holder: null };
+      const a: Account = accounts.get(app) ?? { app, label: app, rows: [], days: new Set(), holder: null };
       a.holder = a.holder ?? h.holder_name ?? null;
       if (isDay(h.period_start) && isDay(h.period_end)) {
          const [start, end] = [h.period_start > from ? h.period_start : from, h.period_end < today ? h.period_end : today];
@@ -124,6 +125,7 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
    const nameless = accounts.get(NO_NAME);
    const banks = [...accounts.values()].filter((a) => a.app !== NO_NAME && !IS_WALLET.has(a.app));
    if (nameless && banks.length === 1) {
+      if (nameless.rows.length > banks[0].rows.length) banks[0].label = NO_NAME;
       banks[0].rows = mergeTransactions([{ transactions: banks[0].rows as ExtractedTransaction[] }, { transactions: nameless.rows as ExtractedTransaction[] }]);
       for (const d of nameless.days) banks[0].days.add(d);
       accounts.delete(NO_NAME);
@@ -135,6 +137,7 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
       const went = out.map((t) => ({ php: Math.abs(amountOf(t)), to: wentTo(t, a.app, ownName ?? a.holder) }));
       return {
          app: a.app,
+         label: a.label,
          days: a.days.size,
          n: out.length,
          out: sum(out),
@@ -154,13 +157,18 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
       unseen_to: [],
       ...more
    });
-   const longest = [...all].sort((a, b) => b.days - a.days || b.out - a.out)[0] ?? null;
-   if (!longest || !longest.days) return no('no_history', 'no money history with dates is here yet', null);
+   const real = (of: typeof all) => of.filter((a) => a.n >= REAL_ROWS && a.out >= REAL_PHP).sort((a, b) => b.out - a.out);
+   const dated = all.filter((a) => a.days > 0).sort((a, b) => b.n - a.n || b.days - a.days);
+   if (!dated.length) return no('no_history', 'no money history with dates is here yet', null);
    const month = all.filter((a) => a.days >= SEEN_DAYS);
-   if (!month.length) return no('short', `only ${longest.days} day${longest.days === 1 ? '' : 's'} of ${longest.app} seen, not a whole month`, longest);
-   const real = month.filter((a) => a.n >= REAL_ROWS && a.out >= REAL_PHP).sort((a, b) => b.out - a.out);
-   if (!real.length)
-      return no('quiet', `${longest.app} shows only ${longest.n} payment${longest.n === 1 ? '' : 's'} in a month, so they spend from another account`, longest);
+   const used = real(month);
+   if (!used.length) {
+      // The one they pay from most is the one to ask more of, not a quiet account we have longer.
+      const part = real(dated).sort((a, b) => b.n - a.n)[0] ?? (month.length ? null : dated[0]);
+      if (part) return no('short', `only ${part.days} day${part.days === 1 ? '' : 's'} of ${part.label} seen, not a whole month`, part);
+      const quiet = month.sort((a, b) => b.n - a.n)[0];
+      return no('quiet', `${quiet.label} shows only ${quiet.n} payment${quiet.n === 1 ? '' : 's'} in a month, so they spend from another account`, quiet);
+   }
 
    // Where the money moved on to. An account we have seen a month of explains what went there, and as much of the transfers
    // that say nothing as came into it.
@@ -179,20 +187,20 @@ export const spendingOf = (histories: readonly History[], today: string, ownName
    const outPhp = all.reduce((s, a) => s + a.out, 0);
    if (unseenPhp >= UNSEEN_PHP && unseenPhp >= outPhp * UNSEEN_SHARE) {
       const to = [...unseen].sort((a, b) => b[1] - a[1]).map(([app]) => app);
-      return no('moves_on', `${peso(unseenPhp)} went ${to.length ? `to ${list(to)}${left > 0 ? ' and in transfers that do not say where' : ''}, which we have not seen` : 'out in transfers that do not say where'}`, real[0], {
+      return no('moves_on', `${peso(unseenPhp)} went ${to.length ? `to ${list(to)}${left > 0 ? ' and in transfers that do not say where' : ''}, which we have not seen` : 'out in transfers that do not say where'}`, used[0], {
          unseen_php: Math.round(unseenPhp),
          unseen_to: to
       });
    }
-   const [cash, spent] = [real.reduce((s, a) => s + a.cash, 0), real.reduce((s, a) => s + a.out, 0)];
-   if (!real.some((a) => IS_WALLET.has(a.app)) && cash >= spent * CASH_SHARE)
-      return no('cash', `they take it out of ${real[0].app} as cash, and no GCash or other wallet is here`, real[0]);
+   const [cash, spent] = [used.reduce((s, a) => s + a.cash, 0), used.reduce((s, a) => s + a.out, 0)];
+   if (!used.some((a) => IS_WALLET.has(a.app)) && cash >= spent * CASH_SHARE)
+      return no('cash', `they take it out of ${used[0].label} as cash, and no GCash or other wallet is here`, used[0]);
    return {
       seen: true,
       why: null,
-      words: `a month of ${list(real.slice(0, 2).map((a) => a.app))} seen`,
-      app: real[0].app,
-      days: real[0].days,
+      words: `a month of ${list(used.slice(0, 2).map((a) => a.label))} seen`,
+      app: used[0].app,
+      days: used[0].days,
       out_php: Math.round(outPhp),
       unseen_php: Math.round(unseenPhp),
       unseen_to: []
