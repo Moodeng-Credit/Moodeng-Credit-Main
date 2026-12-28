@@ -241,7 +241,9 @@ describe('PayslipSplit', () => {
       const income = pictureOf([bonus, older(GOV)]);
       expect(income.payslipsMonth).toMatchObject({ gross: 36000, oneTime: { php: 12000, normalNet: 21800 } });
       act(() => root.render(h(PayslipSplit, { income })));
-      expect(text('payslip-one-time')).toBe('13th month or bonus in it₱12,000Received without it₱21,800');
+      // The big figure is the usual month, the one the row says; the bonus is named under it.
+      expect(text('payslip-month')).toContain('₱21,800 receivedof ₱24,000 pay');
+      expect(text('payslip-one-time')).toBe('13th month or bonus on top₱12,000Received with it, this time₱33,800');
       openMore();
       // ₱24,000 a month, not ₱36,000: SSS ₱1,200, PhilHealth ₱600, Pag-IBIG ₱200, tax ₱175.
       const gov = host.querySelector('[data-testid="gov-check"]');

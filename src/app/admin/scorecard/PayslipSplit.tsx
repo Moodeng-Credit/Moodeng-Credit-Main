@@ -259,18 +259,19 @@ export function PayslipSplit({
          >
             <div className="space-y-1 text-[13px] text-white">
                <div data-testid={month ? 'payslip-month' : 'payslip-one'}>
+                  {/* The figure of a usual month, the same one the row above says: 13th-month or bonus pay is named under it. */}
                   <p>
-                     <BigFigure>{money(drawn.net)}</BigFigure> received
+                     <BigFigure>{money(month?.oneTime?.normalNet ?? drawn.net)}</BigFigure> received
                   </p>
-                  <p className="tabular-nums">of {money(drawn.gross)} pay</p>
+                  <p className="tabular-nums">of {money(drawn.gross - (month?.oneTime?.php ?? 0))} pay</p>
                   <p className="text-[#a89bb8]">
                      {month ? `${plural(month.count)}${dates ? `, ${dates}` : ''}` : (dates ?? 'Dates not read')}
                   </p>
                </div>
                {month?.oneTime ? (
                   <dl data-testid="payslip-one-time">
-                     <AmountLine label="13th month or bonus in it">{money(month.oneTime.php)}</AmountLine>
-                     <AmountLine label="Received without it">{money(month.oneTime.normalNet)}</AmountLine>
+                     <AmountLine label="13th month or bonus on top">{money(month.oneTime.php)}</AmountLine>
+                     <AmountLine label="Received with it, this time">{money(month.net)}</AmountLine>
                   </dl>
                ) : null}
                {month && month.count >= 4 ? (
