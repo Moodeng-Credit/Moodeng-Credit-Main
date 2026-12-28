@@ -108,32 +108,36 @@ export function AdminHomeLayout({
          {close}
          {work}
          {ads}
-         {money ? (
-            <HomeFold
-               art="loan"
-               hint="Owed, due today and late, and what should come back"
-               id="money"
-               startOpen={foldsOpen}
-               title="Money with borrowers"
-            >
-               {money}
-            </HomeFold>
-         ) : null}
-         {charts ? (
-            <HomeFold art="bars" hint="Loans, approvals and sign-ups over time" id="charts" startOpen={foldsOpen} title="Charts">
-               {charts}
-            </HomeFold>
-         ) : null}
-         {changes ? (
-            <HomeFold
-               art="bell"
-               hint="Approvals, loans and repayments since you last looked"
-               id="changes"
-               startOpen={foldsOpen}
-               title="What changed"
-            >
-               {changes}
-            </HomeFold>
+         {money || charts || changes ? (
+            <div className="home-folds">
+               {money ? (
+                  <HomeFold
+                     art="loan"
+                     hint="Owed, due today, late, coming back"
+                     id="money"
+                     startOpen={foldsOpen}
+                     title="Money with borrowers"
+                  >
+                     {money}
+                  </HomeFold>
+               ) : null}
+               {charts ? (
+                  <HomeFold art="bars" hint="Loans, approvals and sign-ups over time" id="charts" startOpen={foldsOpen} title="Charts">
+                     {charts}
+                  </HomeFold>
+               ) : null}
+               {changes ? (
+                  <HomeFold
+                     art="bell"
+                     hint="Approvals, loans, repayments since last look"
+                     id="changes"
+                     startOpen={foldsOpen}
+                     title="What changed"
+                  >
+                     {changes}
+                  </HomeFold>
+               ) : null}
+            </div>
          ) : null}
          {recent}
          {check}
@@ -173,7 +177,7 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
                         </>
                      }
                   >
-                     <p className="text-sm text-[#a89bb8]">Loading…</p>
+                     <p className="home-line">Loading…</p>
                   </Panel>
                }
             >
