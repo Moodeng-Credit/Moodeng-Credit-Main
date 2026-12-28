@@ -148,6 +148,7 @@ export const AREA_ICONS: Readonly<Record<AreaId, BentoIconName>> = {
 /** The picture of each page: in the menu, in the bar on top and on All tools. A new page must get one. */
 export const ADMIN_ICONS: Readonly<Record<AdminTab, BentoIconName>> = {
    home: 'home',
+   ads: 'bars',
    calls: 'phone',
    requests: 'mail',
    'new-applicants': 'newperson',
