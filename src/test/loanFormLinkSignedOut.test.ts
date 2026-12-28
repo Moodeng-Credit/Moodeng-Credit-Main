@@ -64,9 +64,9 @@ describe('a link to their own loan form', () => {
    );
 });
 
-describe('"Who invited you?" on sign-up', () => {
+describe('the "Have an invite code?" link on sign-up', () => {
    beforeEach(() => window.localStorage.clear());
-   it('a new person is asked', () => expect(shouldAskInviteCodeSignedOut()).toBe(true));
+   it('a new person sees it', () => expect(shouldAskInviteCodeSignedOut()).toBe(true));
    it('not on a phone someone signed in on before', () => {
       setLastUsedAuth('facebook');
       expect(shouldAskInviteCodeSignedOut()).toBe(false);

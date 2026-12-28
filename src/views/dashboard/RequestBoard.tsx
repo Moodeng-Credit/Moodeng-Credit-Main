@@ -38,6 +38,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
+import { useHasInviter } from '@/hooks/useFriendReferrals';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
@@ -896,6 +897,8 @@ function RequestBoard$() {
          (isUserVerified(effectiveUser) || isApplyingBeforeIdCheck) &&
          effectiveCreditLimit <= STARTING_CREDIT_LIMIT &&
          borrowerCreditLoans.length === 0);
+   // "Who invited you?" is asked here, before the first request (not at sign-up any more), only without a code.
+   const hasInviter = useHasInviter(Boolean(effectiveUser?.hasReferral), formOpen, canUseReferralBoost && !isReferralTestMode);
    const hasBorrowerBaseWallet = !IS_BORROWER_BASE_WALLET_GATE_ENABLED || hasWalletAddressOnAccount(effectiveUser);
    // Wallet last (src/hooks/useWalletLast.ts): no wallet needed to open the loan form — it's made as the
    // very last step of sending (WalletLastStep), after the ID check. Not Indonesia (Walt, its own step).
@@ -3301,7 +3304,7 @@ function RequestBoard$() {
                         }
                         canUseReferralBoost={canUseReferralBoost && !isIndo}
                         loanFlow={loanFlow}
-                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}
+                        startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo && !hasInviter}
                         resume={loanRequestResume}
                         onFlowStateChange={handleLoanRequestFlowStateChange}
                         onVerifyToSend={handleVerifyToSend}

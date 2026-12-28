@@ -46,8 +46,14 @@ function getErrorMessage(err: unknown, fallback: string): string {
  */
 export default function PasswordlessSignUpScreen({
    initialChannel,
-   phoneFirst = false
-}: { initialChannel?: OtpChannel; phoneFirst?: boolean } = {}) {
+   phoneFirst = false,
+   onInviteCode
+}: {
+   initialChannel?: OtpChannel;
+   phoneFirst?: boolean;
+   /** The small "Have an invite code?" link; left out when they already have one. */
+   onInviteCode?: () => void;
+} = {}) {
    const navigate = useNavigate();
    const [searchParams] = useSearchParams();
    const dispatch = useDispatch<AppDispatch>();
@@ -220,6 +226,15 @@ export default function PasswordlessSignUpScreen({
                      Take a tour first
                   </Link>
                )}
+               {onInviteCode ? (
+                  <button
+                     type="button"
+                     onClick={onInviteCode}
+                     className="mt-2 min-h-11 px-3 text-center text-sm font-medium tracking-[-0.02em] text-[#70617F] underline underline-offset-4 hover:text-[#6010D2] dark:text-[#A89BB8]"
+                  >
+                     Have an invite code?
+                  </button>
+               ) : null}
             </div>
 
             <AuthFooter short={facebookInApp} />

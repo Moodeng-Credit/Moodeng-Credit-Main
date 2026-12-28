@@ -183,7 +183,8 @@ export const idAffiliate: Record<string, string> = {
    'Friend signs up': 'Teman daftar',
    'They open the link and make an account. Done, you’re linked.': 'Mereka buka link dan buat akun. Selesai, kalian sudah terhubung.',
    'No link? Give your code': 'Tidak pakai link? Beri kodemu',
-   'On the first screen “Who invited you?” they type:': 'Di layar pertama “Siapa yang mengundangmu?” mereka ketik:',
+   'On the sign-up page they tap “Have an invite code?” and type:':
+      'Di halaman daftar, mereka ketuk “Punya kode undangan?” lalu ketik:',
    'Friend repays on time': 'Teman bayar tepat waktu',
    'You get a stamp + $2 🎉': 'Kamu dapat stempel + $2 🎉',
    'How to invite': 'Cara mengundang',
