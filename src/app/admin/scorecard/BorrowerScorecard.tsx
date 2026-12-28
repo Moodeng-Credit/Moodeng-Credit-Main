@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import { createPortal } from 'react-dom';
 
+import { markLanding } from '@/app/admin/call/motion';
 import { jumpTo } from '@/app/admin/call/sectionMap';
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
@@ -277,6 +278,7 @@ export default function BorrowerScorecard({
       if (details?.getAttribute('aria-expanded') === 'false') details.click();
       details?.focus({ preventScroll: true });
       jumpTo(row);
+      markLanding(row);
    };
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
