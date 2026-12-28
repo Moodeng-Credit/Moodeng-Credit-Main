@@ -39,7 +39,7 @@ export type SendPagePreview = { link: SendLink | null; picked?: string[]; sent?:
 
 const POLL_MS = 6000;
 // A read takes about a minute (9 in 10 under 125 s) and our questions come after it, so we ask them to stay. Past
-// this, or when our reader is down, they may leave: the home screen and Messenger ask later.
+// this the read did not answer and they may leave: the home screen and Messenger ask later.
 const CHECKING_SLOW_MS = 150_000;
 // A whole month of GCash screens is often more than the 6 files /documents takes (submit_send_link: 10).
 const MAX_FILES = 10;
@@ -50,7 +50,12 @@ const SAYS: Record<SendStage, { image: string; title: string; subtitle: string }
       title: 'Got it! I’m reading it now 👀',
       subtitle: 'Stay here about 1 minute. I may have a question for you.'
    },
-   got: { image: CONNECT_HIPPOS.approved, title: 'Got it, thank you! 💜', subtitle: 'You can close this page and go back.' },
+   // Also a paper that waits for the next batch, or that our reader could not open: get_send_link says "got" for all three.
+   got: {
+      image: CONNECT_HIPPOS.approved,
+      title: 'Got it, thank you! 💜',
+      subtitle: 'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'
+   },
    unclear: { image: CONNECT_HIPPOS.missed, title: 'I can’t read this one 🥺', subtitle: 'Add a clearer photo, or a different paper.' },
    locked: {
       image: CONNECT_HIPPOS.missed,
@@ -117,11 +122,13 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
       return () => window.clearInterval(timer);
    }, [load, preview, stage]);
 
+   // "Got" alone may still wait to be read. Our questions only come after a read.
+   const read = stage === 'got' && Boolean(link?.last?.questions);
    const stageBefore = useRef(stage);
    useEffect(() => {
-      if (stageBefore.current === 'checking' && stage !== 'checking') waitEnded(stage === 'got');
+      if (stageBefore.current === 'checking' && stage !== 'checking') waitEnded(read);
       stageBefore.current = stage;
-   }, [stage]);
+   }, [read, stage]);
 
    const add = (list: FileList | null) => {
       const files = Array.from(list ?? []);
@@ -196,7 +203,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
          : questions
            ? { ...SAYS.got, subtitle: askLine(questions) }
            : slow
-             ? { ...SAYS.checking, subtitle: SAYS.got.subtitle }
+             ? SAYS.got
              : wrong
                ? { ...SAYS.unclear, title: 'I need a different paper 🥺', subtitle: wrong }
                : SAYS[stage];

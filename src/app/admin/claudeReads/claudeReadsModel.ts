@@ -105,6 +105,11 @@ const careful = (answers: Array<Outcome | undefined>): Outcome | null =>
    answers.reduce<Outcome | null>((worst, a) => (a && (!worst || RANK[a] > RANK[worst]) ? a : worst), null);
 
 const LOOKS: Record<BetLooks, string> = { agent: 'an agent', gambler: 'a gambler', cant_tell: "can't tell" };
+const PILL: Record<BetLooks, { word: string; tone: 'warn' | 'bad' | 'plain' }> = {
+   agent: { word: 'Looks like an agent', tone: 'warn' },
+   gambler: { word: 'Looks like a gambler', tone: 'bad' },
+   cant_tell: { word: "Can't tell", tone: 'plain' }
+};
 const THEY_SAY: Record<BetSays, string> = {
    agent: 'They say they are an agent.',
    for_others: 'They say it was for other people.',
@@ -137,6 +142,13 @@ export const betLooks = (
       clash: b.looks === 'gambler' && (b.they_say === 'agent' || b.they_say === 'for_others' || b.they_say === 'denies')
    };
 };
+
+/** The same label as a pill. Null = no betting, or no label yet. Pure. */
+export const betPill = (b: Betting | null | undefined): (typeof PILL)[BetLooks] | null =>
+   b?.found && b.looks && b.looks in PILL ? PILL[b.looks] : null;
+
+/** The answers where Claude found betting. Pure. */
+export const withBetting = (rows: ClaudeRead[]): ClaudeRead[] => rows.filter((r) => r.read.betting?.found);
 
 /** Betting our app found and Claude did not, in pesos: Claude missed it, or never got that paper. 0 = nothing missed. */
 export const missedBet = (r: Pick<ClaudeRead, 'main_ai' | 'read'>): number =>

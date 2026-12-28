@@ -20,7 +20,9 @@ import {
    withOlderRows
 } from '@/app/admin/approvals/papersToDecide';
 import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
+import { BentoState } from '@/app/admin/bento/Bento';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import { paperWaitsForClaude, WAITS_FOR_CLAUDE, WAITS_FOR_CLAUDE_LINE } from '@/app/admin/incomeDocModel';
 import { paperWorries } from '@/app/admin/proof/paperWorries';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import PersonLink from '@/app/admin/trail/PersonLink';
@@ -311,6 +313,11 @@ export default function IncomeDocsSection({
                // Two accounts in one send: each has its own table, its own currency and its own T1, T2…
                const accounts = [doc.extracted, ...(doc.extracted?.accounts ?? [])].flatMap((a) => (a?.transactions?.length ? [a] : []));
                const rowCount = accounts.reduce((n, a) => n + (a.transactions?.length ?? 0), 0);
+               const waits = paperWaitsForClaude(doc);
+               // Not read yet: only what the files themselves already showed, not a list of "couldn't read it".
+               const checks = (doc.checks ?? []).filter(
+                  (c) => !waits || (c.key !== 'readable' && (c.status === 'warn' || c.status === 'fail'))
+               );
                return (
                   <li
                      key={doc.id}
@@ -333,7 +340,11 @@ export default function IncomeDocsSection({
                                        {w.title}
                                     </span>
                                  ))}
-                              {verdictBadge(doc) ? (
+                              {waits ? (
+                                 <BentoState className="mr-2" pill tone="plain">
+                                    {WAITS_FOR_CLAUDE}
+                                 </BentoState>
+                              ) : verdictBadge(doc) ? (
                                  <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${verdictBadge(doc)?.className}`}>
                                     {verdictBadge(doc)?.label}
                                  </span>
@@ -401,7 +412,7 @@ export default function IncomeDocsSection({
                                     Change decision
                                  </button>
                               </>
-                           ) : (
+                           ) : waits ? null : (
                               <>
                                  <button
                                     type="button"
@@ -440,9 +451,9 @@ export default function IncomeDocsSection({
                      </div>
 
                      <DocPreviews files={doc.files} onOpen={(path) => void openFile(path)} />
-                     {doc.checks?.length ? (
+                     {checks.length ? (
                         <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
-                           {doc.checks.map((c) => (
+                           {checks.map((c) => (
                               <li
                                  key={c.key}
                                  className="rounded-lg bg-white/5 px-3 py-1.5 [overflow-wrap:anywhere] text-sm text-[#e8e0f2]"
@@ -468,10 +479,10 @@ export default function IncomeDocsSection({
                         <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
                      ) : (
                         <p className="mt-3 [overflow-wrap:anywhere] text-sm font-bold text-[#cfc6dd]">
-                           {doc.status === 'failed' ? `⚠️ ${doc.error}` : STATUS_LINE[doc.status]}
+                           {doc.status !== 'failed' ? STATUS_LINE[doc.status] : waits ? WAITS_FOR_CLAUDE_LINE : `⚠️ ${doc.error}`}
                         </p>
                      )}
-                     {declining === doc.id ? (
+                     {declining === doc.id && !waits ? (
                         <div className="mt-3 flex flex-wrap gap-2">
                            <div className="flex w-full flex-wrap gap-1.5">
                               {QUICK_REASONS.map((text) => (

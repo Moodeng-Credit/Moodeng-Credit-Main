@@ -1,5 +1,14 @@
 // Filipino for the "papers" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const filPapers: Record<string, string> = {
+   // A paper that waits to be read: /documents and /send (2026-12-28). FIL: native check
+   'We got your paper 💜': 'Natanggap na namin ang papel mo 💜',
+   'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Magme-message kami sa iyo kapag may sagot na. Hindi na kailangang i-send ulit.',
+   'You can go back and send your request now.': 'Puwede ka nang bumalik at i-send ang request mo ngayon.',
+   'You can finish your loan request after we read it.': 'Matatapos mo ang loan request mo pagkatapos naming basahin ito.',
+   'You can close this page.': 'Puwede mo nang isara ang page na ito.',
+   'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.':
+      'Ilang beses sa isang araw kami nagbabasa ng mga bagong papel. Kung may kailangan pa kami, magme-message kami sa iyo sa Messenger. Puwede mo nang isara ang page na ito.',
    'Uploading 1 of 3': 'Ina-upload ang 1 sa 3',
    'Your application is waiting, not rejected. One question from the team:':
       'Naghihintay ang application mo, hindi ito rejected. Isang tanong mula sa team:',

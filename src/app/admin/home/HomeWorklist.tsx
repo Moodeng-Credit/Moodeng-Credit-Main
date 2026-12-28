@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import '@/app/admin/bento/home.css';
+import { useWaitingForClaude, waitingForClaudeLine } from '@/app/admin/claudeReads/waitingPapers';
 import {
    firstItems,
    homeChipCounts,
@@ -18,6 +19,8 @@ import {
    workStatus
 } from '@/app/admin/home/homeWorkModel';
 import { retryHomeWork, useHomeWork } from '@/app/admin/home/homeWorkStore';
+import type { AppLinks } from '@/app/admin/proof/linkMarks';
+import { useAppLinks } from '@/app/admin/proof/linkMarksApi';
 import PersonLink from '@/app/admin/trail/PersonLink';
 
 // Admin → Home: what waits for a yes or no from George or Emma, and the small jobs (bills, notes, refunds). Only what
@@ -128,13 +131,28 @@ function Group({ group, now, names, place }: { group: HomeWorkGroup; now: number
  * The list itself, from groups already read. `decisionNames` off: calls, pre-screenings, income papers, proof and loan
  * requests show their number and a link only (another box on Home names those people).
  */
-export function HomeWorklistView({ groups, now, decisionNames = true }: { groups: HomeWorkGroup[]; now: number; decisionNames?: boolean }) {
+export function HomeWorklistView({
+   groups,
+   now,
+   decisionNames = true,
+   appLinks,
+   waitingForClaude = 0
+}: {
+   groups: HomeWorkGroup[];
+   now: number;
+   decisionNames?: boolean;
+   /** Proof links the app deals with by itself: not counted above, one quiet line. */
+   appLinks?: AppLinks;
+   /** Income papers in Claude's waiting line: not counted above, one quiet line. */
+   waitingForClaude?: number;
+}) {
    const ordered = withAlso(orderGroups(groups));
    // The late people count for what may be said here, though they are drawn in their own box.
    const status = workStatus(ordered);
    const here = ordered.filter((group) => group.key !== ELSEWHERE);
    const { badge } = homeChipCounts(here);
    const open = here.filter((group) => group.state === 'failed' || (group.total > 0 && !isQuiet(group)));
+   const waitingLine = waitingForClaudeLine(waitingForClaude);
    const named = (group: HomeWorkGroup) => decisionNames || !DECISIONS.has(group.key);
    const chips = open.filter((group) => !named(group) && group.state !== 'failed');
    const boxes = open.filter((group) => !chips.includes(group));
@@ -180,13 +198,27 @@ export function HomeWorklistView({ groups, now, decisionNames = true }: { groups
                ))}
             </div>
          ) : null}
-         {checking || older.length || quiet.length ? (
+         {checking || appLinks?.total || waitingLine || older.length || quiet.length ? (
             <div className="home-lines">
                {checking ? (
                   <p className="home-line" role="status">
                      {open.length
                         ? `Still checking: ${loading.map((group) => (group.short ?? group.title).toLowerCase()).join(', ')}…`
                         : 'Checking what needs you…'}
+                  </p>
+               ) : null}
+               {appLinks?.total ? (
+                  <p className="home-line" data-testid="home-app-links">
+                     <span>Proof sent in:</span>
+                     <Link to="/admin/proof-requests?show=app">
+                        {`The app is on ${appLinks.total} more: it asks ${appLinks.asks} again, it closes ${appLinks.closes}.`}
+                     </Link>
+                  </p>
+               ) : null}
+               {waitingLine ? (
+                  <p className="home-line" data-testid="home-waits-claude">
+                     <span>Income papers:</span>
+                     <Link to="/admin/claude-reads">{waitingLine}</Link>
                   </p>
                ) : null}
                {older.length ? (
@@ -218,6 +250,8 @@ export function HomeWorklistView({ groups, now, decisionNames = true }: { groups
 /** Reads its own groups; `extraGroups` = groups loaded elsewhere, merged into the same order (same key = replaces ours). */
 export default function HomeWorklist({ extraGroups, decisionNames = true }: { extraGroups?: HomeWorkGroup[]; decisionNames?: boolean }) {
    const own = useHomeWork();
+   const appLinks = useAppLinks();
+   const waitingForClaude = useWaitingForClaude();
    // "waiting 5 min" keeps counting while the page stays open.
    const [now, setNow] = useState(() => Date.now());
    useEffect(() => {
@@ -225,5 +259,13 @@ export default function HomeWorklist({ extraGroups, decisionNames = true }: { ex
       return () => window.clearInterval(timer);
    }, []);
    const ours = own.map((group) => ({ ...group, retry: () => void retryHomeWork(group.key) }));
-   return <HomeWorklistView decisionNames={decisionNames} groups={[...ours, ...(extraGroups ?? [])]} now={now} />;
+   return (
+      <HomeWorklistView
+         appLinks={appLinks}
+         decisionNames={decisionNames}
+         groups={[...ours, ...(extraGroups ?? [])]}
+         now={now}
+         waitingForClaude={waitingForClaude}
+      />
+   );
 }
