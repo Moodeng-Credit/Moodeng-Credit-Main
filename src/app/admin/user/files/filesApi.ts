@@ -86,7 +86,12 @@ export function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceLoad>, 
    const now = Date.now();
    for (const [id, k] of kept) if (now - k.at >= KEEP_MS) kept.delete(id);
    const had = kept.get(userId);
-   if (had && !opts.fresh && (!evidenceLoad || had.evidenceLoad === evidenceLoad)) return had.read;
+   // A read made before the page had its evidence read took the shared one (readFiles): the same evidence, so it serves the
+   // page's too, and is from then on that page read's. Another evidence read than that is a newer look: read again.
+   if (had && !opts.fresh && (!evidenceLoad || !had.evidenceLoad || had.evidenceLoad === evidenceLoad)) {
+      had.evidenceLoad ??= evidenceLoad;
+      return had.read;
+   }
    const mine: Kept = { read: readFiles(userId, evidenceLoad), at: now, evidenceLoad };
    kept.set(userId, mine);
    const drop = () => {
