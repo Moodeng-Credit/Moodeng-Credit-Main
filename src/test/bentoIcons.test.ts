@@ -22,7 +22,8 @@ const art = (el: Element | null) => el?.querySelector<HTMLElement>('img')?.datas
 
 describe('the pictures', () => {
    it('every name has a file, and every file a name', () => {
-      const files = readdirSync(join(process.cwd(), 'public/icons/bento')).filter((f) => f.endsWith('.webp'));
+      // The folder is shared: the ads page keeps its own pictures there (ads-*.webp, see ads/AdsIcon.tsx).
+      const files = readdirSync(join(process.cwd(), 'public/icons/bento')).filter((f) => f.endsWith('.webp') && !f.startsWith('ads-'));
       expect(files.map((f) => f.replace('.webp', '')).sort()).toEqual([...BENTO_ICONS].sort());
    });
    it('only decorate, and wait until they are near the screen', () => {
