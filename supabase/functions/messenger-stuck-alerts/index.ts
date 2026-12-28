@@ -30,7 +30,6 @@ import {
 import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
 import { handleRemindersStuck, REMINDERS_CORS } from '../_shared/remindersStuckHandler.ts';
 import { buildMessengerVerifyLink, MESSENGER_PAGE_URL, messengerLinkStyleFor } from '../_shared/sendpulse.ts';
-import { runStillInterested } from '../_shared/stillInterestedRun.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
@@ -66,9 +65,6 @@ import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/o
 // Also works out whose betting it is: their own, players' money, or somebody else's (body `bet_whose: true`, its own pg_cron
 // job 'bet-whose-5min'): _shared/betWhoseRun.ts. Same `start` and `dry`; ids = users. For the team only, nobody is written to.
 //
-// Also asks applicants "are you still interested?" before their Messenger chat closes to us (body `still_interested: true`,
-// its own pg_cron job 'still-interested-10min'): _shared/stillInterestedRun.ts. Same `start` and `dry`; ids = users.
-//
 // verify_jwt stays on (no config.toml entry → project default), and the pg_cron job calls it with
 // the service key, so only a valid project token reaches it.
 
@@ -90,15 +86,13 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body?.reminders === true) return handleRemindersStuck(req, body, svc);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true || body?.still_interested === true) {
+   if (body?.chat_answers === true || body?.betting_goal === true || body?.bet_whose === true) {
       const [name, work]: [string, Promise<Record<string, unknown>>] =
          body.betting_goal === true
             ? ['betting goal', runBettingGoal(svc, { dry: body.dry === true, held: body.held === true, ids: body.ids })]
             : body.bet_whose === true
               ? ['bet whose', runBetWhose(svc, { dry: body.dry === true, ids: body.ids })]
-              : body.still_interested === true
-                ? ['still interested', runStillInterested(svc, { dry: body.dry === true, ids: body.ids })]
-                : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
+              : ['chat answers', runChatAnswers(svc, { dry: body.dry === true, contactIds: body.contactIds, since: body.since })];
       if (body.start === true && typeof EdgeRuntime !== 'undefined') {
          EdgeRuntime.waitUntil(work.then((r) => console.log(`[${name}]`, JSON.stringify(r))));
          return json({ ok: true, started: true });

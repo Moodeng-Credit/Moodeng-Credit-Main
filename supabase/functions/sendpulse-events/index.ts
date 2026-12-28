@@ -46,7 +46,7 @@ import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseE
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { metaTaps, quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
-import { handleStillInterested } from '../_shared/stillInterestedRun.ts';
+import { handleStillInterested } from '../_shared/stillInterestedCall.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 
@@ -436,7 +436,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await answerMenuTap(svc, menuAction, contactId);
          return;
       }
-      // A tap under "Are you still interested?" (_shared/stillInterestedRun.ts). First: only our own two buttons match.
+      // A tap under "Are you still interested?" (_shared/stillInterestedCall.ts). First: only our own two buttons match.
       if (typed && (await handleStillInterested(svc, contactId, typed, 'tap'))) return;
       // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
       // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no

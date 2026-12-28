@@ -4,14 +4,17 @@
 // keeps the chat open. The message says where they stand first, in the words of their own Home card (personUpdate.ts).
 // Nothing happens to an application because of an answer, or because there is none. Pure.
 // FIL: native check
-import { isDaytimeManila } from './bookCallNudge.ts';
-
 export type Lang = 'en' | 'fil';
 export type Answer = 'yes' | 'no';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const MANILA = 8 * HOUR;
+/** 09:00 to 21:00 there, as in bookCallNudge.ts. Not imported: this file stays free of everything that sends. */
+const isDaytime = (now: number): boolean => {
+   const hour = new Date(now + MANILA).getUTCHours();
+   return hour >= 9 && hour < 21;
+};
 /** Our own cut-off for Messenger's 24 hours: an hour is kept free, as in sendpulse.ts and prescreenStartNudge.ts. */
 export const CHAT_OPEN_MS = 23 * HOUR;
 /** Asked in this last part of the open chat. */
@@ -61,7 +64,7 @@ export const lastChatMoment = (lastWroteAt: number): number => {
 /** Is this the time: daytime there, the chat still open, and in its last two hours. */
 export const timeToAsk = (lastWroteAt: number, now: number): boolean => {
    const last = lastChatMoment(lastWroteAt);
-   return isDaytimeManila(now) && now >= last - BEFORE_CLOSE_MS && now < last;
+   return isDaytime(now) && now >= last - BEFORE_CLOSE_MS && now < last;
 };
 
 /** Beside a link to our app: Messenger may open a browser they are not signed in on. */

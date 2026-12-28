@@ -6,15 +6,16 @@
 --
 -- 1. public.still_interested                 who was asked, about which step, when their chat would have closed, the answer.
 -- 2. public.still_interested_rows(users)     who may be asked now. With users: those people, and why not.
--- 3. the timed job, every 10 minutes from 09:00 to 21:00 in Manila: messenger-stuck-alerts {"still_interested": true}.
--- 4. app_private.our_reminders            one more line: this question counts as a reminder of ours (20261227191000), so the
---                                        check on quiet applications does not write the same day too.
+-- 3. the timed job, every 10 minutes from 09:00 to 21:00 in Manila: person-update {"still_interested": true}.
+-- 4. app_private.our_reminders               one more line: this question counts as a reminder of ours (20261227191000), so
+--                                           the check on quiet applications does not write the same day too.
 -- Words, timing and sending: supabase/functions/_shared/stillInterested.ts and stillInterestedRun.ts. Nobody is approved,
 -- turned down, paused or closed here, whatever they answer.
 --
 -- Switch: telegram_bot_settings.still_interested = 'on'. No row = off, and this file does not turn it on.
--- ROLLBACK: take the still_interested line out of app_private.our_reminders first; select cron.unschedule('still-interested-10min'); drop function public.still_interested_rows(uuid[]);
---   drop table public.still_interested; delete from public.telegram_bot_settings where key = 'still_interested';
+-- ROLLBACK: delete from public.telegram_bot_settings where key = 'still_interested'; select cron.unschedule('still-interested-10min');
+--   take the still_interested line out of app_private.our_reminders; then drop function public.still_interested_rows(uuid[]);
+--   drop table public.still_interested;
 
 create table if not exists public.still_interested (
   id uuid primary key default gen_random_uuid(),
@@ -119,7 +120,7 @@ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.schedule('still-interested-10min', '6-59/10 1-12 * * *', $job$
   select net.http_post(timeout_milliseconds := 10000,
-    url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1) || '/functions/v1/messenger-stuck-alerts',
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1) || '/functions/v1/person-update',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_SECRET_KEY' limit 1)
@@ -127,8 +128,12 @@ begin
     body := '{"still_interested": true, "start": true}'::jsonb
   )
   where exists (select 1 from public.telegram_bot_settings t where t.key = 'still_interested' and t.value = 'on')
-    and exists (select 1 from public.still_interested_rows())
   $job$);
+    -- It shares one connection with the other jobs (docs/SCHEDULED_JOBS.md).
+    insert into private.cron_tasks (jobname, every_min, offset_min, utc_hours, expected_schedule, priority)
+    values ('still-interested-10min', 10, 6, array[1,2,3,4,5,6,7,8,9,10,11,12], '6-59/10 1-12 * * *', 70)
+    on conflict (jobname) do nothing;
+    perform private.cron_fold('still-interested-10min');
   end if;
 end;
 $cron$;

@@ -368,9 +368,9 @@ from them.
 - **Yes**: thanks, and their next step with a button. **No**: thanks, and a post to the team, who decide. **No answer**:
   nothing. No answer changes an application.
 - Saved in `public.still_interested` (service role only), with the time the chat would have closed without an answer.
-- Code: `_shared/stillInterested.ts` (words, timing), `_shared/stillInterestedRun.ts` (sending, answers), the timed job
-  `still-interested-10min` through `messenger-stuck-alerts`, answers through `sendpulse-events`. Tests:
-  `supabase/tests/still_interested.sh`.
+- Code: `_shared/stillInterested.ts` (words, timing), `_shared/stillInterestedRun.ts` (sending; the timed job
+  `still-interested-10min` through `person-update`), `_shared/stillInterestedCall.ts` (the small half in `sendpulse-events`, for the
+  answers, and in `loan-access`, for the sign-up reminder: they call `person-update`). Tests: `supabase/tests/still_interested.sh`.
 - Switch: `telegram_bot_settings.still_interested` = `on`. A look that sends nothing:
   `{"still_interested": true, "dry": true, "ids": ["<user id>"]}`.
 

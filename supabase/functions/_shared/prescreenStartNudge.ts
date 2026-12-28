@@ -36,7 +36,7 @@ import { sendPushToUser } from './pushDelivery.ts';
 import { FOLLOW_UP_TEMPLATE, getMessengerContact, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
 import { firstNameFor } from './signupNoPapers.ts';
 import { BEFORE_CLOSE_MS, CHAT_OPEN_MS, lastChatMoment, SIGN_IN_HINT } from './stillInterested.ts';
-import { askStillInterested } from './stillInterestedRun.ts';
+import { askStillInterested } from './stillInterestedCall.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { unsubscribeUrl } from './unsubscribe.ts';
 

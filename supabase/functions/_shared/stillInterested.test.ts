@@ -5,7 +5,8 @@ import { fakeSvc } from './fakeSvc.test-helper.ts';
 Deno.env.set('TELEGRAM_BOT_TOKEN', Deno.env.get('TELEGRAM_BOT_TOKEN') ?? 'test');
 const { askText, asksAt, BUTTONS, lastChatMoment, noText, tapAnswer, teamText, timeToAsk, typedAnswer, yesText } =
    await import('./stillInterested.ts');
-const { askStillInterested, handleStillInterested, runStillInterested } = await import('./stillInterestedRun.ts');
+const { answerStillInterested, askOne, runStillInterested } = await import('./stillInterestedRun.ts');
+const { askStillInterested, handleStillInterested } = await import('./stillInterestedCall.ts');
 const { updateText } = await import('./personUpdate.ts');
 type Deps = import('./stillInterestedRun.ts').Deps;
 
@@ -226,6 +227,11 @@ const world = (
    } as unknown as Deps;
    return { svc, out, sent, team, said, saved: () => base.rows.still_interested as Row[] };
 };
+/** person-update's door, without the network. */
+const door = (w: ReturnType<typeof world>) => async (b: Record<string, unknown>) =>
+   typeof b.ask === 'string'
+      ? { ok: true, asked: (await askOne(w.svc, b.ask, NOW, w.out)).asked }
+      : await answerStillInterested(w.svc, String(b.answered), b.answer as 'yes' | 'no', b.first_no === true, NOW, w.out);
 const run = (w: ReturnType<typeof world>, now = NOW, o = {}) =>
    runStillInterested(w.svc, o, now, w.out) as Promise<{
       asked?: number;
@@ -281,7 +287,7 @@ Deno.test('a paper is still owed while their card says it is our turn: the quest
    assertEquals((await run(w)).asked, 1);
    assert(w.sent[0].text.startsWith('Hi Ana! About your Moodeng application') && !/nothing to do/i.test(w.sent[0].text), w.sent[0].text);
    const a = world({ ...owes, asked: asked({ step: 'reading' }) });
-   await handleStillInterested(a.svc, 'c1', '✅ Yes, interested', 'tap', NOW, a.out);
+   await handleStillInterested(a.svc, 'c1', '✅ Yes, interested', 'tap', NOW, door(a));
    assertEquals(a.sent[0].text, 'Thank you! Noted, you are still interested. 💛');
 });
 
@@ -294,9 +300,11 @@ Deno.test('dry: shows the words and why not, sends and saves nothing', async () 
 });
 
 Deno.test('one person, for the sign-up reminder: a reason not to = false, so the reminder goes out as it was', async () => {
-   assertEquals(await askStillInterested(world().svc, 'u1', NOW, world().out), true);
+   const good = world();
+   assertEquals(await askStillInterested(good.svc, 'u1', NOW, door(good)), true);
+   assertEquals(good.sent.length, 1);
    for (const w of [world({ on: false }), world({ row: { skip: 'chat_closed' } }), world({ sendOk: false })])
-      assertEquals(await askStillInterested(w.svc, 'u1', NOW, w.out), false);
+      assertEquals(await askStillInterested(w.svc, 'u1', NOW, door(w)), false);
 });
 
 const asked = (o: Row = {}) => [
@@ -305,34 +313,34 @@ const asked = (o: Row = {}) => [
 
 Deno.test('yes: saved, thanked, and the next thing with its button; the team is not told', async () => {
    const w = world({ asked: asked() });
-   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, w.out), true);
+   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, door(w)), true);
    assertEquals([w.saved()[0].answer, w.saved()[0].answered_at], ['yes', iso(NOW)]);
    assert(w.sent[0].text.startsWith('Thank you! Noted, you are still interested.'));
    assert(w.sent[0].card?.button?.url.endsWith('/papers'));
    assertEquals(w.team.length, 0);
    // a second tap: no second message
-   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, w.out), true);
+   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, door(w)), true);
    assertEquals(w.sent.length, 1);
 });
 
 Deno.test('no: saved, the team is told once, nothing about the account changes', async () => {
    const w = world({ asked: asked() });
-   assertEquals(await handleStillInterested(w.svc, 'c1', '❌ Hindi na', 'tap', NOW, w.out), true);
-   await handleStillInterested(w.svc, 'c1', '❌ Hindi na', 'tap', NOW, w.out);
+   assertEquals(await handleStillInterested(w.svc, 'c1', '❌ Hindi na', 'tap', NOW, door(w)), true);
+   await handleStillInterested(w.svc, 'c1', '❌ Hindi na', 'tap', NOW, door(w));
    assertEquals([w.saved()[0].answer, w.sent.length, w.team.length], ['no', 1, 1]);
    assert(w.team[0].includes('Ana Cruz (@ana)') && w.team[0].includes('Nothing was changed'));
 });
 
 Deno.test('an answer while the team is talking: saved, no words from us', async () => {
    const w = world({ asked: asked(), team: true });
-   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, w.out), true);
+   assertEquals(await handleStillInterested(w.svc, 'c1', '✅ Yes, interested', 'tap', NOW, door(w)), true);
    assertEquals([w.saved()[0].answer, w.sent.length], ['yes', 0]);
 });
 
 Deno.test('typed yes: only while our question is the last thing in the chat', async () => {
    const typed = async (o: Parameters<typeof world>[0], text = 'yes po') => {
       const w = world({ asked: asked(), out: iso(NOW - HOUR), ...o });
-      return [await handleStillInterested(w.svc, 'c1', text, 'typed', NOW, w.out), w.saved()[0]?.answer ?? null];
+      return [await handleStillInterested(w.svc, 'c1', text, 'typed', NOW, door(w)), w.saved()[0]?.answer ?? null];
    };
    assertEquals(await typed({}), [true, 'yes']);
    assertEquals(await typed({}, 'when is my loan?'), [false, null]);
@@ -340,4 +348,22 @@ Deno.test('typed yes: only while our question is the last thing in the chat', as
    assertEquals(await typed({ out: null }), [false, null]);
    assertEquals(await typed({ asked: asked({ asked_at: iso(NOW - 30 * HOUR) }) }), [false, null]);
    assertEquals(await typed({ asked: [] }), [false, null]);
+});
+
+Deno.test('person-update does not answer: the answer is saved, tried twice, and a question that went out is not sent again as a reminder', async () => {
+   const w = world({ asked: asked() });
+   let calls = 0;
+   const dead = () => (calls++, Promise.resolve(null));
+   assertEquals(await handleStillInterested(w.svc, 'c1', '❌ Not anymore', 'tap', NOW, dead), true);
+   assertEquals([w.saved()[0].answer, calls], ['no', 2]);
+   const sent = world();
+   const lost = async (b: Record<string, unknown>) => (await door(sent)(b), null);
+   assertEquals(await askStillInterested(sent.svc, 'u1', NOW, lost), true);
+   assertEquals(await askStillInterested(world().svc, 'u1', NOW, dead), false);
+});
+
+Deno.test('the same no reported twice: the team hears it once', async () => {
+   const w = world({ asked: asked() });
+   for (let i = 0; i < 2; i++) await answerStillInterested(w.svc, 'a1', 'no', true, NOW, w.out);
+   assertEquals([w.team.length, w.sent.length], [1, 1]);
 });

@@ -152,7 +152,7 @@ verify_jwt = true
 verify_jwt = true
 
 # Admin → Stuck people → "Send an update": shows the words, then sends them. Re-checks the caller is an active admin
-# inside the function; there is no server door.
+# inside the function. Its timers and our own functions come in with the internal secret or the service key.
 [functions.person-update]
 verify_jwt = true
 
