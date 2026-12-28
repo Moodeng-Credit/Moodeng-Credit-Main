@@ -1,5 +1,5 @@
 import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
-import { cash, count, dayWords, spanWords } from '@/app/admin/ads/spendLook';
+import { cash, count, dayWords } from '@/app/admin/ads/spendLook';
 import { type AdsMoney, type AdsReport, type AdsScope, biggestDrop, share, type StepRow, stepRows } from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
@@ -16,6 +16,8 @@ const ICONS: Record<StepRow['key'], AdsIconName> = {
    account: 'spend-account',
    messenger: 'spend-chat',
    finished: 'spend-form',
+   booked: 'spend-booked',
+   interview: 'spend-interview',
    approved: 'spend-approved',
    request: 'spend-request',
    funded: 'spend-loan',
@@ -27,43 +29,43 @@ function dropWords(rows: StepRow[], drop: StepRow): string {
    const before = rows[rows.findIndex((row) => row.key === drop.key) - 1];
    const part = share(drop.fromBefore);
    if (drop.key === 'approved')
-      return `Biggest drop: ${part} of the people who finished sign-up were approved. Part of that is our own no.`;
+      return `Biggest drop: ${part} of the people from “${before.label}” were approved. Part of that is our own no.`;
    return `Biggest drop: only ${part} go on from “${before.label}” to “${drop.label}”.`;
 }
 
 export default function AdsPath({ report, scope, unit }: Props) {
    const rate = report.thbPerUsd;
    const rows = stepRows(report.meta, report.people[scope]);
-   const low = stepRows(report.meta, report.people.all);
-   const high = stepRows(report.meta, report.people.tagged);
-   const drop = biggestDrop(rows);
+   const tagged = stepRows(report.meta, report.people.tagged);
+   const drop = biggestDrop(rows, report.interviewsAhead);
    const ours = rows.findIndex((row) => row.key === 'account');
 
    const line = (row: StepRow, i: number) => {
       const meta = i < ours;
       const empty = row.count === 0;
       const isDrop = drop?.key === row.key;
-      const cost =
-         row.key === 'shown'
-            ? row.cost === null
-               ? '–'
-               : cash(row.cost * 1000, unit, rate)
-            : meta
-              ? cash(row.cost, unit, rate)
-              : spanWords({ low: low[i].cost, high: high[i].cost }, unit, rate);
+      const cost = row.key === 'shown' ? (row.cost === null ? '–' : cash(row.cost * 1000, unit, rate)) : cash(row.cost, unit, rate);
+      // The plain cost is everything spent, divided by the people in this row. The other way of counting stands small.
+      const withTag = !meta && scope !== 'tagged' ? tagged[i].cost : null;
       // Why a share is missing or means something else than people leaving.
       const note =
          row.key === 'account'
             ? scope === 'tagged'
                ? 'The ad tag often gets lost here. These are not people who left.'
                : row.fromBefore === null
-                 ? 'More than opened our page: some came without the ad.'
+                 ? scope === 'facebook'
+                    ? 'More than Meta saw opening our page. Meta misses some.'
+                    : 'More than opened our page: some came another way.'
                  : null
-            : row.key === 'approved' && !empty
-              ? 'Partly our own no.'
-              : row.key === 'repaid' && report.notDueYet > 0
-                ? `Not due yet: ${count(report.notDueYet)}${report.firstDueOn ? `. First due ${dayWords(report.firstDueOn)}` : ''}.`
-                : null;
+            : row.key === 'interview' && report.interviewsAhead > 0
+              ? `Still to come: ${count(report.interviewsAhead)}.`
+              : row.key === 'approved' && !empty
+                ? row.fromBefore === null
+                   ? 'Some got a yes without an interview.'
+                   : 'Partly our own no.'
+                : row.key === 'repaid' && report.notDueYet > 0
+                  ? `Not due yet: ${count(report.notDueYet)}${report.firstDueOn ? `. First due ${dayWords(report.firstDueOn)}` : ''}.`
+                  : null;
       return (
          <li
             key={row.key}
@@ -104,6 +106,7 @@ export default function AdsPath({ report, scope, unit }: Props) {
                <span className="spend-label">One costs </span>
                <b className="bento-num">{cost}</b>
                {row.key === 'shown' && row.cost !== null ? <span className="spend-sub">for 1,000</span> : null}
+               {withTag !== null ? <span className="spend-sub">With our ad tag: {cash(withTag, unit, rate)}</span> : null}
                {row.few && !meta ? <span className="spend-few">Too few to trust</span> : null}
             </span>
          </li>
@@ -141,6 +144,9 @@ export default function AdsPath({ report, scope, unit }: Props) {
             </Stat>
             <Stat label="New accounts, our count" tone={scope === 'all' ? 'rice' : 'white'}>
                {count(report.people.all.account)}
+            </Stat>
+            <Stat label="From Facebook" tone={scope === 'facebook' ? 'rice' : 'white'}>
+               {count(report.people.facebook.account)}
             </Stat>
             <Stat label="With our ad tag" tone={scope === 'tagged' ? 'rice' : 'white'}>
                {count(report.people.tagged.account)}

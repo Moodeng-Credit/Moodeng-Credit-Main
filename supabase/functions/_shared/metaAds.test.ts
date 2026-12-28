@@ -3,12 +3,16 @@ import { assertEquals, assertRejects, assertThrows } from 'https://deno.land/std
 import {
    ASKS,
    dailyBudgetOf,
+   isMetaPicture,
    itemsOf,
    META_VERSION,
    MetaRefused,
    numbersOf,
    phoneOf,
    placeOf,
+   posterOf,
+   posterPath,
+   reachOf,
    readMeta,
    refusalWords,
    rowsOf,
@@ -208,4 +212,60 @@ Deno.test('six questions, one per split', () => {
       ['total', 'ad', 'age', 'gender', 'place', 'phone', 'where_shown']
    );
    assertEquals([saneThb('31.2'), saneThb(0), saneThb(undefined), saneThb(400)], [31.2, null, null, null]);
+});
+
+Deno.test('the poster and its text are found wherever Meta keeps them', () => {
+   const picture = posterOf({
+      id: '12',
+      creative: {
+         thumbnail_url: 'https://x.fbcdn.net/small.jpg',
+         object_story_spec: {
+            link_data: { message: ' Short of cash? ', name: 'A headline', image_hash: 'abc1', call_to_action: { type: 'APPLY_NOW' } }
+         }
+      }
+   });
+   assertEquals(picture, {
+      id: '12',
+      headline: 'A headline',
+      words: 'Short of cash?',
+      button: 'Apply now',
+      hash: 'abc1',
+      url: 'https://x.fbcdn.net/small.jpg'
+   });
+   assertEquals(posterPath(picture), '12/abc1');
+   const mixed = posterOf({
+      id: '13',
+      creative: {
+         call_to_action_type: 'NO_BUTTON',
+         asset_feed_spec: { bodies: [{ text: 'One' }, { text: 'Two' }], titles: [{ text: 'Title' }], images: [{ hash: 'h2' }] }
+      }
+   });
+   assertEquals([mixed.words, mixed.headline, mixed.button, mixed.hash], ['One', 'Title', null, 'h2']);
+   const video = posterOf({
+      id: '14',
+      creative: { object_story_spec: { video_data: { message: 'V', image_url: 'https://y.fbcdn.net/v/t1/99_n.png?sig=1' } } }
+   });
+   assertEquals([video.words, posterPath(video)], ['V', '14/99_n']);
+   const nothing = posterOf({ id: '15' });
+   assertEquals([nothing.words, nothing.headline, nothing.button, posterPath(nothing)], [null, null, null, null]);
+   assertEquals(posterPath({ ...picture, id: '../x' }), null);
+});
+
+Deno.test('pictures only come from Meta', () => {
+   assertEquals(isMetaPicture('https://scontent.xx.fbcdn.net/a.jpg'), true);
+   for (const bad of [
+      'http://a.fbcdn.net/a.jpg',
+      'https://fbcdn.net.evil.com/a',
+      'https://evilfbcdn.net/a',
+      'https://169.254.169.254/',
+      '',
+      'x'
+   ])
+      assertEquals(isMetaPicture(bad), false, bad);
+});
+
+Deno.test('reach: different people, and how often each', () => {
+   assertEquals(reachOf([{ reach: '200', impressions: '300' }]), { people: 200, times: 1.5 });
+   assertEquals(reachOf([]), null);
+   assertEquals(reachOf([{ impressions: '5' }]), null);
 });

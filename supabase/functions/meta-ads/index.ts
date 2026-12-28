@@ -1,8 +1,24 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { isServerCaller } from '../_shared/internalAuth.ts';
-import { type AdRow, ASKS, dailyBudgetOf, itemsOf, MetaRefused, READ_AGAIN_DAYS, readMeta, rowsOf, saneThb } from '../_shared/metaAds.ts';
+import {
+   type AdPoster,
+   type AdRow,
+   ASKS,
+   dailyBudgetOf,
+   isMetaPicture,
+   itemsOf,
+   MetaRefused,
+   POSTER_FIELDS,
+   posterOf,
+   posterPath,
+   reachOf,
+   READ_AGAIN_DAYS,
+   readMeta,
+   rowsOf,
+   saneThb
+} from '../_shared/metaAds.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Reads our Facebook ads (spend, clicks, sign-ups, who saw them) and saves them for Admin → Money → Facebook ads.
@@ -12,6 +28,7 @@ import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 //   {}              read the last days and save them; everything since the first ad when nothing is saved yet
 //   {"all": true}   scheduler only: read everything again
 //   {"dry": true}   scheduler only: read, answer with what would be saved, save nothing
+// After the numbers it saves the ads as people see them (a copy of the poster in the bucket spend-posters) and the reach.
 //
 // Needs the secret META_ADS_TOKEN. The ad account is telegram_bot_settings.meta_ads_account, "act_" and its number.
 
@@ -32,6 +49,71 @@ async function thbPerUsd(): Promise<number | null> {
    } catch {
       return null;
    }
+}
+
+const BUCKET = 'spend-posters';
+const PICTURES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+/** A copy of one poster in our private bucket. The address Meta gives stops working after a while. Null = no picture. */
+async function keepPicture(svc: SupabaseClient, address: string, place: string): Promise<string | null> {
+   if (!isMetaPicture(address)) return null;
+   const res = await fetch(address, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
+   const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+   if (!res.ok || !PICTURES[type]) return null;
+   const bytes = new Uint8Array(await res.arrayBuffer());
+   if (!bytes.length || bytes.length > 8_000_000) return null;
+   const path = `${place}.${PICTURES[type]}`;
+   const { error } = await svc.storage.from(BUCKET).upload(path, bytes, { contentType: type, upsert: true });
+   return error ? null : path;
+}
+
+/**
+ * The ads as people see them, and how many different people saw them. Extra: whatever fails here is left as it was and
+ * never stops the numbers.
+ */
+async function saveExtras(svc: SupabaseClient, account: string, token: string, now: number) {
+   const today = bangkokDay(now);
+   const reach = async (days: number | null) => {
+      const since = days ? bangkokDay(now - (days - 1) * 86_400_000) : null;
+      const range = since ? `time_range=${encodeURIComponent(JSON.stringify({ since, until: today }))}` : 'date_preset=maximum';
+      return reachOf(await readMeta(`${account}/insights?fields=reach,impressions&${range}`, token));
+   };
+   const [week, month, all, posters] = await Promise.all([
+      reach(7),
+      reach(30),
+      reach(null),
+      // Few at a time: with its text and pictures one ad is a long answer.
+      readMeta(`${account}/ads?fields=${encodeURIComponent(POSTER_FIELDS)}`, token, fetch, 25).then((ads) => ads.map(posterOf))
+   ]);
+
+   const { data: kept, error } = await svc.from('ad_items').select('id, poster_path');
+   if (error) throw new Error(error.message);
+   const had = new Map((kept as Array<{ id: string; poster_path: string | null }>).map((ad) => [ad.id, ad.poster_path]));
+   const ours = posters.filter((poster) => had.has(poster.id));
+   const isNew = (poster: AdPoster) => {
+      const place = posterPath(poster);
+      return place !== null && !had.get(poster.id)?.startsWith(`${place}.`);
+   };
+   const fresh = ours.filter(isNew).slice(0, 20);
+   const hashes = [...new Set(fresh.map((poster) => poster.hash).filter((hash): hash is string => hash !== null))];
+   const full = hashes.length
+      ? await readMeta(`${account}/adimages?fields=hash,url&hashes=${encodeURIComponent(JSON.stringify(hashes))}`, token).catch(() => [])
+      : [];
+   const addresses = new Map(full.map((image) => [String(image.hash), String(image.url ?? '')]));
+   const paths = new Map(
+      await Promise.all(
+         fresh.map(async (poster): Promise<[string, string | null]> => {
+            const address = (poster.hash && addresses.get(poster.hash)) || poster.url || '';
+            return [poster.id, await keepPicture(svc, address, posterPath(poster)!).catch(() => null)];
+         })
+      )
+   );
+   const saved = await svc.rpc('meta_ads_extras_save', {
+      p_posters: ours.map(({ id, headline, words, button }) => ({ id, headline, words, button, poster_path: paths.get(id) ?? null })),
+      p_reach: { '7': week, '30': month, all }
+   });
+   if (saved.error) throw new Error(saved.error.message);
+   return { posters: ours.length, pictures: [...paths.values()].filter(Boolean).length };
 }
 
 serve(async (req) => {
@@ -113,7 +195,14 @@ serve(async (req) => {
       if (dry) return json({ ok: true, dry: true, ...save });
       const { error } = await svc.rpc('meta_ads_save', save);
       if (error) throw new Error(error.message);
-      return json({ ok: true, read: true, rows: rows.length });
+      const extras = await saveExtras(svc, account, token, now).catch((err) => {
+         console.error(
+            'meta-ads: posters and reach stay as they were:',
+            err instanceof MetaRefused ? err.message : 'not read or not saved'
+         );
+         return null;
+      });
+      return json({ ok: true, read: true, rows: rows.length, extras });
    } catch (err) {
       const refused = err instanceof MetaRefused;
       // Only our own words: a message from Meta or from fetch can hold the key.

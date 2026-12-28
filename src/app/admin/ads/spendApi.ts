@@ -17,6 +17,14 @@ export async function loadAdsReport(from: string | null, to: string | null): Pro
    return data as unknown as AdsReport;
 }
 
+/** Addresses for the saved posters, good for an hour. A poster that could not be opened is left out. */
+export async function loadPosters(paths: string[]): Promise<Record<string, string>> {
+   if (!paths.length) return {};
+   const { data, error } = await getSupabaseBrowserClient().storage.from('spend-posters').createSignedUrls(paths, 3600);
+   if (error) throw error;
+   return Object.fromEntries((data ?? []).flatMap((file) => (file.path && file.signedUrl ? [[file.path, file.signedUrl]] : [])));
+}
+
 /** Asks for new numbers from Meta. The server reads at most once every few minutes. */
 export async function readMetaAgain(): Promise<void> {
    const { error } = await getSupabaseBrowserClient().functions.invoke('meta-ads', { body: {} });

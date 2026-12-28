@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/spendFixtures';
-import { ADS_STEPS, type AdsReport, biggestDrop, costRange, money, share, sliceCost, stepRows } from '@/app/admin/ads/spendModel';
+import { borrowersWords, hoursWords, planWords } from '@/app/admin/ads/spendLook';
+import { ADS_STEPS, type AdsReport, biggestDrop, budgetPlan, costOf, money, share, sliceCost, stepRows } from '@/app/admin/ads/spendModel';
 
 const { meta, people } = adsFixture;
 
@@ -14,8 +15,8 @@ describe('Facebook ads: what one person costs at every step', () => {
       expect(by.messenger.fromBefore).toBeCloseTo(301 / 436);
       expect(by.repaid.cost).toBeCloseTo(meta.spend / 5);
       expect(by.shown.fromBefore).toBeNull();
-      // A later step is never cheaper than the one before it.
-      const costs = rows.map((row) => row.cost ?? Infinity);
+      // A later step is never cheaper than the one before it. Interviews are apart: not everyone needs one.
+      const costs = rows.filter((row) => row.key !== 'booked' && row.key !== 'interview').map((row) => row.cost ?? Infinity);
       expect([...costs].sort((a, b) => a - b)).toEqual(costs);
    });
 
@@ -32,16 +33,55 @@ describe('Facebook ads: what one person costs at every step', () => {
    });
 
    it('names the biggest drop, but never "not paid back yet" and never from a handful of people', () => {
-      expect(biggestDrop(stepRows(meta, people.all))?.key).toBe('approved');
-      const few = { account: 100, messenger: 90, finished: 4, approved: 0, request: 0, funded: 0, repaid: 0 };
+      expect(biggestDrop(stepRows(meta, people.all))?.key).toBe('finished');
+      const few = { account: 100, messenger: 90, finished: 4, booked: 0, interview: 0, approved: 0, request: 0, funded: 0, repaid: 0 };
       expect(biggestDrop(stepRows(meta, few))?.key).toBe('finished');
       expect(biggestDrop(stepRows(meta, { ...few, account: 3, messenger: 1, finished: 1 }))).toBeNull();
    });
 
-   it('gives both ends of the range: the tag misses people, all accounts includes others', () => {
-      const range = costRange(adsFixture, 'account');
-      expect(range.all!).toBeLessThan(range.tagged!);
-      expect(costRange(adsEarlyFixture, 'repaid')).toEqual({ all: null, tagged: null });
+   it('interviews still to come are no drop, and a yes without an interview is no share above 100%', () => {
+      const some = { account: 20, messenger: 18, finished: 16, booked: 12, interview: 3, approved: 5, request: 5, funded: 5, repaid: 0 };
+      expect(biggestDrop(stepRows(meta, some))?.key).toBe('interview');
+      expect(biggestDrop(stepRows(meta, some), 6)?.key).toBe('booked');
+      expect(stepRows(meta, some).find((row) => row.key === 'approved')?.fromBefore).toBeNull();
+   });
+
+   it('what the daily budget gets us: the budget divided by the cost of one', () => {
+      const report = { ...adsFixture, dailyBudget: 100, meta: { ...meta, spend: 500 } };
+      const some = { account: 100, messenger: 60, finished: 25, booked: 10, interview: 4, approved: 3, request: 3, funded: 2, repaid: 0 };
+      const plan = (length: 'day' | 'week' | 'month') =>
+         budgetPlan({ ...report, people: { all: some, facebook: some, tagged: some } }, 'all', length).map((row) =>
+            planWords(row.people, row.everyDays)
+         );
+      // New account, finished, booked, interview, got a loan. 500 baht for 2 loans = 250 each = one every 3 days.
+      expect(plan('day')).toEqual(['20', '5', '2', '1', '1 every 3 days']);
+      expect(plan('month')).toEqual(['600', '150', '60', '24', '12']);
+      expect(budgetPlan({ ...report, dailyBudget: 0 }, 'all', 'day').every((row) => row.people === null)).toBe(true);
+      const nobody = budgetPlan(adsEarlyFixture, 'all', 'month').find((row) => row.key === 'funded')!;
+      expect([nobody.cost, nobody.people]).toEqual([null, null]);
+   });
+
+   it('says how long people take in plain words', () => {
+      expect([0.4, 1, 5.2, 30, 52, null].map(hoursWords)).toEqual(['24 minutes', '1 hour', '5 hours', '30 hours', '2 days', '–']);
+   });
+
+   it('the cost of one: everyone is the cheapest, only our ad tag the dearest, from Facebook in between', () => {
+      const cost = (scope: 'facebook' | 'all' | 'tagged') => costOf(adsFixture, scope, 'account')!;
+      expect(cost('all')).toBeLessThan(cost('facebook'));
+      expect(cost('facebook')).toBeLessThan(cost('tagged'));
+      expect(costOf(adsEarlyFixture, 'facebook', 'repaid')).toBeNull();
+   });
+
+   it('says where the funded people came from, and never calls it the ad without the tag', () => {
+      const words = (all: number, facebook: number, tagged: number) => {
+         const some = (funded: number) => ({ ...adsFixture.people.all, funded });
+         return borrowersWords({ all: some(all), facebook: some(facebook), tagged: some(tagged) });
+      };
+      expect(words(3, 3, 0)).toBe('All 3 came from Facebook. Very likely the ad, but without our ad tag it is not proven.');
+      expect(words(9, 7, 7)).toBe('7 of 9 came from Facebook. Our ad tag says it was surely the ad.');
+      expect(words(3, 3, 1)).toBe('All 3 came from Facebook. 1 surely by the ad, the others very likely.');
+      expect(words(2, 0, 0)).toBe('0 of 2 came from Facebook.');
+      expect(words(0, 0, 0)).toBe('Nobody has a loan yet.');
    });
 
    it('a group needs both sides for a cost', () => {
@@ -66,7 +106,7 @@ describe('Facebook ads: what one person costs at every step', () => {
    it('the sample data adds up: every list, everyone who stopped, and the days', () => {
       const report: AdsReport = adsFixture;
       for (const kind of ['age', 'gender', 'place', 'phone'] as const) {
-         for (const step of ADS_STEPS) {
+         for (const step of ADS_STEPS.filter((s) => s.key !== 'booked' && s.key !== 'interview')) {
             expect(
                report.slices[kind].reduce((sum, s) => sum + (s.people?.all[step.key] ?? 0), 0),
                `${kind} ${step.key}`

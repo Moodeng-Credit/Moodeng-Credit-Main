@@ -1,4 +1,4 @@
-import { ADS_STEPS, type AdsMoney, type AdsReport, type AdsStep, costRange, FEW, money } from '@/app/admin/ads/spendModel';
+import { ADS_STEPS, type AdsMoney, type AdsReport, type AdsStep, money } from '@/app/admin/ads/spendModel';
 
 // Words and small sums the Facebook ads page and its Home card share, so both always say the same number.
 // Pure: no reads, no clock.
@@ -56,61 +56,43 @@ export function cash(baht: number | null, unit: AdsMoney, thbPerUsd: number | nu
    return money(baht, unit, thbPerUsd);
 }
 
-export interface CostSpan {
-   /** Counting every new account: the cost looks too low. */
-   low: number | null;
-   /** Counting only accounts with our ad tag: the cost looks too high. */
-   high: number | null;
-}
-
-/** "$0.19 to $0.58"; "$2.56 or more" when nobody with the ad tag got there yet; "–" when nobody did. */
-export function spanWords(span: CostSpan, unit: AdsMoney, thbPerUsd: number | null): string {
-   const low = cash(span.low, unit, thbPerUsd);
-   const high = cash(span.high, unit, thbPerUsd);
-   if (span.low === null && span.high === null) return '–';
-   if (span.high === null) return `${low} or more`;
-   if (span.low === null || low === high) return high;
-   return `${low} to ${high}`;
-}
-
-export function spanOf(report: Pick<AdsReport, 'meta' | 'people'>, step: AdsStep): CostSpan {
-   const range = costRange(report, step);
-   return { low: range.all, high: range.tagged };
-}
-
-export const stepLabel = (step: AdsStep): string => ADS_STEPS.find((s) => s.key === step)!.label;
 export const stepOne = (step: AdsStep): string => ADS_STEPS.find((s) => s.key === step)!.one;
 
-export interface AdsHeadline {
-   spend: number;
-   account: CostSpan;
-   repaid: CostSpan;
-   /** The last step anyone reached (all new accounts). Null = no new account yet. */
-   furthest: { step: AdsStep; label: string; one: string; count: number; span: CostSpan; few: boolean } | null;
+/** "25", "3", "1 every 2 days". A part of a person is not a person. */
+export function planWords(many: number | null, everyDays: number | null): string {
+   if (many === null || everyDays === null) return '–';
+   if (many >= 0.75) return count(Math.max(1, Math.round(many)));
+   return `1 every ${count(Math.max(2, Math.round(everyDays)))} days`;
 }
 
-/** The numbers on top of the page and on the Home card. */
-export function headline(report: AdsReport): AdsHeadline {
-   const reached = [...ADS_STEPS].reverse().find((step) => report.people.all[step.key] > 0);
-   return {
-      spend: report.meta.spend,
-      account: spanOf(report, 'account'),
-      repaid: spanOf(report, 'repaid'),
-      furthest: reached
-         ? {
-              step: reached.key,
-              label: reached.label,
-              one: reached.one,
-              count: report.people.all[reached.key],
-              span: spanOf(report, reached.key),
-              few: report.people.all[reached.key] < FEW
-           }
-         : null
-   };
+/** "40 minutes", "5 hours", "2 days". */
+export function hoursWords(hours: number | null): string {
+   if (hours === null) return '–';
+   const some = (n: number, one: string) => `${count(n)} ${one}${n === 1 ? '' : 's'}`;
+   if (hours < 1) return some(Math.max(1, Math.round(hours * 60)), 'minute');
+   return hours < 36 ? some(Math.round(hours), 'hour') : some(Math.round(hours / 24), 'day');
 }
 
 /** "Mar 1 to Mar 14, 14 days". */
 export function daysWords(report: Pick<AdsReport, 'from' | 'to'>): string {
    const days = daysBetween(report.from, report.to);
    return report.from === report.to ? dayWords(report.from) : `${dayWords(report.from)} to ${dayWords(report.to)}, ${days} days`;
+}
+
+/** "All 3 came from Facebook. 1 surely by the ad, the others very likely." */
+export function borrowersWords(people: AdsReport['people']): string {
+   const all = people.all.funded;
+   const facebook = people.facebook.funded;
+   const sure = people.tagged.funded;
+   if (!all) return 'Nobody has a loan yet.';
+   const from =
+      facebook === all
+         ? all === 1
+            ? 'This person came from Facebook.'
+            : `All ${count(all)} came from Facebook.`
+         : `${count(facebook)} of ${count(all)} came from Facebook.`;
+   if (!facebook) return from;
+   if (!sure) return `${from} Very likely the ad, but without our ad tag it is not proven.`;
+   if (sure === facebook) return `${from} Our ad tag says it was surely the ad.`;
+   return `${from} ${count(sure)} surely by the ad, the others very likely.`;
 }

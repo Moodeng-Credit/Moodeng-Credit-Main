@@ -1,19 +1,25 @@
 // Admin → Money → Facebook ads: what the ads cost, and what one person costs at every step, from the click to the loan
 // that is paid back. Pure: no reads, no clock. The numbers come from admin_ads_report (spendApi.ts).
 //
-// Two ways to count, because the ad tag often gets lost between the Facebook app and the browser:
-//   tagged  people whose account carries our ad tag. Sure to be from the ad, but some are missing: the cost looks too high.
-//   all     every new account of those days. Some came without the ad: the cost looks too low.
-// The true cost is between the two, so the page always shows both.
+// The cost of one is everything spent, divided by the people who got there. Three ways to say which people:
+//   facebook  Facebook or Instagram sent them, with or without our ad tag. The page starts with these: nearly always the ad,
+//             but someone who came through a normal post is in here too.
+//   all       every new account of those days, also those who came another way.
+//   tagged    the account carries our ad tag, so it was surely the ad. Until 2026-12-29 the tag got lost for most of them.
 
-export type AdsScope = 'all' | 'tagged';
+export type AdsScope = 'facebook' | 'all' | 'tagged';
 export type AdsMoney = 'usd' | 'thb';
 
-/** The steps after the click, in order. Someone who got further counts at every step before it. */
+/**
+ * The steps after the click, in order. Someone who got further counts at every step before it. Only the two interview
+ * steps say what really happened: clean papers get a yes without an interview.
+ */
 export const ADS_STEPS = [
    { key: 'account', label: 'New account', one: 'new account', stopped: 'Made an account, no Messenger yet' },
    { key: 'messenger', label: 'Messenger connected', one: 'person on Messenger', stopped: 'On Messenger, sign-up not finished' },
    { key: 'finished', label: 'Finished sign-up', one: 'finished sign-up', stopped: 'Finished sign-up, no yes from us yet' },
+   { key: 'booked', label: 'Booked an interview', one: 'booked interview', stopped: '' },
+   { key: 'interview', label: 'Had the interview', one: 'interview', stopped: '' },
    { key: 'approved', label: 'Approved', one: 'approved person', stopped: 'Approved, no loan request yet' },
    { key: 'request', label: 'Asked for a loan', one: 'loan request', stopped: 'Asked for a loan, not funded yet' },
    { key: 'funded', label: 'Got a loan', one: 'borrower', stopped: 'Has a loan, not paid back yet' },
@@ -41,6 +47,7 @@ export interface AdsDay extends AdsMeta {
    day: string;
    accounts: number;
    tagged: number;
+   facebook: number;
 }
 
 /** What Meta counted for one group. Null = Meta does not tell it for this list (places: only spend, shown and clicks). */
@@ -63,6 +70,11 @@ export interface AdsAd extends AdsMeta {
    campaign: string;
    /** ACTIVE, PAUSED and the like, as Meta says it. */
    status: string;
+   /** The ad as people see it. Where its picture is kept (bucket spend-posters), and its words. Null = Meta did not tell. */
+   poster: string | null;
+   headline: string | null;
+   words: string | null;
+   button: string | null;
 }
 
 /** People who stopped right after a step: who we could write to or show an ad to again. Never who we said no to. */
@@ -94,12 +106,23 @@ export interface AdsReport {
    notDueYet: number;
    firstDueOn: string | null;
    late: number;
+   /** Interviews with a time that is still to come, and booked ones where nobody came. */
+   interviewsAhead: number;
+   interviewsMissed: number;
+   /** Dollars lent to these people so far. */
+   lentUsd: number;
+   /** Half of those who got there were faster than this, in hours after the account was made. Null = nobody got there. */
+   hoursTo: Record<'finished' | 'interview' | 'funded', number | null>;
+   /** Different people who saw the ads, and how often each. Null for days Meta was not asked about. */
+   reach: { people: number; times: number } | null;
    days: AdsDay[];
    slices: Record<AdsSliceKind, AdsSlice[]>;
    ads: AdsAd[];
    stopped: AdsStopped[];
    /** People we said no to or blocked: they count in the steps they reached, but nobody wins them back. */
    saidNo: Record<AdsScope, number>;
+   /** Who got a loan, newest first (50 at most). */
+   borrowers: AdsBorrower[];
 }
 
 /** Below this many people a cost can jump with the next one: shown, but marked as "too few to trust". */
@@ -142,23 +165,68 @@ export function stepRows(meta: AdsMeta, people: StepCounts): StepRow[] {
 }
 
 /** The step where the largest share of people stops, among steps with enough people to say so. */
-export function biggestDrop(rows: StepRow[]): StepRow | null {
+export function biggestDrop(rows: StepRow[], interviewsAhead = 0): StepRow | null {
    const start = rows.findIndex((row) => row.key === 'account');
    let worst: StepRow | null = null;
    for (let i = start + 1; i < rows.length; i += 1) {
       // Not paid back is mostly "not due yet", so it is never called a drop here.
-      if (rows[i].key === 'repaid' || rows[i - 1].count < FEW || rows[i].fromBefore === null) continue;
+      if (rows[i].key === 'repaid') continue;
+      // While interviews are still to come, the ones not held yet are no drop either.
+      if (rows[i].key === 'interview' && interviewsAhead > 0) continue;
+      if (rows[i - 1].count < FEW || rows[i].fromBefore === null) continue;
       if (!worst || rows[i].fromBefore! < worst.fromBefore!) worst = rows[i];
    }
    return worst;
 }
 
-/** Cost of one person at a step, both ways: [low, high] in baht. Null where nobody got there. */
-export function costRange(report: Pick<AdsReport, 'meta' | 'people'>, step: AdsStep): { all: number | null; tagged: number | null } {
-   return {
-      all: per(report.meta.spend, report.people.all[step]),
-      tagged: per(report.meta.spend, report.people.tagged[step])
-   };
+/** What one person at a step costs: everything spent, divided by the people who got there. Baht; null where nobody did. */
+export const costOf = (report: Pick<AdsReport, 'meta' | 'people'>, scope: AdsScope, step: AdsStep): number | null =>
+   per(report.meta.spend, report.people[scope][step]);
+
+/** Where someone came from: our ad for sure, Facebook without our ad tag, somewhere else, or nobody knows. */
+export type AdsSource = 'ad' | 'facebook' | 'other' | 'unknown';
+export interface AdsBorrower {
+   id: string;
+   name: string;
+   source: AdsSource;
+   /** Days, 2026-12-29. */
+   joined: string;
+   loanOn: string;
+   /** Dollars, all their loans. */
+   lent: number;
+   paidBack: boolean;
+   late: boolean;
+}
+
+export type PlanLength = 'day' | 'week' | 'month';
+export const PLAN_DAYS: Record<PlanLength, number> = { day: 1, week: 7, month: 30 };
+
+/** What the daily budget gets us at one step if it goes on like these days: a number of people, or one every so many days. */
+export interface PlanRow {
+   key: AdsStep;
+   label: string;
+   /** Baht for one. Null = nobody got here yet, so nobody can say. */
+   cost: number | null;
+   people: number | null;
+   everyDays: number | null;
+   few: boolean;
+}
+const PLAN_STEPS: readonly AdsStep[] = ['account', 'finished', 'booked', 'interview', 'funded'];
+
+export function budgetPlan(report: Pick<AdsReport, 'meta' | 'people' | 'dailyBudget'>, scope: AdsScope, length: PlanLength): PlanRow[] {
+   const people = report.people[scope];
+   return PLAN_STEPS.map((key) => {
+      const cost = per(report.meta.spend, people[key]);
+      const one = cost !== null && report.dailyBudget > 0 ? cost / report.dailyBudget : null;
+      return {
+         key,
+         label: ADS_STEPS.find((step) => step.key === key)!.label,
+         cost,
+         people: one === null ? null : PLAN_DAYS[length] / one,
+         everyDays: one,
+         few: people[key] > 0 && people[key] < FEW
+      };
+   });
 }
 
 /** Cost of one person at a step inside a group. Null when Meta has no spend for the group or nobody got there. */
