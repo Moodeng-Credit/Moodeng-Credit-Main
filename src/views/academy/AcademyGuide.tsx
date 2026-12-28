@@ -291,7 +291,7 @@ const VerifyScreen = (): JSX.Element => (
       <ProgressDots active={1} />
       <div className="academy-modal-card">
          <div className="academy-id-lockup">
-            <img src="/icons/national-id-3d.webp" width={84} height={84} alt="" />
+            <img src="/icons/clay/id-checked.webp" width={160} height={160} alt="" />
          </div>
          <h3>Verify with your ID</h3>
          <p>A photo of your ID and a quick selfie.</p>

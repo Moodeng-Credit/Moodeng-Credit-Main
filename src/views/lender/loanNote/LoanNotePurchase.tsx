@@ -287,7 +287,7 @@ function SuccessScreen({
       <div className="min-h-screen bg-md-neutral-200">
          <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-5 px-md-6 py-md-4 text-center">
             <BackHeader onBack={onBack} className="w-full" />
-            <img src="/icons/check-3d.png" alt="" className="mt-md-3 size-[104px]" />
+            <img src="/icons/clay/check-lg.webp" alt="" className="mt-md-3 size-[104px]" />
             <div className="flex flex-col gap-1">
                <h1 className="text-[28px] font-semibold leading-[1.2] tracking-[-1.12px] text-md-heading">Thank you for funding</h1>
                <p className="text-md-b1 font-medium text-[#6d6d6d]" data-i18n-skip>

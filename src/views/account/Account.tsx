@@ -38,10 +38,10 @@ const ICON_MASK_BASE: React.CSSProperties = {
 };
 
 const ACCOUNT_ITEMS = [
-   { id: 'settings', path: '/account/settings', icon: '/icons/account-settings-3d.webp' },
-   { id: 'loanHistory', path: '/history', icon: '/icons/loan-history-3d.webp' },
+   { id: 'settings', path: '/account/settings', icon: '/icons/clay/settings.webp' },
+   { id: 'loanHistory', path: '/history', icon: '/icons/clay/receipt.webp' },
    // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
-   { id: 'income', path: '/documents?again=1', icon: '/icons/balance-coin-3d.webp' },
+   { id: 'income', path: '/documents?again=1', icon: '/icons/clay/coins.webp' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
    { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.webp' }
 ] as const;
@@ -424,8 +424,8 @@ export default function Account() {
                         className="w-5 h-5 shrink-0 bg-md-blue-400"
                         style={{
                            ...ICON_MASK_BASE,
-                           WebkitMaskImage: "url('/icons/wallet.png')",
-                           maskImage: "url('/icons/wallet.png')"
+                           WebkitMaskImage: "url('/icons/wallet.svg')",
+                           maskImage: "url('/icons/wallet.svg')"
                         }}
                      />
                      <span className="text-md-b2 font-semibold text-md-blue-400">{walletSetupLabel}</span>
@@ -471,7 +471,7 @@ export default function Account() {
                      className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                   >
                      <span className="flex items-center gap-3">
-                        <RowIcon src="/icons/get-in-touch-3d.webp" />
+                        <RowIcon src="/icons/clay/chat.webp" />
                         <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">{copy.getInTouch}</span>
                      </span>
                      <ChevronRight />

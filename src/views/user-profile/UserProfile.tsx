@@ -1065,7 +1065,7 @@ const UserProfile = () => {
                            </div>
 
                            <div className="flex items-center gap-2.5 rounded-[12px] bg-[#f6f3ff] px-3 py-2.5">
-                              <img src="/icons/streak-3d.webp" width={213} height={256} alt="" className="h-8 w-8 shrink-0 object-contain" />
+                              <img src="/icons/clay/flame.webp" width={160} height={160} alt="" className="h-8 w-8 shrink-0 object-contain" />
                               <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-[#0f172b]">
                                  {onTimeStreak > 0
                                     ? `${onTimeStreak} ${onTimeStreak === 1 ? 'loan' : 'loans'} repaid on time in a row`
@@ -1093,7 +1093,7 @@ const UserProfile = () => {
                            </span>
                            {isGoodStanding ? (
                               <span className="inline-flex items-center justify-center gap-1 rounded-full border border-[#bfe8cf] bg-[#eefbf3] py-1 pl-1 pr-2.5">
-                                 <img src="/icons/good-standing-3d.png" alt="" className="h-5 w-5 object-contain" />
+                                 <img src="/icons/clay/shield.webp" alt="" className="h-5 w-5 object-contain" />
                                  <span className="text-[11px] font-[590] leading-none text-[#166534]">Good standing</span>
                               </span>
                            ) : (
@@ -1116,7 +1116,7 @@ const UserProfile = () => {
                               waveId="borrowed-wave"
                               waveStart="#e9d5ff"
                               waveEnd="#ddd6fe"
-                              iconSrc="/icons/total-borrowed-3d.png"
+                              iconSrc="/icons/clay/pouch.webp"
                               title="Total Borrowed"
                               value={`$${formatNumber(totalBorrowed)}`}
                            >
@@ -1150,7 +1150,7 @@ const UserProfile = () => {
                               waveId="loans-wave"
                               waveStart="#ddd6fe"
                               waveEnd="#c4b5fd"
-                              iconSrc="/icons/total-loans-3d.png"
+                              iconSrc="/icons/clay/folder.webp"
                               title="Total Loans"
                               value={String(fundedLoans.length)}
                            >
@@ -1232,7 +1232,7 @@ const UserProfile = () => {
                                              }
                                              className="flex items-center gap-1.5 rounded-full bg-white/15 py-1 pl-1 pr-3 transition hover:bg-white/25 active:scale-[0.97]"
                                           >
-                                             <img src="/icons/lender-diversity-3d.png" alt="" className="h-7 w-7 object-contain" />
+                                             <img src="/icons/clay/people.webp" alt="" className="h-7 w-7 object-contain" />
                                              <span className="text-[13px] font-semibold text-white">
                                                 <UniqueLendersLabel count={lenderDiversity.uniqueLenders} /> ›
                                              </span>
@@ -1268,7 +1268,7 @@ const UserProfile = () => {
                      {/* Borrower Insights */}
                      <div className="flex flex-col gap-4" data-tour-target="borrower-insights">
                         <div className="flex items-center gap-2">
-                           <img src="/icons/borrower-patterns-3d.png" alt="" className="h-9 w-9 object-contain" />
+                           <img src="/icons/clay/chart.webp" alt="" className="h-9 w-9 object-contain" />
                            <p className="dv2-heading text-[clamp(18px,5.6vw,22px)] font-black italic leading-6 text-[#594d65]">
                               Borrower patterns
                            </p>
@@ -1354,7 +1354,7 @@ const UserProfile = () => {
                                  </>
                               ) : (
                                  <div className="flex flex-col items-center gap-2 py-6">
-                                    <img src="/icons/empty-loans-3d.png" alt="" className="h-16 w-16 object-contain" />
+                                    <img src="/icons/clay/empty-box.webp" alt="" className="h-16 w-16 object-contain" />
                                     <p className="text-md-b2 text-md-neutral-1200 text-center">No funded loans yet</p>
                                  </div>
                               )}
@@ -1485,7 +1485,7 @@ const InsightRow = ({
 const NewBorrowerInsightsCard = () => (
    <div className="flex items-center gap-3 dv2-card rounded-[16px] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(28,5,61,0.06)]">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#f3eeff]">
-         <img src="/icons/no-history-3d.png" alt="" className="h-6 w-6 object-contain" />
+         <img src="/icons/income/wait.webp" alt="" className="h-6 w-6 object-contain" />
       </span>
       <div className="min-w-0 flex-1">
          <p className="text-[14px] font-[590] leading-5 text-md-heading">Not enough loan history yet</p>

@@ -202,7 +202,7 @@ function AccountCreatedView(): JSX.Element {
 
          <main className="flex flex-1 flex-col justify-center px-5 pb-14">
             <section className="mx-auto flex w-full max-w-[400px] flex-col items-center gap-5 text-center">
-               <img src="/icons/check-3d.png" alt="" className="h-[124px] w-[124px] object-contain" />
+               <img src="/icons/clay/check-lg.webp" alt="" className="h-[124px] w-[124px] object-contain" />
                <h1 className="text-[34px] font-semibold leading-[1.2] tracking-[-0.04em] text-[#040033] dark:text-white">
                   Your account has been created
                </h1>
