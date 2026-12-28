@@ -13,6 +13,7 @@ import {
    watchForFailedHandOff,
    watchInAppNoticeHidden
 } from '@/lib/inAppBrowser';
+import { carryTouch } from '@/lib/openInBrowserPrompt';
 import { isOpenfortWalletProvider } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 
@@ -116,13 +117,13 @@ export default function InAppBrowserNotice(): JSX.Element | null {
    };
 
    const handleCopy = () => {
-      void copyText(window.location.href).then((ok) => {
+      void copyText(carryTouch(window.location.href)).then((ok) => {
          if (ok) flashCopied();
       });
    };
 
    const handleOpen = () => {
-      const url = window.location.href;
+      const url = carryTouch(window.location.href);
       if (info.canBreakOut) {
          track('inapp_open_tapped', info, { method: 'link' });
          // Copy now, while we still have the tap: if Chrome doesn't open, the link is ready to paste.
@@ -262,7 +263,7 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                      // redirect to this intent:// URL (11 of 30 tapped Sept–Oct 2026, 1 reached Chrome);
                      // WebViews hand a tapped intent:// link to Android far more often than a scripted one.
                      <a
-                        href={buildAndroidIntentUrl(window.location.href)}
+                        href={buildAndroidIntentUrl(carryTouch(window.location.href))}
                         onClick={handleOpen}
                         className="rounded-xl bg-[#6c3fe0] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-95"
                      >
@@ -280,7 +281,7 @@ export default function InAppBrowserNotice(): JSX.Element | null {
                   {info.os === 'ios' ? (
                      <button
                         type="button"
-                        onClick={() => openInSafari(window.location.href, info)}
+                        onClick={() => openInSafari(carryTouch(window.location.href), info)}
                         className="rounded-xl border border-[#d9cff0] px-3 py-2 text-sm font-semibold text-[#6c3fe0] dark:border-[#40354F] dark:text-[#C9B6FF]"
                      >
                         Open in Safari

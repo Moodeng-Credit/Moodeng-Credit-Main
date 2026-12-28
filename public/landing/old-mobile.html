@@ -1700,7 +1700,12 @@
     document.title = "Moodeng Credit | Small loans with clear terms";
 
     var localPreview = ["localhost", "127.0.0.1", "::1"].indexOf(window.location.hostname) !== -1;
-    window.history.replaceState(null, "", localPreview ? "/landing/index.html" : "/landing/");
+    // Take only our own two words out of the address. The rest (?src=, the ad's utm_ tags, fbclid) must stay: first-touch.js,
+    // Meta's pixel and the visit statistics read it after this (2026-12-29: it was all thrown away, so ads looked useless).
+    query.delete("theme");
+    query.delete("static");
+    var rest = query.toString();
+    window.history.replaceState(null, "", (localPreview ? "/landing/index.html" : "/landing/") + (rest ? "?" + rest : "") + window.location.hash);
 
     var description = document.querySelector('meta[name="description"]');
     var robots = document.querySelector('meta[name="robots"]');
@@ -3169,7 +3174,7 @@
       .catch(function () {});
   })();
 </script>
-<script src="/landing/first-touch.js?v=20261018-1" defer></script>
+<script src="/landing/first-touch.js?v=20261229-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
 <script src="/landing/uses-section.js?v=20261129-15" defer></script>
 <script src="/landing/grow-section.js?v=20261206-1" defer></script>
@@ -3183,7 +3188,7 @@
 <script src="/landing/stars-section.js?v=20261129-17" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261220-1" defer></script>
-<script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+<script src="/landing/open-in-browser.js?v=20261229-1" defer></script>
 <script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
 <script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
 <script src="/landing/credit-record.js?v=20261220-1" defer></script>

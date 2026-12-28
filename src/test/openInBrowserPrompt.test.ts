@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
-import { shouldShowOpenInBrowserPrompt, withArrivedTag, withoutArrivedTag } from '@/lib/openInBrowserPrompt';
+import { carryTouch, handoffAddress, shouldShowOpenInBrowserPrompt, withArrivedTag, withoutArrivedTag } from '@/lib/openInBrowserPrompt';
 
 const FB_ANDROID =
    'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]';
@@ -33,7 +33,25 @@ describe('the "open in Chrome / Safari" first screen', () => {
 
    it('tags and untags the address for counting arrivals, keeping the rest', () => {
       expect(withArrivedTag('https://moodeng.app/sign-up?src=fb-post')).toBe('https://moodeng.app/sign-up?src=fb-post&ia=1');
-      expect(withoutArrivedTag('https://moodeng.app/sign-up?src=fb-post&ia=1')).toBe('/sign-up?src=fb-post');
+      expect(withoutArrivedTag('https://moodeng.app/sign-up?src=fb-post&ia=1&rf=facebook.com')).toBe('/sign-up?src=fb-post');
+   });
+
+   it("hands on where they came from, because Chrome can't see this browser's saved first visit", () => {
+      const save = (touch: unknown) => window.localStorage.setItem('md_first_touch', JSON.stringify(touch));
+      const app = detectInAppBrowser(FB_ANDROID);
+      const chrome = detectInAppBrowser(CHROME_ANDROID);
+      const page = 'https://moodeng.app/sign-up';
+      window.localStorage.clear();
+      expect(carryTouch(page, app)).toBe(`${page}?rf=facebook.com`);
+      expect(carryTouch(page, chrome)).toBe(page);
+      save({ src: 'fb', campaign: '777', referrer: 'm.facebook.com' });
+      expect(carryTouch(page, app)).toBe(`${page}?src=fb&utm_campaign=777&rf=m.facebook.com`);
+      // What the address already says stays as it is.
+      expect(carryTouch(`${page}?utm_source=ig&utm_campaign=888`, app)).toBe(`${page}?utm_source=ig&utm_campaign=888&rf=m.facebook.com`);
+      expect(handoffAddress(page)).toContain('ia=1');
+      window.localStorage.setItem('md_first_touch', 'broken');
+      expect(carryTouch(page, app)).toBe(`${page}?rf=facebook.com`);
+      window.localStorage.clear();
    });
 });
 
