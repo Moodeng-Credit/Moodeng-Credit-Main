@@ -1,11 +1,11 @@
 #!/bin/bash
-# Runs 20261228200000_spending_account_first.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it), each
+# Runs 20261228213000_spending_account_first.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it), each
 # part on the real functions it changes, twice: the checklist and "all clean", the offer of a call to quiet people, and the
 # betting sums. The older tests of the checklist and of the call offer run again on top of it. Made-up people only.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 M=supabase/migrations
-new=$M/20261228200000_spending_account_first.sql
+new=$M/20261228213000_spending_account_first.sql
 T=supabase/tests
 db=spending_first_$$
 trap 'for x in a a2 b c; do dropdb --if-exists "${db}_$x" 2>/dev/null; done' EXIT

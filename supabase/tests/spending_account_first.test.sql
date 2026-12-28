@@ -1,4 +1,4 @@
--- Tests for 20261228200000_spending_account_first.sql, parts 1 and 4. Run with spending_account_first.sh. Made-up people only.
+-- Tests for 20261228213000_spending_account_first.sql, parts 1 and 4. Run with spending_account_first.sh. Made-up people only.
 begin;
 create temp table results (n serial, name text, ok boolean, detail text);
 create function pg_temp.u(n int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;

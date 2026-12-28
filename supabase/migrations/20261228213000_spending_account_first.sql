@@ -159,7 +159,7 @@ declare
 begin
   if position('spending_state' in v_def) > 0 then return; end if;
   v_new := replace(v_def, '    user_id := v_id;',
-    '    -- No call before we have seen the account they spend from (20261228200000_spending_account_first.sql).' || chr(10)
+    '    -- No call before we have seen the account they spend from (20261228213000_spending_account_first.sql).' || chr(10)
     || $b$    continue when app_private.spending_first_on() and app_private.spending_state(v_id) ->> 'state' is distinct from 'seen';$b$ || chr(10) || '    user_id := v_id;');
   if v_new = v_def then raise exception 'quiet_call_ready changed: the piece is not there'; end if;
   execute v_new;
