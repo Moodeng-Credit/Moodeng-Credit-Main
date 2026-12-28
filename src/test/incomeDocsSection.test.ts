@@ -20,7 +20,7 @@ const { FileDetails } = await import('@/app/admin/user/files/FileDetails');
 // The card of one income paper. A made-up person.
 const RAW = 'photo reader: gemini 529: {"error":{"code":529,"message":"waits for Claude: it is read at the next batch"}}';
 const WAITING = `read failed, our AI will try again by itself: ${RAW}`;
-const LINE = 'Waits for Claude. It is read in the next batch (9:00, 15:00 or 21:00 Philippine time). Nothing to do.';
+const LINE = 'Waits for Claude. It is read in the next batch (every 2 hours, 7:00 to 23:00 Philippine time). Nothing to do.';
 const paper = (more: Partial<AdminIncomeDocument> = {}) =>
    ({
       id: 'd1',

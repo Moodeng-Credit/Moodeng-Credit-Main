@@ -31,4 +31,4 @@ export const paperWaitsForClaude = (doc: { error?: string | null; decision?: str
    !doc.decision && waitsForClaude(doc.error) && (doc.error ?? '').includes(AGAIN_WORDS);
 
 export const WAITS_FOR_CLAUDE = 'Waits for Claude';
-export const WAITS_FOR_CLAUDE_LINE = `${WAITS_FOR_CLAUDE}. It is read in the next batch (9:00, 15:00 or 21:00 Philippine time). Nothing to do.`;
+export const WAITS_FOR_CLAUDE_LINE = `${WAITS_FOR_CLAUDE}. It is read in the next batch (every 2 hours, 7:00 to 23:00 Philippine time). Nothing to do.`;

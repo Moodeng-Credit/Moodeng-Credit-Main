@@ -356,8 +356,9 @@ George, 2026-12-26: a way to tell them where they stand and let them say they ar
 from them.
 
 - **What**: the words of "Send an update", a link to their next step, then "Are you still interested?" with two buttons, yes
-  and no. Only the question when they were told in the last 12 hours, when they were asked before at the same step, or when
-  a paper is owed while the card says "nothing to do now".
+  and no. Only the question when they were told in the last 12 hours (an update, our "book your call" reminder, or the call
+  offer after 12 quiet hours), when they were asked before at the same step, or when a paper is owed while the card says
+  "nothing to do now".
 - **Who**: everybody still being decided (not after our yes, a no, with a call booked, or blocked). At most three times in
   14 days, never within 12 hours, and not again for 90 days after a no. `public.still_interested_rows(users)` says for any
   person whether they may be asked, and why not.
