@@ -15,7 +15,7 @@
 // carry a name somewhere. Pure: no I/O, no clock, odd rows are skipped.
 
 /** The parts of a reader's row this looks at (incomeDocs.ts ExtractedTransaction). */
-type Row = { date?: unknown; amount?: unknown; description?: unknown; source_text?: unknown; balance?: unknown };
+export type Row = { date?: unknown; amount?: unknown; description?: unknown; source_text?: unknown; balance?: unknown };
 /** One such payment. k = what tells it from the next one: the time, else the balance after it, else its own number. */
 export type UnnamedPay = { d: string; php: number; k: string };
 /** The same amount `n` times on one day. */
@@ -42,13 +42,13 @@ const NO_NAME = new Set(
 );
 const REVERSED = /\brevers\w*|\brefund\w*|\breturned\b|\bfailed\b|\bcancel\w*|\bvoid\w*/i;
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const isoDay = (v: unknown): string | null => /^\d{4}-\d{2}-\d{2}(?!\d)/.exec(str(v))?.[0] ?? null;
-const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+export const isoDay = (v: unknown): string | null => /^\d{4}-\d{2}-\d{2}(?!\d)/.exec(str(v))?.[0] ?? null;
+export const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
 /** The words that could be a name: no numbers, dates, amounts or reference codes. */
-const nameWords = (text: string): string[] =>
+export const nameWords = (text: string): string[] =>
    text
       .split(/[^\p{L}\p{N}]+/u)
       .filter((w) => /\p{L}{3,}/u.test(w) && !/\d/.test(w))
@@ -71,16 +71,16 @@ const clock = (text: string): string | null => {
 };
 
 /**
- * The unnamed QR payments of a round ₱500 or more in one read of one history, each once, without the ones that came back.
+ * The payments `counts` picks in one read of one history, each once, without the ones that came back. webPays.ts uses it too.
  * Pure.
  */
-export const unnamedPays = (rows: readonly Row[] | null | undefined): UnnamedPay[] => {
+export const paysOnce = (rows: readonly Row[] | null | undefined, counts: (amount: number, row: Row) => boolean): UnnamedPay[] => {
    const list = Array.isArray(rows) ? rows.filter((r) => !!r && typeof r === 'object') : [];
    const seen = new Map<string, UnnamedPay>();
    for (const r of list) {
       const d = isoDay(r.date);
       const amount = num(r.amount);
-      if (!d || amount == null || amount > -RUN_PHP || amount % ROUND !== 0 || !isUnnamedPay(r)) continue;
+      if (!d || amount == null || !counts(amount, r)) continue;
       const line = str(r.source_text) || str(r.description);
       const time = clock(line) ?? clock(str(r.description));
       const balance = num(r.balance);
@@ -100,8 +100,12 @@ export const unnamedPays = (rows: readonly Row[] | null | undefined): UnnamedPay
       const i = pays.findIndex((p) => p.php === amount && at - Date.parse(p.d) >= 0 && at - Date.parse(p.d) <= DAY);
       if (i >= 0) pays.splice(i, 1);
    }
-   return pays.slice(0, MAX_KEPT);
+   return pays;
 };
+
+/** The unnamed QR payments of a round ₱500 or more in one read of one history. Pure. */
+export const unnamedPays = (rows: readonly Row[] | null | undefined): UnnamedPay[] =>
+   paysOnce(rows, (amount, r) => amount <= -RUN_PHP && amount % ROUND === 0 && isUnnamedPay(r)).slice(0, MAX_KEPT);
 
 /** The days with the same amount three times or more, the most money first. Pure. */
 export const runsOf = (pays: readonly UnnamedPay[]): UnnamedRun[] => {
@@ -142,7 +146,7 @@ export const savedRuns = (raw: unknown): UnnamedRun[] =>
 
 // ── words ────────────────────────────────────────────────────────────────────
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const dayWords = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+export const dayWords = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 const dayForThem = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
 
 /** For the team: "6 × ₱2,000 on 3 Nov, 4 × ₱1,000 on 5 Nov and 2 more days". Pure. */

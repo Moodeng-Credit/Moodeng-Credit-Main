@@ -13,6 +13,7 @@ import { oneTimeLines } from './oneTimePay.ts';
 import { type Payslip, slipPeriod } from './payslipMath.ts';
 import { cameBack } from './cameBack.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
+import { type WebRun, webRuns } from './webPays.ts';
 
 /**
  * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
@@ -56,6 +57,8 @@ export type ScanFacts = {
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
    /** The same round amount to a QR code with no name, 3 times or more on one day (unnamedPays.ts). Only when there is one. */
    unnamed_pays?: UnnamedRun[];
+   /** "Web Pay" with no name, 3 times or more on one day (webPays.ts). Team only. Only when there is one. */
+   web_pays?: WebRun[];
 };
 
 export const EMPTY_FACTS: ScanFacts = { top_in: [], cash_in: [], senders: [], pay_sender: null, months_with_pay: [], payslip: null, sss: null };
@@ -288,10 +291,11 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
 };
 
 /** Pesos only, and never from a history in another person's name. */
-const unnamedFacts = (doc: Extracted, holderName: string | null | undefined): Pick<ScanFacts, 'unnamed_pays'> => {
+const unnamedFacts = (doc: Extracted, holderName: string | null | undefined): Pick<ScanFacts, 'unnamed_pays' | 'web_pays'> => {
    if (!/^php$/i.test(str(doc.currency) || 'PHP') || nameLevel(doc.holder_name, holderName) === 'different') return {};
    const runs = unnamedRuns(doc.transactions).slice(0, 12);
-   return runs.length ? { unnamed_pays: runs } : {};
+   const web = webRuns(doc.transactions).slice(0, 12);
+   return { ...(runs.length ? { unnamed_pays: runs } : {}), ...(web.length ? { web_pays: web } : {}) };
 };
 
 // ── All of it ──────────────────────────────────────────────────────────────────────────────────────────────

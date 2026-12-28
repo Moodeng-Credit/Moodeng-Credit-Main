@@ -20,6 +20,7 @@ import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { biggestBet } from './betSize.ts';
 import { betNamedIn } from './freetimeGambling.ts';
 import type { PhotoCheck } from './statementGambling.ts';
+import { isWebPayFind } from './webPays.ts';
 
 export const GAMBLING_MAYBE_FLAG = 'gambling_maybe';
 export const GAMBLING_UNCHECKED_FLAG = 'gambling_not_checked';
@@ -34,16 +35,17 @@ const BACKUP_SAW = '🎰 Our backup reader saw ';
 export const isBackupFind = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.code === GAMBLING_MAYBE_FLAG && f.detail.startsWith(BACKUP_SAW);
 /**
  * The flags as the AI opinion gets them: without anything from the backup reader, so exactly as if there were none. What
- * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. Pure.
+ * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. The same for
+ * “Web Pay” paid again and again (webPays.ts): nothing about it is asked of the borrower. Pure.
  */
 export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
-   (flags ? flags.filter((f) => !isBackupFind(f)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
+   (flags ? flags.filter((f) => !isBackupFind(f) && !isWebPayFind(f)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
 /**
  * The same photos checked again: a name the backup reader saw the first time, or one they told us themselves, stays, also when Gemini now finds nothing
  * (a person looks at it). Not when betting is found for certain: that decides. Pure.
  */
 export const keepBackupFinds = <T extends { red: Flag | null; hold: Flag[] }>(now: T, before: readonly Flag[]): T =>
-   now.red ? now : { ...now, hold: [...now.hold, ...before.filter((f) => (isBackupFind(f) || isSaidBet(f)) && !now.hold.some((h) => h.detail === f.detail))] };
+   now.red ? now : { ...now, hold: [...now.hold, ...before.filter((f) => (isBackupFind(f) || isSaidBet(f) || isWebPayFind(f)) && !now.hold.some((h) => h.detail === f.detail))] };
 /** Their own answer names a betting site (freetimeGambling.betNamedIn): a mark for the team that a second look at the photos
  *  never takes away. */
 export const SAID_BET = '🎰 They told us a betting site themselves:';
@@ -126,6 +128,13 @@ export const withPhotoNotes = (check: CheckSection, f: { hold: Flag[]; photos: '
    if (!f.photos) return check;
    const notes = [...check.notes, ...f.hold.map((x) => x.detail)];
    return { ...check, status: check.status === 'pass' && f.hold.length ? 'warn' : check.status, notes, photos: f.photos };
+};
+
+/** The “No gambling” check next to “Web Pay” paid again and again (webPays.ts): its line is there, and never a ✅. Pure. */
+export const withWebPayNote = (check: CheckSection, flags: ReadonlyArray<Pick<Flag, 'code' | 'detail'>>): CheckSection => {
+   const web = flags.find(isWebPayFind);
+   if (!web || check.notes.includes(web.detail)) return check;
+   return { ...check, status: check.status === 'pass' ? 'warn' : check.status, notes: [...check.notes, web.detail] };
 };
 
 /**

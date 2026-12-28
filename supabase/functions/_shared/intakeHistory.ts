@@ -22,6 +22,7 @@ import {
 } from './intakeInterviewSignals.ts';
 import { cameBack } from './cameBack.ts';
 import { type UnnamedRun, unnamedRuns } from './unnamedPays.ts';
+import { type WebRun, webRuns } from './webPays.ts';
 
 /** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
 export const HISTORY_MAX_FILES = 6;
@@ -46,6 +47,8 @@ export type HistoryFacts = {
    night_pays?: NightPays;
    /** The same round amount to QR codes with no name, 3 times or more a day (unnamedPays.ts). Team only; absent = none. */
    unnamed_pays?: UnnamedRun[];
+   /** "Web Pay" with no name, 3 times or more a day (webPays.ts). Team only, never asked; absent = none. */
+   web_pays?: WebRun[];
 };
 export type Lists = { merchants: readonly string[]; lenders: readonly string[] };
 export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
@@ -173,6 +176,7 @@ export const historyFacts = (
    const notTheirs = new Set([...requestIdLoans(rows), ...rows.filter(cameBack)]);
    const night = nightPays(lines, lists.merchants);
    const unnamed = unnamedRuns(doc.transactions).slice(0, 6);
+   const web = webRuns(doc.transactions).slice(0, 6);
    return {
       lines: lines.length,
       from: dates[0] ?? null,
@@ -192,7 +196,8 @@ export const historyFacts = (
       money_in: Math.round(rows.reduce((n, t) => (t.amount > 0 && !notTheirs.has(t) ? n + t.amount : n), 0)),
       bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
       ...(night ? { night_pays: night } : {}),
-      ...(unnamed.length ? { unnamed_pays: unnamed } : {})
+      ...(unnamed.length ? { unnamed_pays: unnamed } : {}),
+      ...(web.length ? { web_pays: web } : {})
    };
 };
 
