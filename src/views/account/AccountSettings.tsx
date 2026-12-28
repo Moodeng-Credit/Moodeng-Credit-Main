@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { useConnectModal } from '@rainbow-me/rainbowkit';
-import { AlertCircle, ArrowLeft, Camera, CheckCircle2, ChevronRight, Clock3, ExternalLink, WalletCards } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Camera, CheckCircle2, ChevronRight, Clock3, ExternalLink } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccount, useConnect, useDisconnect } from 'wagmi';
@@ -47,6 +47,7 @@ import AvatarUploadModal from '@/views/account/AvatarUploadModal';
 import BaseNetworkSheet from '@/views/account/BaseNetworkSheet';
 import EditBioInfoModal from '@/views/account/EditBioInfoModal';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
+import { RowPicture } from '@/views/account/RowPicture';
 import TwoFactorSettings from '@/views/account/TwoFactorSettings';
 import { WALLET_SAFETY_COPY } from '@/views/account/walletSafetyCopy';
 import WalletAccountInsights from '@/views/account/WalletAccountInsights';
@@ -107,7 +108,7 @@ export function SettingsFieldRow({
          {leading ? <span className="shrink-0">{leading}</span> : null}
          <div className="min-w-0 flex-1">
             <p className="text-md-b1 font-semibold text-md-heading">{title}</p>
-            <p className="text-md-b2 font-medium text-md-neutral-1200 truncate">{value}</p>
+            <p className="break-words text-md-b2 font-medium text-md-neutral-1200">{value}</p>
          </div>
          {actionLabel && onAction ? (
             <button
@@ -259,14 +260,13 @@ export function SettingsRow({
    summary,
    icon,
    summaryIcon,
-   iconStyle = 'standard',
    onClick
 }: {
    title: string;
    summary: string;
+   /** A RowPicture. */
    icon: React.ReactNode;
    summaryIcon?: React.ReactNode;
-   iconStyle?: 'standard' | 'avatar';
    onClick: () => void;
 }) {
    return (
@@ -275,16 +275,7 @@ export function SettingsRow({
          onClick={onClick}
          className="group flex min-h-[72px] w-full items-center gap-md-2 px-md-3 py-md-2 text-left transition-colors duration-150 hover:bg-md-primary-100/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900 active:bg-md-primary-100/70"
       >
-         <span
-            className={
-               iconStyle === 'avatar'
-                  ? 'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full'
-                  : 'flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100 text-md-primary-1200'
-            }
-            aria-hidden="true"
-         >
-            {icon}
-         </span>
+         {icon}
          <span className="min-w-0 flex-1">
             <span className="block text-md-b1 font-semibold text-md-heading">{title}</span>
             <span className="mt-px flex min-w-0 items-center gap-1.5 text-md-b2 font-medium text-md-neutral-1200">
@@ -1981,14 +1972,13 @@ export default function AccountSettings() {
                      <SettingsRow
                         title="Personal details"
                         summary={sectionSummaries.profile}
-                        icon={<UserAvatar size={40} clickable={false} />}
-                        iconStyle="avatar"
+                        icon={user?.avatarUrl ? <UserAvatar size={48} clickable={false} /> : <RowPicture name="person" />}
                         onClick={() => openSettingsSection('profile')}
                      />
                      <SettingsRow
                         title={securitySectionTitle}
                         summary={sectionSummaries.security}
-                        icon={<img src="/icons/clay/lock.webp" alt="" className="size-7 object-contain" />}
+                        icon={<RowPicture name="lock" />}
                         summaryIcon={showIdentityVerification ? <VerificationStateIcon state={verificationState} /> : undefined}
                         onClick={() => openSettingsSection('security')}
                      />
@@ -1998,13 +1988,7 @@ export default function AccountSettings() {
                      <SettingsRow
                         title="Wallet"
                         summary={sectionSummaries.wallet}
-                        icon={
-                           isBaseAccountWallet ? (
-                              <img src="/icons/base-account.svg" alt="" className="size-9 rounded-md-md" />
-                           ) : (
-                              <img src="/icons/clay/wallet.webp" alt="" className="size-7 object-contain" />
-                           )
-                        }
+                        icon={<RowPicture name="wallet" mark={isBaseAccountWallet ? '/icons/base-account.svg' : undefined} />}
                         onClick={() => openSettingsSection('wallet')}
                      />
                   </SettingsGroup>
@@ -2013,13 +1997,13 @@ export default function AccountSettings() {
                      <SettingsRow
                         title="Notifications"
                         summary={sectionSummaries.notifications}
-                        icon={<img src="/icons/clay/bell.webp" alt="" className="size-7 object-contain" />}
+                        icon={<RowPicture name="bell" />}
                         onClick={() => openSettingsSection('notifications')}
                      />
                      <SettingsRow
                         title="Appearance & language"
                         summary={sectionSummaries.preferences}
-                        icon={<img src="/icons/clay/language.webp" alt="" className="size-7 object-contain" />}
+                        icon={<RowPicture name="globe" />}
                         onClick={() => openSettingsSection('preferences')}
                      />
                   </SettingsGroup>
@@ -2041,7 +2025,7 @@ export default function AccountSettings() {
                         <SettingsGroup label="Profile">
                            <SettingsFieldRow
                               id="avatar-section"
-                              leading={<EditableAvatar size={40} onClick={() => setShowAvatarModal(true)} />}
+                              leading={<EditableAvatar size={48} onClick={() => setShowAvatarModal(true)} />}
                               title="Profile photo"
                               value="Helps people recognize you"
                               actionLabel="Change"
@@ -2049,6 +2033,7 @@ export default function AccountSettings() {
                            />
                            <SettingsFieldRow
                               id="display-name-section"
+                              leading={<RowPicture name="badge" />}
                               title="Display name"
                               value={currentDisplayName || 'Not set'}
                               actionLabel="Change"
@@ -2059,6 +2044,7 @@ export default function AccountSettings() {
                         <ConfirmEmailReminder placement="settings" />
                         <SettingsGroup label="Contact" description={emailHelpCopy}>
                            <SettingsFieldRow
+                              leading={<RowPicture name="mail" />}
                               title="Email address"
                               value={emailFieldValue}
                               actionLabel={canEditEmail ? emailActionLabel : undefined}
@@ -2066,6 +2052,7 @@ export default function AccountSettings() {
                            />
                            {authPhone || smsLoginEnabled ? (
                               <SettingsFieldRow
+                                 leading={<RowPicture name="phone" />}
                                  title="Phone number"
                                  value={authPhone ? formatPhPhone(authPhone) : 'No phone added'}
                                  actionLabel={authPhone ? undefined : 'Add'}
@@ -2077,6 +2064,7 @@ export default function AccountSettings() {
                         {isBorrower ? (
                            <SettingsGroup label="About you">
                               <SettingsFieldRow
+                                 leading={<RowPicture name="work" />}
                                  title="Bio"
                                  value="Work, income, and what you need help with"
                                  actionLabel="Change"
@@ -2091,8 +2079,9 @@ export default function AccountSettings() {
                   {activeSection === 'preferences' ? (
                      <div className="flex flex-col gap-md-4">
                         <SettingsGroup label="Appearance">
-                           <div className="flex min-h-[72px] items-center justify-between gap-md-3 px-md-3 py-md-2">
-                              <div className="min-w-0">
+                           <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
+                              <RowPicture name="moon" />
+                              <div className="min-w-0 flex-1">
                                  <p className="text-md-b1 font-semibold text-md-heading">Dark mode</p>
                                  <p className="text-md-b2 font-medium text-md-neutral-1200">Use darker surfaces throughout Moodeng</p>
                               </div>
@@ -2117,6 +2106,7 @@ export default function AccountSettings() {
                         {canSetPassword && !hasPassword ? (
                            <SettingsGroup label="Sign-in" description="You log in with a code sent to your phone or email.">
                               <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
+                                 <RowPicture name="key" />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b1 font-semibold text-md-heading">Set a password (optional)</p>
                                     <p className="text-md-b2 font-medium text-md-neutral-1200">A backup way in. Codes keep working.</p>
@@ -2134,6 +2124,7 @@ export default function AccountSettings() {
                         {isCodeOrPasswordUser && hasPassword ? (
                            <SettingsGroup label="Sign-in">
                               <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
+                                 <RowPicture name="key" />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b1 font-semibold text-md-heading">Password</p>
                                     <p className="text-md-b2 font-medium tracking-[0.12em] text-md-neutral-1200">••••••••</p>
@@ -2152,23 +2143,21 @@ export default function AccountSettings() {
                         {showIdentityVerification ? (
                            <SettingsGroup label="Identity verification">
                               <div className="flex min-h-[76px] items-center gap-md-2 px-md-3 py-md-2">
-                                 <span
-                                    className={`flex size-10 shrink-0 items-center justify-center rounded-md-input ${
-                                       VERIFICATION_PRESENTATION[verificationState].tone === 'success'
-                                          ? 'bg-md-green-100'
-                                          : VERIFICATION_PRESENTATION[verificationState].tone === 'warning' || verificationState === 'unverified'
-                                            ? 'bg-md-yellow-100'
-                                            : 'bg-md-red-100'
-                                    }`}
-                                 >
-                                    {/* Not yet verified (never started or left halfway): the 3D gold shield, at the
-                                        same 24px-in-a-40px-tile size as the account menu's 3D icons. */}
-                                    {verificationState === 'unfinished' || verificationState === 'unverified' ? (
-                                       <img src="/icons/clay/warning.webp" alt="" aria-hidden="true" className="size-6 object-contain" />
-                                    ) : (
-                                       <VerificationStateIcon state={verificationState} className="size-5" />
-                                    )}
-                                 </span>
+                                 {verificationState === 'verified' ? (
+                                    <RowPicture name="shield" />
+                                 ) : verificationState === 'unfinished' || verificationState === 'unverified' ? (
+                                    <RowPicture name="warning" tile="bg-md-yellow-100" />
+                                 ) : (
+                                    <span
+                                       className={`flex size-12 shrink-0 items-center justify-center rounded-md-input ${
+                                          VERIFICATION_PRESENTATION[verificationState].tone === 'warning'
+                                             ? 'bg-md-yellow-100'
+                                             : 'bg-md-red-100'
+                                       }`}
+                                    >
+                                       <VerificationStateIcon state={verificationState} className="size-6" />
+                                    </span>
+                                 )}
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b1 font-semibold text-md-heading">
                                        {VERIFICATION_PRESENTATION[verificationState].title}
@@ -2198,13 +2187,7 @@ export default function AccountSettings() {
                      <div className="flex flex-col gap-md-4">
                         <SettingsGroup label="Connected wallet">
                            <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
-                              <span className="flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
-                                 {isBaseAccountWallet ? (
-                                    <img src="/icons/base-account.svg" alt="" className="size-9 rounded-md-md" />
-                                 ) : (
-                                    <WalletCards className="size-5 text-md-neutral-1200" strokeWidth={1.8} aria-hidden="true" />
-                                 )}
-                              </span>
+                              <RowPicture name="wallet" mark={isBaseAccountWallet ? '/icons/base-account.svg' : undefined} />
                               {hasWallet ? (
                                  <>
                                     <div className="min-w-0 flex-1">
@@ -2342,7 +2325,7 @@ export default function AccountSettings() {
 
                            {borrowerHasConfirmedBaseWallet ? (
                               <div className="flex items-start gap-md-2 px-md-3 py-md-2">
-                                 <img src="/icons/clay/shield.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
+                                 <img src="/icons/rows/shield.webp" alt="" className="mt-0.5 size-6 shrink-0 object-contain" />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-md-b2 font-semibold text-md-heading">{`${walletLabel} confirmed`}</p>
                                     <p className="text-md-b2 font-medium leading-5 text-md-neutral-1200">
@@ -2512,9 +2495,9 @@ export default function AccountSettings() {
 
                         <SettingsGroup label="Channels">
                            <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
-                              <span className="flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
+                              <span className="flex size-12 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
                                  <span
-                                    className="size-7 bg-[#229ED9]"
+                                    className="size-9 bg-[#229ED9]"
                                     style={{
                                        ...ICON_MASK,
                                        WebkitMaskImage: "url('/icons/telegram.svg')",
@@ -2542,8 +2525,9 @@ export default function AccountSettings() {
                         </SettingsGroup>
 
                         <SettingsGroup label="Alert types">
-                           <div className="flex min-h-[72px] items-center justify-between gap-md-3 px-md-3 py-md-2">
-                              <div className="min-w-0">
+                           <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
+                              <RowPicture name="shield" />
+                              <div className="min-w-0 flex-1">
                                  <p className="text-md-b1 font-semibold text-md-heading">Account activity</p>
                                  <p className="text-md-b2 font-medium text-md-neutral-1200">Security and account updates</p>
                               </div>
@@ -2555,8 +2539,9 @@ export default function AccountSettings() {
                               />
                            </div>
 
-                           <div className="flex min-h-[72px] items-center justify-between gap-md-3 px-md-3 py-md-2">
-                              <div className="min-w-0">
+                           <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
+                              <RowPicture name="coins" />
+                              <div className="min-w-0 flex-1">
                                  <p className="text-md-b1 font-semibold text-md-heading">Loan activity</p>
                                  <p className="text-md-b2 font-medium text-md-neutral-1200">Funding, repayments, and due dates</p>
                               </div>
@@ -2568,8 +2553,9 @@ export default function AccountSettings() {
                               />
                            </div>
 
-                           <div className="flex min-h-[72px] items-center justify-between gap-md-3 px-md-3 py-md-2">
-                              <div className="min-w-0">
+                           <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
+                              <RowPicture name="news" />
+                              <div className="min-w-0 flex-1">
                                  <p className="text-md-b1 font-semibold text-md-heading">Moodeng news</p>
                                  <p className="text-md-b2 font-medium text-md-neutral-1200">Occasional product updates</p>
                               </div>
@@ -2589,8 +2575,9 @@ export default function AccountSettings() {
                         ) : null}
 
                         <SettingsGroup label="This device">
-                           <div className="flex min-h-[72px] items-center justify-between gap-md-3 px-md-3 py-md-2">
-                              <div className="min-w-0">
+                           <div className="flex min-h-[72px] items-center gap-md-2 px-md-3 py-md-2">
+                              <RowPicture name="phone" />
+                              <div className="min-w-0 flex-1">
                                  <p className="text-md-b1 font-semibold text-md-heading">Push notifications</p>
                                  <p className="text-md-b2 font-medium text-md-neutral-1200">
                                     {!push.isSupported

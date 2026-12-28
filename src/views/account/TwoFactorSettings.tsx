@@ -7,6 +7,7 @@ import { useMfa } from '@/hooks/useMfa';
 import { usePasskeys } from '@/hooks/usePasskeys';
 
 import { SettingsGroup, Toggle } from '@/views/account/AccountSettings';
+import { RowPicture } from '@/views/account/RowPicture';
 
 // ─── Enroll TOTP modal ───
 
@@ -307,9 +308,7 @@ export default function TwoFactorSettings() {
       <>
          <SettingsGroup label="Two-factor authentication" description="Optional. Add an extra step when you sign in.">
             <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
-               {/* The 3D icons ship with their own rounded-square backdrop, so they sit bare here
-                   rather than inside the lavender bg-md-primary-100 tile other rows use. */}
-               <img src="/icons/clay/phone-lock.webp" width={160} height={160} alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
+               <RowPicture name="phone-lock" />
                <div className="min-w-0 flex-1">
                   <p className="text-md-b1 font-semibold text-md-heading">Authenticator app</p>
                   <p className="text-md-b2 font-medium text-md-neutral-1200">{totpFactor ? 'Enabled' : 'Not set up'}</p>
@@ -332,7 +331,7 @@ export default function TwoFactorSettings() {
          {isPasskeySupported ? (
             <SettingsGroup label="Passkey" description="Optional. Use Face ID, Touch ID, or a security key on this device.">
                <div className="flex min-h-[68px] items-center gap-md-2 px-md-3 py-md-2">
-                  <img src="/icons/clay/passkey.webp" width={160} height={160} alt="" className="size-10 shrink-0 object-contain" aria-hidden="true" />
+                  <RowPicture name="fingerprint" />
                   <div className="min-w-0 flex-1">
                      <p className="text-md-b1 font-semibold text-md-heading">Passkey</p>
                      <p className="text-md-b2 font-medium text-md-neutral-1200">

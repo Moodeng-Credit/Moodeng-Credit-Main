@@ -17,6 +17,7 @@ import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
+import { RowPicture } from '@/views/account/RowPicture';
 import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 // Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
@@ -38,21 +39,14 @@ const ICON_MASK_BASE: React.CSSProperties = {
 };
 
 const ACCOUNT_ITEMS = [
-   { id: 'settings', path: '/account/settings', icon: '/icons/clay/settings.webp' },
-   { id: 'loanHistory', path: '/history', icon: '/icons/clay/receipt.webp' },
+   { id: 'settings', path: '/account/settings', icon: 'settings' },
+   { id: 'loanHistory', path: '/history', icon: 'receipt' },
    // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
-   { id: 'income', path: '/documents?again=1', icon: '/icons/clay/coins.webp' },
+   { id: 'income', path: '/documents?again=1', icon: 'coins' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
-   { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.webp' }
+   { id: 'affiliate', path: '/affiliate', icon: 'gift' }
 ] as const;
 
-// The same 3D icon family as the Settings page, so each row is recognisable at a glance.
-// Same tinted tile + glyph size as the Account settings rows, so the 3D icons read at one scale.
-const RowIcon = ({ src }: { src: string }) => (
-   <span className="flex size-10 shrink-0 items-center justify-center rounded-md-input bg-md-primary-100">
-      <img src={src} width={24} height={24} alt="" className="size-6 object-contain" />
-   </span>
-);
 const TELEGRAM_SUPPORT_URL =
    'https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more.';
 
@@ -455,10 +449,10 @@ export default function Account() {
                         key={item.id}
                         type="button"
                         onClick={() => navigate(item.path)}
-                        className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
+                        className="flex items-center justify-between pl-md-3 pr-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                      >
                         <span className="flex items-center gap-3">
-                           <RowIcon src={item.icon} />
+                           <RowPicture name={item.icon} />
                            <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">
                               {item.id === 'affiliate' ? <InviteEarnLabel cash={copy.accountItems.affiliate} /> : copy.accountItems[item.id]}
                            </span>
@@ -468,10 +462,10 @@ export default function Account() {
                   ))}
                   <a
                      href="#account-get-in-touch"
-                     className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
+                     className="flex items-center justify-between pl-md-3 pr-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
                   >
                      <span className="flex items-center gap-3">
-                        <RowIcon src="/icons/clay/chat.webp" />
+                        <RowPicture name="headset" />
                         <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">{copy.getInTouch}</span>
                      </span>
                      <ChevronRight />
