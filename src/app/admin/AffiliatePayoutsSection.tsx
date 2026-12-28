@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { AffiliatePayCard } from '@/app/admin/AffiliatePayCard';
 import { listOwedAffiliates, type OwedAffiliate } from '@/app/admin/affiliatePayouts';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { type AdminInvoice, fetchAdminInvoices, invoiceMonthName } from '@/lib/affiliateInvoice';
 
@@ -46,7 +47,10 @@ export default function AffiliatePayoutsSection() {
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Affiliate payouts</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="affiliates" />
+               Affiliate payouts
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                Everyone we owe for friends who repaid. Pay sends USDC on Base from your connected wallet to their Moodeng wallet and marks
                it paid.

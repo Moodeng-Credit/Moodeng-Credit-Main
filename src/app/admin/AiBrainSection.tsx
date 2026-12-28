@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Admin → Risk → AI brain (George, 2026-12-01): the one place the AIs' lessons live. Every Monday the
@@ -81,7 +82,7 @@ export default function AiBrainSection() {
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">AI brain</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl"><PageIcon tab="ai-brain" />AI brain</h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                What our AI has learned from past loans. Every Monday at 09:30 it looks at finished loans and proposes lessons in the team
                chat, and what it missed on papers that week. Nothing is used until you approve it here. Live lessons go into the borrower

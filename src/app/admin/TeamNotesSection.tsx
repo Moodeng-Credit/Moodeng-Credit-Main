@@ -6,6 +6,7 @@ import { useLiveSeries } from '@/app/admin/charts/chartKit';
 import { secondaryButton } from '@/app/admin/creditLineUi';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import NoteReminder from '@/app/admin/NoteReminder';
+import { PageIcon } from '@/app/admin/PageIcon';
 import {
    finishTeamNote,
    isNoteDue,
@@ -74,7 +75,10 @@ export default function TeamNotesSection() {
       <section className="ph-no-capture space-y-5" data-clarity-mask="true" data-testid="team-notes-list">
          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-               <h2 className="text-3xl font-black text-white">Team notes</h2>
+               <h2 className="text-3xl font-black text-white">
+                  <PageIcon tab="team-notes" />
+                  Team notes
+               </h2>
                <p className="mt-1 text-sm text-[#a89bb8]">Every open note, on every account. The borrower never sees them.</p>
             </div>
             <input

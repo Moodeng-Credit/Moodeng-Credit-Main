@@ -13,6 +13,7 @@ import '@/app/admin/bento/users.css';
 import { activeDirectoryFilterCount } from '@/app/admin/directoryLayout';
 import { countsLate, type LoanLabels, MONEY_VIEW, NO_LABELS, NOT_COUNTED_VIEW, type NotCountedKind } from '@/app/admin/loanLabels';
 import { closedByUs } from '@/app/admin/oldLoanPlans';
+import { PageIcon } from '@/app/admin/PageIcon';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { DirectoryCompare } from '@/app/admin/scorecard/DirectoryCompare';
 import {
@@ -361,7 +362,10 @@ export default function UsersDirectory({
    return (
       <section className="bento bento-users">
          <div className="bento-users-head">
-            <h1>People</h1>
+            <h1>
+               <PageIcon tab="users" />
+               People
+            </h1>
             <DirectorySortControl
                scores={{ ...scores, setSortKey: (sort) => show({ sort }), setDirection: (direction) => show({ direction }) }}
             />

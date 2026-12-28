@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -195,7 +196,10 @@ export default function RiskAssessmentSection({
    return (
       <section className="space-y-6">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Risk assessment</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="risk" />
+               Risk assessment
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                Consensus risk score (v1) across 7 signals: identity, velocity, repayment, network / self-lending, amount, engagement, bot
                patterns.

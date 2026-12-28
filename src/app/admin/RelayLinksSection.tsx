@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
@@ -192,7 +193,7 @@ export default function RelayLinksSection() {
       <section className="space-y-6">
          <div className="flex items-start justify-between gap-4">
             <div>
-               <h2 className="break-words text-2xl font-black sm:text-3xl">Liquidity Relay</h2>
+               <h2 className="break-words text-2xl font-black sm:text-3xl"><PageIcon tab="relay" />Liquidity Relay</h2>
                <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                   Loans Moodeng fronted via the smart contract. Share a funding link with a lender — they buy the Loan Note, refilling
                   Moodeng&rsquo;s capital. Borrower repayments then go to the lender.

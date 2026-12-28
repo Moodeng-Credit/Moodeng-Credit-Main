@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { type ClaudeSkill, loadClaudeSkill } from '@/app/admin/claudeRules/claudeRulesApi';
 import { buildSkillZip, skillFiles } from '@/app/admin/claudeRules/skillZip';
+import { PageIcon } from '@/app/admin/PageIcon';
 
 // All tools → Claude's rules (/admin/claude-rules): the rules Claude follows when it reads people's papers, and a button
 // that saves them as a skill a team member adds to their own Claude. The text comes from the database, never from this
@@ -102,7 +103,10 @@ export default function ClaudeRulesSection() {
 
    return (
       <section className="bento ph-no-capture" data-clarity-mask="True" data-testid="claude-rules">
-         <h1>Claude’s rules</h1>
+         <h1>
+            <PageIcon tab="claude-rules" />
+            Claude’s rules
+         </h1>
          <p className="mt-2 max-w-[62ch]">
             These are the rules Claude follows when it reads people’s papers. This is the copy from George’s computer.
          </p>

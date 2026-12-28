@@ -10,6 +10,7 @@ import CompaniesPart from '@/app/admin/agencies/CompaniesPart';
 import ConfirmationsPart from '@/app/admin/agencies/ConfirmationsPart';
 import PaydayListsPart from '@/app/admin/agencies/PaydayListsPart';
 import RecordsPart from '@/app/admin/agencies/RecordsPart';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { Pill } from '@/app/admin/user/pageParts';
 import { AGENCY_BOARD_QUERY_KEY, type AgencyBoard, fetchAgencyBoard } from '@/lib/agency/admin';
 
@@ -51,7 +52,10 @@ function Board({
       <AgencyActionsContext.Provider value={actions}>
          <div className="ph-no-capture mx-auto max-w-[1100px] space-y-8" data-clarity-mask="true" data-testid="agencies">
             <div className="space-y-2">
-               <h2 className="text-2xl font-black text-white sm:text-3xl">Agencies</h2>
+               <h2 className="text-2xl font-black text-white sm:text-3xl">
+                  <PageIcon tab="agencies" />
+                  Agencies
+               </h2>
                {board ? (
                   <>
                      <p className="flex flex-wrap items-center gap-2 text-base text-white">
