@@ -2,6 +2,7 @@
 // and "What doesn't add up" (George, 2026-12-22: it was found, and none of them said so). Pure: no I/O, no clock.
 import { type BetSize, betWords, isSmallBetting, statementBet } from './betSize.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { asideBets } from './photoGambling.ts';
 import { isWebPayFind } from './webPays.ts';
 
 /** proof_requests.bet_find, written by proofBets.ts. `counts` = the rule applies to it (app_private.betting_finds reads it). */
@@ -131,9 +132,11 @@ export const linkBet = (r: LinkRow): BetSeen | null => {
 type StatementRow = { bet_names?: unknown; bet_total_php?: unknown; page_capped?: unknown; files?: unknown; holder_match?: unknown; status?: unknown };
 /** The same for a 30-day money history. Pure. */
 export const statementSeen = (s: StatementRow): BetSeen | null => {
-   const names = list(s.bet_names).filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
-   if (!names.length || s.status === 'open') return null;
    const files = list(s.files).map(obj);
+   const kept = list(s.bet_names).filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
+   // A row from before 2026-12-28 left out what was paid on a photo that was set aside.
+   const names = kept.length ? kept : asideBets(files).names;
+   if (!names.length || s.status === 'open') return null;
    const size = statementBet({
       bet_total_php: num(s.bet_total_php),
       page_capped: s.page_capped === true,

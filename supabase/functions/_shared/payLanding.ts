@@ -4,6 +4,7 @@ import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { currencyOf, moneyText } from './foreignPay.ts';
 import { bankOf, NO_BANK, paidBankOf, plainName } from './bankNames.ts';
 import { savePayRouteCheck } from './payRoute.ts';
+import { saveSpending } from './spendingAccount.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { undatedPay } from './historyDates.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
@@ -519,6 +520,8 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
       // "How do you get paid?" against the same histories. Before the landing is saved: saving it makes the papers rule
       // look again (trigger papers_after_landing), and it must find this answer fresh.
       await savePayRouteCheck(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
+      // Have we seen the account they spend from? No call before that (spendingAccount.ts).
+      await saveSpending(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };
@@ -537,6 +540,36 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
    } catch (err) {
       console.warn('pay landing failed', err instanceof Error ? err.message : String(err));
       return null;
+   }
+};
+
+/**
+ * People whose newest paper came in after we last looked which account they spend from (public.spending_due), a few a run:
+ * a read that ended in a function that does not save it yet, or one that broke off. Saves only that row: nothing is sent,
+ * and pay_landings is not touched (saving that one makes the papers rule look again). Never throws.
+ */
+export const spendingSweep = async (svc: Pick<SupabaseClient, 'from' | 'rpc'>, opts: { dry?: boolean; limit?: number; users?: string[]; now?: number } = {}) => {
+   try {
+      const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 5)), 20);
+      let ids = opts.users?.slice(0, 20) ?? null;
+      if (!ids) {
+         const { data, error } = await svc.rpc('spending_due', { p_limit: limit });
+         if (error) throw new Error(error.message);
+         ids = ((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
+      }
+      const done: Array<Record<string, unknown>> = [];
+      for (const id of ids) {
+         const checkedAt = new Date(opts.now ?? Date.now()).toISOString();
+         const { reads, failed } = await loadPayLandingInputs(svc, id, opts.now);
+         if (failed) continue;
+         const spending = await saveSpending(svc, id, historiesOf(reads), { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
+         if (spending) done.push({ user: id.slice(0, 8), ...spending });
+      }
+      return { ok: true, dry: opts.dry === true, looked: ids.length, done };
+   } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      console.error('[spending account] sweep failed', why);
+      return { ok: false, error: why };
    }
 };
 

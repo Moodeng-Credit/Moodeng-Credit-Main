@@ -43,6 +43,8 @@ export default function ApproveButtons({
    useEffect(() => void load(), [load]);
 
    const call = step?.of === userId ? step.is : null;
+   const notSeen = call?.kind === 'ask' ? call.notSeen : undefined;
+   const first = notSeen ? `${notSeen}.\n\n` : '';
    const press = async (what: 'call' | 'loan', ask: string, work: () => Promise<Result>) => {
       if (!window.confirm(ask)) return;
       await run(what, work);
@@ -58,7 +60,7 @@ export default function ApproveButtons({
                onClick={() =>
                   void press(
                      'call',
-                     `Approve ${name} for a CALL?\n\nThey're told to book their 15-minute call. They can't borrow yet.`,
+                     `${first}Approve ${name} for a CALL${notSeen ? ' anyway' : ''}?\n\nThey're told to book their 15-minute call. They can't borrow yet.`,
                      () => approveForCall(userId, call.screenId, name)
                   )
                }
@@ -73,7 +75,7 @@ export default function ApproveButtons({
             onClick={() =>
                void press(
                   'loan',
-                  `Approve ${name} for a LOAN${hadCall(call) ? '' : ' without a call'}?\n\nThey're told now that they can borrow.`,
+                  `${first}Approve ${name} for a LOAN${hadCall(call) ? '' : ' without a call'}?\n\nThey're told now that they can borrow.`,
                   () => approveAdminUser(userId)
                )
             }
@@ -81,6 +83,7 @@ export default function ApproveButtons({
          >
             Approve for loan
          </button>
+         {notSeen ? <p className="order-last w-full text-[13px] font-semibold text-red-300">{notSeen}</p> : null}
          {call?.kind === 'said' ? <p className="order-last w-full text-[13px] font-semibold text-[#a89bb8]">{call.text}</p> : null}
       </>
    );

@@ -233,7 +233,7 @@ const noOutside = () => {
    return { calls: () => calls, restore: () => (globalThis.fetch = real) };
 };
 
-Deno.test('one person: worked out from what we hold, saved to pay_landings only', async () => {
+Deno.test('one person: worked out from what we hold, saved to pay_landings and spending_seen only', async () => {
    const net = noOutside();
    const rpcs: string[] = [];
    const svc = fakeSvc(people());
@@ -244,6 +244,8 @@ Deno.test('one person: worked out from what we hold, saved to pay_landings only'
    assertEquals(
       svc.writes.map((w) => [w.table, w.op]),
       [
+         ['spending_seen', 'update'],
+         ['spending_seen', 'upsert'],
          ['pay_landings', 'update'],
          ['pay_landings', 'upsert']
       ]
@@ -272,12 +274,12 @@ Deno.test('backfill: dry (the default) writes nothing, calls nothing, messages n
    assertEquals([r.dry, r.people, r.counts.landed, r.counts.not_landed], [true, 2, 1, 1]);
    assertEquals([svc.writes.length, rpcs.length, net.calls()], [0, 0, 0]);
    assert(
-      svc.reads.every((t) => ['income_documents', 'document_scans', 'pre_screenings', 'users'].includes(t)),
+      svc.reads.every((t) => ['income_documents', 'document_scans', 'pre_screenings', 'users', 'kyc_identities'].includes(t)),
       svc.reads.join(',')
    );
 });
 
-Deno.test('backfill: dry false writes pay_landings and nothing else', async () => {
+Deno.test('backfill: dry false writes pay_landings, spending_seen and nothing else', async () => {
    const net = noOutside();
    const rpcs: string[] = [];
    const svc = fakeSvc(people());
@@ -285,7 +287,7 @@ Deno.test('backfill: dry false writes pay_landings and nothing else', async () =
    const r = await payLandingBackfill(svc as never, { now: NOW, dry: false });
    net.restore();
    assertEquals(r.done, 2);
-   assertEquals([...new Set(svc.writes.map((w) => `${w.table}:${w.op}`))], ['pay_landings:update', 'pay_landings:upsert']);
+   assertEquals([...new Set(svc.writes.map((w) => `${w.table}:${w.op}`))], ['spending_seen:update', 'spending_seen:upsert', 'pay_landings:update', 'pay_landings:upsert']);
    assertEquals([svc.rows.pay_landings.length, rpcs.length, net.calls()], [2, 0, 0]);
 });
 
@@ -303,7 +305,7 @@ Deno.test('after a read: finds whose it is, saves their row; an unknown id does 
    const rows = { ...people(), borrower_statements: [{ id: 'st1', user_id: 'u1' }] };
    const svc = fakeSvc(rows);
    assertEquals(((await refreshPayLandingAfterRead(svc as never, 'borrower_statements', 'st1')) as { status: string }).status, 'landed');
-   assertEquals([...new Set(svc.writes.map((w) => w.table))], ['pay_landings']);
+   assertEquals([...new Set(svc.writes.map((w) => w.table))], ['spending_seen', 'pay_landings']);
    const none = fakeSvc(people());
    assertEquals(await refreshPayLandingAfterRead(none as never, 'pre_screenings', 'nope'), null);
    assertEquals(none.writes.length, 0);
