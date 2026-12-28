@@ -320,6 +320,12 @@ betting by name in other papers, and for the others we do not know. So it is **a
 - Not covered: other amounts every time, two a day, amounts under ₱500, a day split over two screenshots, and a sign-up
   history before any paper or loan request (the team sees it, the app does not ask yet).
 
+**"Web Pay" again and again** (2026-12-28, `_shared/webPays.ts`). GCash writes "Online Payment - Web Pay" for a payment on a
+website and does not say who got the money; online betting sites are often paid this way. **3 or more on one day, whatever the
+amounts**, gives the paper the orange `gambling_maybe` mark: no automatic yes, no automatic no, no points off, and the pesos are
+not added to what was bet. Only the team is told (the paper, the statement card, the sign-up card, "What doesn't add up"); no
+fixed question goes to the borrower.
+
 ## Transfers with no name
 
 George, 2026-12-28. Some bank apps write every transfer as "Inter-bank fund transfer" and nothing more. A history like that was

@@ -26,6 +26,7 @@ import { unseenDays } from './photoGaps.ts';
 import { sameBank } from './proofChecks.ts';
 import { saidPay } from './saidPay.ts';
 import { mostRuns, savedRuns, UNNAMED_ASK, UNNAMED_PAYS, unnamedAsk, type UnnamedRun, unnamedRuns, unnamedText } from './unnamedPays.ts';
+import { mostWebRuns, savedWebRuns, WEB_PAYS, type WebRun, webRuns, webRunsWords } from './webPays.ts';
 import { whosePaperAnswer } from './whosePaper.ts';
 
 type Json = Record<string, unknown>;
@@ -1670,23 +1671,45 @@ function gambling(input: DoubtInput): Found {
 /**
  * The same round amount to a QR code again and again, and the paper does not say to whom (unnamedPays.ts). The betting check
  * reads names, so it can say nothing about these. A question, never "gambling": a shop owner paying a supplier looks the same.
+ * "Web Pay" with no name again and again on one day (webPays.ts) is a line of its own here, for the team only.
  */
 function unnamed(input: DoubtInput): Found {
-   const lately = (r: UnnamedRun) => {
+   const lately = (r: UnnamedRun | WebRun) => {
       const at = printedDay(r.d);
       return at != null && at <= input.now && input.now - at <= PAID_DAYS * DAY;
    };
    const own = ownHistories(input);
    const scans = input.market === 'ID' ? [] : (input.scans ?? []);
    const papers = [
-      ...own.map((h) => ({ runs: unnamedRuns(h.rows).filter(lately), file: theFile(h.files.map((f) => f.path), null, 'Open the history') })),
-      ...scans.map((s) => ({ runs: savedRuns(obj(s.facts).unnamed_pays).filter(lately), file: theFile(s.paths ?? [], s.origin ?? null, 'Open the history') }))
-   ].filter((p) => p.runs.length);
+      ...own.map((h) => ({
+         runs: unnamedRuns(h.rows).filter(lately),
+         web: webRuns(h.rows).filter(lately),
+         file: theFile(h.files.map((f) => f.path), null, 'Open the history')
+      })),
+      ...scans.map((s) => ({
+         runs: savedRuns(obj(s.facts).unnamed_pays).filter(lately),
+         web: savedWebRuns(obj(s.facts).web_pays).filter(lately),
+         file: theFile(s.paths ?? [], s.origin ?? null, 'Open the history')
+      }))
+   ];
    const runs = mostRuns(papers.map((p) => p.runs));
-   if (!runs.length) return !input.docs || !input.scans ? unread : own.length || scans.some((s) => HISTORY.has(s.doc_type ?? '')) ? done() : nothing;
+   const web = mostWebRuns(papers.map((p) => p.web));
+   if (!runs.length && !web.length) return !input.docs || !input.scans ? unread : own.length || scans.some((s) => HISTORY.has(s.doc_type ?? '')) ? done() : nothing;
+   // No `borrower`: nothing about it is asked in the app. What they said about QR payments is not about these.
+   const webLine: Doubt | null = web.length
+      ? {
+           key: WEB_PAYS,
+           topic: 'unnamed',
+           label: DOUBT_LABEL.unnamed,
+           text: `“Web Pay” payments with no name, again and again on one day: ${webRunsWords(web)}. Online betting sites are often paid this way.`,
+           ask: 'Ask for the screen of one of these payments: it names who got the money.',
+           file: papers.find((p) => p.web.some((r) => r.d === web[0].d && r.n === web[0].n && r.php === web[0].php))?.file ?? ALL_FILES
+        }
+      : null;
+   if (!runs.length) return done(webLine);
    const [top] = runs;
    const said = answerTo(input, UNNAMED_PAYS);
-   return done({
+   const qrLine: Doubt = {
       key: UNNAMED_PAYS,
       topic: 'unnamed',
       label: DOUBT_LABEL.unnamed,
@@ -1694,7 +1717,8 @@ function unnamed(input: DoubtInput): Found {
       ask: said ? 'Does that fit? Ask for a receipt if not.' : UNNAMED_ASK,
       ...(said ? {} : { borrower: unnamedAsk(runs) }),
       file: papers.find((p) => p.runs.some((r) => r.d === top.d && r.php === top.php && r.n === top.n))?.file ?? ALL_FILES
-   });
+   };
+   return done(qrLine, webLine);
 }
 
 const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [

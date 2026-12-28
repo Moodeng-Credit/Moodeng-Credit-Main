@@ -237,6 +237,8 @@ export type IntakeRead = {
       night_pays?: { count: number; total: number; nights: number };
       /** The same round amount to QR codes with no name, 3 times or more a day: a question for the call only. */
       unnamed_pays?: Array<{ d: string; php: number; n: number }>;
+      /** "Web Pay" payments with no name, 3 times or more a day: a line for the team only, never asked. */
+      web_pays?: Array<{ d: string; n: number; php: number }>;
    } | null;
    /**
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the

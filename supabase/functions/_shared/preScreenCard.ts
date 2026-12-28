@@ -19,6 +19,7 @@ import { LYING_WORDS } from './prescreenV2.ts';
 import { checklistFact, type PersonChecklist } from './personChecklist.ts';
 import { sameName, strongName } from './proofGaps.ts';
 import { dateRange, money, short, type TeamCard } from './teamCard.ts';
+import { mostWebRuns, savedWebRuns, webRunsWords } from './webPays.ts';
 
 type ProofRead = {
    readable?: boolean;
@@ -238,6 +239,13 @@ const gamblingCheck = (row: PreScreenCardRow): { found: string | null; notChecke
    return { found: null, notChecked: Boolean(open && (open.error || open.checked?.unread_scans || open.checked?.skipped)) };
 };
 
+/** "Web Pay" with no name again and again on one day (webPays.ts). Pesos only, and not on a paper in another person's name. */
+const webPaysCheck = (row: PreScreenCardRow): string | null => {
+   const own = [row.intake_reads?.gcash, row.intake_reads?.proof].filter((r) => (r?.currency ?? 'PHP').toUpperCase() === 'PHP' && !(r?.holder_name?.trim() && namesDiffer(r.holder_name, row.name)));
+   const runs = mostWebRuns(own.map((r) => savedWebRuns(r?.history?.web_pays)));
+   return runs.length ? `🎰 May be betting: “Web Pay” payments with no name, ${webRunsWords(runs)}` : null;
+};
+
 /** "looks edited: page 3 …" in plain words. */
 export const editedCheck = (row: Pick<PreScreenCardRow, 'grade' | 'intake_reads'>): string | null => {
    const graded = row.grade?.income?.read;
@@ -313,6 +321,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    const goals = goalCardLines(g?.goal_check);
    const checks = [
       ...red,
+      webPaysCheck(row),
       backupWords(g),
       latePapersWords(withoutBackupRead(g?.late_papers, g?.gambling_backup)),
       leftOutWords(withoutBackupRead(g?.left_out_photos, g?.gambling_backup)),
