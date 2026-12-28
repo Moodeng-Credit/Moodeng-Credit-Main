@@ -97,6 +97,10 @@ describe('Facebook ads: what one person costs at every step', () => {
       const [first, ...rest] = adsFixture.borrowers;
       const unsure = { ...adsFixture, borrowers: [{ ...first, source: 'unknown' as const }, ...rest] };
       expect(borrowersWords(unsure)).toContain('14 of 16 came from Facebook, not known for 1.');
+      const nobodyKnows = { all: { ...adsFixture.people.all, funded: 1 }, facebook: { ...adsFixture.people.all, funded: 0 } };
+      expect(borrowersWords({ borrowers: [{ ...first, source: 'unknown' }], people: { ...adsFixture.people, ...nobodyKnows } })).toBe(
+         'Not known where 1 of 1 came from.'
+      );
       expect([startScope(adsFixture), startScope(adsEarlyFixture), startScope(unsure)]).toEqual(['facebook', 'facebook', 'all']);
    });
 
