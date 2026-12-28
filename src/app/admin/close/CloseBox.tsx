@@ -309,6 +309,11 @@ export default function CloseBox(props: CloseBoxProps) {
                      <h4 id="close-new">
                         New since yesterday <b>{lanes.fresh.length}</b>
                      </h4>
+                     {lanes.fresh.length > newShown.length || allNew ? (
+                        <button aria-expanded={allNew} className="bento-link" onClick={() => setAllNew((v) => !v)} type="button">
+                           {allNew ? 'Show fewer' : `Show all ${lanes.fresh.length}`}
+                        </button>
+                     ) : null}
                   </div>
                   {lanes.fresh.length ? (
                      <ul className="bento-close-rows">
@@ -342,16 +347,6 @@ export default function CloseBox(props: CloseBoxProps) {
                   ) : (
                      <p className="bento-dim bento-close-line">Nobody new is waiting.</p>
                   )}
-                  {lanes.fresh.length > newShown.length || allNew ? (
-                     <button
-                        aria-expanded={allNew}
-                        className="bento-link bento-close-line"
-                        onClick={() => setAllNew((v) => !v)}
-                        type="button"
-                     >
-                        {allNew ? 'Show fewer' : `Show all ${lanes.fresh.length}`}
-                     </button>
-                  ) : null}
                   {pickedNew ? (
                      <div className="bento-close-grid" data-lane="picked">
                         {card(pickedNew, 'small', true)}
@@ -370,20 +365,15 @@ export default function CloseBox(props: CloseBoxProps) {
                         <h4 id="close-soon">
                            On the way <b>{lanes.soon.length}</b>
                         </h4>
+                        {lanes.soon.length > soonShown.length || allSoon ? (
+                           <button aria-expanded={allSoon} className="bento-link" onClick={() => setAllSoon((v) => !v)} type="button">
+                              {allSoon ? 'Show fewer' : `Show all ${lanes.soon.length}`}
+                           </button>
+                        ) : null}
                      </div>
                      <div className="bento-close-grid" data-lane="soon">
                         {soonShown.map((p) => card(p, 'small'))}
                      </div>
-                     {lanes.soon.length > soonShown.length || allSoon ? (
-                        <button
-                           aria-expanded={allSoon}
-                           className="bento-link bento-close-line"
-                           onClick={() => setAllSoon((v) => !v)}
-                           type="button"
-                        >
-                           {allSoon ? 'Show fewer' : `Show all ${lanes.soon.length}`}
-                        </button>
-                     ) : null}
                   </section>
                ) : null}
                {lanes.later.length ? (
@@ -392,6 +382,11 @@ export default function CloseBox(props: CloseBoxProps) {
                         <h4 id="close-later">
                            Just started, or quiet <b>{lanes.later.length}</b>
                         </h4>
+                        {lanes.later.length > laterShown.length || allLater ? (
+                           <button aria-expanded={allLater} className="bento-link" onClick={() => setAllLater((v) => !v)} type="button">
+                              {allLater ? 'Show fewer' : `Show all ${lanes.later.length}`}
+                           </button>
+                        ) : null}
                      </div>
                      <ul className="bento-close-faces">
                         {laterShown.map((p) => (
@@ -413,13 +408,6 @@ export default function CloseBox(props: CloseBoxProps) {
                               </button>
                            </li>
                         ))}
-                        {lanes.later.length > laterShown.length || allLater ? (
-                           <li className="bento-close-all">
-                              <button aria-expanded={allLater} className="bento-link" onClick={() => setAllLater((v) => !v)} type="button">
-                                 {allLater ? 'Show fewer' : `Show all ${lanes.later.length}`}
-                              </button>
-                           </li>
-                        ) : null}
                      </ul>
                      {pickedLater ? (
                         <div className="bento-close-grid" data-lane="picked">

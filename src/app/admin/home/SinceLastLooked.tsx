@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { type AdminHistoryEvent, getRecentStateChanges } from '@/app/admin/adminLiveData';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
+import '@/app/admin/bento/home.css';
 import { Panel, Pill } from '@/app/admin/creditLineUi';
 import { endLook, takeLook } from '@/app/admin/home/lastLook';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
@@ -63,27 +64,28 @@ export default function SinceLastLooked() {
             </>
          }
       >
-         {failed ? <p className="text-sm text-red-300">Couldn&apos;t load what changed. Reload the page to try again.</p> : null}
-         {!events && !failed ? <p className="text-sm text-[#a89bb8]">Loading…</p> : null}
+         {failed ? (
+            <p className="home-say" data-tone="bad" role="alert">
+               Couldn&apos;t load what changed. Reload the page to try again.
+            </p>
+         ) : null}
+         {!events && !failed ? <p className="home-line">Loading…</p> : null}
          {events && !fresh.length && !failed ? (
-            <p className="text-sm text-[#a89bb8]">No changes since {bkkDateTime(new Date(look.since).toISOString())}.</p>
+            <p className="home-line">No changes since {bkkDateTime(new Date(look.since).toISOString())}.</p>
          ) : null}
          {shown.length ? (
-            <ul>
+            <ul className="home-changes">
                {shown.map((event) => (
-                  <li
-                     className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#2a1453] py-2.5 text-sm first:border-t-0 first:pt-0 last:pb-0"
-                     key={event.key}
-                  >
+                  <li key={event.key}>
                      {event.status ? <AdminStatusBadge status={event.status} /> : null}
                      {event.userId ? (
-                        <PersonLink className="font-bold text-white underline-offset-4 hover:underline" trail={trail} userId={event.userId}>
+                        <PersonLink className="home-item-name" trail={trail} userId={event.userId}>
                            {event.name || (event.username ? `@${event.username}` : 'Open person')}
                         </PersonLink>
                      ) : null}
-                     <span className="min-w-0 text-white">{event.label}</span>
-                     {event.detail ? <span className="text-[#a89bb8]">{event.detail}</span> : null}
-                     <span className="ml-auto text-xs text-[#a89bb8]">
+                     <span className="home-change-what">{event.label}</span>
+                     {event.detail ? <span className="home-dim">{event.detail}</span> : null}
+                     <span className="home-change-when">
                         {event.actorName ? `by ${event.actorName} · ` : ''}
                         <time dateTime={event.at}>{bkkDateTime(event.at)}</time>
                      </span>
@@ -92,7 +94,7 @@ export default function SinceLastLooked() {
             </ul>
          ) : null}
          {fresh.length > shown.length ? (
-            <button className="mt-3 text-xs font-bold text-[#b99cff] underline" onClick={() => setAll(true)} type="button">
+            <button className="home-link" onClick={() => setAll(true)} type="button">
                Show all {fresh.length}
             </button>
          ) : null}

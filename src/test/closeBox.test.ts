@@ -158,7 +158,7 @@ describe('Who is close to a loan: the box', () => {
          'On the way 11',
          'Just started, or quiet 60'
       ]);
-      expect(host.querySelectorAll('[data-testid=close-lane-now] [data-size=big]')).toHaveLength(6);
+      expect(host.querySelectorAll('[data-testid=close-lane-now] [data-testid=close-card][data-size=big]')).toHaveLength(6);
       // On the way: the first three, and the one that needs us even though it stands lower.
       expect([...host.querySelectorAll('[data-testid=close-lane-soon] .bento-close-first')].map((n) => n.textContent)).toEqual([
          'Gemma',
@@ -167,7 +167,7 @@ describe('Who is close to a loan: the box', () => {
          'Nestor'
       ]);
       await tap(host, 'Show all 11');
-      expect(host.querySelectorAll('[data-testid=close-lane-soon] [data-size=small]')).toHaveLength(11);
+      expect(host.querySelectorAll('[data-testid=close-lane-soon] [data-testid=close-card][data-size=small]')).toHaveLength(11);
       await tap(host, 'Show fewer');
       // People's data stays out of recordings.
       const box = host.querySelector('[data-testid=close-box]')!;
@@ -193,7 +193,7 @@ describe('Who is close to a loan: the box', () => {
       // Why it needs us stands right above the button.
       expect(maricel.querySelector('.bento-close-why')?.textContent).toBe('All papers are read. Maricel waits for a yes or a no.');
       expect(maricel.querySelector('.bento-close-why')?.nextElementSibling).toBe(mains(maricel)[0]);
-      expect(maricel.getAttribute('aria-label')).toBe('Maricel Santos');
+      expect(maricel.querySelector('article')?.getAttribute('aria-label')).toBe('Maricel Santos');
       // Colour is never the only sign: the row of grains has its count in words.
       expect(maricel.querySelector('.bento-close-steps')?.textContent).toBe('7 of 7 done, waiting 5 hours');
       expect(maricel.querySelectorAll('.bento-close-grains i[data-done]')).toHaveLength(7);
@@ -241,12 +241,23 @@ describe('Who is close to a loan: the box', () => {
       await show();
       const jonast = cardOf('Jonast');
       expect(mains(jonast)[0].textContent).toBe('Let our AI do it');
-      const words = jonast.querySelector('[data-testid=close-words]')!;
+      // The card stays short: the words open on a tap that stands in the same card as the button, and send nothing.
+      expect(jonast.querySelector('[data-testid=close-words]')).toBeNull();
+      expect(jonast.querySelector('.bento-close-why')?.textContent).toBe('Our AI writes to Jonast by Messenger, then keeps reminding.');
+      const see = buttonIn(jonast.querySelector('article')!, 'See the message');
+      expect(see.getAttribute('aria-expanded')).toBe('false');
+      await act(async () => see.click());
+      expect(see.getAttribute('aria-expanded')).toBe('true');
+      expect(onStart).not.toHaveBeenCalled();
+      expect(jonast.querySelector('article blockquote')).toBeNull();
+      const words = jonast.querySelector('[data-testid=close-more] [data-testid=close-words]')!;
       expect(words.textContent).toContain('Our AI sends this by Messenger, then keeps reminding Jonast:');
       expect(words.querySelector('blockquote')?.textContent).toBe(CLOSE_BOARD.people.find((p) => p.first === 'Jonast')!.message!.text);
       expect(words.textContent).toContain('Their button: Send my GCash history');
       expect(jonast.querySelector('.bento-close-new')?.textContent).toBe('New');
       // No reminders after this one: it must not promise them.
+      expect(cardOf('Dodong').querySelector('.bento-close-why')?.textContent).toBe('Our AI writes to Dodong by Messenger and email, once.');
+      await tap(cardOf('Dodong'), 'See the message');
       expect(cardOf('Dodong').querySelector('figcaption')?.textContent).toBe(
          'Our AI sends this by Messenger and email once. After that it is up to them:'
       );
@@ -450,7 +461,7 @@ describe('Who is close to a loan: the box', () => {
       const ana = buttonIn(later, 'Ana Reyes');
       expect(ana.getAttribute('aria-label')).toBe('Ana Reyes. Signed up, nothing else yet');
       await act(async () => ana.click());
-      expect(later.querySelector('[data-testid=close-card]')?.getAttribute('aria-label')).toBe('Ana Reyes');
+      expect(later.querySelector('[data-testid=close-card] article')?.getAttribute('aria-label')).toBe('Ana Reyes');
       await tap(later, 'Show all 60');
       expect(later.querySelectorAll('.bento-close-face')).toHaveLength(60);
    });

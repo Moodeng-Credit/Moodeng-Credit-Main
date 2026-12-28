@@ -168,11 +168,11 @@ export function HomeWorklistView({
       <section aria-labelledby="home-work-title" className="home-card" data-testid="home-work">
          <div className="home-head">
             <div>
-               <h3 id="home-work-title">
+               <h3 id="home-work-title" title="What came in this week, the longest wait first.">
                   <BentoIcon inline name="checks" size={26} />
                   Waiting for our answer
                </h3>
-               {open.length ? <p className="home-sub">What came in this week, the longest wait first.</p> : null}
+               {open.length ? <p className="sr-only">What came in this week, the longest wait first.</p> : null}
             </div>
             {badge ? (
                <p className="home-sum" data-tone="butter">

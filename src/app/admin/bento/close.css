@@ -247,12 +247,6 @@
    outline: 3px solid var(--bento-purple);
    outline-offset: 2px;
 }
-.bento-close-calm img {
-   width: 42px;
-   height: 56px;
-   flex: none;
-   object-fit: contain;
-}
 .bento-close-calm > span {
    display: flex;
    min-width: 0;
@@ -590,18 +584,6 @@
 }
 
 /* Folded: name, what is left, how far, who has it. */
-.bento-close-card[data-folded] .bento-close-who {
-   align-items: flex-start;
-}
-.bento-close-card[data-folded] .bento-close-left {
-   margin-top: 2px;
-   font-size: 15px;
-   font-weight: 700;
-   text-wrap: wrap;
-}
-.bento-close-card[data-folded] .bento-close-news {
-   display: none;
-}
 
 /* Why it needs us, above the button. */
 .bento-close-why {
@@ -630,4 +612,262 @@
 .bento-close-card[data-size='big'] .bento-close-foot {
    margin-top: auto;
    padding-top: 4px;
+}
+
+/* The short card (2026-12-29): every card in a row is the same height, the one next thing sits at the bottom of each,
+   and what opens (the words our AI would send, the chat about them) is a strip under the card as wide as the row. */
+.bento-close-grid {
+   grid-auto-flow: row dense;
+   align-items: stretch;
+}
+.bento-close-cell {
+   display: contents;
+}
+.bento-close-card {
+   gap: 8px;
+   min-width: 0;
+}
+.bento-close-card[data-size='big'] {
+   padding: 14px;
+}
+.bento-photo.bento-close-photo {
+   width: 52px;
+   height: 52px;
+   border-radius: 16px;
+}
+.bento-close-who {
+   align-items: flex-start;
+   gap: 10px;
+}
+.bento-close-first-row {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 2px 8px;
+}
+.bento-close-new {
+   align-self: center;
+   margin-top: 0;
+}
+.bento-close-job,
+.bento-close-what {
+   display: -webkit-box;
+   overflow: hidden;
+   font-size: 14px;
+   -webkit-box-orient: vertical;
+   -webkit-line-clamp: 2;
+   line-clamp: 2;
+}
+.bento-close-what {
+   -webkit-line-clamp: 1;
+   line-clamp: 1;
+}
+.bento-close-wants b {
+   font-size: 24px;
+}
+.bento-close-far {
+   flex-direction: row;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 10px;
+}
+.bento-close-grains {
+   min-width: 96px;
+   flex: 1;
+}
+.bento-close-card[data-size='big'] .bento-close-left {
+   font-size: 17px;
+}
+.bento-close-act {
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   margin-top: auto;
+}
+.bento-close-why {
+   margin: 0;
+   font-size: 14px;
+}
+.bento-close-calm {
+   flex-direction: column;
+   align-items: stretch;
+   gap: 1px;
+   padding: 8px 12px;
+   font-size: 14px;
+}
+.bento-close-calm b {
+   font-size: 15px;
+}
+.bento-close-plan {
+   font-weight: 600;
+}
+.bento-close-card[data-size='big'] .bento-close-foot {
+   margin: -2px 0 -8px;
+   padding-top: 0;
+}
+.bento-close-foot .bento-link {
+   font-size: 14px;
+}
+.bento-close-foot > :last-child {
+   margin-left: auto;
+}
+.bento-close-see {
+   font-weight: 800;
+}
+.bento-close-card[data-size='small'] .bento-close-who {
+   align-items: flex-start;
+}
+.bento-close-card[data-size='small'] .bento-close-left {
+   margin-top: 2px;
+   font-size: 15px;
+   font-weight: 700;
+   text-wrap: wrap;
+}
+.bento-close-fold {
+   margin: auto 0 -6px;
+   min-height: 48px;
+}
+.bento-close-fold .bento-btn.bento-close-go {
+   min-width: 0;
+   flex: 1;
+}
+
+.bento-close-panel {
+   display: flex;
+   min-width: 0;
+   flex-direction: column;
+   gap: 10px;
+   grid-column: 1 / -1;
+   border-radius: 18px;
+   background: #fff;
+   padding: 6px 14px 14px;
+   box-shadow: inset 0 0 0 2px var(--bento-taro-edge);
+}
+.bento-close-panel-top {
+   display: flex;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px;
+   min-height: 44px;
+}
+.bento-close-panel-top p {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: baseline;
+   gap: 2px 10px;
+   margin: 0;
+   min-width: 0;
+   font-size: 14px;
+}
+.bento-close-panel-top b {
+   font: 800 18px/1.2 var(--bento-title);
+}
+.bento-close-panel-next {
+   display: flex;
+   max-width: 520px;
+   flex-direction: column;
+   gap: 8px;
+}
+.bento-close-panel .bento-close-bubble {
+   max-width: 640px;
+   margin: 0;
+   background: var(--bento-rice, #fffcf5);
+   box-shadow: none;
+}
+.bento-close-panel .bento-close-bubble::before {
+   content: none;
+}
+.bento-close-panel .bento-close-foot {
+   margin: -6px 0;
+   justify-content: flex-start;
+}
+.bento-close-panel .bento-close-ask {
+   max-width: 640px;
+   box-shadow: none;
+   padding: 0;
+}
+.bento-close-grains {
+   min-width: 0;
+   flex: none;
+}
+.bento-close-grains i {
+   width: 13px;
+   flex: none;
+}
+.bento-close-card[data-size='small'] .bento-close-grains i {
+   width: auto;
+   flex: 1;
+}
+.bento-close-card[data-size='small'] .bento-close-grains {
+   flex: 1;
+}
+.bento-close-quiet {
+   display: flex;
+   min-height: 48px;
+   align-items: center;
+   border-radius: 16px;
+   background: rgb(255 255 255 / 0.6);
+   padding: 6px 12px;
+}
+.bento-close-fold .bento-btn.bento-close-go {
+   min-height: 44px;
+   padding: 6px 12px;
+   font-size: 16px;
+   line-height: 1.15;
+}
+.bento-close-fold .bento-state {
+   font-size: 14px;
+   line-height: 1.2;
+}
+/* The button for everybody stands on the line of the first shelf's name when there is room. */
+.bento-close-tray > .bento-close-all:not([data-open]) {
+   min-height: 0;
+   margin: 0 6px 10px;
+}
+@container close (min-width: 640px) {
+   .bento-close-tray > .bento-close-all:not([data-open]) {
+      float: right;
+      margin: 0 6px 8px 14px;
+   }
+}
+.bento-close-tray > section {
+   clear: none;
+}
+.bento-close-tray::after {
+   content: '';
+   display: block;
+   clear: both;
+}
+.bento-close-face {
+   width: 68px;
+}
+.bento-close-card[data-size='big'] .bento-close-grains i {
+   width: 10px;
+}
+.bento-close-card[data-size='big'] .bento-close-grains {
+   gap: 3px;
+}
+.bento-close-more svg {
+   transition: transform 0.15s;
+}
+.bento-close-more[aria-expanded='true'] svg {
+   transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+   .bento-close-more svg {
+      transition: none;
+   }
+}
+.bento-close-new {
+   font-size: 14px;
+}
+.bento-close-faces {
+   gap: 2px;
+}
+.bento-close-face {
+   width: 70px;
+   font-size: 14px;
+}
+.bento-close-flag {
+   font-size: 14px;
 }

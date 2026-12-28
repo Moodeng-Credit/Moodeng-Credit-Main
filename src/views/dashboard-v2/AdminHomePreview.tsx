@@ -110,6 +110,9 @@ const note = (n: number, name: string, lines: string[]): OpenTeamNote => ({
 });
 const NOTES: OpenTeamNote[] = [
    note(1, 'Mango Santos', ['Agreed on Messenger: pays $11 on Dec 30 and the rest on Jan 5. No fee.']),
+   note(2, 'Pandan Cruz', [
+      'Wrote on Messenger on Dec 20 that the phone was stolen and somebody else took the money out of the wallet. Looks like they were scammed, so no reminders with a fee until George has looked at the chat.'
+   ]),
    note(3, 'Ube Reyes', [
       'Phone is broken, answers only on Messenger in the evening.',
       'Sister can be asked too.',
@@ -232,7 +235,7 @@ type State = (typeof STATES)[number];
 /**
  * Dev only: Admin → Home with made-up people, no account and no calls to the database.
  * ?state=full (default: 13 late, nobody contacted yet) | contacted (promises and nudges saved) | notes (team notes on
- * two people) | names (decisions with their names) | empty (nobody late, nothing waiting) | loading | failed (reads
+ * three people) | names (decisions with their names) | empty (nobody late, nothing waiting) | loading | failed (reads
  * failed, the data check found something) | nohistory (what we already did could not be read). &folds=open opens the
  * shut parts. The shell's side menu is left out; its room is kept free on a wide screen.
  */
