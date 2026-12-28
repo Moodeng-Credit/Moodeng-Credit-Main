@@ -87,8 +87,13 @@ export default function BillRow({
 }) {
    const words = billWords(bill, data);
    const person = billPerson(bill);
+   // Why and since when, as one line.
+   const sentence = `${[words.what, words.when]
+      .filter((part): part is string => Boolean(part))
+      .map((part) => part.replace(/\.$/, ''))
+      .join('. ')}.`;
    return (
-      <li className="money-row" data-bill={bill.key} data-tone={bill.blocked ? 'quiet' : bill.due ? undefined : 'quiet'}>
+      <li className="money-row money-bill" data-bill={bill.key} data-tone={bill.blocked ? 'quiet' : bill.due ? undefined : 'quiet'}>
          <label className="money-check money-row-lead">
             <input
                aria-label={`Pay ${bill.title}`}
@@ -115,14 +120,13 @@ export default function BillRow({
             ) : null}
          </div>
          <div className="money-row-more">
-            <p>{words.what}</p>
-            {words.when ? <p>{words.when}</p> : null}
+            <p>{sentence}</p>
+            {words.code ? <LoanCode code={words.code} /> : null}
             {bill.blocked ? (
                <BentoState tone="warn">{bill.blocked}</BentoState>
             ) : bill.vault === 'unpaid' ? (
                <BentoState tone="warn">Paying covers it from our own money.</BentoState>
             ) : null}
-            {words.code ? <LoanCode code={words.code} /> : null}
          </div>
       </li>
    );
