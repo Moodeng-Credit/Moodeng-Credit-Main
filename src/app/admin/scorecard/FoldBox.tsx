@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from 'react';
+import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 
 import { ChevronDown } from 'lucide-react';
 
@@ -19,9 +19,23 @@ const FILL: Record<Tone, string> = {
    group: 'bg-[#1c0a3a]'
 };
 
+/** The quiet link that opens something under it and closes it again: one look for all of them. */
+export function FoldLink({ open, children, ...button }: Omit<ComponentProps<'button'>, 'type' | 'className'> & { open: boolean }) {
+   return (
+      <button {...button} aria-expanded={open} className={LINK_BTN} type="button">
+         {children}
+         <ChevronDown
+            aria-hidden="true"
+            className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+         />
+      </button>
+   );
+}
+
 export function FoldBox({
    name,
    title,
+   titleTestId,
    tone = 'plain',
    className = '',
    children
@@ -29,6 +43,7 @@ export function FoldBox({
    /** Its name for tests: `data-box`. */
    name: string;
    title: string;
+   titleTestId?: string;
    tone?: Tone;
    className?: string;
    children: ReactNode;
@@ -46,7 +61,7 @@ export function FoldBox({
       >
          {/* A strip, not a border: the light look paints all four borders one colour. */}
          {tone === 'ask' ? <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-amber-400" /> : null}
-         <Title className={group ? 'text-sm font-bold text-[#cfc6dd]' : `mb-1 ${BOX_TITLE}`} id={id}>
+         <Title className={group ? 'text-sm font-bold text-[#cfc6dd]' : `mb-1 ${BOX_TITLE}`} data-testid={titleTestId} id={id}>
             {title}
          </Title>
          {children}
@@ -81,19 +96,9 @@ export function MoreDetail({ children }: { children: ReactNode }) {
    const id = useId();
    return (
       <div data-testid="more-detail">
-         <button
-            aria-controls={open ? id : undefined}
-            aria-expanded={open}
-            className={LINK_BTN}
-            onClick={() => setOpen((v) => !v)}
-            type="button"
-         >
+         <FoldLink aria-controls={open ? id : undefined} onClick={() => setOpen((v) => !v)} open={open}>
             More detail
-            <ChevronDown
-               aria-hidden="true"
-               className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
-            />
-         </button>
+         </FoldLink>
          {open ? (
             <div className="mt-1.5 space-y-2" id={id}>
                {children}
