@@ -8,20 +8,19 @@
 // Telegram). It also makes sure nobody is asked twice (public.start_web_pay_proof, migration 20261228170000).
 // 8:00 to 21:00 in Manila, never while a person of the team is in the chat (2 hours), 5 people a run.
 //
-// Not to somebody with a loan request or another link waiting: a new link would put that request on hold and later remove it
-// (app_private.proof_hold_needed, proof_guard_rows), and nothing here may work as a no.
+// Not under ₱1,000 on such days together, and not to somebody with a loan request or another link waiting. The link never puts
+// a request on hold and never removes one (the same migration): nothing here works as a no.
 // Switch: telegram_bot_settings.web_pay_ask = 'on'. Anything else, or no row = off.
 import { GAMBLING_FLAG } from './incomeDocs.ts';
 import { teamStepIn } from './messengerIncomeDocReply.ts';
 import { TEAM_QUIET_MS } from './preScreenLoop.ts';
-import { sendMessage } from './proofRequests.ts';
+import { sendMessage, WEB_PAY_CHECK } from './proofRequests.ts';
 import {
    type DocRow,
    hasNamedBets,
    type ScanRow,
    type UserRow,
    WEB_ASK_DAYS,
-   WEB_PAY_CHECK,
    type WebPayAsk,
    webPayPapers,
    whoToAsk
@@ -52,7 +51,7 @@ const isDaytime = (now: number) => {
 };
 
 type LinkRow = { user_id: string; status: string; created_by: string | null; created_at: string; expires_at: string };
-type Found = { asks: WebPayAsk[]; waiting: number };
+type Found = { asks: WebPayAsk[]; waiting: number; small: number };
 
 const load = async (svc: Svc, now: number): Promise<Found> => {
    const ago = (days: number) => new Date(now - days * DAY).toISOString();
@@ -81,7 +80,7 @@ const load = async (svc: Svc, now: number): Promise<Found> => {
    ]);
    const papers = webPayPapers(docs, scans, now);
    const ids = [...papers.keys()];
-   if (!ids.length) return { asks: [], waiting: 0 };
+   if (!ids.length) return { asks: [], waiting: 0, small: 0 };
    const [users, bets, whose, links, loans] = await Promise.all([
       rows<UserRow>(
          'users',
@@ -128,12 +127,12 @@ const load = async (svc: Svc, now: number): Promise<Found> => {
       ...links.filter((l) => l.status === 'submitted' || (l.status === 'open' && Date.parse(l.expires_at) > now)).map((l) => l.user_id),
       ...loans.map((l) => l.borrower_user_id)
    ]);
-   const all = whoToAsk(papers, users, never);
+   const { asks: all, small } = whoToAsk(papers, users, never);
    const asks = all.filter((a) => !busy.has(a.user_id));
-   return { asks, waiting: all.length - asks.length };
+   return { asks, waiting: all.length - asks.length, small };
 };
 
-/** Never throws. `waiting` = left out because a request or another link of theirs is waiting. */
+/** Never throws. `waiting` = left out because a request or another link of theirs is waiting, `small` = under ₱1,000 in all. */
 export const webPayAskRun = async (svc: Svc, opts: { dry?: boolean } = {}, out: Deps = deps): Promise<Record<string, unknown>> => {
    try {
       const dry = opts.dry === true;
@@ -145,7 +144,7 @@ export const webPayAskRun = async (svc: Svc, opts: { dry?: boolean } = {}, out: 
       if (!isDaytime(now) && !dry) return { night: true };
 
       const since = new Date(now - TEAM_QUIET_MS).toISOString();
-      const { asks, waiting } = await load(svc, now);
+      const { asks, waiting, small } = await load(svc, now);
       const would: Array<Record<string, unknown>> = [];
       let [asked, held, failed] = [0, 0, 0];
       for (const a of asks) {
@@ -172,8 +171,8 @@ export const webPayAskRun = async (svc: Svc, opts: { dry?: boolean } = {}, out: 
          }
       }
       return dry
-         ? { ok: true, dry, switch: on ? 'on' : 'off', night: !isDaytime(now), held, waiting, failed, would }
-         : { ok: true, asked, held, waiting, failed };
+         ? { ok: true, dry, switch: on ? 'on' : 'off', night: !isDaytime(now), held, waiting, small, failed, would }
+         : { ok: true, asked, held, waiting, small, failed };
    } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
       console.error('[web pay ask] run failed', why);

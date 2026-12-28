@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
-import { addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, whyAgain } from './proofRequests.ts';
+import { addedSince, BETTING_RULE, historiesOnFile, PAPERS_RULE, sendMessage, sendProofRequest, signupShort, WEB_PAY_CHECK, whyAgain } from './proofRequests.ts';
 
 const items = [
    { id: 'papers_history', kind: 'proof' as const, label: 'One month of GCash or bank history' },
@@ -25,6 +25,21 @@ Deno.test('the papers rule: waiting, not rejected, and what to send', () => {
    assertEquals(sendMessage(items, null, PAPERS_RULE), {
       title: 'One more thing for your loan 📎',
       body: 'Your request is waiting, not rejected. Please send: One month of GCash or bank history, Payslips for the whole month. It takes about 2 minutes, no sign-in needed.'
+   });
+});
+
+Deno.test('one Web Pay payment: no call is thanked for, no request is said to wait, betting is not named', () => {
+   const web = [{ id: 'web_pay_screen', kind: 'proof' as const, label: 'Screenshot of one Web Pay payment' }];
+   const said = sendMessage(web, null, WEB_PAY_CHECK);
+   assertEquals(said, {
+      title: 'One more thing for your loan 📎',
+      body: 'We looked at the GCash history you sent. Some online payments in it do not show who got the money. Please send a screenshot of one of them. Tap below to see which ones. It takes about 2 minutes, no sign-in needed.'
+   });
+   assert(!/gambl|casino|\bbets?\b|betting|sabong|bingo|slot|lotto|games?|gaming/i.test(`${said.title} ${said.body}`));
+   // The note of an "Ask again" wins.
+   assertEquals(sendMessage(web, 'Please send a clear photo.', WEB_PAY_CHECK), {
+      title: 'We need a bit more from you',
+      body: 'Please send a clear photo. Tap below to add it — it only takes a minute.'
    });
 });
 

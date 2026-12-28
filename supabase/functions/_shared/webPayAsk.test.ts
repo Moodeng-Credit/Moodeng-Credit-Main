@@ -6,6 +6,7 @@ import { nameOf } from './askMissing.ts';
 import {
    type DocRow,
    hasNamedBets,
+   isEnough,
    pickWebPay,
    type ScanRow,
    type UserRow,
@@ -137,7 +138,7 @@ Deno.test('who can be asked', () => {
       messenger_psid: 'chat-a',
       ...o
    });
-   const ask = (users: UserRow[], skip: string[] = []) => whoToAsk(papers, users, new Set(skip)).length;
+   const ask = (users: UserRow[], skip: string[] = []) => whoToAsk(papers, users, new Set(skip)).asks.length;
    for (const o of [{}, { loan_access_status: 'approved' }, { messenger_psid: null }, { market: null }]) assertEquals(ask([user(o)]), 1);
    for (const o of [
       { loan_access_status: 'rejected' },
@@ -156,4 +157,35 @@ Deno.test('only a red flag is betting by name', () => {
    assert(hasNamedBets([{ code: 'gambling', severity: 'red' }]));
    assert(!hasNamedBets([{ code: 'gambling', severity: 'orange' }, flag]));
    assert(!hasNamedBets(null));
+});
+
+Deno.test('only more than small change: ₱1,000 on all such days of one paper together', () => {
+   const run = (d: string, php: number) => ({ d, n: 3, php });
+   assert(!isEnough({ runs: [] }));
+   assert(!isEnough({ runs: [run('2026-12-17', 999)] }));
+   assert(!isEnough({ runs: [run('2026-12-17', 999.99)] }));
+   assert(isEnough({ runs: [run('2026-12-17', 1000)] }));
+   assert(isEnough({ runs: [run('2026-12-15', 333.4), run('2026-12-16', 333.3), run('2026-12-17', 333.3)] }));
+});
+
+Deno.test('small change is left out and counted; two small papers are not added up', () => {
+   const user: UserRow = {
+      id: 'b',
+      is_test: false,
+      market: 'PH',
+      account_status: 'active',
+      loan_access_status: null,
+      blocked_for_good_at: null,
+      ghosted_at: null,
+      messenger_psid: null
+   };
+   const who = (scans: ScanRow[]) => {
+      const r = whoToAsk(webPayPapers([], scans, NOW), [user], new Set());
+      return [r.asks.map((a) => a.run.d), r.small];
+   };
+   const small = scan({ web_pays: [{ d: '2026-12-16', n: 9, php: 600 }] });
+   const enough = scan({ web_pays: [{ d: '2026-12-17', n: 3, php: 1000 }] });
+   assertEquals(who([small]), [[], 1]);
+   assertEquals(who([small, small]), [[], 1]);
+   assertEquals(who([small, enough]), [['2026-12-17'], 0]);
 });

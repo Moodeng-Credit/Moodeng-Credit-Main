@@ -1,6 +1,7 @@
 // Invented people and amounts only. The database here really filters, so a wrong filter in the runner shows.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
+import { sendMessage, WEB_PAY_CHECK } from './proofRequests.ts';
 import { type Deps, webPayAskRun } from './webPayAskRun.ts';
 import { webMaybeDetail, webRuns } from './webPays.ts';
 
@@ -79,7 +80,7 @@ const world = (w: World = {}) => {
    };
    return { db, read, made, team, run: (o: { dry?: boolean } = {}) => webPayAskRun({ from, rpc }, o, out) };
 };
-const NOTHING = { ok: true, asked: 0, held: 0, waiting: 0, failed: 0 };
+const NOTHING = { ok: true, asked: 0, held: 0, waiting: 0, small: 0, failed: 0 };
 
 Deno.test('one link, once', async () => {
    const w = world();
@@ -169,7 +170,7 @@ Deno.test('five a run, the rest next time', async () => {
 });
 
 Deno.test('a sign-up history: only the saved day, so no list', async () => {
-   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-17', n: 4, php: 400 }] };
+   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-17', n: 4, php: 1400 }] };
    const w = world({ db: { income_documents: [], document_scans: [scan] } });
    await w.run();
    const item = w.made[0].p_items[0];
@@ -182,7 +183,7 @@ Deno.test('dry: who, the item and the message, also when off and at night; nothi
    assertEquals([r.switch, r.night, r.would.length], ['off', true, 1]);
    assertEquals([r.would[0].user, r.would[0].run], ['person-a', { d: '2026-12-17', n: 5, php: 1725 }]);
    assertEquals(r.would[0].item.list.length, 5);
-   assert(r.would[0].message.title && r.would[0].message.body);
+   assertEquals(r.would[0].message, sendMessage([r.would[0].item], null, WEB_PAY_CHECK));
    assertEquals([w.made, w.db.proof_requests], [[], []]);
    assertEquals(((await world({ db: many(7) }).run({ dry: true })) as Any).would.length, 5);
 });
@@ -193,4 +194,12 @@ Deno.test('something can not be read: nobody is asked, and it does not throw', a
       assertEquals((await w.run()).ok, false, broken);
       assertEquals(w.made, [], broken);
    }
+});
+
+Deno.test('small change: nobody is asked, and it is counted', async () => {
+   const scan = { user_id: ID, origin: 'intake_card', created_at: ago(1), web_pays: [{ d: '2026-12-17', n: 9, php: 999 }] };
+   const w = world({ db: { income_documents: [], document_scans: [scan] } });
+   assertEquals(await w.run(), { ...NOTHING, small: 1 });
+   assertEquals(((await w.run({ dry: true })) as Any).small, 1);
+   assertEquals(w.made, []);
 });

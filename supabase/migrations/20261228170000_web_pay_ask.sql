@@ -3,11 +3,13 @@
 --
 -- 1) start_web_pay_proof: kyc-cross-check makes the link here. Once in 60 days. It goes out like every proof link.
 -- 2) the job: every 30 minutes, 8 am to 9 pm in Manila, kyc-cross-check {"web_pay_ask": true} (webPayAskRun.ts).
--- Nobody is approved, turned down or put on hold by any of this. Somebody with a loan request or another link waiting is not
--- asked: the newest link is what holds a request and later removes it (proof_hold_needed, proof_guard_rows).
+-- 3) proof_hold_needed, proof_guard_rows: the newest link holds a request and later removes it. They no longer see this link,
+--    so it never puts a request on hold, never removes one, and never takes the place of a link that does.
+-- Nobody is approved or turned down by any of this. Somebody with a loan request or another link waiting is not asked.
 --
 -- Switch: telegram_bot_settings.web_pay_ask = on. No row = off, and none is added here: George reads the words first.
--- ROLLBACK: delete the setting; select cron.unschedule('web-pay-ask-30min'); drop the functions below.
+-- ROLLBACK: delete the setting; select cron.unschedule('web-pay-ask-30min'); drop the functions below; take
+--   "p.created_by is distinct from 'Web Pay check'" out of app_private.proof_hold_needed and app_private.proof_guard_rows again.
 
 create or replace function app_private.web_pay_ask_on()
 returns boolean
@@ -46,7 +48,7 @@ begin
   if not exists (select 1 from public.users u where u.id = p_user and not coalesce(u.is_test, false) and coalesce(u.market, 'PH') <> 'ID'
                  and coalesce(u.loan_access_status::text, 'none') <> 'rejected'
                  and u.blocked_for_good_at is null and u.ghosted_at is null and u.account_status::text = 'active') then return null; end if;
-  -- This link would hold, and later remove, a request that waits, and take the place of a link that holds one.
+  -- One thing at a time: a request or another link of theirs is waiting.
   if exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.loan_status::text = 'Requested' and l.funded_at is null
              and l.created_at > now() - interval '7 days')   -- older ones are expired, as in proof_guard_rows
      or exists (select 1 from public.proof_requests r where r.user_id = p_user
@@ -91,6 +93,32 @@ $function$;
 revoke all on function app_private.web_pay_ask_on(), app_private.web_pay_asked(uuid), app_private.web_pay_ask(),
   public.start_web_pay_proof(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.start_web_pay_proof(uuid, jsonb) to service_role;
+
+-- The link never holds or removes a request. The live functions, with only this piece changed; safe to run twice.
+do $patch$
+declare
+  v_def text;
+  v_new text;
+begin
+  v_def := pg_get_functiondef('app_private.proof_hold_needed(public.loans)'::regprocedure);
+  if position('Web Pay check' in v_def) = 0 then
+    v_new := regexp_replace(v_def,
+      $a$(from\s+public\.proof_requests\s+p\s+where\s+p\.user_id\s*=\s*p_loan\.borrower_user_id)(\s+order\s+by)$a$,
+      $b$\1 and p.created_by is distinct from 'Web Pay check'\2$b$);
+    if v_new = v_def then raise exception 'proof_hold_needed changed: the piece is not there'; end if;
+    execute v_new;
+  end if;
+
+  v_def := pg_get_functiondef('app_private.proof_guard_rows(timestamptz)'::regprocedure);
+  if position('Web Pay check' in v_def) = 0 then
+    v_new := regexp_replace(v_def,
+      $a$(select\s+distinct\s+on\s*\(p\.user_id\)\s+p\.\*,\s*coalesce\(p\.sent_at,\s*p\.created_at\)\s+as\s+asked_at\s+from\s+public\.proof_requests\s+p)(\s+order\s+by)$a$,
+      $b$\1 where p.created_by is distinct from 'Web Pay check'\2$b$);
+    if v_new = v_def then raise exception 'proof_guard_rows changed: the piece is not there'; end if;
+    execute v_new;
+  end if;
+end;
+$patch$;
 
 -- On the shared connection (docs/SCHEDULED_JOBS.md).
 select cron.schedule('web-pay-ask-30min', '27,57 * * * *', 'select app_private.web_pay_ask()');

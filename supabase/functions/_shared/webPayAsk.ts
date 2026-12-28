@@ -16,8 +16,6 @@ import { isWebPay, isWebPayFind, mostWebRuns, savedWebRuns, type WebRun, webRuns
 type Flag = { code?: unknown; severity?: unknown; detail?: unknown };
 const flagsOf = (v: unknown): Flag[] => (Array.isArray(v) ? v.filter((f) => !!f && typeof f === 'object') : []);
 
-/** proof_requests.created_by of these links. */
-export const WEB_PAY_CHECK = 'Web Pay check';
 export const WEB_PAY_ITEM = 'web_pay_screen';
 export type WebPayItem = { id: string; kind: 'proof'; label: string; hint: string; list?: PickedPayment[] };
 const MOST_LISTED = 5;
@@ -47,6 +45,12 @@ export const webPaysOf = (rows: readonly Row[] | null | undefined, day: string):
 
 /** `rows` null = only the runs were saved, not the lines. */
 export type WebPaper = { runs: WebRun[]; rows: readonly Row[] | null };
+/** Less than this on all such days of a paper together is small change: they are not asked. */
+export const WEB_PAY_ASK_MIN_PHP = 1000;
+/** Is it enough money to ask about? Every day with a run in this one paper counts. Pure. */
+export const isEnough = (paper: Pick<WebPaper, 'runs'>): boolean =>
+   paper.runs.reduce((sum, r) => sum + Math.round(r.php * 100), 0) >= WEB_PAY_ASK_MIN_PHP * 100;
+
 /** The day to ask about: the most payments, then the most money. With it what the link asks for. Pure. */
 export const pickWebPay = (papers: readonly WebPaper[]): { run: WebRun; item: WebPayItem } | null => {
    const run = mostWebRuns(papers.map((p) => p.runs)).sort((a, b) => b.n - a.n)[0];
@@ -112,12 +116,24 @@ const isOpen = (u: UserRow) =>
 /** Betting found by name on a paper: other questions already ask about it. Pure. */
 export const hasNamedBets = (flags: unknown): boolean => flagsOf(flags).some((f) => f.code === GAMBLING_FLAG && f.severity === 'red');
 
-/** Who can be asked, and for what. `skip` = betting by name, asked before, or a link or request of theirs is waiting. Pure. */
-export const whoToAsk = (papers: ReadonlyMap<string, WebPaper[]>, users: readonly UserRow[], skip: ReadonlySet<string>): WebPayAsk[] => {
+/**
+ * Who can be asked, and for what. `skip` = betting by name, or asked before. `small` = how many are left out because no paper
+ * of theirs shows enough money. Pure.
+ */
+export const whoToAsk = (
+   papers: ReadonlyMap<string, WebPaper[]>,
+   users: readonly UserRow[],
+   skip: ReadonlySet<string>
+): { asks: WebPayAsk[]; small: number } => {
    const byId = new Map(users.map((u) => [u.id, u]));
-   return [...papers].flatMap(([user_id, theirs]) => {
+   const asks: WebPayAsk[] = [];
+   let small = 0;
+   for (const [user_id, theirs] of papers) {
       const u = byId.get(user_id);
-      const pick = pickWebPay(theirs);
-      return u && pick && isOpen(u) && !skip.has(user_id) ? [{ user_id, contact_id: u.messenger_psid, ...pick }] : [];
-   });
+      if (!u || !isOpen(u) || skip.has(user_id)) continue;
+      const pick = pickWebPay(theirs.filter(isEnough));
+      if (pick) asks.push({ user_id, contact_id: u.messenger_psid, ...pick });
+      else small++;
+   }
+   return { asks, small };
 };

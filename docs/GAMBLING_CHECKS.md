@@ -328,9 +328,10 @@ not added to what was bet. The team is told (the paper, the statement card, the 
 **Asking them for one of those payments** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
 `web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for a screenshot of one of the payments of the
 day with the most of them: that screen names who got the money. The page lists up to five of them. Fixed words that never name
-betting. Every 30 minutes from 8:00 to 21:00 in Manila, for papers of the last 7 days, once in 60 days, 5 people a run. Not to a
-closed account, not when betting was already found by name, not while the team is in the chat, and not while a loan request or
-another link of theirs is waiting (a new link would hold that request and later remove it). Switch
+betting. Every 30 minutes from 8:00 to 21:00 in Manila, for papers of the last 7 days, once in 60 days, 5 people a run. Only when
+the days with 3 or more add up to ₱1,000 or more in one paper. Not to a closed account, not when betting was already found by
+name, not while the team is in the chat, and not while a loan request or another link of theirs is waiting. The link never puts a
+request on hold and never removes one (`proof_hold_needed` and `proof_guard_rows` leave it out). Switch
 `telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who and
 the words and sends nothing.
 
