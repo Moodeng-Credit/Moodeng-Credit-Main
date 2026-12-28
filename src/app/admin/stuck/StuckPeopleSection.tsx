@@ -2,17 +2,18 @@
 
 import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ChevronDown, RotateCw, Search, Send } from 'lucide-react';
+import { ChevronDown, Search, Send } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
+import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/path.css';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
-import { PageIcon } from '@/app/admin/PageIcon';
 import { bkk } from '@/app/admin/requestPipeline';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import MissingItems from '@/app/admin/stuck/MissingItems';
 import { PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
 import { pathStops, stopWords } from '@/app/admin/stuck/pathStops';
@@ -39,6 +40,8 @@ import UnstickLink, { useClaudeFolder } from '@/app/admin/stuck/UnstickLink';
 import UpdateBox from '@/app/admin/stuck/UpdateBox';
 import { saveTrail } from '@/app/admin/trail/adminTrail';
 
+import { PATH_KEYS, pathLabel } from '../../../../supabase/functions/_shared/personPath';
+
 // Approvals → Stuck people (/admin/stuck): everyone who started, is not finished and stopped in the last 7 days. Each has
 // a line of dots, one for every part of the way to a loan: what is done, what is missing, and the dot they stand on
 // (PathLine.tsx). What is missing is red, and a button: it says what came, what counts and what to do (MissingItems.tsx).
@@ -51,6 +54,13 @@ import { saveTrail } from '@/app/admin/trail/adminTrail';
 const PAGE = 60;
 const isTab = (v: string | null): v is TabKey => TABS.some((t) => t.key === v);
 const errorWords = (e: unknown) => (e instanceof Error ? e.message : ((e as { message?: string } | null)?.message ?? 'That did not work.'));
+
+/** What the shut fold says: the dot picked, else the dot most people stand on. */
+const standHint = (steps: Record<StepKey, number>, picked: StepKey | null) => {
+   if (picked) return `Only ${picked === 'other' ? 'not on a dot' : pathLabel(picked)}`;
+   const [key, n] = PATH_KEYS.map((k) => [k, steps[k]] as const).reduce((a, b) => (b[1] > a[1] ? b : a));
+   return n ? `Most at ${pathLabel(key)}: ${n}` : '';
+};
 
 type Props = {
    /** For tests and the look check: skip the database. facts = null: the database does not have the list yet. */
@@ -165,10 +175,7 @@ export default function StuckPeopleSection({ preview }: Props) {
    if (off) {
       return (
          <section className="bento bento-stuck" data-testid="stuck-people">
-            <h1>
-               <PageIcon tab="stuck" />
-               Stuck people
-            </h1>
+            <BentoPageHead tab="stuck" title="Stuck people" />
             <p className="mt-3" data-testid="stuck-off">
                This list is not ready yet. It shows here as soon as it is switched on.
             </p>
@@ -178,58 +185,37 @@ export default function StuckPeopleSection({ preview }: Props) {
 
    return (
       <section className="bento bento-stuck ph-no-capture" data-clarity-mask="true" data-testid="stuck-people">
-         <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <h1>
-               <PageIcon tab="stuck" />
-               Stuck people
-            </h1>
-            {preview ? null : (
+         <BentoPageHead
+            help={
                <>
-                  <button type="button" disabled={loading} onClick={() => void load(true)} className="bento-link">
-                     <RotateCw
-                        aria-hidden
-                        className={`size-[18px] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
-                        strokeWidth={2.4}
-                     />
-                     {loading ? 'Loading' : 'Refresh'}
-                  </button>
-                  {loaded && !error ? (
-                     <span className="bento-dim">
-                        Updated{' '}
-                        {new Date(now).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' })}{' '}
-                        Bangkok
-                     </span>
-                  ) : null}
+                  <p className="bento-stuck-about">
+                     How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS}{' '}
+                     days, and everyone who still waits for your yes or no. Somebody who has not sent the interview leaves the list when
+                     they do not answer us for a day. Red is missing: tap it to see why and what counts. Tap a person to see more.
+                  </p>
+                  <PathKeyLine />
                </>
-            )}
-         </div>
-         <p className="bento-stuck-about">
-            How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days,
-            and everyone who still waits for your yes or no. Somebody who has not sent the interview leaves the list when they do not answer
-            us for a day. Red is missing: tap it to see why and what counts. Tap a person to see more.
-         </p>
+            }
+            loading={loading}
+            onRefresh={preview ? undefined : () => void load(true)}
+            tab="stuck"
+            title="Stuck people"
+            updatedAt={!preview && loaded && !error ? now : null}
+         />
 
-         <div role="group" aria-label="Whose move" className="bento-chips">
-            {TABS.map((t) => (
-               <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={tab === t.key}
-                  onClick={() => pick({ list: t.key, step: null })}
-                  className="bento-chip"
-               >
-                  {t.label}
-                  <b>{loaded && !error ? counts[t.key] : '–'}</b>
-               </button>
-            ))}
+         <div className="bento-stuck-top">
+            <BentoChips
+               chips={TABS.map((t) => ({ id: t.key, label: t.label, count: loaded && !error ? counts[t.key] : null }))}
+               label="Whose move"
+               onPick={(key) => pick({ list: key, step: null })}
+               picked={tab}
+            />
+            {view.steps && loaded && !error && rows.length ? (
+               <BentoFold hint={standHint(view.steps, view.step)} startOpen={Boolean(view.step)} title="Where they stand">
+                  <PathCounts onPick={(key) => pick({ step: key })} picked={view.step} steps={view.steps} />
+               </BentoFold>
+            ) : null}
          </div>
-
-         {view.steps && loaded && !error && rows.length ? (
-            <>
-               <PathCounts onPick={(key) => pick({ step: key })} picked={view.step} steps={view.steps} />
-               <PathKeyLine />
-            </>
-         ) : null}
          {rows.length && !paths && !loading && !error ? (
             <p className="bento-notice" role="status">
                <BentoState tone="warn">The dots could not be loaded. The list itself is right. Tap Refresh to try again.</BentoState>
@@ -251,36 +237,37 @@ export default function StuckPeopleSection({ preview }: Props) {
                   className="bento-field"
                />
             </label>
-            <div className="bento-stuck-toggles">
-               <button type="button" aria-pressed={week} onClick={() => setWeek((v) => !v)} className="bento-step">
-                  Joined this week
-               </button>
-               {view.steps?.other ? (
-                  <button
-                     type="button"
-                     aria-pressed={view.step === 'other'}
-                     onClick={() => pick({ step: view.step === 'other' ? null : 'other' })}
-                     className="bento-step"
-                  >
-                     Not on a dot
-                     <b>{view.steps.other}</b>
+            <div className="bento-stuck-picks">
+               <div role="group" aria-label="Who comes first" className="bento-stuck-steps">
+                  {SORTS.map((s) => (
+                     <button
+                        key={s.key}
+                        type="button"
+                        aria-pressed={sort === s.key}
+                        onClick={() => setSort(s.key)}
+                        className="bento-step"
+                        title={s.hint}
+                     >
+                        {s.label}
+                     </button>
+                  ))}
+               </div>
+               <div className="bento-stuck-toggles">
+                  <button type="button" aria-pressed={week} onClick={() => setWeek((v) => !v)} className="bento-step">
+                     Joined this week
                   </button>
-               ) : null}
-            </div>
-            <div role="group" aria-label="Who comes first" className="bento-stuck-steps">
-               <span className="bento-label">Who comes first</span>
-               {SORTS.map((s) => (
-                  <button
-                     key={s.key}
-                     type="button"
-                     aria-pressed={sort === s.key}
-                     onClick={() => setSort(s.key)}
-                     className="bento-step"
-                     title={s.hint}
-                  >
-                     {s.label}
-                  </button>
-               ))}
+                  {view.steps?.other ? (
+                     <button
+                        type="button"
+                        aria-pressed={view.step === 'other'}
+                        onClick={() => pick({ step: view.step === 'other' ? null : 'other' })}
+                        className="bento-step"
+                     >
+                        Not on a dot
+                        <b>{view.steps.other}</b>
+                     </button>
+                  ) : null}
+               </div>
             </div>
          </div>
 
@@ -324,10 +311,16 @@ export default function StuckPeopleSection({ preview }: Props) {
             </p>
          ) : null}
          {loading && !rows.length ? (
-            <div aria-busy="true" aria-label="Loading the list" className="bento-tray bento-loading">
-               {[0, 1, 2, 3].map((i) => (
-                  <span key={i} className="bento-wait h-[112px]" />
-               ))}
+            <div aria-busy="true" className="bento-tray bento-stuck-tray" data-testid="stuck-loading" role="status">
+               <div className="bento-box bento-stuck-wait" data-tone="white">
+                  <BentoIcon name="papers" size={72} />
+                  <h2>Reading everybody’s papers</h2>
+                  <p>
+                     We look at what each person sent, so this takes 10 to 20 seconds. The list shows by itself. You do not need to tap
+                     anything.
+                  </p>
+                  <span aria-hidden className="bento-stuck-wait-bar" />
+               </div>
             </div>
          ) : null}
          {loaded && !error && !view.shown ? (
@@ -378,12 +371,12 @@ export default function StuckPeopleSection({ preview }: Props) {
                   g.shown.length ? (
                      <div key={g.key} role="group" aria-label={g.title} className="bento-stuck-group">
                         {tab === 'all' ? (
-                           <>
+                           <div className="bento-stuck-group-head">
                               <h2>
                                  {g.title} <span>{g.rows.length}</span>
                               </h2>
                               <p className="bento-dim bento-stuck-hint">{g.hint}</p>
-                           </>
+                           </div>
                         ) : null}
                         <ul className="bento-stuck-list">
                            {g.shown.map((r, i) => (
