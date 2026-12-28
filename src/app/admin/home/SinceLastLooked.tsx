@@ -6,6 +6,7 @@ import { type AdminHistoryEvent, getRecentStateChanges } from '@/app/admin/admin
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import { Panel, Pill } from '@/app/admin/creditLineUi';
 import { endLook, takeLook } from '@/app/admin/home/lastLook';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
@@ -55,7 +56,12 @@ export default function SinceLastLooked() {
    return (
       <Panel
          aside={fresh.length ? <Pill tone="neutral">{fresh.length >= LIMIT ? `${LIMIT}+` : fresh.length}</Pill> : null}
-         title="Since you last looked"
+         title={
+            <>
+               <BentoIcon inline name="look" size={24} />
+               Since you last looked
+            </>
+         }
       >
          {failed ? <p className="text-sm text-red-300">Couldn&apos;t load what changed. Reload the page to try again.</p> : null}
          {!events && !failed ? <p className="text-sm text-[#a89bb8]">Loading…</p> : null}

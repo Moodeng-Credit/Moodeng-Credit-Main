@@ -285,7 +285,7 @@ describe('Home: a part that stays shut', () => {
          mounted();
          return h('p', null, 'inside');
       };
-      const fold = () => draw(h(HomeFold, { id: 'test', title: 'Charts', hint: 'What is in it', children: h(Inside) }));
+      const fold = () => draw(h(HomeFold, { id: 'test', title: 'Charts', art: 'bars', hint: 'What is in it', children: h(Inside) }));
       await fold();
       expect(mounted).not.toHaveBeenCalled();
       expect(button('Charts')?.getAttribute('aria-expanded')).toBe('false');
@@ -306,7 +306,7 @@ describe('Home: a part that stays shut', () => {
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
          throw new Error('blocked');
       });
-      await draw(h(HomeFold, { id: 'test', title: 'Charts', hint: 'What is in it', children: 'inside' }));
+      await draw(h(HomeFold, { id: 'test', title: 'Charts', art: 'bars', hint: 'What is in it', children: 'inside' }));
       await press('Charts');
       expect(text()).toContain('inside');
    });

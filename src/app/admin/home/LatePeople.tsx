@@ -18,6 +18,7 @@ import { partyName } from '@/app/admin/directoryLoanFilter';
 import { loadLateChats } from '@/app/admin/home/lateChats';
 import { type LateContact, lateToContact } from '@/app/admin/home/lateToContact';
 import { tryTwice } from '@/app/admin/home/tryTwice';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { loadOpenTeamNotes, type OpenTeamNote } from '@/app/admin/teamNotesApi';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
@@ -245,7 +246,10 @@ export function LatePeopleView({
       <section aria-labelledby="home-late-title" className="home-card ph-no-capture" data-clarity-mask="true" data-testid="home-late">
          <div className="home-head">
             <div>
-               <h3 id="home-late-title">Late: write to these people</h3>
+               <h3 id="home-late-title">
+                  <BentoIcon inline name="clock" size={26} />
+                  Late: write to these people
+               </h3>
                {list?.length ? (
                   <p className="home-sub">First who missed a promised day or was just in touch, then the newest late.</p>
                ) : null}

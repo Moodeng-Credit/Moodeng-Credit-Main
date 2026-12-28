@@ -25,6 +25,7 @@ describe('the pictures', () => {
       // The folder is shared: the ads page keeps its own pictures there (ads-*.webp, see ads/AdsIcon.tsx).
       const files = readdirSync(join(process.cwd(), 'public/icons/bento')).filter((f) => f.endsWith('.webp') && !f.startsWith('ads-'));
       expect(files.map((f) => f.replace('.webp', '')).sort()).toEqual([...BENTO_ICONS].sort());
+      expect(BENTO_ICONS.filter((name) => name.startsWith('ads-'))).toEqual([]);
    });
    it('only decorate, and wait until they are near the screen', () => {
       const img = draw(renderToStaticMarkup(h(BentoIcon, { name: 'pay' }))).querySelector('img');

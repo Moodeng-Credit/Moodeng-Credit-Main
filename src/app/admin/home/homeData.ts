@@ -72,6 +72,9 @@ const GROUPS = {
    lessons: { key: 'ai-lessons', title: 'AI lessons waiting for a yes', seeAllHref: '/admin/ai-brain', tone: 'plain' }
 } satisfies Record<string, GroupInfo>;
 
+/** Every kind of work this file reads. */
+export const HOME_WORK_KEYS: readonly string[] = Object.values(GROUPS).map((group) => group.key);
+
 const ready = (info: GroupInfo, items: HomeWorkItem[]): HomeWorkGroup => ({ ...info, items, total: items.length, state: 'ready' });
 
 /** The same, with what came in more than a week ago put apart (freshRequest.ts): shown on one line, not counted. */

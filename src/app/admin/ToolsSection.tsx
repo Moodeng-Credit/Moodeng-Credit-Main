@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 
-import { adminTabPath, type NavGroup, type NavItem } from '@/app/admin/adminNav';
+import { ADMIN_ICONS, adminTabPath, type NavGroup, type NavItem } from '@/app/admin/adminNav';
 import { tabAbout } from '@/app/admin/adminSearchHints';
 import { Panel } from '@/app/admin/creditLineUi';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Admin → All tools: every page that is not in the menu, in one list, each with a line saying what it is for.
 // These are opened a few times a month at most, but each does something only it can do. The search (⌘K) finds
@@ -57,7 +58,10 @@ export default function ToolsSection({ groups }: { groups: NavGroup[] }) {
                            to={adminTabPath(item.id)}
                            className="block h-full rounded-2xl border border-[#3d1f6e] bg-[#241044] p-4 transition hover:border-[#8336f0]"
                         >
-                           <strong className="block text-base font-black text-white">{item.label}</strong>
+                           <strong className="block text-base font-black text-white">
+                              <BentoIcon inline name={ADMIN_ICONS[item.id]} size={26} />
+                              {item.label}
+                           </strong>
                            <span className="mt-1 block text-sm text-[#a89bb8]">{tabAbout(item.id)}</span>
                         </Link>
                      </li>

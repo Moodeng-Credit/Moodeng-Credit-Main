@@ -6,6 +6,7 @@
 // fourteen were never opened. Pages nobody opened and that do nothing were removed; look-alikes were merged
 // (five late-loan pages into Collect, three "who signs up" reports into one, two cost pages into one); tools
 // that are rare but do something only they can do are one click away on All tools, and in the search.
+import type { BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 
 export type AdminTab =
    | 'home'
@@ -57,7 +58,8 @@ export type AdminTab =
 
 /** `hidden`: a real page with its own URL, found by search and listed on All tools, but not in the sidebar. */
 export type NavItem = { id: AdminTab; label: string; section?: string; hidden?: true };
-export type NavGroup = { id: string; label: string; items: NavItem[] };
+export type AreaId = 'home' | 'approvals' | 'money' | 'people' | 'other';
+export type NavGroup = { id: AreaId; label: string; items: NavItem[] };
 
 // Five areas, named by the job. Inside an area the pages sit under short headings, daily ones first.
 // The last area is one page, All tools; its hidden items are what that page lists, grouped by `section`.
@@ -133,6 +135,61 @@ export const navGroups: NavGroup[] = [
       ]
    }
 ];
+
+/** The picture of each area in the menu. */
+export const AREA_ICONS: Readonly<Record<AreaId, BentoIconName>> = {
+   home: 'home',
+   approvals: 'tick',
+   money: 'pay',
+   people: 'people',
+   other: 'toolbox'
+};
+
+/** The picture of each page: in the menu, in the bar on top and on All tools. A new page must get one. */
+export const ADMIN_ICONS: Readonly<Record<AdminTab, BentoIconName>> = {
+   home: 'home',
+   calls: 'phone',
+   requests: 'mail',
+   'new-applicants': 'newperson',
+   stuck: 'hourglass',
+   'pre-screening': 'video',
+   'income-docs': 'payslip',
+   'proof-requests': 'papers',
+   // Not 'cross': that one is a plus, like a pharmacy's, and reads as "add" or "doctor".
+   rejected: 'folder',
+   'ai-rules': 'robot',
+   collect: 'basket',
+   loans: 'loan',
+   'old-loan-plans': 'handshake',
+   'credit-line': 'card',
+   bills: 'receipt',
+   services: 'plug',
+   users: 'idcard',
+   whatsapp: 'chat',
+   'team-notes': 'note',
+   tools: 'toolbox',
+   agencies: 'office',
+   affiliates: 'megaphone',
+   referrals: 'gift',
+   'real-cost': 'scale',
+   relay: 'loop',
+   'payout-wallet': 'landing',
+   email: 'mail',
+   campaigns: 'sent',
+   'borrower-contacts': 'contacts',
+   'post-links': 'link',
+   marketing: 'target',
+   'self-lending': 'siren',
+   risk: 'gauge',
+   'income-checks': 'look',
+   'claude-reads': 'sparkle',
+   'claude-rules': 'book',
+   'ai-brain': 'bulb',
+   'test-lab': 'flask',
+   audience: 'pie',
+   'next-loans': 'sprout',
+   fillout: 'brief'
+};
 
 export const ALL_ADMIN_TABS: readonly AdminTab[] = navGroups.flatMap((group) => group.items.map((item) => item.id));
 
