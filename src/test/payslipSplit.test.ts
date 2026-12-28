@@ -83,6 +83,29 @@ const text = (id: string) => host.querySelector(`[data-testid="${id}"]`)?.textCo
 const verdict = () => host.querySelector<HTMLElement>('[data-testid="gov-check"]')?.dataset.verdict;
 
 describe('PayslipSplit', () => {
+   it('lines are named as the team says them; the printed words are on hover', () => {
+      const printed: Lines = [
+         ['SSS CONTRIBUTION EMPLOYEE SHARE', 600],
+         ['PHIC CONTRIBUTION EMPLOYEE SHARE', 300],
+         ['HDMF CONTRIBUTION EMPLOYEE SHARE', 200],
+         ['HDMF MPL (RPY)', 500]
+      ];
+      show(pictureOf([older(printed), newer(printed)]));
+      const names = (part: string) => host.querySelector<HTMLElement>(`[data-part-row="${part}"] [data-testid="line-names"]`);
+      expect(names('government')?.textContent?.trim()).toBe('(SSS, PhilHealth, Pag-IBIG)');
+      expect(names('government')?.title).toBe(
+         'As printed: SSS CONTRIBUTION EMPLOYEE SHARE, PHIC CONTRIBUTION EMPLOYEE SHARE, HDMF CONTRIBUTION EMPLOYEE SHARE'
+      );
+      expect(names('loans')?.textContent?.trim()).toBe('(Pag-IBIG loan)');
+   });
+
+   it('a line already short has no hover text', () => {
+      show(pictureOf([older(GOV), newer(GOV)]));
+      const names = host.querySelector<HTMLElement>('[data-part-row="government"] [data-testid="line-names"]');
+      expect(names?.textContent?.trim()).toBe('(SSS, PhilHealth, Pag-IBIG)');
+      expect(names?.title).toBe('');
+   });
+
    it('two half-month payslips: the month they make, and each on its own line', () => {
       show(pictureOf([older([['Late', 250]]), newer([...GOV, ['SSS Loan', 500]])]));
       expect(text('payslip-month')).toBe('₱22,150 receivedof ₱24,000 pay2 payslips, 16 Oct to 15 Nov');

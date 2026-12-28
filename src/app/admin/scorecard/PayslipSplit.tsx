@@ -10,6 +10,7 @@ import {
    type PayslipPicture,
    type PayslipsTotal
 } from '@/app/admin/scorecard/incomePicture';
+import { renamed, shortNames } from '@/app/admin/scorecard/lineNames';
 import { BAR_FILL } from '@/app/admin/scorecard/scorecardLook';
 
 // Opened under the evidence card's Payslip row. At once: a month of pay (one payslip when we hold no whole month) with who
@@ -22,6 +23,17 @@ const OPEN_KEYS = new Set(['deduction_lines', 'unexplained']);
 type Money = (n: number) => string;
 
 /** "them, 2 kids and 1 other person"; null = kids were never answered. */
+/** The lines of one kind, by the names the team uses ("SSS", "Pag-IBIG loan"). The words as printed show on hover. */
+function LineNames({ labels }: { labels: string[] }) {
+   const printed = renamed(labels) ? `As printed: ${labels.join(', ')}` : undefined;
+   return (
+      <span className="text-[#a89bb8]" data-testid="line-names" title={printed}>
+         {' '}
+         ({shortNames(labels).join(', ')})
+      </span>
+   );
+}
+
 function whoLives(h: HouseholdBudget | null | undefined): string | null {
    if (h?.kids == null) return null;
    const many = (n: number) => (n >= 5 ? '5 or more' : String(n));
@@ -77,7 +89,7 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
                   <span aria-hidden="true" className={`${BAR_FILL[b.key]} size-2.5 shrink-0 translate-y-px rounded-sm`} />
                   <span className="min-w-0 flex-1 text-white">
                      {b.label}
-                     {b.lines.length ? <span className="text-[#a89bb8]"> ({b.lines.map((l) => l.label).join(', ')})</span> : null}
+                     {b.lines.length ? <LineNames labels={b.lines.map((l) => l.label)} /> : null}
                   </span>
                   <span className="shrink-0 tabular-nums text-white">{money(b.php)}</span>
                   <span className="w-10 shrink-0 text-right tabular-nums text-[#a89bb8]">{pct(b.share)}</span>
