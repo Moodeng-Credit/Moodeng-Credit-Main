@@ -157,7 +157,7 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
          {!rows && !error ? (
             <div aria-busy="true" className="bento-tray calls-wait" role="status">
                <div className="bento-box" data-tone="white">
-                  <BentoIcon name="hourglass" size={56} />
+                  <BentoIcon name="phone-clock" size={56} />
                   <p>Loading the list…</p>
                </div>
             </div>

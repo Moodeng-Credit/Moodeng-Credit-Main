@@ -170,7 +170,7 @@ describe('Home: the late people', () => {
       // What a person typed comes first; the lines after it wait behind the tap.
       expect(note.querySelector('.home-note-text')?.textContent).toBe(long);
       expect(note.textContent).not.toContain('I work in a shop');
-      expect([...note.querySelectorAll('.home-note-flag')].map((flag) => flag.textContent)).toEqual(['Scammed', 'Promised a day']);
+      expect([...note.querySelectorAll('.home-note-flag')].map((flag) => flag.textContent)).toEqual(['About a scam', 'About a promise']);
       const more = note.querySelector('button')!;
       expect(more.getAttribute('aria-expanded')).toBe('false');
       expect(more.textContent).toContain('All 3 lines');
@@ -182,7 +182,13 @@ describe('Home: the late people', () => {
          'Said: I work in a shop'
       ]);
       expect(noteFlags([{ text: 'Called, no answer' }])).toEqual([]);
-      expect(noteFlags([{ text: 'Do not call before noon' }, { text: 'Due moved to Jan 2, no fee' }])).toEqual(['Deal made', 'Read first']);
+      expect(noteFlags([{ text: 'Do not call before noon' }, { text: 'Due moved to Jan 2, no fee' }])).toEqual([
+         'About a deal',
+         'Read first'
+      ]);
+      // A flag never claims more than the note: a person who pays late has promised nothing.
+      expect(noteFlags([{ text: 'Always pays late, never on time' }])).toEqual(['Read first']);
+      expect(noteFlags([{ text: 'Pays on Jan 15, her payday' }])).toEqual(['About a promise']);
    });
 });
 

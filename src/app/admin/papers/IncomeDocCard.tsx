@@ -127,7 +127,15 @@ export default function IncomeDocCard({
 
          <div
             className="bento-box papers-answer"
-            data-tone={waits || decided ? 'white' : worries.some((w) => w.level === 'red') ? 'blush' : toDecide ? 'butter' : 'white'}
+            data-tone={
+               waits || decided
+                  ? 'white'
+                  : worries.some((w) => w.level === 'red')
+                    ? 'blush'
+                    : toDecide && verdict?.tone !== 'good'
+                      ? 'butter'
+                      : 'white'
+            }
          >
             {worries.map((w) => (
                <BentoState key={w.title} pill tone={w.level === 'red' ? 'bad' : 'warn'}>
@@ -232,7 +240,7 @@ export default function IncomeDocCard({
             ) : null}
             {doc.questions?.length ? (
                <BentoFold
-                  art="ask"
+                  art="question"
                   hint={`${doc.questions.length} ${doc.questions.length === 1 ? 'question' : 'questions'}, ${answered} answered`}
                   title="Asked them"
                >
@@ -263,11 +271,11 @@ export default function IncomeDocCard({
                </BentoFold>
             ) : null}
             {rowCount ? (
-               <BentoFold art="receipt" hint="Every line the AI read" title={`Rows (${rowCount})`}>
+               <BentoFold art="paper-look" hint="Every line the AI read" title={`Rows (${rowCount})`}>
                   <IncomeDocRows accounts={accounts} />
                </BentoFold>
             ) : null}
-            <BentoFold art="note" hint={facts[0]?.replace(/, Bangkok time.*$/, '')} title="About this send">
+            <BentoFold art="letter" hint={facts[0]?.replace(/, Bangkok time.*$/, '')} title="About this send">
                <ul className="papers-facts">
                   {facts.map((fact) => (
                      <li key={fact}>{fact}</li>

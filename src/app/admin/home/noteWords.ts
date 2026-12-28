@@ -1,14 +1,18 @@
 import type { TeamNote } from '@/app/admin/teamNotesApi';
 
 // What the team wrote about a late person, cut to one line on Home. The cut must never hide the word that changes what
-// we do, so those words are looked for in every line and shown apart, in front of the line. Pure.
+// we do, so those words are looked for in every line and shown apart, in front of the line. A flag names what a note is
+// ABOUT, never what is true: "no deal was made" is also about a deal. Pure.
 
 export type NoteLine = { key: string; text: string; title: string };
 
 const FLAGS: Array<{ label: string; find: RegExp }> = [
-   { label: 'Scammed', find: /\bscam/i },
-   { label: 'Promised a day', find: /\bpromis|\bwill pay\b|\bpays?\b[^.]*\b(on|by|before)\b/i },
-   { label: 'Deal made', find: /\bagreed\b|\bdeal\b|\bno fee\b|\bdue (date )?moved\b|\bmoved to\b/i },
+   { label: 'About a scam', find: /\bscam/i },
+   {
+      label: 'About a promise',
+      find: /\bpromis|\b(will|can|going to|wants to) pay\b|\bpays (on|by|before) (the )?(\d|[JFMASOND][a-z]{2})/i
+   },
+   { label: 'About a deal', find: /\bagreed\b|\bdeal\b|\bno fee\b|\bdue (date )?moved\b|\bmoved to\b/i },
    { label: 'Read first', find: /\b(do not|don't|dont|never)\b/i }
 ];
 

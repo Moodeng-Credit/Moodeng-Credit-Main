@@ -696,7 +696,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                <ChevronLeft aria-hidden strokeWidth={2.6} />
             </button>
             <div>
-               <h2>{dayLabel(dayStart, now)}</h2>
+               <h2>
+                  <BentoIcon inline name="calendar" size={26} />
+                  {dayLabel(dayStart, now)}
+               </h2>
                <p className="calls-quiet">
                   {new Date(dayStart).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
                </p>
@@ -902,7 +905,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                   {noCalls && !line.waiting.length ? (
                      <div className="bento-tray">
                         <div className="bento-box calls-empty" data-tone="white">
-                           <BentoIcon name="tick" size={56} />
+                           <BentoIcon name="calendar" size={56} />
                            <p>No calls booked in the next 2 weeks.</p>
                         </div>
                      </div>

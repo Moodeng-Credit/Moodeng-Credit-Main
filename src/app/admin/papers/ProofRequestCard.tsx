@@ -357,7 +357,7 @@ export default function ProofRequestCard({
             ) : null}
             {asked.length ? (
                <BentoFold
-                  art="ask"
+                  art="question"
                   hint={`${asked.length} ${asked.length === 1 ? 'question' : 'questions'}, ${asked.filter((x) => x.said).length} answered`}
                   title="The AI asked them"
                >

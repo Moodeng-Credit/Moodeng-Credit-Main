@@ -286,7 +286,7 @@ export function CreditLineDashboard({
             </a>
             {vault.address ? (
                <span className="money-wallet" data-end="">
-                  <BentoIcon inline name="card" size={28} />
+                  <BentoIcon inline name="wallet" size={28} />
                   <span className="money-mono">{shortWallet(vault.address)}</span>
                </span>
             ) : (
@@ -398,7 +398,7 @@ export function CreditLineDashboard({
 
             <MoneyPart
                alert={vault.waiting.length > 0}
-               art="bank"
+               art="vault"
                count={vault.rows.length}
                hint={
                   vault.waiting.length ? <BentoState tone="warn">{vault.waiting.length} to pay</BentoState> : 'Every loan from the vault'
@@ -413,7 +413,7 @@ export function CreditLineDashboard({
 
             <MoneyPart
                alert={toRecord.length > 0}
-               art="sent"
+               art="coin-back"
                count={toRecord.length || undefined}
                hint="The older loans, from the advance"
                id="advance"
@@ -453,7 +453,7 @@ export function CreditLineDashboard({
             </MoneyPart>
 
             <MoneyPart
-               art="book"
+               art="ledger"
                count={data.ledger.length}
                hint="The advance, draws and returns"
                id="ledger"

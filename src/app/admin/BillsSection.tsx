@@ -222,7 +222,7 @@ export default function BillsSection() {
          >
             {address ? (
                <span className="money-wallet" data-testid="bills-wallet">
-                  <BentoIcon inline name="card" size={28} />
+                  <BentoIcon inline name="wallet" size={28} />
                   <span className="money-mono">{short(address)}</span>
                   {balance != null ? <small>{usdText(balance)} USDC</small> : null}
                </span>
