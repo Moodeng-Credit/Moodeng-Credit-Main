@@ -16,12 +16,13 @@ import ReadingWait from '@/components/waiting/ReadingWait';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 
-import { ACCEPT, MAX_BYTES, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, MAX_BYTES, sendIncomeDocPassword, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
+import { chooseLimit, fetchLimitChoice, type LimitChoiceState, NO_LIMIT_CHOICE, sayOtherProof } from '@/lib/limitChoice';
 import { addToTray, HISTORY_MAX_FILES } from '@/lib/paperBatches';
 import { notesSettled } from '@/lib/paperNotesQueue';
 import {
@@ -119,7 +120,8 @@ export default function PapersStep({
    onBack,
    onKeepChecking,
    verifyNext = false,
-   preview = false
+   preview = false,
+   previewChoice
 }: {
    language: PapersLanguage;
    reason: string;
@@ -137,6 +139,7 @@ export default function PapersStep({
    verifyNext?: boolean;
    /** Dev preview: no calls. */
    preview?: boolean;
+   previewChoice?: LimitChoiceState;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const [papers, setPapers] = useState<Extract<MyPapers, { on: true }>>(initial);
@@ -355,6 +358,38 @@ export default function PapersStep({
       return note !== null;
    };
 
+   // Good repeat borrowers: something else for a paper they can't get, or the limit they have without papers.
+   const [choice, setChoice] = useState<LimitChoiceState>(previewChoice ?? NO_LIMIT_CHOICE);
+   useEffect(() => {
+      if (preview) return;
+      void fetchLimitChoice().then((next) => {
+         if (aliveRef.current) setChoice(next);
+      });
+   }, [preview]);
+   const sendOther = async (paper: Paper, files: File[], what: string): Promise<boolean> => {
+      let ok = preview;
+      if (!preview) {
+         // Sent as a paper of its own: only say_other_proof ties it to this one, so it is never read as the wrong payslip.
+         const result = await uploadIncomeDocuments(files, { note: `Instead of ${paper.label}: ${what}`, amount, repay });
+         ok = result.ok && result.id !== null && (await sayOtherProof(paper.id, result.id, what));
+      }
+      track('papers_step_other_sent', { paper: paper.id, ok });
+      if (!ok || !aliveRef.current) return ok;
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const, code: null } : p))
+      }));
+      void refresh();
+      return true;
+   };
+   const keepLimit = async (): Promise<boolean> => {
+      const ok = preview || (await chooseLimit('keep'));
+      track('papers_step_keep_limit', { ok });
+      // No papers needed any more: the list ticks itself off and the request can go.
+      if (ok) await refresh();
+      return ok;
+   };
+
    // Who the name on a bill is to them: saved, shown as one line, and the request can go.
    const billName = async (paper: Paper, said: BillNameAnswer): Promise<boolean> => {
       if (!paper.whose) return false;
@@ -519,6 +554,10 @@ export default function PapersStep({
                   onFacebook={() => track('papers_step_cant_get_facebook')}
                   onOpen={() => track('papers_step_cant_get')}
                   onSend={cantGet}
+                  onOther={choice.other ? sendOther : undefined}
+                  // Only when it covers what they are asking for.
+                  keepUsd={choice.usd !== null && (amount === null || amount <= choice.usd) ? choice.usd : null}
+                  onKeep={keepLimit}
                   papers={cantAsks}
                />
             ) : null}
