@@ -1,4 +1,4 @@
--- Who may be asked "are you still interested?" (20261228140000_still_interested.sql). Run with still_interested.sh.
+-- Who may be asked "are you still interested?" (20261228140000_still_interested.sql, 20261228150000_still_interested_after_call_reminder.sql). Run with still_interested.sh.
 \if :{?stand_ins}
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
@@ -13,7 +13,7 @@ create table public.stuck_chats (user_id uuid primary key, problem text default 
 alter table public.users add column email text;
 create function public.same_email_accounts(p uuid) returns table (id uuid) language sql stable as $f$ select o.id from public.users o, public.users u where u.id = p and o.id <> p and o.email = u.email $f$;
 create table public.person_updates (id uuid default gen_random_uuid(), user_id uuid, ways text[], created_at timestamptz default now());
-create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, status text, team_decision text, draft_at timestamptz);
+create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, status text, team_decision text, draft_at timestamptz, book_nudged_at timestamptz, book_nudge_result text);
 create table public.intake_interviews (pre_screening_id uuid, updated_at timestamptz, not_now_until date, help jsonb);
 create table public.betting_goals (pre_screening_id uuid, user_id uuid, state text, asked_at timestamptz);
 create table public.telegram_bot_settings (key text primary key, value text);
@@ -112,6 +112,35 @@ begin
   perform pg_temp.want('the sign-up reminder still has one: not on the list, but it may ask', pg_temp.skip('signup') || pg_temp.due('signup'), 'askfalse');
   insert into public.pre_screenings (user_id, status) values (v, 'graded');
   perform pg_temp.want('interview sent: on the list', pg_temp.due('signup')::text, 'true');
+end $$;
+
+-- told_at: when they last heard from us where they stand, in hours ago ('-' = never).
+create function pg_temp.told(p_user uuid) returns text language sql as $$
+  select coalesce(round(extract(epoch from now() - r.told_at) / 3600)::text, '-') || coalesce(r.skip, ' ask') from public.still_interested_rows(array[p_user]) r;
+$$;
+do $$
+declare v uuid; s uuid; o uuid;
+begin
+  v := pg_temp.person('told');
+  perform pg_temp.want('nothing told yet', pg_temp.told(v), '- ask');
+  insert into public.pre_screenings (user_id, status, team_decision) values (v, 'graded', 'good') returning id into s;
+  perform pg_temp.want('a yes for a call, no reminder yet', pg_temp.told(v), '- ask');
+  update public.pre_screenings set book_nudged_at = now() - interval '1 hour', book_nudge_result = 'Messenger+text' where id = s;
+  perform pg_temp.want('call reminder an hour ago', pg_temp.told(v), '1 ask');
+  update public.pre_screenings set book_nudge_result = null where id = s;
+  perform pg_temp.want('call offer after 12 quiet hours (no result saved)', pg_temp.told(v), '1 ask');
+  update public.pre_screenings set book_nudge_result = 'unreached' where id = s;
+  perform pg_temp.want('the reminder reached nobody', pg_temp.told(v), '- ask');
+  update public.pre_screenings set book_nudge_result = 'past_steps' where id = s;
+  perform pg_temp.want('the reminder was not sent', pg_temp.told(v), '- ask');
+  insert into public.person_updates (user_id, ways, created_at) values (v, '{Messenger}', now() - interval '5 hours');
+  perform pg_temp.want('an update 5 hours ago, no reminder', pg_temp.told(v), '5 ask');
+  update public.pre_screenings set book_nudge_result = 'text' where id = s;
+  perform pg_temp.want('both: the newest one', pg_temp.told(v), '1 ask');
+  update public.pre_screenings set book_nudged_at = now() - interval '30 hours' where id = s;
+  perform pg_temp.want('an old reminder does not hide a newer update', pg_temp.told(v), '5 ask');
+  o := pg_temp.person('told2');
+  perform pg_temp.want('the reminder of somebody else', pg_temp.told(o), '- ask');
 end $$;
 
 do $$ begin
