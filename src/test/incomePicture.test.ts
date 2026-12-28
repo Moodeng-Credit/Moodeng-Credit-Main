@@ -52,6 +52,13 @@ describe('deductionType', () => {
       expect(deductionType('LATE/UNDERTIME')).toBe('attendance');
       expect(deductionType('Holiday LOP_TEAM_Oct')).toBe('attendance');
       expect(deductionType('Cooperative Share')).toBe('company');
+      // Their part of a contribution is the contribution, not a share in a co-op.
+      expect(deductionType('SSS CONTRIBUTION EMPLOYEE SHARE')).toBe('government');
+      expect(deductionType('PHIC CONTRIBUTION EMPLOYEE SHARE')).toBe('government');
+      expect(deductionType('HDMF CONTRIBUTION EMPLOYEE SHARE')).toBe('government');
+      expect(deductionType('PhilHealth EE Share')).toBe('government');
+      expect(deductionType('Employee Share Capital')).toBe('company');
+      expect(deductionType('Pag-IBIG MP2 Employee Share')).toBe('company');
       expect(deductionType('Provident Fund')).toBe('company');
       expect(deductionType('Meals')).toBe('company');
       expect(deductionType('Uniform')).toBe('company');

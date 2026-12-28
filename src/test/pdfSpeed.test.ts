@@ -563,4 +563,19 @@ describe('one read of their files', () => {
       await first;
       expect(chatReads()).toBe(2);
    });
+
+   it('a read made before the page had its evidence read serves it too; a later evidence read still reads again', async () => {
+      const evidence = () => Promise.resolve({ statements: [] } as unknown as EvidenceLoad);
+      const before = chatReads();
+      // "Files they sent" is drawn before the page has set its evidence read, then again with it.
+      const first = loadFiles('e2');
+      const pages = evidence();
+      expect(loadFiles('e2', pages)).toBe(first);
+      expect(loadFiles('e2', pages)).toBe(first);
+      // The team changed something: the page reads its evidence again.
+      const newer = loadFiles('e2', evidence());
+      expect(newer).not.toBe(first);
+      await Promise.all([first, newer]);
+      expect(chatReads() - before).toBe(2);
+   });
 });
