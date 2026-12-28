@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/spendFixtures';
 import { borrowersWords, hoursWords, planWords } from '@/app/admin/ads/spendLook';
-import { ADS_STEPS, type AdsReport, biggestDrop, budgetPlan, costOf, money, share, sliceCost, stepRows } from '@/app/admin/ads/spendModel';
+import {
+   ADS_STEPS,
+   type AdsReport,
+   biggestDrop,
+   budgetPlan,
+   costOf,
+   money,
+   share,
+   sliceCost,
+   startScope,
+   stepRows
+} from '@/app/admin/ads/spendModel';
 
 const { meta, people } = adsFixture;
 
@@ -75,13 +86,18 @@ describe('Facebook ads: what one person costs at every step', () => {
    it('says where the funded people came from, and never calls it the ad without the tag', () => {
       const words = (all: number, facebook: number, tagged: number) => {
          const some = (funded: number) => ({ ...adsFixture.people.all, funded });
-         return borrowersWords({ all: some(all), facebook: some(facebook), tagged: some(tagged) });
+         return borrowersWords({ borrowers: [], people: { all: some(all), facebook: some(facebook), tagged: some(tagged) } });
       };
       expect(words(3, 3, 0)).toBe('All 3 came from Facebook. Very likely the ad, but without our ad tag it is not proven.');
       expect(words(9, 7, 7)).toBe('7 of 9 came from Facebook. Our ad tag says it was surely the ad.');
       expect(words(3, 3, 1)).toBe('All 3 came from Facebook. 1 surely by the ad, the others very likely.');
       expect(words(2, 0, 0)).toBe('0 of 2 came from Facebook.');
       expect(words(0, 0, 0)).toBe('Nobody has a loan yet.');
+      // Where it is not known, it says so, and the page starts with everyone: the cost would miss them otherwise.
+      const [first, ...rest] = adsFixture.borrowers;
+      const unsure = { ...adsFixture, borrowers: [{ ...first, source: 'unknown' as const }, ...rest] };
+      expect(borrowersWords(unsure)).toContain('14 of 16 came from Facebook, not known for 1.');
+      expect([startScope(adsFixture), startScope(adsEarlyFixture), startScope(unsure)]).toEqual(['facebook', 'facebook', 'all']);
    });
 
    it('a group needs both sides for a cost', () => {

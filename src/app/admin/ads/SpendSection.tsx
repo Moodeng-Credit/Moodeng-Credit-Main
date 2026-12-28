@@ -13,6 +13,7 @@ import {
    ADS_RANGES,
    type AdsRange,
    agoWords,
+   cameWords,
    cash,
    count,
    daysBetween,
@@ -21,7 +22,7 @@ import {
    stepOne,
    wholeDays
 } from '@/app/admin/ads/spendLook';
-import { type AdsMoney, type AdsReport, type AdsScope, type AdsStep, costOf, FEW } from '@/app/admin/ads/spendModel';
+import { type AdsMoney, type AdsReport, type AdsScope, type AdsStep, costOf, FEW, startScope } from '@/app/admin/ads/spendModel';
 import AdsPath from '@/app/admin/ads/SpendPath';
 import { AdsMore, AdsPlan } from '@/app/admin/ads/SpendPlan';
 import { AdsPoster } from '@/app/admin/ads/SpendPoster';
@@ -65,7 +66,8 @@ export default function AdsSection({ preview }: Props) {
    const [now, setNow] = useState(preview?.now ?? Date.now());
    const [range, setRange] = useState<AdsRange>(ADS_DEFAULT_RANGE);
    const [unit, setUnit] = useState<AdsMoney>('usd');
-   const [scope, setScope] = useState<AdsScope>('facebook');
+   const [picked, setPicked] = useState<AdsScope | null>(null);
+   const scope = picked ?? (report ? startScope(report) : 'facebook');
    const mounted = useRef(true);
    /** The newest ask wins: an older one that answers late is dropped. */
    const asked = useRef(0);
@@ -170,7 +172,7 @@ export default function AdsSection({ preview }: Props) {
 
          <div className="spend-controls">
             <RangeSwitch label="Which days" onChange={setRange} options={ADS_RANGES} value={range} />
-            <RangeSwitch label="Who counts as a new account" onChange={setScope} options={SCOPES} value={scope} />
+            <RangeSwitch label="Who counts as a new account" onChange={setPicked} options={SCOPES} value={scope} />
             {report && !report.thbPerUsd ? null : <RangeSwitch label="Money in" onChange={setUnit} options={UNITS} value={unit} />}
          </div>
 
@@ -275,11 +277,7 @@ function Top({ now, posters, report, scope, unit }: TopProps) {
                         </p>
                      ) : null}
                      {people > 0 && people < FEW ? <span className="spend-few">Too few to trust</span> : null}
-                     {step.key === 'funded' && report.people.all.funded ? (
-                        <p className="spend-top-from">
-                           {count(report.people.facebook.funded)} of {count(report.people.all.funded)} came from Facebook
-                        </p>
-                     ) : null}
+                     {step.key === 'funded' && report.people.all.funded ? <p className="spend-top-from">{cameWords(report)}</p> : null}
                   </div>
                );
             })}

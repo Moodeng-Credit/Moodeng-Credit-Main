@@ -16,11 +16,11 @@ Admin → All tools → Facebook ads (`/admin/ads`), and one small card on Home.
 
 Everything spent, divided by the people who got there. "Which people" has three answers, and a switch on the page:
 
-| Switch          | Who is counted                                                                                                                         | The cost                                  |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| From Facebook   | Facebook, Instagram or Messenger sent them: our ad tag, or the site they came from says so. **The page and the Home card start here.** | A little too low: normal posts count too. |
-| Everyone        | Every new account of those days.                                                                                                       | Too low.                                  |
-| With our ad tag | The account carries our ad tag, so it was surely the ad.                                                                               | Too high while tags are missing.          |
+| Switch          | Who is counted                                                                                                                                                                                                             | The cost                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| From Facebook   | Facebook, Instagram or Messenger sent them: our ad tag, or the site they came from says so. **The page and the Home card start here**, unless nobody knows where a funded person came from: then they start with Everyone. | A little too low: normal posts count too. |
+| Everyone        | Every new account of those days.                                                                                                                                                                                           | Too low.                                  |
+| With our ad tag | The account carries our ad tag, so it was surely the ad.                                                                                                                                                                   | Too high while tags are missing.          |
 
 The list "Who got a loan" says it for each person: Our ad, Facebook without our ad tag, somewhere else, or not known. Without the tag the page never says the ad brought them, only that it is likely.
 

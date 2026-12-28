@@ -54,7 +54,7 @@ export function AdsBorrowers({ report }: { report: AdsReport }) {
                <AdsIcon name="spend-loan" size={36} />
                Who got a loan
             </h2>
-            <p className="bento-dim">{borrowersWords(report.people)}</p>
+            <p className="bento-dim">{borrowersWords(report)}</p>
          </div>
          {report.borrowers.length ? <ul className="spend-rows">{report.borrowers.map(line)}</ul> : null}
       </div>

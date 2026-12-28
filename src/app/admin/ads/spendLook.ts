@@ -79,18 +79,30 @@ export function daysWords(report: Pick<AdsReport, 'from' | 'to'>): string {
    return report.from === report.to ? dayWords(report.from) : `${dayWords(report.from)} to ${dayWords(report.to)}, ${days} days`;
 }
 
-/** "All 3 came from Facebook. 1 surely by the ad, the others very likely." */
-export function borrowersWords(people: AdsReport['people']): string {
-   const all = people.all.funded;
-   const facebook = people.facebook.funded;
-   const sure = people.tagged.funded;
+const unknownWords = (report: Pick<AdsReport, 'borrowers'>): string | null => {
+   const unknown = report.borrowers.filter((person) => person.source === 'unknown').length;
+   return unknown ? `not known for ${count(unknown)}` : null;
+};
+
+/** Short, beside the cost: "3 of 3 came from Facebook"; "1 of 3 came from Facebook, not known for 2". */
+export function cameWords(report: Pick<AdsReport, 'people' | 'borrowers'>): string {
+   const { all, facebook } = report.people;
+   const unknown = unknownWords(report);
+   return `${count(facebook.funded)} of ${count(all.funded)} came from Facebook${unknown ? `, ${unknown}` : ''}`;
+}
+
+/** Above the list: "All 3 came from Facebook. 1 surely by the ad, the others very likely." */
+export function borrowersWords(report: Pick<AdsReport, 'people' | 'borrowers'>): string {
+   const all = report.people.all.funded;
+   const facebook = report.people.facebook.funded;
+   const sure = report.people.tagged.funded;
    if (!all) return 'Nobody has a loan yet.';
    const from =
       facebook === all
          ? all === 1
             ? 'This person came from Facebook.'
             : `All ${count(all)} came from Facebook.`
-         : `${count(facebook)} of ${count(all)} came from Facebook.`;
+         : `${cameWords(report)}.`;
    if (!facebook) return from;
    if (!sure) return `${from} Very likely the ad, but without our ad tag it is not proven.`;
    if (sure === facebook) return `${from} Our ad tag says it was surely the ad.`;

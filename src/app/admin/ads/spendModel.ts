@@ -198,6 +198,13 @@ export interface AdsBorrower {
    late: boolean;
 }
 
+/**
+ * Who the page counts when it opens: the people from Facebook. Unless nobody knows where a funded person came from: then
+ * "From Facebook" would miss them and call the main cost higher than it is, so it starts with everyone.
+ */
+export const startScope = (report: Pick<AdsReport, 'borrowers'>): AdsScope =>
+   report.borrowers.some((person) => person.source === 'unknown') ? 'all' : 'facebook';
+
 export type PlanLength = 'day' | 'week' | 'month';
 export const PLAN_DAYS: Record<PlanLength, number> = { day: 1, week: 7, month: 30 };
 

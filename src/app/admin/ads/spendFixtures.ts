@@ -188,7 +188,7 @@ export const adsFixture: AdsReport = {
       { step: 'funded', people: { all: 11, tagged: 3, facebook: most(11, 3) }, reachable: 10 }
    ],
    saidNo: { all: 48, tagged: 15, facebook: most(48, 15) },
-   borrowers: (['ad', 'facebook', 'facebook', 'other', 'unknown'] as const).map((source, i) => ({
+   borrowers: (['ad', 'facebook', 'facebook', 'other', 'facebook'] as const).map((source, i) => ({
       id: `00000000-0000-4000-8000-00000000000${i}`,
       name: `Sample Person ${i + 1}`,
       source,

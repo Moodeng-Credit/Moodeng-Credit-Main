@@ -7,7 +7,7 @@ import { ArrowRight } from 'lucide-react';
 import { AdsOffError, loadAdsReport } from '@/app/admin/ads/spendApi';
 import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
 import { ADS_DEFAULT_RANGE, ADS_RANGES, agoWords, cash, count, daysWords, rangeDays } from '@/app/admin/ads/spendLook';
-import { type AdsReport, costOf, FEW } from '@/app/admin/ads/spendModel';
+import { type AdsReport, costOf, FEW, startScope } from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/home.css';
 import '@/app/admin/bento/requests.css';
@@ -52,8 +52,9 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
    // Not switched on yet: nothing to say on Home.
    if (state === 'off') return null;
 
-   // Only people Facebook sent us: the page starts with the same ones.
-   const people = report?.people.facebook;
+   // The same people as the page starts with.
+   const scope = report ? startScope(report) : 'facebook';
+   const people = report?.people[scope];
    const spent = report?.meta.spend ?? 0;
    const rate = report?.thbPerUsd ?? null;
    const unit = rate ? 'usd' : 'thb';
@@ -100,11 +101,11 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
                      label={<IconLabel icon="spend-account">One person who came in</IconLabel>}
                      note={
                         people.account
-                           ? `${cash(spent, unit, rate)} ÷ ${count(people.account)} who came from Facebook`
+                           ? `${cash(spent, unit, rate)} ÷ ${count(people.account)} ${scope === 'facebook' ? 'who came from Facebook' : 'new accounts'}`
                            : 'No new account yet'
                      }
                   >
-                     {cash(costOf(report, 'facebook', 'account'), unit, rate)}
+                     {cash(costOf(report, scope, 'account'), unit, rate)}
                   </Stat>
                   <Stat
                      big
@@ -115,7 +116,7 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
                            : undefined
                      }
                   >
-                     {people.funded ? cash(costOf(report, 'facebook', 'funded'), unit, rate) : 'Nobody yet'}
+                     {people.funded ? cash(costOf(report, scope, 'funded'), unit, rate) : 'Nobody yet'}
                   </Stat>
                </StatGrid>
                {report.readError ? (
