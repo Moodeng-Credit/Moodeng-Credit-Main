@@ -3,6 +3,7 @@ import { type ReactNode, useId } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 import { Peso } from '@/app/admin/bento/Bento';
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import '@/app/admin/scorecard/tiles.css';
 
 // Small boxes with one figure each, in the admin's bento look: its name above it in quiet type, the figure in the title
@@ -53,10 +54,12 @@ export function Stat({
    wide = false,
    words = false,
    icon,
+   art,
    fill,
    aside,
    testid,
-   name
+   name,
+   line
 }: {
    label: ReactNode;
    /** The figure, or two or three words. */
@@ -72,17 +75,22 @@ export function Stat({
    /** Words, not a figure. */
    words?: boolean;
    icon?: LucideIcon;
-   /** The colour of the sticker: a background class, as in a chart's legend. */
+   /** A picture in the corner instead of the sticker. */
+   art?: BentoIconName;
+   /** The colour of its part of a bar, a background class: a mark before the name, as in a chart's legend. */
    fill?: string;
    /** A second, quiet figure at the right of the first: a share. */
    aside?: ReactNode;
    testid?: string;
    name?: string;
+   /** Which line of a sum it is. */
+   line?: string;
 }) {
    return (
       <div
          className="ev-tile"
          data-big={big ? '' : undefined}
+         data-line={line}
          data-small={small ? '' : undefined}
          data-stat={name}
          data-testid={testid}
@@ -91,8 +99,9 @@ export function Stat({
          data-words={words ? '' : undefined}
       >
          <dt className="ev-name">
-            {icon ? <Sticker fill={fill} icon={icon} /> : null}
+            {icon ? <Sticker fill={fill} icon={icon} /> : fill ? <span aria-hidden="true" className={`ev-key ${fill}`} /> : null}
             <span className="min-w-0">{label}</span>
+            {art ? <BentoIcon className="ev-art" name={art} size={30} /> : null}
          </dt>
          <dd className="ev-fig-row">
             <span className="ev-fig">
@@ -111,19 +120,22 @@ export function TileBox({
    title,
    tone = 'white',
    icon,
+   art,
    children
 }: {
    name: string;
    title: string;
    tone?: TileTone;
    icon?: LucideIcon;
+   /** A picture before the title instead of the sticker. */
+   art?: BentoIconName;
    children: ReactNode;
 }) {
    const id = useId();
    return (
       <section aria-labelledby={id} className="ev-tile ev-box" data-box={name} data-testid="fold-box" data-tone={tone}>
          <h4 className="ev-box-title" id={id}>
-            {icon ? <Sticker icon={icon} /> : null}
+            {art ? <BentoIcon className="-my-1" name={art} size={24} /> : icon ? <Sticker icon={icon} /> : null}
             {title}
          </h4>
          {children}

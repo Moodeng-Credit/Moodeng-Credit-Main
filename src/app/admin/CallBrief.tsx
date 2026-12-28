@@ -6,6 +6,7 @@ import { RefreshCw } from 'lucide-react';
 
 import { type AdminCallBrief, getAdminCallBrief } from '@/app/admin/adminSupabase';
 import CallOpenItems from '@/app/admin/CallOpenItems';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
 // The call brief: what we already know about the borrower, as lines the host can say back to confirm
@@ -77,7 +78,10 @@ export default function CallBriefCard({ userId, auto = true, light = false, newe
    return (
       <section className={`rounded-2xl border ${tone.box}`}>
          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className={`text-lg font-bold ${tone.text}`}>Call brief</h2>
+            <h2 className={`text-lg font-bold ${tone.text}`}>
+               <BentoIcon inline name="brief" size={26} />
+               Call brief
+            </h2>
             {state === 'ready' ? (
                <button type="button" onClick={() => void run('refresh')} className={button} title="Write it again from the latest info">
                   <RefreshCw aria-hidden="true" className="size-3.5" /> New brief

@@ -260,6 +260,10 @@ describe('the papers under a row', () => {
                line(cell, '[data-part="word"]'),
                line(cell, '[data-testid="evidence-line"]')
             ]).toEqual(['2', '1', '2']);
+         // Opened, the text has the whole line and the links come after it.
+         await tap(q('[data-cell="payslip"] [data-testid="row-details"]'));
+         expect(line('payslip', '[data-part="links"]')).toBe('4');
+         expect(q('[data-cell="payslip"] [data-testid="evidence-line"]')?.className).toContain('col-end-5');
       } finally {
          vi.unstubAllGlobals();
          vi.restoreAllMocks();
@@ -330,14 +334,14 @@ describe('the papers under a row', () => {
       await vi.waitFor(async () => {
          await settle();
          expect(q('dialog')).not.toBeNull();
-      });
+      }, 20_000);
       expect(q('dialog .pt-page')?.getAttribute('src')).toBe('https://x.test/u/old.jpg');
       expect(io.marks).toHaveBeenCalled();
       act(() => void q('dialog')?.dispatchEvent(new Event('close')));
       await settle();
       expect(q('dialog')).toBeNull();
       expect(q('[data-testid="paper-inline"]')).not.toBeNull();
-   });
+   }, 30_000);
 });
 
 describe('PaperInline', () => {

@@ -38,6 +38,7 @@ import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
 import { sharedDossier } from '@/app/admin/sharedLoads';
@@ -962,7 +963,10 @@ export default function CallSheet({
                         </div>
                         {hasFace ? (
                            <section className="rounded-2xl border border-[#e7e1f4] bg-white p-5">
-                              <h2 className="mb-3 text-lg font-bold leading-tight text-[#1c1530]">Who you&apos;re meeting</h2>
+                              <h2 className="mb-3 text-lg font-bold leading-tight text-[#1c1530]">
+                                 <BentoIcon inline name="idcard" size={26} />
+                                 Who you&apos;re meeting
+                              </h2>
                               <FaceStrip face={face} light />
                            </section>
                         ) : null}
@@ -979,7 +983,7 @@ export default function CallSheet({
                      </div>
                      {profile ? (
                         <div className={PART} data-part="filled" id="part-filled">
-                           <Fold startOpen title="What they filled in">
+                           <Fold art="pencil" startOpen title="What they filled in">
                               <ProfileCard profile={profile} signUp={signUp} />
                               <div className="mt-2 empty:hidden">
                                  <SocialHandlesLine userId={row.userId} />

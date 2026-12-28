@@ -1,9 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { currentPart, jumpTo, type MapPart, PART_NAMES, type PartKey, partsOn, placeText } from '@/app/admin/call/sectionMap';
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
+import '@/app/admin/scorecard/tiles.css';
 
-// The bar above the call sheet's left side: one chip for each part that is there, the one in view filled, and its place
+// The bar above the call sheet's left side: one chip for each part that is there, the one in view filled and with its
+// picture (a picture on each would push half of the chips out of sight), and its place
 // ("3 of 8"). A press jumps. A dot on a chip: something in that part is marked amber or red.
+
+const ART: Record<PartKey, BentoIconName> = {
+   brief: 'brief',
+   notes: 'note',
+   evidence: 'look',
+   told: 'ask',
+   sent: 'sent',
+   files: 'folder',
+   videos: 'video',
+   checks: 'checks',
+   filled: 'pencil'
+};
 
 /** The strip at the top of the scroller that a part has to reach to be the one in view. */
 const STRIP = 0.05;
@@ -96,7 +111,7 @@ export default function SectionBar({ scroller }: { scroller: HTMLElement | null 
       <nav aria-label="Parts of this side" className="hidden min-h-9 shrink-0 items-center gap-2 pr-1 lg:flex">
          {/* It fades out on the right: there may be more chips. */}
          <div
-            className="relative flex min-w-0 flex-1 gap-0.5 overflow-x-auto p-0.5 pr-5 [mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)] [scrollbar-width:none]"
+            className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-0.5 pb-1 pt-0.5 pr-5 [mask-image:linear-gradient(to_right,#000_calc(100%-20px),transparent)] [scrollbar-width:none]"
             ref={row}
          >
             {parts.map(({ key, attention }) => {
@@ -104,12 +119,13 @@ export default function SectionBar({ scroller }: { scroller: HTMLElement | null 
                return (
                   <button
                      aria-current={on || undefined}
-                     className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[#6d3cff] ${on ? 'bg-[#1f1f1f] text-white' : 'text-[#6b6280] hover:bg-[#e7e1f4]'}`}
+                     className="ev-chip"
                      data-chip={key}
                      key={key}
                      onClick={() => go(key)}
                      type="button"
                   >
+                     {on ? <BentoIcon name={ART[key]} size={18} /> : null}
                      {PART_NAMES[key]}
                      {attention ? (
                         <>

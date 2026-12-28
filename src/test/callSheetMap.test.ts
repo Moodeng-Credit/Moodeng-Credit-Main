@@ -135,6 +135,8 @@ describe('the bar', () => {
       scrollTo(9999);
       expect([marked(), place()]).toEqual(['filled', '5 of 5']);
       expect(host.querySelectorAll('[aria-current]')).toHaveLength(1);
+      // Only the marked one has its picture: with one on each, half the chips would be out of sight.
+      expect([...host.querySelectorAll<HTMLElement>('[data-chip] img')].map((i) => i.dataset.art)).toEqual(['pencil']);
    });
 
    it('has no chip for a part that draws nothing, and gets one when it comes', async () => {

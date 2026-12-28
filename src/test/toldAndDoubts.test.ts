@@ -49,7 +49,7 @@ const list = (over: Record<string, Partial<ChecklistItem>> = {}, shot: Partial<C
 };
 const shown = () => [...host.querySelectorAll<HTMLElement>('[data-item]')].map((i) => i.dataset.item);
 const more = () => q('[data-testid="emma-more"]');
-const told = (c: EmmaChecklist) => draw(h(EmmaChecklistBlock, { checklist: c, narrow: true }));
+const told = (c: EmmaChecklist) => draw(h(EmmaChecklistBlock, { checklist: c }));
 
 describe('what they told us', () => {
    it('shows only what is missing or has a warning; the rest unfolds and folds again', () => {
@@ -128,7 +128,7 @@ describe('what doesn’t add up', () => {
       expect(host.textContent).toBe('');
    });
 
-   it('doubts are all on screen, in a box with the strip of a thing to ask', () => {
+   it('doubts are all on screen, in the butter box of a thing to ask', () => {
       block({
          lines: [
             { key: 'debts', topic: 'debts', label: 'Debts', text: 'Says none, the payslip takes one.', ask: 'Ask about it.', file: null }
@@ -140,6 +140,6 @@ describe('what doesn’t add up', () => {
       expect(q('[data-doubt="debts"]')?.textContent).toBe('DebtsSays none, the payslip takes one.Ask about it. ');
       expect(host.textContent).toContain('Could not be read, so not compared: video answers.');
       expect(details()).toBeNull();
-      expect(q('[data-testid="not-adding-up"] > .bg-amber-400')).not.toBeNull();
+      expect(q('[data-testid="not-adding-up"]')?.dataset.tone).toBe('butter');
    });
 });

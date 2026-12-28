@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 
 import { Check } from 'lucide-react';
 
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
+
 // The shapes the call page is built from: a part of the call, a question, a row of choices, a thing to tick. The page is
 // used while talking, so labels are large, hints are readable, and purple means one thing only: chosen, or press here.
 
@@ -26,11 +28,25 @@ export function Part({ title, hint, children }: { title: string; hint?: string; 
 }
 
 /** A card that opens on a tap, so the left side stays short. */
-export function Fold({ title, startOpen, children }: { title: string; startOpen?: boolean; children: ReactNode }) {
+export function Fold({
+   title,
+   art,
+   startOpen,
+   children
+}: {
+   title: string;
+   /** A picture before the title. */
+   art?: BentoIconName;
+   startOpen?: boolean;
+   children: ReactNode;
+}) {
    return (
       <details className="group rounded-2xl border border-[#e7e1f4] bg-white" open={startOpen}>
          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-5 py-4 text-[15px] font-bold text-[#1c1530] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6d3cff]">
-            {title}
+            <span>
+               {art ? <BentoIcon inline name={art} size={26} /> : null}
+               {title}
+            </span>
             <svg
                aria-hidden="true"
                className="size-4 text-[#6b6280] transition-transform group-open:rotate-180 motion-reduce:transition-none"

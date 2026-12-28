@@ -7,6 +7,7 @@ import { ArrowDown, ChevronDown, Circle, CircleCheck, MessageSquareText, Octagon
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import { allWorries } from '@/app/admin/proof/paperWorries';
 import WorryProof from '@/app/admin/proof/WorryProof';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { OpenFile } from '@/app/admin/scorecard/NotAddingUpBlock';
 import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
@@ -284,7 +285,10 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
       return (
          <section className="overflow-hidden rounded-2xl border border-[#3d1f6e] bg-[#1c0a3a] text-white" data-testid="truth-funnel">
             <div className="border-b border-[#3d1f6e] bg-[#241044] px-5 py-5" data-testid="truth-funnel-call">
-               <h2 className="text-lg font-bold">Truth funnel</h2>
+               <h2 className="text-lg font-bold">
+                  <BentoIcon inline name="checks" size={26} />
+                  Truth funnel
+               </h2>
                <p className="mt-0.5 text-[13px] leading-snug text-[#cfc6dd]">Each step down is harder to fake.</p>
                <h3 className="mt-4 flex items-center gap-2 text-base font-bold">
                   <Phone aria-hidden="true" className="size-4 shrink-0" />
@@ -308,7 +312,10 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
 
    return (
       <section className={`${CARD} text-white`} data-testid="truth-funnel">
-         <h2 className="text-lg font-bold">Truth funnel</h2>
+         <h2 className="text-lg font-bold">
+            <BentoIcon inline name="checks" size={26} />
+            Truth funnel
+         </h2>
          <p className="mt-0.5 text-[13px] leading-snug text-[#a89bb8]">
             What they said, then each check of it. Each step down is harder to fake.
          </p>

@@ -330,7 +330,7 @@ export default function BorrowerScorecard({
             </div>
          </div>
          <div data-part={checklist ? 'told' : undefined} id="part-told">
-            {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
+            {checklist ? <EmmaChecklistBlock checklist={checklist} /> : null}
             <PapersPassBlock key={userId} userId={userId} />
          </div>
          {isOpen && about && files.open ? (
