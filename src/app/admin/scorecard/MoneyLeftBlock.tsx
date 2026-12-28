@@ -1,3 +1,4 @@
+import { AnswerPair, BigFigure, BoxPair, FoldBox, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import {
    billsWords,
    type HouseholdBudget,
@@ -6,9 +7,9 @@ import {
    NEEDS_PER_PERSON_PHP
 } from '@/app/admin/scorecard/householdBudget';
 
-// Opened under the evidence card's "Money left each month" row: the sum itself, one line for each amount, with where
-// that amount comes from (a payslip, their history, a bill
-// photo, or only their word). Then who lives on the money, and the two questions the sums raise for a person to ask. Drawn from householdBudget.ts; display only.
+// Opened under the evidence card's "Money left each month" row. At once: what is left after bills and after basics, and the
+// questions the sums raise. One tap further: the sum itself, one line for each amount with where it comes from (a payslip,
+// their history, a bill photo, or only their word), and who lives on the money. Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'company', coop: 'co-op' } as const;
 const LEFT_TEXT = {
@@ -78,62 +79,134 @@ function whoText(h: HouseholdBudget): string {
    return 'Not asked yet';
 }
 
-export function MoneyLeftBlock({ household: h }: { household: HouseholdBudget }) {
-   const lines = linesOf(h);
-   const who = whoText(h);
+/** One of the two answers; when it cannot be worked out the box says what is missing, so the two stay side by side. */
+function Answer({ php, of, missing, narrow }: { php: number | null; of: string; missing: string; narrow: boolean }) {
+   if (php == null) return <p className="text-[#cfc6dd]">Not worked out: {missing} not asked yet</p>;
    return (
-      <div className="text-[13px]" data-testid="scorecard-household">
+      <>
+         <p>
+            <BigFigure small={narrow} tone={php < 0 ? 'text-amber-300' : 'text-white'}>
+               {amount(php)}
+            </BigFigure>
+         </p>
+         <p className="text-[#a89bb8]">{of}</p>
+      </>
+   );
+}
+
+/** The first sentence says what does not add up; the rest, quieter, what it often is and what to ask. */
+function Question({ text, id }: { text: string; id: string }) {
+   const end = text.indexOf('. ') + 1 || text.length;
+   return (
+      <p className="text-[#cfc6dd]" data-testid={id}>
+         <span className="text-amber-300">{text.slice(0, end)}</span>
+         {text.slice(end)}
+      </p>
+   );
+}
+
+export function MoneyLeftBlock({ household: h, narrow = false }: { household: HouseholdBudget; narrow?: boolean }) {
+   const lines = linesOf(h);
+   const people = h.peopleMin ?? h.people ?? 1;
+   const loans = h.pay?.loans.length ? h.pay : null;
+   const later = (
+      <>
          {lines.length ? (
-            <table className="w-full tabular-nums">
-               <tbody>
-                  {lines.map((l) => (
-                     <tr className={l.sum ? 'border-t border-[#2a1453] font-bold' : ''} data-line={l.key} key={l.key}>
-                        <th className={`py-1 pr-2 text-left ${l.sum ? 'font-bold' : 'font-normal'} text-white`} scope="row">
-                           {l.label}
-                           {l.from ? <span className="font-normal text-[#a89bb8]"> ({l.from})</span> : null}
-                        </th>
-                        <td
-                           className={`whitespace-nowrap py-1 text-right ${l.php == null ? 'text-[#a89bb8]' : l.sum && l.php < 0 ? 'text-amber-300' : 'text-white'}`}
-                        >
-                           {l.php == null ? '?' : amount(l.php)}
-                        </td>
-                     </tr>
-                  ))}
-               </tbody>
-            </table>
+            <FoldBox name="sum" title="The sum">
+               <table className="w-full tabular-nums">
+                  <tbody>
+                     {lines.map((l) => (
+                        <tr className={l.sum ? 'border-t border-[#2a1453] font-bold' : ''} data-line={l.key} key={l.key}>
+                           <th
+                              className={`py-1 pl-0 pr-2 text-left align-top ${l.sum ? 'font-bold' : 'font-normal'} text-white`}
+                              scope="row"
+                           >
+                              {l.label}
+                              {l.from ? <span className="font-normal text-[#a89bb8]"> ({l.from})</span> : null}
+                           </th>
+                           <td
+                              className={`whitespace-nowrap px-0 py-1 text-right align-top ${l.php == null ? 'text-[#a89bb8]' : l.sum && l.php < 0 ? 'text-amber-300' : 'text-white'}`}
+                           >
+                              {l.php == null ? '?' : amount(l.php)}
+                           </td>
+                        </tr>
+                     ))}
+                  </tbody>
+               </table>
+            </FoldBox>
          ) : null}
-         <dl className={`space-y-1 ${lines.length ? 'mt-2 border-t border-[#2a1453] pt-2' : ''}`}>
-            <div data-testid="household-who">
-               <dt className="inline text-[#a89bb8]">Lives on this money: </dt>
-               <dd className="inline text-white">{who}</dd>
-            </div>
-            {h.pay?.loans.length ? (
-               <div data-testid="household-loans">
-                  <dt className="inline text-[#a89bb8]">Loans already taken from the pay: </dt>
-                  <dd className="inline text-white">
-                     {h.pay.loans.map((l) => LOAN_NAME[l]).join(', ')}, {householdMoney(h.pay.loan_month)} a month
-                     {h.pay.months_left ? `, ${LEFT_TEXT[h.pay.months_left]}` : ''}
-                  </dd>
+         <BoxPair
+            boxes={[
+               <FoldBox key="who" name="who" title="Who lives on this money">
+                  <p className="text-white" data-testid="household-who">
+                     {whoText(h)}
+                  </p>
+               </FoldBox>,
+               loans || h.pay?.advance ? (
+                  <FoldBox key="taken" name="taken" title="Already taken from the pay">
+                     <dl className="space-y-1">
+                        {loans ? (
+                           <div data-testid="household-loans">
+                              <dt className="inline text-[#a89bb8]">Loans: </dt>
+                              <dd className="inline text-white">
+                                 {loans.loans.map((l) => LOAN_NAME[l]).join(', ')}, {householdMoney(loans.loan_month)} a month
+                                 {loans.months_left ? `, ${LEFT_TEXT[loans.months_left]}` : ''}
+                              </dd>
+                           </div>
+                        ) : null}
+                        {h.pay?.advance ? (
+                           <div>
+                              <dt className="inline text-[#a89bb8]">Cash advance this month: </dt>
+                              <dd className="inline text-white">{householdMoney(h.pay.advance)}</dd>
+                           </div>
+                        ) : null}
+                     </dl>
+                  </FoldBox>
+               ) : null
+            ]}
+            narrow={narrow}
+         />
+      </>
+   );
+   return (
+      <div className="space-y-2 text-[13px]" data-testid="scorecard-household">
+         {h.payMonth != null ? (
+            <AnswerPair>
+               <FoldBox name="after-bills" title="Left after bills" tone="answer">
+                  <Answer
+                     missing={h.notAsked ?? 'bills'}
+                     narrow={narrow}
+                     of={`of ${householdMoney(h.payMonth)} pay${h.payFrom === 'said' ? ', they say' : ''}`}
+                     php={h.leftAfterBills}
+                  />
+               </FoldBox>
+               <FoldBox
+                  name="after-basics"
+                  title={h.notAsked && h.leftAfterNeeds != null ? `Left before ${h.notAsked}` : 'Left after basics'}
+                  tone="answer"
+               >
+                  <Answer
+                     missing="kids"
+                     narrow={narrow}
+                     of={`${h.notAsked ? 'basics ' : ''}for ${h.needsAtLeast ? 'at least ' : ''}${people === 1 ? 'one person' : `${people} people`}`}
+                     php={h.leftAfterNeeds}
+                  />
+               </FoldBox>
+            </AnswerPair>
+         ) : null}
+         {h.payGap || h.flag ? (
+            // The whole width: these are long questions, half of the card would make them a tall column.
+            <FoldBox name="ask" title="To ask" tone="ask">
+               <div className="space-y-2">
+                  {h.payGap ? <Question id="household-pay-gap" text={h.payGap.text} /> : null}
+                  {h.flag ? (
+                     <Question id="household-flag" text={`${h.flag.text}${h.flag.known ? ` Already seen: ${h.flag.known}.` : ''}`} />
+                  ) : null}
                </div>
-            ) : null}
-            {h.pay?.advance ? (
-               <div>
-                  <dt className="inline text-[#a89bb8]">Cash advance this month: </dt>
-                  <dd className="inline text-white">{householdMoney(h.pay.advance)}</dd>
-               </div>
-            ) : null}
-         </dl>
-         {h.payGap ? (
-            <p className="mt-2 text-amber-300" data-testid="household-pay-gap">
-               {h.payGap.text}
-            </p>
+            </FoldBox>
          ) : null}
-         {h.flag ? (
-            <p className="mt-2 text-amber-300" data-testid="household-flag">
-               {h.flag.text}
-               {h.flag.known ? ` Already seen: ${h.flag.known}.` : null}
-            </p>
-         ) : null}
+         {/* No pay known: no sum and no answers, so there is nothing to keep this behind. */}
+         {h.payMonth != null ? <MoreDetail>{later}</MoreDetail> : later}
       </div>
    );
 }

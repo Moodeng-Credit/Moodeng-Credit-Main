@@ -76,6 +76,15 @@ describe('govCheck', () => {
       expect(govCheck({ gross: 18000, bar: [gov(900, 'SSS')], detail: 'total' })).toMatchObject({ seenPhp: null, overPhp: null });
    });
 
+   it('none, some or all of the payslips list their deductions', () => {
+      const month = { gross: 18000, bar: [gov(900, 'SSS')], count: 2 };
+      expect(govCheck({ ...month, bar: [], detail: 'total', listed: { count: 0, totalOnly: 2 } }).partly).toBeUndefined();
+      const some = govCheck({ ...month, detail: 'total', listed: { count: 1, totalOnly: 1 } });
+      expect(some).toMatchObject({ seenPhp: null, overPhp: null, partly: { php: 900, count: 1, of: 2, totalOnly: 1 } });
+      expect(govVerdict(some)).toBe('unknown');
+      expect(govCheck({ ...month, detail: 'lines', listed: { count: 2, totalOnly: 0 } })).toEqual(govCheck({ ...month, detail: 'lines' }));
+   });
+
    it('GSIS on a government line, not a GSIS loan', () => {
       expect(govCheck({ gross: 40000, bar: [gov(3600, 'GSIS Premium')], detail: 'lines' }).expected.gsis).toBe(true);
       expect(govCheck({ gross: 40000, bar: [], detail: 'total' }, ['GSIS']).expected.gsis).toBe(true);

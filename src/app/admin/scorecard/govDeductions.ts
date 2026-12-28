@@ -74,18 +74,32 @@ export const namesGsis = (labels: string[]): boolean => labels.some((l) => /\bgs
 export const govLabels = (month: Pick<PayslipsTotal, 'bar'>): string[] =>
    month.bar.filter((b) => b.key === 'government').flatMap((b) => b.lines.map((l) => l.label));
 
-export type GovCheck = { expected: GovExpected; seenPhp: number | null; overPhp: number | null };
+export type GovCheck = {
+   expected: GovExpected;
+   seenPhp: number | null;
+   overPhp: number | null;
+   /** Only when some of the month's payslips list their deductions and others show a total: what the ones that do list come
+    *  to. To show, never to compare: the rates are for the whole month. */
+   partly?: { php: number; count: number; of: number; totalOnly: number };
+};
 
 /**
  * Expected next to what the payslips show as government lines for that month; seenPhp null = the kinds were not read.
  * `lineLabels` = deduction labels to look for GSIS in, else the month's own government lines (a GSIS loan does not count).
  * Pesos only: the caller checks the papers' currency first. Pure.
  */
-export function govCheck(month: Pick<PayslipsTotal, 'gross' | 'bar' | 'detail'>, lineLabels?: string[]): GovCheck {
+export function govCheck(
+   month: Pick<PayslipsTotal, 'gross' | 'bar' | 'detail'> & Partial<Pick<PayslipsTotal, 'count' | 'listed'>>,
+   lineLabels?: string[]
+): GovCheck {
    const seen = month.bar.find((b) => b.key === 'government');
    const expected = expectedGov(month.gross, { gsis: namesGsis(lineLabels ?? govLabels(month)) });
    const seenPhp = month.detail === 'lines' ? (seen?.php ?? 0) : null;
-   return { expected, seenPhp, overPhp: seenPhp == null ? null : Math.round((seenPhp - expected.totalPhp) * 100) / 100 };
+   const partly =
+      month.detail === 'total' && month.listed?.count && month.count
+         ? { partly: { php: seen?.php ?? 0, of: month.count, ...month.listed } }
+         : {};
+   return { expected, seenPhp, overPhp: seenPhp == null ? null : Math.round((seenPhp - expected.totalPhp) * 100) / 100, ...partly };
 }
 
 /** Seen above the estimate by this much is worth a question: this many pesos, and this share of the estimate. */
