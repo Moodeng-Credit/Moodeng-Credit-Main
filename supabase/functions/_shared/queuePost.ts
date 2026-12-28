@@ -11,7 +11,7 @@ import { adminProfileUrl } from './adminProfile.ts';
 import { onBoard, type StuckPerson } from './closeBoard.ts';
 import { type PathFacts, personPath } from './personPath.ts';
 import { type Gaps, missingOf, openItems } from './stuckItems.ts';
-import { looksLikeNo, quietAtBottom } from './stuckList.ts';
+import { looksLikeNo, quietAtBottom, waitsForYesNo } from './stuckList.ts';
 import { short } from './teamCard.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -38,6 +38,11 @@ const ago = (p: QueuePerson, now: number) => {
    if (h < 1) return 'under an hour';
    return h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`;
 };
+/** "11 days": whole days. No day known = the same as today. */
+const days = (p: QueuePerson, now: number) => {
+   const d = Math.floor(Math.max(0, now - (at(p) || now)) / (24 * HOUR));
+   return d < 1 ? 'under a day' : d === 1 ? '1 day' : `${d} days`;
+};
 const lower = (s: string) => (/^(GCash|GScore|Messenger|Maya|ID)\b/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 const when = (now: number) =>
    new Date(now).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -52,7 +57,7 @@ const EARLY_STAGES = EARLY.flatMap(([stages]) => stages);
 
 export type QueuePost = { text: string; keyboard: TelegramInlineKeyboard; people: number; ours: number; missing: number };
 
-/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us. Pure. */
+/** The post. null = nobody got stuck in the last 48 hours and nobody waits for us or for our yes or no. Pure. */
 export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<string, PathFacts>, now: number): QueuePost | null {
    const listed = all.filter((p) => onBoard(p, now));
    const recent = (p: QueuePerson) => at(p) > 0 && now - at(p) <= QUEUE_HOURS * HOUR;
@@ -66,7 +71,9 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
 
    const ours = people.filter((p) => p.whose === 'us').sort(longest);
    const older = listed.filter((p) => p.whose === 'us' && !recent(p)).sort(longest);
-   if (!people.length && !older.length) return null;
+   // Everybody we owe a yes or no, also who looks like a no: that one needs our no.
+   const undecided = all.filter(waitsForYesNo).sort((a, b) => (at(a) || now) - (at(b) || now));
+   if (!people.length && !older.length && !undecided.length) return null;
    const theirs = people.filter((p) => p.whose === 'them');
    const past = theirs
       .filter((p) => !EARLY_STAGES.includes(p.stage))
@@ -121,6 +128,7 @@ export function queuePost(all: readonly QueuePerson[], pathBy: ReadonlyMap<strin
                  .map((p) => `${nameOf(p)} (${list(p, 'us').join(', ')})`)
                  .join(', ')}${toLookAt.length > NAMES_MAX ? `, +${toLookAt.length - NAMES_MAX} more` : ''}`
             : '',
+         undecided.length ? `⚖️ Graded, no yes or no yet: ${undecided.length} (oldest ${days(undecided[0], now)})` : '',
          older.length ? `⏰ Need you for longer than ${QUEUE_HOURS} hours (${older.length}): ${names(older)}` : '',
          past.length
             ? [

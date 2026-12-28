@@ -168,6 +168,8 @@ Deno.test('the post: who needs us, who misses what and how much, and the rest by
    🔴 1 thing missing: payslips for the whole month (only half a month came)
 2. Ana Reyes, 13 h: money for the loan
 
+⚖️ Graded, no yes or no yet: 1 (oldest 1 day)
+
 ⏰ Need you for longer than 48 hours (1): Old But Ours (3 days)
 
 🔴 Past the interview, something is missing (2)
@@ -258,4 +260,23 @@ Deno.test('their move, but a paper of theirs waits for our look: it is named', (
    // Nothing of ours to look at: no line
    const alone = [person(4, 'Bea Lim', 'book_call', 4, { gaps: gaps(['papers_history', 'them', 'one month of GCash or bank history']) })];
    assert(!(queuePost(alone, new Map(alone.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '').includes('👀'));
+});
+
+Deno.test('graded, no yes or no yet: how many and the oldest, also who looks like a no; nobody = no line', () => {
+   const waits = (n: number, hours: number, more: Partial<QueuePerson> = {}) =>
+      person(n, `Sample ${n}`, 'decision', hours, { whose: 'us', blocker: 'team_decision', ...more });
+   const text = (...all: QueuePerson[]) => queuePost(all, new Map(all.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '';
+   const line = (t: string) => t.split('\n\n').find((part) => part.startsWith('⚖️'));
+   const likeNo = { detail: { flags: ['Small betting in their statement: x', 'borrowing to repay other loans (x)'] } };
+   const all = text(
+      waits(1, 20),
+      waits(2, 12 * 24 + 5),
+      waits(3, 50, likeNo),
+      person(4, 'Bea Lim', 'closed', 300, { blocker: 'rejected' })
+   );
+   assertEquals(line(all), '⚖️ Graded, no yes or no yet: 3 (oldest 12 days)');
+   assert(all.includes('⏰ Need you for longer than 48 hours (1): Sample 2 (12 days)'));
+   assertEquals(line(text(waits(1, 30))), '⚖️ Graded, no yes or no yet: 1 (oldest 1 day)');
+   assertEquals(line(text(waits(3, 300, likeNo))), '⚖️ Graded, no yes or no yet: 1 (oldest 12 days)');
+   assertEquals(line(text(person(5, 'Ana Reyes', 'asked', 5))), undefined);
 });

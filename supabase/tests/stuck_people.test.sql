@@ -464,6 +464,17 @@ select pg_temp.hand('H a held request that waits for the link: by hand too', 214
 select pg_temp.is('no row without a sentence or a day', (select count(*)::text from jsonb_array_elements(app_private.stuck_people_rows(45)) x where x->>'since' is null or coalesce(x->>'team_line', '') = '' or x->>'team_line' like 'Stage:%'), '0');
 select pg_temp.is('our move first, then our system, then theirs, then booked calls', (select string_agg(w, ',') from (select x->>'whose' as w, min(o) as o from jsonb_array_elements(app_private.stuck_people_rows(45)) with ordinality t(x, o) group by 1 order by 2) z), 'us,system,them,nobody');
 
+-- ── 20261228130000: graded, no yes or no yet, whatever its age ──
+create or replace function pg_temp.old_graded(n int, p_access text, p_decision text) returns void language sql as $$
+  select pg_temp.person(n, p_access);
+  update public.users set created_at = now() - interval '90 days' where id = pg_temp.u(n);
+  insert into public.pre_screenings (user_id, status, sent_at, graded_at, created_at, team_decision, team_decided_at)
+  values (pg_temp.u(n), 'graded', now() - interval '80 days', now() - interval '80 days', now() - interval '81 days', p_decision,
+          case when p_decision is not null then now() - interval '79 days' end) $$;
+select pg_temp.old_graded(901, 'none', null), pg_temp.old_graded(902, 'rejected', null), pg_temp.old_graded(903, 'none', 'not_fit');
+select pg_temp.is('undecided for 80 days: our move', pg_temp.st(901), 'decision/us/team_decision');
+select pg_temp.is('...and still on the list; rejected or not fit is not', pg_temp.listed(901)::text || pg_temp.listed(902)::text || pg_temp.listed(903)::text, 'truefalsefalse');
+
 select 'FAIL ' || name || ' | ' || detail from results where not ok order by n;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else

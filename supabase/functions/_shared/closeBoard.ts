@@ -3,7 +3,7 @@
 // nothing is decided or sent. Pure: closeWork.ts reads the database and calls this.
 import type { ClosePerson, Doer, Lane } from './closePeople.ts';
 import { type PathFacts, type PathKey, personPath } from './personPath.ts';
-import { looksLikeNo, onList, quietAtBottom } from './stuckList.ts';
+import { looksLikeNo, onList, quietAtBottom, waitsForYesNo } from './stuckList.ts';
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -286,7 +286,7 @@ export const onBoard = (p: StuckPerson, now: number): boolean => onList(p, now) 
 /**
  * Everyone on the list, in the order of a triage. Closest to a loan first; the same number of steps left: our own move
  * first, then who waits longest. Big = past the interview and not quiet, at most TOP. Then everyone who signed up yesterday
- * or today, so nobody new is missed. Pure.
+ * or today, so nobody new is missed. Among the ones who wait for our yes or no: who waits longest comes first. Pure.
  */
 export function closeBoard(people: readonly CardInput[], now: number): SavedPerson[] {
    const cards = people
@@ -305,8 +305,11 @@ export function closeBoard(people: readonly CardInput[], now: number): SavedPers
          since(a) - since(b) ||
          a.card.name.localeCompare(b.card.name)
    );
+   // They keep the places they have together, filled by who waits longest.
+   const undecided = cards.filter((x) => waitsForYesNo(x.i.person)).sort((a, b) => since(a) - since(b));
+   const ordered = cards.map((x) => (waitsForYesNo(x.i.person) ? (undecided.shift() as typeof x) : x));
    let big = 0;
-   const placed = cards.map((x): SavedPerson & { rank: number } => {
+   const placed = ordered.map((x): SavedPerson & { rank: number } => {
       const top = started(x) && !quiet(x) && !dead(x) && big++ < TOP;
       const lane: Lane = top ? 'now' : x.card.joined ? 'new' : !dead(x) && (started(x) || (begun(x) && !quiet(x))) ? 'soon' : 'later';
       return { ...x.card, lane, rank: RANK[lane] };

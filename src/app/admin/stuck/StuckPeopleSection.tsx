@@ -196,7 +196,8 @@ export default function StuckPeopleSection({ preview }: Props) {
             )}
          </div>
          <p className="bento-stuck-about">
-            How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days.
+            How far each person has come, where they stopped, and whose move it is. Only people who stopped in the last {LIST_DAYS} days,
+            and everyone who still waits for your yes or no.
             Somebody who has not sent the interview leaves the list when they do not answer us for a day. Red is missing: tap it to see
             why and what counts. Tap a person to see more.
          </p>

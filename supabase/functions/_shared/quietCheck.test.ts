@@ -220,7 +220,8 @@ const world = (w: World = {}) => {
                },
                error: null
             });
-         if (name === 'quiet_call_ready') return Promise.resolve({ data: w.ready ? [{ user_id: 'u1', missing: ['the bill'] }] : [], error: null });
+         if (name === 'quiet_call_ready')
+            return Promise.resolve({ data: w.ready ? [{ user_id: 'u1', missing: ['the bill'] }] : [], error: null });
          if (name === 'quiet_call_claim') {
             log.push('claim:call');
             return Promise.resolve({ data: (w.claim ?? true) ? 'q1' : null, error: null });
@@ -387,7 +388,14 @@ Deno.test('a dry look sends and saves nothing; a run writes to so many at the mo
    assertEquals([m.asked, m.later], [MAX_PEOPLE, 14 - MAX_PEOPLE]);
 });
 
-const HALF_DAY = { stage: 'decision', act_at: ago(16 * HOUR), wrote_at: ago(16 * HOUR), out_at: ago(12.5 * HOUR), told_at: ago(12.5 * HOUR), asks: 1 };
+const HALF_DAY = {
+   stage: 'decision',
+   act_at: ago(16 * HOUR),
+   wrote_at: ago(16 * HOUR),
+   out_at: ago(12.5 * HOUR),
+   told_at: ago(12.5 * HOUR),
+   asks: 1
+};
 
 Deno.test('the call: 12 hours quiet and nothing from us either, only with most papers in', () => {
    const most = { ...HALF_DAY, call_missing: ['the bill'] };
@@ -402,7 +410,10 @@ Deno.test('the call: 12 hours quiet and nothing from us either, only with most p
    assertEquals(due({ ...most, paused_id: 'p1' }), 'paused');
    // Quiet for days: the call comes before the warning, never after it.
    assertEquals(due({ ...quiet(6, 5, 60, { asks: 2 }), call_missing: ['the bill'] }), 'call');
-   assertEquals(due({ ...quiet(6, 5, 60, { asks: 3, warned_at: ago(10 * HOUR), pause_on: '2026-12-29' }), call_missing: ['the bill'] }), 'warned');
+   assertEquals(
+      due({ ...quiet(6, 5, 60, { asks: 3, warned_at: ago(10 * HOUR), pause_on: '2026-12-29' }), call_missing: ['the bill'] }),
+      'warned'
+   );
    assertEquals(due(most, false), 'told_lately');
 });
 
@@ -432,4 +443,24 @@ Deno.test('the call goes out once, claimed with its yes, and the team hears what
    const d = world({ rows: [row(HALF_DAY)], ready: true });
    await runQuietCheck(d.svc, { dry: true }, NOW, d.out);
    assertEquals(d.log, []);
+});
+
+Deno.test('graded and no yes or no from us: the reminder that names what is theirs still goes out, nothing after it', async () => {
+   // The reminder, as for anyone: their card names a paper that is theirs to send.
+   assertEquals(due({ ...CLOSED, stage: 'decision' }), 'ask');
+   const later: Array<[Partial<Row>, string]> = [
+      [quiet(3.2, 3, 40, { asks: 2 }), 'help'],
+      [quiet(5.5, 5, 70, { asks: 2 }), 'warn'],
+      [quiet(7.5, 7, 60, { warned_at: ago(60 * HOUR), pause_on: '2026-12-27' }), 'pause']
+   ];
+   for (const [o, kind] of later) {
+      assertEquals(due({ ...o, stage: 'decision' }), 'our_turn', kind);
+      const ours = world({ rows: [row({ ...o, stage: 'decision' })], reach: { email: true } });
+      await runQuietCheck(ours.svc, {}, NOW, ours.out);
+      assertEquals(ours.log, [], kind);
+      // The same person after we asked them something: their move, as before.
+      assertEquals(due({ ...o, stage: 'asked' }), kind);
+   }
+   // Nobody can reach them: not "lost", the wait is ours too.
+   assertEquals(due({ ...CLOSED, stage: 'decision' }, false), 'our_turn');
 });

@@ -424,7 +424,7 @@ export function rowLinks(r: Pick<StuckRow, 'userId' | 'stage' | 'hasRequest' | '
    return out;
 }
 
-// Who is on the list: the last 7 days, without the ones who look like a no. The 09:10 Telegram post uses the same rule.
+// Who is on the list: the last 7 days and everyone who waits for our yes or no, without the ones who look like a no. The 09:10 Telegram post uses the same rule.
 export { LIST_DAYS, onList };
 
 /** The ones who stopped most lately first; the ones with no date last. */
@@ -435,7 +435,7 @@ const newestFirst = (a: StuckRow, b: StuckRow) =>
 /** The facts of the dots, by user id (public.admin_people_paths). */
 export type Paths = Readonly<Record<string, PathFacts>>;
 
-/** Everyone who stopped in the last 7 days, does not look like a no and is not quiet at the bottom, the newest first. Pure. */
+/** Everyone who stopped in the last 7 days or waits for our yes or no, does not look like a no and is not quiet at the bottom, the newest first. Pure. */
 export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}): StuckRow[] {
    return facts
       .filter((f) => !looksLikeNo(f) && !quietAtBottom(f, now))

@@ -61,7 +61,7 @@ from the dots. The words are in `stuck/itemWords.ts`. "2 things missing" counts 
 
 6 AM, 12 PM, 6 PM and 12 AM Bangkok, sent by `close-people` together with the cards on Home (`_shared/queuePost.ts`): who got stuck
 in the last 48 hours, who needs us and for what, whose papers nobody has looked at yet while they do their next step, and how many
-things everybody else still misses. In the pre-screening group
+things everybody else still misses. One line counts everyone graded without a yes or no, also who looks like a no. In the pre-screening group
 (`queue_post_chat_id` sends it elsewhere). Switch `queue_post`; `queue_post_last` = the last one sent, so none goes out twice.
 Only the text: `close-people {"run": "queue", "dry": true}`. The daily post of 09:10 stays: it has the whole 7 days.
 
@@ -253,7 +253,7 @@ Where the list also holds other questions ("The top of the ranking" below), the 
 ## Who is on the list
 
 **On the page and on Home: only people who stopped in the last 7 days** (George, 2026-12-25; the order since 2026-12-27
-is "Who comes first" above). It goes by when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `src/app/admin/stuck/stuckModel.ts`.
+is "Who comes first" above), **and everyone graded who still has no yes or no from us, however long ago** (`waitsForYesNo`). It goes by when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `_shared/stuckList.ts`.
 The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
 older than 7 days is off this page but not lost.
 
@@ -370,6 +370,8 @@ sign-in, an answer, a paper).
   job, betting, their loans, weak answers) = no offer by itself. No booking reminder after it (that one says "you passed"), and a message that reached nobody
   takes the yes back. Code: `_shared/quietCall.ts`,
   migration `20261228030000_quiet_call_offer.sql`. Its own switch: `telegram_bot_settings.quiet_call_offer` = `on`.
+- **Graded, no yes or no yet** (stage `decision`) = the wait is ours: never "what stopped you", a warning, a pause or "lost". The
+  offer of a call still goes out, and so does the reminder that names what is theirs to send (at most twice).
 - **"What stopped you?"** (George, 2026-12-28) goes out when nothing of ours went out since their third quiet day. In the database it
   is an `ask`, so it counts as a reminder. Their answer is read like every other message (`stuck_chats`) and the team sees it.
 - **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing

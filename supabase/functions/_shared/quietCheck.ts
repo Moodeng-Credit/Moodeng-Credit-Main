@@ -48,6 +48,12 @@ export const MAX_FAILS = 2;
 /** The steps of their Home card where the next move is theirs, before our yes or no. */
 export const THEIR_STEPS = new Set(['start_interview', 'finish_interview', 'answer', 'answer_chat']);
 
+/**
+ * Graded, no yes or no from us yet (person_stage): the wait is ours, also when their card still names a paper. The call
+ * offer and the reminder that names what is theirs may go out; never "what stopped you", a warning, a pause or "lost".
+ */
+const OUR_STAGE = 'decision';
+
 export type QuietRow = {
    user_id: string;
    name: string | null;
@@ -94,7 +100,9 @@ export const quietDue = (r: QuietRow, now: number, reach: boolean): Due => {
    if (r.paused_id) return no('paused');
    const quiet = since(r.act_at, now);
    if (quiet < ASK_AFTER_MS || since(r.out_at, now) < ASK_AFTER_MS) return no('not_quiet_yet');
+   const ours = r.stage === OUR_STAGE;
    if (r.warned_at && r.pause_on) {
+      if (ours) return no('our_turn');
       if (now < nineOn(r.pause_on) || since(r.warned_at, now) < PAUSE_NOTICE_MS) return no('warned');
       if (since(r.told_at, now) < DAILY_MS) return no('told_lately');
       // They wrote something our reader has not seen: maybe the answer.
@@ -104,6 +112,9 @@ export const quietDue = (r: QuietRow, now: number, reach: boolean): Due => {
    if (r.call_missing?.length && quiet >= CALL_AFTER_MS && since(r.told_at, now) >= CALL_AFTER_MS && reach && r.fails < MAX_FAILS)
       return r.chat_read ? { kind: 'call' } : no('chat_not_read');
    if (since(r.told_at, now) < DAILY_MS) return no('told_lately');
+   // They wait for our yes or no too: the reminder that names what is theirs (their card says so, quietCheckRun), at most
+   // MAX_ASKS times. Nothing after it: no "what stopped you", no warning, no pause, not "lost".
+   if (ours) return r.asks < MAX_ASKS && r.own_asks < MAX_ASKS_14_DAYS && reach && r.fails < MAX_FAILS ? { kind: 'ask' } : no('our_turn');
    const late = r.asks >= 1 && quiet >= WARN_AFTER_MS && since(r.asked_first, now) >= WARN_AFTER_ASK_MS;
    if (late && since(r.told_at, now) < WARN_GAP_MS) return no('told_lately');
    if (late && !r.chat_read) return no('chat_not_read');

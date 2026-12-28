@@ -100,7 +100,7 @@ describe('Stuck people page', () => {
       expect(chip('Our system')).toBe('Our system1');
       expect(chip('All')).toBe('All11');
       expect(names()).toEqual(['Bea Cruz', 'Carlo Mendoza', 'Ana Reyes']);
-      expect(host.querySelector('.bento-stuck-about')?.textContent).toContain('Only people who stopped in the last 7 days.');
+      expect(host.querySelector('.bento-stuck-about')?.textContent).toContain('Only people who stopped in the last 7 days, and everyone who still waits for your yes or no.');
       const first = [...host.querySelectorAll('[data-testid=stuck-row]')][0];
       expect(first.textContent).toContain('Our check · $15 · 7 of 10 done');
       expect(first.textContent).toContain('Request for $15 held: they sent back what we asked Dec 20, nobody has looked (5 days).');
