@@ -220,7 +220,7 @@ describe('Calls: deciding, counting and the views', () => {
       expect(counted).toHaveBeenLastCalledWith(2);
       await press(button(host, 'Calendar and hours'));
       expect(host.querySelector('[data-view="hours"]')).not.toBeNull();
-      const calls = Array.from(host.querySelectorAll('[role="tab"]')).find((b) => b.textContent?.startsWith('Calls')) as HTMLElement;
+      const calls = Array.from(host.querySelectorAll('.bento-chip')).find((b) => b.textContent?.startsWith('Calls')) as HTMLElement;
       expect(calls.textContent).toBe('Calls2');
       await press(calls);
       expect(order()).toEqual(['ben', 'cely', 'ana']);
@@ -299,6 +299,29 @@ describe('CallApprovalsSection (Calls screen)', () => {
       expect(card('later').textContent).not.toContain('later@example.com');
    });
 
+   it('says the next call in words, and its main button opens the call sheet', async () => {
+      await mount();
+      expect(card('next').textContent).toContain('in 30 minutes');
+      expect(card('next').textContent).toContain('With Emma');
+      // The page's own labels carry no emoji: a sign is drawn beside the words.
+      expect(host.textContent).not.toMatch(/[✅❌🚫⏭📋🎥👤📥⏳🟢]/u);
+      await press(button(card('next'), 'Get ready'));
+      expect(sheet('next')).not.toBeNull();
+   });
+
+   it('keeps "No show" and "Reject" one tap away on the top card, each asking first', async () => {
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      api.decide.mockResolvedValue({ ok: true, summary: 'Saved' });
+      await mount();
+      await press(button(card('live'), 'No show'));
+      await press(button(card('live'), 'Reject'));
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(api.decide).not.toHaveBeenCalled();
+      ask.mockReturnValue(true);
+      await press(button(card('live'), 'No show'));
+      expect(api.decide).toHaveBeenCalledWith({ userId: 'live', decision: 'no_show' });
+   });
+
    it('lists the whole day on the schedule, finished calls included', async () => {
       await mount();
       const schedule = host.querySelector('aside') as HTMLElement;
@@ -343,13 +366,13 @@ describe('CallApprovalsSection (Calls screen)', () => {
          await Promise.resolve();
       });
       const approved = Array.from(host.querySelectorAll('[role="tab"], button')).find((b) =>
-         b.textContent?.startsWith('✅ Approved')
+         b.textContent?.startsWith('Approved')
       ) as HTMLButtonElement;
       await act(async () => {
          approved.click();
       });
-      const pill = Array.from(card('done').querySelectorAll('button')).find((b) => b.textContent?.startsWith('📥')) as HTMLButtonElement;
-      expect(pill.textContent).toBe('📥 1 new');
+      const pill = Array.from(card('done').querySelectorAll('button')).find((b) => b.textContent?.endsWith('new')) as HTMLButtonElement;
+      expect(pill.textContent).toBe('1 new');
       await act(async () => {
          pill.click();
       });

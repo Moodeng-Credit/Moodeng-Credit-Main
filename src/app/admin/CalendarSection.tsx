@@ -286,7 +286,7 @@ export default function CalendarSection() {
                Your Cal.com hours and booked calls. Changes save straight to Cal.com and are what borrowers can book.
             </p>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               🔄 Someone needs a new time? Tap their call below → <span className="font-black text-white">Copy reschedule link</span> and
+               Someone needs a new time? Tap their call below, then <span className="font-black text-white">Copy reschedule link</span> and
                send it to them. It opens in any browser (Facebook too), no sign-in.
             </p>
          </div>
@@ -519,7 +519,7 @@ export default function CalendarSection() {
                               onClick={() => void copyRescheduleLink(selectedBooking.uid)}
                               className="rounded-xl bg-[#ffc83d] px-4 py-2 text-sm font-black text-[#1c0a3a] hover:bg-[#ffd666]"
                            >
-                              {copiedUid === selectedBooking.uid ? '✓ Link copied' : '🔄 Copy reschedule link'}
+                              {copiedUid === selectedBooking.uid ? 'Link copied' : 'Copy reschedule link'}
                            </button>
                         ) : null}
                         {joinLink ? (

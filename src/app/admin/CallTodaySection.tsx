@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Moon, Phone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
@@ -65,7 +66,12 @@ function Facts({ row, today }: { row: CallRow; today: string }) {
             {whenText(row, today)}
             {line ? <span className="font-semibold text-[#a89bb8]"> · {line}</span> : null}
          </p>
-         {row.night ? <p className="text-sm font-black text-amber-300">🌙 Night shift: call after 5 pm</p> : null}
+         {row.night ? (
+            <p className="flex items-center gap-1.5 text-sm font-black text-amber-300">
+               <Moon aria-hidden className="size-4 shrink-0" strokeWidth={2.6} />
+               Night shift: call after 5 pm
+            </p>
+         ) : null}
          <p className="text-sm text-[#a89bb8]">{triedText(row.tried)}</p>
          {row.by_mahjid !== undefined ? (
             <p className={`text-sm font-bold ${row.by_mahjid ? 'text-amber-300' : 'text-[#a89bb8]'}`} data-testid="call-mahjid">
@@ -132,7 +138,7 @@ function MainAction({
    if (row.phone) {
       return (
          <a className={cls} href={`tel:${row.phone}`} data-testid="call-tel">
-            <span aria-hidden="true">📞</span> {phoneText(row.phone)}
+            <Phone aria-hidden className="size-5 shrink-0" strokeWidth={2.6} /> {phoneText(row.phone)}
          </a>
       );
    }
