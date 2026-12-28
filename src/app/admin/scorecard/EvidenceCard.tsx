@@ -125,6 +125,8 @@ function Row({
                            data-testid="see-paper"
                            aria-busy={see.opening === r.key || undefined}
                            onClick={() => see.opening !== r.key && see.see(r)}
+                           onFocus={() => see.warm?.()}
+                           onPointerEnter={() => see.warm?.()}
                            type="button"
                         >
                            <Maximize2 aria-hidden="true" className="size-3.5" />

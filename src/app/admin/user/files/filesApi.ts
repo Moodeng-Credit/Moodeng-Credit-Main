@@ -106,22 +106,45 @@ export async function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceL
    };
 }
 
-/** Small-picture links for the photos, one request per store. Links last 10 minutes. */
+type OpenCopy = { bucket: string; path: string; open_path: string | null };
+/** The copies without a password of the locked PDFs among these. None when it cannot be read: the viewer then asks again. */
+async function openCopies(paths: string[]): Promise<OpenCopy[]> {
+   if (!paths.length) return [];
+   try {
+      const { data, error } = await db().from('locked_pdfs').select('bucket, path, open_path').in('path', paths);
+      return error ? [] : ((data ?? []) as OpenCopy[]);
+   } catch {
+      return [];
+   }
+}
+
+/** Links for the photos and the PDFs, by the file's own path, one request per store. A PDF that was locked gets the link of
+ *  its copy without a password. Links last 10 minutes. */
 export async function photoLinks(files: SentFile[]): Promise<Record<string, string>> {
    const out: Record<string, string> = {};
-   const byBucket = new Map<string, string[]>();
+   const toSign: SentFile[] = [];
    for (const f of files) {
-      if (f.kind !== 'photo') continue;
+      if (f.kind !== 'photo' && f.kind !== 'pdf') continue;
       if (f.url) out[f.path] = f.url;
-      else {
-         const bucket = evidenceBucketOf(f.path, f.origin);
-         byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), f.path]);
-      }
+      else toSign.push(f);
+   }
+   const copies = await openCopies(toSign.filter((f) => f.kind === 'pdf').map((f) => f.path));
+   /** Per store: the path to sign, and the file it is for. */
+   const byBucket = new Map<string, Map<string, string>>();
+   for (const f of toSign) {
+      const bucket = evidenceBucketOf(f.path, f.origin);
+      const copy = f.kind === 'pdf' ? copies.find((c) => c.bucket === bucket && c.path === f.path)?.open_path : null;
+      byBucket.set(bucket, (byBucket.get(bucket) ?? new Map<string, string>()).set(copy ?? f.path, f.path));
    }
    await Promise.all(
-      [...byBucket].map(async ([bucket, paths]) => {
-         const { data } = await db().storage.from(bucket).createSignedUrls(paths, 600);
-         for (const d of data ?? []) if (d.path && d.signedUrl) out[d.path] = d.signedUrl;
+      [...byBucket].map(async ([bucket, signed]) => {
+         const { data } = await db()
+            .storage.from(bucket)
+            .createSignedUrls([...signed.keys()], 600);
+         for (const d of data ?? []) {
+            const path = d.path ? signed.get(d.path) : undefined;
+            if (path && d.signedUrl) out[path] = d.signedUrl;
+         }
       })
    );
    return out;
