@@ -4,9 +4,10 @@ import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
 import { labelClass } from '@/components/aboutYou/familyParts';
-import { chip, CurrencySwitch, Peso, YesAmount, type YesAmountValue } from '@/components/aboutYou/moneyParts';
+import { chip, ChipText, CurrencySwitch, Peso, YesAmount, type YesAmountValue } from '@/components/aboutYou/moneyParts';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import { ANSWER_ICONS } from '@/lib/intake/icons';
 import {
    answersIn,
    MONTHS_LEFT,
@@ -255,7 +256,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                                  onClick={() => toggleLoan(l)}
                                  type="button"
                               >
-                                 {copy.loan[l]}
+                                 <ChipText picture={ANSWER_ICONS.payLoans[l]} text={copy.loan[l]} />
                               </button>
                            ))}
                            <button
@@ -269,7 +270,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                               }}
                               type="button"
                            >
-                              {copy.none}
+                              <ChipText picture={ANSWER_ICONS.payLoans.none} text={copy.none} />
                            </button>
                         </div>
                      </div>
@@ -313,6 +314,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                         words={copy}
                         label={copy.advance}
                         onChange={setAdvance}
+                        picture="cash"
                         testId="pay-advance"
                         value={advance}
                      />
@@ -322,6 +324,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                         words={copy.doYou}
                         label={copy.paluwagan}
                         onChange={setPaluwagan}
+                        picture="co-op"
                         testId="pay-paluwagan"
                         value={paluwagan}
                      />
@@ -332,6 +335,7 @@ export default function PayStep({ onDone, offered = null }: { onDone: () => void
                         hint={copy.remitHint}
                         label={copy.remit}
                         onChange={setRemit}
+                        picture="send"
                         testId="pay-remit"
                         value={remit}
                      />

@@ -1246,6 +1246,7 @@ export default function IntakeFlow({
             answers={answers}
             card={current}
             lang={lang}
+            pictures={Boolean(pictures)}
             reads={rr(reads)}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
