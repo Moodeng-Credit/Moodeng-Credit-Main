@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useSelector } from 'react-redux';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -109,6 +109,8 @@ import RiskAssessmentSection from './RiskAssessmentSection';
 import TeamNotesSection from './TeamNotesSection';
 import TestLabSection from './TestLabSection';
 import WhatsAppInboxSection from './WhatsAppInboxSection';
+
+const AdsSection = lazy(() => import('@/app/admin/ads/AdsSection'));
 
 /** The pages that show the people and loans this file loads. Every other page loads its own, and says so itself. */
 const USES_SHARED_DATA: ReadonlySet<AdminTab> = new Set(['home', 'users', 'requests', 'risk']);
@@ -770,6 +772,12 @@ function AdminPanel() {
          ) : null}
 
          {activeTab === 'real-cost' ? <CostSection /> : null}
+
+         {activeTab === 'ads' ? (
+            <Suspense fallback={<p className="text-[#a89bb8]">Loading…</p>}>
+               <AdsSection />
+            </Suspense>
+         ) : null}
 
          {activeTab === 'marketing' ? (
             <section className="space-y-6">

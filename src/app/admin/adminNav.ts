@@ -44,6 +44,7 @@ export type AdminTab =
    | 'borrower-contacts'
    | 'post-links'
    | 'marketing'
+   | 'ads'
    | 'self-lending'
    | 'risk'
    | 'income-checks'
@@ -125,6 +126,7 @@ export const navGroups: NavGroup[] = [
          { id: 'claude-rules', label: 'Claude’s rules', section: 'Checks', hidden: true },
          { id: 'ai-brain', label: 'AI lessons', section: 'Checks', hidden: true },
          { id: 'test-lab', label: 'Test lab', section: 'Checks', hidden: true },
+         { id: 'ads', label: 'Facebook ads', section: 'Reports', hidden: true },
          { id: 'audience', label: 'Who signs up', section: 'Reports', hidden: true },
          { id: 'next-loans', label: 'Repaid, then the next loan', section: 'Reports', hidden: true },
          { id: 'fillout', label: 'Call sheets, every form', section: 'Reports', hidden: true }
@@ -155,6 +157,7 @@ export const RETIRED_TABS: Readonly<Record<string, string>> = {
    calendar: '/admin/calls?view=hours',
    'credit-line-cost': '/admin/real-cost?scope=credit-line',
    'mule-risk': '/admin/self-lending',
+   'facebook-ads': '/admin/ads',
    signups: '/admin/audience?view=sources',
    'borrower-profile': '/admin/audience?view=repay',
    points: '/admin/users',

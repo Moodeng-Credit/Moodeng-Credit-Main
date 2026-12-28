@@ -50,6 +50,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
       'How to reach each borrower and send one a Messenger message; Messenger, WhatsApp, Telegram, email, export contacts',
    'post-links': 'Make a tracked link for a Facebook post and see its clicks; UTM link, campaign link',
    marketing: 'Monthly lending goal, weekly targets, marketing spend, cost per new borrower; CAC, who to contact today',
+   ads: 'What the Facebook ads cost, and what one person costs at every step until the loan is paid back; Meta, Instagram, ad spend, cost per sign-up, CAC, funnel, targeting, retargeting',
    'self-lending':
       'Fraud alerts to review or mute, people lending to themselves, and shared payout destinations; fraud, self-lending, mule risk, money mule, linked wallets',
    risk: 'Risk scores for borrowers and a risk profile you set by hand; risk assessment, watchlist, blocked, high risk',
