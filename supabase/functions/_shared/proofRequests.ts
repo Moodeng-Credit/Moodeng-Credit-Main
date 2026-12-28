@@ -52,6 +52,8 @@ type FileRow = { item: string };
 export const PAPERS_RULE = 'Papers rule';
 /** Who asks about betting we accepted before: proof that people paid for it, then the promise (20261223150000). */
 export const BETTING_RULE = 'Betting rule';
+/** Who asks for the screen of one "Web Pay" payment (webPayAskRun.ts, public.start_web_pay_proof). */
+export const WEB_PAY_CHECK = 'Web Pay check';
 export const PROMISE_ITEM = 'bet_promise';
 
 /** What the AI reads: the papers and the answers, not a promise they sign. Pure. */
@@ -127,6 +129,13 @@ export const sendMessage = (items: Item[], askAgainNote: string | null, createdB
       return {
          title: 'Show us the work you do 📎',
          body: 'You told us about the work you do for other people with an app or site. Please show us that the payments in your history were for them. Tap below to see which payments we picked. It takes about 5 minutes, no sign-in needed.'
+      };
+   }
+   // One "Web Pay" payment (webPayAsk.ts). Nobody had a call for it and no request waits for it.
+   if (!askAgainNote && createdBy === WEB_PAY_CHECK) {
+      return {
+         title: 'One more thing for your loan 📎',
+         body: 'We looked at the GCash history you sent. Some online payments in it do not show who got the money. Please send a screenshot of one of them. Tap below to see which ones. It takes about 2 minutes, no sign-in needed.'
       };
    }
    // The papers rule: a loan request waits for these. Not a call follow-up, and never "rejected".
