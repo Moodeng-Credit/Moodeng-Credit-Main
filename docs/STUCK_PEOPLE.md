@@ -370,8 +370,8 @@ sign-in, an answer, a paper).
   job, betting, their loans, weak answers) = no offer by itself. No booking reminder after it (that one says "you passed"), and a message that reached nobody
   takes the yes back. Code: `_shared/quietCall.ts`,
   migration `20261228030000_quiet_call_offer.sql`. Its own switch: `telegram_bot_settings.quiet_call_offer` = `on`.
-- **Graded, no yes or no yet** (stage `decision`) = our move: no reminder, warning or pause, also when a paper is missing. Only the
-  offer of a call still goes out.
+- **Graded, no yes or no yet** (stage `decision`) = the wait is ours: never "what stopped you", a warning, a pause or "lost". The
+  offer of a call still goes out, and so does the reminder that names what is theirs to send (at most twice).
 - **"What stopped you?"** (George, 2026-12-28) goes out when nothing of ours went out since their third quiet day. In the database it
   is an `ask`, so it counts as a reminder. Their answer is read like every other message (`stuck_chats`) and the team sees it.
 - **A pause is not a rejection.** Nothing on the account changes. It is a row in `quiet_steps`, and it ends by itself with the next thing
