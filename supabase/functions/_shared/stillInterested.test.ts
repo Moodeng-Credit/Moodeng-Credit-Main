@@ -137,6 +137,8 @@ const world = (
       user?: Row;
       team?: boolean;
       sendOk?: boolean;
+      /** Why a send with sendOk: false failed. */
+      why?: string;
       asked?: Row[];
       out?: string | null;
    } = {}
@@ -219,7 +221,7 @@ const world = (
    const out = {
       send: (to: string, c: Record<string, unknown>) => (
          sent.push({ to, ...c } as never),
-         Promise.resolve(o.sendOk === false ? { ok: false, reason: 'send_failed' } : { ok: true })
+         Promise.resolve(o.sendOk === false ? { ok: false, reason: o.why ?? 'send_failed' } : { ok: true })
       ),
       teamStepIn: () => Promise.resolve(Boolean(o.team)),
       telegram: (_: string, t: string) => (team.push(t), Promise.resolve({})),
@@ -267,10 +269,29 @@ Deno.test(
    }
 );
 
-Deno.test('run: not delivered = not counted, asked again on the next run', async () => {
+Deno.test('run: refused by Facebook = not counted, and not tried again on the next run', async () => {
+   for (const why of ['send_failed', 'unsubscribed']) {
+      const w = world({ sendOk: false, why });
+      assertEquals((await run(w)).results?.[0].why, why);
+      assertEquals([w.sent.length, w.saved().length, w.said.size], [1, 0, 1]);
+      assertEquals((await run(w, NOW + 10 * 60_000)).results?.[0].why, 'asked_lately');
+      assertEquals([w.sent.length, w.saved().length], [1, 0]);
+   }
+});
+
+Deno.test('one person, refused: the timer does not try them again after the sign-up reminder did', async () => {
    const w = world({ sendOk: false });
+   assertEquals((await askOne(w.svc, 'u1', NOW, w.out)).why, 'send_failed');
+   await run(w, NOW + 6 * 60_000);
+   assertEquals([w.sent.length, w.saved().length], [1, 0]);
+});
+
+Deno.test('run: could not be sent for a reason of ours = not counted, asked again on the next run', async () => {
+   const w = world({ sendOk: false, why: 'auth_failed' });
    assertEquals((await run(w)).asked, 0);
-   assertEquals([w.saved().length, w.said.size], [0, 0]);
+   assertEquals([w.sent.length, w.saved().length, w.said.size], [1, 0, 0]);
+   await run(w, NOW + 10 * 60_000);
+   assertEquals(w.sent.length, 2);
 });
 
 Deno.test('run: told already about this step = only the question', async () => {
@@ -350,17 +371,20 @@ Deno.test('typed yes: only while our question is the last thing in the chat', as
    assertEquals(await typed({ asked: [] }), [false, null]);
 });
 
-Deno.test('person-update does not answer: the answer is saved, tried twice, and a question that went out is not sent again as a reminder', async () => {
-   const w = world({ asked: asked() });
-   let calls = 0;
-   const dead = () => (calls++, Promise.resolve(null));
-   assertEquals(await handleStillInterested(w.svc, 'c1', '❌ Not anymore', 'tap', NOW, dead), true);
-   assertEquals([w.saved()[0].answer, calls], ['no', 2]);
-   const sent = world();
-   const lost = async (b: Record<string, unknown>) => (await door(sent)(b), null);
-   assertEquals(await askStillInterested(sent.svc, 'u1', NOW, lost), true);
-   assertEquals(await askStillInterested(world().svc, 'u1', NOW, dead), false);
-});
+Deno.test(
+   'person-update does not answer: the answer is saved, tried twice, and a question that went out is not sent again as a reminder',
+   async () => {
+      const w = world({ asked: asked() });
+      let calls = 0;
+      const dead = () => (calls++, Promise.resolve(null));
+      assertEquals(await handleStillInterested(w.svc, 'c1', '❌ Not anymore', 'tap', NOW, dead), true);
+      assertEquals([w.saved()[0].answer, calls], ['no', 2]);
+      const sent = world();
+      const lost = async (b: Record<string, unknown>) => (await door(sent)(b), null);
+      assertEquals(await askStillInterested(sent.svc, 'u1', NOW, lost), true);
+      assertEquals(await askStillInterested(world().svc, 'u1', NOW, dead), false);
+   }
+);
 
 Deno.test('the same no reported twice: the team hears it once', async () => {
    const w = world({ asked: asked() });

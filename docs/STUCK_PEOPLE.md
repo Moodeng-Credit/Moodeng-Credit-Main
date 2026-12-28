@@ -368,6 +368,8 @@ from them.
 - **Before the interview is sent** the second sign-up reminder asks it (`prescreenStartNudge.ts`), so nobody gets both.
 - **Yes**: thanks, and their next step with a button. **No**: thanks, and a post to the team, who decide. **No answer**:
   nothing. No answer changes an application.
+- **Facebook refuses the message** (they blocked the Page or closed their account): not counted, and not tried again for 12 hours.
+  A failure on our side is tried again on the next run.
 - Saved in `public.still_interested` (service role only), with the time the chat would have closed without an answer.
 - Code: `_shared/stillInterested.ts` (words, timing), `_shared/stillInterestedRun.ts` (sending; the timed job
   `still-interested-10min` through `person-update`), `_shared/stillInterestedCall.ts` (the small half in `sendpulse-events`, for the
