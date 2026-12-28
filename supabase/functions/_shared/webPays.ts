@@ -9,8 +9,8 @@
 // are smaller and differ). It MAY BE betting, it is not proven: somebody can pay three small bills on a website too.
 //   - the team is told and looks: no automatic yes, no automatic no, no points off (incomeDocPhotos.ts 'gambling_maybe');
 //   - its pesos are never added to what was bet;
-//   - nothing about it is asked of or said to the borrower: the AI that writes questions for them never gets this flag
-//     (incomeDocPhotos.ts flagsForOpinion).
+//   - the AI that writes questions for the borrower never gets this flag (incomeDocPhotos.ts flagsForOpinion). They are only
+//     asked for a screenshot of one payment with a link, in fixed words that never name betting (webPayAsk.ts, its own switch).
 // Saved under its own key, never inside `unnamed_pays`: whoever reads that key words a run as "QR payments of ₱X" to the
 // borrower.
 //

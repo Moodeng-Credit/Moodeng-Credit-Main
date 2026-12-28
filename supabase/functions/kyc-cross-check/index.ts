@@ -71,6 +71,7 @@ import { runStuckChats } from '../_shared/stuckChats.ts';
 import { postStuckPeople } from '../_shared/stuckPeople.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
+import { webPayAskRun } from '../_shared/webPayAskRun.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -434,6 +435,8 @@ serve(async (req) => {
       proof_recheck?: string;
       /** A proof link with something still missing: the app asks again by itself (askMissing.ts). "dry": true = the words only. */
       proof_ask_missing?: string;
+      /** A link that asks for a screenshot of one "Web Pay" payment (webPayAskRun.ts). "dry": true = who and the words only. */
+      web_pay_ask?: boolean;
       /** Betting in a proof link's files, again (proofBets.ts); only shows it unless "dry": false. */
       proof_bets?: string;
       /** A photo in income-docs: the betting look a Messenger receipt gets (receiptBets.ts). Saves and sends nothing. */
@@ -880,6 +883,12 @@ serve(async (req) => {
       if (!UUID_RE.test(body.proof_ask_missing)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await askMissing(svc, body.proof_ask_missing, { dry: body.dry === true }));
+   }
+   // Every 30 min (cron web-pay-ask-30min): many "Web Pay" payments on one day, so a link asks for a screenshot of one, once,
+   // in fixed words (webPayAskRun.ts, switch web_pay_ask, no row = off). {"dry": true} = who and the words, nothing saved or sent.
+   if (body.web_pay_ask === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await webPayAskRun(svc, { dry: body.dry === true }));
    }
    // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
    // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.

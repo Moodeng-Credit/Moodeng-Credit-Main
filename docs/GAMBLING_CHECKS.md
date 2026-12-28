@@ -323,8 +323,16 @@ betting by name in other papers, and for the others we do not know. So it is **a
 **"Web Pay" again and again** (2026-12-28, `_shared/webPays.ts`). GCash writes "Online Payment - Web Pay" for a payment on a
 website and does not say who got the money; online betting sites are often paid this way. **3 or more on one day, whatever the
 amounts**, gives the paper the orange `gambling_maybe` mark: no automatic yes, no automatic no, no points off, and the pesos are
-not added to what was bet. Only the team is told (the paper, the statement card, the sign-up card, "What doesn't add up"); no
-fixed question goes to the borrower.
+not added to what was bet. The team is told (the paper, the statement card, the sign-up card, "What doesn't add up").
+
+**Asking them for one of those payments** (`_shared/webPayAsk.ts`, `webPayAskRun.ts`, `public.start_web_pay_proof`, job
+`web-pay-ask-30min`). They get one proof link, made by "Web Pay check", that asks for a screenshot of one of the payments of the
+day with the most of them: that screen names who got the money. The page lists up to five of them. Fixed words that never name
+betting. Every 30 minutes from 8:00 to 21:00 in Manila, for papers of the last 7 days, once in 60 days, 5 people a run. Not to a
+closed account, not when betting was already found by name, not while the team is in the chat, and not while a loan request or
+another link of theirs is waiting (a new link would hold that request and later remove it). Switch
+`telegram_bot_settings.web_pay_ask` = `on`; no row = off. `{"web_pay_ask": true, "dry": true}` to kyc-cross-check shows who and
+the words and sends nothing.
 
 ## Transfers with no name
 
