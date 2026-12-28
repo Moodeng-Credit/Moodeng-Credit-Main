@@ -287,6 +287,9 @@ describe('the papers under a row', () => {
       document.body.append(slot);
       await tap(slot.querySelector('[data-tile="pay"]'));
       expect(details()).toBe('true');
+      // The row it leads to is marked, once; the figures came where grey lines were, so they fade in.
+      expect(q('.ev-landed')?.dataset.cell).toBe('payslip');
+      expect(slot.querySelectorAll('.ev-came')).toHaveLength(4);
       // Again: it stays open.
       await tap(slot.querySelector('[data-tile="pay"]'));
       expect(details()).toBe('true');

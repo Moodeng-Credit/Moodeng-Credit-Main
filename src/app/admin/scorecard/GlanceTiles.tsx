@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { Peso } from '@/app/admin/bento/Bento';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
@@ -12,6 +14,8 @@ const ART: Record<GlanceTile['key'], BentoIconName> = { pay: 'pay', left: 'piggy
 const toneOf = (key: GlanceTile['key'], warn = false) => (key === 'pay' ? 'nori' : warn ? 'butter' : 'rice');
 
 export function GlanceTiles({ tiles, onGo }: { tiles: GlanceTile[] | null; onGo: (row: EvidenceKey) => void }) {
+   /** They fade in where the grey lines were; there from the start, they do not. */
+   const waited = useRef(!tiles);
    if (!tiles)
       return (
          <div
@@ -24,11 +28,18 @@ export function GlanceTiles({ tiles, onGo }: { tiles: GlanceTile[] | null; onGo:
          >
             {KEYS.map((key) => (
                <div className="ev-tile" data-tone="rice" key={key}>
-                  {/* The same three lines and the same picture, so nothing moves when the figures come. */}
+                  {/* The same three lines and a picture of the same size, so nothing moves when the figures come. */}
                   <div className="animate-pulse motion-reduce:animate-none">
                      <p className="ev-name">
                         <span className="ev-wait h-3 w-20" />
-                        <BentoIcon className="ev-art opacity-40" name={ART[key]} size={30} />
+                        <img
+                           alt=""
+                           aria-hidden="true"
+                           className="ev-art ev-hold"
+                           height={30}
+                           src="/icons/bento/move-wait.webp"
+                           width={30}
+                        />
                      </p>
                      <p className="ev-fig-row">
                         <span className="ev-fig">
@@ -49,7 +60,7 @@ export function GlanceTiles({ tiles, onGo }: { tiles: GlanceTile[] | null; onGo:
       <div aria-label="The main figures" className="ev-tiles" data-glance="" data-testid="glance" role="group">
          {tiles.map((t) => (
             <button
-               className="ev-tile"
+               className={waited.current ? 'ev-tile ev-came' : 'ev-tile'}
                data-tile={t.key}
                data-tone={toneOf(t.key, t.warn)}
                data-warn={t.warn || undefined}
