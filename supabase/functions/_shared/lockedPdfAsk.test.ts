@@ -156,6 +156,11 @@ Deno.test('the reminder is marked before it goes out, so it can never go twice; 
    // They sent another paper on the website: no reminder.
    const other = db({ ...t, income_documents: [{ id: 'd1' }] });
    assertEquals([(await offline(() => remindLockedPdfs(other.svc, { now: NOW }))).sent.length, other.writes.length], [0, 0]);
+   // Opened after all (a password typed at sign-up): never asked for it again. One of two still locked: reminded.
+   const opened = db({ ...t, locked_pdfs: [{ open_path: 't/a.open.pdf' }] });
+   assertEquals([(await offline(() => remindLockedPdfs(opened.svc, { now: NOW }))).sent.length, opened.writes.length], [0, 0]);
+   const half = db({ ...t, locked_pdfs: [{ open_path: 't/a.open.pdf' }, { open_path: null }] });
+   assertEquals((await offline(() => remindLockedPdfs(half.svc, { now: NOW, dry: true }))).out, ['Maria Santos']);
    const real = db(t);
    const { sent } = await offline(() => remindLockedPdfs(real.svc, { now: NOW }));
    assertEquals((real.writes[0].values.grade as Any).pdf_unlock_reminded_at, new Date(NOW).toISOString());

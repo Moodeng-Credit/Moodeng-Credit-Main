@@ -31,14 +31,20 @@ export type StoredFile = { name: string; created_at?: string | null; metadata?: 
 
 /**
  * Which files of the folder were left out, newest first: sent on a history / pay card, not in `known` (the final send and
- * the 30-day history step), and not a second copy of a file already counted. Pure.
+ * the 30-day history step), and not a second copy of a file already counted, nor the copy we saved ourselves of a PDF we
+ * opened (lockedPdfs.openPathOf): the PDF itself is read. Pure.
  */
 export const leftOutOf = (folder: readonly StoredFile[], token: string, known: ReadonlySet<string>): { read: StoredFile[]; unread: number } => {
    const print = (f: StoredFile) => (f.metadata?.eTag ? `${f.metadata.eTag}:${f.metadata.size ?? ''}` : null);
    const seen = new Set(folder.filter((f) => known.has(`${token}/${f.name}`)).map(print));
    const left: StoredFile[] = [];
+   const here = new Set(folder.map((f) => f.name.toLowerCase()));
+   const ourCopy = (name: string) => {
+      const of = name.toLowerCase().replace(/\.open\.pdf$/, '');
+      return of !== name.toLowerCase() && (here.has(`${of}.pdf`) || here.has(of));
+   };
    for (const f of [...folder].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))) {
-      if (!CARDS.test(f.name) || known.has(`${token}/${f.name}`)) continue;
+      if (!CARDS.test(f.name) || known.has(`${token}/${f.name}`) || ourCopy(f.name)) continue;
       const p = print(f);
       if (p && seen.has(p)) continue;
       seen.add(p);

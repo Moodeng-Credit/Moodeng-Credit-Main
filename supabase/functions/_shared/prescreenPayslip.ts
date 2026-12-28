@@ -17,6 +17,7 @@ import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './
 import { photoReaderFor } from './photoReader.ts';
 import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { normalPay } from './oneTimePay.ts';
 import { halfAskOf, payMonth, type PayMonth, type Slip, slipsOnce } from './payslipMonth.ts';
@@ -123,16 +124,16 @@ export async function readPrescreenPayslips(
       if (opts.photos?.length && (!photos.length || !row.payslip_month)) return { id, skipped: 'no first payslip saved to add these to' };
       if (!photos.length && row.files_removed_at) return { id, skipped: 'files removed' };
       const want = photos.length
-         ? photos.map((path) => ({ bucket: 'income-docs', path, name: path, mime: '' }))
+         ? photos.map((path) => ({ bucket: 'income-docs' as const, path, name: path, mime: '' }))
          : (row.income_files ?? [])
               .filter((f) => !f.kind || f.kind === 'history')
-              .map((f) => ({ bucket: 'pre-screenings', path: f.path, name: f.name || f.path, mime: f.mime ?? '' }));
+              .map((f) => ({ bucket: 'pre-screenings' as const, path: f.path, name: f.name || f.path, mime: f.mime ?? '' }));
       const files = (
          await Promise.all(
             want.map(async (f) => {
                const { data } = await svc.storage.from(f.bucket).download(f.path);
                if (!data) return null;
-               return { name: f.name, mime: f.mime || data.type || 'image/jpeg', bytes: new Uint8Array(await data.arrayBuffer()) };
+               return await asOpened(svc, f.bucket, f.path, { name: f.name, mime: f.mime || data.type || 'image/jpeg', bytes: new Uint8Array(await data.arrayBuffer()) });
             })
          )
       ).filter((f): f is { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> } => !!f);

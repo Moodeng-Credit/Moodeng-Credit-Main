@@ -28,6 +28,7 @@ import { type LatePapers, latePapersOf, type LateRow, LATE_MAX_TRIES, lateTries,
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos, mimeOf } from './leftOutRead.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs } from './pdfUnlock.ts';
 import { CAN_BE_MORE, gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -258,13 +259,13 @@ async function matchBy(svc: SupabaseClient, row: FullRow): Promise<{ merchants: 
    const name = row.name ?? '';
    return { merchants: await loadGamblingMerchants(svc), ownNames: [name, ...otherNamesFrom(name, [me?.display_name, me?.facebook_name])].filter((n) => n.trim()) };
 }
-/** The history's files, with the passwords that open the locked ones by the published rules. */
+/** The history's files (one opened before: its copy), with the passwords that open the locked ones by the published rules. */
 async function loadHistory(svc: SupabaseClient, row: FullRow) {
    const files = await Promise.all(
       historyFiles(row.income_files).map(async (f) => {
          const got = await svc.storage.from(BUCKET).download(f.path);
          if (got.error || !got.data) throw new Error('download failed');
-         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) };
+         return await asOpened(svc, BUCKET, f.path, { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) });
       })
    );
    const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
