@@ -66,13 +66,38 @@ export async function saveLabelCheck(
       { p_user_id: userId, p_path: mark.path, p_shown: mark.shown, p_verdict: mark.verdict, p_correct: mark.correct ?? null } as never
    );
    if (error) throw new Error(error.message);
+   // The kept list still has the old mark.
+   kept.delete(userId);
    return labelData(data);
 }
 
 export type FilesLoad = { input: FilesInput; failed: string[] };
 
-/** Everything the list needs, in parallel. `failed` names the places that could not be read. */
-export async function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceLoad>): Promise<FilesLoad> {
+/** "Files they sent" and the evidence card show the same files on one page: the second to ask gets the first one's read. */
+const KEEP_MS = 60_000;
+type Kept = { read: Promise<FilesLoad>; at: number; evidenceLoad?: Promise<EvidenceLoad> };
+const kept = new Map<string, Kept>();
+
+/**
+ * Everything the list needs. A read of the same person from the last minute is given again, unless `fresh` asks for a new
+ * one or the page brings another evidence read than that one used. A read with a failed place is never given again.
+ */
+export function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceLoad>, opts: { fresh?: boolean } = {}): Promise<FilesLoad> {
+   const now = Date.now();
+   for (const [id, k] of kept) if (now - k.at >= KEEP_MS) kept.delete(id);
+   const had = kept.get(userId);
+   if (had && !opts.fresh && (!evidenceLoad || had.evidenceLoad === evidenceLoad)) return had.read;
+   const mine: Kept = { read: readFiles(userId, evidenceLoad), at: now, evidenceLoad };
+   kept.set(userId, mine);
+   const drop = () => {
+      if (kept.get(userId) === mine) kept.delete(userId);
+   };
+   mine.read.then((l) => l.failed.length && drop(), drop);
+   return mine.read;
+}
+
+/** The read itself, all places in parallel. `failed` names the places that could not be read. */
+async function readFiles(userId: string, evidenceLoad?: Promise<EvidenceLoad>): Promise<FilesLoad> {
    const failed: string[] = [];
    const or = <T>(name: string, read: Promise<T>, none: T): Promise<T> =>
       read.catch(() => {
@@ -107,24 +132,51 @@ export async function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceL
 }
 
 type OpenCopy = { bucket: string; path: string; open_path: string | null };
-/** The copies without a password of the locked PDFs among these. None when it cannot be read: the viewer then asks again. */
-async function openCopies(paths: string[]): Promise<OpenCopy[]> {
+/** The copies without a password of the locked PDFs among these. null when it cannot be read: the viewer then asks again. */
+async function openCopies(paths: string[]): Promise<OpenCopy[] | null> {
    if (!paths.length) return [];
    try {
       const { data, error } = await db().from('locked_pdfs').select('bucket, path, open_path').in('path', paths);
-      return error ? [] : ((data ?? []) as OpenCopy[]);
+      return error ? null : ((data ?? []) as OpenCopy[]);
    } catch {
-      return [];
+      return null;
    }
 }
 
+type Links = Record<string, string>;
+/** Links last 10 minutes; the ones made for a list are given again for half of that. */
+export const LINKS_AGAIN_MS = 5 * 60_000;
+type LinkSet = { key: string; files: Set<string>; at: number; links: Promise<Links> };
+let linkSets: LinkSet[] = [];
+const fileId = (f: SentFile) => `${evidenceBucketOf(f.path, f.origin)}/${f.path}`;
+
 /** Links for the photos and the PDFs, by the file's own path, one request per store. A PDF that was locked gets the link of
- *  its copy without a password. Links last 10 minutes. */
-export async function photoLinks(files: SentFile[]): Promise<Record<string, string>> {
-   const out: Record<string, string> = {};
+ *  its copy without a password. The same list asked for again within 5 minutes gets the same links; ones with a link missing
+ *  are not kept. */
+export function photoLinks(files: SentFile[]): Promise<Links> {
+   const shown = files.filter((f) => f.kind === 'photo' || f.kind === 'pdf');
+   const key = shown
+      .map((f) => `${fileId(f)} ${f.url ?? ''}`)
+      .sort()
+      .join('\n');
+   const now = Date.now();
+   linkSets = linkSets.filter((s) => now - s.at < LINKS_AGAIN_MS);
+   const had = linkSets.find((s) => s.key === key);
+   if (had) return had.links;
+   const made = makeLinks(shown);
+   const mine: LinkSet = { key, files: new Set(shown.map(fileId)), at: now, links: made.then((m) => m.links) };
+   linkSets.push(mine);
+   const drop = () => {
+      linkSets = linkSets.filter((s) => s !== mine);
+   };
+   made.then((m) => m.whole || drop(), drop);
+   return mine.links;
+}
+
+async function makeLinks(files: SentFile[]): Promise<{ links: Links; whole: boolean }> {
+   const out: Links = {};
    const toSign: SentFile[] = [];
    for (const f of files) {
-      if (f.kind !== 'photo' && f.kind !== 'pdf') continue;
       if (f.url) out[f.path] = f.url;
       else toSign.push(f);
    }
@@ -133,7 +185,7 @@ export async function photoLinks(files: SentFile[]): Promise<Record<string, stri
    const byBucket = new Map<string, Map<string, string>>();
    for (const f of toSign) {
       const bucket = evidenceBucketOf(f.path, f.origin);
-      const copy = f.kind === 'pdf' ? copies.find((c) => c.bucket === bucket && c.path === f.path)?.open_path : null;
+      const copy = f.kind === 'pdf' ? copies?.find((c) => c.bucket === bucket && c.path === f.path)?.open_path : null;
       byBucket.set(bucket, (byBucket.get(bucket) ?? new Map<string, string>()).set(copy ?? f.path, f.path));
    }
    await Promise.all(
@@ -147,7 +199,21 @@ export async function photoLinks(files: SentFile[]): Promise<Record<string, stri
          }
       })
    );
-   return out;
+   return { links: out, whole: copies !== null && files.every((f) => out[f.path]) };
+}
+
+/** The link of this file from the ones made for its list, waiting for them when they are still on their way; undefined = no
+ *  list has it. So a paper opened before its links are back does not start a second, slower chain of reads. */
+export async function listLink(f: SentFile): Promise<string | undefined> {
+   if (f.url) return f.url;
+   // A paper can be drawn in the same moment as its list, just before the list asks for its links.
+   await Promise.resolve();
+   const now = Date.now();
+   const set = linkSets.filter((s) => now - s.at < LINKS_AGAIN_MS && s.files.has(fileId(f))).pop();
+   return set?.links.then(
+      (l) => l[f.path],
+      () => undefined
+   );
 }
 
 /** A link made now, for opening a file: the page stays open for hours and a link lasts 10 minutes. */

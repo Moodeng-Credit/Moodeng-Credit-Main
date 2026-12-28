@@ -10,7 +10,7 @@ import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn() }));
+const api = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), paperOpen: null as ((open: boolean) => void) | null }));
 vi.mock('@/app/admin/adminSupabase', () => ({
    recheckAdminCallForm: vi.fn(),
    rejectAdminUser: vi.fn(),
@@ -40,7 +40,12 @@ vi.mock('@/app/admin/IndonesiaContactCard', nothing);
 vi.mock('@/app/admin/InterviewVideosBlock', nothing);
 vi.mock('@/app/admin/ProofHistory', nothing);
 vi.mock('@/app/admin/ProofRequestComposer', nothing);
-vi.mock('@/app/admin/scorecard/BorrowerScorecard', nothing);
+vi.mock('@/app/admin/scorecard/BorrowerScorecard', () => ({
+   default: ({ onPaperOpen }: { onPaperOpen: (open: boolean) => void }) => {
+      api.paperOpen = onPaperOpen;
+      return null;
+   }
+}));
 vi.mock('@/app/admin/SocialHandlesLine', nothing);
 vi.mock('@/app/admin/TeamNotes', nothing);
 vi.mock('@/app/admin/TruthFunnel', nothing);
@@ -152,4 +157,14 @@ describe('the call sheet saves what was typed', () => {
       expect(api.save).not.toHaveBeenCalled();
       expect(onClose).toHaveBeenCalledTimes(1);
    });
+});
+
+it('papers dropped down in the card give the left side more room, until they are put away', async () => {
+   await mount();
+   const wide = () => host.querySelector('aside')?.parentElement?.className.includes('44rem');
+   expect(wide()).toBe(false);
+   await act(async () => api.paperOpen?.(true));
+   expect(wide()).toBe(true);
+   await act(async () => api.paperOpen?.(false));
+   expect(wide()).toBe(false);
 });

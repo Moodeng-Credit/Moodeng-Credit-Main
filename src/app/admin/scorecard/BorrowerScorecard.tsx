@@ -71,7 +71,8 @@ export default function BorrowerScorecard({
    dossier,
    evidenceLoad,
    ambitionOverride,
-   jobTimeOverride
+   jobTimeOverride,
+   onPaperOpen
 }: {
    userId: string;
    dossier?: Dossier | null;
@@ -81,6 +82,8 @@ export default function BorrowerScorecard({
    ambitionOverride?: number | null;
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
    jobTimeOverride?: JobStartBand | null;
+   /** Papers dropped down in the card (true) or were put away (false), so the page can give the card more room. */
+   onPaperOpen?: (open: boolean) => void;
 }) {
    const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
    /** The last row this card saved (as JSON): the same numbers again are not written twice. */
@@ -232,7 +235,13 @@ export default function BorrowerScorecard({
 
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
-   const { rows, about, order, files, isOpen } = useRowPapers(userId);
+   const { rows, about, order, files, isOpen } = useRowPapers(userId, { cardReady: loaded?.userId === userId, evidenceLoad });
+   const paperOpen = rows.openRow !== null;
+   useEffect(() => {
+      if (!paperOpen) return undefined;
+      onPaperOpen?.(true);
+      return () => onPaperOpen?.(false);
+   }, [paperOpen, onPaperOpen]);
    const papers = {
       ...rows,
       warm: () => {

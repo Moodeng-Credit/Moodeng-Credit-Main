@@ -6,10 +6,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { useRowPapers } from '@/app/admin/scorecard/useRowPapers';
-import { photoLinks } from '@/app/admin/user/files/filesApi';
+import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
+import { LINKS_AGAIN_MS, loadFiles, photoLinks } from '@/app/admin/user/files/filesApi';
 import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
+import FilesSection from '@/app/admin/user/files/FilesSection';
 import FileViewer from '@/app/admin/user/files/FileViewer';
+import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import { keptPdf } from '@/app/admin/user/files/pdfKeep';
 import { openPdf, type PdfPages } from '@/app/admin/user/files/pdfPages';
 
@@ -18,6 +22,11 @@ const io = vi.hoisted(() => ({
    rows: [] as Row[],
    lockedFails: false,
    lockedReads: 0,
+   /** Every read, by table or function. */
+   reads: [] as string[],
+   /** The Messenger files cannot be read this many more times. */
+   chatFails: 0,
+   incomeDocs: [] as unknown[],
    sign: vi.fn(),
    signOne: vi.fn(),
    pdfjsAsked: false,
@@ -30,11 +39,17 @@ vi.mock('pdfjs-dist', () => {
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/worker.js' }));
 vi.mock('@/lib/supabase/client', () => {
    const answer = (data: unknown) => (io.lockedFails ? { data: null, error: { message: 'down' } } : { data, error: null });
-   const from = () => {
-      io.lockedReads += 1;
+   const from = (table: string) => {
+      io.reads.push(table);
+      if (table === 'locked_pdfs') io.lockedReads += 1;
       const want: Record<string, string> = {};
       const q = {
          select: () => q,
+         order: () => q,
+         is: () => q,
+         limit: () => q,
+         then: (ok: (v: unknown) => unknown) =>
+            Promise.resolve({ data: table === 'income_documents' ? io.incomeDocs : [], error: null }).then(ok),
          eq: (k: string, v: string) => {
             want[k] = v;
             return q;
@@ -50,8 +65,16 @@ vi.mock('@/lib/supabase/client', () => {
          createSignedUrl: (path: string) => io.signOne(bucket, path)
       })
    };
-   const functions = { invoke: async () => ({ data: { saved: [] }, error: null }) };
-   return { getSupabaseBrowserClient: () => ({ from, storage, functions }) };
+   const functions = {
+      invoke: async (_name: string, { body }: { body: { action: string } }) => {
+         io.reads.push(body.action);
+         const fails = body.action === 'messenger_files' && io.chatFails > 0;
+         if (fails) io.chatFails -= 1;
+         return fails ? { data: null, error: new Error('down') } : { data: { saved: [], files: [] }, error: null };
+      }
+   };
+   const rpc = async () => ({ data: null, error: null });
+   return { getSupabaseBrowserClient: () => ({ from, storage, functions, rpc }) };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,6 +91,9 @@ beforeEach(() => {
    io.rows = [];
    io.lockedFails = false;
    io.lockedReads = 0;
+   io.reads.length = 0;
+   io.chatFails = 0;
+   io.incomeDocs = [];
    io.sign.mockReset().mockImplementation(async (bucket: string, paths: string[]) => ({
       data: paths.map((path) => ({ path, signedUrl: `https://x.test/${bucket}/${path}` })),
       error: null
@@ -135,6 +161,25 @@ describe('links for the list', () => {
       io.lockedFails = true;
       const urls = await photoLinks([file('u1/a.jpg'), file('u1/locked.pdf')]);
       expect(urls['u1/a.jpg']).toBe('https://x.test/income-docs/u1/a.jpg');
+   });
+
+   it('the same list again gets the same links for 5 minutes; one with a link missing is made again', async () => {
+      vi.useFakeTimers();
+      try {
+         const list = [file('k1/a.jpg'), file('k1/b.pdf')];
+         const first = photoLinks(list);
+         // In any order, and while the first ones are still being made.
+         expect(await photoLinks([...list].reverse())).toBe(await first);
+         expect(io.sign).toHaveBeenCalledTimes(1);
+         vi.advanceTimersByTime(LINKS_AGAIN_MS);
+         await photoLinks(list);
+         expect(io.sign).toHaveBeenCalledTimes(2);
+         io.sign.mockResolvedValueOnce({ data: null, error: { message: 'down' } });
+         expect(await photoLinks([file('k2/a.jpg')])).toEqual({});
+         expect(await photoLinks([file('k2/a.jpg')])).toEqual({ 'k2/a.jpg': 'https://x.test/income-docs/k2/a.jpg' });
+      } finally {
+         vi.useRealTimers();
+      }
    });
 
    it('only photos: the locked list is not asked', async () => {
@@ -339,11 +384,183 @@ describe('on the screen', () => {
          return null;
       }
       act(() => root.render(h(Card)));
-      expect(io.lockedReads).toBe(0);
+      expect(io.reads).toEqual([]);
       act(() => papers?.rows.warm?.());
       // The reads of loadFiles have started.
-      expect(io.lockedReads).toBeGreaterThan(0);
+      expect(io.reads.length).toBeGreaterThan(0);
       await settle();
       expect(papers).toMatchObject({ isOpen: false, about: null });
+   });
+
+   const chatReads = () => io.reads.filter((r) => r === 'messenger_files').length;
+   it('"Files they sent" and the evidence card on one page: their files are read once', async () => {
+      function Page() {
+         useRowPapers('p1', { cardReady: true });
+         return h(FilesSection, { userId: 'p1' });
+      }
+      act(() => root.render(h(Page)));
+      await settle();
+      expect(host.textContent).toContain('Nothing sent yet');
+      expect(chatReads()).toBe(1);
+   });
+
+   it('the card reads them by itself once it is drawn, before any tap', async () => {
+      function Card({ cardReady }: { cardReady: boolean }) {
+         useRowPapers('p2', { cardReady });
+         return null;
+      }
+      act(() => root.render(h(Card, { cardReady: false })));
+      await settle();
+      expect(chatReads()).toBe(0);
+      act(() => root.render(h(Card, { cardReady: true })));
+      await settle();
+      expect(chatReads()).toBe(1);
+   });
+
+   it('a second tap on a row that shows nothing reads again', async () => {
+      let papers: ReturnType<typeof useRowPapers> | null = null;
+      function Card() {
+         papers = useRowPapers('p3');
+         return null;
+      }
+      const row = { key: 'payslip', label: 'Payslip', state: 'covered', word: '', fact: '' } as EvidenceRow;
+      act(() => root.render(h(Card)));
+      io.chatFails = 1;
+      for (const [says, reads] of [
+         [/Could not load everything \(Messenger files\)/, 1],
+         [/^No paper here/, 2],
+         [/^No paper here/, 3]
+      ] as const) {
+         act(() => papers?.rows.see(row));
+         await settle();
+         expect((papers as ReturnType<typeof useRowPapers> | null)?.rows.say?.text).toMatch(says);
+         expect(chatReads()).toBe(reads);
+      }
+   });
+
+   const openInline = (path: string) =>
+      act(() =>
+         root.render(
+            h(PaperInline, {
+               label: 'Payslip',
+               items: [
+                  {
+                     key: path,
+                     name: 'Payslip',
+                     files: [file(path)],
+                     place: 'Proof page',
+                     at: '2026-12-10T05:00:00Z'
+                  } as unknown as SentItem
+               ],
+               urls: {},
+               quoted: null,
+               onBig: vi.fn(),
+               onClose: vi.fn()
+            })
+         )
+      );
+   it.each([
+      ['the panel under a row', 'n/inline.pdf', openInline],
+      ['the big view', 'n/big.pdf', (path: string) => show([path], {})]
+   ])('a PDF opened in %s while its links are being made waits for them', async (_where, path, open) => {
+      let signed: () => void = () => undefined;
+      io.sign.mockImplementation(async (bucket: string, paths: string[]) => {
+         await new Promise<void>((done) => (signed = done));
+         return { data: paths.map((p) => ({ path: p, signedUrl: `https://x.test/${bucket}/${p}` })), error: null };
+      });
+      io.getDocument.mockReturnValueOnce(doc(1).task);
+      const links = photoLinks([file(path)]);
+      await open(path);
+      await settle();
+      expect(get).not.toHaveBeenCalled();
+      signed();
+      await links;
+      await settle();
+      expect(get.mock.calls).toEqual([[`https://x.test/income-docs/${path}`]]);
+      expect(host.querySelector('img[src="blob:page"]')).not.toBeNull();
+      // The list's own look at the locked files, and no second one for this file alone.
+      expect(io.lockedReads).toBe(1);
+      expect(io.signOne).not.toHaveBeenCalled();
+   });
+
+   it('a tap long after the card was drawn: new links for the whole list first, no try with one that ran out', async () => {
+      const paper = {
+         id: 'd1',
+         files: [{ path: 'n/late.pdf', name: 'late.pdf', mime: 'application/pdf', size: 1 }],
+         status: 'done',
+         doc_type: 'payslip',
+         verdict: 'looks_good',
+         created_at: '2026-12-10T05:00:00.000Z'
+      };
+      io.incomeDocs = [paper];
+      let turn = 0;
+      io.sign.mockImplementation(async (_b: string, paths: string[]) => {
+         turn += 1;
+         return { data: paths.map((p) => ({ path: p, signedUrl: `https://x.test/${turn}/${p}` })), error: null };
+      });
+      io.getDocument.mockReturnValueOnce(doc(1).task);
+      const row = { key: 'payslip', label: 'Payslip', state: 'covered', word: '', fact: '' } as EvidenceRow;
+      let tap: () => void = () => undefined;
+      function Card() {
+         const { rows } = useRowPapers('late', { cardReady: true });
+         tap = () => rows.see(row);
+         return rows.openRow
+            ? h(PaperInline, { label: 'Payslip', items: rows.items, urls: rows.urls, quoted: null, onBig: rows.big, onClose: rows.close })
+            : null;
+      }
+      act(() => root.render(h(Card)));
+      await settle();
+      expect(io.sign).toHaveBeenCalledTimes(1);
+      const later = Date.now() + 11 * 60_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => later);
+      act(() => tap());
+      await settle();
+      expect(get.mock.calls).toEqual([['https://x.test/2/n/late.pdf']]);
+      expect(host.querySelector('img[src="blob:page"]')).not.toBeNull();
+      expect(io.signOne).not.toHaveBeenCalled();
+   });
+
+   it('the links that were on their way failed: a new one is made', async () => {
+      io.sign.mockResolvedValue({ data: null, error: { message: 'down' } });
+      io.getDocument.mockReturnValueOnce(doc(1).task);
+      void photoLinks([file('n/lost.pdf')]);
+      openInline('n/lost.pdf');
+      await settle();
+      expect(get.mock.calls).toEqual([['https://x.test/fresh/income-docs/n/lost.pdf']]);
+   });
+});
+
+describe('one read of their files', () => {
+   const chatReads = () => io.reads.filter((r) => r === 'messenger_files').length;
+   it('given again for a minute; not after it, not when asked for a new one, not when a place failed', async () => {
+      vi.useFakeTimers();
+      try {
+         const first = loadFiles('r1');
+         expect(loadFiles('r1')).toBe(first);
+         await first;
+         expect(loadFiles('r1')).toBe(first);
+         expect(loadFiles('r2')).not.toBe(first);
+         const again = loadFiles('r1', undefined, { fresh: true });
+         expect(again).not.toBe(first);
+         expect(loadFiles('r1')).toBe(again);
+         vi.advanceTimersByTime(60_000);
+         expect(loadFiles('r1')).not.toBe(again);
+         io.chatFails = 1;
+         expect((await loadFiles('r3')).failed).toEqual(['Messenger files']);
+         expect((await loadFiles('r3')).failed).toEqual([]);
+      } finally {
+         vi.useRealTimers();
+      }
+   });
+
+   it('the page’s own evidence read is used, and a new one means a new read', async () => {
+      const evidence = () => Promise.resolve({ statements: [] } as unknown as EvidenceLoad);
+      const mine = evidence();
+      const first = loadFiles('e1', mine);
+      expect(loadFiles('e1', mine)).toBe(first);
+      expect(loadFiles('e1')).toBe(first);
+      expect(loadFiles('e1', evidence())).not.toBe(first);
+      await first;
+      expect(chatReads()).toBe(2);
    });
 });

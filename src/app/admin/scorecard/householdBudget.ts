@@ -1,5 +1,6 @@
 import { type BillKind, billMonthOf, billOverSaid, type BillPhoto } from '@/app/admin/scorecard/billPhoto';
-import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { expectedGov, govLabels, namesGsis } from '@/app/admin/scorecard/govDeductions';
+import { type IncomePicture, type PayslipsTotal, slipsPerMonth } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
@@ -28,11 +29,6 @@ export const FLAG_MIN_SPARE_PHP = 2000;
 /** A money history shorter than this cannot stand for a month. */
 export const MONTH_MIN_DAYS = 25;
 
-/**
- * Government contributions and tax take 4% to 13% of gross where we can see them (docs/deductions/README.md). Up to
- * this share of gross is counted as normal before anything is called unexplained.
- */
-export const GOV_NORMAL_SHARE = 0.15;
 /** The pay-gap flag needs at least this much unexplained, and at least this share of gross. */
 export const GAP_MIN_PHP = 1000;
 export const GAP_MIN_SHARE = 0.05;
@@ -92,30 +88,51 @@ export type PayGap = {
    takenPhp: number;
    /** Loans from pay and a cash advance, as they named them. */
    namedPhp: number;
-   /** takenPhp − normal government deductions − namedPhp; only when it is big enough to ask about. */
+   /** takenPhp − government deductions by the official rates − namedPhp − what the payslips' own lines explain; only when it is big enough to ask about. */
    gapPhp: number;
    text: string;
 };
 
 /**
- * The hidden-loan check: take-home well below gross minus normal government deductions and the loans they named. On a
- * month of payslips when we hold one (what they type is often a guess), else on their own numbers. null = no answer, or
- * nothing big enough to ask about. A question for the team, never a finding. Pure.
+ * The hidden-loan check: take-home well below gross minus the government deductions (govDeductions.ts) and the loans they
+ * named. On a month of payslips when we hold one (what they type is often a guess), else on their own numbers.
+ * `explainedPhp` = what that month's payslips show as attendance or company deductions; `gsis` = a government employee,
+ * who pays GSIS instead of SSS. null = no answer, or nothing big enough to ask about. A question for the team, never a finding. Pure.
  */
-export function payGapOf(pay: PayAnswers | null, slips: { gross: number; net: number } | null = null): PayGap | null {
+export function payGapOf(
+   pay: PayAnswers | null,
+   slips: { gross: number; net: number } | null = null,
+   explainedPhp = 0,
+   opts: { gsis?: boolean } = {}
+): PayGap | null {
    if (!pay) return null;
    const { gross, net } = slips ?? pay;
    const takenPhp = gross - net;
    const namedPhp = pay.loan_month + pay.advance;
-   const gapPhp = Math.round(takenPhp - gross * GOV_NORMAL_SHARE - namedPhp);
+   const govPhp = expectedGov(gross, opts).totalPhp;
+   const gapPhp = Math.round(takenPhp - govPhp - namedPhp - explainedPhp);
    if (gapPhp < Math.max(GAP_MIN_PHP, gross * GAP_MIN_SHARE)) return null;
-   const named = namedPhp > 0 ? ` and the ${peso(namedPhp)} in loans and advances they named` : '';
+   const reasons = [
+      `government deductions (about ${peso(govPhp)} by the official rates)`,
+      explainedPhp > 0 ? `the ${peso(explainedPhp)} for attendance and company deductions on the payslips` : null,
+      namedPhp > 0 ? `the ${peso(namedPhp)} in loans and advances they named` : null
+   ].filter((x): x is string => x != null);
    return {
       takenPhp,
       namedPhp,
       gapPhp,
-      text: `About ${peso(gapPhp)} a month leaves their pay that government deductions${named} do not explain (${peso(gross)} pay, ${peso(net)} received${slips ? ' on the payslips' : ''}). Most often this is a loan they did not mention. Ask what it is.`
+      text: `About ${peso(gapPhp)} a month leaves their pay that ${andList(reasons)} do not explain (${peso(gross)} pay, ${peso(net)} received${slips ? ' on the payslips' : ''}). Most often this is a loan they did not mention. Ask what it is.`
    };
+}
+
+/**
+ * Attendance and company deductions the payslips themselves name, when they are the month the hidden-loan question is
+ * asked on: the same money taken. That month leaves out one-time pay, so its gross can be lower, never higher. Pure.
+ */
+function explainedOn(month: PayslipsTotal | null | undefined, slips: { gross: number; net: number } | null): number {
+   if (!month || !slips || month.detail !== 'lines') return 0;
+   if (Math.abs(month.gross - month.net - (slips.gross - slips.net)) > 1 || slips.gross > month.gross + 1) return 0;
+   return month.bar.filter((b) => b.key === 'attendance' || b.key === 'company').reduce((n, b) => n + b.php, 0);
 }
 
 export type HouseholdFlag = {
@@ -132,7 +149,9 @@ export type HouseholdBudget = {
    others: number | null;
    /** Them plus kids plus others; null until both are answered. */
    people: number | null;
-   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else their payslips added up to a month, else the pay seen arriving in their own history, else what they said they receive; null = none. */
+   /** At least this many: them plus the kids when the other people were never answered. Same as `people` when both are. */
+   peopleMin: number | null;
+   /** Pay after deductions for a month: from the payslips of one send added up to a month, else their newest payslips added up to one (payslipsMonth), else one payslip times its cycle (a half-month payslip counts twice), else the month the document check added up, else the pay seen arriving in their own history, else what they said they receive; null = none. */
    payMonth: number | null;
    /** Where payMonth comes from. */
    payFrom: 'payslip' | 'seen' | 'said' | null;
@@ -144,8 +163,10 @@ export type HouseholdBudget = {
    sendsPhp: number;
    /** The hidden-loan question on their own numbers; null = nothing to ask. */
    payGap: PayGap | null;
-   /** people × NEEDS_PER_PERSON_PHP. */
+   /** people (else peopleMin) × NEEDS_PER_PERSON_PHP. */
    needsPhp: number | null;
+   /** needsPhp counts peopleMin only: the other people were never answered, so it is this or more. */
+   needsAtLeast: boolean;
    /** Rent, water and electricity, and debts a month, as they said; null parts were never asked. */
    costs: HomeCosts;
    /** What the sum takes for water and electricity, and whether the photo (not their word) gave it. */
@@ -172,16 +193,12 @@ const count = (v: unknown): number | null => {
 };
 const round = (n: number) => Math.round(n);
 
-/** How many payslips like this one make a month; null = the days it covers are not known or make no pay cycle. */
-export const slipsPerMonth = (periodDays: number | null): number | null => {
-   if (periodDays == null) return null;
-   if (periodDays >= 27 && periodDays <= 31) return 1;
-   if (periodDays >= 13 && periodDays <= 16) return 2;
-   if (periodDays >= 6 && periodDays <= 8) return 52 / 12;
-   return null;
-};
+export { slipsPerMonth };
 
 const peso = (n: number) => `₱${String(round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
+/** "a", "a and b", "a, b and c". */
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 /** "rent and bills", "debts", "rent, bills and debts"; null = all three known. */
 const notAskedText = (c: HomeCosts, oneBill = false): string | null => {
@@ -190,8 +207,7 @@ const notAskedText = (c: HomeCosts, oneBill = false): string | null => {
       c.billsPhp == null ? (oneBill ? 'the other bills' : 'bills') : null,
       c.debtsPhp == null ? 'debts' : null
    ].filter((x): x is string => x != null);
-   if (!parts.length) return null;
-   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+   return parts.length ? andList(parts) : null;
 };
 
 /** What the bills amount they typed is for. Pure. */
@@ -240,12 +256,17 @@ export function buildHouseholdBudget(input: {
    const kids = count(input.user?.about_kids);
    const others = count(input.user?.about_others);
    const people = kids != null && others != null ? 1 + kids + others : null;
+   const peopleMin = people ?? (kids != null ? 1 + kids : null);
 
    const slip = input.income?.payslip ?? null;
    const php = (input.income?.currency ?? 'PHP') === 'PHP';
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
    // Payslips added up are the real month; one payslip times two only stands in for it.
-   const added = php ? (slip?.month?.net ?? null) : null;
+   const newestMonth = input.income?.payslipsMonth;
+   // Four weekly payslips are 28 days: brought up to a month, as one weekly payslip is (slipsPerMonth).
+   const weeks = newestMonth && newestMonth.count >= 4 ? 52 / 12 / newestMonth.count : 1;
+   const newestNet = newestMonth ? (newestMonth.oneTime?.normalNet ?? newestMonth.net) * weeks : 0;
+   const added = php ? (slip?.month?.net ?? (newestNet > 0 ? round(newestNet) : null)) : null;
    // Without the 13th month and one-time bonuses: they do not come again next payday (oneTimePay.ts).
    const slipNet = slip ? (slip.oneTime?.normalNet ?? slip.net) : 0;
    const slipMonth = php && perMonth != null && slipNet > 0 ? round(slipNet * perMonth) : null;
@@ -272,7 +293,7 @@ export function buildHouseholdBudget(input: {
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoWins);
-   const needsPhp = people != null ? people * NEEDS_PER_PERSON_PHP : null;
+   const needsPhp = peopleMin != null ? peopleMin * NEEDS_PER_PERSON_PHP : null;
    const leftAfterBills = payMonth != null && !notAsked ? payMonth - knownCosts - sendsPhp : null;
    const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp - sendsPhp - knownCosts : null;
 
@@ -300,13 +321,18 @@ export function buildHouseholdBudget(input: {
       kids,
       others,
       people,
+      peopleMin,
       payMonth,
       payFrom,
       route,
       pay,
       sendsPhp,
-      payGap: payGapOf(pay, slips),
+      // The rates are the Philippines': no figure for a person whose papers are in another currency.
+      payGap: php
+         ? payGapOf(pay, slips, explainedOn(newestMonth, slips), { gsis: newestMonth != null && namesGsis(govLabels(newestMonth)) })
+         : null,
       needsPhp,
+      needsAtLeast: needsPhp != null && people == null,
       costs,
       billsUsed,
       internetPhp,

@@ -176,14 +176,20 @@ const paidOn = (iso: string | null | undefined, income: IncomePicture | null | u
 function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): EvidenceRow {
    const p = income?.payslip ?? null;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
+   // Payslips sent apart that make a month read like several in one send. The month is the newest payslips', and the one
+   // read best can be an older one: then the last day and the employer are the month's.
+   const added = income?.payslipsMonth ?? null;
+   const apart = p && !p.month && added && added.count > 1 ? added : null;
+   const month = apart ? { net: apart.oneTime?.normalNet ?? apart.net, count: apart.count } : p?.month;
+   const last = apart ? income?.payslips.find((s) => s.period === apart.to) : null;
+   const to = apart?.to ?? p?.period;
    const read = p
       ? join([
-           p.month
-              ? `${money(p.month.net)} received in a month${p.month.count > 1 ? `, ${p.month.count} payslips added up` : ''}`
+           month
+              ? `${money(month.net)} received in ${month.count >= 4 ? `${month.count} weeks` : 'a month'}${month.count > 1 ? `, ${month.count} payslips added up` : ''}`
               : `${money(p.gross)} gross, ${money(p.net)} received`,
-           p.employer,
-           join([p.periodDays && !p.month ? plural(p.periodDays, 'day') : null, p.period ? `to ${dayMonthYear(p.period)}` : null], ' ') ||
-              null
+           last?.employer ?? p.employer,
+           join([p.periodDays && !month ? plural(p.periodDays, 'day') : null, to ? `to ${dayMonthYear(to)}` : null], ' ') || null
         ])
       : null;
    const more =
@@ -196,7 +202,7 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
    if (paper?.status === 'ok') return row('payslip', label, 'covered', read ?? 'On file for the whole month', { more, quote });
    if (p)
       return row('payslip', label, 'partly', read as string, {
-         more: more ?? (p.month ? 'Not accepted yet' : 'Not yet the whole month'),
+         more: more ?? (p.month || added ? 'Not accepted yet' : 'Not yet the whole month'),
          quote
       });
    if (income?.payslipUnreadable) return row('payslip', label, 'partly', 'Sent, but the numbers on it do not add up');

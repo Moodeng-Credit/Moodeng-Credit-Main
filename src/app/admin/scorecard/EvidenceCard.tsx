@@ -1,17 +1,6 @@
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 
-import {
-   ChevronDown,
-   Circle,
-   CircleCheck,
-   CircleDot,
-   CircleHelp,
-   Clock3,
-   Maximize2,
-   Minus,
-   OctagonAlert,
-   TriangleAlert
-} from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
@@ -22,6 +11,7 @@ import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
 import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
+import { PaperInline } from '@/app/admin/user/files/PaperInline';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
@@ -79,6 +69,22 @@ function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
    );
 }
 
+/** Long enough for the wider layout to be drawn. */
+const INTO_VIEW_MS = 80;
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** Brings a row to the top of what scrolls once its papers are open. The page gives the card more room at that moment and
+ *  the rows are laid out again, so it waits until they are. */
+function useIntoView(row: RefObject<HTMLElement | null>, on: boolean) {
+   useEffect(() => {
+      if (!on) return undefined;
+      const timer = window.setTimeout(
+         () => row.current?.scrollIntoView?.({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }),
+         INTO_VIEW_MS
+      );
+      return () => window.clearTimeout(timer);
+   }, [on, row]);
+}
+
 function Row({
    r,
    narrow,
@@ -98,8 +104,29 @@ function Row({
    const id = useId();
    const { Icon, tone } = LOOK[r.state];
    const see = papers && mayHavePaper(r) ? papers : null;
+   const paperOpen = see?.openRow === r.key;
+   const panelId = useId();
+   const li = useRef<HTMLLIElement>(null);
+   const seeButton = useRef<HTMLButtonElement>(null);
+   // The sums and the paper are read side by side, so the sums open with it.
+   useEffect(() => {
+      if (paperOpen) setOpen(true);
+   }, [paperOpen]);
+   useIntoView(li, paperOpen);
+   // Put away with the button under the last page: that button is gone now, so back to the row and the one that opened it.
+   const putAway = useRef(false);
+   useEffect(() => {
+      if (paperOpen || !putAway.current) return undefined;
+      putAway.current = false;
+      seeButton.current?.focus({ preventScroll: true });
+      const show = () => li.current?.scrollIntoView?.({ block: 'nearest' });
+      show();
+      // And once more when the card has its old width back.
+      const timer = window.setTimeout(show, INTO_VIEW_MS);
+      return () => window.clearTimeout(timer);
+   }, [paperOpen]);
    return (
-      <li className="border-t border-[#2a1453] py-2.5" data-cell={r.key} data-state={r.state}>
+      <li className="scroll-mt-16 border-t border-[#2a1453] py-2.5" data-cell={r.key} data-state={r.state} ref={li}>
          <div className={narrow ? '' : 'grid grid-cols-[12.5rem_minmax(0,1fr)] gap-x-4'}>
             <div className="flex items-start gap-2">
                <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${tone}`} />
@@ -120,17 +147,23 @@ function Row({
                   <div className="-ml-1 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                      {see ? (
                         <button
-                           aria-label={`See the paper: ${r.label}`}
+                           aria-busy={see.opening === r.key || undefined}
+                           aria-controls={paperOpen ? panelId : undefined}
+                           aria-expanded={paperOpen}
+                           aria-label={`${paperOpen ? 'Hide' : 'See'} the paper: ${r.label}`}
                            className={ROW_BTN}
                            data-testid="see-paper"
-                           aria-busy={see.opening === r.key || undefined}
                            onClick={() => see.opening !== r.key && see.see(r)}
                            onFocus={() => see.warm?.()}
                            onPointerEnter={() => see.warm?.()}
+                           ref={seeButton}
                            type="button"
                         >
-                           <Maximize2 aria-hidden="true" className="size-3.5" />
-                           {see.opening === r.key ? 'Opening…' : 'See the paper'}
+                           {see.opening === r.key ? 'Opening…' : paperOpen ? 'Hide the paper' : 'See the paper'}
+                           <ChevronDown
+                              aria-hidden="true"
+                              className={`size-3.5 transition-transform motion-reduce:transition-none ${paperOpen ? 'rotate-180' : ''}`}
+                           />
                         </button>
                      ) : null}
                      {detail ? (
@@ -162,6 +195,20 @@ function Row({
                ) : null}
             </div>
          </div>
+         {see && paperOpen ? (
+            <PaperInline
+               id={panelId}
+               items={see.items}
+               label={r.label}
+               onBig={see.big}
+               onClose={() => {
+                  putAway.current = true;
+                  see.close();
+               }}
+               quoted={see.quoted}
+               urls={see.urls}
+            />
+         ) : null}
       </li>
    );
 }
@@ -204,15 +251,15 @@ export function EvidenceCardBody({
    payslipInOtherName?: boolean;
    /** What they wrote next to their papers on the loan form. */
    notes?: TeamPaperNote[];
-   /** Opens the papers behind a row (useRowPapers.ts); left out, the rows have no such button. */
+   /** Shows the papers behind a row, under it (useRowPapers.ts); left out, the rows have no such button. */
    papers?: RowPapers;
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed, payslipInOtherName);
    const weak = weakMustText(view.weakMusts);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
    const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {
-      if (r.key === 'payslip' && card.income?.payslip)
-         return { label: 'what is taken from the pay', body: <PayslipSplit income={card.income} /> };
+      if (r.key === 'payslip' && (card.income?.payslip || card.income?.payslips.length))
+         return { label: 'what is taken from the pay', body: <PayslipSplit household={card.household} income={card.income} /> };
       if (r.key === 'gambling' && (card.goes || card.whoseBetting))
          return {
             label: card.whoseBetting ? 'whose betting, and where the money goes' : 'where the money goes',
