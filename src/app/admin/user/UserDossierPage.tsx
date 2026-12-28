@@ -283,6 +283,8 @@ type HeaderProps = {
    face?: AdminCallFace;
    evidenceLoad?: Promise<EvidenceLoad>;
    onChanged: () => void;
+   /** Goes up with every change made on this page. */
+   turn: number;
 };
 
 /** From a box at the top to where the page has all of it. */
@@ -304,7 +306,7 @@ const PROOF_LINKS = {
    )
 };
 
-function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
+function Header({ d, selfie, face, evidenceLoad, onChanged, turn }: HeaderProps) {
    const proof = useProof(d.user.id, d, evidenceLoad);
    const u = d.user;
    const kyc = bestKyc(d.kyc);
@@ -405,7 +407,7 @@ function Header({ d, selfie, face, evidenceLoad, onChanged }: HeaderProps) {
                   {u.is_test ? <Pill>Test account</Pill> : null}
                   {d.restriction ? <Pill tone="bad">{`Admin ${d.restriction.status}`}</Pill> : null}
                </div>
-               <StuckLine userId={u.id} status={u.loan_access_status} />
+               <StuckLine status={u.loan_access_status} turn={turn} userId={u.id} />
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:max-w-[22rem] sm:justify-end">
                <AccessButtons
@@ -1273,6 +1275,7 @@ function PageSkeleton() {
 
 function DossierBody({ userId }: { userId: string }) {
    const [d, setD] = useState<Dossier | null | undefined>(undefined);
+   const [turn, setTurn] = useState(0);
    const [error, setError] = useState<string | null>(null);
    const [media, setMedia] = useState<DiditSessionMedia[] | null>(null);
    const [mediaError, setMediaError] = useState<string | null>(null);
@@ -1312,12 +1315,15 @@ function DossierBody({ userId }: { userId: string }) {
 
    const u = d.user;
    const faceStrip = face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face;
-   const again = () => void load();
+   const again = () => {
+      setTurn((n) => n + 1);
+      void load();
+   };
    return (
       <div>
          <div className="space-y-5">
             <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
-            <Header d={d} selfie={selfie} face={face} evidenceLoad={evidenceLoad} onChanged={again} />
+            <Header d={d} selfie={selfie} face={face} evidenceLoad={evidenceLoad} onChanged={again} turn={turn} />
          </div>
          <PageLinks />
 

@@ -440,3 +440,16 @@ Code: `_shared/quietCheck.ts` (when, and the words), `_shared/quietCheckRun.ts` 
 and `20261227235800_team_message_holds_reminder.sql`.
 Switch: `telegram_bot_settings.quiet_check` = `on`. Dry look, sends nothing: `{"quiet_check": true, "dry": true}`, with `"ids"` for some
 people only. Tests: `_shared/quietCheck.test.ts`, `supabase/tests/quiet_check.sh`.
+
+## The line of dots, read at a glance (2026-12-28)
+
+`src/app/admin/stuck/pathStops.ts` turns the steps of `personPath.ts` into what the admin sees, on the person page and on Stuck people:
+
+- Four parts: They applied, What they sent, Our decision, The loan.
+- A tick is only for what we checked and found good, and for our own yes. What a person only did (signed up, sent the interview) is a plain purple dot. A finished interview is not a yes.
+- A word under every name: Sent, Good, Not here, Not booked, For a call.
+- Betting has its own dot on the person page, with the amount. Its button says in which paper. The amount is the largest find, never a sum, because the same bets are often on two papers.
+- A pin with a number stands over every dot that holds the person up. The button with the same number explains it. Where they stand is number 1.
+- Over the line: how many steps are done, and who said yes, to what and when.
+
+`public.admin_person_checklist` sends `betting` and `decided` for this (migration 20261228200000). The checklist itself and the rules that read it did not change.
