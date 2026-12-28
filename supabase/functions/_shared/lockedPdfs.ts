@@ -13,7 +13,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { readPdfInfo } from './incomeDocs.ts';
-import { passwordGuesses } from './lockedPdfAsk.ts';
+import { isLockedPdf, passwordGuesses } from './lockedPdfAsk.ts';
 import type { LockedRow, PdfBucket, PdfSource } from './lockedPdfRows.ts';
 import { looksLikePasswordReply, passwordsIn } from './pdfPasswordShape.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
@@ -51,6 +51,34 @@ const firstThatOpens = async (bytes: Uint8Array, guesses: string[]): Promise<str
 
 /** Where the open copy goes: next to the original. Pure. */
 export const openPathOf = (path: string) => `${path.replace(/\.pdf$/i, '')}.open.pdf`;
+
+/**
+ * A stored file as our AI reads it: the copy without a password when it is locked and something opened it before (typed at
+ * sign-up, the published rule, the chat), else the file as it came. The grade only knew the rule, so it called PDFs locked
+ * that we had already read, and people were asked for a password they had given (2026-12-28). Never throws: without a
+ * copy it stays the locked file, and that is still a hard stop.
+ */
+export async function asOpened<T extends { name?: string | null; mime?: string | null; bytes: Uint8Array }>(svc: SupabaseClient, bucket: PdfBucket, path: string, file: T): Promise<T> {
+   if (!isLockedPdf({ ...file, name: file.name ?? path })) return file;
+   try {
+      const { data } = await svc.storage.from(bucket).download(openPathOf(path));
+      const copy = data ? new Uint8Array(await data.arrayBuffer()) : null;
+      return copy && String.fromCharCode(...copy.subarray(0, 5)) === '%PDF-' && !readPdfInfo(copy).encrypted ? { ...file, bytes: copy } : file;
+   } catch {
+      return file;
+   }
+}
+
+/** How those files were opened, for the team card: 'typed' = a password of theirs opened at least one. Never throws. */
+export async function howOpened(svc: SupabaseClient, bucket: PdfBucket, paths: readonly string[]): Promise<'standard' | 'typed' | null> {
+   try {
+      const { data } = await svc.from('locked_pdfs').select('opened_how').eq('bucket', bucket).in('path', [...paths]);
+      const hows = ((data ?? []) as Array<{ opened_how: OpenedHow | null }>).map((r) => r.opened_how);
+      return hows.some((h) => h === 'typed' || h === 'chat') ? 'typed' : hows.includes('standard') ? 'standard' : null;
+   } catch {
+      return null;
+   }
+}
 
 /** Remember a locked PDF (password null = nothing opens it yet) and, once opened, save the open copy. Never throws. */
 export async function noteLockedPdf(svc: SupabaseClient, f: LockedFile, password: string | null, how: OpenedHow | null): Promise<Uint8Array | null> {

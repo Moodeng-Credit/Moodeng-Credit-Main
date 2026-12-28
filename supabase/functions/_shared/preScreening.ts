@@ -74,7 +74,7 @@ import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
 import { keptAnswers, keptNotes, type LatePapers, latePapersOf } from './latePapers.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
-import { noteLockedPdfsLater } from './lockedPdfs.ts';
+import { asOpened, howOpened, noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -979,6 +979,13 @@ export async function gradePreScreening(
       if (!doc || showOnly) return;
       keepDocumentScan(svc, { userId: row.user_id ?? null, preScreeningId: row.id, origin: 'prescreen_grade', slot: null, paths, doc, holderName: row.name ?? null, bytes });
    };
+   // Locked PDFs that were opened before are read from their copy without a password (lockedPdfs.ts).
+   const openedPaths: string[] = [];
+   const asRead = async (path: string, file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }) => {
+      const got = await asOpened(svc, BUCKET, path, file);
+      if (got !== file) openedPaths.push(path);
+      return got;
+   };
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
    let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
@@ -1040,7 +1047,7 @@ export async function gradePreScreening(
                      const path = q.kind === 'photo' ? a?.photo : a?.doc;
                      if (!path) return { q: q.id, text: null, video: null };
                      const f = await download(path);
-                     const file = { mime: (q.kind === 'doc' ? a?.doc_mime : null) || f.mime || 'image/jpeg', bytes: f.bytes };
+                     const file = await asOpened(svc, BUCKET, path, { mime: (q.kind === 'doc' ? a?.doc_mime : null) || f.mime || 'image/jpeg', bytes: f.bytes });
                      // A locked PDF makes Gemini refuse the whole request (400 "Unable to process input"): leave it out.
                      if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
@@ -1072,7 +1079,7 @@ export async function gradePreScreening(
             Promise.all(
                incomeFiles.map(async (f) => {
                   const d = await download(f.path);
-                  return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.mime, bytes: d.bytes };
+                  return asRead(f.path, { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.mime, bytes: d.bytes });
                })
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
@@ -1192,7 +1199,7 @@ export async function gradePreScreening(
          if (kept) gemini = { ...gemini, transcripts: kept.transcripts, seen: kept.seen as GeminiResult['seen'], photoSeen: kept.photoSeen as GeminiResult['photoSeen'] };
          Object.assign(transcripts, gemini.transcripts);
          gambling = await scanning;
-         incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? gemini.income);
+         incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? (openedPaths.length ? carried : null) ?? gemini.income);
          // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
          if (!incomeRead && files.length && !openFiles.length && !openedFiles.length && !carried) {
             incomeRead = { ...(await readIncomeProof('', files)), problem: 'password-protected PDF' };
@@ -1242,11 +1249,11 @@ export async function gradePreScreening(
                     incomeFiles.map(async (f) => {
                        const file = await svc.storage.from(BUCKET).download(f.path);
                        if (file.error || !file.data) throw new Error(`download failed: ${f.name}`);
-                       return {
+                       return asRead(f.path, {
                           name: f.name || f.path.split('/').pop() || 'file',
                           mime: f.mime || file.data.type,
                           bytes: new Uint8Array(await file.data.arrayBuffer())
-                       };
+                       });
                     })
                  );
                  // Locked PDFs: the published-rule passwords first; only what nothing opens sends #1913's ask.
@@ -1276,7 +1283,7 @@ export async function gradePreScreening(
                        ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords, ...defs })).read
                        : await readIncomeProof(apiKey, loaded, defs);
                  gambling = await scanning;
-                 if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
+                 if ((unlocked || openedPaths.length) && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
                  problems.push(`income proof: ${err instanceof Error ? err.message : String(err)}`);
@@ -1429,6 +1436,7 @@ export async function gradePreScreening(
            ]
          : [];
    const betting = gamblingLines({ gambling: gamblingNow, late_papers: lateNow, left_out_photos: leftOut, gambling_backup: backupNow });
+   if (openedPaths.length) pdfUnlock ??= await howOpened(svc, BUCKET, openedPaths);
    const grade: PreScreenGrade = {
       ...built,
       overall,

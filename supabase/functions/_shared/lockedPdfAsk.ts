@@ -19,6 +19,7 @@ import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { photoReaderFor } from './photoReader.ts';
 import { refuseUnreadFor } from './unreadPhotos.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { asOpened } from './lockedPdfs.ts';
 import { type LatePapers, latePapersOf } from './latePapers.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
@@ -350,6 +351,9 @@ export async function remindLockedPdfs(svc: SupabaseClient, opts: { dry?: boolea
             .gte('created_at', row.grade!.pdf_unlock_asked_at!)
             .limit(1);
          if (docsError || docs?.length) continue;
+         // Opened since, or before the grade that called it locked: there is nothing left to ask them for.
+         const { data: pdfs, error: pdfsError } = await svc.from('locked_pdfs').select('open_path').eq('user_id', row.user_id!).eq('bucket', 'pre-screenings');
+         if (pdfsError || (pdfs?.length && pdfs.every((p: { open_path: string | null }) => p.open_path))) continue;
          if (opts.dry) {
             out.push(row.name);
             continue;
@@ -480,7 +484,8 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       withOwnNames(row.income_files ?? []).map(async (f) => {
          const d = await svc.storage.from('pre-screenings').download(f.path);
          if (d.error || !d.data) return null;
-         return { path: f.path, name: f.name, mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
+         // One that was opened before is read from its copy: only what is really still locked needs this password.
+         return await asOpened(svc, 'pre-screenings', f.path, { path: f.path, name: f.name, mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) });
       })
    );
    const got = files.filter((f): f is NonNullable<typeof f> => !!f);

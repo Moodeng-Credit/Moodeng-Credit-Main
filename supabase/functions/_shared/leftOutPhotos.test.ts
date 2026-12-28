@@ -6,6 +6,7 @@ import { LEFT_OUT_MAX_FILES, type LeftOut, leftOutFlag, leftOutOf, leftOutWords,
 import { checkLeftOutPhotos } from './leftOutRead.ts';
 import { gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
 import { preScreenCard } from './preScreenCard.ts';
+import { makeStatementPdf } from './statementPdf.test-helper.ts';
 import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
@@ -38,6 +39,12 @@ Deno.test('the same picture sent twice is not a left-out one', () => {
    assertEquals(names(leftOutOf(folder, T, new Set([`${T}/intake-gcash-b.jpg`]))), ['intake-gcash-d.jpg']);
 });
 
+Deno.test('the copy we save of a PDF we opened is not something they left out; the PDF itself is', () => {
+   const folder = [stored('intake-gcash-a.pdf', 1), stored('intake-gcash-a.open.pdf', 2), stored('intake-proof-b.PDF', 3), stored('intake-proof-b.open.pdf', 4), stored('intake-gcash-c.open.pdf', 5)];
+   assertEquals(names(leftOutOf(folder, T, new Set())), ['intake-gcash-c.open.pdf', 'intake-proof-b.PDF', 'intake-gcash-a.pdf']);
+   assertEquals(names(leftOutOf(folder, T, new Set([`${T}/intake-gcash-a.pdf`, `${T}/intake-gcash-c.open.pdf`]))), ['intake-proof-b.PDF']);
+});
+
 Deno.test('too many or too big: the newest are read, the rest is counted as unread', () => {
    const many = Array.from({ length: LEFT_OUT_MAX_FILES + 3 }, (_, i) => ({ ...stored(`intake-gcash-${i}.jpg`, 0), created_at: new Date(1e12 + i * 1000).toISOString() }));
    const r = leftOutOf(many, T, new Set());
@@ -47,7 +54,7 @@ Deno.test('too many or too big: the newest are read, the rest is counted as unre
 });
 
 // ── Reading them ───────────────────────────────────────────────────────────────────────────────────────────────
-type Folder = Record<string, string | null>;
+type Folder = Record<string, string | Uint8Array<ArrayBuffer> | null>;
 /** Storage and the statements table stubbed. A file's text is what Gemini "copies" off it; null = the download fails. */
 const svcWith = (folder: Folder, over: { stepFiles?: string[]; listError?: boolean; stepError?: boolean } = {}) =>
    ({
@@ -140,6 +147,10 @@ Deno.test('a PDF with a password says nothing: they were asked for another copy 
    const { out, reads } = await withGemini(() => check(svcWith({ 'intake-gcash-a.pdf': locked })));
    assertEquals([out, reads], [{ files: [{ path: `${T}/intake-gcash-a.pdf`, ok: false, locked: true }], unread: 0 }, 0]);
    assertEquals(leftOutFlag(out), null);
+   // Opened since: read now, and what is in it counts.
+   const copy = makeStatementPdf(['Transaction History of Test Person', '2026-12-01 Payment to Test Grocery 80.00', '2026-12-01 Payment to BingoPlus 2,000.00']);
+   const later = await check(svcWith({ 'intake-gcash-a.pdf': locked, 'intake-gcash-a.open.pdf': copy }), { before: out });
+   assertEquals(later, { files: [{ path: `${T}/intake-gcash-a.pdf`, ok: true, names: ['BingoPlus'] }], unread: 0 });
 });
 
 Deno.test('graded again: a file read in full is not paid for twice, a failed one is tried again, a find never disappears', async () => {
