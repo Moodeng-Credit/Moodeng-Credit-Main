@@ -38,6 +38,7 @@ import {
    sendIncomeDocPassword,
    uploadIncomeDocuments
 } from '@/app/documents/incomeDocUpload';
+import { canSendWhileWaiting } from '@/app/documents/sendWhileWaiting';
 import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
@@ -182,8 +183,10 @@ export default function DocumentsPage({
       questions?: IncomeDocQuestion[];
       /** With back=loan and phase in_review: the "doesn't show enough" card. */
       weak?: boolean;
-      /** With phase in_review: our AI was down, the paper waits to be read. */
+      /** With phase in_review: the paper waits to be read. */
       waiting?: boolean;
+      /** With waiting and back=loan: the loan form lets the request go out already. */
+      canSend?: boolean;
       /** With phase in_review: their sign-up is still open, so the next move is theirs. */
       unfinished?: boolean;
       /** With phase closed. */
@@ -260,32 +263,42 @@ export default function DocumentsPage({
    // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form. Checked before
    // the AI's questions (the score is set when it's read and answers don't change it), so nobody answers
    // questions about a document that won't count. A read that failed on our side gets its own words.
-   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean; failed: boolean; waiting: boolean } | null>(null);
+   const [usefulCheck, setUsefulCheck] = useState<{
+      id: string;
+      weak: boolean;
+      failed: boolean;
+      waiting: boolean;
+      canSend: boolean;
+   } | null>(null);
    useEffect(() => {
       // Not only from the loan form: a paper our AI could not read yet must not say "Read and checked" anywhere.
       if (preview || phase !== 'in_review' || !docId) return;
       if (usefulCheck?.id === docId) return;
       let live = true;
-      void fetchIncomeDocFacts().then((facts) => {
-         if (!live) return;
+      void fetchIncomeDocFacts().then(async (facts) => {
          const latest = facts.latest?.id === docId ? facts.latest : null;
+         const canSend = fromLoan && latest?.waiting === true && (await canSendWhileWaiting(requestedAmount, facts));
+         if (!live) return;
          setUsefulCheck({
             id: docId,
             weak: Boolean(latest && (latest.read || latest.failed) && !latest.useful),
             failed: Boolean(latest?.failed),
-            waiting: Boolean(latest?.waiting)
+            waiting: Boolean(latest?.waiting),
+            canSend
          });
       });
       return () => {
          live = false;
       };
-   }, [docId, phase, preview, usefulCheck?.id]);
+   }, [docId, fromLoan, phase, preview, requestedAmount, usefulCheck?.id]);
    // From the loan form, the questions wait until the check is back.
    const usefulPending = fromLoan && !preview && phase === 'in_review' && usefulCheck?.id !== docId;
    const weakSend = fromLoan && phase === 'in_review' && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
    const weakFailed = weakSend && usefulCheck?.failed === true;
-   // Our AI was down: it is read by itself later (paperRetry.ts). Nothing to send again, and no loan request before that.
+   // Not read yet: it waits for the next batch, or our read failed. The server does not say which, and both are read by
+   // themselves later (paperWait.ts). Nothing to send again.
    const waitingRead = phase === 'in_review' && (preview?.waiting ?? (usefulCheck?.id === docId && usefulCheck.waiting));
+   const canSendNow = fromLoan && waitingRead && (preview?.canSend ?? usefulCheck?.canSend === true);
    // Their sign-up is not sent yet: a paper sent here is not the end of it. "You don't need to do anything" made people
    // stop there and wait for an answer nobody could give (2026-12-26).
    const [signupOpen, setSignupOpen] = useState(preview?.unfinished === true);
@@ -375,7 +388,9 @@ export default function DocumentsPage({
          const status = await fetchIncomeDocStatus();
          if (status && status.stage !== 'checking') {
             setCheckingStep(3);
-            waitEnded(status.stage === 'in_review' || status.stage === 'approved');
+            // "In review" is also what a paper that still waits to be read says: only a read one is "ready".
+            if (status.stage === 'in_review') void fetchIncomeDocFacts().then((facts) => waitEnded(!facts.latest?.waiting));
+            else waitEnded(status.stage === 'approved');
             window.setTimeout(() => void showStatus(status), 900);
             window.clearInterval(poll);
          } else if (Date.now() - startedAt > CHECKING_MAX_MS) {
@@ -976,10 +991,10 @@ export default function DocumentsPage({
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}
-                     title={answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
+                     title={waitingRead ? 'We got your paper 💜' : answeredAll ? 'Thanks for your answers!' : 'Thanks, we got it!'}
                      subtitle={
                         waitingRead
-                           ? 'Our reader isn’t working right now. We’ll read your paper later.'
+                           ? 'We read new papers a few times a day. We will message you when we have an answer. No need to send it again.'
                            : signupOpen
                              ? 'But your sign-up is not finished yet.'
                              : 'The team is reviewing your document.'
@@ -996,11 +1011,13 @@ export default function DocumentsPage({
                            <b>There are still steps left for you.</b> Our team can look at your papers when you finish them.
                         </>
                      ) : waitingRead ? (
-                        <>
-                           {/* One whole string: split in pieces it can't be translated. */}
-                           <b>No need to send it again.</b>{' '}
-                           {fromLoan ? 'Please come back later to finish your loan request.' : 'Please come back later.'}
-                        </>
+                        <b>
+                           {canSendNow
+                              ? 'You can go back and send your request now.'
+                              : fromLoan
+                                ? 'You can finish your loan request after we read it.'
+                                : 'You can close this page.'}
+                        </b>
                      ) : fromLoan ? (
                         // Came from the loan form: the request is the next thing, not waiting on us.
                         <>
@@ -1022,7 +1039,9 @@ export default function DocumentsPage({
                         </>
                      )}
                   </div>
-                  {fromLoan && !waitingRead ? <GoldButton onClick={() => navigate(loanPath)}>Send my loan request</GoldButton> : null}
+                  {fromLoan && (!waitingRead || canSendNow) ? (
+                     <GoldButton onClick={() => navigate(loanPath)}>Send my loan request</GoldButton>
+                  ) : null}
                   {signupOpen ? <GoldButton onClick={() => navigate('/screen')}>Finish my sign-up</GoldButton> : null}
                   {signupOpen ? null : (
                      <>
@@ -1032,7 +1051,7 @@ export default function DocumentsPage({
                         {docsButton}
                      </>
                   )}
-                  {fromLoan && !waitingRead ? null : (
+                  {fromLoan && (!waitingRead || canSendNow) ? null : (
                      <GhostButton onClick={() => navigate(fromVerify ? '/onboarding/verify' : '/dashboard')}>
                         {fromVerify ? 'Back to my steps' : 'Back to dashboard'}
                      </GhostButton>
@@ -1072,11 +1091,7 @@ export default function DocumentsPage({
                      void tryPdfPassword();
                   }}
                >
-                  <ConnectHero
-                     image={CONNECT_HIPPOS.missed}
-                     title="Your PDF is locked 🔒"
-                     subtitle="Help us open it."
-                  />
+                  <ConnectHero image={CONNECT_HIPPOS.missed} title="Your PDF is locked 🔒" subtitle="Help us open it." />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
                      <p>
                         <b>From GCash?</b> Type your GCash number.
@@ -1182,7 +1197,7 @@ export function DocumentsPreview() {
    const closed = phaseParam === 'closed' ? ((params.get('closed') as ClosedAccount['kind'] | null) ?? 'applied') : null;
    // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
    const weak = phaseParam === 'weak';
-   // &phase=waiting: our AI was down, the paper waits to be read.
+   // &phase=waiting: the paper waits to be read (&back=loan&cansend=1: the loan request may go out already).
    const waiting = phaseParam === 'waiting';
    const phase: DocumentsPhase = closed
       ? 'closed'
@@ -1199,7 +1214,7 @@ export function DocumentsPreview() {
             ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
-            ...(waiting ? { waiting: true } : {}),
+            ...(waiting ? { waiting: true, canSend: params.has('cansend') } : {}),
             // &phase=in_review&unfinished=1: sent a paper while the sign-up is still open.
             ...(params.has('unfinished') ? { unfinished: true } : {}),
             ...(closed

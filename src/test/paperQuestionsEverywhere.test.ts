@@ -119,9 +119,11 @@ describe('/send link page (no sign-in)', () => {
       expect(el.textContent).toContain('answer 2 quick questions');
       expect(el.textContent).toContain('Open Moodeng');
    });
-   it('nothing asked: as before', () => {
+   it('nothing asked: it may still wait to be read, so we say when we write to them', () => {
       page(link());
-      expect(el.textContent).toContain('You can close this page and go back.');
+      expect(el.textContent).toContain(
+         'We read new papers a few times a day. If we need anything else, we will message you on Messenger. You can close this page.'
+      );
       expect(el.textContent).not.toContain('Open Moodeng');
    });
 });
