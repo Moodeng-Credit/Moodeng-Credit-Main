@@ -375,6 +375,27 @@ from them.
 - Switch: `telegram_bot_settings.still_interested` = `on`. A look that sends nothing:
   `{"still_interested": true, "dry": true, "ids": ["<user id>"]}`.
 
+## What they answered in the app, copied into Messenger
+
+George, 2026-12-28: the follow-up questions of the app also stand in their Messenger chat, with what they answered, so they know it
+arrived and the team sees what is going on.
+
+- **What**: one message: each question in the words they saw, their answer, then "Nice job!", or how many questions are still open and
+  the link. Copied: our questions about a paper, the questions on a proof link (and a paper they say they cannot send), and the
+  follow-up questions of the sign-up interview once it is sent. A photo or a video is only named.
+- **Not copied**: what they answered on Messenger itself, lines our own code wrote in place of an answer, questions whose shown words
+  were not kept, and anything about a password or a code. Long numbers are hidden. Words: `_shared/answerCopy.ts`.
+- **When**: 5 minutes after their last answer, and for at most 24 hours. Held while the team is in the chat (2 hours), while they wait for an
+  answer from us, while a question of ours waits for theirs, and at night when it could not go out at once. At most one per half hour.
+  Not with a closed chat (Facebook, 24 hours), and not to anyone turned down, blocked or paused. `public.app_answers_due(users)` says
+  for any person whether it is time, and if not, why.
+- **Never twice**: every answer is written into `public.app_answer_copies` (service role only) before it is sent. One that failed is not
+  sent again.
+- **The other bots** do not see these messages: `readChat` in `_shared/chatAnswers.ts` leaves them out, as their questions are answered.
+- Code: `_shared/answerCopyRun.ts`, job `app-answers-5min` through `person-update`. Tests: `supabase/tests/app_answers.sh`.
+- Switch: `telegram_bot_settings.app_answers_since` = the time to start from. No row = off. A look that sends nothing:
+  `{"app_answers": true, "dry": true, "ids": ["<user id>"]}`.
+
 ## Quiet applications: a reminder, a warning, a pause
 
 Every 30 minutes (:22 and :52), 09:00 to 21:00 in Manila: `person-update {"quiet_check": true}`. It looks at everyone we have not

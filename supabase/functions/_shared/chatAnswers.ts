@@ -16,6 +16,7 @@
 // Switch: telegram_bot_settings.chat_answers_since = the time to start from; no row = off (in SQL).
 import { withToday } from './aiToday.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
+import { isAnswerCopy } from './answerCopy.ts';
 import { chatFetch } from './mainAi.ts';
 import type { PageMessage } from './metaConversation.ts';
 import { isMetaPsid } from './metaInbound.ts';
@@ -268,7 +269,10 @@ export type RunDeps = {
    find: (lines: ChatLine[]) => Promise<Pair[]>;
 };
 
-/** The last messages of a chat, both sides, from Meta's own copy. Null = not readable. */
+/**
+ * The last messages of a chat, both sides, from Meta's own copy. Null = not readable. Without our copies of what they answered
+ * in the app (answerCopy.ts): those questions are old and answered, and whoever reads the chat would take them for new ones.
+ */
 export const readChat = async (svc: Svc, contactId: string): Promise<PageMessage[] | null> => {
    const { data: psid } = await svc.rpc('messenger_psid_for', { p_id: contactId });
    if (!isMetaPsid(psid)) return null;
@@ -276,7 +280,7 @@ export const readChat = async (svc: Svc, contactId: string): Promise<PageMessage
    const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), 15_000)));
    const convo = await Promise.race([readPageConversation(svc, psid as string, MAX_MESSAGES), late]);
    clearTimeout(timer);
-   return convo?.messages ?? null;
+   return convo?.messages.filter((m) => m.fromPerson || !isAnswerCopy(m.text)) ?? null;
 };
 
 const real: RunDeps = { read: readChat, find: (lines) => findAnswers(lines) };
