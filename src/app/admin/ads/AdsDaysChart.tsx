@@ -29,7 +29,14 @@ export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }
    const points = days.map((day) => {
       const accounts = accountsOf(day);
       const cost = accounts > 0 && day.spend > 0 ? day.spend / accounts : null;
-      return { day: day.day, spendBaht: day.spend, costBaht: cost, accounts, spend: inUnit(day.spend), cost: cost === null ? null : inUnit(cost) };
+      return {
+         day: day.day,
+         spendBaht: day.spend,
+         costBaht: cost,
+         accounts,
+         spend: inUnit(day.spend),
+         cost: cost === null ? null : inUnit(cost)
+      };
    });
    const values = points.map((p) => p[show] ?? 0);
    const ticks = niceTicks(Math.max(0, ...values), 4, show === 'accounts');
@@ -40,7 +47,10 @@ export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }
 
    const spent = days.reduce((sum, day) => sum + day.spend, 0);
    const accounts = days.reduce((sum, day) => sum + accountsOf(day), 0);
-   const most = points.reduce<(typeof points)[number] | null>((best, p) => (!best || (p[show] ?? -1) > (best[show] ?? -1) ? p : best), null);
+   const most = points.reduce<(typeof points)[number] | null>(
+      (best, p) => (!best || (p[show] ?? -1) > (best[show] ?? -1) ? p : best),
+      null
+   );
    const takeaway = !most
       ? null
       : show === 'spend'
@@ -97,7 +107,10 @@ export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }
                      formatter={(value, _name, item) => {
                         const p = (item as { payload?: (typeof points)[number] }).payload;
                         if (show === 'accounts') return [count(Number(value)), who];
-                        return [cash(p ? (show === 'spend' ? p.spendBaht : p.costBaht) : null, unit, thbPerUsd), show === 'spend' ? 'spent' : 'for one new account'];
+                        return [
+                           cash(p ? (show === 'spend' ? p.spendBaht : p.costBaht) : null, unit, thbPerUsd),
+                           show === 'spend' ? 'spent' : 'for one new account'
+                        ];
                      }}
                      isAnimationActive={false}
                      labelFormatter={(label) => dayWords(String(label))}

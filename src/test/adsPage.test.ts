@@ -92,6 +92,21 @@ describe('Admin → Facebook ads', () => {
       expect(steps()).toHaveLength(0);
    });
 
+   it('a group with hardly any spend shows no share beside it, and no warning where there is no cost', async () => {
+      const [first] = adsFixture.slices.place;
+      const none = { account: 2, messenger: 0, finished: 0, approved: 0, request: 0, funded: 0, repaid: 0 };
+      const tiny = { ...first, key: 'tiny', label: 'Tiny', meta: { ...first.meta!, spend: 0.1 } };
+      const unknown = { ...first, key: 'nowhere', label: 'Nowhere', meta: null, people: { all: none, tagged: none } };
+      await page({ ...adsFixture, slices: { ...adsFixture.slices, place: [first, tiny, unknown] } });
+      await press('Place');
+      const more = [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Show all'));
+      if (more) await act(async () => more.click());
+      const row = (name: string) => [...host.querySelectorAll('.ads-who-row')].find((li) => li.querySelector('b')?.textContent === name)!;
+      expect(row('Tiny').textContent).not.toContain('%');
+      expect(row(first.label).textContent).toContain('%');
+      expect(row('Nowhere').textContent).not.toContain('Too few');
+   });
+
    it('a read that failed shows no numbers and offers to try again', async () => {
       loadAdsReport.mockRejectedValue(new Error('no answer'));
       await show(createElement(AdsSection));

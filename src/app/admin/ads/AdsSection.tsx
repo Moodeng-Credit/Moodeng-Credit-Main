@@ -137,7 +137,11 @@ export default function AdsSection({ preview }: Props) {
             <h1>Facebook ads</h1>
             {preview ? null : (
                <button type="button" className="bento-link" disabled={busy} onClick={() => void lookAgain()}>
-                  <RotateCw aria-hidden className={`size-[18px] ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`} strokeWidth={2.4} />
+                  <RotateCw
+                     aria-hidden
+                     className={`size-[18px] ${busy ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                     strokeWidth={2.4}
+                  />
                   {busy ? 'Looking' : 'Look again'}
                </button>
             )}
@@ -253,7 +257,10 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
                            <span
                               className="ads-aim-span"
                               data-open={top.repaid.high === null ? '' : undefined}
-                              style={{ left: at(top.repaid.low ?? 0), right: top.repaid.high === null ? 0 : `calc(100% - ${at(top.repaid.high)})` }}
+                              style={{
+                                 left: at(top.repaid.low ?? 0),
+                                 right: top.repaid.high === null ? 0 : `calc(100% - ${at(top.repaid.high)})`
+                              }}
                            />
                            <span className="ads-aim-target" style={{ left: at(target) }} />
                         </div>
@@ -278,7 +285,10 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
          </div>
 
          <StatGrid className="ads-tiles ads-top-tiles">
-            <Stat label={<IconLabel icon="ads-days">Days</IconLabel>} note={report.from === report.to ? undefined : `${dayWords(report.from)} to ${dayWords(report.to)}`}>
+            <Stat
+               label={<IconLabel icon="ads-days">Days</IconLabel>}
+               note={report.from === report.to ? undefined : `${dayWords(report.from)} to ${dayWords(report.to)}`}
+            >
                {count(days)}
             </Stat>
             <Stat label="Spent a day">{days > 0 && top.spend > 0 ? cash(top.spend / days, unit, rate) : '–'}</Stat>

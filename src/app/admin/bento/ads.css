@@ -623,3 +623,10 @@
    padding: 7px 8px 8px;
    font-size: 13px;
 }
+/* Each box as wide as its word, so "Paid back" stays on one line on a phone. */
+.ev-tiles.ads-tiles.ads-row-far[data-four] {
+   grid-template-columns: repeat(4, auto);
+}
+.ads-row-far .ev-name {
+   white-space: nowrap;
+}

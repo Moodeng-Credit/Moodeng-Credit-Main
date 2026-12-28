@@ -85,25 +85,38 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
          {report && top ? (
             <>
                <StatGrid className="ads-tiles ads-home-nums">
-                  <Stat big label={<IconLabel icon="ads-spent">Spent</IconLabel>} note={rate ? cash(top.spend, 'thb', rate) : undefined} tone="nori">
+                  <Stat
+                     big
+                     label={<IconLabel icon="ads-spent">Spent</IconLabel>}
+                     note={rate ? cash(top.spend, 'thb', rate) : undefined}
+                     tone="nori"
+                  >
                      {cash(top.spend, unit, rate)}
                   </Stat>
-                  <Stat big label={<IconLabel icon="ads-account">One new account</IconLabel>} note={report.people.all.account ? undefined : 'No new account yet'}>
+                  <Stat
+                     big
+                     label={<IconLabel icon="ads-account">One new account</IconLabel>}
+                     note={report.people.all.account ? undefined : 'No new account yet'}
+                  >
                      {spanWords(top.account, unit, rate)}
                   </Stat>
                   <Stat
                      big
                      label={<IconLabel icon="ads-target">{top.furthest ? `Furthest: ${top.furthest.label}` : 'Furthest so far'}</IconLabel>}
-                     note={top.furthest?.few ? <span className="ads-few">Too few to trust</span> : top.furthest ? `For one ${top.furthest.one}` : undefined}
+                     note={
+                        top.furthest?.few ? (
+                           <span className="ads-few">Too few to trust</span>
+                        ) : top.furthest ? (
+                           `For one ${top.furthest.one}`
+                        ) : undefined
+                     }
                   >
                      {top.furthest ? spanWords(top.furthest.span, unit, rate) : 'Nobody yet'}
                   </Stat>
                </StatGrid>
                {report.readError ? (
                   <p role="alert" className="home-say" data-tone="bad">
-                     <BentoState tone="bad">
-                        Meta could not be read{read ? `, so these numbers are from ${read}` : ''}.
-                     </BentoState>
+                     <BentoState tone="bad">Meta could not be read{read ? `, so these numbers are from ${read}` : ''}.</BentoState>
                   </p>
                ) : (
                   <p className="home-dim ads-home-foot">{read ? `Meta read ${read}.` : 'Meta not read yet.'}</p>

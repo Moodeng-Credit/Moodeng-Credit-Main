@@ -110,15 +110,13 @@ export function AdsWho({ report, scope, unit }: Shared) {
                      const p = slice.people?.[scope] ?? null;
                      const n = p ? p[step] : null;
                      const cost = ours ? sliceCost(slice, scope, step) : slice.meta ? per(slice.meta.spend, slice.meta.signups) : null;
-                     const few = ours && n !== null && n > 0 && n < FEW;
+                     const few = ours && cost !== null && n !== null && n < FEW;
                      const part = slice.meta && total > 0 ? slice.meta.spend / total : null;
                      return (
                         <li key={slice.key} className="ads-row ads-who-row">
                            <div className="ads-row-name">
                               <b>{slice.label}</b>
-                              {slice.late > 0 && scope === 'all' ? (
-                                 <BentoState tone="warn">{count(slice.late)} late now</BentoState>
-                              ) : null}
+                              {slice.late > 0 && scope === 'all' ? <BentoState tone="warn">{count(slice.late)} late now</BentoState> : null}
                               {part !== null ? (
                                  <span className="ads-meter" aria-hidden>
                                     <span style={{ width: `${Math.max(2, part * 100)}%` }} />
@@ -126,7 +124,7 @@ export function AdsWho({ report, scope, unit }: Shared) {
                               ) : null}
                            </div>
                            <StatGrid className="ads-tiles ads-row-main">
-                              <Stat label="Spent" aside={part !== null ? share(part) : undefined} tone="white">
+                              <Stat label="Spent" aside={part !== null && part >= 0.01 ? share(part) : undefined} tone="white">
                                  {slice.meta ? cash(slice.meta.spend, unit, rate) : '–'}
                               </Stat>
                               <Stat

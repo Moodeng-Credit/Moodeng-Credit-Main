@@ -26,7 +26,8 @@ const ICONS: Record<StepRow['key'], AdsIconName> = {
 function dropWords(rows: StepRow[], drop: StepRow): string {
    const before = rows[rows.findIndex((row) => row.key === drop.key) - 1];
    const part = share(drop.fromBefore);
-   if (drop.key === 'approved') return `Biggest drop: ${part} of the people who finished sign-up were approved. Part of that is our own no.`;
+   if (drop.key === 'approved')
+      return `Biggest drop: ${part} of the people who finished sign-up were approved. Part of that is our own no.`;
    return `Biggest drop: only ${part} go on from “${before.label}” to “${drop.label}”.`;
 }
 
@@ -64,7 +65,13 @@ export default function AdsPath({ report, scope, unit }: Props) {
                 ? `Not due yet: ${count(report.notDueYet)}${report.firstDueOn ? `. First due ${dayWords(report.firstDueOn)}` : ''}.`
                 : null;
       return (
-         <li key={row.key} className="ads-step" data-kind={meta ? 'meta' : 'ours'} data-empty={empty ? '' : undefined} data-drop={isDrop ? '' : undefined}>
+         <li
+            key={row.key}
+            className="ads-step"
+            data-kind={meta ? 'meta' : 'ours'}
+            data-empty={empty ? '' : undefined}
+            data-drop={isDrop ? '' : undefined}
+         >
             <span className="ads-step-pin" aria-hidden>
                <AdsIcon name={ICONS[row.key]} size={34} fallback={i + 1} />
             </span>
