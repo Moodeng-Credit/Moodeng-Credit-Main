@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/adsFixtures';
-import { ADS_STEPS, type AdsReport, biggestDrop, costRange, money, share, sliceCost, stepRows } from '@/app/admin/ads/adsModel';
+import { adsEarlyFixture, adsFixture } from '@/app/admin/ads/spendFixtures';
+import { ADS_STEPS, type AdsReport, biggestDrop, costRange, money, share, sliceCost, stepRows } from '@/app/admin/ads/spendModel';
 
 const { meta, people } = adsFixture;
 

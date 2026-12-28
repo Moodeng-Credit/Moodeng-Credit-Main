@@ -4,9 +4,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { RotateCw } from 'lucide-react';
 
-import { AdsOffError, loadAdsReport, readMetaAgain } from '@/app/admin/ads/adsApi';
-import { AdsIcon, type AdsIconName } from '@/app/admin/ads/AdsIcon';
-import { AdsAds, AdsWho, AdsWinBack } from '@/app/admin/ads/AdsLists';
+import { AdsOffError, loadAdsReport, readMetaAgain } from '@/app/admin/ads/spendApi';
+import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
+import { AdsAds, AdsWho, AdsWinBack } from '@/app/admin/ads/SpendLists';
 import {
    ADS_DEFAULT_RANGE,
    ADS_RANGES,
@@ -18,22 +18,23 @@ import {
    dayWords,
    headline,
    rangeDays,
-   spanWords
-} from '@/app/admin/ads/adsLook';
-import { type AdsMoney, type AdsReport, type AdsScope, FEW } from '@/app/admin/ads/adsModel';
-import AdsPath from '@/app/admin/ads/AdsPath';
-import '@/app/admin/bento/ads.css';
+   spanWords,
+   wholeDays
+} from '@/app/admin/ads/spendLook';
+import { type AdsMoney, type AdsReport, type AdsScope, FEW } from '@/app/admin/ads/spendModel';
+import AdsPath from '@/app/admin/ads/SpendPath';
 import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
+import '@/app/admin/bento/spend.css';
 import { RangeSwitch } from '@/app/admin/charts/chartKit';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
 // Money → Facebook ads (/admin/ads): what the ads cost, and what one person costs at every step, from the ad to the
-// loan that is paid back. Two ways of counting are always shown (adsModel.ts says why). The numbers are the saved ones;
+// loan that is paid back. Two ways of counting are always shown (spendModel.ts says why). The numbers are the saved ones;
 // "Look again" asks Meta for new ones. A read that failed says so and keeps the old numbers; it never shows zero.
 
 // The only part that needs the chart library, fetched when the page has numbers to draw.
-const AdsDaysChart = lazy(() => import('@/app/admin/ads/AdsDaysChart'));
+const AdsDaysChart = lazy(() => import('@/app/admin/ads/SpendDaysChart'));
 
 const UNITS = [
    { id: 'usd', label: '$' },
@@ -111,7 +112,7 @@ export default function AdsSection({ preview }: Props) {
 
    if (off) {
       return (
-         <section className="bento bento-ads" data-testid="ads">
+         <section className="bento bento-spend" data-testid="ads">
             <h1>Facebook ads</h1>
             <p className="mt-3">These numbers are not ready yet. They show here as soon as the ads report is switched on.</p>
          </section>
@@ -132,8 +133,8 @@ export default function AdsSection({ preview }: Props) {
           : null;
 
    return (
-      <section className="bento bento-ads" data-testid="ads">
-         <div className="ads-title">
+      <section className="bento bento-spend" data-testid="ads">
+         <div className="spend-title">
             <h1>Facebook ads</h1>
             {preview ? null : (
                <button type="button" className="bento-link" disabled={busy} onClick={() => void lookAgain()}>
@@ -148,7 +149,7 @@ export default function AdsSection({ preview }: Props) {
             {report ? <span className="bento-dim">{readWords ? `Meta read ${readWords}` : 'Meta not read yet'}</span> : null}
          </div>
 
-         <div className="ads-controls">
+         <div className="spend-controls">
             <RangeSwitch label="Which days" onChange={setRange} options={ADS_RANGES} value={range} />
             <RangeSwitch label="Who counts as a new account" onChange={setScope} options={SCOPES} value={scope} />
             {report && !report.thbPerUsd ? null : <RangeSwitch label="Money in" onChange={setUnit} options={UNITS} value={unit} />}
@@ -158,7 +159,7 @@ export default function AdsSection({ preview }: Props) {
             <p role="alert" className="bento-notice">
                <BentoState tone="bad">{trouble}</BentoState>
                {error && !report ? (
-                  <button type="button" className="ads-retry" onClick={() => void load(range)}>
+                  <button type="button" className="spend-retry" onClick={() => void load(range)}>
                      Try again
                   </button>
                ) : null}
@@ -166,7 +167,7 @@ export default function AdsSection({ preview }: Props) {
          ) : null}
 
          {!report && !error ? (
-            <div aria-busy="true" aria-label="Loading the numbers" className="bento-tray ads-tray grid gap-2">
+            <div aria-busy="true" aria-label="Loading the numbers" className="bento-tray spend-tray grid gap-2">
                <span className="bento-wait h-[120px]" />
                {[0, 1, 2, 3].map((i) => (
                   <span key={i} className="bento-wait h-[56px]" />
@@ -175,21 +176,22 @@ export default function AdsSection({ preview }: Props) {
          ) : null}
 
          {report && noAds ? (
-            <div className="bento-tray ads-tray">
+            <div className="bento-tray spend-tray">
                <div className="bento-box" data-tone="white">
-                  <p className="bento-num ads-top-big">No ads yet</p>
+                  <p className="bento-num spend-top-big">No ads yet</p>
                   <p className="bento-dim">No ad has spent money so far. The numbers show here after the first day with ads.</p>
                </div>
             </div>
          ) : null}
 
          {report && !noAds ? (
-            <div className="ads-body" aria-busy={loading || undefined} data-busy={loading ? '' : undefined}>
-               <Top report={report} unit={money} />
+            <div className="spend-body" aria-busy={loading || undefined} data-busy={loading ? '' : undefined}>
+               <Top now={now} report={report} unit={money} />
                <AdsPath report={report} scope={scope} unit={money} />
-               <Suspense fallback={<span aria-label="Loading the chart" className="bento-wait ads-chart-wait" role="status" />}>
+               <Suspense fallback={<span aria-label="Loading the chart" className="bento-wait spend-chart-wait" role="status" />}>
                   <AdsDaysChart
                      days={report.days}
+                     now={now}
                      scope={scope}
                      thbPerUsd={report.thbPerUsd}
                      unit={money}
@@ -206,11 +208,12 @@ export default function AdsSection({ preview }: Props) {
 }
 
 /** The one look: what we spent, what a new account costs, and what a borrower who paid back costs against the target. */
-function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
+function Top({ now, report, unit }: { now: number; report: AdsReport; unit: AdsMoney }) {
    const rate = report.thbPerUsd;
    const top = headline(report);
    const other: AdsMoney = unit === 'usd' ? 'thb' : 'usd';
    const days = daysBetween(report.from, report.to);
+   const over = wholeDays(report.days, now);
    const target = rate ? report.targetUsd * rate : null;
    const targetWords = target === null ? `$${report.targetUsd.toFixed(2)}` : cash(target, unit, rate);
    const { all } = report.people;
@@ -220,23 +223,23 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
    const at = (baht: number) => `${Math.min(100, (baht / far) * 100)}%`;
 
    return (
-      <div className="bento-tray ads-tray">
-         <div className="ads-top">
+      <div className="bento-tray spend-tray">
+         <div className="spend-top">
             <div className="bento-box" data-tone="nori">
-               <p className="ads-top-label">
-                  <AdsIcon name="ads-spent" size={36} />
+               <p className="spend-top-label">
+                  <AdsIcon name="spend-spent" size={36} />
                   Spent on ads
                </p>
-               <p className="bento-num ads-top-big">{cash(top.spend, unit, rate)}</p>
-               {rate ? <p className="ads-top-quiet">{cash(top.spend, other, rate)}</p> : null}
+               <p className="bento-num spend-top-big">{cash(top.spend, unit, rate)}</p>
+               {rate ? <p className="spend-top-quiet">{cash(top.spend, other, rate)}</p> : null}
             </div>
 
             <div className="bento-box" data-tone="white">
-               <p className="ads-top-label">
-                  <AdsIcon name="ads-account" size={36} />
+               <p className="spend-top-label">
+                  <AdsIcon name="spend-account" size={36} />
                   One new account costs
                </p>
-               <p className="bento-num ads-top-big">{spanWords(top.account, unit, rate)}</p>
+               <p className="bento-num spend-top-big">{spanWords(top.account, unit, rate)}</p>
                <p className="bento-dim">
                   {all.account
                      ? 'Low: every new account. High: only those with our ad tag. The tag often gets lost, so the true cost is in between.'
@@ -245,31 +248,31 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
             </div>
 
             <div className="bento-box" data-tone="white">
-               <p className="ads-top-label">
-                  <AdsIcon name="ads-target" size={36} />
+               <p className="spend-top-label">
+                  <AdsIcon name="spend-target" size={36} />
                   One borrower who paid back costs
                </p>
                {paid ? (
                   <>
-                     <p className="bento-num ads-top-big">{spanWords(top.repaid, unit, rate)}</p>
+                     <p className="bento-num spend-top-big">{spanWords(top.repaid, unit, rate)}</p>
                      {target !== null && far > 0 ? (
-                        <div className="ads-aim" aria-hidden>
+                        <div className="spend-aim" aria-hidden>
                            <span
-                              className="ads-aim-span"
+                              className="spend-aim-span"
                               data-open={top.repaid.high === null ? '' : undefined}
                               style={{
                                  left: at(top.repaid.low ?? 0),
                                  right: top.repaid.high === null ? 0 : `calc(100% - ${at(top.repaid.high)})`
                               }}
                            />
-                           <span className="ads-aim-target" style={{ left: at(target) }} />
+                           <span className="spend-aim-target" style={{ left: at(target) }} />
                         </div>
                      ) : null}
-                     {all.repaid < FEW ? <span className="ads-few">Too few to trust</span> : null}
+                     {all.repaid < FEW ? <span className="spend-few">Too few to trust</span> : null}
                   </>
                ) : (
                   <>
-                     <p className="bento-num ads-top-big">{all.funded ? 'Nobody paid back yet' : 'No loans yet'}</p>
+                     <p className="bento-num spend-top-big">{all.funded ? 'Nobody paid back yet' : 'No loans yet'}</p>
                      <BentoState tone="plain">
                         {all.funded
                            ? report.firstDueOn
@@ -284,14 +287,16 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
             </div>
          </div>
 
-         <StatGrid className="ads-tiles ads-top-tiles">
+         <StatGrid className="spend-tiles spend-top-tiles">
             <Stat
-               label={<IconLabel icon="ads-days">Days</IconLabel>}
+               label={<IconLabel icon="spend-days">Days</IconLabel>}
                note={report.from === report.to ? undefined : `${dayWords(report.from)} to ${dayWords(report.to)}`}
             >
                {count(days)}
             </Stat>
-            <Stat label="Spent a day">{days > 0 && top.spend > 0 ? cash(top.spend / days, unit, rate) : '–'}</Stat>
+            <Stat label="Spent a day">
+               {over.length && top.spend > 0 ? cash(over.reduce((sum, day) => sum + day.spend, 0) / over.length, unit, rate) : '–'}
+            </Stat>
             <Stat label="Budget a day" note={report.dailyBudget > 0 ? undefined : 'No ad is running'}>
                {report.dailyBudget > 0 ? cash(report.dailyBudget, unit, rate) : '–'}
             </Stat>
@@ -318,7 +323,7 @@ function Top({ report, unit }: { report: AdsReport; unit: AdsMoney }) {
 
 function IconLabel({ icon, children }: { icon: AdsIconName; children: string }) {
    return (
-      <span className="ads-icon-label">
+      <span className="spend-icon-label">
          <AdsIcon name={icon} size={28} />
          {children}
       </span>

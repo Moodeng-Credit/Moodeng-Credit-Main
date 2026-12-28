@@ -1,4 +1,4 @@
-import type { AdsReport } from '@/app/admin/ads/adsModel';
+import type { AdsReport } from '@/app/admin/ads/spendModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Admin → Money → Facebook ads: the saved numbers (admin_ads_report) and a new look at Meta (the meta-ads function).

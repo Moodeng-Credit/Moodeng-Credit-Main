@@ -1,4 +1,4 @@
-import type { AdsGroupMeta, AdsMeta, AdsReport, AdsSlice, StepCounts } from '@/app/admin/ads/adsModel';
+import type { AdsGroupMeta, AdsMeta, AdsReport, AdsSlice, StepCounts } from '@/app/admin/ads/spendModel';
 
 // Made-up numbers for tests and for looking at the page without the database. Not our real ones: this repo is public.
 

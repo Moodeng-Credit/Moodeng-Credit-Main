@@ -1,4 +1,4 @@
-import { ADS_STEPS, type AdsMoney, type AdsReport, type AdsStep, costRange, FEW, money } from '@/app/admin/ads/adsModel';
+import { ADS_STEPS, type AdsMoney, type AdsReport, type AdsStep, costRange, FEW, money } from '@/app/admin/ads/spendModel';
 
 // Words and small sums the Facebook ads page and its Home card share, so both always say the same number.
 // Pure: no reads, no clock.
@@ -20,6 +20,12 @@ const dayOf = (at: number) => new Date(at + BANGKOK_MS).toISOString().slice(0, 1
 export function rangeDays(range: AdsRange, now: number): { from: string | null; to: string | null } {
    if (range === 'all') return { from: null, to: null };
    return { from: dayOf(now - (Number(range) - 1) * DAY_MS), to: dayOf(now) };
+}
+
+/** The days that are over. Today has only begun, so it would pull every "a day" down. Nothing but today = today. */
+export function wholeDays<T extends { day: string }>(days: T[], now: number): T[] {
+   const over = days.filter((d) => d.day.slice(0, 10) < dayOf(now));
+   return over.length ? over : days;
 }
 
 export const count = (n: number): string => n.toLocaleString('en-US');

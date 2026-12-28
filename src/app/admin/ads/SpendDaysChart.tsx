@@ -4,8 +4,8 @@ import { useState } from 'react';
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-import { cash, count, dayWords } from '@/app/admin/ads/adsLook';
-import type { AdsDay, AdsMoney, AdsScope } from '@/app/admin/ads/adsModel';
+import { cash, count, dayWords, wholeDays } from '@/app/admin/ads/spendLook';
+import type { AdsDay, AdsMoney, AdsScope } from '@/app/admin/ads/spendModel';
 import { axisProps, barProps, CHART, ChartCard, ChartTooltip, gridProps, RangeSwitch, yAxisProps } from '@/app/admin/charts/chartKit';
 import { niceTicks } from '@/app/admin/charts/chartModel';
 
@@ -19,9 +19,9 @@ const SHOWS = [
 ] as const;
 type Show = (typeof SHOWS)[number]['id'];
 
-type Props = { days: AdsDay[]; unit: AdsMoney; thbPerUsd: number | null; scope: AdsScope; updatedAt?: number | null };
+type Props = { days: AdsDay[]; now: number; unit: AdsMoney; thbPerUsd: number | null; scope: AdsScope; updatedAt?: number | null };
 
-export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }: Props) {
+export default function AdsDaysChart({ days, now, unit, thbPerUsd, scope, updatedAt }: Props) {
    const [show, setShow] = useState<Show>('spend');
    const sign = unit === 'usd' ? '$' : '฿';
    const inUnit = (baht: number) => (unit === 'usd' && thbPerUsd ? baht / thbPerUsd : baht);
@@ -47,6 +47,8 @@ export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }
 
    const spent = days.reduce((sum, day) => sum + day.spend, 0);
    const accounts = days.reduce((sum, day) => sum + accountsOf(day), 0);
+   const over = wholeDays(days, now);
+   const perDay = (of: (day: AdsDay) => number) => over.reduce((sum, day) => sum + of(day), 0) / over.length;
    const most = points.reduce<(typeof points)[number] | null>(
       (best, p) => (!best || (p[show] ?? -1) > (best[show] ?? -1) ? p : best),
       null
@@ -54,14 +56,18 @@ export default function AdsDaysChart({ days, unit, thbPerUsd, scope, updatedAt }
    const takeaway = !most
       ? null
       : show === 'spend'
-        ? `About ${cash(spent / days.length, unit, thbPerUsd)} a day. The most on ${dayWords(most.day)}: ${cash(most.spendBaht, unit, thbPerUsd)}.`
+        ? `About ${cash(
+             perDay((day) => day.spend),
+             unit,
+             thbPerUsd
+          )} a day. The most on ${dayWords(most.day)}: ${cash(most.spendBaht, unit, thbPerUsd)}.`
         : show === 'accounts'
-          ? `About ${count(Math.round(accounts / days.length))} ${who} a day. The most on ${dayWords(most.day)}: ${count(most.accounts)}.`
+          ? `About ${count(Math.round(perDay(accountsOf)))} ${who} a day. The most on ${dayWords(most.day)}: ${count(most.accounts)}.`
           : `One of the ${who} cost ${cash(accounts > 0 && spent > 0 ? spent / accounts : null, unit, thbPerUsd)} over these days. The dearest day was ${dayWords(most.day)}: ${cash(most.costBaht, unit, thbPerUsd)}.`;
 
    return (
       <ChartCard
-         className="ads-days"
+         className="spend-days"
          controls={<RangeSwitch label="What the chart shows" onChange={setShow} options={SHOWS} value={show} />}
          emptyText="No day with ads yet."
          footer={

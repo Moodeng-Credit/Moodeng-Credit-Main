@@ -5,8 +5,8 @@ import { useId, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { AdsIcon, type AdsIconName } from '@/app/admin/ads/AdsIcon';
-import { cash, count } from '@/app/admin/ads/adsLook';
+import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
+import { cash, count } from '@/app/admin/ads/spendLook';
 import {
    ADS_STEPS,
    type AdsAd,
@@ -19,7 +19,7 @@ import {
    FEW,
    share,
    sliceCost
-} from '@/app/admin/ads/adsModel';
+} from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
@@ -29,11 +29,11 @@ import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 type Shared = { report: AdsReport; scope: AdsScope; unit: AdsMoney };
 
 const KINDS: ReadonlyArray<{ id: AdsSliceKind; label: string; icon: AdsIconName }> = [
-   { id: 'age', label: 'Age', icon: 'ads-age' },
-   { id: 'gender', label: 'Gender', icon: 'ads-gender' },
-   { id: 'place', label: 'Place', icon: 'ads-place' },
-   { id: 'phone', label: 'Phone', icon: 'ads-phone' },
-   { id: 'where_shown', label: 'Where the ad was shown', icon: 'ads-where' }
+   { id: 'age', label: 'Age', icon: 'spend-age' },
+   { id: 'gender', label: 'Gender', icon: 'spend-gender' },
+   { id: 'place', label: 'Place', icon: 'spend-place' },
+   { id: 'phone', label: 'Phone', icon: 'spend-phone' },
+   { id: 'where_shown', label: 'Where the ad was shown', icon: 'spend-where' }
 ];
 /** A long list (places) opens with at most this many groups. */
 const FIRST = 6;
@@ -58,12 +58,12 @@ export function AdsWho({ report, scope, unit }: Shared) {
    const ours = list.some((slice) => slice.people);
 
    return (
-      <div className="bento-tray ads-tray" role="group" aria-labelledby="ads-who-title">
-         <div className="ads-head">
-            <h2 id="ads-who-title">Who the ads reach</h2>
+      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-who-title">
+         <div className="spend-head">
+            <h2 id="spend-who-title">Who the ads reach</h2>
          </div>
-         <div className="ads-who-bar">
-            <div className="ads-chips" role="group" aria-label="Group people by">
+         <div className="spend-who-bar">
+            <div className="spend-chips" role="group" aria-label="Group people by">
                {KINDS.map((k) => (
                   <button
                      key={k.id}
@@ -81,7 +81,7 @@ export function AdsWho({ report, scope, unit }: Shared) {
                ))}
             </div>
             {ours ? (
-               <label className="ads-pick" htmlFor={pickId}>
+               <label className="spend-pick" htmlFor={pickId}>
                   Show the cost at
                   <select id={pickId} className="bento-field" value={step} onChange={(event) => setStep(event.target.value as AdsStep)}>
                      {ADS_STEPS.map((s) => (
@@ -95,17 +95,17 @@ export function AdsWho({ report, scope, unit }: Shared) {
          </div>
 
          {kind === 'age' || kind === 'gender' ? (
-            <p className="ads-say">
+            <p className="spend-say">
                This is for learning which ad speaks to whom. It is not for keeping an age or a gender out of loan ads.
             </p>
          ) : null}
          {list.length && !ours ? (
-            <p className="ads-say">Our own steps are not known by where the ad was shown. These are Meta’s numbers.</p>
+            <p className="spend-say">Our own steps are not known by where the ad was shown. These are Meta’s numbers.</p>
          ) : null}
 
          {list.length ? (
             <>
-               <ul className="ads-rows">
+               <ul className="spend-rows">
                   {shown.map((slice) => {
                      const p = slice.people?.[scope] ?? null;
                      const n = p ? p[step] : null;
@@ -113,29 +113,29 @@ export function AdsWho({ report, scope, unit }: Shared) {
                      const few = ours && cost !== null && n !== null && n < FEW;
                      const part = slice.meta && total > 0 ? slice.meta.spend / total : null;
                      return (
-                        <li key={slice.key} className="ads-row ads-who-row">
-                           <div className="ads-row-name">
+                        <li key={slice.key} className="spend-row spend-who-row">
+                           <div className="spend-row-name">
                               <b>{slice.label}</b>
                               {slice.late > 0 && scope === 'all' ? <BentoState tone="warn">{count(slice.late)} late now</BentoState> : null}
                               {part !== null ? (
-                                 <span className="ads-meter" aria-hidden>
+                                 <span className="spend-meter" aria-hidden>
                                     <span style={{ width: `${Math.max(2, part * 100)}%` }} />
                                  </span>
                               ) : null}
                            </div>
-                           <StatGrid className="ads-tiles ads-row-main">
+                           <StatGrid className="spend-tiles spend-row-main">
                               <Stat label="Spent" aside={part !== null && part >= 0.01 ? share(part) : undefined} tone="white">
                                  {slice.meta ? cash(slice.meta.spend, unit, rate) : '–'}
                               </Stat>
                               <Stat
                                  label={ours ? 'One costs' : 'One sign-up'}
-                                 note={few ? <span className="ads-few">Too few to trust</span> : undefined}
+                                 note={few ? <span className="spend-few">Too few to trust</span> : undefined}
                                  tone="white"
                               >
                                  {cash(cost, unit, rate)}
                               </Stat>
                            </StatGrid>
-                           <StatGrid className="ads-tiles ads-row-far" four>
+                           <StatGrid className="spend-tiles spend-row-far" four>
                               {p ? (
                                  <>
                                     <Stat label="Accounts" small>
@@ -173,16 +173,16 @@ export function AdsWho({ report, scope, unit }: Shared) {
                   })}
                </ul>
                {shown.length < list.length || all ? (
-                  <button type="button" className="bento-link ads-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
+                  <button type="button" className="bento-link spend-more" aria-expanded={all} onClick={() => setAll((was) => !was)}>
                      {all ? 'Show fewer' : `Show all ${list.length} groups`}
                   </button>
                ) : null}
-               <p className="ads-foot bento-dim">
+               <p className="spend-foot bento-dim">
                   {ours ? 'The bar is the group’s part of the spend. ' : ''}A “–” means the number is not known. It is not zero.
                </p>
             </>
          ) : (
-            <p className="ads-empty">No groups to show for these days yet.</p>
+            <p className="spend-empty">No groups to show for these days yet.</p>
          )}
       </div>
    );
@@ -202,13 +202,13 @@ export function AdsAds({ report, unit }: Omit<Shared, 'scope'>) {
    const line = (ad: AdsAd) => {
       const state = adState(ad.status);
       return (
-         <li key={ad.id} className="ads-row ads-ad-row">
-            <div className="ads-row-name">
+         <li key={ad.id} className="spend-row spend-item-row">
+            <div className="spend-row-name">
                <b>{ad.name}</b>
                <span>{ad.campaign}</span>
                <BentoState tone={state.tone}>{state.words}</BentoState>
             </div>
-            <StatGrid className="ads-tiles ads-row-five">
+            <StatGrid className="spend-tiles spend-row-five">
                <Stat label="Spent" tone="white">
                   {cash(ad.spend, unit, rate)}
                </Stat>
@@ -229,15 +229,15 @@ export function AdsAds({ report, unit }: Omit<Shared, 'scope'>) {
       );
    };
    return (
-      <div className="bento-tray ads-tray" role="group" aria-labelledby="ads-ads-title">
-         <div className="ads-head">
-            <h2 id="ads-ads-title">
-               <AdsIcon name="ads-ad" size={36} />
+      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-items-title">
+         <div className="spend-head">
+            <h2 id="spend-items-title">
+               <AdsIcon name="spend-item" size={36} />
                Which ad
             </h2>
             <p className="bento-dim">Clicks and sign-ups as Meta counts them. Our own steps are not known for each ad.</p>
          </div>
-         {ads.length ? <ul className="ads-rows">{ads.map(line)}</ul> : <p className="ads-empty">No ad ran in these days.</p>}
+         {ads.length ? <ul className="spend-rows">{ads.map(line)}</ul> : <p className="spend-empty">No ad ran in these days.</p>}
       </div>
    );
 }
@@ -247,10 +247,10 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
    const total = rows.reduce((sum, row) => sum + row.people[scope], 0);
    const reach = rows.reduce((sum, row) => sum + row.reachable, 0);
    return (
-      <div className="bento-tray ads-tray" role="group" aria-labelledby="ads-back-title">
-         <div className="ads-head ads-head-split">
-            <h2 id="ads-back-title">
-               <AdsIcon name="ads-back" size={36} />
+      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-back-title">
+         <div className="spend-head spend-head-split">
+            <h2 id="spend-back-title">
+               <AdsIcon name="spend-back" size={36} />
                Who to win back
             </h2>
             <Link className="bento-btn" data-kind="ink" to="/admin/stuck">
@@ -258,7 +258,7 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
                <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />
             </Link>
          </div>
-         <StatGrid className="ads-tiles ads-back-top">
+         <StatGrid className="spend-tiles spend-back-top">
             <Stat label="Stopped on the way" big>
                {total ? count(total) : 'Nobody'}
             </Stat>
@@ -270,13 +270,13 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
             </Stat>
          </StatGrid>
          {rows.length ? (
-            <ul className="ads-rows">
+            <ul className="spend-rows">
                {rows.map((row) => (
-                  <li key={row.step} className="ads-row ads-back-row">
-                     <div className="ads-row-name">
+                  <li key={row.step} className="spend-row spend-back-row">
+                     <div className="spend-row-name">
                         <b>{stepOf(row.step).stopped}</b>
                      </div>
-                     <StatGrid className="ads-tiles">
+                     <StatGrid className="spend-tiles">
                         <Stat label="People" tone="white">
                            {row.people[scope] ? count(row.people[scope]) : 'Nobody'}
                         </Stat>
@@ -293,7 +293,7 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
             </ul>
          ) : null}
          {scope === 'tagged' ? (
-            <p className="ads-foot bento-dim">People: only accounts with our ad tag. “Can write to” counts every new account.</p>
+            <p className="spend-foot bento-dim">People: only accounts with our ad tag. “Can write to” counts every new account.</p>
          ) : null}
       </div>
    );
