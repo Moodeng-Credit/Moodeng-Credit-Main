@@ -90,7 +90,8 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
 
 /** What the government took next to what the official rates say. Pesos only: the rates are the Philippines'. */
 function GovBlock({ month, money }: { month: PayslipsTotal; money: Money }) {
-   const check = govCheck(month);
+   // A 13th month or bonus is not what contributions and monthly tax are worked out on: the rates get the pay without it.
+   const check = govCheck({ ...month, gross: month.gross - (month.oneTime?.php ?? 0) });
    const { expected: e, seenPhp, overPhp } = check;
    const verdict = govVerdict(check);
    const fund = e.gsis ? 'GSIS' : 'SSS';
@@ -187,12 +188,24 @@ export function PayslipSplit({ income, household }: { income: IncomePicture; hou
          {month ? (
             <div className="mb-2 text-[13px]" data-testid="payslip-month">
                <h4 className="font-bold text-white">
-                  A month of pay: {plural(month.count)}
+                  {month.count >= 4 ? `${month.count} weeks of pay` : 'A month of pay'}: {plural(month.count)}
                   {dates ? `, ${dates}` : ''}
                </h4>
                <p className="tabular-nums text-white">
                   {money(month.gross)} pay, {money(month.net)} received
                </p>
+               {month.oneTime ? (
+                  <p className="text-[#a89bb8]" data-testid="payslip-one-time">
+                     {money(month.oneTime.php)} of it is 13th-month or bonus pay, which does not come every month. Without it:{' '}
+                     {money(month.oneTime.normalNet)} received.
+                  </p>
+               ) : null}
+               {month.count >= 4 ? (
+                  <p className="text-[#a89bb8]" data-testid="payslip-weeks">
+                     A full month is a little more: about{' '}
+                     {money(Math.round(((month.oneTime?.normalNet ?? month.net) * 52) / 12 / month.count))} received.
+                  </p>
+               ) : null}
             </div>
          ) : several ? (
             <h4 className="mb-2 text-[13px] font-bold text-white">One payslip{dates ? `, ${dates}` : ', dates not read'}</h4>

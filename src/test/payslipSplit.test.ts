@@ -136,6 +136,31 @@ describe('PayslipSplit', () => {
       expect(text('payslip-open')).toContain('Not known: what ₱1,500 of deductions is for.');
    });
 
+   it('a 13th month on a payslip is named, and the rates are worked out without it', () => {
+      const bonus = doc('2026-11-01', '2026-11-15', 24000, 22900, GOV);
+      (bonus.extracted as { payslip: Record<string, unknown> }).payslip.one_time_pay = [{ label: '13th Month Pay', amount: 12000 }];
+      const income = pictureOf([bonus, older(GOV)]);
+      expect(income.payslipsMonth).toMatchObject({ gross: 36000, oneTime: { php: 12000, normalNet: 21800 } });
+      act(() => root.render(h(PayslipSplit, { income })));
+      expect(host.querySelector('[data-testid="payslip-one-time"]')?.textContent).toContain('₱12,000 of it is 13th-month or bonus pay');
+      expect(host.querySelector('[data-testid="payslip-one-time"]')?.textContent).toContain('₱21,800 received');
+      // ₱24,000 a month, not ₱36,000: SSS ₱1,200, PhilHealth ₱600, Pag-IBIG ₱200, tax ₱175.
+      const gov = host.querySelector('[data-testid="gov-check"]');
+      expect(gov?.textContent).toContain('about ₱2,175');
+      expect(gov?.getAttribute('data-verdict')).toBe('about');
+   });
+   it('four weekly payslips are four weeks, with the full month said next to them', () => {
+      const week = (from: string, to: string) => doc(from, to, 3200, 3000, [['SSS', 200]]);
+      const income = pictureOf([
+         week('2026-11-22', '2026-11-28'),
+         week('2026-11-15', '2026-11-21'),
+         week('2026-11-08', '2026-11-14'),
+         week('2026-11-01', '2026-11-07')
+      ]);
+      act(() => root.render(h(PayslipSplit, { income })));
+      expect(host.querySelector('[data-testid="payslip-month"]')?.textContent).toContain('4 weeks of pay: 4 payslips');
+      expect(host.querySelector('[data-testid="payslip-weeks"]')?.textContent).toContain('about ₱13,000');
+   });
    it('a government employee: GSIS, not SSS', () => {
       show(
          pictureOf([
