@@ -186,7 +186,7 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
    const read = p
       ? join([
            month
-              ? `${money(month.net)} received in a month${month.count > 1 ? `, ${month.count} payslips added up` : ''}`
+              ? `${money(month.net)} received in ${month.count >= 4 ? `${month.count} weeks` : 'a month'}${month.count > 1 ? `, ${month.count} payslips added up` : ''}`
               : `${money(p.gross)} gross, ${money(p.net)} received`,
            last?.employer ?? p.employer,
            join([p.periodDays && !month ? plural(p.periodDays, 'day') : null, to ? `to ${dayMonthYear(to)}` : null], ' ') || null
