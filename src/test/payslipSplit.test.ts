@@ -91,36 +91,38 @@ describe('PayslipSplit', () => {
          ['HDMF MPL (RPY)', 500]
       ];
       show(pictureOf([older(printed), newer(printed)]));
-      const names = (part: string) => host.querySelector<HTMLElement>(`[data-part-row="${part}"] [data-testid="line-names"]`);
-      expect(names('government')?.textContent?.trim()).toBe('(SSS, PhilHealth, Pag-IBIG)');
+      const names = (part: string) => host.querySelector<HTMLElement>(`[data-stat="${part}"] [data-testid="line-names"]`);
+      expect(names('government')?.textContent?.trim()).toBe('SSS, PhilHealth, Pag-IBIG');
       expect(names('government')?.title).toBe(
          'As printed: SSS CONTRIBUTION EMPLOYEE SHARE, PHIC CONTRIBUTION EMPLOYEE SHARE, HDMF CONTRIBUTION EMPLOYEE SHARE'
       );
-      expect(names('loans')?.textContent?.trim()).toBe('(Pag-IBIG loan)');
+      expect(names('loans')?.textContent?.trim()).toBe('Pag-IBIG loan');
    });
 
    it('a line already short has no hover text', () => {
       show(pictureOf([older(GOV), newer(GOV)]));
-      const names = host.querySelector<HTMLElement>('[data-part-row="government"] [data-testid="line-names"]');
-      expect(names?.textContent?.trim()).toBe('(SSS, PhilHealth, Pag-IBIG)');
+      const names = host.querySelector<HTMLElement>('[data-stat="government"] [data-testid="line-names"]');
+      expect(names?.textContent?.trim()).toBe('SSS, PhilHealth, Pag-IBIG');
       expect(names?.title).toBe('');
    });
 
    it('two half-month payslips: the month they make, and each on its own line', () => {
       show(pictureOf([older([['Late', 250]]), newer([...GOV, ['SSS Loan', 500]])]));
-      expect(text('payslip-month')).toBe('₱22,150 receivedof ₱24,000 pay2 payslips, 16 Oct to 15 Nov');
+      // One figure in each small box, its name above it.
+      expect(text('payslip-month')).toBe('Received a month₱22,1502 payslips, 16 Oct to 15 Nov');
+      expect(host.querySelector('[data-stat="gross"]')?.textContent).toBe('Before deductions₱24,000');
       expect(boxes()[0]).toEqual(['month', 'A month of pay']);
-      expect(host.querySelector('[data-part-row="government"]')?.textContent).toContain('₱1,100');
-      expect(host.querySelector('[data-part-row="loans"]')?.textContent).toContain('₱500');
+      expect(host.querySelector('[data-stat="government"]')?.textContent).toContain('₱1,100');
+      expect(host.querySelector('[data-stat="loans"]')?.textContent).toContain('₱500');
       expect(text('payslip-short')).toBeNull();
       expect(text('payslip-each')).toBeNull();
       openMore();
       const each = [...host.querySelectorAll<HTMLElement>('[data-testid="payslip-each"] li')];
       expect(each.map((li) => li.dataset.inMonth)).toEqual(['true', 'true']);
       expect(each[0].textContent).toBe(
-         '1 to 15 Novin the month₱12,000 pay₱10,400 receivedTaken: Government and tax ₱1,100, Loans and advances ₱500'
+         '1 to 15 Novin the monthPay₱12,000Received₱10,400Taken: Government and tax₱1,100Taken: Loans and advances₱500'
       );
-      expect(each[1].textContent).toContain('Taken: Late and absent ₱250');
+      expect(each[1].textContent).toContain('Taken: Late and absent₱250');
    });
 
    it('a payslip of another job with the same days is listed but not marked', () => {
@@ -133,7 +135,7 @@ describe('PayslipSplit', () => {
 
    it('one of the two payslips: says so, draws it as before, and does not check the government part', () => {
       show(pictureOf([newer(GOV)]));
-      expect(text('payslip-short')).toBe('This is 1 of 2 payslips for the month. Contributions are often taken on the other one.');
+      expect(text('payslip-short')).toBe('Not the whole month1 of 2 payslipsContributions are often taken on the other one.');
       expect(host.querySelectorAll('[data-testid="income-bar"] [data-part]')).toHaveLength(2);
       expect(text('payslip-month')).toBeNull();
       expect(text('payslip-each')).toBeNull();
@@ -142,7 +144,7 @@ describe('PayslipSplit', () => {
          ['month', 'One payslip'],
          ['split', 'Where the pay goes']
       ]);
-      expect(text('payslip-one')).toBe('₱10,900 receivedof ₱12,000 pay1 to 15 Nov');
+      expect(text('payslip-one')).toBe('Received₱10,9001 to 15 Nov');
    });
 
    it('at once: the pay, where it goes and what to ask; the rest after "More detail", closed again next time', () => {
@@ -190,9 +192,9 @@ describe('PayslipSplit', () => {
       show(pictureOf([older([], 1500), newer(GOV)]));
       openMore();
       expect(verdict()).toBe('unknown');
-      expect(host.querySelector('[data-part-row="government"]')?.textContent).toContain('₱1,100');
+      expect(host.querySelector('[data-stat="government"]')?.textContent).toContain('₱1,100');
       expect(text('gov-check')).toBe(
-         'Listed on 1 of 2 payslips₱1,100By the official rates, whole monthabout ₱2,175SSS₱1,200PhilHealth₱600Pag-IBIG₱200Tax₱175Our estimateNot compared: the other payslip shows only a total.'
+         'Listed on 1 of 2 payslips₱1,100By the official rates, whole monthabout ₱2,175Our estimateSSS₱1,200PhilHealth₱600Pag-IBIG₱200Tax₱175Not compared: the other payslip shows only a total.'
       );
    });
 
@@ -210,7 +212,7 @@ describe('PayslipSplit', () => {
       openMore();
       expect(verdict()).toBe('about');
       expect(text('gov-check')).toBe(
-         'On the payslips₱2,000By the official ratesabout ₱2,175SSS₱1,200PhilHealth₱600Pag-IBIG₱200Tax₱175Our estimate'
+         'On the payslips₱2,000By the official ratesabout ₱2,175Our estimateSSS₱1,200PhilHealth₱600Pag-IBIG₱200Tax₱175'
       );
       show(
          pictureOf([
@@ -242,8 +244,9 @@ describe('PayslipSplit', () => {
       expect(income.payslipsMonth).toMatchObject({ gross: 36000, oneTime: { php: 12000, normalNet: 21800 } });
       act(() => root.render(h(PayslipSplit, { income })));
       // The big figure is the usual month, the one the row says; the bonus is named under it.
-      expect(text('payslip-month')).toContain('₱21,800 receivedof ₱24,000 pay');
-      expect(text('payslip-one-time')).toBe('13th month or bonus on top₱12,000Received with it, this time₱33,800');
+      expect(text('payslip-month')).toContain('Received a month₱21,800');
+      expect(host.querySelector('[data-stat="gross"]')?.textContent).toBe('Before deductions₱24,000');
+      expect(text('payslip-one-time')).toBe('13th month or bonus₱12,000On top. ₱33,800 received with it.');
       openMore();
       // ₱24,000 a month, not ₱36,000: SSS ₱1,200, PhilHealth ₱600, Pag-IBIG ₱200, tax ₱175.
       const gov = host.querySelector('[data-testid="gov-check"]');
@@ -261,7 +264,7 @@ describe('PayslipSplit', () => {
       act(() => root.render(h(PayslipSplit, { income })));
       expect(boxes()[0]).toEqual(['month', '4 weeks of pay']);
       expect(text('payslip-month')).toContain('4 payslips');
-      expect(host.querySelector('[data-testid="payslip-weeks"]')?.textContent).toBe('Received in a full monthabout ₱13,000');
+      expect(host.querySelector('[data-testid="payslip-weeks"]')?.textContent).toBe('In a full monthabout ₱13,000');
    });
    it('a government employee: GSIS, not SSS', () => {
       show(
@@ -284,7 +287,7 @@ describe('PayslipSplit', () => {
       show(
          pictureOf([doc('2026-10-16', '2026-10-31', 900, 900, [], other), doc('2026-11-01', '2026-11-15', 900, 850, [['CPF', 50]], other)])
       );
-      expect(text('payslip-month')).toContain('of SGD 1,800 pay');
+      expect(host.querySelector('[data-stat="gross"]')?.textContent).toBe('Before deductionsSGD 1,800');
       expect(verdict()).toBeUndefined();
    });
 
@@ -294,14 +297,14 @@ describe('PayslipSplit', () => {
    });
 
    it.each([
-      [{ about_kids: 2 }, 'them and 2 kids, others not asked'],
+      [{ about_kids: 2 }, 'them and 2 kidsOthers not asked'],
       [{ about_kids: 2, about_others: 1 }, 'them, 2 kids and 1 other person'],
       [{ about_kids: 1, about_others: 0 }, 'them and 1 kid'],
       [{ about_kids: 0, about_others: 0 }, 'just them'],
-      [{ about_kids: 0 }, 'them, no kids, others not asked']
+      [{ about_kids: 0 }, 'them, no kidsOthers not asked']
    ])('who lives on the pay, in one line of the first box: %o', (user, said) => {
       show(pictureOf([newer(GOV)]), user);
-      expect(host.querySelector('[data-box="month"] [data-testid="payslip-who"]')?.textContent).toBe(`Lives on it: ${said}`);
+      expect(host.querySelector('[data-box="month"] [data-testid="payslip-who"]')?.textContent).toBe(`Lives on it${said}`);
       openMore();
       expect(names().includes('who')).toBe(user.about_kids > 0);
    });
