@@ -3,10 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ChevronDown, Ellipsis, House, Landmark, type LucideIcon, Menu, UserCheck, Users, Wrench, X } from 'lucide-react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { ADMIN_ICONS, AREA_ICONS, type NavGroup } from '@/app/admin/adminNav';
 import '@/app/admin/bento/shell.css';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // The admin panel's frame, modelled on Stripe / Linear: a sidebar of work areas, each dropping down to
 // its tools (hover on a computer, tap on a phone), so you can see what's inside every area without
@@ -15,18 +17,10 @@ import '@/app/admin/bento/shell.css';
 // link, so Cmd-click opens it in a new browser tab. A `hidden` tool is a page that is not listed here
 // (it is on All tools); when it is the open page, its area is still the one lit up.
 
-export type AdminNavGroup = { id: string; label: string; items: Array<{ id: string; label: string; section?: string; hidden?: true }> };
+export type AdminNavGroup = NavGroup;
 
 /** One kind of decision waiting, for the Key decisions bar across the top of every admin page. */
 export type AdminDecision = { id: string; count: number; label: string; tab: string; tone: 'bad' | 'warn' | 'info'; href?: string };
-
-const AREA_ICONS: Record<string, LucideIcon> = {
-   home: House,
-   approvals: UserCheck,
-   money: Landmark,
-   people: Users,
-   other: Wrench
-};
 
 /** A page's own address, Home included: /admin/home. */
 const hrefOf = (tab: string) => `/admin/${tab}`;
@@ -97,6 +91,9 @@ export default function AdminShell({
    const activeGroup = groups.find((group) => group.items.some((item) => item.id === activeTab));
    const activeArea = areas.find((area) => area.id === activeGroup?.id) ?? areas[0];
    const activeItem = activeGroup?.items.find((item) => item.id === activeTab);
+   /** The bar on top says "Area › Page", or only the area when that is its one page. The page's picture stands before its name. */
+   const pageNamed = Boolean(activeItem && activeArea && (activeArea.items.length > 1 || activeItem.hidden));
+   const pagePicture = activeItem ? <BentoIcon inline name={ADMIN_ICONS[activeItem.id]} size={24} /> : null;
    const areaCount = (area: AdminNavGroup) => area.items.reduce((sum, item) => sum + (counts[item.id] ?? 0), 0);
 
    const activeAreaId = activeArea?.id;
@@ -193,7 +190,6 @@ export default function AdminShell({
 
             <nav ref={navRef} className="bento-side-nav" aria-label="Admin areas">
                {areas.map((area) => {
-                  const Icon = AREA_ICONS[area.id] ?? Ellipsis;
                   const active = area.id === activeArea?.id;
                   const count = areaCount(area);
                   const open = isOpen(area);
@@ -208,7 +204,7 @@ export default function AdminShell({
                            data-active={active ? '' : undefined}
                            className="bento-side-area"
                         >
-                           <Icon aria-hidden />
+                           <BentoIcon eager name={AREA_ICONS[area.id]} size={24} />
                            <span className="flex-1 truncate">{area.label}</span>
                            {count > 0 && !open ? <CountBadge value={count} /> : null}
                            {multi ? <ChevronDown aria-hidden className={`bento-side-fold ${open ? 'rotate-180' : ''}`} /> : null}
@@ -232,6 +228,7 @@ export default function AdminShell({
                                           aria-current={item.id === activeTab ? 'page' : undefined}
                                           className="bento-side-tool"
                                        >
+                                          <BentoIcon name={ADMIN_ICONS[item.id]} size={20} />
                                           <span className="flex-1">{item.label}</span>
                                           {itemCount > 0 ? <CountBadge value={itemCount} /> : null}
                                        </Link>
@@ -267,8 +264,15 @@ export default function AdminShell({
                   </button>
                   <div className="bento-top-search">{search}</div>
                   <p className="bento-top-where">
+                     {pageNamed ? null : pagePicture}
                      {activeArea?.label}
-                     {activeItem && activeArea && (activeArea.items.length > 1 || activeItem.hidden) ? <span> › {activeItem.label}</span> : null}
+                     {pageNamed ? (
+                        <span>
+                           {' '}
+                           › {pagePicture}
+                           {activeItem?.label}
+                        </span>
+                     ) : null}
                   </p>
                </div>
                {decisions ? (

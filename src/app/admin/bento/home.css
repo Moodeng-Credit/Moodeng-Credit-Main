@@ -53,6 +53,11 @@
    font: 800 22px/1.15 var(--bento-title);
    letter-spacing: -0.01em;
 }
+/* The picture before the name hangs out of the line, so the line stays as tall as its words. */
+.home-head h3 img {
+   margin-block: -6px;
+   vertical-align: -0.1em;
+}
 .home-sub {
    margin-top: 2px;
    color: var(--bento-ink2);

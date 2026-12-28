@@ -1,52 +1,87 @@
 // The admin's little pictures (public/icons/bento, 128 by 128). They only decorate: the word next to one says the same, so
-// a screen reader skips it.
+// a screen reader skips it. Which page has which one: ADMIN_ICONS in adminNav.ts.
 
 export const BENTO_ICONS = [
    'ask',
    'bank',
+   'bars',
+   'basket',
+   'bell',
+   'book',
    'brief',
+   'bulb',
+   'card',
+   'chat',
    'checks',
    'clock',
+   'contacts',
+   'cross',
    'dice',
    'family',
    'flag',
+   'flask',
    'folder',
+   'gauge',
    'gift',
+   'handshake',
    'hippo',
    'history',
    'home',
+   'hourglass',
    'idcard',
    'job',
    'landing',
    'link',
    'loan',
+   'lock',
    'look',
+   'loop',
+   'mail',
    'medal',
+   'megaphone',
+   'newperson',
    'note',
    'office',
+   'papers',
    'pay',
    'payday',
    'payslip',
    'pencil',
+   'people',
+   'phone',
+   'pie',
    'piggy',
+   'plug',
    'rates',
+   'receipt',
+   'robot',
+   'scale',
    'sent',
    'shield',
+   'siren',
+   'sparkle',
    'sprout',
-   'video'
+   'target',
+   'tick',
+   'toolbox',
+   'video',
+   'warning'
 ] as const;
 export type BentoIconName = (typeof BENTO_ICONS)[number];
 
-/** `inline` = in a line of words, before a heading: it hangs a little below the line and does not make it taller. */
+/** `inline` = in a line of words, before a heading: it hangs a little below the line and does not make it taller. `eager` = on
+    screen at once (the menu), so it does not pop in. */
 export function BentoIcon({
    name,
    size = 22,
    inline = false,
+   eager = false,
    className = ''
 }: {
    name: BentoIconName;
    size?: number;
    inline?: boolean;
+   eager?: boolean;
    className?: string;
 }) {
    return (
@@ -57,7 +92,7 @@ export function BentoIcon({
          data-art={name}
          decoding="async"
          height={size}
-         loading="lazy"
+         loading={eager ? 'eager' : 'lazy'}
          src={`/icons/bento/${name}.webp`}
          width={size}
       />

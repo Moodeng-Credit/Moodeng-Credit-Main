@@ -19,8 +19,10 @@ import {
    workStatus
 } from '@/app/admin/home/homeWorkModel';
 import { retryHomeWork, useHomeWork } from '@/app/admin/home/homeWorkStore';
+import { workArt } from '@/app/admin/home/workArt';
 import type { AppLinks } from '@/app/admin/proof/linkMarks';
 import { useAppLinks } from '@/app/admin/proof/linkMarksApi';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 
 // Admin → Home: what waits for a yes or no from George or Emma, and the small jobs (bills, notes, refunds). Only what
@@ -91,9 +93,11 @@ function Row({ item, group, now }: { item: HomeWorkItem; group: HomeWorkGroup; n
 
 function Group({ group, now, names, place }: { group: HomeWorkGroup; now: number; names: boolean; place: number }) {
    const { shown, seeAll } = firstItems(group);
+   const art = workArt(group.key);
    return (
       <section className="home-group" style={{ order: place }}>
          <div className="home-group-head">
+            {art ? <BentoIcon name={art} size={24} /> : null}
             <h4>{group.title}</h4>
             {group.total ? (
                <span className="home-count" data-tone={!group.planned && group.tone === 'now' ? 'now' : undefined}>
@@ -164,7 +168,10 @@ export function HomeWorklistView({
       <section aria-labelledby="home-work-title" className="home-card" data-testid="home-work">
          <div className="home-head">
             <div>
-               <h3 id="home-work-title">Waiting for our answer</h3>
+               <h3 id="home-work-title">
+                  <BentoIcon inline name="checks" size={26} />
+                  Waiting for our answer
+               </h3>
                {open.length ? <p className="home-sub">What came in this week, the longest wait first.</p> : null}
             </div>
             {badge ? (
