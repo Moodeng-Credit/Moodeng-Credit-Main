@@ -709,21 +709,7 @@ function AdminPanel() {
 
          {activeTab === 'audience' ? <AudienceHub /> : null}
 
-         {activeTab === 'loans' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     <PageIcon tab="loans" />
-                     Loans
-                  </h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Every loan — requested, active, paid back, or not paid back. Filter and search to dig in.
-                  </p>
-               </div>
-               <MoneyOutChart />
-               <LoanExplorerSection />
-            </section>
-         ) : null}
+         {activeTab === 'loans' ? <LoanExplorerSection top={<MoneyOutChart />} /> : null}
 
          {activeTab === 'referrals' ? (
             <section className="space-y-6">
@@ -758,37 +744,11 @@ function AdminPanel() {
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
 
-         {activeTab === 'bills' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     <PageIcon tab="bills" />
-                     Bills
-                  </h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     What we owe right now (BitRepo vault, affiliates, lenders whose borrower is late), paid in one tap.
-                  </p>
-               </div>
-               <BillsSection />
-            </section>
-         ) : null}
+         {activeTab === 'bills' ? <BillsSection /> : null}
 
          {activeTab === 'services' ? <PaidServicesSection /> : null}
 
-         {activeTab === 'credit-line' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">
-                     <PageIcon tab="credit-line" />
-                     Credit line
-                  </h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     What to pay now, the BitRepo vault, the original advance being paid back, and the lender&apos;s monthly report.
-                  </p>
-               </div>
-               <CreditLineSection />
-            </section>
-         ) : null}
+         {activeTab === 'credit-line' ? <CreditLineSection /> : null}
 
          {activeTab === 'real-cost' ? <CostSection /> : null}
 

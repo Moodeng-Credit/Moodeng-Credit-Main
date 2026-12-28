@@ -7,6 +7,9 @@ import { readContract, waitForTransactionReceipt, writeContract } from '@wagmi/c
 import { parseUnits } from 'viem';
 import { useAccount } from 'wagmi';
 
+import { BentoState } from '@/app/admin/bento/Bento';
+import { LoanCode, MoneyNote } from '@/app/admin/moneyLook';
+import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 import { USDC_ADDRESS } from '@/config/loanFundingConfig';
 import { ALLOWED_CHAIN_ID, config } from '@/config/wagmiConfig';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -36,7 +39,15 @@ type Pending = {
 
 type ErrorRow = { id: number; at: string; loan_id: string | null; place: string; message: string | null };
 
-type LedgerRow = { id: number; at: string; kind: string; loan_id: string | null; amount: number | null; tx_hash: string | null; detail: Record<string, unknown> | null };
+type LedgerRow = {
+   id: number;
+   at: string;
+   kind: string;
+   loan_id: string | null;
+   amount: number | null;
+   tx_hash: string | null;
+   detail: Record<string, unknown> | null;
+};
 
 type Status = {
    mode: string;
@@ -61,13 +72,20 @@ type Status = {
    error?: string;
 };
 
-const cardClass = 'rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6';
 const usd = (n: number | null | undefined) => `$${Number(n ?? 0).toFixed(2)}`;
 const microsToUsd = (micros: string | null) => (micros === null ? null : Number(BigInt(micros)) / 1e6);
 const short = (a?: string | null) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : '—');
 const isAddress = (a?: string | null) => /^0x[0-9a-fA-F]{40}$/.test(a ?? '');
 const when = (iso: string | null) =>
-   iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+   iso
+      ? new Date(iso).toLocaleString('en-GB', {
+           timeZone: 'Asia/Bangkok',
+           day: 'numeric',
+           month: 'short',
+           hour: '2-digit',
+           minute: '2-digit'
+        })
+      : '—';
 
 const invoke = async <T,>(body: Record<string, unknown>): Promise<T> => {
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('confirm-loan-payment', { body });
@@ -162,7 +180,10 @@ export default function FeeDiscountReserveBody() {
    const useConnectedAsReserve = () =>
       run('reserve', async () => {
          if (!address) return;
-         const { data, error: rpcError } = await getSupabaseBrowserClient().rpc('fee_discount_admin_set_reserve' as never, { p_wallet: address } as never);
+         const { data, error: rpcError } = await getSupabaseBrowserClient().rpc(
+            'fee_discount_admin_set_reserve' as never,
+            { p_wallet: address } as never
+         );
          if (rpcError) throw new Error(rpcError.message);
          if ((data as { error?: string } | null)?.error) throw new Error('That is not a wallet address.');
          await load();
@@ -184,17 +205,27 @@ export default function FeeDiscountReserveBody() {
          const receipt = await waitForTransactionReceipt(config, { hash, chainId: ALLOWED_CHAIN_ID });
          if (receipt.status !== 'success') throw new Error('The approval failed on Base. Nothing changed.');
          setApproveTx(hash);
-         setNote(amount === 0 ? 'Approval cancelled: the server can no longer move anything.' : `Approved: the server can move up to ${usd(amount)} in all.`);
+         setNote(
+            amount === 0
+               ? 'Approval cancelled: the server can no longer move anything.'
+               : `Approved: the server can move up to ${usd(amount)} in all.`
+         );
          await load();
       });
 
    const sendTopUp = (loanId: string) =>
       run(`send:${loanId}`, async () => {
-         const { result } = await invoke<{ result: { status: string; error?: string; txHash?: string } }>({ action: 'fee_discount_send', loanId });
+         const { result } = await invoke<{ result: { status: string; error?: string; txHash?: string } }>({
+            action: 'fee_discount_send',
+            loanId
+         });
          const said: Record<string, string> = {
             sent: 'Sent.',
             absorbed: 'Nothing to send: the lender wallet is the reserve.',
-            in_flight: result.error && result.error.length > 12 ? result.error : 'Already on its way. Check again in a few minutes; nothing was sent twice.',
+            in_flight:
+               result.error && result.error.length > 12
+                  ? result.error
+                  : 'Already on its way. Check again in a few minutes; nothing was sent twice.',
             needs_person: `Needs a person: ${result.error ?? 'we cannot tell whether it landed'}. Nothing more is sent until the owner marks it resolved.`,
             pending: `Not sent: ${WHY[result.error ?? ''] ?? result.error ?? 'unknown'}.`,
             needs_check: result.error ?? 'Needs a look. Nothing was sent.'
@@ -209,14 +240,22 @@ export default function FeeDiscountReserveBody() {
       run(`resolve:${row.loan_id}`, async () => {
          const noteText = window.prompt('What happened? (kept in the ledger)');
          if (!noteText || noteText.trim().length < 5) throw new Error('A note of at least 5 characters is needed.');
-         const hash = (window.prompt('If the dollar reached the lender, paste that transaction hash. Leave empty if it was settled another way.', row.attempt?.tx_hash ?? '') ?? '').trim();
+         const hash = (
+            window.prompt(
+               'If the dollar reached the lender, paste that transaction hash. Leave empty if it was settled another way.',
+               row.attempt?.tx_hash ?? ''
+            ) ?? ''
+         ).trim();
          const { data, error: rpcError } = await getSupabaseBrowserClient().rpc(
             'fee_discount_admin_resolve' as never,
             { p_loan_id: row.loan_id, p_note: noteText.trim(), p_tx_hash: hash || null } as never
          );
          if (rpcError) throw new Error(rpcError.message);
          const failed = (data as { error?: string } | null)?.error;
-         if (failed) throw new Error(failed === 'hash_belongs_to_another_loan' ? 'That transaction is another loan’s top-up.' : failed.replace(/_/g, ' '));
+         if (failed)
+            throw new Error(
+               failed === 'hash_belongs_to_another_loan' ? 'That transaction is another loan’s top-up.' : failed.replace(/_/g, ' ')
+            );
          setNote('Marked resolved.');
          await load();
       });
@@ -234,255 +273,271 @@ export default function FeeDiscountReserveBody() {
    const low = usable !== null && status ? usable < status.low_allowance : false;
 
    return (
-      <section className="space-y-6" data-testid="fee-discount-reserve">
-         <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Fee discount reserve</h2>
-            <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               Early payers get $1 off their next fee. The loan stays at its full amount; the missing dollar is pulled from the
-               reserve wallet to the lender when the borrower repays. Switch:{' '}
-               <span className="font-black text-white">{status ? status.mode || 'off' : '…'}</span>
-               {status?.mode === 'test' ? <span> (only the listed test users)</span> : null}
-            </p>
-         </div>
+      <div className="money" data-testid="fee-discount-reserve">
+         <p className="money-dim max-w-[68ch]">
+            Early payers get $1 off their next fee. The loan stays at its full amount; the missing dollar is pulled from the reserve wallet
+            to the lender when the borrower repays. Switch:{' '}
+            <b className="text-[color:var(--bento-ink)]">{status ? status.mode || 'off' : '…'}</b>
+            {status?.mode === 'test' ? <span> (only the listed test users)</span> : null}
+         </p>
 
-         {error ? <p className="rounded-2xl border border-[#7a2d2d] bg-[#12062a] px-4 py-3 text-base text-[#ffb4b4]">{error}</p> : null}
-         {note ? <p className="rounded-2xl border border-[#2d6a3a] bg-[#12062a] px-4 py-3 text-base text-[#b4ffc8]">{note}</p> : null}
+         {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
+         {note ? <MoneyNote tone="good">{note}</MoneyNote> : null}
 
-         <div className="grid gap-4 lg:grid-cols-2">
-            <div className={cardClass}>
-               <h3 className="text-xl font-black">Who approves whom</h3>
-               <dl className="mt-4 space-y-3 text-base">
-                  <div>
-                     <dt className="text-[#a89bb8]">Reserve wallet (the owner’s own; it signs the approval)</dt>
-                     <dd className="break-all font-mono text-white" data-testid="fee-discount-reserve-wallet">
-                        {isAddress(reserve) ? reserve : 'not set'}
-                     </dd>
-                  </div>
-                  <div>
-                     <dt className="text-[#a89bb8]">Spender (the server wallet that is approved)</dt>
-                     <dd className="break-all font-mono text-white" data-testid="fee-discount-spender-wallet">
-                        {isAddress(spender) ? spender : 'not set'}
-                     </dd>
-                     <dd className="mt-1 text-sm text-[#a89bb8]">
-                        The server signs with: <span className="break-all font-mono">{status?.server_wallet ?? '—'}</span>{' '}
-                        {status ? (
-                           status.spender_matches ? (
-                              <span className="font-black text-[#7fd68b]">✓ same</span>
-                           ) : (
-                              <span className="font-black text-[#ff9c9c]">✗ not the same: no discounts until this is fixed</span>
-                           )
-                        ) : null}
-                     </dd>
-                  </div>
-                  <div>
-                     <dt className="text-[#a89bb8]">Token</dt>
-                     <dd className="break-all font-mono text-white">USDC on Base · {USDC_ADDRESS}</dd>
-                  </div>
-               </dl>
-               <div className="mt-4 flex flex-wrap gap-3">
-                  {status && !status.spender_matches && status.server_wallet ? (
-                     <button
-                        type="button"
-                        onClick={useServerWalletAsSpender}
-                        disabled={busy !== null}
-                        className="rounded-xl border border-[#8336f0] bg-[#2a1453] px-4 py-2 text-base font-black text-white hover:bg-[#341a63] disabled:opacity-50"
-                     >
-                        {busy === 'spender' ? 'Saving…' : 'Use the server wallet as spender'}
-                     </button>
-                  ) : null}
-                  {address && !connectedIsReserve ? (
-                     <button
-                        type="button"
-                        onClick={useConnectedAsReserve}
-                        disabled={busy !== null}
-                        className="rounded-xl border border-[#8336f0] bg-[#2a1453] px-4 py-2 text-base font-black text-white hover:bg-[#341a63] disabled:opacity-50"
-                     >
-                        {busy === 'reserve' ? 'Saving…' : `Make my connected wallet (${short(address)}) the reserve`}
-                     </button>
-                  ) : null}
-               </div>
-               <p className="mt-3 text-sm text-[#a89bb8]">Only the owner can change these two.</p>
-            </div>
-
-            <div className={cardClass}>
-               <h3 className="text-xl font-black">Reserve status</h3>
-               <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-base">
-                  <dt className="text-[#a89bb8]">Approved amount left</dt>
-                  <dd className={`text-right font-black ${low ? 'text-[#ffcf6b]' : 'text-white'}`} data-testid="fee-discount-allowance">
-                     {allowance === null ? '—' : usd(allowance)}
-                  </dd>
-                  <dt className="text-[#a89bb8]">USDC in the reserve wallet</dt>
-                  <dd className="text-right font-black text-white">{balance === null ? '—' : usd(balance)}</dd>
-                  <dt className="text-[#a89bb8]">Promised to open loans</dt>
-                  <dd className="text-right font-black text-white">{status ? usd(status.committed) : '—'}</dd>
-                  <dt className="text-[#a89bb8]">Sent in the last 24 hours</dt>
-                  <dd className="text-right font-black text-white">{status ? `${usd(status.used_today)} of ${usd(status.daily_cap)}` : '—'}</dd>
-                  <dt className="text-[#a89bb8]">Most per top-up</dt>
-                  <dd className="text-right font-black text-white">{status ? usd(status.max_top_up) : '—'}</dd>
-                  <dt className="text-[#a89bb8]">Discounts waiting to be used</dt>
-                  <dd className="text-right font-black text-white">{status ? status.credits_available : '—'}</dd>
-               </dl>
-               {low ? <p className="mt-3 text-sm text-[#ffcf6b]">Low. At $0 no new discounts are offered.</p> : null}
-               {status?.chain_error ? <p className="mt-3 text-sm text-[#ff9c9c]">Couldn’t read Base: {status.chain_error}</p> : null}
-               <button
-                  type="button"
-                  onClick={() => void load()}
-                  className="mt-4 rounded-xl border border-[#2a1453] px-4 py-2 text-base font-black text-white hover:bg-[#2a1453]"
-               >
+         <section>
+            <div className="money-box-title">
+               <h3>Reserve status</h3>
+               <button className="bento-link" onClick={() => void load()} type="button">
                   Refresh
                </button>
             </div>
-         </div>
+            <StatGrid className="money-tiles-3">
+               <Stat label="Approved amount left" testid="fee-discount-allowance" tone={low ? 'butter' : 'rice'}>
+                  {allowance === null ? '—' : usd(allowance)}
+               </Stat>
+               <Stat label="USDC in the reserve wallet">{balance === null ? '—' : usd(balance)}</Stat>
+               <Stat label="Promised to open loans">{status ? usd(status.committed) : '—'}</Stat>
+               <Stat label="Sent in the last 24 hours">{status ? `${usd(status.used_today)} of ${usd(status.daily_cap)}` : '—'}</Stat>
+               <Stat label="Most per top-up">{status ? usd(status.max_top_up) : '—'}</Stat>
+               <Stat label="Discounts waiting to be used">{status ? String(status.credits_available) : '—'}</Stat>
+            </StatGrid>
+            {low ? (
+               <p className="mt-2">
+                  <BentoState tone="warn">Low. At $0 no new discounts are offered.</BentoState>
+               </p>
+            ) : null}
+            {status?.chain_error ? (
+               <p className="mt-2">
+                  <BentoState tone="bad">Couldn’t read Base: {status.chain_error}</BentoState>
+               </p>
+            ) : null}
+         </section>
 
-         <div className={cardClass}>
-            <h3 className="text-xl font-black">Approve</h3>
-            <p className="mt-2 max-w-3xl text-base text-[#a89bb8]">
-               Your wallet opens and asks you to let the spender above move up to this much USDC from the reserve wallet, in all.
-               It replaces the earlier amount. Type 0 to cancel it.
+         <section className="bento-box" data-tone="white">
+            <h3>Who approves whom</h3>
+            <dl className="money-facts mt-3" data-stack="">
+               <div>
+                  <dt>Reserve wallet (the owner’s own; it signs the approval)</dt>
+                  <dd className="money-mono" data-testid="fee-discount-reserve-wallet">
+                     {isAddress(reserve) ? reserve : 'not set'}
+                  </dd>
+               </div>
+               <div>
+                  <dt>Spender (the server wallet that is approved)</dt>
+                  <dd className="money-mono" data-testid="fee-discount-spender-wallet">
+                     {isAddress(spender) ? spender : 'not set'}
+                  </dd>
+                  <dd>
+                     <span className="money-dim font-medium">The server signs with: </span>
+                     <span className="money-mono">{status?.server_wallet ?? '—'}</span>{' '}
+                     {status ? (
+                        status.spender_matches ? (
+                           <BentoState tone="good">same</BentoState>
+                        ) : (
+                           <BentoState tone="bad">not the same: no discounts until this is fixed</BentoState>
+                        )
+                     ) : null}
+                  </dd>
+               </div>
+               <div>
+                  <dt>Token</dt>
+                  <dd>
+                     USDC on Base <span className="money-mono">{USDC_ADDRESS}</span>
+                  </dd>
+               </div>
+            </dl>
+            <div className="money-acts mt-3">
+               {status && !status.spender_matches && status.server_wallet ? (
+                  <button className="bento-btn" disabled={busy !== null} onClick={useServerWalletAsSpender} type="button">
+                     {busy === 'spender' ? 'Saving…' : 'Use the server wallet as spender'}
+                  </button>
+               ) : null}
+               {address && !connectedIsReserve ? (
+                  <button className="bento-btn !whitespace-normal" disabled={busy !== null} onClick={useConnectedAsReserve} type="button">
+                     {busy === 'reserve' ? 'Saving…' : `Make my connected wallet (${short(address)}) the reserve`}
+                  </button>
+               ) : null}
+            </div>
+            <p className="money-dim mt-3">Only the owner can change these two.</p>
+         </section>
+
+         <section className="bento-box" data-tone="white">
+            <h3>Approve</h3>
+            <p className="money-dim mt-2 max-w-[68ch]">
+               Your wallet opens and asks you to let the spender above move up to this much USDC from the reserve wallet, in all. It
+               replaces the earlier amount. Type 0 to cancel it.
             </p>
             {!address ? (
-               <button
-                  type="button"
-                  onClick={() => openConnectModal?.()}
-                  className="mt-4 rounded-xl border border-[#8336f0] bg-[#2a1453] px-6 py-3 text-lg font-black text-white hover:bg-[#341a63]"
-               >
+               <button className="bento-btn mt-3" data-kind="ink" onClick={() => openConnectModal?.()} type="button">
                   Connect the reserve wallet
                </button>
             ) : (
-               <div className="mt-4 flex flex-wrap items-end gap-3">
-                  <label className="flex flex-col text-sm text-[#a89bb8]">
-                     Amount (USDC)
-                     <input
-                        inputMode="decimal"
-                        value={approveAmount}
-                        onChange={(event) => setApproveAmount(event.target.value.replace(/[^0-9.]/g, ''))}
-                        className="mt-1 w-40 rounded-xl border border-[#2a1453] bg-[#12062a] px-3 py-2 text-lg font-black text-white"
-                        data-testid="fee-discount-approve-amount"
-                     />
-                  </label>
-                  <button
-                     type="button"
-                     onClick={approve}
-                     disabled={busy !== null || !connectedIsReserve || !ready}
-                     className="rounded-xl border border-[#8336f0] bg-[#6010d2] px-6 py-3 text-lg font-black text-white hover:bg-[#7424e6] disabled:opacity-50"
-                     data-testid="fee-discount-approve"
-                  >
-                     {busy === 'approve' ? 'Waiting for your wallet…' : 'Approve in my wallet'}
-                  </button>
-                  <span className="text-sm text-[#a89bb8]">
-                     Connected: <span className="font-mono">{short(address)}</span>
-                     {walletAllowance !== null ? <> · approved now: {usd(walletAllowance)}</> : null}
-                  </span>
-               </div>
+               <>
+                  <div className="money-form mt-3">
+                     <label className="money-field">
+                        Amount (USDC)
+                        <input
+                           className="bento-field"
+                           data-testid="fee-discount-approve-amount"
+                           inputMode="decimal"
+                           onChange={(event) => setApproveAmount(event.target.value.replace(/[^0-9.]/g, ''))}
+                           value={approveAmount}
+                        />
+                     </label>
+                     <button
+                        className="bento-btn"
+                        data-kind="ink"
+                        data-testid="fee-discount-approve"
+                        disabled={busy !== null || !connectedIsReserve || !ready}
+                        onClick={approve}
+                        type="button"
+                     >
+                        {busy === 'approve' ? 'Waiting for your wallet…' : 'Approve in my wallet'}
+                     </button>
+                  </div>
+                  <p className="money-dim mt-2">
+                     Connected: <span className="money-mono">{short(address)}</span>
+                     {walletAllowance !== null ? <>, approved now: {usd(walletAllowance)}</> : null}
+                  </p>
+               </>
             )}
             {address && !connectedIsReserve ? (
-               <p className="mt-3 text-sm text-[#ffcf6b]">The connected wallet is not the reserve wallet. Connect the reserve wallet, or make this one the reserve above.</p>
+               <p className="mt-3">
+                  <BentoState tone="warn">
+                     The connected wallet is not the reserve wallet. Connect the reserve wallet, or make this one the reserve above.
+                  </BentoState>
+               </p>
             ) : null}
             {address && connectedIsReserve && !ready ? (
-               <p className="mt-3 text-sm text-[#ffcf6b]">Set the spender first (above): it must be the wallet the server signs with.</p>
+               <p className="mt-3">
+                  <BentoState tone="warn">Set the spender first (above): it must be the wallet the server signs with.</BentoState>
+               </p>
             ) : null}
             {approveTx ? (
-               <a href={txExplorerUrl(approveTx)} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm text-[#c4b8ff] underline">
-                  See the approval on Base ↗
+               <a className="bento-link mt-2" href={txExplorerUrl(approveTx)} rel="noopener noreferrer" target="_blank">
+                  See the approval on Base
                </a>
             ) : null}
-         </div>
+         </section>
 
-         <div className={cardClass}>
-            <h3 className="text-xl font-black">Top-ups waiting</h3>
-            <p className="mt-2 max-w-3xl text-base text-[#a89bb8]">
-               These loans are paid by their borrowers, who owe nothing more. Our part has not reached the lender wallet yet.
-               They are retried every hour. “Send top-up” checks Base first and never sends twice. If it cannot tell whether a
-               transfer landed it stops and says “Needs a person”: look at the transaction, then the owner marks it resolved.
+         <section>
+            <div className="money-box-title">
+               <h3>Top-ups waiting</h3>
+               <button className="bento-btn" disabled={busy !== null} onClick={runHourlyCheckNow} type="button">
+                  {busy === 'tick' ? 'Checking…' : 'Run the hourly check now'}
+               </button>
+            </div>
+            <p className="money-dim max-w-[68ch]">
+               These loans are paid by their borrowers, who owe nothing more. Our part has not reached the lender wallet yet. They are
+               retried every hour. “Send top-up” checks Base first and never sends twice. If it cannot tell whether a transfer landed it
+               stops and says “Needs a person”: look at the transaction, then the owner marks it resolved.
             </p>
-            <button
-               type="button"
-               onClick={runHourlyCheckNow}
-               disabled={busy !== null}
-               className="mt-3 rounded-xl border border-[#2a1453] px-4 py-2 text-base font-black text-white hover:bg-[#2a1453] disabled:opacity-50"
-            >
-               {busy === 'tick' ? 'Checking…' : 'Run the hourly check now'}
-            </button>
-            {status && status.pending.length === 0 ? <p className="mt-4 text-base text-white">None.</p> : null}
-            <ul className="mt-4 space-y-3">
+            {status && status.pending.length === 0 ? <p className="mt-3 font-bold">None.</p> : null}
+            <ul className="money-rows mt-3">
                {(status?.pending ?? []).map((row) => (
-                  <li key={row.loan_id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#2a1453] bg-[#12062a] px-4 py-3" data-testid="fee-discount-pending-row">
-                     <div className="min-w-0 flex-1 text-base">
-                        <span className="font-black text-white">{row.tracking_id ?? row.loan_id.slice(0, 8)}</span>{' '}
-                        <span className="text-white">{usd(row.amount)}</span> <span className="text-[#a89bb8]">→ {short(row.destination)}</span>
-                        {row.vault ? <span className="ml-2 rounded bg-[#2a1453] px-2 py-0.5 text-xs font-black text-[#c4b8ff]">vault loan: then press Pay vault</span> : null}
-                        <div className="text-sm text-[#a89bb8]">
+                  <li
+                     className="money-row"
+                     data-testid="fee-discount-pending-row"
+                     data-wide=""
+                     data-tone={row.needs_person ? 'ask' : 'quiet'}
+                     key={row.loan_id}
+                  >
+                     <div className="money-row-who">
+                        <h3>To {short(row.destination)}</h3>
+                        <p>
                            Paid {when(row.used_at)}
-                           {row.attempt ? ` · attempt ${row.attempt.attempt_no} ${row.attempt.tx_hash ? 'sent, not confirmed' : 'started, not sent'}` : ''}
+                           {row.attempt
+                              ? ` · attempt ${row.attempt.attempt_no} ${row.attempt.tx_hash ? 'sent, not confirmed' : 'started, not sent'}`
+                              : ''}
                            {row.last_error ? ` · ${WHY[row.last_error] ?? row.last_error}` : ''}
-                        </div>
-                        {row.needs_person ? (
-                           <div className="mt-1 text-sm font-black text-[#ffcf6b]" data-testid="fee-discount-needs-person">
-                              Needs a person: {row.needs_person_note ?? 'we cannot tell whether it landed'}
-                           </div>
+                        </p>
+                        {row.vault ? (
+                           <p className="money-tags">
+                              <span className="money-tag">vault loan: then press Pay vault</span>
+                           </p>
                         ) : null}
+                        {row.needs_person ? (
+                           <BentoState className="font-extrabold" tone="warn">
+                              <span data-testid="fee-discount-needs-person">
+                                 Needs a person: {row.needs_person_note ?? 'we cannot tell whether it landed'}
+                              </span>
+                           </BentoState>
+                        ) : null}
+                        <LoanCode code={row.tracking_id ?? row.loan_id.slice(0, 8)} />
                      </div>
-                     {row.attempt?.tx_hash ? (
-                        <a href={txExplorerUrl(row.attempt.tx_hash)} target="_blank" rel="noopener noreferrer" className="text-sm text-[#c4b8ff] underline">
-                           See it on Basescan ↗
-                        </a>
-                     ) : null}
-                     {row.needs_person ? (
-                        <button
-                           type="button"
-                           onClick={() => resolveByHand(row)}
-                           disabled={busy !== null}
-                           className="rounded-xl border border-[#ffcf6b] px-4 py-2 text-base font-black text-[#ffcf6b] hover:bg-[#2a1453] disabled:opacity-50"
-                        >
-                           {busy === `resolve:${row.loan_id}` ? 'Saving…' : 'Mark resolved by hand'}
-                        </button>
-                     ) : null}
-                     <button
-                        type="button"
-                        onClick={() => sendTopUp(row.loan_id)}
-                        disabled={busy !== null}
-                        className="rounded-xl border border-[#8336f0] bg-[#2a1453] px-4 py-2 text-base font-black text-white hover:bg-[#341a63] disabled:opacity-50"
-                     >
-                        {busy === `send:${row.loan_id}` ? 'Checking…' : 'Send top-up'}
-                     </button>
+                     <div className="money-row-amount">
+                        <span className="money-num">{usd(row.amount)}</span>
+                     </div>
+                     <div className="money-row-rest">
+                        <div className="money-row-acts">
+                           {row.attempt?.tx_hash ? (
+                              <a className="bento-link" href={txExplorerUrl(row.attempt.tx_hash)} rel="noopener noreferrer" target="_blank">
+                                 See it on Basescan
+                              </a>
+                           ) : null}
+                           {row.needs_person ? (
+                              <button className="bento-btn" disabled={busy !== null} onClick={() => resolveByHand(row)} type="button">
+                                 {busy === `resolve:${row.loan_id}` ? 'Saving…' : 'Mark resolved by hand'}
+                              </button>
+                           ) : null}
+                           <button
+                              className="bento-btn"
+                              data-kind="ink"
+                              disabled={busy !== null}
+                              onClick={() => sendTopUp(row.loan_id)}
+                              type="button"
+                           >
+                              {busy === `send:${row.loan_id}` ? 'Checking…' : 'Send top-up'}
+                           </button>
+                        </div>
+                     </div>
                   </li>
                ))}
             </ul>
-         </div>
+         </section>
 
          {(status?.errors ?? []).length > 0 ? (
-            <div className={cardClass}>
-               <h3 className="text-xl font-black">Internal errors (latest 10)</h3>
-               <p className="mt-2 text-base text-[#a89bb8]">No borrower was affected: a loan whose borrower paid their side is closed in full either way.</p>
-               <ul className="mt-3 space-y-1 text-sm text-[#a89bb8]">
+            <section className="bento-box" data-tone="white">
+               <h3>Internal errors (latest 10)</h3>
+               <p className="money-dim mt-2">
+                  No borrower was affected: a loan whose borrower paid their side is closed in full either way.
+               </p>
+               <ul className="money-list mt-3">
                   {(status?.errors ?? []).map((row) => (
                      <li key={row.id}>
-                        {when(row.at)} · <span className="font-black text-white">{row.place}</span> · {row.message ?? '—'}
+                        <span className="money-dim">{when(row.at)}</span>
+                        <b>{row.place}</b>
+                        <span>{row.message ?? '—'}</span>
                      </li>
                   ))}
                </ul>
-            </div>
+            </section>
          ) : null}
 
-         <div className={cardClass}>
-            <h3 className="text-xl font-black">Ledger (latest 40)</h3>
-            <ul className="mt-4 space-y-1 text-sm">
+         <section className="bento-box" data-tone="white">
+            <h3>Ledger (latest 40)</h3>
+            <ul className="money-list mt-3">
                {(status?.recent ?? []).map((row) => (
-                  <li key={row.id} className="flex flex-wrap gap-x-3 text-[#a89bb8]">
-                     <span className="w-32 shrink-0">{when(row.at)}</span>
-                     <span className="w-36 shrink-0 font-black text-white">{row.kind.replace(/_/g, ' ')}</span>
-                     <span className="w-16 shrink-0 text-white">{row.amount === null ? '' : usd(row.amount)}</span>
+                  <li key={row.id}>
+                     <span className="money-dim">{when(row.at)}</span>
+                     <b>{row.kind.replace(/_/g, ' ')}</b>
+                     <span>{row.amount === null ? '' : usd(row.amount)}</span>
                      {row.tx_hash ? (
-                        <a href={txExplorerUrl(row.tx_hash)} target="_blank" rel="noopener noreferrer" className="text-[#c4b8ff] underline">
+                        <a
+                           className="money-mono underline underline-offset-2"
+                           href={txExplorerUrl(row.tx_hash)}
+                           rel="noopener noreferrer"
+                           target="_blank"
+                        >
                            {short(row.tx_hash)}
                         </a>
                      ) : null}
                      {row.detail && typeof row.detail.why === 'string' ? <span>{WHY[row.detail.why] ?? row.detail.why}</span> : null}
                   </li>
                ))}
-               {status && status.recent.length === 0 ? <li className="text-white">Nothing yet.</li> : null}
+               {status && status.recent.length === 0 ? <li>Nothing yet.</li> : null}
             </ul>
-         </div>
-      </section>
+         </section>
+      </div>
    );
 }
