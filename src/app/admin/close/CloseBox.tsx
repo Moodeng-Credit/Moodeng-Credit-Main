@@ -24,6 +24,7 @@ import {
    type Note,
    tintOf
 } from '@/app/admin/close/closeModel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 import type { AskAnswer, AskTurn, CloseBoard, ClosePerson } from '../../../../supabase/functions/_shared/closePeople';
 
@@ -221,7 +222,10 @@ export default function CloseBox(props: CloseBoxProps) {
          <div className="bento-close-top">
             <img alt="" className="bento-close-hippo" height={96} src="/admin/moodeng-hello.webp" width={72} />
             <div className="bento-close-head">
-               <p className="bento-close-label">Who is close to a loan</p>
+               <p className="bento-close-label">
+                  <BentoIcon inline name="sprout" size={22} />
+                  Who is close to a loan
+               </p>
                <h3 id="close-title">
                   {!board
                      ? failed

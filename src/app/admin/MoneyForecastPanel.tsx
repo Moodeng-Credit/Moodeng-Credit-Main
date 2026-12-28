@@ -5,6 +5,7 @@ import { Panel, secondaryButton, usd } from '@/app/admin/creditLineUi';
 import { loadForecast } from '@/app/admin/moneyForecastData';
 import { FORECAST_LABEL, type ForecastLine, LAST_DAYS, type MoneyForecast, moneyForecast } from '@/app/admin/moneyForecastModel';
 import '@/app/admin/repaymentPanel.css';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Admin → Home, under "Are people paying us back?": what the open loans should bring back, by group of borrowers.
 
@@ -118,7 +119,14 @@ export default function MoneyForecastPanel({ onComingDue }: { onComingDue?: () =
    );
    const failed = state === 'failed';
    return (
-      <Panel title="Money we can expect back">
+      <Panel
+         title={
+            <>
+               <BentoIcon inline name="payday" size={24} />
+               Money we can expect back
+            </>
+         }
+      >
          {forecast ? (
             <MoneyForecastView forecast={forecast} onComingDue={onComingDue} />
          ) : (

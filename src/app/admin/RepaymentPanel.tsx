@@ -27,6 +27,7 @@ import {
    STANDINGS
 } from '@/app/admin/repaymentModel';
 import '@/app/admin/repaymentPanel.css';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Admin → Home, first thing on the page: four numbers. Tap one for its chart, tap the chart for the people behind it.
 
@@ -637,7 +638,12 @@ export default function RepaymentPanel() {
    return (
       <Panel
          aside={<span className="text-xs text-[#a89bb8]">Loans given since Nov 1. Team accounts and scammed people left out</span>}
-         title="Are people paying us back?"
+         title={
+            <>
+               <BentoIcon inline name="piggy" size={24} />
+               Are people paying us back?
+            </>
+         }
       >
          {data ? (
             <RepaymentCharts everyone={data.everyone} picture={data.picture} />
