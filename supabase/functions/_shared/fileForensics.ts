@@ -103,11 +103,31 @@ const EDITORS: Array<[RegExp, string]> = [
    [/Meitu/, 'Meitu']
 ];
 
+/** A picture in a PDF whose short side is under this many pixels is a logo or a banner, never the page itself. */
+const DECORATION_PX = 500;
+
 /**
- * Tags hidden in the file's metadata. Only the first and last 256 KB are searched: metadata lives in
- * the header (and C2PA sometimes at the end), and the compressed pixels in between are noise. Pure.
+ * The PDF without its small pictures (logos, banners). A bank's own banner can carry "Adobe Photoshop": the one on
+ * BPI's statements does (2026-12-28), which says nothing about who touched the statement. A page-size picture stays in, because a PDF
+ * can be one edited photo. Anything that is not a PDF comes back as it is. Pure.
  */
-export const fileMarkers = (b: Uint8Array): FileMarkers => {
+export const withoutDecoration = (b: Uint8Array): Uint8Array => {
+   if (ascii(b, 0, 5) !== '%PDF-') return b;
+   const text = new TextDecoder('latin1').decode(b);
+   const out = b.slice();
+   const starts = /stream\r?\n(?=\xff\xd8\xff)/g;
+   for (let m = starts.exec(text); m; m = starts.exec(text)) {
+      const from = m.index + m[0].length;
+      const end = text.indexOf('endstream', from);
+      if (end < 0) break;
+      const info = imageInfo(b.subarray(from, end));
+      if (info && Math.min(info.width, info.height) < DECORATION_PX) out.fill(0, from, end);
+      starts.lastIndex = end;
+   }
+   return out;
+};
+
+const markerText = (b: Uint8Array): string => {
    const window = 256 * 1024;
    let head = b;
    if (b.length > window * 2) {
@@ -115,11 +135,21 @@ export const fileMarkers = (b: Uint8Array): FileMarkers => {
       head.set(b.subarray(0, window));
       head.set(b.subarray(b.length - window), window);
    }
-   const text = new TextDecoder('latin1').decode(head);
+   return new TextDecoder('latin1').decode(head);
+};
+
+/**
+ * Tags hidden in the file's metadata. Only the first and last 256 KB are searched: metadata lives in
+ * the header (and C2PA sometimes at the end), and the compressed pixels in between are noise. Pure.
+ */
+export const fileMarkers = (b: Uint8Array): FileMarkers => {
+   const text = markerText(b);
    // The IPTC "digital source type" that C2PA Content Credentials and Google/OpenAI/Adobe use for AI images.
    const aiLabel = /trainedAlgorithmicMedia|algorithmicMedia/.test(text) ? 'labelled as AI-made (Content Credentials)' : null;
    const generator = GENERATORS.find(([re]) => re.test(text))?.[1] ?? null;
-   const editor = EDITORS.find(([re]) => re.test(text))?.[1] ?? null;
+   const editorIn = (t: string) => EDITORS.find(([re]) => re.test(t))?.[1] ?? null;
+   // Only a file that shows an editor is looked at again without its small pictures: that reads the whole file.
+   const editor = editorIn(text) && editorIn(markerText(withoutDecoration(b)));
    return { aiLabel, generator, editor };
 };
 
