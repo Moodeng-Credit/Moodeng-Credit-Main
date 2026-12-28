@@ -11,7 +11,7 @@ import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 // and nothing else: what happens with a read paper is decided by the same rules either way.
 
 /** The batch's hours on George's computer, in Philippine time. */
-export const BATCH_HOURS = '9:00, 15:00 and 21:00';
+export const BATCH_HOURS = 'every 2 hours, 7:00 to 23:00';
 const READER: Record<PaperReader, { chip: string; words: string; ask: string }> = {
    claude: {
       chip: 'Claude, in batches',

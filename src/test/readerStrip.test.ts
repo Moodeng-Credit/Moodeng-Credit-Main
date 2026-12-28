@@ -79,7 +79,7 @@ describe('the strip', () => {
       });
       await open();
       expect(button('Claude, in batches')!.getAttribute('aria-pressed')).toBe('true');
-      expect(box.textContent).toContain('9:00, 15:00 and 21:00 Philippine time');
+      expect(box.textContent).toContain('every 2 hours, 7:00 to 23:00 Philippine time');
       expect(box.textContent).toContain('Gemini still does the videos and the chat');
       expect(box.textContent).toContain('2 papers wait for the next batch.');
       expect(box.textContent).toContain('Ana Cruz');
