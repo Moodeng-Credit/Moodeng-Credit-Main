@@ -23,7 +23,7 @@ type Props = {
    preview?: { report: AdsReport | null; now: number };
 };
 
-const DAYS = ADS_RANGES.find((r) => r.id === ADS_DEFAULT_RANGE)!.label;
+const DAYS = `Last ${ADS_RANGES.find((r) => r.id === ADS_DEFAULT_RANGE)!.label}`;
 
 export default function AdsHomeCard({ onOpen, preview }: Props) {
    const [report, setReport] = useState<AdsReport | null>(preview?.report ?? null);

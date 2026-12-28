@@ -54,6 +54,11 @@ const steps = () => [...host.querySelectorAll('.spend-step')];
 const step = (name: string) => steps().find((li) => li.querySelector('.spend-step-name b')?.textContent === name)!.textContent!;
 const press = (words: string) =>
    act(async () => [...host.querySelectorAll('button')].find((button) => button.textContent === words)!.click());
+/** Opens one of the shut parts at the end of the page. */
+const unfold = (title: string) =>
+   act(async () =>
+      [...host.querySelectorAll<HTMLButtonElement>('.bento-fold-head')].find((b) => b.textContent?.startsWith(title))!.click()
+   );
 
 describe('Admin → Facebook ads', () => {
    it('shows every step from the ad to the loan paid back, with people and both costs', async () => {
@@ -79,7 +84,7 @@ describe('Admin → Facebook ads', () => {
       expect(sum('One person who came in')).toEqual(['$0.21', '$81.69 ÷ 392 new accounts']);
       await press('Everyone');
       expect(sum('One person funded')).toEqual(['$5.11', '$81.69 ÷ 16 people funded']);
-      await press('With our ad tag');
+      await press('Our ad tag');
       expect(sum('One person who came in')).toEqual(['$0.58', '$81.69 ÷ 142 new accounts']);
    });
 
@@ -158,7 +163,7 @@ describe('Admin → Facebook ads', () => {
 
    it('counts only people with our ad tag when asked to', async () => {
       await page(adsFixture);
-      await press('With our ad tag');
+      await press('Our ad tag');
       expect(step('New account')).toContain('142');
       expect(step('New account')).toContain('These are not people who left');
    });
@@ -194,12 +199,32 @@ describe('Admin → Facebook ads', () => {
       expect(steps()).toHaveLength(0);
    });
 
+   it('who to win back counts one and the same group: never more to write to than there are people', async () => {
+      await page(adsFixture);
+      expect(host.textContent).not.toContain('Made an account, no Messenger yet');
+      const all = adsFixture.stopped.reduce((sum, row) => sum + row.reachable, 0);
+      expect(host.textContent).toContain(`${all} we can still write to`);
+      await unfold('Who to win back');
+      const rows = [...host.querySelectorAll('.spend-back-row')].map((li) =>
+         [...li.querySelectorAll('.ev-fig')].map((el) => Number(el.textContent!.replace('Nobody', '0')))
+      );
+      expect(rows.length).toBeGreaterThan(3);
+      for (const [people, write] of rows) expect(write).toBeLessThanOrEqual(people);
+   });
+
+   it('says on the shut part that people see the ad too often', async () => {
+      await page({ ...adsFixture, reach: { people: 900, times: 3.4 } });
+      const shut = [...host.querySelectorAll('.bento-fold-head')].find((b) => b.textContent?.startsWith('Good to know'))!;
+      expect(shut.textContent).toContain('Time for a new ad');
+   });
+
    it('a group with hardly any spend shows no share beside it, and no warning where there is no cost', async () => {
       const [first] = adsFixture.slices.place;
       const none = { account: 2, messenger: 0, finished: 0, booked: 0, interview: 0, approved: 0, request: 0, funded: 0, repaid: 0 };
       const tiny = { ...first, key: 'tiny', label: 'Tiny', meta: { ...first.meta!, spend: 0.1 } };
       const unknown = { ...first, key: 'nowhere', label: 'Nowhere', meta: null, people: { all: none, facebook: none, tagged: none } };
       await page({ ...adsFixture, slices: { ...adsFixture.slices, place: [first, tiny, unknown] } });
+      await unfold('Who the ads reach');
       await press('Place');
       const more = [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Show all'));
       if (more) await act(async () => more.click());

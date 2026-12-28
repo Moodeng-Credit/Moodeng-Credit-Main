@@ -5,9 +5,9 @@ import { ADS_STEPS, type AdsMoney, type AdsReport, type AdsStep, money } from '@
 
 export type AdsRange = '7' | '30' | 'all';
 export const ADS_RANGES = [
-   { id: '7', label: 'Last 7 days' },
-   { id: '30', label: 'Last 30 days' },
-   { id: 'all', label: 'Since the ads began' }
+   { id: '7', label: '7 days' },
+   { id: '30', label: '30 days' },
+   { id: 'all', label: 'All' }
 ] as const satisfies ReadonlyArray<{ id: AdsRange; label: string }>;
 /** The days the page opens with, and the days the Home card shows. */
 export const ADS_DEFAULT_RANGE: AdsRange = '30';
