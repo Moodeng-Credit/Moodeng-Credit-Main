@@ -308,6 +308,9 @@ export default function ClaudeReadsSection({ preview, top }: Props) {
             Claude read these papers in the batch George runs, next to Gemini. Say if each answer is right. Nothing here approves, turns
             down or messages anyone.
          </p>
+         <Link className="bento-link" to="/admin/claude-rules">
+            The rules Claude follows
+         </Link>
          {top}
          {error ? (
             <p className="mt-4 flex flex-wrap items-center gap-3" role="alert">

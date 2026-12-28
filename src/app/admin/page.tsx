@@ -28,6 +28,7 @@ import {
 } from '@/app/admin/charts/lazyCharts';
 import ClaudeReadsSection from '@/app/admin/claudeReads/ClaudeReadsSection';
 import ReaderStrip from '@/app/admin/claudeReads/ReaderStrip';
+import ClaudeRulesSection from '@/app/admin/claudeRules/ClaudeRulesSection';
 import CollectSection from '@/app/admin/collect/CollectSection';
 import { lateGroup } from '@/app/admin/collect/lateItems';
 import { useLateCounts } from '@/app/admin/collect/useLateCounts';
@@ -737,6 +738,7 @@ function AdminPanel() {
          {activeTab === 'stuck' ? <StuckPeopleSection /> : null}
          {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
          {activeTab === 'ai-rules' ? <AiRulesSection /> : null}
+         {activeTab === 'claude-rules' ? <ClaudeRulesSection /> : null}
          {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
