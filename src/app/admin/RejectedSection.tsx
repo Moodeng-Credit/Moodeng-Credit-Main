@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { buildRejectionEvent, buildUserEvents } from '@/app/admin/adminLiveData';
 import { type AdminCallApprovalRow, approveAdminUser } from '@/app/admin/adminSupabase';
 import CallSheet from '@/app/admin/CallSheet';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -186,6 +187,7 @@ export default function RejectedSection({ onCountChange }: { onCountChange?: (co
          {sheetRow ? <CallSheet onClose={() => setSheetRow(null)} row={sheetRow} /> : null}
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="rejected" />
                Rejected {rows ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">

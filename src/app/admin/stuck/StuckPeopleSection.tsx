@@ -11,6 +11,7 @@ import '@/app/admin/bento/path.css';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/stuck.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { bkk } from '@/app/admin/requestPipeline';
 import MissingItems from '@/app/admin/stuck/MissingItems';
 import { PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
@@ -164,7 +165,10 @@ export default function StuckPeopleSection({ preview }: Props) {
    if (off) {
       return (
          <section className="bento bento-stuck" data-testid="stuck-people">
-            <h1>Stuck people</h1>
+            <h1>
+               <PageIcon tab="stuck" />
+               Stuck people
+            </h1>
             <p className="mt-3" data-testid="stuck-off">
                This list is not ready yet. It shows here as soon as it is switched on.
             </p>
@@ -175,7 +179,10 @@ export default function StuckPeopleSection({ preview }: Props) {
    return (
       <section className="bento bento-stuck ph-no-capture" data-clarity-mask="true" data-testid="stuck-people">
          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <h1>Stuck people</h1>
+            <h1>
+               <PageIcon tab="stuck" />
+               Stuck people
+            </h1>
             {preview ? null : (
                <>
                   <button type="button" disabled={loading} onClick={() => void load(true)} className="bento-link">

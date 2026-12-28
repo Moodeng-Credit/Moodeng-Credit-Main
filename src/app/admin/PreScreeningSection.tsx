@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import { approveCleanForLoan } from '@/app/admin/adminSupabase';
 import { NOT_FIT_REASONS } from '@/app/admin/applicantSorting';
 import PaperCards from '@/app/admin/approvals/PaperCards';
@@ -377,6 +378,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             <div className="flex flex-wrap items-end justify-between gap-3">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
+                     <PageIcon tab="pre-screening" />
                      Pre-screenings{' '}
                      {queue ? (
                         <span className="text-base font-bold text-[#a89bb8]">({queueWords(recent.length, older.length)})</span>

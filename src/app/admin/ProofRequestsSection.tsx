@@ -26,6 +26,7 @@ import {
 import { usePaperQueueLive, useShowParam } from '@/app/admin/approvals/usePaperList';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { PaperWarnings, usePaperWarnings, type Warnings } from '@/app/admin/PaperWarnings';
 import { type LinkAnswer, type LinkAnswers, linkLine, linkMove, paperStates } from '@/app/admin/proof/linkMarks';
 import { forgetLinkAnswers, loadLinkAnswers, newestSent } from '@/app/admin/proof/linkMarksApi';
@@ -613,6 +614,7 @@ export default function ProofRequestsSection({
                <div className="flex flex-wrap items-end justify-between gap-3">
                   <div>
                      <h2 className="break-words text-2xl font-black sm:text-3xl">
+                        <PageIcon tab="proof-requests" />
                         Proof requests{' '}
                         {queue ? (
                            <span className="text-base font-bold text-[#a89bb8]">({queueWords(recent.length, older.length)})</span>

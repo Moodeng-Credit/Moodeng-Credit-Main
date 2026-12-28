@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { PageIcon } from '@/app/admin/PageIcon';
 import type { AdminCallFace } from '@/app/admin/adminSupabase';
 import { draftAsk, loadWaiting, notClosedYet, runMoves, type SortMove, type SortResult } from '@/app/admin/applicantSorting';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
@@ -283,7 +284,7 @@ export default function NewApplicantsSection() {
 
    return (
       <section className="bento ph-no-capture mx-auto max-w-[900px]" data-clarity-mask="true" data-testid="new-applicants">
-         <h1>New applicants</h1>
+         <h1><PageIcon tab="new-applicants" />New applicants</h1>
          <p className="mt-2 max-w-[62ch]">
             Everyone new on this day, best first. The order is how much is proven so far, not a guess about who pays back. Lines that start
             with &ldquo;AI&rdquo; are what the AI saw: check them.

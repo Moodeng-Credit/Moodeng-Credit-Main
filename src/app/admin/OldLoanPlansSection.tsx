@@ -21,6 +21,7 @@ import {
    undoLimit,
    usd
 } from '@/app/admin/oldLoanPlans';
+import { PageIcon } from '@/app/admin/PageIcon';
 import PersonLink, { type PersonLinkTrail } from '@/app/admin/trail/PersonLink';
 
 // Money → Mahjid program (/admin/old-loan-plans). Never recorded: names and amounts.
@@ -137,7 +138,10 @@ export default function OldLoanPlansSection() {
 
    return (
       <section className="bento ph-no-capture mx-auto max-w-[900px]" data-clarity-mask="true" data-testid="old-loan-plans">
-         <h1>Mahjid program</h1>
+         <h1>
+            <PageIcon tab="old-loan-plans" />
+            Mahjid program
+         </h1>
          <p className="mt-2 max-w-[60ch]">
             For people whose loan money went to Mahjid. We close the old loan, they get a new one, and $1 from each new loan pays us back.
             Everyone starts again at $15; a lower limit stays. They sign a contract in the app before their next loan.

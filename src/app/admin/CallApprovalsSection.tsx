@@ -30,6 +30,7 @@ import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import CallSheet from '@/app/admin/CallSheet';
 import { Tabs } from '@/app/admin/creditLineUi';
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { takeTrailScroll } from '@/app/admin/trail/adminTrail';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -902,7 +903,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          {sheet}
          {viewTabs}
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">Calls</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="calls" />
+               Calls
+            </h2>
             <p className="mt-1 text-base text-[color:var(--ct-dim,#a89bb8)]">
                Who you meet next, and one tap to get ready. The list moves by itself.
             </p>

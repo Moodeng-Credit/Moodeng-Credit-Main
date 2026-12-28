@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 
 import { listRequestPipeline } from '@/app/admin/adminSupabase';
 import AreaTestSection from '@/app/admin/areaTest/AreaTestSection';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { errorMessage, FOCUS, TAP } from '@/app/admin/requestLook';
 import { pipelineRow } from '@/app/admin/requestPipeline';
 import { loadSignups } from '@/app/admin/rulesMap/mapData';
@@ -58,7 +59,10 @@ export default function AiRulesSection() {
    return (
       <section className="ph-no-capture space-y-4" data-clarity-mask="true" data-testid="ai-rules">
          <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">AI rules</h2>
+            <h2 className="break-words text-2xl font-black sm:text-3xl">
+               <PageIcon tab="ai-rules" />
+               AI rules
+            </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
                Our AI reads what people send. These rules decide what happens next. Tap a group to open it, then a rule to see when it goes
                off. Under “Show” you can pick a person and see which rules they set off. Nothing can be changed here.

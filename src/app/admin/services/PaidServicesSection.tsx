@@ -9,6 +9,7 @@ import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/services.css';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import { PageIcon } from '@/app/admin/PageIcon';
 import { loadServices, lookAgain, type PaidService, saveService, ServicesOffError } from '@/app/admin/services/servicesApi';
 import {
    ago,
@@ -103,7 +104,10 @@ export default function PaidServicesSection({ preview }: Props) {
    if (off) {
       return (
          <section className="bento bento-services" data-testid="paid-services">
-            <h1>Paid services</h1>
+            <h1>
+               <PageIcon tab="services" />
+               Paid services
+            </h1>
             <p className="mt-3">This list is not ready yet. It shows here as soon as it is switched on.</p>
          </section>
       );
@@ -139,7 +143,10 @@ export default function PaidServicesSection({ preview }: Props) {
    return (
       <section className="bento bento-services" data-testid="paid-services">
          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <h1>Paid services</h1>
+            <h1>
+               <PageIcon tab="services" />
+               Paid services
+            </h1>
             {preview ? null : (
                <button type="button" className="bento-link" disabled={busy} onClick={() => void look()}>
                   <RotateCw

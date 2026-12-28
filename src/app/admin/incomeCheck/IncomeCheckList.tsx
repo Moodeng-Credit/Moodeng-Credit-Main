@@ -13,6 +13,7 @@ import {
    inFilter,
    peso
 } from '@/app/admin/incomeCheck/incomeCheckModel';
+import { PageIcon } from '@/app/admin/PageIcon';
 
 // Admin → Risk → Income check (/admin/income-checks): everyone who finished the income questions, needs-a-
 // person first, then newest (the server's order). Read only; a row opens /admin/income-checks/:id.
@@ -119,7 +120,10 @@ export default function IncomeCheckList() {
    return (
       <div className="ic ic-embedded" data-view="queue">
          <div className="ic-wrap">
-            <h1 className="ic-h1">Income check</h1>
+            <h1 className="ic-h1">
+               <PageIcon tab="income-checks" />
+               Income check
+            </h1>
             <p className="ic-sub">
                What each applicant said and sent in the income questions, and where the rules put them. Times are Bangkok time.
             </p>
