@@ -18,20 +18,20 @@ import {
    useFacebookPrimary
 } from '@/components/auth';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
-import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import Loading from '@/components/Loading';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 
-import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { aboutYouDoneHere } from '@/lib/aboutYou';
-import { householdPledgeDoneHere } from '@/lib/householdPledge';
 import { codePage } from '@/lib/authPaths';
+import { householdPledgeDoneHere } from '@/lib/householdPledge';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
 import { cleanInviteInput, parkInviteCode, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { showPasswordlessSignup, showPhoneFirst } from '@/lib/phoneAuth';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { registerUser, registerWithGoogle, registerWithTelegram } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { WorldId } from '@/types/authTypes';
@@ -77,9 +77,10 @@ export default function SignUpPage() {
    const passwordless = useMemo(() => showPasswordlessSignup(detectInAppBrowser().isInApp), []);
    const phoneFirst = useMemo(() => showPhoneFirst(detectInAppBrowser().isInApp), []);
    const [searchParams] = useSearchParams();
-   // "Who invited you?" comes first (src/lib/inviteCodeStep.ts) — unless a link already carries the
-   // code (/sign-up?ref=MAHJID is parked here), they answered it already, or they're from /id.
-   const [askCode, setAskCode] = useState(() => {
+   // "Who invited you?" is no longer the first screen (George, 2026-12-28: about 1 in 5 left there, almost nobody typed
+   // a code). A link still carries its code (/sign-up?ref=MAHJID is parked here); a typed code is behind the small
+   // "Have an invite code?" link on the sign-up screen, and the loan form asks everyone else.
+   const [offerCode, setOfferCode] = useState(() => {
       const ref = cleanInviteInput(searchParams.get('ref') ?? searchParams.get('code') ?? '');
       if (ref.length >= 2) {
          parkInviteCode(ref);
@@ -87,6 +88,7 @@ export default function SignUpPage() {
       }
       return !hasIdTrackIntent() && shouldAskInviteCodeSignedOut();
    });
+   const [codeOpen, setCodeOpen] = useState(false);
    // Then one "About you" card: gender, age, kids (src/lib/aboutYou.ts), saved after sign-up.
    const [askAbout, setAskAbout] = useState(() => !aboutYouDoneHere());
    // Then "Just you": no mule accounts, people they live with tell us first (src/lib/householdPledge.ts).
@@ -98,25 +100,35 @@ export default function SignUpPage() {
    if (redirectingSignedIn) return <Loading />;
    if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="signup" onDone={privacy.done} />;
    // Signed-in people never reach it: useSignedInRedirect sends them on first.
-   if (askCode) return <InviteCodeStep onDone={() => setAskCode(false)} signedIn={false} source="signup" />;
    if (askAbout) return <AboutYouStep onDone={() => setAskAbout(false)} signedIn={false} source="signup" />;
    if (askPledge) return <HouseholdPledgeStep onDone={() => setAskPledge(false)} signedIn={false} source="signup" />;
+   if (codeOpen) {
+      return (
+         <InviteCodeStep
+            onDone={() => {
+               setCodeOpen(false);
+               setOfferCode(shouldAskInviteCodeSignedOut());
+            }}
+         />
+      );
+   }
+   const onInviteCode = offerCode ? () => setCodeOpen(true) : undefined;
    return (
       <>
          {/* From Indonesia: the Telegram sign-up at /id (other methods stay below). */}
          <IdEntryBanner />
          {phoneFirst ? (
-            <PasswordlessSignUpScreen initialChannel="sms" phoneFirst />
+            <PasswordlessSignUpScreen initialChannel="sms" onInviteCode={onInviteCode} phoneFirst />
          ) : passwordless ? (
-            <PasswordlessSignUpScreen />
+            <PasswordlessSignUpScreen onInviteCode={onInviteCode} />
          ) : (
-            <PasswordSignUpPage />
+            <PasswordSignUpPage onInviteCode={onInviteCode} />
          )}
       </>
    );
 }
 
-function PasswordSignUpPage() {
+function PasswordSignUpPage({ onInviteCode }: { onInviteCode?: () => void }) {
    const navigate = useNavigate();
    const [searchParams] = useSearchParams();
    const dispatch = useDispatch<AppDispatch>();
@@ -385,6 +397,15 @@ function PasswordSignUpPage() {
                      >
                         Take a tour first
                      </Link>
+                     {onInviteCode ? (
+                        <button
+                           type="button"
+                           onClick={onInviteCode}
+                           className="mt-2 min-h-11 px-3 text-center text-sm font-medium tracking-[-0.02em] text-[#70617F] underline underline-offset-4 hover:text-[#6010D2] dark:text-[#A89BB8]"
+                        >
+                           Have an invite code?
+                        </button>
+                     ) : null}
                   </>
                ) : (
                   <div className="w-full max-w-[400px]">

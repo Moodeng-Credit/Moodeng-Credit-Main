@@ -1,5 +1,6 @@
 // Indonesian for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const idSignup: Record<string, string> = {
+   'Have an invite code?': 'Punya kode undangan?',
    'Check your email address and try again.': 'Periksa alamat email kamu lalu coba lagi.',
    'Check your mobile number and try again.': 'Periksa nomor HP kamu lalu coba lagi.',
    'Something went wrong. Try again in a moment.': 'Terjadi kesalahan. Coba lagi sebentar lagi.',

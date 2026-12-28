@@ -29,7 +29,7 @@ export default function HowToInvite({
    const steps: { title: string; body: string; chip?: { text: string; big?: boolean } }[] = [
       { title: 'Send your link', body: 'Tap Share. Your code is already inside the link.', chip: { text: displayLink(link) } },
       { title: 'Friend signs up', body: 'They open the link and make an account. Done, you’re linked.' },
-      { title: 'No link? Give your code', body: 'On the first screen “Who invited you?” they type:', chip: { text: code, big: true } },
+      { title: 'No link? Give your code', body: 'On the sign-up page they tap “Have an invite code?” and type:', chip: { text: code, big: true } },
       {
          title: 'Friend repays on time',
          body: pandesal ? inviteText(inviteLang(locale), 'stepBody', { n: pandesal.perFriend }) : `You get a stamp + $${rewardUsd} 🎉`

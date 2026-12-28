@@ -1,5 +1,6 @@
 // Thai for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const thSignup: Record<string, string> = {
+   'Have an invite code?': 'มีโค้ดเชิญไหม?',
    'Check your email address and try again.': 'ตรวจสอบอีเมลของคุณแล้วลองอีกครั้ง',
    'Check your mobile number and try again.': 'ตรวจสอบเบอร์มือถือของคุณแล้วลองอีกครั้ง',
    'Something went wrong. Try again in a moment.': 'เกิดข้อผิดพลาด ลองอีกครั้งในอีกสักครู่',

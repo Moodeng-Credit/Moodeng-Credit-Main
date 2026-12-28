@@ -1,5 +1,6 @@
 // Vietnamese for the "signup" screens, added 2026-12-25. Each key is the exact English text the page shows.
 export const viSignup: Record<string, string> = {
+   'Have an invite code?': 'Bạn có mã mời không?',
    'Check your email address and try again.': 'Kiểm tra địa chỉ email rồi thử lại.',
    'Check your mobile number and try again.': 'Kiểm tra số điện thoại rồi thử lại.',
    'Something went wrong. Try again in a moment.': 'Đã có lỗi xảy ra. Hãy thử lại sau ít phút.',

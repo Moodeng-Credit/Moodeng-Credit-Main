@@ -8,7 +8,6 @@ import { useParams } from 'react-router-dom';
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
-import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import VideoExcuseHelp from '@/components/VideoExcuseHelp';
@@ -38,7 +37,7 @@ import { asksMoney, EMPTY_GAMING, EMPTY_PASS, GAMING_ID, gamingAnswerText, type 
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
-import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
+import { markCodeStepDone } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
 import { loadMicFilterTest, micForRecording, type MicGroup, swapMicFilter } from '@/lib/micFilterTest';
 import {
@@ -1012,18 +1011,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const isAuthChecked = useSelector((state: RootState) => state.auth.isAuthChecked);
    const queryClient = useQueryClient();
    const signedIn = Boolean(authUser?.id);
-   // "Who invited you?" first (src/lib/inviteCodeStep.ts), unless the link already has the code.
-   const [codeAnswered, setCodeAnswered] = useState(false);
+   // A link with a code already says who invited them: sign-up does not offer the code link again.
    useEffect(() => {
       if (ref && !preview) markCodeStepDone();
    }, [ref, preview]);
-   const askCode =
-      !preview &&
-      !ref &&
-      isAuthChecked &&
-      !codeAnswered &&
-      (signedIn ? shouldAskInviteCodeSignedIn(authUser) : shouldAskInviteCodeSignedOut());
-   // Then one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
+   // First, one "About you" card (gender, age, kids — src/lib/aboutYou.ts), once per person.
    const [aboutAnswered, setAboutAnswered] = useState(false);
    const [aboutOnAccount, setAboutOnAccount] = useState<boolean | null>(null);
    useEffect(() => {
@@ -1037,7 +1029,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          live = false;
       };
    }, [preview, signedIn]);
-   const askAbout = !preview && isAuthChecked && !askCode && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
+   const askAbout = !preview && isAuthChecked && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
    // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
    const [pledgeAnswered, setPledgeAnswered] = useState(false);
    const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
@@ -1055,7 +1047,6 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const askPledge =
       !preview &&
       isAuthChecked &&
-      !askCode &&
       !askAbout &&
       // Signed in: wait for "About you" to load so the two cards keep their order.
       !(signedIn && aboutOnAccount === null) &&
@@ -1814,7 +1805,6 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          />
       );
    }
-   if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
 

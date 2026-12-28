@@ -180,7 +180,8 @@ export const thAffiliate: Record<string, string> = {
    'Friend signs up': 'เพื่อนสมัคร',
    'They open the link and make an account. Done, you’re linked.': 'เพื่อนเปิดลิงก์แล้วสร้างบัญชี เท่านี้ก็เชื่อมกับคุณแล้ว',
    'No link? Give your code': 'ไม่มีลิงก์? บอกโค้ดของคุณ',
-   'On the first screen “Who invited you?” they type:': 'ที่หน้าแรก “ใครชวนคุณมา?” ให้เพื่อนพิมพ์:',
+   'On the sign-up page they tap “Have an invite code?” and type:':
+      'ที่หน้าสมัคร ให้เพื่อนแตะ “มีโค้ดเชิญไหม?” แล้วพิมพ์:',
    'Friend repays on time': 'เพื่อนชำระคืนตรงเวลา',
    'You get a stamp + $2 🎉': 'คุณได้แสตมป์ + $2 🎉',
    'How to invite': 'วิธีชวนเพื่อน',

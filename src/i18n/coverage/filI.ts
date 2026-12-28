@@ -465,7 +465,8 @@ export const filipinoCoverageI: Record<string, string> = {
    'They open the link and make an account. Done, you’re linked.': 'Bubuksan nila ang link at gagawa ng account. Tapos na, linked na kayo.',
    'Friend repays on time': 'Magbabayad on time ang kaibigan',
    'No link? Give your code': 'Walang link? Ibigay ang code mo',
-   'On the first screen “Who invited you?” they type:': 'Sa unang screen na “Sino ang nag-invite sa’yo?” ita-type nila:',
+   'On the sign-up page they tap “Have an invite code?” and type:':
+      'Sa sign-up page, ita-tap nila ang “May invite code ka ba?” at ita-type:',
    'Message to send': 'Message na ise-send',
    'Share message': 'I-share ang message',
    'Copy message instead': 'Kopyahin na lang ang message',

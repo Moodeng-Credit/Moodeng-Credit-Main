@@ -8,7 +8,6 @@ import BlockedInviteWarning from '@/components/invite/BlockedInviteWarning';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { isBlockedInvite } from '@/lib/blockedInvite';
-import { applyInviteCode } from '@/lib/friendReferrals';
 import { cleanInviteInput, type InviteSuggestion, markCodeStepDone, parkInviteCode, suggestInviteCode } from '@/lib/inviteCodeStep';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -22,8 +21,7 @@ const COPY = {
       matchedCode: 'Code {code} found! 🎉',
       notFound: 'No code like that yet. Keep typing or ask them.',
       next: 'Continue',
-      skip: 'No one invited me',
-      error: 'Couldn’t add it. Try again.'
+      skip: 'No one invited me'
    },
    fil: {
       title: 'Sino ang nag-invite sa’yo?',
@@ -34,8 +32,7 @@ const COPY = {
       matchedCode: 'Nahanap ang code {code}! 🎉',
       notFound: 'Wala pang ganyang code. Mag-type pa o itanong sa kanila.',
       next: 'Magpatuloy',
-      skip: 'Walang nag-invite sa akin',
-      error: 'Hindi naidagdag. Subukan ulit.'
+      skip: 'Walang nag-invite sa akin'
    },
    id: {
       title: 'Siapa yang mengundangmu?',
@@ -46,8 +43,7 @@ const COPY = {
       matchedCode: 'Kode {code} ketemu! 🎉',
       notFound: 'Belum ada kode seperti itu. Lanjut ketik atau tanya mereka.',
       next: 'Lanjutkan',
-      skip: 'Tidak ada yang mengundangku',
-      error: 'Gagal menambahkan. Coba lagi.'
+      skip: 'Tidak ada yang mengundangku'
    },
    th: {
       title: 'ใครชวนคุณมา?',
@@ -58,8 +54,7 @@ const COPY = {
       matchedCode: 'เจอโค้ด {code} แล้ว! 🎉',
       notFound: 'ยังไม่พบโค้ดนี้ พิมพ์ต่อหรือถามเขาอีกครั้ง',
       next: 'ต่อไป',
-      skip: 'ไม่มีใครชวน',
-      error: 'เพิ่มไม่สำเร็จ ลองอีกครั้ง'
+      skip: 'ไม่มีใครชวน'
    },
    vi: {
       title: 'Ai đã mời bạn?',
@@ -70,14 +65,13 @@ const COPY = {
       matchedCode: 'Đã tìm thấy mã {code}! 🎉',
       notFound: 'Chưa có mã này. Gõ tiếp hoặc hỏi lại họ.',
       next: 'Tiếp tục',
-      skip: 'Không ai mời tôi',
-      error: 'Không thêm được. Thử lại.'
+      skip: 'Không ai mời tôi'
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
 
-const track = (action: 'shown' | 'added' | 'skipped' | 'blocked', source: string, code?: string) => {
+const track = (action: 'shown' | 'added' | 'skipped' | 'blocked', code?: string) => {
    try {
-      posthog.capture('invite_code_step', { action, source, ...(code ? { code } : {}) });
+      posthog.capture('invite_code_step', { action, source: 'signup_link', ...(code ? { code } : {}) });
    } catch {
       // Analytics must never block the step.
    }
@@ -86,40 +80,29 @@ const track = (action: 'shown' | 'added' | 'skipped' | 'blocked', source: string
 const INPUT_TEXT = 'text-[22px] font-extrabold tracking-[0.06em]';
 
 /**
- * "Who invited you?" — the first screen of sign-up and of the pre-screening link. As they type, the
- * matching code finishes itself in light purple (MAH → MAHJID): tap the chip, Tab or → to fill it in,
- * and the hippo cheers "Mahjid invited you!". Signed out, the code is parked and attached right after
- * sign-up; signed in, it's added now. "No one invited me" is one tap.
+ * "Who invited you?" — opened from the small "Have an invite code?" link on sign-up (it was the first
+ * screen until 2026-12-28). As they type, the matching code finishes itself in light purple (IRI → IRISH):
+ * tap the chip, Tab or → to fill it in, and the hippo cheers "Irish invited you!". The code is parked and
+ * attached right after sign-up. "No one invited me" is one tap.
  */
-export default function InviteCodeStep({
-   source,
-   signedIn,
-   onDone
-}: {
-   source: 'signup' | 'screen';
-   signedIn: boolean;
-   onDone: () => void;
-}) {
+export default function InviteCodeStep({ onDone }: { onDone: () => void }) {
    const { locale } = useLocalization();
    const copy = COPY[locale] ?? COPY.en;
    const [input, setInput] = useState('');
    const [suggestion, setSuggestion] = useState<InviteSuggestion | null>(null);
    const [looking, setLooking] = useState(false);
-   const [busy, setBusy] = useState(false);
-   const [error, setError] = useState('');
    const inputRef = useRef<HTMLInputElement>(null);
    const lastAsked = useRef('');
    // The banned scammer's name or code: a warning, no lookup, and Continue stays off.
    const blocked = isBlockedInvite(input);
 
-   useEffect(() => track('shown', source), [source]);
+   useEffect(() => track('shown'), []);
    useEffect(() => {
-      if (blocked) track('blocked', source);
-   }, [blocked, source]);
+      if (blocked) track('blocked');
+   }, [blocked]);
 
    // Ask the server for the code their typing points to (debounced; the newest answer wins).
    useEffect(() => {
-      setError('');
       if (input.length < 2 || isBlockedInvite(input)) {
          lastAsked.current = input;
          setSuggestion(null);
@@ -158,36 +141,24 @@ export default function InviteCodeStep({
       inputRef.current?.focus();
    };
 
-   const finish = async () => {
-      if (!exact || busy) return;
-      if (!signedIn) {
-         parkInviteCode(exact.code);
-         // Put it on the address too, so "Open in Chrome" (a different browser, empty storage) carries it.
-         try {
-            const url = new URL(window.location.href);
-            url.searchParams.set('ref', exact.code);
-            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-         } catch {
-            // Only the hand-off loses it; this browser still has it parked.
-         }
-      } else {
-         setBusy(true);
-         const result = await applyInviteCode(exact.code);
-         setBusy(false);
-         // Already has a code (the first one stays) is fine too; anything else, say so and let them skip.
-         if (!result.ok && result.reason !== 'already') {
-            setError(copy.error);
-            return;
-         }
+   const finish = () => {
+      if (!exact) return;
+      parkInviteCode(exact.code);
+      // Put it on the address too, so "Open in Chrome" (a different browser, empty storage) carries it.
+      try {
+         const url = new URL(window.location.href);
+         url.searchParams.set('ref', exact.code);
+         window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      } catch {
+         // Only the hand-off loses it; this browser still has it parked.
       }
-      markCodeStepDone();
-      track('added', source, exact.code);
+      track('added', exact.code);
       onDone();
    };
 
    const skip = () => {
       markCodeStepDone();
-      track('skipped', source);
+      track('skipped');
       onDone();
    };
 
@@ -197,7 +168,7 @@ export default function InviteCodeStep({
          fill();
       } else if (event.key === 'Enter') {
          event.preventDefault();
-         void finish();
+         finish();
       }
    };
 
@@ -293,11 +264,12 @@ export default function InviteCodeStep({
                ) : null}
 
                {blocked ? <BlockedInviteWarning /> : null}
-               {notFound ? <p className="text-center text-[14px] font-semibold text-[#70617F] dark:!text-[#8a7c9c]">{copy.notFound}</p> : null}
-               {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+               {notFound ? (
+                  <p className="text-center text-[14px] font-semibold text-[#70617F] dark:!text-[#8a7c9c]">{copy.notFound}</p>
+               ) : null}
 
-               <PrimaryButton disabled={!exact || busy} onClick={() => void finish()}>
-                  {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
+               <PrimaryButton disabled={!exact} onClick={finish}>
+                  {copy.next}
                </PrimaryButton>
                <GhostButton className="-mt-1" onClick={skip}>
                   {copy.skip}
