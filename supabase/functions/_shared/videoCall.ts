@@ -241,6 +241,16 @@ export const sendConfirmAskMessenger = (u: CallUser) => {
    });
 };
 
+// They answered the 1h ask with "ok" or "thank you": not a clear yes, so the button once more.
+export const sendTapToConfirmMessenger = (u: CallUser) => {
+   if (!u.video_call_starts_at) return Promise.resolve({ ok: false as const, reason: 'no_call' });
+   const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
+   return sendMessengerMessage(u.messenger_psid, {
+      text: `One tap left 🙏 Tap ✅ I'll be there below to keep your call (${when}).\nWithout it, the call is cancelled 30 min before it starts.`,
+      card: callCard('ID + video ready?', u, { confirm: true })
+   });
+};
+
 // Right after they tap ✅ I'll be there. Messenger can't edit the card we sent, so this reply is what
 // tells them the tap worked (the old card's buttons stay; a second tap just lands back in the app).
 export const sendConfirmedMessenger = (u: CallUser) => {

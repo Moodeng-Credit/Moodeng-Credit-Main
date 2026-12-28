@@ -1,11 +1,9 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { postDiscord } from '../_shared/discord.ts';
-import { getAdminChatId } from '../_shared/loanAccess.ts';
-import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { confirmCall } from '../_shared/callConfirm.ts';
 import { buildCallIcs, CALENDAR_CONFIRM_OPENS_MIN, googleCalendarUrl, isAndroid } from '../_shared/callCalendar.ts';
-import { buildCalendarConfirmUrl, buildRescheduleUrl, changeTimeTarget, formatCallTime, sendConfirmedMessenger } from '../_shared/videoCall.ts';
+import { buildCalendarConfirmUrl, buildRescheduleUrl, changeTimeTarget } from '../_shared/videoCall.ts';
 
 // Target of the "✅ I'll be there" button in the Messenger booking confirmation / reminders.
 //
@@ -99,29 +97,7 @@ serve(async (req) => {
 
    // First tap only: stamp + tell the team. Repeat taps just land back in the app.
    if (!user.video_call_confirmed_at) {
-      const { error: updateError } = await svc
-         .from('users')
-         .update({ video_call_confirmed_at: new Date().toISOString() })
-         .eq('id', user.id)
-         .is('video_call_confirmed_at', null);
-      if (updateError) {
-         console.error('video-call-confirm: update failed', updateError.message);
-         return redirect('expired');
-      }
-
-      const who = [user.display_name, user.username ? `@${user.username}` : null, user.email].filter(Boolean).join(' · ') || user.id;
-      const joinLine = user.video_call_join_url ? `\nJoin: ${user.video_call_join_url}` : '';
-      const text = `✅ ${who} confirmed they'll attend their call — ${formatCallTime(user.video_call_starts_at, 'Asia/Bangkok')}${joinLine}`;
-      try {
-         const chat = await getAdminChatId(svc);
-         if (chat) await sendTelegramMessage(chat, text);
-      } catch (err) {
-         console.error('video-call-confirm: telegram failed', err instanceof Error ? err.message : err);
-      }
-      await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
-      // Reply in their Messenger chat so the tap visibly "did something" there too.
-      const ack = await sendConfirmedMessenger(user).catch((err) => ({ ok: false, reason: err instanceof Error ? err.message : String(err) }));
-      if (!ack.ok && ack.reason !== 'no_contact') console.log('video-call-confirm: messenger ack skipped for', user.id, ack.reason);
+      if ((await confirmCall(svc, user)) === 'failed') return redirect('expired');
    }
 
    return redirect('yes');

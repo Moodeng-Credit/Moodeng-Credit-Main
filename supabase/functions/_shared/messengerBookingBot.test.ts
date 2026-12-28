@@ -9,11 +9,13 @@ import {
    extractPhMobile,
    isPhMobile,
    isCallConfirmReply,
+   isClearYes,
    KEEP_SPOT_REPLY,
    keepSpotText,
    START,
    TEAM_QUIET_MS,
    teamHasChat,
+   waitsForConfirm,
    wallNow,
    withoutHeld,
    zonedIso
@@ -164,11 +166,34 @@ Deno.test('call confirm reply: "Yes I\'ll be there" and friends match, questions
 Deno.test('keep-spot text: close to the call = minutes + Join + game; earlier = the time + game; started = Join only', () => {
    const u = { video_call_starts_at: '2026-11-25T15:15:00Z', video_call_timezone: 'Asia/Manila', video_call_join_url: 'https://zoom.us/j/1' };
    const soon = keepSpotText(u, 4 * 60_000, 0);
-   assert(soon.startsWith('🙌 See you in 4 minutes!') && soon.includes('https://zoom.us/j/1') && !soon.includes('/chomp'), soon);
+   assert(soon.startsWith('🙌 See you in 4 minutes!') && soon.includes('https://zoom.us/j/1') && !soon.includes('/game/'), soon);
    const twenty = keepSpotText(u, 20 * 60_000, 0);
-   assert(twenty.includes('/chomp?') && twenty.includes('https://zoom.us/j/1'), twenty);
+   assert(twenty.includes('/game/') && twenty.includes('https://zoom.us/j/1'), twenty);
    const early = keepSpotText(u, 5 * 3600_000, 0);
-   assert(early.startsWith('👍 Got it! See you') && early.includes('/chomp?'), early);
+   assert(early.startsWith('👍 Got it! See you') && early.includes('/game/'), early);
    const live = keepSpotText(u, -60_000, 0);
-   assert(live.startsWith("🙌 We're on the call now!") && !live.includes('/chomp'), live);
+   assert(live.startsWith("🙌 We're on the call now!") && !live.includes('/game/'), live);
+});
+
+Deno.test('a clear yes counts as the tap; "ok" and "thank you" do not', () => {
+   for (const t of ['✅', '✅✅', 'yes', 'Yes po', 'opo', "Yes I'll be there", 'I’ll be there ✅', '✅ I\'ll be there', 'ok po see you', "I'm ready", 'Darating ako'])
+      assertEquals(isClearYes(t), true, t);
+   for (const t of ['ok', '👍', 'noted', 'thank you', 'salamat po', 'yes but my ID is lost', "I'll be late", 'see you tomorrow instead?', "I won't be there", 'ready na ba kayo?', ''])
+      assertEquals(isClearYes(t), false, t);
+});
+
+Deno.test('waitsForConfirm: only with this call\'s button out and not tapped', () => {
+   const u = { video_call_starts_at: '2026-12-28T09:15:00Z', video_call_confirmed_at: null, video_call_keep_spot_asked_at: '2026-12-28T08:11:00Z' };
+   assertEquals(waitsForConfirm(u), true);
+   assertEquals(waitsForConfirm({ ...u, video_call_confirmed_at: '2026-12-28T08:30:00Z' }), false);
+   assertEquals(waitsForConfirm({ ...u, video_call_keep_spot_asked_at: null }), false);
+   // Asked, then moved the call two hours later: the button for the new time is still to come.
+   assertEquals(waitsForConfirm({ ...u, video_call_starts_at: '2026-12-28T11:15:00Z' }), false);
+});
+
+Deno.test('keep-spot text: no "we will send ✅" once confirmed or inside the last hour', () => {
+   const u = { video_call_starts_at: '2026-11-25T15:15:00Z', video_call_timezone: 'Asia/Manila', video_call_join_url: null };
+   assert(keepSpotText(u, 5 * 3600_000, 0).includes("we'll send ✅"));
+   assert(!keepSpotText(u, 45 * 60_000, 0).includes("we'll send ✅"));
+   assert(!keepSpotText({ ...u, video_call_confirmed_at: '2026-11-25T14:20:00Z' }, 64 * 60_000, 0).includes("we'll send ✅"));
 });
