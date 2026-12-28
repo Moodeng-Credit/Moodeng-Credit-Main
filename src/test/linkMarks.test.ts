@@ -210,7 +210,7 @@ describe('the card', () => {
 
    it('a clean link: no buttons, only "Decide by hand", which unfolds them', async () => {
       await show(request(), [clean], 'app');
-      expect([chip('Needs you'), chip('The app is on it')]).toEqual(['Needs you (0)', 'The app is on it (1)']);
+      expect([chip('Needs you'), chip('The app is on it')]).toEqual(['Needs you0', 'The app is on it1']);
       expect(host.querySelector('[data-testid="proof-next"]')?.textContent).toContain('The app closes this by itself.');
       expect(host.querySelector('[data-testid="paper-state"]')?.textContent).toBe('Filled out correctly');
       expect([has('Looks good'), has('Ask again'), has('Decide by hand')]).toEqual([false, false, true]);
@@ -222,7 +222,7 @@ describe('the card', () => {
    it('a problem: under "Needs you", with both buttons and the reason', async () => {
       const marks = [{ item: 'papers_bill', mark: 'problem' as const, why: 'Another name is on it.' }];
       await show(request({ ai_read: { ...request().ai_read!, marks } }), [says({ mark: 'problem', why: 'problem found: Electric bill' })]);
-      expect(chip('Needs you')).toBe('Needs you (1)');
+      expect(chip('Needs you')).toBe('Needs you1');
       expect(host.querySelector('[data-testid="paper-state"]')?.textContent).toBe('Problem foundAnother name is on it.');
       expect([has('Looks good'), has('Ask again'), has('Decide by hand')]).toEqual([true, true, false]);
    });
@@ -231,19 +231,42 @@ describe('the card', () => {
       expect([has('Looks good'), has('Ask again'), has('Decide by hand')]).toEqual([true, true, false]);
       expect(host.querySelector('[data-testid="proof-next"]')).toBeNull();
    });
+   it('betting and a paper nobody read stay in sight; the AI’s read opens on a tap', async () => {
+      await show(
+         request({
+            bet_find: {
+               at: hoursAgo(2, Date.now()),
+               names: [{ name: 'Sample Casino', count: 6 }],
+               php: 4000,
+               open: 0,
+               counts: true,
+               paths: []
+            },
+            papers: [{ id: 'papers_payslips', label: 'The payslip', file: 'u1/payslip.jpg' }]
+         }),
+         null
+      );
+      expect(host.querySelector('[data-testid="proof-betting"]')?.textContent).toContain('Sample Casino');
+      expect(host.querySelector('[data-testid="unread-paper"]')?.textContent).toContain('The payslip: our AI could not read it.');
+      expect(host.textContent).not.toContain('A bill.');
+      await act(async () =>
+         [...host.querySelectorAll<HTMLButtonElement>('li button')].find((b) => b.textContent?.includes('What the AI read'))?.click()
+      );
+      expect(host.textContent).toContain('A bill.');
+   });
    it('closed or asked again by the app says so, and a person keeps "Looks good"', async () => {
       const closed = { status: 'reviewed' as const, review: 'ok' as const, reviewed_at: hoursAgo(1, Date.now()) };
       await show(request({ ...closed, reviewed_by: 'Papers read clean' }), [], 'all');
-      expect(host.textContent).toContain('Filled out correctly · closed by the app');
-      expect(host.textContent).not.toContain('✅ Looks good');
+      const pill = () => host.querySelector('.papers-answer .bento-state[data-pill]')?.textContent;
+      expect(pill()).toBe('Filled out correctly · closed by the app');
       await act(async () => root.unmount());
       root = createRoot(host);
       await show(request({ ...closed, reviewed_by: 'Team member' }), [], 'all');
-      expect(host.textContent).toContain('✅ Looks good');
+      expect(pill()).toBe('Looks good');
       await act(async () => root.unmount());
       root = createRoot(host);
       const asked = { status: 'open' as const, review: 'ask_again' as const, review_note: 'Please send the whole page.', app_asks: 1 };
       await show(request({ ...asked, reviewed_by: 'Papers ask again' }), [], 'all');
-      expect(host.textContent).toContain('↩️ The app asked again (1 of 2): “Please send the whole page.”');
+      expect(host.textContent).toContain('The app asked again (1 of 2): “Please send the whole page.”');
    });
 });
