@@ -14,6 +14,9 @@ const steps = (...n: [number, number, number, number, number, number, number]): 
    account: n[0],
    messenger: n[1],
    finished: n[2],
+   // Made up from the others: some get a yes without an interview.
+   booked: Math.round(n[2] * 0.5),
+   interview: Math.round(n[2] * 0.25),
    approved: n[3],
    request: n[4],
    funded: n[5],
@@ -28,6 +31,10 @@ const place = (spend: number, shown: number, clicks: number): AdsGroupMeta => ({
    signups: null,
    chats: null
 });
+// Most of those without the tag came from Facebook too.
+const most = (all: number, tagged: number) => Math.round(tagged + (all - tagged) * 0.85);
+const between = (all: StepCounts, tagged: StepCounts) =>
+   Object.fromEntries(Object.entries(all).map(([key, n]) => [key, most(n, tagged[key as keyof StepCounts])])) as unknown as StepCounts;
 const slice = (
    key: string,
    label: string,
@@ -39,9 +46,16 @@ const slice = (
    key,
    label,
    meta: m,
-   people: all && tagged ? { all, tagged } : null,
+   people: all && tagged ? { all, tagged, facebook: between(all, tagged) } : null,
    late
 });
+
+const sample = {
+   poster: '1/sample.jpg',
+   headline: 'A short headline',
+   words: 'A sample text of an ad.\nIt has a second line.',
+   button: 'Apply now'
+};
 
 export const adsFixture: AdsReport = {
    from: '2026-03-01',
@@ -53,10 +67,19 @@ export const adsFixture: AdsReport = {
    dailyBudget: 200,
    targetUsd: 5,
    meta: meta(2614, 18420, 1312, 1144, 402, 188),
-   people: { all: steps(436, 301, 124, 31, 22, 16, 5), tagged: steps(142, 88, 37, 9, 7, 4, 1) },
+   people: {
+      all: steps(436, 301, 124, 31, 22, 16, 5),
+      tagged: steps(142, 88, 37, 9, 7, 4, 1),
+      facebook: between(steps(436, 301, 124, 31, 22, 16, 5), steps(142, 88, 37, 9, 7, 4, 1))
+   },
    notDueYet: 9,
    firstDueOn: '2026-03-19',
    late: 2,
+   interviewsAhead: 6,
+   interviewsMissed: 11,
+   lentUsd: 230,
+   hoursTo: { finished: 3.4, interview: 30, funded: 52 },
+   reach: { people: 9800, times: 1.88 },
    days: Array.from({ length: 14 }, (_, i) => {
       const wave = [0.7, 0.9, 1.1, 1, 0.8, 1.3, 1.2, 0.9, 1, 1.1, 0.6, 1.2, 1.4, 0.8][i];
       return {
@@ -70,7 +93,8 @@ export const adsFixture: AdsReport = {
             Math.round(13 * wave)
          ),
          accounts: Math.round(31 * wave),
-         tagged: Math.round(10 * wave)
+         tagged: Math.round(10 * wave),
+         facebook: Math.round(28 * wave)
       };
    }),
    slices: {
@@ -125,25 +149,55 @@ export const adsFixture: AdsReport = {
       ]
    },
    ads: [
-      { id: '1', name: 'Video, office worker', campaign: 'Sample campaign A', status: 'ACTIVE', ...meta(1420, 9900, 760, 668, 246, 110) },
-      { id: '2', name: 'Picture, blue card', campaign: 'Sample campaign A', status: 'ACTIVE', ...meta(790, 5600, 372, 322, 104, 52) },
+      {
+         id: '1',
+         name: 'Video, office worker',
+         campaign: 'Sample campaign A',
+         status: 'ACTIVE',
+         ...sample,
+         ...meta(1420, 9900, 760, 668, 246, 110)
+      },
+      {
+         id: '2',
+         name: 'Picture, blue card',
+         campaign: 'Sample campaign A',
+         status: 'ACTIVE',
+         ...sample,
+         poster: null,
+         ...meta(790, 5600, 372, 322, 104, 52)
+      },
       {
          id: '3',
          name: 'Picture, long text in the name so it has to wrap somewhere',
          campaign: 'Sample campaign B',
          status: 'PAUSED',
+         ...sample,
+         headline: null,
+         words: null,
+         button: null,
+         poster: null,
          ...meta(404, 2920, 180, 154, 52, 26)
       }
    ],
    stopped: [
-      { step: 'account', people: { all: 135, tagged: 54 }, reachable: 0 },
-      { step: 'messenger', people: { all: 177, tagged: 51 }, reachable: 122 },
-      { step: 'finished', people: { all: 45, tagged: 13 }, reachable: 34 },
-      { step: 'approved', people: { all: 9, tagged: 2 }, reachable: 7 },
-      { step: 'request', people: { all: 6, tagged: 3 }, reachable: 6 },
-      { step: 'funded', people: { all: 11, tagged: 3 }, reachable: 10 }
+      { step: 'account', people: { all: 135, tagged: 54, facebook: most(135, 54) }, reachable: 0 },
+      { step: 'messenger', people: { all: 177, tagged: 51, facebook: most(177, 51) }, reachable: 122 },
+      { step: 'finished', people: { all: 45, tagged: 13, facebook: most(45, 13) }, reachable: 34 },
+      { step: 'approved', people: { all: 9, tagged: 2, facebook: most(9, 2) }, reachable: 7 },
+      { step: 'request', people: { all: 6, tagged: 3, facebook: most(6, 3) }, reachable: 6 },
+      { step: 'funded', people: { all: 11, tagged: 3, facebook: most(11, 3) }, reachable: 10 }
    ],
-   saidNo: { all: 48, tagged: 15 }
+   saidNo: { all: 48, tagged: 15, facebook: most(48, 15) },
+   borrowers: (['ad', 'facebook', 'facebook', 'other', 'facebook'] as const).map((source, i) => ({
+      id: `00000000-0000-4000-8000-00000000000${i}`,
+      name: `Sample Person ${i + 1}`,
+      source,
+      joined: `2026-03-0${i + 1}`,
+      loanOn: `2026-03-0${i + 4}`,
+      lent: 15 + i * 5,
+      paidBack: i === 2,
+      late: i === 3
+   }))
 };
 
 /** The first days: money spent, nobody has a loan yet, and Meta could not be read this time. */
@@ -151,16 +205,30 @@ export const adsEarlyFixture: AdsReport = {
    ...adsFixture,
    readError: 'Facebook did not answer',
    meta: meta(410, 2700, 190, 168, 61, 30),
-   people: { all: steps(74, 49, 13, 1, 0, 0, 0), tagged: steps(20, 11, 3, 0, 0, 0, 0) },
+   people: {
+      all: steps(74, 49, 13, 1, 0, 0, 0),
+      tagged: steps(20, 11, 3, 0, 0, 0, 0),
+      facebook: between(steps(74, 49, 13, 1, 0, 0, 0), steps(20, 11, 3, 0, 0, 0, 0))
+   },
    notDueYet: 0,
    firstDueOn: null,
    late: 0,
+   interviewsAhead: 0,
+   interviewsMissed: 0,
+   lentUsd: 0,
+   hoursTo: { finished: 5, interview: null, funded: null },
+   reach: null,
+   borrowers: [],
    days: adsFixture.days.slice(0, 3),
    ads: adsFixture.ads.slice(0, 1),
-   saidNo: { all: 6, tagged: 2 },
+   saidNo: { all: 6, tagged: 2, facebook: most(6, 2) },
    stopped: adsFixture.stopped.map((row) => ({
       ...row,
-      people: { all: Math.round(row.people.all / 6), tagged: Math.round(row.people.tagged / 6) },
+      people: {
+         all: Math.round(row.people.all / 6),
+         tagged: Math.round(row.people.tagged / 6),
+         facebook: Math.round(row.people.facebook / 6)
+      },
       reachable: Math.round(row.reachable / 6)
    }))
 };

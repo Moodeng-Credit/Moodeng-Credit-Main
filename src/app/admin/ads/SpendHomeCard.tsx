@@ -6,8 +6,8 @@ import { ArrowRight } from 'lucide-react';
 
 import { AdsOffError, loadAdsReport } from '@/app/admin/ads/spendApi';
 import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
-import { ADS_DEFAULT_RANGE, ADS_RANGES, agoWords, cash, daysWords, headline, rangeDays, spanWords } from '@/app/admin/ads/spendLook';
-import type { AdsReport } from '@/app/admin/ads/spendModel';
+import { ADS_DEFAULT_RANGE, ADS_RANGES, agoWords, cash, count, daysWords, rangeDays } from '@/app/admin/ads/spendLook';
+import { type AdsReport, costOf, FEW, startScope } from '@/app/admin/ads/spendModel';
 import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/home.css';
 import '@/app/admin/bento/requests.css';
@@ -52,7 +52,10 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
    // Not switched on yet: nothing to say on Home.
    if (state === 'off') return null;
 
-   const top = report ? headline(report) : null;
+   // The same people as the page starts with.
+   const scope = report ? startScope(report) : 'facebook';
+   const people = report?.people[scope];
+   const spent = report?.meta.spend ?? 0;
    const rate = report?.thbPerUsd ?? null;
    const unit = rate ? 'usd' : 'thb';
    const read = report?.readAt ? agoWords(report.readAt, now) : null;
@@ -82,38 +85,38 @@ export default function AdsHomeCard({ onOpen, preview }: Props) {
             </p>
          ) : null}
 
-         {report && top ? (
+         {report && people ? (
             <>
                <StatGrid className="spend-tiles spend-home-nums">
                   <Stat
                      big
                      label={<IconLabel icon="spend-spent">Spent</IconLabel>}
-                     note={rate ? cash(top.spend, 'thb', rate) : undefined}
+                     note={rate ? cash(spent, 'thb', rate) : undefined}
                      tone="nori"
                   >
-                     {cash(top.spend, unit, rate)}
+                     {cash(spent, unit, rate)}
                   </Stat>
                   <Stat
                      big
-                     label={<IconLabel icon="spend-account">One new account</IconLabel>}
-                     note={report.people.all.account ? undefined : 'No new account yet'}
-                  >
-                     {spanWords(top.account, unit, rate)}
-                  </Stat>
-                  <Stat
-                     big
-                     label={
-                        <IconLabel icon="spend-target">{top.furthest ? `Furthest: ${top.furthest.label}` : 'Furthest so far'}</IconLabel>
-                     }
+                     label={<IconLabel icon="spend-account">One person who came in</IconLabel>}
                      note={
-                        top.furthest?.few ? (
-                           <span className="spend-few">Too few to trust</span>
-                        ) : top.furthest ? (
-                           `For one ${top.furthest.one}`
-                        ) : undefined
+                        people.account
+                           ? `${cash(spent, unit, rate)} ÷ ${count(people.account)} ${scope === 'facebook' ? 'who came from Facebook' : 'new accounts'}`
+                           : 'No new account yet'
                      }
                   >
-                     {top.furthest ? spanWords(top.furthest.span, unit, rate) : 'Nobody yet'}
+                     {cash(costOf(report, scope, 'account'), unit, rate)}
+                  </Stat>
+                  <Stat
+                     big
+                     label={<IconLabel icon="spend-loan">One person funded</IconLabel>}
+                     note={
+                        people.funded
+                           ? `${cash(spent, unit, rate)} ÷ ${count(people.funded)}${people.funded < FEW ? '. Too few to trust' : ''}`
+                           : undefined
+                     }
+                  >
+                     {people.funded ? cash(costOf(report, scope, 'funded'), unit, rate) : 'Nobody yet'}
                   </Stat>
                </StatGrid>
                {report.readError ? (

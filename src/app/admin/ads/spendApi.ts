@@ -14,7 +14,22 @@ export async function loadAdsReport(from: string | null, to: string | null): Pro
       if (code === 'PGRST202') throw new AdsOffError(message);
       throw new Error(message);
    }
-   return data as unknown as AdsReport;
+   const report = data as unknown as AdsReport;
+   // The database still has the first version of the report, without where people came from: as good as not there.
+   if (!report.borrowers) throw new AdsOffError('old report');
+   return report;
+}
+
+/** Addresses for the saved posters, good for an hour. A poster that could not be opened is left out. */
+export async function loadPosters(paths: string[]): Promise<Record<string, string>> {
+   if (!paths.length) return {};
+   const { data, error } = await getSupabaseBrowserClient().storage.from('spend-posters').createSignedUrls(paths, 3600);
+   if (error) throw error;
+   return Object.fromEntries(
+      (data ?? []).flatMap((file: { path: string | null; signedUrl: string }) =>
+         file.path && file.signedUrl ? [[file.path, file.signedUrl]] : []
+      )
+   );
 }
 
 /** Asks for new numbers from Meta. The server reads at most once every few minutes. */

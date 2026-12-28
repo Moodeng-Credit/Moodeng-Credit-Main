@@ -176,6 +176,77 @@ export function dailyBudgetOf(campaigns: readonly Raw[], adsets: readonly Raw[])
    return satang / 100;
 }
 
+/** What one creative needs to be shown as people see it. Meta keeps the text in another corner for every way an ad was made. */
+export const POSTER_FIELDS =
+   'id,creative{id,title,body,image_url,image_hash,thumbnail_url,call_to_action_type,object_story_spec,asset_feed_spec}';
+
+export interface AdPoster {
+   id: string;
+   headline: string | null;
+   words: string | null;
+   button: string | null;
+   /** Our name for the picture in the account ("hash"): its address is asked for with it. */
+   hash: string | null;
+   /** An address Meta gave right away. It stops working after a while, so the picture is copied. */
+   url: string | null;
+}
+
+const obj = (value: unknown): Raw => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Raw) : {});
+const first = (value: unknown): Raw => (Array.isArray(value) ? obj(value[0]) : {});
+const someText = (...values: unknown[]): string | null => values.map(text).find((value) => value !== '') ?? null;
+
+/** The poster and the text of one ad, from whichever corner holds them. */
+export function posterOf(ad: Raw): AdPoster {
+   const creative = obj(ad.creative);
+   const story = obj(creative.object_story_spec);
+   const feed = obj(creative.asset_feed_spec);
+   const link = obj(story.link_data);
+   const video = obj(story.video_data);
+   const photo = obj(story.photo_data);
+   const slide = first(link.child_attachments);
+   const button = someText(
+      creative.call_to_action_type,
+      obj(link.call_to_action).type,
+      obj(video.call_to_action).type,
+      Array.isArray(feed.call_to_action_types) ? feed.call_to_action_types[0] : null
+   );
+   return {
+      id: text(ad.id),
+      headline: someText(first(feed.titles).text, link.name, video.title, creative.title, slide.name),
+      words: someText(first(feed.bodies).text, link.message, video.message, photo.caption, creative.body),
+      // "APPLY_NOW" → "Apply now"
+      button: button && button !== 'NO_BUTTON' ? button.charAt(0) + plainWords(button).slice(1).toLowerCase() : null,
+      hash: someText(first(feed.images).hash, link.image_hash, video.image_hash, creative.image_hash, slide.image_hash),
+      url: someText(creative.image_url, link.picture, video.image_url, photo.url, slide.picture, creative.thumbnail_url)
+   };
+}
+
+/** Pictures are only fetched from Meta's own picture servers. */
+export function isMetaPicture(address: string): boolean {
+   try {
+      const url = new URL(address);
+      return url.protocol === 'https:' && /\.(fbcdn\.net|facebook\.com)$/.test(url.hostname);
+   } catch {
+      return false;
+   }
+}
+
+/** Where the copy of a picture is kept. The same picture keeps the same place, so it is copied once. */
+export function posterPath(poster: AdPoster): string | null {
+   const picture = poster.hash ?? (poster.url ? (new URL(poster.url).pathname.split('/').pop() ?? '') : '');
+   const name = picture
+      .replace(/\.[a-z]+$/i, '')
+      .replace(/[^A-Za-z0-9_-]/g, '')
+      .slice(0, 80);
+   return /^\d+$/.test(poster.id) && name ? `${poster.id}/${name}` : null;
+}
+
+/** How many different people saw the ads, and how often each. Null when nobody did or Meta left it out. */
+export function reachOf(rows: readonly Raw[]): { people: number; times: number } | null {
+   const people = num(rows[0]?.reach);
+   return people > 0 ? { people, times: Math.round((num(rows[0]?.impressions) / people) * 100) / 100 } : null;
+}
+
 /** Why Meta said no, in words for the page. Never its own message: that can hold the key. */
 export function refusalWords(status: number, code: number | null): string {
    if (code === 190 || status === 401) return 'The Facebook key stopped working. Make a new one.';
@@ -192,11 +263,11 @@ export function refusalWords(status: number, code: number | null): string {
 export class MetaRefused extends Error {}
 
 /** All rows of one GET, page after page. The next page is asked for by its cursor: Meta's own "next" link holds the key. */
-export async function readMeta(path: string, token: string, get: typeof fetch = fetch): Promise<Raw[]> {
+export async function readMeta(path: string, token: string, get: typeof fetch = fetch, limit = 500): Promise<Raw[]> {
    const rows: Raw[] = [];
    let after = '';
    for (let page = 0; page < 30; page += 1) {
-      const address = `https://graph.facebook.com/${META_VERSION}/${path}${path.includes('?') ? '&' : '?'}limit=500${after ? `&after=${encodeURIComponent(after)}` : ''}`;
+      const address = `https://graph.facebook.com/${META_VERSION}/${path}${path.includes('?') ? '&' : '?'}limit=${limit}${after ? `&after=${encodeURIComponent(after)}` : ''}`;
       let status = 0;
       let body: Raw | null = null;
       try {

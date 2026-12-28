@@ -20,6 +20,7 @@ import {
    share,
    sliceCost
 } from '@/app/admin/ads/spendModel';
+import { AdsPoster } from '@/app/admin/ads/SpendPoster';
 import { BentoState } from '@/app/admin/bento/Bento';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
@@ -196,7 +197,7 @@ function adState(status: string): { tone: 'good' | 'plain'; words: string } {
    return { tone: 'plain', words: words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Not known' };
 }
 
-export function AdsAds({ report, unit }: Omit<Shared, 'scope'>) {
+export function AdsAds({ report, unit, posters }: Omit<Shared, 'scope'> & { posters: Record<string, string> }) {
    const rate = report.thbPerUsd;
    const ads = [...report.ads].sort((a, b) => b.spend - a.spend);
    const line = (ad: AdsAd) => {
@@ -204,7 +205,7 @@ export function AdsAds({ report, unit }: Omit<Shared, 'scope'>) {
       return (
          <li key={ad.id} className="spend-row spend-item-row">
             <div className="spend-row-name">
-               <b>{ad.name}</b>
+               <AdsPoster ad={ad} picture={(ad.poster && posters[ad.poster]) || null} />
                <span>{ad.campaign}</span>
                <BentoState tone={state.tone}>{state.words}</BentoState>
             </div>
@@ -292,8 +293,11 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
                ))}
             </ul>
          ) : null}
-         {scope === 'tagged' ? (
-            <p className="spend-foot bento-dim">People: only accounts with our ad tag. “Can write to” counts every new account.</p>
+         {scope !== 'all' ? (
+            <p className="spend-foot bento-dim">
+               People: only {scope === 'tagged' ? 'accounts with our ad tag' : 'those who came from Facebook'}. “Can write to” counts every
+               new account.
+            </p>
          ) : null}
       </div>
    );

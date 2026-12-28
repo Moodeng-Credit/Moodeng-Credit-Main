@@ -4,7 +4,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { RotateCw } from 'lucide-react';
 
-import { AdsOffError, loadAdsReport, readMetaAgain } from '@/app/admin/ads/spendApi';
+import { AdsOffError, loadAdsReport, loadPosters, readMetaAgain } from '@/app/admin/ads/spendApi';
+import { AdsBorrowers } from '@/app/admin/ads/SpendBorrowers';
 import { AdsIcon, type AdsIconName } from '@/app/admin/ads/SpendIcon';
 import { AdsAds, AdsWho, AdsWinBack } from '@/app/admin/ads/SpendLists';
 import {
@@ -12,17 +13,19 @@ import {
    ADS_RANGES,
    type AdsRange,
    agoWords,
+   cameWords,
    cash,
    count,
    daysBetween,
    dayWords,
-   headline,
    rangeDays,
-   spanWords,
+   stepOne,
    wholeDays
 } from '@/app/admin/ads/spendLook';
-import { type AdsMoney, type AdsReport, type AdsScope, FEW } from '@/app/admin/ads/spendModel';
+import { type AdsMoney, type AdsReport, type AdsScope, type AdsStep, costOf, FEW, startScope } from '@/app/admin/ads/spendModel';
 import AdsPath from '@/app/admin/ads/SpendPath';
+import { AdsMore, AdsPlan } from '@/app/admin/ads/SpendPlan';
+import { AdsPoster } from '@/app/admin/ads/SpendPoster';
 import { BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
 import '@/app/admin/bento/spend.css';
@@ -31,7 +34,7 @@ import { PageIcon } from '@/app/admin/PageIcon';
 import { Stat, StatGrid } from '@/app/admin/scorecard/StatTiles';
 
 // Money → Facebook ads (/admin/ads): what the ads cost, and what one person costs at every step, from the ad to the
-// loan that is paid back. Two ways of counting are always shown (spendModel.ts says why). The numbers are the saved ones;
+// loan that is paid back: everything spent, divided by the people who got there. The numbers are the saved ones;
 // "Look again" asks Meta for new ones. A read that failed says so and keeps the old numbers; it never shows zero.
 
 // The only part that needs the chart library, fetched when the page has numbers to draw.
@@ -42,8 +45,9 @@ const UNITS = [
    { id: 'thb', label: '฿' }
 ] as const;
 const SCOPES = [
-   { id: 'all', label: 'All new accounts' },
-   { id: 'tagged', label: 'Only with our ad tag' }
+   { id: 'facebook', label: 'From Facebook' },
+   { id: 'all', label: 'Everyone' },
+   { id: 'tagged', label: 'With our ad tag' }
 ] as const;
 const errorWords = (e: unknown) => (e instanceof Error && e.message ? e.message : 'That did not work.');
 
@@ -57,12 +61,14 @@ export default function AdsSection({ preview }: Props) {
    const [off, setOff] = useState(preview ? preview.report === null : false);
    const [error, setError] = useState<string | null>(null);
    const [lookFailed, setLookFailed] = useState(false);
+   const [posters, setPosters] = useState<Record<string, string>>({});
    const [busy, setBusy] = useState(false);
    const [loading, setLoading] = useState(!preview);
    const [now, setNow] = useState(preview?.now ?? Date.now());
    const [range, setRange] = useState<AdsRange>(ADS_DEFAULT_RANGE);
    const [unit, setUnit] = useState<AdsMoney>('usd');
-   const [scope, setScope] = useState<AdsScope>('all');
+   const [picked, setPicked] = useState<AdsScope | null>(null);
+   const scope = picked ?? (report ? startScope(report) : 'facebook');
    const mounted = useRef(true);
    /** The newest ask wins: an older one that answers late is dropped. */
    const asked = useRef(0);
@@ -111,6 +117,21 @@ export default function AdsSection({ preview }: Props) {
       };
    }, [preview, load, range]);
 
+   // The pictures come after the numbers, and never hold them up.
+   const paths = report?.ads.flatMap((ad) => (ad.poster ? [ad.poster] : [])).join('\n') ?? '';
+   useEffect(() => {
+      if (preview || !paths) return;
+      let live = true;
+      loadPosters(paths.split('\n'))
+         .then((got) => {
+            if (live) setPosters(got);
+         })
+         .catch((err: unknown) => console.error('Facebook ads: the posters could not be opened', err));
+      return () => {
+         live = false;
+      };
+   }, [preview, paths]);
+
    if (off) {
       return (
          <section className="bento bento-spend" data-testid="ads">
@@ -158,7 +179,7 @@ export default function AdsSection({ preview }: Props) {
 
          <div className="spend-controls">
             <RangeSwitch label="Which days" onChange={setRange} options={ADS_RANGES} value={range} />
-            <RangeSwitch label="Who counts as a new account" onChange={setScope} options={SCOPES} value={scope} />
+            <RangeSwitch label="Who counts as a new account" onChange={setPicked} options={SCOPES} value={scope} />
             {report && !report.thbPerUsd ? null : <RangeSwitch label="Money in" onChange={setUnit} options={UNITS} value={unit} />}
          </div>
 
@@ -193,7 +214,9 @@ export default function AdsSection({ preview }: Props) {
 
          {report && !noAds ? (
             <div className="spend-body" aria-busy={loading || undefined} data-busy={loading ? '' : undefined}>
-               <Top now={now} report={report} unit={money} />
+               <Top now={now} posters={posters} report={report} scope={scope} unit={money} />
+               <AdsBorrowers report={report} />
+               <AdsPlan report={report} scope={scope} unit={money} />
                <AdsPath report={report} scope={scope} unit={money} />
                <Suspense fallback={<span aria-label="Loading the chart" className="bento-wait spend-chart-wait" role="status" />}>
                   <AdsDaysChart
@@ -205,8 +228,9 @@ export default function AdsSection({ preview }: Props) {
                      updatedAt={report.readAt ? Date.parse(report.readAt) : null}
                   />
                </Suspense>
+               <AdsAds posters={posters} report={report} unit={money} />
                <AdsWho report={report} scope={scope} unit={money} />
-               <AdsAds report={report} unit={money} />
+               <AdsMore report={report} unit={money} />
                <AdsWinBack report={report} scope={scope} />
             </div>
          ) : null}
@@ -214,20 +238,25 @@ export default function AdsSection({ preview }: Props) {
    );
 }
 
-/** The one look: what we spent, what a new account costs, and what a borrower who paid back costs against the target. */
-function Top({ now, report, unit }: { now: number; report: AdsReport; unit: AdsMoney }) {
+/** On top: what we spent, and what that comes to for one person who got a loan (the main question), an interview, a new account. */
+const TOP_STEPS: ReadonlyArray<{ key: AdsStep; label: string; icon: AdsIconName; many: string }> = [
+   { key: 'funded', label: 'One person funded', icon: 'spend-loan', many: 'people funded' },
+   { key: 'interview', label: 'One interview', icon: 'spend-interview', many: 'interviews' },
+   { key: 'account', label: 'One person who came in', icon: 'spend-account', many: 'new accounts' }
+];
+
+type TopProps = { now: number; posters: Record<string, string>; report: AdsReport; scope: AdsScope; unit: AdsMoney };
+
+function Top({ now, posters, report, scope, unit }: TopProps) {
    const rate = report.thbPerUsd;
-   const top = headline(report);
+   const spent = report.meta.spend;
    const other: AdsMoney = unit === 'usd' ? 'thb' : 'usd';
    const days = daysBetween(report.from, report.to);
    const over = wholeDays(report.days, now);
    const target = rate ? report.targetUsd * rate : null;
    const targetWords = target === null ? `$${report.targetUsd.toFixed(2)}` : cash(target, unit, rate);
-   const { all } = report.people;
-   const paid = all.repaid > 0;
-   // Where the two costs and the target stand on one line, from nothing to the dearest of them.
-   const far = Math.max(top.repaid.high ?? top.repaid.low ?? 0, target ?? 0) * 1.06;
-   const at = (baht: number) => `${Math.min(100, (baht / far) * 100)}%`;
+   const counted = report.people[scope];
+   const running = report.ads.filter((ad) => ad.status === 'ACTIVE').slice(0, 3);
 
    return (
       <div className="bento-tray spend-tray">
@@ -237,62 +266,38 @@ function Top({ now, report, unit }: { now: number; report: AdsReport; unit: AdsM
                   <AdsIcon name="spend-spent" size={36} />
                   Spent on ads
                </p>
-               <p className="bento-num spend-top-big">{cash(top.spend, unit, rate)}</p>
-               {rate ? <p className="spend-top-quiet">{cash(top.spend, other, rate)}</p> : null}
+               <p className="bento-num spend-top-big">{cash(spent, unit, rate)}</p>
+               {rate ? <p className="spend-top-quiet">{cash(spent, other, rate)}</p> : null}
             </div>
-
-            <div className="bento-box" data-tone="white">
-               <p className="spend-top-label">
-                  <AdsIcon name="spend-account" size={36} />
-                  One new account costs
-               </p>
-               <p className="bento-num spend-top-big">{spanWords(top.account, unit, rate)}</p>
-               <p className="bento-dim">
-                  {all.account
-                     ? 'Low: every new account. High: only those with our ad tag. The tag often gets lost, so the true cost is in between.'
-                     : 'No new account in these days yet.'}
-               </p>
-            </div>
-
-            <div className="bento-box" data-tone="white">
-               <p className="spend-top-label">
-                  <AdsIcon name="spend-target" size={36} />
-                  One borrower who paid back costs
-               </p>
-               {paid ? (
-                  <>
-                     <p className="bento-num spend-top-big">{spanWords(top.repaid, unit, rate)}</p>
-                     {target !== null && far > 0 ? (
-                        <div className="spend-aim" aria-hidden>
-                           <span
-                              className="spend-aim-span"
-                              data-open={top.repaid.high === null ? '' : undefined}
-                              style={{
-                                 left: at(top.repaid.low ?? 0),
-                                 right: top.repaid.high === null ? 0 : `calc(100% - ${at(top.repaid.high)})`
-                              }}
-                           />
-                           <span className="spend-aim-target" style={{ left: at(target) }} />
-                        </div>
+            {TOP_STEPS.map((step) => {
+               const people = report.people[scope][step.key];
+               return (
+                  <div key={step.key} className="bento-box" data-tone={step.key === 'funded' ? 'butter' : 'white'}>
+                     <p className="spend-top-label">
+                        <AdsIcon name={step.icon} size={36} />
+                        {step.label}
+                     </p>
+                     <p className="bento-num spend-top-big">{people ? cash(costOf(report, scope, step.key), unit, rate) : 'Nobody yet'}</p>
+                     {people ? (
+                        <p className="spend-top-sum">
+                           {cash(spent, unit, rate)} ÷ {count(people)} {people === 1 ? stepOne(step.key) : step.many}
+                        </p>
                      ) : null}
-                     {all.repaid < FEW ? <span className="spend-few">Too few to trust</span> : null}
-                  </>
-               ) : (
-                  <>
-                     <p className="bento-num spend-top-big">{all.funded ? 'Nobody paid back yet' : 'No loans yet'}</p>
-                     <BentoState tone="plain">
-                        {all.funded
-                           ? report.firstDueOn
-                              ? `The first loan is due on ${dayWords(report.firstDueOn)}.`
-                              : 'No loan is due yet.'
-                           : top.furthest
-                             ? `The furthest so far: ${top.furthest.label}.`
-                             : 'Nobody made an account yet.'}
-                     </BentoState>
-                  </>
-               )}
-            </div>
+                     {people > 0 && people < FEW ? <span className="spend-few">Too few to trust</span> : null}
+                     {step.key === 'funded' && report.people.all.funded ? <p className="spend-top-from">{cameWords(report)}</p> : null}
+                  </div>
+               );
+            })}
          </div>
+
+         {running.length ? (
+            <div className="spend-running">
+               <p className="spend-running-label">{running.length === 1 ? 'The ad running now' : 'The ads running now'}</p>
+               {running.map((ad) => (
+                  <AdsPoster key={ad.id} ad={ad} picture={(ad.poster && posters[ad.poster]) || null} />
+               ))}
+            </div>
+         ) : null}
 
          <StatGrid className="spend-tiles spend-top-tiles">
             <Stat
@@ -302,25 +307,30 @@ function Top({ now, report, unit }: { now: number; report: AdsReport; unit: AdsM
                {count(days)}
             </Stat>
             <Stat label="Spent a day">
-               {over.length && top.spend > 0 ? cash(over.reduce((sum, day) => sum + day.spend, 0) / over.length, unit, rate) : '–'}
+               {over.length && spent > 0 ? cash(over.reduce((sum, day) => sum + day.spend, 0) / over.length, unit, rate) : '–'}
             </Stat>
             <Stat label="Budget a day" note={report.dailyBudget > 0 ? undefined : 'No ad is running'}>
                {report.dailyBudget > 0 ? cash(report.dailyBudget, unit, rate) : '–'}
             </Stat>
+            <Stat
+               label="One who paid back"
+               note={
+                  counted.repaid
+                     ? counted.repaid < FEW
+                        ? 'Too few to trust'
+                        : undefined
+                     : report.firstDueOn
+                       ? `First loan due ${dayWords(report.firstDueOn)}`
+                       : undefined
+               }
+               tone="white"
+            >
+               {counted.repaid ? cash(costOf(report, scope, 'repaid'), unit, rate) : 'Nobody yet'}
+            </Stat>
             <Stat label="Target" note="For one who paid back" tone="white">
                {targetWords}
             </Stat>
-            <Stat label="Got a loan" tone="white">
-               {count(all.funded)}
-            </Stat>
-            <Stat label="Paid back" tone="white">
-               {count(all.repaid)}
-            </Stat>
-            <Stat
-               label="Loans not due yet"
-               note={report.notDueYet > 0 && report.firstDueOn ? `First due ${dayWords(report.firstDueOn)}` : undefined}
-               tone="white"
-            >
+            <Stat label="Loans not due yet" tone="white">
                {count(report.notDueYet)}
             </Stat>
          </StatGrid>

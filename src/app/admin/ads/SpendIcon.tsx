@@ -25,7 +25,11 @@ export type AdsIconName =
    | 'spend-where'
    | 'spend-target'
    | 'spend-item'
-   | 'spend-back';
+   | 'spend-back'
+   | 'spend-booked'
+   | 'spend-interview'
+   | 'spend-budget'
+   | 'spend-know';
 
 export function AdsIcon({ name, size = 32, fallback = null }: { name: AdsIconName; size?: number; fallback?: ReactNode }) {
    const [gone, setGone] = useState(false);

@@ -25,7 +25,7 @@ export default function AdsDaysChart({ days, now, unit, thbPerUsd, scope, update
    const [show, setShow] = useState<Show>('spend');
    const sign = unit === 'usd' ? '$' : '฿';
    const inUnit = (baht: number) => (unit === 'usd' && thbPerUsd ? baht / thbPerUsd : baht);
-   const accountsOf = (day: AdsDay) => (scope === 'tagged' ? day.tagged : day.accounts);
+   const accountsOf = (day: AdsDay) => (scope === 'tagged' ? day.tagged : scope === 'facebook' ? day.facebook : day.accounts);
    const points = days.map((day) => {
       const accounts = accountsOf(day);
       const cost = accounts > 0 && day.spend > 0 ? day.spend / accounts : null;
@@ -43,7 +43,7 @@ export default function AdsDaysChart({ days, now, unit, thbPerUsd, scope, update
    const top = ticks[ticks.length - 1];
    const whole = ticks.every(Number.isInteger);
    const axisMoney = (value: number) => `${sign}${value.toLocaleString('en-US', { maximumFractionDigits: whole ? 0 : 2 })}`;
-   const who = scope === 'tagged' ? 'new accounts with our ad tag' : 'new accounts';
+   const who = scope === 'tagged' ? 'new accounts with our ad tag' : scope === 'facebook' ? 'new accounts from Facebook' : 'new accounts';
 
    const spent = days.reduce((sum, day) => sum + day.spend, 0);
    const accounts = days.reduce((sum, day) => sum + accountsOf(day), 0);
@@ -76,16 +76,19 @@ export default function AdsDaysChart({ days, now, unit, thbPerUsd, scope, update
                : show === 'accounts'
                  ? scope === 'tagged'
                     ? 'Only accounts that carry our ad tag.'
-                    : 'Every new account of the day, also those that came without the ad.'
+                    : scope === 'facebook'
+                      ? 'New accounts that Facebook or Instagram sent us.'
+                      : 'Every new account of the day, also those that came another way.'
                  : 'What Meta charged that day.'
          }
          state={days.length ? 'ready' : 'empty'}
          table={{
-            columns: ['Day', 'Spent', 'New accounts', 'With our ad tag', 'Cost of one'],
+            columns: ['Day', 'Spent', 'New accounts', 'From Facebook', 'With our ad tag', 'Cost of one'],
             rows: days.map((day, i) => [
                dayWords(day.day),
                cash(day.spend, unit, thbPerUsd),
                count(day.accounts),
+               count(day.facebook),
                count(day.tagged),
                cash(points[i].costBaht, unit, thbPerUsd)
             ])
