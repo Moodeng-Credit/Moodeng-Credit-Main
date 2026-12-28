@@ -211,6 +211,7 @@ describe('what a recording may carry of a request', () => {
          'admin_open_team_notes',
          'admin_claude_reads',
          'admin_claude_line',
+         'admin_claude_skill',
          'admin_judge_claude_read',
          'admin_team_note_remind'
       ])

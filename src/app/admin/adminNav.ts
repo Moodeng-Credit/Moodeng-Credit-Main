@@ -19,6 +19,7 @@ export type AdminTab =
    | 'proof-requests'
    | 'rejected'
    | 'ai-rules'
+   | 'claude-rules'
    // Money
    | 'collect'
    | 'loans'
@@ -77,7 +78,8 @@ export const navGroups: NavGroup[] = [
          { id: 'income-docs', label: 'Income papers', section: 'Papers' },
          { id: 'proof-requests', label: 'Proof requests', section: 'Papers' },
          { id: 'rejected', label: 'Rejected', section: 'Look back' },
-         { id: 'ai-rules', label: 'AI rules', section: 'Look back' }
+         { id: 'ai-rules', label: 'AI rules', section: 'Look back' },
+         { id: 'claude-rules', label: 'Claude’s rules', section: 'Look back' }
       ]
    },
    {

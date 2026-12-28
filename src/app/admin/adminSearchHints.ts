@@ -21,6 +21,8 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    rejected: 'Everyone who was turned down, when and why; declined, closed accounts, reopen',
    'ai-rules':
       'Every rule the AI and our checks follow, drawn as a map: automatic no, points off, a person decides; why was someone turned down; test one answer per area, rules that clash, today and by area side by side',
+   'claude-rules':
+      'The rules Claude follows when it reads people’s papers, and a file to use them in your own Claude; skill, download, readme, moodeng-credit.zip, team, how Claude checks a paper',
    collect:
       'Everyone who owes money soon or is late, by how late, with the last contact, promises, message, call, extend, refund; overdue, coming due, due today, call today, chase, collections, late payers, extensions, more days, refunds, settle, default, recovery',
    loans: 'Every loan: search, filter, status, funded, repaid, late; loan list, loan explorer',
