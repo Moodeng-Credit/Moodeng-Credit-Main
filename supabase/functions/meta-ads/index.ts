@@ -2,17 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { isServerCaller } from '../_shared/internalAuth.ts';
-import {
-   type AdRow,
-   ASKS,
-   dailyBudgetOf,
-   itemsOf,
-   MetaRefused,
-   READ_AGAIN_DAYS,
-   readMeta,
-   rowsOf,
-   saneThb
-} from '../_shared/metaAds.ts';
+import { type AdRow, ASKS, dailyBudgetOf, itemsOf, MetaRefused, READ_AGAIN_DAYS, readMeta, rowsOf, saneThb } from '../_shared/metaAds.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 
 // Reads our Facebook ads (spend, clicks, sign-ups, who saw them) and saves them for Admin → Money → Facebook ads.

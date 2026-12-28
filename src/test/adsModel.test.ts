@@ -52,9 +52,14 @@ describe('Facebook ads: what one person costs at every step', () => {
    });
 
    it('writes money and shares plainly', () => {
-      expect([money(4, 'usd', 32), money(4, 'thb', 32), money(12_345, 'thb', 32), money(0, 'usd', 32), money(null, 'thb', 32), money(5, 'usd', null)]).toEqual([
-         '$0.13', '฿4.00', '฿12,345', '$0', '–', '–'
-      ]);
+      expect([
+         money(4, 'usd', 32),
+         money(4, 'thb', 32),
+         money(12_345, 'thb', 32),
+         money(0, 'usd', 32),
+         money(null, 'thb', 32),
+         money(5, 'usd', null)
+      ]).toEqual(['$0.13', '฿4.00', '฿12,345', '$0', '–', '–']);
       expect([share(0.004), share(0), share(0.456), share(null)]).toEqual(['under 1%', '0%', '46%', '–']);
    });
 
@@ -62,7 +67,10 @@ describe('Facebook ads: what one person costs at every step', () => {
       const report: AdsReport = adsFixture;
       for (const kind of ['age', 'gender', 'place', 'phone'] as const) {
          for (const step of ADS_STEPS) {
-            expect(report.slices[kind].reduce((sum, s) => sum + (s.people?.all[step.key] ?? 0), 0), `${kind} ${step.key}`).toBe(report.people.all[step.key]);
+            expect(
+               report.slices[kind].reduce((sum, s) => sum + (s.people?.all[step.key] ?? 0), 0),
+               `${kind} ${step.key}`
+            ).toBe(report.people.all[step.key]);
          }
       }
       const stopped = report.stopped.reduce((sum, row) => sum + row.people.all, 0);

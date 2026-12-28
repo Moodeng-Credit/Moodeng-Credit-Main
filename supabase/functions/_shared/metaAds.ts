@@ -101,11 +101,17 @@ function groupOf(kind: AdKind, raw: Raw): { key: string; label: string } {
    if (kind === 'ad') return { key: text(raw.ad_id), label: text(raw.ad_name) || 'No name' };
    if (kind === 'age') {
       const age = text(raw.age);
-      return /^\d/.test(age) ? { key: age, label: age.replace('-', ' to ').replace('65+', '65 and over') } : { key: 'unknown', label: 'Not known' };
+      return /^\d/.test(age)
+         ? { key: age, label: age.replace('-', ' to ').replace('65+', '65 and over') }
+         : { key: 'unknown', label: 'Not known' };
    }
    if (kind === 'gender') {
       const gender = text(raw.gender);
-      return gender === 'female' ? { key: 'female', label: 'Women' } : gender === 'male' ? { key: 'male', label: 'Men' } : { key: 'unknown', label: 'Not known' };
+      return gender === 'female'
+         ? { key: 'female', label: 'Women' }
+         : gender === 'male'
+           ? { key: 'male', label: 'Men' }
+           : { key: 'unknown', label: 'Not known' };
    }
    if (kind === 'place') {
       const region = text(raw.region);
@@ -148,7 +154,8 @@ export function itemsOf(raws: readonly Raw[]): AdItem[] {
    const out = new Map<string, AdItem>();
    for (const raw of raws) {
       const id = text(raw.ad_id);
-      if (id) out.set(id, { id, name: text(raw.ad_name) || 'No name', campaign_id: text(raw.campaign_id), campaign: text(raw.campaign_name) });
+      if (id)
+         out.set(id, { id, name: text(raw.ad_name) || 'No name', campaign_id: text(raw.campaign_id), campaign: text(raw.campaign_name) });
    }
    return [...out.values()];
 }
@@ -160,7 +167,11 @@ export function dailyBudgetOf(campaigns: readonly Raw[], adsets: readonly Raw[])
    let satang = 0;
    for (const campaign of live) {
       const own = num(campaign.daily_budget);
-      satang += own || running(adsets).filter((set) => set.campaign_id === campaign.id).reduce((sum, set) => sum + num(set.daily_budget), 0);
+      satang +=
+         own ||
+         running(adsets)
+            .filter((set) => set.campaign_id === campaign.id)
+            .reduce((sum, set) => sum + num(set.daily_budget), 0);
    }
    return satang / 100;
 }
@@ -168,7 +179,8 @@ export function dailyBudgetOf(campaigns: readonly Raw[], adsets: readonly Raw[])
 /** Why Meta said no, in words for the page. Never its own message: that can hold the key. */
 export function refusalWords(status: number, code: number | null): string {
    if (code === 190 || status === 401) return 'The Facebook key stopped working. Make a new one.';
-   if (code === 10 || code === 200 || (code !== null && code >= 200 && code < 300)) return 'The Facebook key may not read these ads any more.';
+   if (code === 10 || code === 200 || (code !== null && code >= 200 && code < 300))
+      return 'The Facebook key may not read these ads any more.';
    if (code === 4 || code === 17 || code === 32 || code === 613 || (code !== null && code >= 80000 && code <= 80014)) {
       return 'Facebook says we asked too often. It works again by itself.';
    }

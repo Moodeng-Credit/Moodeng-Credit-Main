@@ -17,10 +17,11 @@ import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
+const AdsHomeCard = lazy(() => import('@/app/admin/ads/AdsHomeCard'));
 
 // Admin → Home: the first screen, for today's work. "Are people paying us back?" on top, as George asked; then the late
 // people to write to; then who is close to a loan, a card each; then what waits for our yes or no (this week only), as
-// numbers: the cards name the people. Money and charts,
+// numbers: the cards name the people; then what the Facebook ads cost. Money and charts,
 // and what changed since the last look, stay shut until somebody opens them, so the page is short and reads the database
 // only for what is on it. The daily data check is one line.
 
@@ -74,6 +75,7 @@ export function AdminHomeLayout({
    late,
    close,
    work,
+   ads,
    money,
    charts,
    changes,
@@ -86,6 +88,8 @@ export function AdminHomeLayout({
    /** Who is close to a loan. */
    close: ReactNode;
    work: ReactNode;
+   /** What the Facebook ads cost, one small card. */
+   ads?: ReactNode;
    /** Only put on the page once its fold is opened. */
    money?: ReactNode;
    charts?: ReactNode;
@@ -102,6 +106,7 @@ export function AdminHomeLayout({
          {late}
          {close}
          {work}
+         {ads}
          {money ? (
             <HomeFold
                hint="Owed, due today and late, and what should come back"
@@ -132,6 +137,11 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
    const lateInMenu = extraGroups?.find((group) => group.key === 'late');
    return (
       <AdminHomeLayout
+         ads={
+            <Suspense fallback={null}>
+               <AdsHomeCard onOpen={() => onOpen('ads')} />
+            </Suspense>
+         }
          changes={<SinceLastLooked />}
          charts={charts}
          check={<DailyCheckNote check={dailyCheck} loaded={loaded} onOpen={onOpen} />}
