@@ -5,6 +5,7 @@ import { type ReactNode, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 import '@/app/admin/bento/home.css';
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 
 // Admin → Home: a part that stays shut until somebody wants it. What is inside is only put on the page while it is
 // open (a closed <details> would still load everything, and each chart reads the database), and taken off again when
@@ -33,6 +34,7 @@ function saveOpen(id: string, open: boolean) {
 export default function HomeFold({
    id,
    title,
+   art,
    hint,
    startOpen,
    children
@@ -40,6 +42,8 @@ export default function HomeFold({
    /** Its name in storage: one per fold. */
    id: string;
    title: string;
+   /** The picture before its name. */
+   art: BentoIconName;
    /** One line that says what is inside, shown while it is shut. */
    hint: string;
    /** For the look check: open or shut whatever was remembered. */
@@ -56,7 +60,10 @@ export default function HomeFold({
       <section className="home-fold" data-open={open ? '' : undefined}>
          <h3>
             <button aria-controls={panel} aria-expanded={open} className="home-fold-head" onClick={toggle} type="button">
-               <span className="home-fold-title">{title}</span>
+               <span className="home-fold-title">
+                  <BentoIcon inline name={art} size={26} />
+                  {title}
+               </span>
                <span className="home-fold-hint">{open ? 'Tap to close' : hint}</span>
                <ChevronDown aria-hidden className="home-fold-arrow" size={22} strokeWidth={2.6} />
             </button>

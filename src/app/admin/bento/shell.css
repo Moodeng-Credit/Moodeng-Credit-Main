@@ -114,22 +114,18 @@
    width: 100%;
    min-height: 44px;
    align-items: center;
-   gap: 10px;
-   padding: 0 10px;
+   gap: 8px;
+   padding: 0 8px;
    border-radius: 14px;
    font-size: 16px;
    font-weight: 600;
    text-align: left;
 }
-.bento-side-area svg {
-   width: 20px;
-   height: 20px;
-   flex: none;
-   color: var(--bento-ink2);
-}
-.bento-side-area .bento-side-fold {
+.bento-side-fold {
    width: 16px;
    height: 16px;
+   flex: none;
+   color: var(--bento-ink2);
    transition: transform 0.15s;
 }
 .bento-side-area[data-active] {
@@ -141,12 +137,12 @@
    background: #f8f3ff;
 }
 .bento-side-tools {
-   margin: 2px 0 8px 19px;
-   padding-left: 8px;
+   margin: 2px 0 8px 6px;
+   padding-left: 3px;
    border-left: 3px solid var(--bento-taro);
 }
 .bento-side-heading {
-   padding: 10px 10px 3px;
+   padding: 10px 6px 3px;
    color: var(--bento-ink2);
    font-size: 14px;
    font-weight: 700;
@@ -156,8 +152,8 @@
    width: 100%;
    min-height: 44px;
    align-items: center;
-   gap: 8px;
-   padding: 6px 10px;
+   gap: 6px;
+   padding: 6px;
    border-radius: 13px;
    font-size: 16px;
    line-height: 1.2;
@@ -173,6 +169,12 @@
    box-shadow: 0 4px 0 #3f0594;
    color: #fff;
    font-weight: 700;
+}
+/* Purple on purple would be lost: the open page's picture stands on a white sticker, no bigger than before. */
+.bento-side-tool[aria-current='page'] img {
+   padding: 1px;
+   border-radius: 6px;
+   background: #fff;
 }
 .bento-side-count {
    min-width: 24px;

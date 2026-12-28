@@ -14,6 +14,7 @@ import LatePeople from '@/app/admin/home/LatePeople';
 import RecentPeopleStrip from '@/app/admin/home/RecentPeopleStrip';
 import SinceLastLooked from '@/app/admin/home/SinceLastLooked';
 import MoneyForecastPanel from '@/app/admin/MoneyForecastPanel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 
 // Its own chunk: the chart library loads only here.
 const RepaymentPanel = lazy(() => import('@/app/admin/RepaymentPanel'));
@@ -109,6 +110,7 @@ export function AdminHomeLayout({
          {ads}
          {money ? (
             <HomeFold
+               art="loan"
                hint="Owed, due today and late, and what should come back"
                id="money"
                startOpen={foldsOpen}
@@ -118,12 +120,18 @@ export function AdminHomeLayout({
             </HomeFold>
          ) : null}
          {charts ? (
-            <HomeFold hint="Loans, approvals and sign-ups over time" id="charts" startOpen={foldsOpen} title="Charts">
+            <HomeFold art="bars" hint="Loans, approvals and sign-ups over time" id="charts" startOpen={foldsOpen} title="Charts">
                {charts}
             </HomeFold>
          ) : null}
          {changes ? (
-            <HomeFold hint="Approvals, loans and repayments since you last looked" id="changes" startOpen={foldsOpen} title="What changed">
+            <HomeFold
+               art="bell"
+               hint="Approvals, loans and repayments since you last looked"
+               id="changes"
+               startOpen={foldsOpen}
+               title="What changed"
+            >
                {changes}
             </HomeFold>
          ) : null}
@@ -157,7 +165,14 @@ export default function AdminHome({ loaded, dailyCheck, onOpen, moneyToday, char
          repayment={
             <Suspense
                fallback={
-                  <Panel title="Are people paying us back?">
+                  <Panel
+                     title={
+                        <>
+                           <BentoIcon inline name="piggy" size={24} />
+                           Are people paying us back?
+                        </>
+                     }
+                  >
                      <p className="text-sm text-[#a89bb8]">Loading…</p>
                   </Panel>
                }
