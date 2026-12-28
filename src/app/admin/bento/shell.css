@@ -265,13 +265,13 @@
 .bento-search input {
    outline: none;
 }
+/* All of them on screen, always: what does not fit goes on the next line, never off the edge. */
 .bento-decisions {
    display: flex;
-   gap: 8px;
-   margin: 10px -12px 0 0;
-   padding: 0 12px 4px 1px;
-   overflow-x: auto;
-   scrollbar-width: none;
+   flex-wrap: wrap;
+   gap: 6px;
+   margin-top: 10px;
+   padding-bottom: 4px;
 }
 .bento-decision {
    display: inline-flex;
@@ -279,7 +279,7 @@
    flex: none;
    align-items: center;
    gap: 6px;
-   padding: 0 13px;
+   padding: 0 11px;
    border-radius: 18px;
    background: #fff;
    font-size: 15px;
@@ -314,6 +314,24 @@
    }
    .bento-top-where {
       display: block;
+   }
+}
+/* On a phone only the search row stays on top; the counts take the lines they need and scroll away with the page. */
+@media (max-width: 639px) {
+   .bento-top {
+      display: contents;
+   }
+   .bento-top-row {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      padding: 12px 12px 8px;
+      background: rgb(236 226 252 / 0.92);
+      backdrop-filter: blur(8px);
+   }
+   .bento-decisions {
+      margin-top: 2px;
+      padding: 0 12px 4px;
    }
 }
 @media (prefers-reduced-motion: reduce) {

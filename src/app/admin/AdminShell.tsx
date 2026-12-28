@@ -113,17 +113,21 @@ export default function AdminShell({
       []
    );
 
-   // How tall the top bar is right now (its chips can wrap), for what sticks or scrolls under it.
+   // How tall the part that stays on top is right now, for what sticks or scrolls under it: the whole bar with its chips,
+   // on a phone the search row only (the bar itself has no box there, see shell.css).
    const shellRef = useRef<HTMLElement>(null);
    const topRef = useRef<HTMLElement>(null);
+   const topRowRef = useRef<HTMLDivElement>(null);
    useLayoutEffect(() => {
       const top = topRef.current;
-      if (!top) return undefined;
-      const read = () => shellRef.current?.style.setProperty('--bento-top-h', `${Math.ceil(top.offsetHeight)}px`);
+      const row = topRowRef.current;
+      if (!top || !row) return undefined;
+      const read = () => shellRef.current?.style.setProperty('--bento-top-h', `${Math.ceil(top.offsetHeight || row.offsetHeight)}px`);
       read();
       if (typeof ResizeObserver === 'undefined') return undefined;
       const seen = new ResizeObserver(read);
       seen.observe(top);
+      seen.observe(row);
       return () => seen.disconnect();
    }, []);
 
@@ -252,7 +256,7 @@ export default function AdminShell({
 
          <div className="min-w-0">
             <header ref={topRef} className="bento-top">
-               <div className="bento-top-row">
+               <div ref={topRowRef} className="bento-top-row">
                   <button
                      type="button"
                      aria-label="Open menu"
