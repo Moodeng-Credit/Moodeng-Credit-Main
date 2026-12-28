@@ -1,7 +1,9 @@
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { askJson, ChatLine } from './chatAnswers.ts';
 import { tellAboutQuestions } from './questionsNudge.ts';
-import { findSettled, keepSure, type OpenQuestion, saveSettled, type Settled, settledInLines } from './settledInChat.ts';
+import { keepSure, lookSettled, type OpenQuestion, saveSettled, type Settled, settledChatText, settledInLines } from './settledInChat.ts';
+
+const SENT = '2026-12-28T02:30:00+00:00';
 
 // Made-up people and shops only.
 const line = (n: number, who: 'us' | 'them', text: string): ChatLine => ({ n, who, text, at: `2026-12-28T0${n}:00:00+0000`, mid: `m${n}`, fresh: false });
@@ -20,11 +22,11 @@ const ANSWER = { id: 'q1', state: 'answered', line: 2, words: 'Demo Shop is the 
 const CLEAR = { id: 'p6', state: 'cleared', line: 3, words: 'Your $100 payments are clear now.' };
 
 Deno.test('settled: their own answer, and our own "it is clear"', () => {
-   const got = settledInLines(says(ANSWER, CLEAR), OPEN, LINES);
+   const got = settledInLines(says(ANSWER, CLEAR), OPEN, LINES, SENT);
    assertEquals(got.map((s) => [s.id, s.how, s.at]), [['p6', 'cleared', LINES[2].at], ['q1', 'answered', LINES[1].at]]);
 });
 Deno.test('still open: wrong side, words nobody wrote, a paper "answered" in words, two answers, a password', () => {
-   const none = (x: unknown, open = OPEN, lines = LINES) => assertEquals(settledInLines(x, open, lines), []);
+   const none = (x: unknown, open = OPEN, lines = LINES) => assertEquals(settledInLines(x, open, lines, SENT), []);
    none(says({ ...ANSWER, line: 1 }));
    none(says({ ...CLEAR, line: 4, words: 'I already sent the files' }));
    none(says({ ...CLEAR, state: 'answered', line: 4, words: 'I already sent the files' }));
@@ -36,27 +38,38 @@ Deno.test('still open: wrong side, words nobody wrote, a paper "answered" in wor
    none(null);
    none({ questions: 'x' });
 });
+Deno.test('"nothing more to send": papers only, by a person, after the paper came', () => {
+   const more = { id: 'p6', state: 'nothing_more', line: 3, words: 'Thank you!' };
+   const got = (x: unknown, lines = LINES, sent = SENT) => settledInLines(says(x), OPEN, lines, sent).map((s) => s.how);
+   assertEquals(got(more), ['nothing_more']);
+   assertEquals(got(more, LINES, '2026-12-28T04:00:00+00:00'), []);
+   assertEquals(got(more, LINES, ''), []);
+   assertEquals(got({ ...more, id: 'q1' }), []);
+   const bySystem = LINES.map((l) => (l.n === 3 ? { ...l, source: 'web' } : l));
+   assertEquals([...got(more, bySystem), ...got(CLEAR, bySystem)], []);
+   assert(settledChatText(bySystem).includes('[3] SYSTEM, 12-28 03:00: Thank you!') && settledChatText(LINES).includes('[3] TEAM, ') && settledChatText(LINES).includes('[4] THEM, '));
+});
 Deno.test('the second look: only a clear yes stays', () => {
-   const two = settledInLines(says(ANSWER, CLEAR), OPEN, LINES);
+   const two = settledInLines(says(ANSWER, CLEAR), OPEN, LINES, SENT);
    assertEquals(keepSure(two, { items: [{ i: 1, ok: false }, { i: 2, ok: true }] }).map((s) => s.id), ['q1']);
    assertEquals(keepSure(two, { items: [{ i: 1, ok: 'yes' }] }), []);
    assertEquals(keepSure(two, null), []);
 });
-Deno.test('findSettled: two looks; no chat or nothing found = no second one; no answer from the AI = it throws', async () => {
+Deno.test('lookSettled: two looks; no chat or nothing found = no second one; no answer from the AI = it throws', async () => {
    const asked: string[] = [];
    const ai = (first: unknown) => ((feature: string) => (asked.push(feature), Promise.resolve(feature === 'chat_settled' ? first : { items: [{ i: 1, ok: true }] }))) as typeof askJson;
-   assertEquals((await findSettled(LINES, OPEN, ai(says(ANSWER)))).map((s) => s.id), ['q1']);
+   assertEquals((await lookSettled(LINES, OPEN, SENT, ai(says(ANSWER)))).sure.map((s) => s.id), ['q1']);
    assertEquals(asked, ['chat_settled', 'chat_settled_check']);
-   assertEquals(await findSettled(LINES, OPEN, ai(says({ id: 'q1', state: 'open' }))), []);
+   assertEquals(await lookSettled(LINES, OPEN, SENT, ai(says({ id: 'q1', state: 'open' }))), { found: [], sure: [] });
    assertEquals(asked.length, 3);
-   assertEquals(await findSettled([], OPEN, ai(says(ANSWER))), []);
+   assertEquals(await lookSettled([], OPEN, SENT, ai(says(ANSWER))), { found: [], sure: [] });
    assertEquals(asked.length, 3);
-   await assertRejects(() => findSettled(LINES, OPEN, (() => Promise.reject(new Error('down'))) as typeof askJson));
+   await assertRejects(() => lookSettled(LINES, OPEN, SENT, (() => Promise.reject(new Error('down'))) as typeof askJson));
 });
 Deno.test('saved: their words as their answer, ours apart from it; closed or failed = not saved', async () => {
    const calls: Array<[string, Record<string, unknown>]> = [];
    const svc = (data: unknown, error: unknown = null) => ({ rpc: (fn: string, a: Record<string, unknown>) => (calls.push([fn, a]), Promise.resolve({ data, error })) });
-   const both = settledInLines(says(ANSWER, CLEAR), OPEN, LINES);
+   const both = settledInLines(says(ANSWER, CLEAR), OPEN, LINES, SENT);
    assert(await saveSettled(svc(1), 'd', 'u', both));
    assertEquals(calls.map((c) => [c[0], c[1].p_qid, c[1].p_via]), [['paper_question_settled', 'p6', undefined], ['save_income_doc_answer', 'q1', 'messenger']]);
    assert(!(await saveSettled(svc(-1), 'd', 'u', both)) && !(await saveSettled(svc(false), 'd', 'u', both)) && !(await saveSettled(svc(null, { message: 'x' }), 'd', 'u', both)));

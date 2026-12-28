@@ -53,7 +53,7 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          const would = [];
          for (const i of items) {
             const url = i.files_only ? `${SITE}/send/…` : answerUrl(null);
-            const settled = await out.settled(svc, i.psid, i.open ?? []).catch(() => 'chat not readable: nothing would go out');
+            const settled = await out.settled(svc, i.psid, i.open ?? [], i.doc).catch(() => 'chat not readable: nothing would go out');
             would.push({ user: i.user_id, doc: i.doc, messenger_takes_it: await out.takes(i.psid), settled, text: nudgeText(i.question, i.count, langOf(i.locale, i.market), url, i.files_only === true, i.request === true) });
          }
          return { on: on === true, would };
@@ -74,7 +74,7 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          // Settled in the chat already? Can't tell = nothing goes out, and it looks again in 3 hours.
          let settled;
          try {
-            settled = await out.settled(svc, i.psid, i.open ?? []);
+            settled = await out.settled(svc, i.psid, i.open ?? [], i.doc);
          } catch (err) {
             console.error('questions nudge: chat not read', err instanceof Error ? err.message.slice(0, 120) : 'error');
             continue;
