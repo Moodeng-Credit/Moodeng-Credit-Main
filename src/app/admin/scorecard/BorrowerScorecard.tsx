@@ -30,6 +30,7 @@ import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 import { isVagueReason } from '@/lib/sickReason';
 import { getLoanSickInfo } from '@/lib/sickReasonApi';
+import { trackPageLoad } from '@/lib/staleChunkReload';
 
 import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -43,7 +44,11 @@ import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supa
 /** Below this width (the call sheet's left column) each row stacks: the facts go under the name. */
 const NARROW_PX = 520;
 // The big view brings its own styles and is opened by few: not part of the card's own download.
-const FileViewer = lazy(() => import('@/app/admin/user/files/FileViewer'));
+const loadViewer = () => import('@/app/admin/user/files/FileViewer');
+const FileViewer = lazy(loadViewer);
+/** Ahead of the tap. trackPageLoad: a file gone after an update must not reload the page because the pointer passed by; the
+ *  tap still does. */
+const warmViewer = () => void trackPageLoad(loadViewer).catch(() => undefined);
 
 function Skeleton() {
    return (
@@ -228,6 +233,13 @@ export default function BorrowerScorecard({
    const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
    const { rows, about, order, files, isOpen } = useRowPapers(userId);
+   const papers = {
+      ...rows,
+      warm: () => {
+         rows.warm?.();
+         warmViewer();
+      }
+   };
 
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
 
@@ -270,7 +282,7 @@ export default function BorrowerScorecard({
                landed={landed}
                narrow={narrow}
                notes={paperNotes}
-               papers={rows}
+               papers={papers}
                payslipInOtherName={payslipNotTheirs(doubts)}
                said={said}
                user={loaded?.dossier?.user}
