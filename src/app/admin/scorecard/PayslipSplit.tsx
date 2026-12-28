@@ -1,21 +1,4 @@
-import {
-   Baby,
-   Banknote,
-   Building2,
-   Calculator,
-   CalendarDays,
-   CircleHelp,
-   Clock,
-   Gift,
-   HandCoins,
-   Landmark,
-   type LucideIcon,
-   MessageCircleQuestion,
-   PiggyBank,
-   ReceiptText,
-   UsersRound
-} from 'lucide-react';
-
+import type { BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import { dayMonth } from '@/app/admin/scorecard/evidenceRows';
 import { BoxPair, MoreDetail } from '@/app/admin/scorecard/FoldBox';
 import { govCheck, govVerdict } from '@/app/admin/scorecard/govDeductions';
@@ -108,7 +91,7 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
                   key={b.key}
                   label={b.label}
                   fill={BAR_FILL[b.key]}
-                  icon={BAR_ICON[b.key]}
+                  art={BAR_ART[b.key]}
                   name={b.key}
                   note={b.lines.length ? <LineNames labels={b.lines.map((l) => l.label)} /> : undefined}
                   // The last one alone in its row takes the row.
@@ -122,13 +105,13 @@ function Split({ bar, money }: { bar: BarPart[]; money: Money }) {
    );
 }
 
-const BAR_ICON: Record<BarPart['key'], LucideIcon> = {
-   government: Landmark,
-   loans: HandCoins,
-   attendance: Clock,
-   company: Building2,
-   unexplained: CircleHelp,
-   left: PiggyBank
+const BAR_ART: Record<BarPart['key'], BentoIconName> = {
+   government: 'bank',
+   loans: 'loan',
+   attendance: 'clock',
+   company: 'office',
+   unexplained: 'look',
+   left: 'piggy'
 };
 
 type Gov = { check: ReturnType<typeof govCheck>; fund: string; one: boolean };
@@ -157,16 +140,16 @@ function GovBlock({ gov, money, wide }: { gov: Gov; money: Money; wide: boolean 
          ) : null}
          <StatGrid>
             {partly ? (
-               <Stat icon={ReceiptText} label={`Listed on ${partly.count} of ${partly.of} payslips`}>
+               <Stat art="payslip" label={`Listed on ${partly.count} of ${partly.of} payslips`}>
                   {money(partly.php)}
                </Stat>
             ) : seenPhp != null ? (
-               <Stat icon={ReceiptText} label={`On the payslip${gov.one ? '' : 's'}`}>
+               <Stat art="payslip" label={`On the payslip${gov.one ? '' : 's'}`}>
                   {money(seenPhp)}
                </Stat>
             ) : null}
             <Stat
-               icon={Calculator}
+               art="rates"
                label={`By the official rates${partly ? ', whole month' : ''}`}
                note="Our estimate"
                wide={!partly && seenPhp == null}
@@ -226,8 +209,15 @@ function EachPayslip({ income, money, narrow }: { income: IncomePicture; money: 
                         {money(p.net)}
                      </Stat>
                      {taken.length ? (
-                        taken.map((b) => (
-                           <Stat key={b.key} label={`Taken: ${b.label}`} small tone="white">
+                        taken.map((b, i) => (
+                           <Stat
+                              key={b.key}
+                              label={`Taken: ${b.label}`}
+                              small
+                              tone="white"
+                              // Alone in its row: the whole row.
+                              wide={narrow && taken.length % 2 === 1 && i === taken.length - 1}
+                           >
                               {money(b.php)}
                            </Stat>
                         ))
@@ -304,7 +294,7 @@ export function PayslipSplit({
                {/* The figure of a usual month, the same one the row above says: 13th-month or bonus pay has its own box. */}
                <Stat
                   big
-                  icon={Banknote}
+                  art="pay"
                   label={!month ? 'Received' : weeks ? `Received in ${month.count} weeks` : 'Received a month'}
                   note={month ? `${plural(month.count)}${dates ? `, ${dates}` : ''}` : (dates ?? 'Dates not read')}
                   testid={month ? 'payslip-month' : 'payslip-one'}
@@ -313,12 +303,12 @@ export function PayslipSplit({
                >
                   {money(month?.oneTime?.normalNet ?? drawn.net)}
                </Stat>
-               <Stat icon={ReceiptText} label="Before deductions" name="gross">
+               <Stat art="payslip" label="Before deductions" name="gross">
                   {money(drawn.gross - (month?.oneTime?.php ?? 0))}
                </Stat>
                {month?.oneTime ? (
                   <Stat
-                     icon={Gift}
+                     art="gift"
                      label="13th month or bonus"
                      note={`On top. ${money(month.net)} received with it.`}
                      testid="payslip-one-time"
@@ -327,13 +317,13 @@ export function PayslipSplit({
                   </Stat>
                ) : null}
                {month && weeks ? (
-                  <Stat icon={CalendarDays} label="In a full month" testid="payslip-weeks">
+                  <Stat art="payday" label="In a full month" testid="payslip-weeks">
                      {`about ${money(Math.round(((month.oneTime?.normalNet ?? month.net) * 52) / 12 / month.count))}`}
                   </Stat>
                ) : null}
                {who ? (
                   <Stat
-                     icon={household?.kids ? Baby : UsersRound}
+                     art="family"
                      label="Lives on it"
                      note={household?.others == null ? 'Others not asked' : undefined}
                      testid="payslip-who"
@@ -344,7 +334,7 @@ export function PayslipSplit({
                ) : null}
                {short ? (
                   <Stat
-                     icon={CalendarDays}
+                     art="payday"
                      label="Not the whole month"
                      note={`Contributions are often taken on ${short.need === 2 ? 'the other one' : 'another one'}.`}
                      testid="payslip-short"
@@ -364,7 +354,7 @@ export function PayslipSplit({
                // More than the rates explain is a reason to ask, so it is not kept for later.
                more ? govBox : null,
                asks ? (
-                  <TileBox icon={MessageCircleQuestion} key="ask" name="ask" title="To ask" tone="butter">
+                  <TileBox art="ask" key="ask" name="ask" title="To ask" tone="butter">
                      <ul className="space-y-1.5" data-testid="payslip-open">
                         {open.map((m) => (
                            <li data-heavy={drawn.taken >= HEAVY_SHARE || undefined} data-missing={m.key} key={m.key}>
@@ -392,7 +382,7 @@ export function PayslipSplit({
                   </StatGroup>
                ) : null}
                {kids ? (
-                  <TileBox icon={Baby} name="who" title="Who lives on this money">
+                  <TileBox art="family" name="who" title="Who lives on this money">
                      <p className="font-semibold first-letter:uppercase">{kids}</p>
                      <p className="ev-quiet">Children do not change what is taken.</p>
                      <p className="ev-quiet">They change what the family needs.</p>

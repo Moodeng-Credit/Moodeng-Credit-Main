@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import NoteReminder from '@/app/admin/NoteReminder';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { addTeamNote, finishTeamNote, loadTeamNotes, noteTitle, remindTeamNote, type TeamNote } from '@/app/admin/teamNotesApi';
 import { CARD } from '@/app/admin/user/pageParts';
 
@@ -65,7 +66,10 @@ export default function TeamNotes({ userId, look = 'page' }: { userId: string; l
    return (
       <section aria-label="Team notes" className={`ph-no-capture ${c.box}`} data-clarity-mask="true" data-testid="team-notes">
          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className={c.title}>Team notes</h3>
+            <h3 className={c.title}>
+               <BentoIcon inline name="note" size={26} />
+               Team notes
+            </h3>
             {notes && text === null ? (
                <button className={c.button} onClick={() => setText('')} type="button">
                   Add a note

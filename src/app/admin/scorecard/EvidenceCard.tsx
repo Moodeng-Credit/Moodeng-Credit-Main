@@ -2,14 +2,23 @@ import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useR
 
 import { Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
+import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
+import {
+   type AlsoRow,
+   buildEvidenceCard,
+   dayMonth,
+   type EvidenceKey,
+   type EvidenceRow,
+   type EvidenceState
+} from '@/app/admin/scorecard/evidenceRows';
 import { FoldBox, FoldLink } from '@/app/admin/scorecard/FoldBox';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
+import { StatGroup, type TileTone } from '@/app/admin/scorecard/StatTiles';
 import { mayHavePaper, type RowPapers } from '@/app/admin/scorecard/useRowPapers';
 import { WhoseBettingBlock } from '@/app/admin/scorecard/WhoseBettingBlock';
 import { PaperInline } from '@/app/admin/user/files/PaperInline';
@@ -17,24 +26,43 @@ import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeMode
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 
-// The evidence card: is each thing covered, and how good is it. Drawn from evidenceRows.ts; display only. Colour means
-// one thing each: green, the papers show it; amber, two figures we hold do not agree, so ask; red, betting was found.
-// A gap has no colour, and one we never asked about says so.
+// The evidence card: is each thing covered, and how good is it. Drawn from evidenceRows.ts; display only. Each row is a box
+// (tiles.css) and its colour means one thing: butter, two figures we hold do not agree, so ask; blush, betting was found;
+// rice, we hold something. A gap has no colour, and one we never asked about says so. The picture says what the row is
+// about, the pill at the right how it stands.
 
-const LOOK: Record<EvidenceState, { Icon: typeof Circle; tone: string }> = {
-   covered: { Icon: CircleCheck, tone: 'text-emerald-300' },
-   partly: { Icon: CircleDot, tone: 'text-[#cfc6dd]' },
-   ask: { Icon: TriangleAlert, tone: 'text-amber-300' },
-   found: { Icon: OctagonAlert, tone: 'text-red-300' },
-   missing: { Icon: Circle, tone: 'text-white' },
-   not_asked: { Icon: CircleHelp, tone: 'text-[#a89bb8]' },
-   waiting: { Icon: Clock3, tone: 'text-[#a89bb8]' },
-   not_needed: { Icon: Minus, tone: 'text-[#a89bb8]' }
+type Look = { Icon: typeof Circle; tone?: 'good' | 'warn' | 'bad'; box: TileTone };
+const LOOK: Record<EvidenceState, Look> = {
+   covered: { Icon: CircleCheck, tone: 'good', box: 'rice' },
+   partly: { Icon: CircleDot, box: 'rice' },
+   ask: { Icon: TriangleAlert, tone: 'warn', box: 'butter' },
+   found: { Icon: OctagonAlert, tone: 'bad', box: 'blush' },
+   missing: { Icon: Circle, box: 'white' },
+   not_asked: { Icon: CircleHelp, box: 'white' },
+   waiting: { Icon: Clock3, box: 'white' },
+   not_needed: { Icon: Minus, box: 'white' }
 };
-const ALSO_LOOK: Record<AlsoRow['state'], { Icon: typeof Circle; tone: string; word: string }> = {
-   good: { Icon: CircleCheck, tone: 'text-emerald-300', word: 'fine' },
-   look: { Icon: TriangleAlert, tone: 'text-amber-300', word: 'look at this' },
-   none: { Icon: Circle, tone: 'text-[#a89bb8]', word: 'not proven' }
+const ART: Record<EvidenceKey, BentoIconName> = {
+   payslip: 'payslip',
+   history: 'history',
+   landing: 'landing',
+   route: 'bank',
+   payday: 'payday',
+   bills: 'home',
+   gambling: 'dice',
+   left: 'piggy'
+};
+const ALSO_LOOK: Record<AlsoRow['state'], Look & { word: string }> = {
+   good: { Icon: CircleCheck, tone: 'good', box: 'rice', word: 'fine' },
+   look: { Icon: TriangleAlert, tone: 'warn', box: 'butter', word: 'look at this' },
+   none: { Icon: Circle, box: 'white', word: 'not proven' }
+};
+const ALSO_ART: Partial<Record<AlsoRow['key'], BentoIconName>> = {
+   job: 'job',
+   identity: 'idcard',
+   accounts: 'link',
+   fraud: 'flag',
+   repays: 'medal'
 };
 const VERDICT: Record<'go' | 'careful' | 'stop', { text: string; chip: string }> = {
    go: { text: 'Go', chip: 'bg-emerald-900/60 text-emerald-200' },
@@ -58,7 +86,7 @@ function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
          data-clarity-mask="true"
          data-testid="evidence-note"
       >
-         <span className="text-[#a89bb8]">
+         <span className="ev-dim">
             Their note{about ? ` on the ${noteAbout(n)}` : ''}
             {dayMonth(n.at) ? `, ${dayMonth(n.at)}` : ''}:
          </span>{' '}
@@ -100,24 +128,25 @@ function useCutOff(line: RefObject<HTMLElement | null>, closed: boolean): boolea
 }
 
 type Places = { grid: string; label: string; links: string; word: string; text: string; rest: string };
-/** Where the parts of a row go. Closed, a row is two lines: the text is under the label, or next to it when there is room. */
-function placesOf(narrow: boolean, oneLine: boolean, open: boolean): Places {
+/** Where the parts of a row go. Closed, a row is two lines: the text is under the label, or next to it when there is room.
+ *  Opened on the narrow card, the text has a whole line for itself and the links come after it. */
+function placesOf(narrow: boolean, open: boolean): Places {
    if (!narrow)
       return {
-         grid: 'grid-cols-[1.25rem_11.25rem_minmax(0,1fr)_auto] grid-rows-[auto_1fr]',
+         grid: 'grid-cols-[2.375rem_11.25rem_minmax(0,1fr)_auto] grid-rows-[auto_1fr]',
          label: 'col-start-2 row-start-1',
-         word: 'col-start-2 row-start-2',
+         word: 'col-start-2 row-start-2 mt-0.5',
          // Opened it can be long: over both lines, so the status stays right under the label.
          text: `col-start-3 row-start-1 ml-3 ${open ? 'row-span-2' : ''}`,
          links: 'col-start-4 row-start-1',
          rest: `col-start-3 col-end-5 ml-3 ${open ? 'row-start-3' : 'row-start-2'}`
       };
    return {
-      grid: 'grid-cols-[1.25rem_minmax(0,1fr)_auto_auto]',
-      label: `col-start-2 row-start-1 ${oneLine ? '' : 'col-end-4'}`,
-      word: 'col-start-4 row-start-1 whitespace-nowrap',
-      text: `col-start-2 row-start-2 mt-0.5 ${oneLine ? 'col-end-5' : ''}`,
-      links: oneLine ? 'col-start-3 row-start-1' : 'col-start-3 col-end-5 row-start-2 mt-0.5',
+      grid: 'grid-cols-[2.375rem_minmax(0,1fr)_auto_auto]',
+      label: 'col-start-2 col-end-4 row-start-1',
+      word: 'col-start-4 row-start-1',
+      text: `col-start-2 row-start-2 mt-0.5 ${open ? 'col-end-5' : ''}`,
+      links: `col-start-3 col-end-5 mt-0.5 ${open ? 'row-start-4' : 'row-start-2'}`,
       rest: 'col-start-2 col-end-5 row-start-3'
    };
 }
@@ -137,7 +166,7 @@ function Row({
 }) {
    const [open, setOpen] = useState(false);
    const id = useId();
-   const { Icon, tone } = LOOK[r.state];
+   const { Icon, tone, box } = LOOK[r.state];
    const see = papers && mayHavePaper(r) ? papers : null;
    const paperOpen = see?.openRow === r.key;
    const panelId = useId();
@@ -147,9 +176,8 @@ function Row({
    // Amber and red lines are the reason to open the row: never cut.
    const warns = r.state === 'ask' || r.state === 'found';
    const about = detail?.label ?? (cutOff ? r.label : null);
-   const parts = useRef<HTMLDivElement>(null);
    // On the narrow card every row is the same, so the links line up down the card: label and status, then text and links.
-   const at = placesOf(narrow, false, open);
+   const at = placesOf(narrow, open);
    const seeButton = useRef<HTMLButtonElement>(null);
    // The sums and the paper are read side by side, so the sums open with it.
    useEffect(() => {
@@ -169,15 +197,12 @@ function Row({
       return () => window.clearTimeout(timer);
    }, [paperOpen]);
    return (
-      <li
-         className="scroll-mt-16 border-t border-[#2a1453] py-2.5 first:border-t-0 last:pb-0"
-         data-cell={r.key}
-         data-state={r.state}
-         ref={li}
-      >
-         <div className={`grid items-start gap-x-1 text-[13px] leading-snug ${at.grid}`} ref={parts}>
-            <Icon aria-hidden="true" className={`col-start-1 row-start-1 mt-0.5 size-4 ${tone}`} />
-            <p className={`text-sm font-bold leading-snug text-white ${at.label}`}>
+      <li className="ev-row scroll-mt-16" data-cell={r.key} data-state={r.state} data-tone={box} ref={li}>
+         <div className={`grid items-start gap-x-1 ${at.grid}`}>
+            <span className="ev-pic col-start-1 row-span-2 row-start-1 mt-1">
+               <BentoIcon name={ART[r.key]} size={28} />
+            </span>
+            <p className={`ev-label ${at.label}`}>
                <span data-part="label">{r.label}</span>
             </p>
             {see || about ? (
@@ -210,38 +235,37 @@ function Row({
                   ) : null}
                </div>
             ) : null}
-            <p className={`justify-self-start font-semibold ${tone} ${at.word}`} data-part="word" data-testid="evidence-word">
+            <p className={`ev-state justify-self-start ${at.word}`} data-part="word" data-testid="evidence-word" data-tone={tone}>
+               <Icon aria-hidden="true" strokeWidth={2.6} />
                {r.word}
             </p>
             {/* Closed: one line, cut with an ellipsis. Open: all of it. */}
             <div
-               className={`min-w-0 break-words text-white ${at.text} ${open ? '' : 'line-clamp-1'}`}
+               className={`min-w-0 break-words ${at.text} ${open ? '' : 'line-clamp-1'}`}
                data-testid="evidence-line"
                ref={line}
                title={open ? undefined : [r.fact, warns ? null : r.more].filter(Boolean).join('. ')}
             >
                <span className={open ? 'block' : ''}>{r.fact}</span>
-               {r.more && !warns ? (
-                  <span className={`text-[#a89bb8] ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span>
-               ) : null}
+               {r.more && !warns ? <span className={`ev-dim ${open ? 'mt-0.5 block' : ''}`}> {open ? r.more : `· ${r.more}`}</span> : null}
             </div>
             {(r.more && warns) || notes?.length || see?.say?.row === r.key ? (
                <div className={`min-w-0 break-words ${at.rest}`}>
-                  {r.more && warns ? <p className={`mt-0.5 ${tone}`}>{r.more}</p> : null}
+                  {r.more && warns ? <p className="mt-0.5 font-semibold">{r.more}</p> : null}
                   {notes?.map((n) => (
                      <TheirNote key={n.paper} n={n} />
                   ))}
                   {see?.say?.row === r.key ? (
-                     <p className="mt-0.5 text-[#a89bb8]" role="status">
+                     <p className="ev-dim mt-0.5" role="status">
                         {see.say.text}
                      </p>
                   ) : null}
                </div>
             ) : null}
          </div>
-         {/* The whole width under the row, on a rail that starts at the row's own sign: this belongs to that row. */}
+         {/* The whole width of the row's own box, on white: this belongs to that row. */}
          {detail && open ? (
-            <div className={`ml-[7px] mt-2 border-l-2 border-[#2a1453] ${narrow ? 'pl-2' : 'pl-3.5'}`} id={id}>
+            <div className="ev-in" id={id}>
                {detail.body}
             </div>
          ) : null}
@@ -334,17 +358,19 @@ export function EvidenceCardBody({
          return {
             label: card.whoseBetting ? 'whose betting, and where the money goes' : 'where the money goes',
             body: (
-               <div className="space-y-2">
+               <div className="space-y-3">
                   {card.whoseBetting ? (
-                     <FoldBox className="[&>div]:mb-0" name="whose" title="Whose betting it is">
+                     <StatGroup name="whose" title="Whose betting it is">
                         <WhoseBettingBlock {...card.whoseBetting} />
-                     </FoldBox>
+                     </StatGroup>
                   ) : null}
                   {card.goes ? (
                      // Its two columns go by the window's width, not the card's.
-                     <FoldBox className={narrow ? '[&_ul]:!grid-cols-1' : ''} name="goes" title="Money out">
-                        <MoneyGoesBlock goes={card.goes} said={said} />
-                     </FoldBox>
+                     <StatGroup name="goes" title="Money out">
+                        <div className={narrow ? '[&_ul]:!grid-cols-1' : ''}>
+                           <MoneyGoesBlock goes={card.goes} said={said} />
+                        </div>
+                     </StatGroup>
                   ) : null}
                </div>
             )
@@ -358,6 +384,7 @@ export function EvidenceCardBody({
          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
                <h2 className="text-lg font-bold leading-tight text-white" data-testid="evidence-count">
+                  <BentoIcon inline name="look" size={26} />
                   Evidence: {view.covered} of {view.total} covered
                </h2>
                {card.line ? <p className="mt-0.5 text-[13px] text-[#a89bb8]">{card.line}</p> : null}
@@ -391,8 +418,8 @@ export function EvidenceCardBody({
             </div>
          </div>
          {groupRows(view.rows).map((g) => (
-            <FoldBox className="mt-3" key={g.name} name={g.name} title={g.title} tone="group">
-               <ul>
+            <FoldBox className="mt-3" key={g.name} name={g.name} title={g.title}>
+               <ul className="ev-rows">
                   {g.rows.map((r) => (
                      <Row detail={detailOf(r)} key={r.key} narrow={narrow} notes={notesForRow(notes, r.key)} papers={papers} r={r} />
                   ))}
@@ -406,17 +433,29 @@ export function EvidenceCardBody({
                ))}
             </div>
          ) : null}
-         <FoldBox className="mt-3" name="also" title="Also checked" tone="group">
-            <ul className="mt-1.5 space-y-1.5">
+         <FoldBox className="mt-3" name="also" title="Also checked">
+            <ul className="ev-rows">
                {view.also.map((a) => {
-                  const { Icon, tone, word } = ALSO_LOOK[a.state];
+                  const { Icon, tone, box, word } = ALSO_LOOK[a.state];
                   return (
-                     <li className="flex items-start gap-2 text-[13px] leading-snug" data-cell={a.key} data-state={a.state} key={a.key}>
-                        <Icon aria-label={word} className={`mt-px size-4 shrink-0 ${tone}`} role="img" />
-                        <p className="min-w-0 break-words">
-                           <span className="font-bold text-white">{a.label}</span> <span className="text-[#cfc6dd]">{a.fact}</span>
+                     <li
+                        className="ev-row flex items-start gap-2"
+                        data-cell={a.key}
+                        data-state={a.state}
+                        data-thin=""
+                        data-tone={box}
+                        key={a.key}
+                     >
+                        <span className="ev-pic">
+                           <BentoIcon name={ALSO_ART[a.key] ?? 'look'} size={22} />
+                        </span>
+                        <p className="min-w-0 flex-1 break-words">
+                           <span className="ev-label">{a.label}</span> <span className="ev-dim">{a.fact}</span>
                            {a.key === 'repays' ? <LastFive last5={card.last5} /> : null}
                         </p>
+                        <span className="ev-state" data-sign="" data-tone={tone}>
+                           <Icon aria-label={word} role="img" strokeWidth={2.6} />
+                        </span>
                      </li>
                   );
                })}

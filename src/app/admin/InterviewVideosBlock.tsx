@@ -9,6 +9,7 @@ import {
    interviewVideosLine,
    parseInterviewVideos
 } from '@/app/admin/interviewVideosModel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { Pill } from '@/app/admin/user/pageParts';
 import WatchClip from '@/app/admin/WatchClip';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -29,7 +30,7 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
          {clip.followUp && !clip.path ? (
             <p className="text-sm text-white">
                <span className="text-[#a89bb8]">They answered: </span>
-               {clip.followUp.answer ?? clip.typed ? `“${clip.followUp.answer ?? clip.typed}”` : 'nothing we could read'}
+               {(clip.followUp.answer ?? clip.typed) ? `“${clip.followUp.answer ?? clip.typed}”` : 'nothing we could read'}
             </p>
          ) : clip.typed ? (
             <p className="text-sm text-white">
@@ -99,7 +100,10 @@ export default function InterviewVideosBlock({ userId }: { userId: string }) {
          id="interview-videos"
       >
          <div>
-            <h2 className="text-lg font-bold">Pre-screening videos and follow-ups</h2>
+            <h2 className="text-lg font-bold">
+               <BentoIcon inline name="video" size={26} />
+               Pre-screening videos and follow-ups
+            </h2>
             <p className="text-sm text-[#a89bb8]">{interviewVideosLine(data)}</p>
             {data.unfinished ? (
                <p className="mt-1 text-sm text-[#a89bb8]">They have not finished the pre-screening, so there is no team card yet.</p>

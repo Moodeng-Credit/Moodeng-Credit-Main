@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { ownNamesOf } from '@/app/admin/scorecard/notAddingUpInput';
 import { sharedDossier, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { BUTTON } from '@/app/admin/user/pageParts';
@@ -182,7 +183,10 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
          ref={box}
       >
          <div>
-            <h2 className="text-lg font-bold">Video answers</h2>
+            <h2 className="text-lg font-bold">
+               <BentoIcon inline name="video" size={26} />
+               Video answers
+            </h2>
             <p className="text-sm text-[#a89bb8]">{videoAnswersLine(data)}</p>
          </div>
          {set && set.status !== 'waived' && answers.some((a) => a.savedAt) ? (

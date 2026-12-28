@@ -2,9 +2,15 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
+import { createPortal } from 'react-dom';
+
+import { jumpTo } from '@/app/admin/call/sectionMap';
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
+import { buildEvidenceCard, type EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
+import { glanceTiles, needsAttention } from '@/app/admin/scorecard/glance';
+import { GlanceTiles } from '@/app/admin/scorecard/GlanceTiles';
 import { MissedByChecks } from '@/app/admin/scorecard/MissedByChecks';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
@@ -72,7 +78,8 @@ export default function BorrowerScorecard({
    evidenceLoad,
    ambitionOverride,
    jobTimeOverride,
-   onPaperOpen
+   onPaperOpen,
+   glanceSlot
 }: {
    userId: string;
    dossier?: Dossier | null;
@@ -84,6 +91,8 @@ export default function BorrowerScorecard({
    jobTimeOverride?: JobStartBand | null;
    /** Papers dropped down in the card (true) or were put away (false), so the page can give the card more room. */
    onPaperOpen?: (open: boolean) => void;
+   /** Where the page wants the four main figures (GlanceTiles.tsx). Left out, they are not drawn. */
+   glanceSlot?: HTMLElement | null;
 }) {
    const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
    /** The last row this card saved (as JSON): the same numbers again are not written twice. */
@@ -252,6 +261,24 @@ export default function BorrowerScorecard({
 
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
 
+   // The rows as the card draws them, for the figures on top and the mark on the page's bar.
+   const evidence = useMemo(
+      () =>
+         card && card !== 'failed'
+            ? buildEvidenceCard(card, checklist, loaded?.dossier?.user, landed, payslipNotTheirs(doubts)).rows
+            : null,
+      [card, checklist, loaded, landed, doubts]
+   );
+   const tiles = useMemo(() => (card && card !== 'failed' && evidence ? glanceTiles(card, evidence) : null), [card, evidence]);
+   const goToRow = (key: EvidenceKey) => {
+      const row = ref.current?.querySelector<HTMLElement>(`[data-cell="${key}"]`);
+      if (!row) return;
+      const details = row.querySelector<HTMLElement>('[data-testid="row-details"]');
+      if (details?.getAttribute('aria-expanded') === 'false') details.click();
+      details?.focus({ preventScroll: true });
+      jumpTo(row);
+   };
+
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
    useEffect(() => {
@@ -270,35 +297,42 @@ export default function BorrowerScorecard({
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
-         {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
-         {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
-         {!card ? (
-            <>
-               <p className="text-lg font-bold">What is covered</p>
-               <Skeleton />
-            </>
-         ) : card === 'failed' ? (
-            <>
-               <p className="text-lg font-bold">What is covered</p>
-               <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
-                  Could not work this out for this person. Everything else on the page is unchanged.
-               </p>
-            </>
-         ) : (
-            <EvidenceCardBody
-               card={card}
-               checklist={checklist}
-               landed={landed}
-               narrow={narrow}
-               notes={paperNotes}
-               papers={papers}
-               payslipInOtherName={payslipNotTheirs(doubts)}
-               said={said}
-               user={loaded?.dossier?.user}
-            />
-         )}
-         {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
-         <PapersPassBlock key={userId} userId={userId} />
+         {glanceSlot && card !== 'failed' ? createPortal(<GlanceTiles onGo={goToRow} tiles={tiles} />, glanceSlot) : null}
+         <div data-attention={evidence ? needsAttention(evidence) : undefined} data-part="evidence" id="part-evidence">
+            {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
+            {doubts ? <MissedByChecks key={`missed-${userId}`} userId={userId} /> : null}
+            <div data-part-head="">
+               {!card ? (
+                  <>
+                     <p className="text-lg font-bold">What is covered</p>
+                     <Skeleton />
+                  </>
+               ) : card === 'failed' ? (
+                  <>
+                     <p className="text-lg font-bold">What is covered</p>
+                     <p className="mt-1 text-[13px] text-[#cfc6dd]" data-testid="scorecard-failed">
+                        Could not work this out for this person. Everything else on the page is unchanged.
+                     </p>
+                  </>
+               ) : (
+                  <EvidenceCardBody
+                     card={card}
+                     checklist={checklist}
+                     landed={landed}
+                     narrow={narrow}
+                     notes={paperNotes}
+                     papers={papers}
+                     payslipInOtherName={payslipNotTheirs(doubts)}
+                     said={said}
+                     user={loaded?.dossier?.user}
+                  />
+               )}
+            </div>
+         </div>
+         <div data-part={checklist ? 'told' : undefined} id="part-told">
+            {checklist ? <EmmaChecklistBlock checklist={checklist} /> : null}
+            <PapersPassBlock key={userId} userId={userId} />
+         </div>
          {isOpen && about && files.open ? (
             <Suspense fallback={null}>
                <FileViewer

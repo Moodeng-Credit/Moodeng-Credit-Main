@@ -323,14 +323,14 @@ describe('MoneyLeftBlock', () => {
    it('kids answered, other people not: at least that many, and never "null"', () => {
       draw({ about_kids: 2 });
       expect(host.querySelector('[data-line="needs"]')?.textContent).toBe(
-         'Basics for at least 3 people (our estimate, ₱3,000 each; other people not asked yet)−₱9,000'
+         'Basics for at least 3 people−₱9,000our estimate, ₱3,000 each; other people not asked yet'
       );
       expect(text('household-who')).toBe('Them + 2 kids. Other people: not asked yet');
       expect(host.textContent).not.toMatch(/null|undefined|NaN/);
    });
    it('both answered: the exact number', () => {
       draw({ about_kids: 2, about_others: 1 });
-      expect(host.querySelector('[data-line="needs"]')?.textContent).toContain('Basics for 4 people (our estimate, ₱3,000 each)');
+      expect(host.querySelector('[data-line="needs"]')?.textContent).toBe('Basics for 4 people−₱12,000our estimate, ₱3,000 each');
    });
    it('only the other people answered, or nobody asked', () => {
       draw({ about_others: 2 });
@@ -368,6 +368,27 @@ describe('MoneyLeftBlock', () => {
       expect(box('after-basics')).toBe('Left after basics₱9,700for at least 3 people');
       both({ about_kids: 2, ...paid({}) }, true);
       expect(columns()[0]).toBe('fit');
+   });
+   it('the sum is one box for each amount, and what is left is said once, in the answers', () => {
+      both({ about_kids: 2, ...paid({}) });
+      openMore();
+      const lines = [...host.querySelectorAll<HTMLElement>('[data-box="sum"] [data-line]')];
+      expect(lines.map((l) => [l.dataset.line, l.querySelector('.ev-fig')?.textContent, l.querySelector('img')?.dataset.art])).toEqual([
+         ['pay', '₱22,900', 'pay'],
+         ['rent', '−₱3,000', 'home'],
+         ['bills', '−₱1,200', 'home'],
+         ['debts', '₱0', 'loan'],
+         ['needs', '−₱9,000', 'family']
+      ]);
+   });
+   it('below zero is butter, else the last figure is the dark one', () => {
+      const tones = () => ['after-bills', 'after-basics'].map((n) => host.querySelector<HTMLElement>(`[data-box="${n}"]`)?.dataset.tone);
+      both({ about_kids: 2, ...paid({}) });
+      expect(tones()).toEqual(['rice', 'nori']);
+      both({ about_kids: 4, ...paid({ rent: 9000 }) });
+      expect(tones()).toEqual(['rice', 'butter']);
+      both(paid({}));
+      expect(tones()).toEqual(['nori', 'white']);
    });
    it('an answer that cannot be worked out says what is missing, and the pair stays a pair', () => {
       both({ about_kids: 2, ...paid({ debts: false }) });

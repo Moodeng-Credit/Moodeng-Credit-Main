@@ -25,9 +25,13 @@ const warns = (i: ChecklistItem) => i.note?.warn === true || i.check?.mark === '
 /** Fine as it is, so it can wait behind "Show the answered". */
 const isFine = (i: ChecklistItem) => (i.status === 'ok' || i.status === 'not_needed') && !warns(i);
 
-function Items({ items, narrow, id }: { items: ChecklistItem[]; narrow: boolean; id?: string }) {
+/** Has more to say than its name and "Missing", so it takes a line of its own. */
+const long = (i: ChecklistItem) => !!(i.note || i.check || i.source) || i.text.length > 24;
+
+/** Small tags next to each other: what is missing is a word or two each. */
+function Items({ items, id }: { items: ChecklistItem[]; id?: string }) {
    return (
-      <ol className={`mt-1.5 ${narrow ? 'space-y-1.5' : 'columns-2 gap-x-6 [&>li]:mb-1.5 [&>li]:break-inside-avoid'}`} id={id}>
+      <ol className="ev-tags mt-1.5" id={id}>
          {items.map((a) => (
             <Item item={a} key={a.key} />
          ))}
@@ -53,7 +57,13 @@ function Item({ item }: { item: ChecklistItem }) {
           ? 'text-white'
           : 'text-[#a89bb8]';
    return (
-      <li className="flex items-start gap-2 text-[13px] leading-snug" data-item={item.key} data-status={item.status}>
+      <li
+         className="ev-tag"
+         data-full={long(item) ? '' : undefined}
+         data-item={item.key}
+         data-status={item.status}
+         data-tone={warns(item) ? 'butter' : undefined}
+      >
          <Icon aria-hidden="true" className={`mt-0.5 size-3.5 shrink-0 ${tone}`} />
          <span className="min-w-0 break-words">
             <span className="text-[#a89bb8]">{item.label}</span>{' '}
@@ -80,7 +90,7 @@ function Item({ item }: { item: ChecklistItem }) {
    );
 }
 
-export function EmmaChecklistBlock({ checklist: c, narrow = false }: { checklist: Checklist; narrow?: boolean }) {
+export function EmmaChecklistBlock({ checklist: c }: { checklist: Checklist }) {
    const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
    const [open, setOpen] = useState(false);
    const id = useId();
@@ -107,12 +117,12 @@ export function EmmaChecklistBlock({ checklist: c, narrow = false }: { checklist
    return (
       <div className="mt-3" data-testid="emma-checklist">
          <FoldBox
+            art="ask"
             name="told"
             title={`What they told us: ${c.answered} of ${c.answers.length} answered`}
             titleTestId="emma-header"
-            tone="group"
          >
-            {look.length ? <Items items={look} narrow /> : null}
+            {look.length ? <Items items={look} /> : null}
             {fine.length || text ? (
                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
                   {text ? (
@@ -141,7 +151,7 @@ export function EmmaChecklistBlock({ checklist: c, narrow = false }: { checklist
                   ) : null}
                </div>
             ) : null}
-            {open && fine.length ? <Items id={id} items={fine} narrow={narrow} /> : null}
+            {open && fine.length ? <Items id={id} items={fine} /> : null}
          </FoldBox>
       </div>
    );

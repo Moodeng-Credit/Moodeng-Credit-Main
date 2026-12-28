@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import IncomeDocsSection from '@/app/admin/IncomeDocsSection';
 import ProofRequestsSection from '@/app/admin/ProofRequestsSection';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { markSheetSeen, readSheetSeen, sentBackWindowStart } from '@/app/admin/sentBackModel';
 
 // Call sheet, top of the left side: what they sent since the call — the proof the host asked for
@@ -36,7 +37,10 @@ export default function CallSentBack({ userId, callStartsAt }: { userId: string;
          className={`space-y-5 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white ${empty ? 'hidden' : ''}`}
          data-testid="call-sent-back"
       >
-         <h2 className="text-lg font-bold text-white">{view.fallback ? 'Sent in the last 3 days' : 'Sent since the call'}</h2>
+         <h2 className="text-lg font-bold text-white">
+            <BentoIcon inline name="sent" size={26} />
+            {view.fallback ? 'Sent in the last 3 days' : 'Sent since the call'}
+         </h2>
          <ProofRequestsSection newSince={newSince} onCount={onRequests} since={since} userId={userId} />
          <IncomeDocsSection newSince={newSince} onCount={onDocs} since={since} userId={userId} />
       </section>

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { FoldLink } from '@/app/admin/scorecard/FoldBox';
-import { BOX_EDGE } from '@/app/admin/scorecard/scorecardLook';
 import { evidenceFileUrl } from '@/app/admin/user/evidenceApi';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -116,10 +116,12 @@ export function NotAddingUpBlock({ doubts, narrow }: { doubts: Doubts; narrow: b
          </div>
       );
    return (
-      // The look of the "To ask" box (FoldBox.tsx), with this block's own heading.
-      <div className={`relative mb-2 overflow-hidden bg-[#120429] px-3 py-2.5 ${BOX_EDGE}`} data-testid="not-adding-up">
-         <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-amber-400" />
-         <h2 className="text-lg font-bold text-white">What doesn’t add up</h2>
+      // Butter, like every "To ask" box, with this block's own heading.
+      <div className="ev-tile !mb-2" data-testid="not-adding-up" data-tone="butter">
+         <h2 className="text-lg font-bold text-white">
+            <BentoIcon inline name="ask" size={26} />
+            What doesn’t add up
+         </h2>
          <ul>
             {lines.map((d) => (
                <Line d={d} key={d.key} narrow={narrow} />
