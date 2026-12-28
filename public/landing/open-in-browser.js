@@ -56,6 +56,7 @@
       if (params.get('ia') === '1') {
          if (!app) track('iab_prompt_arrived', {});
          params.delete('ia');
+         params.delete('rf');
          var q = params.toString();
          window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : '') + window.location.hash);
       }
@@ -67,18 +68,26 @@
       } catch (e) {}
 
       // Chrome / Safari opens straight on sign-up (they've chosen to start; no second home page),
-      // keeping the Facebook post's ?src= tag: Chrome can't see this browser's saved first visit.
-      var src = params.get('src') || params.get('utm_source');
-      if (!src) {
-         try {
-            src = (JSON.parse(localStorage.getItem('md_first_touch') || 'null') || {}).src || null;
-         } catch (e) {}
-      }
+      // keeping where they came from (the post's ?src=, the ad's utm_ tags, the app itself): Chrome can't see
+      // this browser's saved first visit. Same rule as carryTouch() in src/lib/openInBrowserPrompt.ts.
+      var carried = {};
+      try {
+         var first = JSON.parse(localStorage.getItem('md_first_touch') || 'null') || {};
+         if (first.src) carried.src = first.src;
+         if (first.campaign) carried.utm_campaign = first.campaign;
+         if (first.referrer) carried.rf = first.referrer;
+      } catch (e) {}
+      ['src', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(function (name) {
+         if (params.get(name)) carried[name] = params.get(name);
+      });
+      if (!carried.rf) carried.rf = app.toLowerCase() + '.com';
       var originalAddress = window.location.pathname + window.location.search + window.location.hash;
       var tagged = function () {
          var u = new URL('/sign-up', window.location.origin);
          u.searchParams.set('ia', '1');
-         if (src) u.searchParams.set('src', src);
+         Object.keys(carried).forEach(function (name) {
+            u.searchParams.set(name, carried[name]);
+         });
          return u.toString();
       };
 

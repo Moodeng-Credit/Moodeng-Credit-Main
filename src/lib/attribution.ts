@@ -35,6 +35,19 @@ const referrerHost = () => {
    }
 };
 
+/** Set when a page or a Facebook browser hands them on: the site they really came from (facebook.com). */
+export const REFERRER_PARAM = 'rf';
+
+/** The site that sent them; else what was handed on with the address; else Facebook's own click mark. */
+const cameFrom = (params: URLSearchParams) => {
+   const passedOn = params.get(REFERRER_PARAM);
+   return (
+      referrerHost() ??
+      (passedOn && /^[a-z0-9.-]{4,60}$/.test(passedOn) ? passedOn : null) ??
+      (params.get('fbclid') ? 'facebook.com' : null)
+   );
+};
+
 /** Normalizes a ?src= value the way it's stored on the account (lowercase, a-z 0-9 . _ -). */
 export const cleanSrc = (value: string | null) => clean(value);
 
@@ -69,7 +82,7 @@ export const captureFirstTouch = () => {
       const touch: Touch = {
          src,
          campaign: clean(params.get('utm_campaign')),
-         referrer: referrerHost(),
+         referrer: cameFrom(params),
          landing: window.location.pathname.slice(0, 120),
          at: new Date().toISOString()
       };

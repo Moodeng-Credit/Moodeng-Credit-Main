@@ -18,6 +18,9 @@
             referrer = host === window.location.hostname.replace(/^www\./, '') ? null : host;
          }
       } catch (e) {}
+      // Passed on by the page or the Facebook browser they came through (?rf=), or Facebook's own click mark.
+      if (!referrer && /^[a-z0-9.-]{4,60}$/.test(params.get('rf') || '')) referrer = params.get('rf');
+      if (!referrer && params.get('fbclid')) referrer = 'facebook.com';
       var saved = window.localStorage.getItem('md_first_touch');
       var previous = saved ? JSON.parse(saved) : null;
       if (!previous || (!previous.src && src)) {

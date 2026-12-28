@@ -9,6 +9,7 @@ import { getAuthRedirectUrl } from '@/lib/authRedirect';
 import { isFacebookLoginEnabled, isFacebookPrimaryHere } from '@/lib/facebookAuth';
 import { buildAndroidIntentUrl, detectInAppBrowser, isFacebookInApp, openInSafari, watchForFailedHandOff } from '@/lib/inAppBrowser';
 import { getLastUsedAuth, setLastUsedAuth } from '@/lib/lastUsedAuth';
+import { carryTouch } from '@/lib/openInBrowserPrompt';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { isTikTokButtonVisible } from '@/lib/tiktokAuth';
 
@@ -223,7 +224,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
    // later, show the manual steps under the button.
    const handleGoogleInApp = () => {
       trackInAppGoogle('inapp_google_tapped');
-      if (inApp.os === 'ios') openInSafari(window.location.href, inApp);
+      if (inApp.os === 'ios') openInSafari(carryTouch(window.location.href), inApp);
       stopWatchingRef.current?.();
       stopWatchingRef.current = watchForFailedHandOff(() => {
          setHandOffSteps(true);
@@ -276,7 +277,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
          {clientId && googleInApp && !googleAsLine ? (
             <div className="w-full">
                <a
-                  href={inApp.os === 'android' ? buildAndroidIntentUrl(window.location.href) : undefined}
+                  href={inApp.os === 'android' ? buildAndroidIntentUrl(carryTouch(window.location.href)) : undefined}
                   role={inApp.os === 'android' ? undefined : 'button'}
                   onClick={handleGoogleInApp}
                   className={`${btnBase} border border-[#B5ACBE] bg-[#FDFCFD] shadow-[0px_2px_4px_rgba(27,28,29,0.04)] dark:border-[#40354F] dark:bg-[#17121F]`}
@@ -421,7 +422,7 @@ export function SocialAuthButtons({ isSignUp, hideFacebook = false, philippines 
                      {`Google sign-in works in ${handOffBrowser}, not inside ${inApp.appName}.`}{' '}
                      {inApp.os === 'android' ? (
                         <a
-                           href={buildAndroidIntentUrl(window.location.href)}
+                           href={buildAndroidIntentUrl(carryTouch(window.location.href))}
                            onClick={handleGoogleInApp}
                            className="font-semibold text-[#8336F0] underline underline-offset-2"
                         >

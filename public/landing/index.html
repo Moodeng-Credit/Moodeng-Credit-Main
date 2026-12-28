@@ -83,6 +83,13 @@
             if (window.matchMedia('(max-width: 699px)').matches && mobileQuery.get('desktop') !== '1') {
                // Keep ?src= (Facebook post links) and the rest: the phone page records them.
                mobileQuery.set('theme', 'professional');
+               // After this redirect the sender is our own site, so pass on the real one (facebook.com …).
+               try {
+                  var sender = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./, '') : '';
+                  if (sender && sender !== window.location.hostname.replace(/^www\./, '') && !mobileQuery.get('rf')) mobileQuery.set('rf', sender);
+               } catch (err) {
+                  /* No sender. */
+               }
                window.location.replace('/landing/old-mobile.html?' + mobileQuery.toString() + window.location.hash);
             }
          })();
@@ -1090,7 +1097,7 @@
          </div>
       </footer>
 
-      <script type="module" src="/landing/site.js?v=20261102-no-tiktok"></script>
+      <script type="module" src="/landing/site.js?v=20261229-1"></script>
       <!-- Moodeng support chat — Discord-backed live chat widget -->
       <script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
       <script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
@@ -1119,6 +1126,6 @@
       <script src="/landing/stars-section.js?v=20261129-17" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261220-1" defer></script>
-      <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
+      <script src="/landing/open-in-browser.js?v=20261229-1" defer></script>
    </body>
 </html>
