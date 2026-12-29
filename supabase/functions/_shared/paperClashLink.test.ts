@@ -10,6 +10,7 @@ const { readCallFollowupAnswers } = await import('./callFollowups.ts');
 const { papersSeen } = await import('./paperFindings.ts');
 const { checkLine, checksForAi, NOT_COMPARED, redFirst, toCopiedPapers } = await import('./proofChecks.ts');
 const { writeProofQuestions } = await import('./proofQuestions.ts');
+const { wordsInput } = await import('./lastCheck.ts');
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -106,10 +107,13 @@ T('no red line reaches the AI that writes our questions to the borrower', async 
    }) as typeof fetch;
    try {
       const checks = [{ tone: 'warn', red: true, text: 'RED LINE' }, NOT_COMPARED, { tone: 'warn', text: 'AMBER LINE' }] as Any;
-      const qs = await writeProofQuestions('k', { items: [{ id: 'slip', kind: 'proof', label: 'Your payslips' }], answers: {}, read: { lines: ['x'], worry: 'some', checks } as Any, market: null });
+      const qs = await writeProofQuestions('k', { items: [{ id: 'slip', kind: 'proof', label: 'Your payslips' }], answers: {}, read: { lines: ['x'], worry: 'some', checks, marks: [{ item: 'slip', mark: 'problem', why: 'MARK WORDS' }] } as Any, market: null });
       assertEquals(qs, []);
       assert(sent.includes('AMBER LINE'));
-      assertEquals([sent.includes('RED LINE'), sent.includes(NOT_COMPARED.text)], [false, false]);
+      assertEquals([sent.includes('RED LINE'), sent.includes(NOT_COMPARED.text), sent.includes('MARK WORDS')], [false, false, false]);
+      // The last check after a request can turn what it finds open into a question: it does not get them either.
+      const look = JSON.stringify(wordsInput({ id: 'l', items: [{ id: 'slip', kind: 'proof', label: 'Your payslips' }], answers: {}, files: [], ai_read: { lines: ['x'], worry: 'some', checks }, ai_ask: null } as Any, {}).content);
+      assertEquals([look.includes('AMBER LINE'), look.includes('RED LINE'), look.includes(NOT_COMPARED.text)], [true, false, false]);
       assertEquals([checksForAi(checks).includes('RED LINE'), redFirst([...checks].reverse())[0].text], [false, 'RED LINE']);
    } finally {
       globalThis.fetch = real;

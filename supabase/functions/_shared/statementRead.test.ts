@@ -204,6 +204,17 @@ Deno.test('the other history came on another day or another way: the same; when 
    assertEquals(await run(undefined), [80000, 0]);
 });
 
+Deno.test('an AI stamp in a file of the history, also one our reader could not use: on the row for the team, never in the reply', async () => {
+   const stamped = img('trainedAlgorithmicMedia Created by Google Generative AI NOTREAD');
+   const { deps, state } = world({ files: { [P('a.png')]: stamped, [P('b.png')]: img('RICH') }, reads: { NOTREAD: doc({ readable: false, transactions: [] }), RICH } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r.ok);
+   const files = state.saved[0].files as Array<{ ai_stamp?: true; problem?: string | null }>;
+   assertEquals([files[0].ai_stamp, files[0].problem == null, files[1].ai_stamp], [true, false, undefined]);
+   assertEquals(/ai_stamp|AI-made/.test(JSON.stringify(r)), false);
+   assertEquals(state.saved[0].summary.income_in_php, 80000);
+});
+
 Deno.test('at sign-up such a history never stands in for the proof of income, and the flag does not say why', async () => {
    const [a, b] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
    const { deps, state } = world({ files: { [a]: img('POOR'), [b]: img('RICH') }, reads: { POOR, RICH }, row: { context: 'registration', pre_screening_id: 'ps-1' } });

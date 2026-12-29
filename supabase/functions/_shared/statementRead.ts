@@ -49,6 +49,7 @@ import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from 
 import { addDays, coverageOf, type Coverage, fileRange, isIsoDay, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, monthShown, type Range, thinStatement } from './statementCoverage.ts';
 import { type GapRow, tailCut } from './photoGaps.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
+import { fileMarkers } from './fileForensics.ts';
 import { biggest, clashesWith, type SeenHistory } from './paperClash.ts';
 import { historySeen, loadPersonHistories } from './paperFindings.ts';
 import { asideBets, type PhotoMark } from './photoGambling.ts';
@@ -106,12 +107,14 @@ export type FileOut = {
     * words for the team. From then on the money in of this statement is not counted. Never in the reply.
     */
    clash?: string;
+   /** The file itself says an AI made or redrew it (fileForensics.ts), also a page our reader could not use. For the team. Never in the reply. */
+   ai_stamp?: true;
 };
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -319,6 +322,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
          const base: FileOut = { path, mime: mimeOf(path, got?.mime ?? ''), pages: null, from: null, to: null, problem: null };
          if (!got) return { out: { ...base, problem: 'upload_failed' as Problem }, rows: [], docWord: null, docKind: null, read: null };
+         const made = fileMarkers(got.bytes);
+         if (made.aiLabel || made.generator) base.ai_stamp = true;
          let password: string | null = null;
          if (base.mime === 'application/pdf') {
             if (readPdfInfo(got.bytes).encrypted) {
@@ -569,7 +574,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,

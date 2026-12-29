@@ -10,7 +10,7 @@
 //   "betting ₱0" is only said when every photo was read line by line for betting; else "2 of 3 photos couldn’t be
 //   checked for gambling" stands in its place (photoGambling.ts).
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
-import { type BettingFacts, bettingNotes, bettingView, clashOf, type MarkedFile, unusedPhotoNotes } from './photoGambling.ts';
+import { type BettingFacts, bettingNotes, bettingView, clashOf, type MarkedFile, stampedFile, unusedPhotoNotes } from './photoGambling.ts';
 import { addDays, manilaToday, RECENT_DAYS } from './statementCoverage.ts';
 
 export type StatementRow = BettingFacts & {
@@ -73,7 +73,7 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    if (row.route === 'photo') suffix.push('photo of a screen');
    if (monthOnlyEnd(row)) suffix.push(`last month’s statement, nothing after ${row.date_to}`);
    if (row.page_capped) suffix.push('long PDF: not every page read for amounts, all pages checked for gambling names');
-   return [...(clash ? [`🔴 ${clash}`] : []), [...parts, ...suffix].join(' · ')].join('\n');
+   return [...(clash ? [`🔴 ${clash}`] : []), ...(stampedFile(row) ? ['🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo'] : []), [...parts, ...suffix].join(' · ')].join('\n');
 };
 
 /** The statement's part of the would-auto-approve check (repeatAutoEligible). Null = switch off: not evaluated. Pure. */
@@ -89,6 +89,8 @@ export type StatementElig = {
    betUnchecked?: boolean;
    /** Two histories of theirs that can't both be true. Left out when not. */
    clash?: boolean;
+   /** An AI stamp on one of the files. Left out when not. */
+   stamp?: boolean;
 };
 export const statementEligOf = (row: StatementRow | null, fresh: boolean): StatementElig => {
    const bet = bettingView(row ?? {});
@@ -101,15 +103,16 @@ export const statementEligOf = (row: StatementRow | null, fresh: boolean): State
       ...(!bet.total && bet.names.length ? { betFound: true } : {}),
       ...(bet.maybe.length ? { betMaybe: true } : {}),
       ...(bet.unchecked ? { betUnchecked: true } : {}),
-      ...(clashOf(row ?? {}) ? { clash: true } : {})
+      ...(clashOf(row ?? {}) ? { clash: true } : {}),
+      ...(stampedFile(row ?? {}) ? { stamp: true } : {})
    };
 };
 /** The reasons it adds (never a reject; a person decides). Pure. */
 export const statementReasons = (s: StatementElig | null | undefined): string[] => {
    if (!s) return [];
-   const clash = s.clash ? ['two histories of one bank that can’t both be true'] : [];
-   if (!s.fresh || s.status !== 'complete') return [...clash, s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
-   const out: string[] = [...clash];
+   const first = [...(s.clash ? ['two histories of one bank that can’t both be true'] : []), ...(s.stamp ? ['an AI stamp on a file of their history'] : [])];
+   if (!s.fresh || s.status !== 'complete') return [...first, s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
+   const out: string[] = [...first];
    if (s.betHold) out.push('betting over the line in their history');
    else if (s.betTotal > 0 || s.betFound) out.push('betting in their history');
    if (s.betMaybe) out.push('maybe betting in their history');

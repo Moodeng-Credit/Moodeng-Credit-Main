@@ -35,7 +35,7 @@ Every paper was fine on its own. These warnings are **red, on top**. They stop e
 | One pay, different amounts | The same employer and payday: another amount on the payslip, the transfer and the bank. Fees, the rate, gross instead of net, and pay in parts are fine |
 | An AI stamp in the file | On every paper we save a copy of, also one our reader could not use. A photo sent only in Messenger is not looked at yet. Alone never a no: photo enhancers like Remini leave the same stamp. Google's own words ("Google Generative AI", "SynthID") count as this stamp |
 
-- A page of a money history with the stamp is shown, not held: the rest of that history still counts.
+- A page of a money history with the stamp that our reader could not use is shown, not held: the rest of that history still counts. It does stop the automatic yes for a repeat borrower.
 - The saved copies of the last 90 days are held against each other: sign-up papers, money histories, proof links, Documents. Papers the team declined are left out.
 - The papers could not be loaded = "not compared", and a person looks. Never "nothing found".
 - Not seen yet by: the automatic yes for one income paper (`incomeDocs.ts`), which knows only that paper's own checks.

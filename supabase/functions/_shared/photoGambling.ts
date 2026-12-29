@@ -27,10 +27,15 @@ export type MarkedFile = {
    gambling?: PhotoMark | null;
    /** Another history of theirs contradicts this one (statementRead.ts, paperClash.ts): the words for the team. */
    clash?: string | null;
+   /** The file says an AI made or redrew it (statementRead.ts). */
+   ai_stamp?: boolean;
 };
 /** Two histories that can't both be true for one account: the words, or null. The money in is then not counted. Pure. */
 export const clashOf = (s: { files?: unknown }): string | null =>
    (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).find((f) => typeof f?.clash === 'string' && f.clash.trim())?.clash ?? null;
+
+/** An AI stamp on one of its files, also one our reader could not use. Alone never a no: photo enhancers leave it too. Pure. */
+export const stampedFile = (s: { files?: unknown }): boolean => (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).some((f) => f?.ai_stamp === true);
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
 export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);

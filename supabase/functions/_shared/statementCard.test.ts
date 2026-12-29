@@ -60,6 +60,8 @@ Deno.test('an AI stamp on one of the files, also one our reader could not use: r
    assertStringIncludes(t, '🔴 Look at: an AI stamp on a file');
    assertStringIncludes(t, '🔴 On one of the files: the photo file says an AI made or redrew it');
    assertStringIncludes(t, '💰 Money in: ₱18,240');
+   // Marked on the file itself when it was read: the same card.
+   assertEquals(statementCardText({ ...base, files: [{ path: 'a', ai_stamp: true }] }), statementCardText({ ...base, files: [{ path: 'a' }] }, { stamped: true }));
 });
 
 Deno.test('worries: betting, other lenders, other name, partial, typed password', () => {

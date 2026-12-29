@@ -4,7 +4,7 @@ import { incomeDocumentUrl } from '@/app/admin/adminSupabase';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { bettingNotes, bettingView, clashOf, type MarkedFile, unusedPhotoNotes } from '../../../../supabase/functions/_shared/photoGambling';
+import { bettingNotes, bettingView, clashOf, type MarkedFile, stampedFile, unusedPhotoNotes } from '../../../../supabase/functions/_shared/photoGambling';
 
 // "Statements" on /admin/user/:id (statement step, spec 3.11 update): every 30-day history the borrower gave,
 // newest first: date range, days covered, money in, betting, other lenders, how a locked file was opened, and
@@ -127,6 +127,7 @@ export default function StatementsRow({ userId }: { userId: string }) {
             {rows?.map((s) => (
                <span className="block" key={s.id}>
                   {clashOf(s) ? <span className="block text-red-400">🔴 {clashOf(s)}</span> : null}
+                  {stampedFile(s) ? <span className="block text-red-400">🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo</span> : null}
                   {statementText(s)}
                   {s.files.length ? ' · ' : null}
                   {s.files.map((f, i) => (

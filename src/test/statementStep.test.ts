@@ -424,6 +424,14 @@ describe('the team line and the auto-approve input', () => {
       expect(statementReasons(statementEligOf(row, true))).toEqual(['two histories of one bank that can’t both be true']);
       expect(statementReasons(statementEligOf({ ...row, files: [{ path: 'b' }] }, true))).toEqual([]);
    });
+   it('an AI stamp on one page: said, and no automatic yes', () => {
+      const row = { status: 'complete', income_in_php: 9000, days_covered: 30, bet_total_php: 0, lender_out_php: 0, files: [{ path: 'a' }, { path: 'b', problem: 'unreadable', ai_stamp: true }] };
+      expect(statementTeamLine(row, true).split('\n')).toEqual([
+         '🔴 AI stamp on a file, maybe a photo enhancer: ask for the original photo',
+         '🧾 30 days: ₱9,000 in · 30/30 days · betting ₱0 · other lenders ₱0'
+      ]);
+      expect(statementReasons(statementEligOf(row, true))).toEqual(['an AI stamp on a file of their history']);
+   });
    it('the line in each case, with the lock and name suffixes', () => {
       expect(statementTeamLine({ status: 'complete', income_in_php: 11800, days_covered: 29, bet_total_php: 0, lender_out_php: 1200 }, true)).toBe(
          '🧾 30 days: ₱11,800 in · 29/30 days · betting ₱0 · other lenders ₱1,200'
