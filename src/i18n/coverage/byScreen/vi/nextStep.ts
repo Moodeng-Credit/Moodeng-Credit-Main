@@ -57,5 +57,8 @@ export const viNextStep: Record<string, string> = {
    'Your old loan is still to be repaid.': 'Khoản vay cũ của bạn vẫn cần được trả.',
    'It’s yours!': 'Của bạn đó!',
    'This page did not open': 'Trang này không mở được',
-   'Check your connection and try again.': 'Kiểm tra kết nối rồi thử lại.'
+   'Check your connection and try again.': 'Kiểm tra kết nối rồi thử lại.',
+   Sent: 'Đã gửi',
+   Reading: 'Đang đọc',
+   Deciding: 'Đang quyết định'
 };

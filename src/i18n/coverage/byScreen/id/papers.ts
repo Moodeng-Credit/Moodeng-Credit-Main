@@ -903,5 +903,8 @@ export const idPapers: Record<string, string> = {
    'I have nothing else to send': 'Tidak ada lagi yang bisa kukirim',
    'Or keep the limit you have': 'Atau pertahankan limitmu sekarang',
    'No more documents. Your limit stays the same.': 'Tidak perlu dokumen lagi. Limitmu tetap sama.',
-   'Keep my limit': 'Pertahankan limitku'
+   'Keep my limit': 'Pertahankan limitku',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Jaga dirimu baik-baik.',
+   'Delete my account': 'Hapus akunku'
 };

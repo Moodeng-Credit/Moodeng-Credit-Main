@@ -17,6 +17,7 @@ const page = vi.hoisted(() => (name: string) => () => {
    return name;
 });
 vi.mock('@/views/dashboard-v2/DashboardV2', () => ({ default: page('home') }));
+vi.mock('@/components/goodbye/GoodbyeScreen', () => ({ default: page('goodbye') }));
 vi.mock('@/views/repay/RepayRoute', () => ({ default: page('repay') }));
 // As the real one: it makes its own overdue check, and sends them on to Home when they owe nothing late.
 vi.mock('@/app/account-restricted/page', async () => {
@@ -309,5 +310,34 @@ describe('late and blocked borrowers', () => {
       await readLoans([]);
       expect(await answerCheck([LATE])).toBe(1);
       expect(path).toBe('/account-restricted');
+   });
+});
+
+describe('turned down for good', () => {
+   const closed = (over: object = {}) => me({ loanAccessStatus: 'rejected', ...over });
+
+   it('the goodbye wherever they go, and Repay still opens', async () => {
+      await open('/dashboard', closed());
+      await answerCheck([NOT_DUE]);
+      await shows('goodbye');
+      expect(await visit('/request-board')).toBe('/request-board');
+      await shows('goodbye');
+      await visit('/repay');
+      await shows('repay');
+      expect(seen.draws.home).toBeUndefined();
+   });
+
+   it('late on a loan: the restricted page first, as everybody', async () => {
+      await open('/dashboard', closed());
+      await answerCheck([LATE]);
+      expect(path).toBe('/account-restricted');
+   });
+
+   it('approved after all: the app opens again by itself', async () => {
+      await open('/dashboard', closed());
+      await answerCheck([]);
+      await shows('goodbye');
+      await send(fetchUser.fulfilled(me({ loanAccessStatus: 'approved' }) as never, 'r', undefined));
+      await shows('home');
    });
 });

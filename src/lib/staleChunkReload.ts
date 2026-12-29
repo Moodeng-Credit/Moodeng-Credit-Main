@@ -27,6 +27,10 @@ const ENTRY_FILE = /<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/;
 /** The app's main file as one page of HTML names it, or null. A new build always has a new name. */
 export const entryFileOf = (html: string): string | null => ENTRY_FILE.exec(html)?.[1] ?? null;
 
+/** The main file this page runs, or null (not a built page). */
+export const runningBuild = (): string | null =>
+   document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src') ?? null;
+
 /**
  * A page's file would not load. Two reasons look the same to the browser: the site was updated and the old file
  * is gone, or the phone lost signal. Only the first is fixed by a reload (the second would swap our page for the
@@ -34,7 +38,7 @@ export const entryFileOf = (html: string): string | null => ENTRY_FILE.exec(html
  * `stillFine` is asked right before the reload: false = not now.
  */
 export const reloadIfNewBuild = async (stillFine: () => boolean = () => true): Promise<boolean> => {
-   const running = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
+   const running = runningBuild();
    if (!running) return false;
    try {
       const response = await fetch('/index.html', { cache: 'no-store' });

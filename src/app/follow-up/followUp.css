@@ -1,0 +1,239 @@
+/* The follow-up page's look and its small movements (ChatGPT design, George 2026-12-29). A team page: like the admin,
+   the movements play whatever the phone's "reduce motion" says, so they are short and small. */
+.fu {
+   --fu-purple: #613def;
+   --fu-ease: cubic-bezier(0.22, 1, 0.36, 1);
+   font-family: Figtree, Inter, system-ui, sans-serif;
+}
+.fu-title {
+   font-family: Gabarito, Figtree, system-ui, sans-serif;
+   font-weight: 800;
+   letter-spacing: -0.01em;
+}
+
+/* The hippo comes up behind the edge of the header, then tilts her head now and then. */
+.fu-peek {
+   transform-origin: 50% 100%;
+   animation:
+      fu-rise 520ms var(--fu-ease) 120ms both,
+      fu-nod 7s ease-in-out 1.4s infinite;
+}
+@keyframes fu-rise {
+   from {
+      translate: 0 70%;
+   }
+}
+@keyframes fu-nod {
+   0%,
+   82%,
+   100% {
+      rotate: 0deg;
+   }
+   88% {
+      rotate: -4deg;
+   }
+   94% {
+      rotate: 3deg;
+   }
+}
+
+/* Today's ring. */
+.fu-ring {
+   transition: stroke-dashoffset 520ms ease-out;
+}
+.fu-count {
+   display: inline-block;
+   animation: fu-up 220ms ease-out;
+}
+@keyframes fu-up {
+   from {
+      opacity: 0;
+      transform: translateY(7px);
+   }
+}
+
+/* A part that opens on a tap. Closed: out of reach for taps, the keyboard and screen readers. */
+.fu-fold {
+   display: grid;
+   grid-template-rows: 0fr;
+   visibility: hidden;
+   transition:
+      grid-template-rows 200ms ease-in-out,
+      visibility 0s 200ms;
+}
+.fu-fold[data-open='true'] {
+   grid-template-rows: 1fr;
+   visibility: visible;
+   transition:
+      grid-template-rows 220ms ease-in-out,
+      visibility 0s;
+}
+.fu-fold > div {
+   min-height: 0;
+   overflow: hidden;
+}
+
+/* Tabs: the line slides to the tapped one, its icon hops. */
+.fu-line {
+   transition:
+      transform 220ms var(--fu-ease),
+      opacity 120ms;
+}
+.fu-hop {
+   animation: fu-hop 360ms var(--fu-ease);
+}
+@keyframes fu-hop {
+   35% {
+      transform: translateY(-5px) scale(1.12);
+   }
+}
+
+/* A list, a form or a panel comes in. */
+.fu-in {
+   animation: fu-in 220ms ease-out;
+}
+@keyframes fu-in {
+   from {
+      opacity: 0;
+      transform: translateY(8px);
+   }
+}
+
+.fu-press {
+   transition: transform 120ms ease-out;
+}
+.fu-press:active {
+   transform: scale(0.965);
+}
+/* The phone on a Call button shakes under the finger. */
+.fu-press:active .fu-shake {
+   animation: fu-shake 260ms linear infinite;
+}
+@keyframes fu-shake {
+   25% {
+      transform: rotate(-14deg);
+   }
+   75% {
+      transform: rotate(14deg);
+   }
+}
+
+/* The five answers: one after the other, and the chosen one gets its tick. */
+.fu-tile {
+   animation: fu-in 200ms ease-out both;
+   transition:
+      background-color 140ms,
+      border-color 140ms,
+      transform 120ms ease-out;
+}
+.fu-tick {
+   animation: fu-tick 220ms var(--fu-ease);
+}
+@keyframes fu-tick {
+   from {
+      opacity: 0;
+      transform: scale(0.4);
+   }
+}
+
+/* The card she just finished: a green glow that fades. */
+.fu-just {
+   animation: fu-just 1.8s ease-out;
+}
+@keyframes fu-just {
+   0%,
+   35% {
+      box-shadow: 0 0 0 3px #7fd6a4;
+   }
+   100% {
+      box-shadow: 0 0 0 3px transparent;
+   }
+}
+
+/* "Saved": over the page, never in the way of a tap. */
+.fu-saved {
+   animation:
+      fu-saved-in 300ms var(--fu-ease),
+      fu-saved-out 220ms ease-in var(--fu-stay) forwards;
+}
+@keyframes fu-saved-in {
+   from {
+      opacity: 0;
+      transform: translateY(28px) scale(0.94);
+   }
+}
+@keyframes fu-saved-out {
+   to {
+      opacity: 0;
+      transform: translateY(18px);
+   }
+}
+
+.fu-more > summary {
+   list-style: none;
+}
+.fu-more > summary::-webkit-details-marker {
+   display: none;
+}
+.fu-more[open] .fu-chevron {
+   transform: rotate(180deg);
+}
+.fu-more[open] > div {
+   animation: fu-in 200ms ease-out;
+}
+.fu-chevron {
+   transition: transform 200ms ease-in-out;
+}
+
+/* The Calls tab is the admin's call list, written in fixed dark colours. By day it wears this page's light ones. */
+html:not(.dark) .fu-calls .text-white,
+html:not(.dark) .fu-calls .text-\[\#c9bde0\] {
+   color: #271d40;
+}
+html:not(.dark) .fu-calls .text-\[\#a89bb8\] {
+   color: #6b5c80;
+}
+html:not(.dark) .fu-calls .text-\[\#b794f6\] {
+   color: #5126cb;
+}
+html:not(.dark) .fu-calls .text-amber-300 {
+   color: #8a3307;
+}
+html:not(.dark) .fu-calls .text-red-300 {
+   color: #b60413;
+}
+html:not(.dark) .fu-calls .text-sky-300 {
+   color: #1f4f86;
+}
+html:not(.dark) .fu-calls .text-emerald-300 {
+   color: #047857;
+}
+html:not(.dark) .fu-calls .bg-\[\#1c0a3a\],
+html:not(.dark) .fu-calls .bg-\[\#120429\] {
+   background-color: #fff;
+}
+html:not(.dark) .fu-calls .bg-\[\#2a1453\] {
+   background-color: #ece4ff;
+}
+html:not(.dark) .fu-calls .bg-amber-950 {
+   background-color: #fff0cc;
+}
+html:not(.dark) .fu-calls .bg-red-950 {
+   background-color: #ffe4e8;
+}
+html:not(.dark) .fu-calls .bg-sky-950 {
+   background-color: #dcecff;
+}
+html:not(.dark) .fu-calls .border-\[\#2a1453\],
+html:not(.dark) .fu-calls .border-\[\#3d1f6e\] {
+   border-color: #e2d7ff;
+}
+html:not(.dark) .fu-calls .border-amber-800,
+html:not(.dark) .fu-calls .border-red-900,
+html:not(.dark) .fu-calls .border-sky-800 {
+   border-color: transparent;
+}
+html:not(.dark) .fu-calls .bg-\[\#8336f0\] {
+   background-color: #613def;
+   color: #fff;
+}

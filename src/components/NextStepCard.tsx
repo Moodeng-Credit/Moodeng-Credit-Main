@@ -142,7 +142,8 @@ export default function NextStepCard({
    language,
    where = 'home',
    className = '',
-   timeZone
+   timeZone,
+   checkSteps = true
 }: {
    card: NextStepCardModel;
    language: NextStepLanguage;
@@ -151,6 +152,8 @@ export default function NextStepCard({
    className?: string;
    /** Tests and previews: the clock a call time is written in (their own phone's otherwise). */
    timeZone?: string;
+   /** false: "Sent, Reading, Deciding" stays away, where the screen already shows how far they are. */
+   checkSteps?: boolean;
 }) {
    const locale = nextStepLocale(language, useOptionalLocalization()?.locale);
    const words = nextStepWords(card, language, timeZone, locale);
@@ -158,7 +161,7 @@ export default function NextStepCard({
    useMarkNextStepOnScreen();
    // The call before any request: the amount is only from a form they never sent, so it is not "Your request".
    const beforeRequest = isCallStep(card) && card.link === '/onboarding/connect';
-   const checking = checkProgress(card)?.now ?? null;
+   const checking = checkSteps ? (checkProgress(card)?.now ?? null) : null;
    const aboutRequest = card.amount !== null && card.turn !== 'none' && !beforeRequest;
    return (
       <section

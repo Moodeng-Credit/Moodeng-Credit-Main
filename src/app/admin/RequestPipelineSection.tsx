@@ -5,10 +5,11 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { ArrowLeft, RotateCw, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
-import { type AdminCallFace, listRequestPipeline } from '@/app/admin/adminSupabase';
+import { type AdminCallFace, forgetRequests, listRequestPipeline } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState } from '@/app/admin/bento/Bento';
 import '@/app/admin/bento/requests.css';
 import { useCallFaces } from '@/app/admin/CallFaces';
+import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { PageIcon } from '@/app/admin/PageIcon';
 import { errorMessage } from '@/app/admin/requestLook';
 import RequestPanel from '@/app/admin/RequestPanel';
@@ -252,6 +253,8 @@ export default function RequestPipelineSection({
       });
    };
    const finished = async (message: string) => {
+      // The menu and the other tabs hear it too, and this page takes the same new answer.
+      homeWorkDone('requests');
       await load();
       setOpen(null);
       setNotice(message);
@@ -287,7 +290,15 @@ export default function RequestPipelineSection({
                </h1>
                {given ? null : (
                   <>
-                     <button type="button" disabled={loading} onClick={() => void load()} className="bento-link">
+                     <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                           forgetRequests();
+                           void load();
+                        }}
+                        className="bento-link"
+                     >
                         <RotateCw
                            aria-hidden
                            className={`size-[18px] ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}

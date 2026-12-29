@@ -37,7 +37,7 @@ import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/empt
 import FilloutSection from '@/app/admin/FilloutSection';
 import FraudSection from '@/app/admin/FraudSection';
 import { homeChipCounts } from '@/app/admin/home/homeWorkModel';
-import { useHomeWork } from '@/app/admin/home/homeWorkStore';
+import { homeWorkDone, useHomeWork } from '@/app/admin/home/homeWorkStore';
 import RequestsWaiting from '@/app/admin/home/RequestsWaiting';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
@@ -846,6 +846,7 @@ function AdminPanel() {
                onClose={() => setRemovingRequest(null)}
                onRemoved={() => {
                   setLoanRequests((prev) => prev.filter((request) => request.id !== removingRequest.id));
+                  homeWorkDone('requests');
                   setRequestsVersion((v) => v + 1);
                   void refresh(search);
                }}

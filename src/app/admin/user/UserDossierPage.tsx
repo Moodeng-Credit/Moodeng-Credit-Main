@@ -32,6 +32,7 @@ import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
+import OverrideReject from '@/app/admin/OverrideReject';
 import ProofBoxes from '@/app/admin/proof/ProofBoxes';
 import { useProof } from '@/app/admin/proof/useProof';
 import ProofHistory from '@/app/admin/ProofHistory';
@@ -186,8 +187,8 @@ function Photo({ label, url }: { label: string; url: string }) {
 }
 
 // Approve for call / Approve for loan / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
-// gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
-// borrower can't be rejected from here, so decided people get no buttons.
+// gets the usual message and a booked call is cancelled on reject. Someone who already has a yes (for a call or a loan) gets
+// "Override reject" instead, which takes it back; a rejected person gets no buttons.
 function AccessButtons({
    userId,
    name,
@@ -201,6 +202,7 @@ function AccessButtons({
 }) {
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+   const [turn, setTurn] = useState(0);
    const decided = status === 'approved' || status === 'rejected';
    const run = async (work: () => Promise<{ ok: boolean; summary: string }>) => {
       setBusy(true);
@@ -208,6 +210,7 @@ function AccessButtons({
       try {
          const result = await work();
          setNote({ ok: result.ok, text: result.summary });
+         setTurn((n) => n + 1);
          onChanged();
       } catch (err) {
          setNote({ ok: false, text: err instanceof Error ? err.message : 'Could not save.' });
@@ -219,12 +222,14 @@ function AccessButtons({
       if (window.confirm(`Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`))
          void run(() => rejectAdminUser(userId));
    };
-   if (decided && !note) return null;
+   if (status === 'rejected' && !note) return null;
    return (
       <>
-         {!decided ? (
-            <>
-               <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} />
+         {!decided ? <ApproveButtons busy={busy} name={name} run={(_, work) => run(work)} size="sm" userId={userId} /> : null}
+         <OverrideReject
+            busy={busy}
+            name={name}
+            otherwise={
                <button
                   type="button"
                   disabled={busy}
@@ -233,8 +238,13 @@ function AccessButtons({
                >
                   Reject
                </button>
-            </>
-         ) : null}
+            }
+            run={run}
+            size="sm"
+            status={status}
+            turn={turn}
+            userId={userId}
+         />
          {note ? (
             <p className={`max-w-[14rem] text-[13px] font-semibold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p>
          ) : null}

@@ -118,6 +118,14 @@ describe('the long wait after the interview', () => {
       expect(filmsIn(home('reading'))).toEqual([]);
    });
 
+   it('the card leaves the steps out where the screen already shows how far they are', () => {
+      const card = nextStepCard(NEXT_STEP_SAMPLES.reading, { now: NEXT_STEP_SAMPLE_NOW });
+      if (!card) throw new Error('no card');
+      const html = renderToStaticMarkup(h(NextStepCard, { card, language: 'en', checkSteps: false }));
+      expect(row(html)).toEqual([]);
+      expect(html).toContain('data-testid="next-step-card"');
+   });
+
    it('is one still picture with motion off', () => {
       motionOff(true);
       expect(waiting('reading')).toContain('bench-read-still.webp');

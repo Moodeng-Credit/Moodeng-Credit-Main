@@ -252,5 +252,6 @@ export const viRepay: Record<string, string> = {
    confirm: 'xác nhận',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Không mở được?',
-   'Or use the website': 'Hoặc dùng trang web'
+   'Or use the website': 'Hoặc dùng trang web',
+   'Slide down to pay': 'Kéo xuống để trả'
 };

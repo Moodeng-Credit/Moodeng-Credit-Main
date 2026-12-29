@@ -27,13 +27,40 @@ export const noCallYetLine = (s: SpendingState): string =>
       ? '⏸ No call yet: their money history is still being read.'
       : `⏸ No call yet, the answers are good: ${s.words}. Ask for the last 30 days of the account they spend from (like GCash).`;
 
-/** ✅ on a card while this is open: it says what is missing and asks once more. A person may still say yes. Pure. */
-export const callAnywayRows = (id: string): Array<Array<{ text: string; callback_data: string }>> => [
-   [
-      { text: '📞 Approve for call anyway', callback_data: `ps:call:${id}` },
-      { text: '↩️ Back', callback_data: `ps:back:${id}` }
-   ]
-];
-/** Telegram cuts a button's answer at 200 characters. Pure. */
-export const callAnywayAsk = (s: SpendingState): string =>
-   (s.state === 'checking' ? 'Their money history is still being read. Approve for a call anyway?' : `Not seen yet: ${s.words}. Approve for a call anyway?`).slice(0, 200);
+/** ✅ on a card while this is open: no yes (George, 2026-12-29). Telegram cuts a button's answer at 200 characters. Pure. */
+export const callLockedLine = (s: SpendingState): string => {
+   const end = ' Only George can make an exception, on their page in Admin.';
+   const why = s.state === 'checking' ? 'No call yet: their money history is still being read. Try again in 15 minutes.' : `No call yet: ${s.words}.`;
+   return `${why.length + end.length > 200 ? `${why.slice(0, 199 - end.length)}…` : why}${end}`;
+};
+
+/** May this admin say yes without it? The user ids in telegram_bot_settings.spending_exception_by. A look that fails = no. */
+export const maySkipSpending = async (svc: Pick<SupabaseClient, 'from'>, adminId: string | null | undefined): Promise<boolean> => {
+   if (!adminId) return false;
+   try {
+      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'spending_exception_by').maybeSingle();
+      const ids = String((data as { value?: string | null } | null)?.value ?? '').toLowerCase().replace(/\s/g, '').split(',');
+      return ids.includes(adminId.toLowerCase());
+   } catch {
+      return false;
+   }
+};
+
+/** Why nobody can be let in to borrow yet. Pure. */
+export const loanLockedLine = (s: SpendingState): string =>
+   `${s.state === 'checking' ? 'Not approved for a loan yet: their money history is still being read. Try again in 15 minutes.' : `Not approved for a loan yet: ${s.words}.`} Only George can make an exception, on their page in Admin.`;
+
+/**
+ * No yes for a loan before we have seen the account they spend from (George, 2026-12-29), the same rule as the yes for a
+ * call. null = go on: it was seen, the rule is off, they can borrow already, or they are not in the Philippines (their own
+ * papers). `skip` = somebody who may make the exception said yes.
+ */
+export const loanLock = async (svc: Pick<SupabaseClient, 'rpc' | 'from'>, userId: string | null | undefined, skip = false): Promise<string | null> => {
+   if (skip || !userId) return null;
+   const s = await spendingState(svc, userId);
+   if (!s || s.state === 'seen') return null;
+   const { data } = await svc.from('users').select('market, loan_access_status').eq('id', userId).maybeSingle();
+   const u = data as { market?: string | null; loan_access_status?: string | null } | null;
+   if (u && ((u.market ?? 'PH') !== 'PH' || u.loan_access_status === 'approved')) return null;
+   return loanLockedLine(s);
+};

@@ -128,7 +128,7 @@ export async function approveCleanForLoan(
    svc: SupabaseClient,
    id: string,
    by: string,
-   use: { approve?: typeof approveUser; linked?: typeof linkedNow } = {}
+   use: { approve?: typeof approveUser; linked?: typeof linkedNow; skipSpending?: boolean } = {}
 ): Promise<{ ok: boolean; summary: string }> {
    if (!UUID.test(id)) return { ok: false, summary: 'Couldn’t find that pre-screening.' };
    const { data } = await svc.from('pre_screenings').select('id, user_id, team_decision, loan_no_call_at').eq('id', id).maybeSingle();
@@ -166,7 +166,7 @@ export async function approveCleanForLoan(
          .eq('loan_no_call_at', at);
    let result: { ok: boolean; summary: string };
    try {
-      result = await (use.approve ?? approveUser)(svc, row.user_id, by, { noCall: true });
+      result = await (use.approve ?? approveUser)(svc, row.user_id, by, { noCall: true, ...(use.skipSpending ? { skipSpending: true } : {}) });
    } catch (err) {
       console.error('clean for loan: approve failed', err instanceof Error ? err.message : err);
       const { data: u } = await svc.from('users').select('loan_access_status').eq('id', row.user_id).maybeSingle();

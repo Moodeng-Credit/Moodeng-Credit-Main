@@ -27,7 +27,7 @@ import { newPeople } from '@/app/admin/rulesMap/mapPeople';
 import RulesMap from '@/app/admin/rulesMap/RulesMap';
 import { savedFlag } from '@/app/admin/savedFlag';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
-import { useNotSeen } from '@/app/admin/spendingSeen';
+import { CALL_LOCKED, isSpendingLocked, useMaySkipSpending, useNotSeen } from '@/app/admin/spendingSeen';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { answersToShow, unsentWords } from '@/app/admin/unfinishedAnswers';
 import { useCleanForLoan } from '@/app/admin/useCleanForLoan';
@@ -292,6 +292,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    // ❌ asks why first (the reason teaches the AI, same list as the Telegram card).
    const [askingReason, setAskingReason] = useState<string | null>(null);
    const notSeen = useNotSeen(rows.flatMap((r) => (r.user_id && r.status !== 'open' && !r.team_decision ? [r.user_id] : [])));
+   const maySkip = useMaySkipSpending(notSeen.size > 0);
    const decide = useCallback(
       async (row: PreScreening, decision: 'good' | 'not_fit', reason?: string) => {
          if (
@@ -310,7 +311,10 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             p_decision: decision,
             p_reason: reason ?? null
          });
-         if (rpcError) setError(rpcError.message);
+         if (rpcError)
+            setError(
+               isSpendingLocked(rpcError) ? `${row.name}: we have not seen the account they spend from. ${CALL_LOCKED}` : rpcError.message
+            );
          else {
             homeWorkDone('pre-screening');
             await load();
@@ -665,11 +669,18 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                         ) : row.status === 'open' ? null : (
                            <>
                               {row.user_id && notSeen.has(row.user_id) ? (
-                                 <span className="w-full text-sm font-semibold text-red-300">{notSeen.get(row.user_id)}</span>
+                                 <span className="w-full text-sm font-semibold text-red-300">
+                                    {maySkip ? notSeen.get(row.user_id) : `${notSeen.get(row.user_id)}. ${CALL_LOCKED}`}
+                                 </span>
                               ) : null}
                               {/* A rejected account cannot book, and an approved one is past the call: the message would be wrong. */}
                               {row.user?.loan_access_status === 'rejected' || row.user?.loan_access_status === 'approved' ? null : (
-                                 <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
+                                 <button
+                                    className={pill}
+                                    disabled={busy === row.id || (!maySkip && !!row.user_id && notSeen.has(row.user_id))}
+                                    onClick={() => void decide(row, 'good')}
+                                    type="button"
+                                 >
                                     ✅ Approve for call
                                  </button>
                               )}
