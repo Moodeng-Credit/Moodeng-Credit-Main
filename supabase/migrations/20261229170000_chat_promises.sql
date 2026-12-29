@@ -296,6 +296,11 @@ begin
   )
   where exists (select 1 from public.chat_promises_due(1))
   $job$);
+    -- It shares one connection with the other jobs (docs/SCHEDULED_JOBS.md).
+    insert into private.cron_tasks (jobname, every_min, offset_min, utc_hours, expected_schedule, priority)
+    values ('chat-promises-5min', 5, 3, null, '3-59/5 * * * *', 60)
+    on conflict (jobname) do nothing;
+    perform private.cron_fold('chat-promises-5min');
   end if;
 end;
 $cron$;
