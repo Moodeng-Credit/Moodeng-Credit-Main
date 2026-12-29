@@ -620,7 +620,7 @@ export const askOnceMore = async (
 ): Promise<boolean> => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .select('user_id, items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
       .eq('id', id)
       .maybeSingle();
    const before = (row?.ai_ask ?? null) as ProofAsk | null;
@@ -629,7 +629,8 @@ export const askOnceMore = async (
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read: { worry: 'some', lines: open } as FollowupRead,
-      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
    if (!list.length) return false;
    const sendNo = Number(row.submit_count) || 1;
@@ -696,7 +697,7 @@ export const tellOnceMore = async (supabase: SupabaseClient, id: string, count: 
 export const tryProofQuestions = async (supabase: SupabaseClient, id: string, asks: string[] = []) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .select('user_id, items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
       .eq('id', id)
       .maybeSingle();
    if (!row?.ai_read) return { ok: false, error: 'no read yet' };
@@ -708,7 +709,8 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read,
-      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
    return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions };
 };

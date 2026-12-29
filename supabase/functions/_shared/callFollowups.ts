@@ -3,7 +3,7 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { isName, nameLevel } from './nameLevel.ts';
+import { isName, nameLevel, surelyTheirs } from './nameLevel.ts';
 import { isTestName } from './paperFake.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { type PersonPapers, stampChecks } from './paperFindings.ts';
@@ -563,7 +563,7 @@ export const billNameIsNotSerious = ({ why, ...read }: FollowupRead & { why?: st
 /** What the reader is told about the name on their ID. Nobody's ID on file = nothing, and the read is asked as before. Pure. */
 export const idNameForAi = (idName: string | null | undefined): string =>
    idName?.trim()
-      ? `NAME ON THEIR ID (we checked the ID): ${JSON.stringify(idName.trim().slice(0, 120))}. "display_name" under WHAT THEY TOLD US is only what they call themselves in the app and can be a nickname. A paper in the name on their ID is their own paper, also with the words in another order, without the middle name or with initials: never write that it is in another name, never "other_name" and never "problem" for that. Compare every name with the name on their ID. If you still give "other_name", add "other_names" to your JSON: each such name exactly as printed.`
+      ? `NAME ON THEIR ID (we checked the ID): ${JSON.stringify(idName.trim().slice(0, 120))}. That is their real name; "display_name" under WHAT THEY TOLD US is only what they call themselves in the app and can be a nickname. A payslip, statement or ID in the name on their ID is their own paper, like one in their display name: also with the words in another order, or with the middle name left out or cut to a letter, as long as their first name and one more of their names are on it. Whose name is on such a paper is no reason for "other_name", "serious" or "problem", and no line calls it another person's; judge everything else about the paper as always. A name that is not theirs is another person's, as before. If you give "other_name", add the key "other_names" to your JSON, next to "why": a list with the full name of every such other person, exactly as printed.`
       : '';
 
 /** For the team, next to a line that still says "another name". */
@@ -575,39 +575,75 @@ export const ownNameNote = (name: string): ProofCheck => ({
 const MORE_THAN_A_NAME = new RegExp(
    [
       MORE_THAN_A_BILL.source,
-      String.raw`\d|made up|made with|\bAI\b|generated|contradict|they said|claim|income|salary|net pay|amount|blurr|unreadable|cut off|missing`
+      String.raw`\d|made up|made with|\bAI\b|generated|contradict|they said|claim|income|salary|net pay|amount|blurr|unreadable|cut off|missing`,
+      // What else can make it another person's paper than the name printed on it.
+      String.raw`photo|picture|\bface\b|selfie|birth|\bborn\b|\bage\b|gender|\bmale\b|female|signature|address`
    ].join('|'),
    'i'
 );
-/** "No gambling seen", "no signs of editing": a line that only says there is none. */
-const SAYS_NONE = /\b(no|none|not any|without|zero)\b[^.;:]{0,40}(gambl|casino|\bbet|edit|tamper|alter|fake)/i;
+/** A sentence that is about whose paper it is. */
+const ABOUT_A_NAME = /\bnames?\b|\bnamed\b|\b(another|different|other) person\b|some(one|body) else/i;
+/** "No gambling seen", "no signs of editing or tampering": the words that only say there is none, to cut out of a line. */
+const HINT = String.raw`(?:gambl|casino|\bbet|edit|tamper|alter|fake)\w*`;
+const NONE_OF_IT = new RegExp(
+   String.raw`\b(?:no|none|not any|without|zero)\b[^.;:,]{0,40}?${HINT}(?:\s*(?:,|\/|\bor\b|\band\b|\bnor\b)\s*[^.;:,]{0,20}?${HINT})*`,
+   'gi'
+);
+/** A name our own copy read off one of this link's papers (proofChecks.ts): a payslip or a work letter with its item, a history without one. */
+export type PrintedName = { name?: string | null; item?: string };
+/** The text without the names the reader listed, as it wrote them: "Editha" is no sign of editing. */
+const withoutNames = (text: string, names: string[]): string =>
+   names.reduce((t, n) => t.split(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')).join(' '), text);
 /**
  * The name they use in the app can be a nickname. A returning borrower sent payslips in the name on her ID, the read
  * said "another name", 🔴, and she was asked what she is to herself (2026-12-29). The reader is told the ID name now
- * (idNameForAi); this is for when it says it anyway. Only when it names the other person and EVERY such name is
- * theirs by the one name rule (nameLevel "same": word order, a missing middle name, initials): the reason goes, a
- * "problem" mark that is only about that name turns "ok", and the worry falls to what the other reasons carry, unless
- * a line hints at betting or editing. No ID on file, no name given, a name that is not theirs or a letter off =
- * nothing changes: another person's paper is flagged as before. Lines never change; the team gets a note. Pure.
+ * (idNameForAi); this is for when it says it anyway. The alarm is taken back only when nothing speaks against it:
+ * - the name they use in the app (`appName`) is not the name on their ID by the one name rule: a nickname, or none.
+ *   With a fitting name the reader was never misled by a nickname, and its alarm stands as before;
+ * - the reader gave "other_name" and named the other person, and EVERY such name is theirs beyond doubt (nameLevel.ts
+ *   surelyTheirs: their first name and one more of their names, no word that is not theirs). A surname alone, or an
+ *   initial with the surname, is a brother's too;
+ * - our own copy of the papers (`printed`) read only their name on the payslips, work letters and histories: by the
+ *   same strict rule, or with hidden letters by the one name rule. A reader that left a person out is not believed;
+ * - every "problem" that is or may be about a name stands on a paper where our own copy read their name. The reader's
+ *   sentence is never searched for whose name it means: on an ID or a history our copy has no name for, nothing changes.
+ * Then the reason goes, and the worry falls to what the other reasons carry, unless a line hints at betting or editing.
+ * A "problem" turns "ok" only when the name was the one thing a paper could be a problem for (no editing, numbers or
+ * other reason) and its sentence speaks of a name and of no more than that. No approved ID, no name given, a name that
+ * is not theirs or a letter off = nothing changes: another person's paper is flagged as before. Lines never change;
+ * the team gets a note. Pure.
  */
 export const ownNameIsNotAnother = (
    { named, ...read }: FollowupRead & { why?: string[]; named?: string[] },
-   idName: string | null | undefined
+   idName: string | null | undefined,
+   printed: PrintedName[] = [],
+   appName: string | null = null
 ): FollowupRead & { why?: string[] } => {
-   const names = (named ?? []).filter(isName);
-   if (!idName || !names.length || !names.every((n) => nameLevel(n, idName) === 'same')) return read;
+   if (!idName || !read.why?.includes('other_name') || nameLevel(appName, idName) === 'same') return read;
+   // The name they use in the app is their own too: a reader that lists it next to the paper's name means the paper's.
+   const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+   const names = (named ?? []).filter((n) => isName(n) && plain(n) !== plain(appName ?? ''));
+   if (!names.length || !names.every((n) => surelyTheirs(n, idName))) return read;
+   const seen = printed.filter((p): p is { name: string; item?: string } => isName(p.name));
+   // Hidden letters ("MA*** RE***") say nothing for sure: they only must not speak against it.
+   if (!seen.every((p) => (/[*•●]/.test(p.name) ? nameLevel(p.name, idName) === 'same' : surelyTheirs(p.name, idName)))) return read;
+   const readTheirName = (item: string) => seen.some((p) => p.item === item && surelyTheirs(p.name, idName));
    const left = (list: string[] | undefined) => list?.filter((w) => w !== 'other_name');
-   const [why, reasons] = [left(read.why), left(read.reasons)];
-   const onlyTheName = (said: string | undefined) =>
-      !!said &&
-      !MORE_THAN_A_NAME.test(said) &&
-      (nameLevel(said, idName) === 'same' || names.some((n) => said.toLowerCase().includes(n.toLowerCase())));
-   const marks = read.marks?.map((m): ItemMark => (m.mark === 'problem' && onlyTheName(m.why) ? { item: m.item, mark: 'ok' } : m));
+   const [why, reasons] = [left(read.why) ?? [], left(read.reasons)];
+   const onlyTheName = !why.some((w) => w === 'gambling' || w === 'edited' || w === 'numbers' || w === 'other');
+   const said = (m: ItemMark) => m.why ?? '';
+   const speaksOfAName = (m: ItemMark) => ABOUT_A_NAME.test(said(m)) || names.some((n) => said(m).toLowerCase().includes(n.toLowerCase()));
+   // With no other reason for a "problem", any of them may be about the name; else the ones that speak of a name.
+   const untied = (m: ItemMark) => m.mark === 'problem' && (onlyTheName || speaksOfAName(m)) && !readTheirName(m.item);
+   if (read.marks?.some(untied)) return read;
+   const forTheName = (m: ItemMark) =>
+      m.mark === 'problem' && onlyTheName && speaksOfAName(m) && !MORE_THAN_A_NAME.test(withoutNames(said(m), names));
+   const marks = read.marks?.map((m): ItemMark => (forTheName(m) ? { item: m.item, mark: 'ok' } : m));
    // "serious" is for betting, editing and another person's name: without the name, the other reasons decide.
-   const calm = !!read.why?.includes('other_name') && !read.lines.some((l) => MORE_THAN_A_BILL.test(l) && !SAYS_NONE.test(l));
+   const calm = !read.lines.some((l) => MORE_THAN_A_BILL.test(withoutNames(l, names).replace(NONE_OF_IT, ' ')));
    const worry = !calm
       ? read.worry
-      : !why?.length
+      : !why.length
         ? 'none'
         : read.worry === 'serious' && !why.some((w) => w === 'gambling' || w === 'edited')
           ? 'some'
@@ -615,7 +651,7 @@ export const ownNameIsNotAnother = (
    return {
       ...read,
       worry,
-      ...(why ? { why } : {}),
+      why,
       ...(reasons ? { reasons } : {}),
       ...(marks ? { marks } : {}),
       checks: [...(read.checks ?? []), ownNameNote(names[0])]
@@ -912,6 +948,12 @@ export const readCallFollowupAnswers = async (
    const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
    // The name on their approved ID: the reader is told it, because the name they use in the app can be a nickname.
    const idName = opts.ownName ? await opts.ownName().catch(() => null) : null;
+   // Whose name our own copy read on this link's payslips, work letters and histories, and the name they use in the app.
+   const theirPaper = <R extends FollowupRead & { why?: string[]; named?: string[] }>(read: R) => {
+      const copied = papers as CopiedPapers | null;
+      const printed: PrintedName[] = [...(copied?.names ?? []), ...(copied?.histories ?? []).map((h) => ({ name: h.account?.name }))];
+      return ownNameIsNotAnother(read, idName, printed, typeof profile.display_name === 'string' ? profile.display_name : null);
+   };
    const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);
@@ -985,7 +1027,7 @@ export const readCallFollowupAnswers = async (
    };
    try {
       const read = readOf(await askAi(svc, ai, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
-      return read ? withLocked(billNameIsNotSerious(ownNameIsNotAnother(gameTopUpsAloneAreNoWorry(read), idName))) : null;
+      return read ? withLocked(billNameIsNotSerious(theirPaper(gameTopUpsAloneAreNoWorry(read)))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
    }
@@ -1011,15 +1053,14 @@ export const readCallFollowupAnswers = async (
       return read
          ? withLocked(
               billNameIsNotSerious(
-                 ownNameIsNotAnother(
+                 theirPaper(
                     gameTopUpsAloneAreNoWorry({
                        ...read,
                        lines: [
                           ...read.lines,
                           `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`
                        ].slice(0, 7)
-                    }),
-                    idName
+                    })
                  )
               )
            )

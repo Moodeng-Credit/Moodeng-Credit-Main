@@ -10,7 +10,7 @@
 //              read a second time, then a person looks.
 //   different  anything else. The first name counts most: a brother shares every other name.
 //   null       nothing to compare: no name on one side, or one word that is not theirs.
-import { nameWords } from './ownName.ts';
+import { nameWords, onlyTheirName } from './ownName.ts';
 
 export type NameLevel = 'same' | 'close' | 'different';
 type Word = { letters: string; masked: boolean };
@@ -84,3 +84,15 @@ export const nameLevel = (paper: string | null | undefined, idName: string | nul
    if (fit) return fit === 'spelled' ? 'same' : 'close';
    return p.length < 2 ? null : 'different';
 };
+
+/** "Jr", "Sr", "III": the same name in another generation is the father or the son. */
+const generations = (name: string | null | undefined): string[] => (name ?? '').toLowerCase().match(/\b(jr|sr|ii|iii|iv)\b/g) ?? [];
+/**
+ * Theirs beyond doubt. Only for taking back an alarm about a name, never for raising one: the rule above says "same" AND
+ * the stricter rule for one person's name on a line agrees (ownName.ts onlyTheirName): their first name and one more of
+ * their names, no word that is not theirs, an initial only when it is one of theirs, nothing from hidden letters. And no
+ * "Sr" or "III" that their ID does not carry. "Reyes", "C. Santos Reyes" and "Maria Teresa S. Reyes" are a brother's or
+ * a sister's too: when in doubt, no. Pure.
+ */
+export const surelyTheirs = (paper: string | null | undefined, idName: string | null | undefined): boolean =>
+   nameLevel(paper, idName) === 'same' && onlyTheirName(paper ?? '', idName) && generations(paper).every((g) => generations(idName).includes(g));
