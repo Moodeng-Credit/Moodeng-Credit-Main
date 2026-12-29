@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { loadDoubtLines } from './notAddingUpLoad.ts';
 import { loadPayRouteLines } from './payRouteLine.ts';
-import { aiFailedLine, aiInput, finalVerdict, RISK_SYSTEM, riskChecks, riskVerdictText, ruleVerdict, sameChecks, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
+import { aiFailedLine, aiInput, finalVerdict, readRisk, RISK_SYSTEM, riskChecks, runRiskVerdict, riskVerdictText, ruleVerdict, sameChecks, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -573,4 +573,53 @@ Deno.test('a pay we found is not also said to be missing; another pay that is mi
       byKey({ ...clean, pay_landing: landing, proof_warnings: [line('7,000.50'), line('20,000.00')] }).income.lines.filter((l) => l.startsWith('our check'));
    assertEquals(said(pay_landing), [`our check: ${line('20,000.00')}`]);
    assertEquals(said(null).length, 2);
+});
+
+Deno.test('the Fund window’s quick read: every source is asked at the same time, no AI, nothing saved', async () => {
+   const saved: unknown[] = [];
+   let open = 0;
+   let most = 0;
+   const answer = async (data: unknown) => {
+      most = Math.max(most, ++open);
+      await new Promise((r) => setTimeout(r, 5));
+      open--;
+      return { data, error: null };
+   };
+   const rows = (data: unknown) => {
+      // deno-lint-ignore no-explicit-any
+      const q: any = { then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) => answer(data).then(ok, no) };
+      for (const k of ['select', 'eq', 'in', 'not', 'or', 'gte', 'order', 'limit', 'maybeSingle']) q[k] = () => q;
+      q.insert = (row: unknown) => {
+         saved.push(row);
+         return Promise.resolve({ error: null });
+      };
+      return q;
+   };
+   const svc = {
+      rpc: (name: string) => {
+         if (name === 'gemini_api_key') throw new Error('the AI was asked');
+         return answer(name === 'risk_check_input_for' ? clean : name === 'betting_size' ? { php: 5000, open: 0 } : null);
+      },
+      from: (table: string) =>
+         rows(
+            table === 'proof_requests'
+               ? [{ submitted_at: '2026-12-01T00:00:00Z', ai_read: { checks: [{ tone: 'warn', text: 'the sum is off' }] } }]
+               : table === 'telegram_bot_settings' || table === 'evidence_card_attempts' || table === 'income_documents'
+                 ? []
+                 : null
+         )
+   };
+   const read = await readRisk(svc, 'u1');
+   assert(most >= 5, `asked ${most} at a time`);
+   const said = JSON.stringify(read?.checks);
+   assert(said.includes('the sum is off') && said.includes('5,000'), said);
+   const quick = await runRiskVerdict(svc, 'u1', { stage: 'pre_fund', loanId: 'l1', read, quick: true });
+   assertEquals(quick?.pending, true);
+   assertEquals(quick?.ai, null);
+   assertEquals(quick?.verdict, quick?.rule_verdict);
+   assertEquals(saved.length, 0);
+   // The call without quick saves it, with or without the AI's words.
+   const full = await runRiskVerdict(svc, 'u1', { stage: 'pre_fund', loanId: 'l1', read });
+   assertEquals(full?.pending, undefined);
+   assertEquals(saved.length, 1);
 });

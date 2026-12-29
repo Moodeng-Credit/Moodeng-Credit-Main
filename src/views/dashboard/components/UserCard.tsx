@@ -297,6 +297,11 @@ function UserCard(loan: UserCardProps) {
    const savedWalletNeedsReconnect =
       Boolean(savedWalletAddress) && !isBaseWalletProvider(savedWalletProvider) && !isOpenfortWalletProvider(savedWalletProvider);
    const userId = currentUserId || storeUserId;
+   // The team reads the details, then presses "Send Your Help": the window's checks run meanwhile, so it opens with the answer.
+   const checkEarly = isFundingAdmin && showDetails && loanData.loanStatus === 'Requested' && loanData.borrowerUser !== userId;
+   useEffect(() => {
+      if (checkEarly) void import('@/components/funding/fundChecks').then((m) => m.startFundChecks(loanData.id)).catch(() => undefined);
+   }, [checkEarly, loanData.id]);
    const userProfiles = useSelector((state: RootState) => state.auth.userProfiles);
    const borrowerProfile = borrowerUserId ? userProfiles[borrowerUserId] : undefined;
    // The board loads profiles after the loan list; if that fetch missed (or a request arrived in
