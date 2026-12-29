@@ -12,6 +12,8 @@ export interface CallSheetDecision {
    due: boolean;
    /** Not turned down: false for a rejection, and for a no-show, which can only be corrected. */
    open: boolean;
+   /** They came and can borrow: nothing left to decide, only to take it back. */
+   decided?: boolean;
    /** What the last press on this person did. */
    notice: CallNotice | null;
    /** Who the next undecided call is with; null when this was the last one. */
@@ -35,7 +37,7 @@ export default function CallDecisionBar({
    onNext: () => void;
    onClose: () => void;
 }) {
-   const { actions, busy, notice, nextName, open } = decision;
+   const { actions, busy, decided, notice, nextName, open } = decision;
    const settled = Boolean(notice?.ok && !notice.later);
    return (
       <div aria-label="Decide on this call" className="flex flex-wrap items-center gap-2" data-testid="call-decision" role="group">
@@ -47,7 +49,9 @@ export default function CallDecisionBar({
                {notice.text}
             </p>
          ) : (
-            <p className="mr-1 text-sm font-semibold text-[#1c1530]">{open ? 'Decide' : 'Marked a no-show'}</p>
+            <p className="mr-1 text-sm font-semibold text-[#1c1530]">
+               {decided ? 'Approved for loan' : open ? 'Decide' : 'Marked a no-show'}
+            </p>
          )}
          {settled
             ? null
@@ -62,7 +66,7 @@ export default function CallDecisionBar({
                     {a.label}
                  </button>
               ))}
-         {!settled && open && !notice?.later ? (
+         {!settled && open && !decided && !notice?.later ? (
             <button className={QUIET_BUTTON} disabled={busy} onClick={decision.onLater} type="button">
                Decide later
             </button>

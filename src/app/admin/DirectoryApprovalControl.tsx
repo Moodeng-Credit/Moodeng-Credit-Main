@@ -4,13 +4,18 @@ import { useEffect, useState } from 'react';
 
 import { type AdminDirectoryUser, decideAdminCall } from '@/app/admin/adminSupabase';
 import ApproveButtons from '@/app/admin/ApproveButtons';
+import OverrideReject from '@/app/admin/OverrideReject';
 import { useAdminLive } from '@/app/admin/useAdminLive';
 
 // Approve a borrower straight from their Directory card — the same decisions as Call approvals and
 // the Telegram buttons. With a booked, undecided call: Showed up / No-show. Otherwise: Approve for call, or
-// Approve for loan (decides their pending request if they have one, else approves them without a call).
+// Approve for loan (decides their pending request if they have one, else approves them without a call). Someone who already
+// has a yes also gets Override reject, which takes it back.
 
-type ApprovalUser = Pick<AdminDirectoryUser, 'id' | 'username' | 'user_role' | 'loan_access_status' | 'video_call_starts_at' | 'video_call_outcome'>;
+type ApprovalUser = Pick<
+   AdminDirectoryUser,
+   'id' | 'username' | 'user_role' | 'loan_access_status' | 'video_call_starts_at' | 'video_call_outcome'
+>;
 
 const STATUS_LABEL: Record<string, string> = {
    approved: 'Approved for loan',
@@ -24,6 +29,7 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
    const [outcome, setOutcome] = useState(user.video_call_outcome);
    const [busy, setBusy] = useState(false);
    const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+   const [turn, setTurn] = useState(0);
    const live = useAdminLive();
 
    // Follow live reloads (another admin, Telegram, the call card) instead of the first-render value.
@@ -49,6 +55,7 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
          const result = await action();
          if (result.ok) {
             after(result);
+            setTurn((n) => n + 1);
             // Own action: flash the card now rather than waiting for the realtime echo.
             live?.markChanged(user.id, result.summary.split(/[.\n]/)[0] || 'Updated');
          }
@@ -64,7 +71,9 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
 
    return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
-         <span className={`text-base font-black ${status === 'approved' ? 'text-emerald-300' : status === 'rejected' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>
+         <span
+            className={`text-base font-black ${status === 'approved' ? 'text-emerald-300' : status === 'rejected' ? 'text-red-300' : 'text-[#c9a7ff]'}`}
+         >
             {STATUS_LABEL[status] ?? status}
             {callLabel ? ` · ${callLabel}${outcome ? ` (${outcome === 'attended' ? 'showed up' : 'no-show'})` : ''}` : ''}
          </span>
@@ -120,7 +129,18 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
                userId={user.id}
             />
          ) : null}
-         {message ? <span className={`w-full text-sm font-bold ${message.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{message.text}</span> : null}
+         <OverrideReject
+            busy={busy}
+            name={user.username}
+            run={(work) => run(work, () => setStatus('rejected'))}
+            size="md"
+            status={status}
+            turn={turn}
+            userId={user.id}
+         />
+         {message ? (
+            <span className={`w-full text-sm font-bold ${message.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{message.text}</span>
+         ) : null}
       </div>
    );
 }

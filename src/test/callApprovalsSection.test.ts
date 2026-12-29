@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
    decide: vi.fn(),
    reject: vi.fn(),
    approve: vi.fn(),
+   override: vi.fn(),
    sentBack: [] as Array<{ userId: string; at: string }>
 }));
 
@@ -23,6 +24,8 @@ vi.mock('@/app/admin/adminSupabase', () => ({
    decideAdminCall: api.decide,
    rejectAdminUser: api.reject,
    approveAdminUser: api.approve,
+   overrideRejectUser: api.override,
+   forgetRequests: () => undefined,
    listSentBackSince: async () => api.sentBack,
    getAdminCallFaces: async (ids: string[]) =>
       Object.fromEntries(ids.map((id) => [id, { avatar: id === 'next' ? 'https://example.com/next.jpg' : null, clip: null, photos: [] }]))
@@ -101,7 +104,7 @@ beforeEach(() => {
    document.body.appendChild(host);
    root = createRoot(host);
    api.sentBack = [];
-   for (const fn of [api.decide, api.reject, api.approve, counted]) fn.mockReset();
+   for (const fn of [api.decide, api.reject, api.approve, api.override, counted]) fn.mockReset();
    window.localStorage.clear();
    api.rows = [
       row({ userId: 'later', name: 'Later Lina · @later · later@example.com', callStartsAt: at(120) }),
@@ -184,6 +187,20 @@ describe('Calls: deciding, counting and the views', () => {
       api.reject.mockResolvedValue({ ok: true, summary: 'Rejected: Cely Lim' });
       await press(button(sheet('cely'), 'Reject'));
       expect(api.reject).toHaveBeenCalledWith('cely');
+   });
+
+   it('takes back a loan yes on the sheet, never with the plain Reject', async () => {
+      api.rows = [
+         row({ userId: 'dan', name: 'Dan Sy', callStartsAt: old(1), outcome: 'attended', outcomeAt: old(1), loanAccessStatus: 'approved' })
+      ];
+      api.override.mockResolvedValue({ ok: true, summary: 'No new loans for Dan Sy' });
+      await mount('/admin/calls?sheet=dan');
+      expect(sheet('dan').textContent).toContain('Approved for loan');
+      expect(button(sheet('dan'), 'Decide later')).toBeUndefined();
+      await press(button(sheet('dan'), 'Override reject: loan'));
+      expect(api.override).toHaveBeenCalledWith('dan', 'loan');
+      expect(api.reject).not.toHaveBeenCalled();
+      expect(sheet('dan').textContent).toContain('No new loans for Dan Sy');
    });
 
    it('leaves a call for later without saving anything', async () => {
