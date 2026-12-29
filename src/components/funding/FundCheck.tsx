@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 
 import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
-import { type FundSignal, fundSignals, linkLine, payBandLine, type SignalTopic } from '@/components/funding/fundSignals';
+import { type FundSignal, fundSignals, linkLine, ownAnswer, payBandLine, type SignalTopic } from '@/components/funding/fundSignals';
 import type { useBorrowerRead } from '@/components/funding/useBorrowerRead';
 
 import { BentoState } from '@/app/admin/bento/Bento';
@@ -36,7 +36,7 @@ import type { TierPanelInput } from '@/lib/borrowerTier/api';
 import type { FundingLink, RiskCheck, RiskVerdict } from '@/lib/loanNotes/api';
 
 // "Should we fund this?" in the Fund window: one answer, what is good, and one line per thing to check (fundSignals.ts).
-// Both AI reads and every check, word for word, are under "Everything we checked". Advice only: the ticks that hold the
+// Only our own checks warn here; both AI reads and every check, word for word, are under "Everything we checked". Advice only: the ticks that hold the
 // money back are in FundingMethodModal.
 
 const ICON: Record<SignalTopic, LucideIcon> = {
@@ -228,14 +228,19 @@ export default function FundCheck({
 
    const verdict = risk && risk !== 'error' ? risk : null;
    const loaded = panel === 'error' ? null : panel;
-   const review = loaded?.review ?? null;
-   const { signals, payLanded } = fundSignals(verdict, review, links);
-   if (!verdict && !review && !links.length && !loaded?.input) return null;
+   // An AI read from before their newest paper, loan or request says nothing about today: it waits for the new one
+   // (useBorrowerRead asks for it), and is only shown, with a note, when that one can't be made.
+   const saved = loaded?.review ?? null;
+   const reading = asking || Boolean(saved?.stale && !askError);
+   const review = reading ? null : saved;
+   const { signals, payLanded, noPapersNeeded } = fundSignals(verdict, links);
+   if (!verdict && !saved && !links.length && !loaded?.input) return null;
 
-   const stop = verdict?.verdict === 'stop' || links.length > 0;
+   const answer = verdict ? ownAnswer(verdict) : null;
+   const stop = answer === 'stop' || links.length > 0;
    // A check that did not run: never green.
-   const noCheck = risk === 'error' || linksFailed;
-   const careful = !stop && (noCheck || (verdict ? verdict.verdict === 'careful' : review?.verdict !== 'lend'));
+   const noCheck = !answer || linksFailed;
+   const careful = !stop && (noCheck || answer === 'careful');
    const count = signals.filter((s) => !(links.length && s.topic === 'same_person')).length + (links.length ? 1 : 0);
    const things = `${count} thing${count === 1 ? '' : 's'} to check`;
    const tone = stop ? 'bad' : careful ? 'warn' : 'good';
@@ -274,6 +279,7 @@ export default function FundCheck({
       payLanded ? `Pay seen: ${payLanded}` : null
    ].filter((x): x is string => Boolean(x));
    const plain = [
+      noPapersNeeded ? 'No papers needed for this loan' : null,
       hist && !hist.funded ? 'First loan' : null,
       hist?.repaid_late ? `${hist.repaid_on_time ?? 0} on time, ${hist.repaid_late} late` : null
    ].filter((x): x is string => Boolean(x));
@@ -286,9 +292,13 @@ export default function FundCheck({
          <header>
             <div>
                <h3>{title}</h3>
-               <p className="fund-small">{count ? things : (verdict?.ai?.summary ?? review?.summary ?? 'Nothing to check.')}</p>
+               <p className="fund-small">{count ? things : noCheck ? 'Look at them in admin first' : 'Our checks found nothing'}</p>
             </div>
-            {review?.repay_chance != null ? (
+            {reading ? (
+               <p className="fund-chance" role="status">
+                  <span>AI is reading them again…</span>
+               </p>
+            ) : review?.repay_chance != null && !review.stale ? (
                <p className="fund-chance">
                   <b className="bento-num">{review.repay_chance}%</b>
                   <span>chance to pay on time (AI)</span>
@@ -329,7 +339,7 @@ export default function FundCheck({
             <p className="fund-small">The AI could not read them again this time. This is its last saved read.</p>
          ) : null}
 
-         {loaded && userId ? <BorrowerTierPanel userId={userId} panel={loaded} onSaved={read.reload} /> : null}
+         {loaded && userId ? <BorrowerTierPanel userId={userId} panel={{ ...loaded, review }} onSaved={read.reload} /> : null}
 
          <div className="fund-foot">
             <button type="button" className="fund-textbtn" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
@@ -346,12 +356,19 @@ export default function FundCheck({
             <div className="fund-details">
                {verdict?.ai?.summary || review?.summary ? (
                   <div>
-                     <h4>What the AI wrote</h4>
+                     <h4>What the AI wrote (its opinion, not a check)</h4>
                      {verdict?.ai?.summary ? <p>{verdict.ai.summary}</p> : null}
-                     {review?.summary ? <p>{review.summary}</p> : null}
-                     {review?.reasons?.length ? (
+                     {verdict?.ai?.worries?.length ? (
                         <ul>
-                           {review.reasons.map((r) => (
+                           {verdict.ai.worries.map((w) => (
+                              <li key={w}>{w}</li>
+                           ))}
+                        </ul>
+                     ) : null}
+                     {review?.summary ? <p>{review.summary}</p> : null}
+                     {review?.reasons?.length || review?.flags?.length ? (
+                        <ul>
+                           {[...new Set([...(review.reasons ?? []), ...(review.flags ?? [])])].map((r) => (
                               <li key={r}>{r}</li>
                            ))}
                         </ul>
@@ -363,7 +380,7 @@ export default function FundCheck({
                      <h4>
                         {verdict.checks.length} checks, {clear} clear{verdict.at ? ` (${clock(verdict.at)})` : ''}
                      </h4>
-                     {verdict.verdict !== verdict.rule_verdict ? (
+                     {answer === 'go' && verdict.verdict !== 'go' ? (
                         <p>Our own checks were fine with it; the AI asked to be careful.</p>
                      ) : null}
                      <ul className="fund-checks">
