@@ -190,6 +190,34 @@ Deno.test('the payslip mark: looked at again once, and only another payslip in t
    assert(unread.gone === 0 && unread.saved.length === 0);
 });
 
+// The real shape of 2026-12-29: two payslips, an email about the first one, and an orange mark that has nothing to do with it.
+Deno.test('the payslip mark: goes when the date fits another payslip they sent, also after the old look, and the check says what is left', async () => {
+   const LOOK = { code: 'visual_anomaly', severity: 'orange', detail: 'One row is lighter' };
+   const two = (mark: unknown) => ({
+      ...DOC, flags: [LOOK, mark], checks: [{ key: 'authentic', status: 'fail', notes: [LOOK.detail, RED.detail] }],
+      extracted: { period_end: '2026-12-05', slips: [{ period_end: '2026-12-05' }, { period_end: '2026-11-20' }] }
+   });
+   const run = async (doc: unknown, sent_date: string) => {
+      const saved: Array<{ flags: Array<{ code: string; again?: unknown }>; checks?: unknown }> = [];
+      let reads = 0;
+      const q: Record<string, unknown> = { select: () => q, eq: () => q, contains: () => q, order: () => q, limit: () => Promise.resolve({ data: [doc] }) };
+      const svc = { from: () => ({ ...q, update: (p: never) => (saved.push(p), { eq: () => Promise.resolve({ error: null }) }) }) };
+      const read = { sent_date, shows_payslip: false, shown_end: null, payout_date: '2026-11-30', notes: '' };
+      const gone = await recheckChatDates(svc as never, LOAN, { read: (() => (reads++, Promise.resolve(read))) as never });
+      return { gone, reads, saved };
+   };
+   for (const mark of [RED, { ...RED, again: true }]) {
+      const r = await run(two(mark), '2026-11-30');
+      assertEquals([r.gone, r.saved[0].flags], [1, [LOOK] as never]);
+      assertEquals(r.saved[0].checks, [{ key: 'authentic', status: 'warn', notes: [LOOK.detail] }]);
+   }
+   // Too early for both: it stays, and is not looked at a second time.
+   const early = await run(two(RED), '2026-11-10');
+   assertEquals([early.gone, early.saved[0].flags.length], [0, 2]);
+   const stamped = early.saved[0].flags.find((f) => f.code === RED.code);
+   assertEquals((await run(two(stamped), '2026-11-30')).reads, 0);
+});
+
 Deno.test('one more question: saved on the round we looked at, and told once', async () => {
    const run = async (row: Record<string, unknown>, saved = [{ id: 'link' }]) => {
       const told: number[] = [];
