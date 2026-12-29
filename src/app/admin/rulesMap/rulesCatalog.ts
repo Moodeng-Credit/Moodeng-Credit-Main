@@ -574,9 +574,9 @@ export const RULES: Rule[] = [
       id: 'call',
       group: 'may',
       name: 'First video call',
-      when: 'Their call is not done, or they missed it.',
+      when: 'Their call is not done, they missed it, or they came and we have not said yes or no.',
       effect: 'hold',
-      then: 'Lenders do not see the request until the call is done.'
+      then: 'Lenders do not see the request until we approve them for a loan.'
    },
    ...(
       [

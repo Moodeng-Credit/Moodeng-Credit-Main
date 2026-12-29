@@ -369,7 +369,9 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       f.access === 'rejected'
          ? 'Account rejected: they can’t borrow.'
          : f.access !== 'approved' && !waitingCall
-           ? 'Not approved to borrow yet: decide on their page first.'
+           ? req?.hold === 'awaiting_yes'
+              ? 'They came to the call. Yes or no to a loan: Calls, After the call.'
+              : 'Not approved to borrow yet: decide on their page first.'
            : !req && f.out
              ? `Still owes ${money(f.out.repay ?? f.out.amount)}${f.out.due_date ? ` (due ${bkkDay(f.out.due_date)})` : ''}: no new loan until it’s paid.`
              : null;

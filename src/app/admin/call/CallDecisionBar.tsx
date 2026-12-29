@@ -40,7 +40,8 @@ export default function CallDecisionBar({
    onClose: () => void;
 }) {
    const { actions, busy, decided, notice, nextName, open } = decision;
-   const settled = Boolean(notice?.ok && !notice.later);
+   // "Showed up" is only half of it: the yes or no to a loan is still open, so its buttons come next.
+   const settled = Boolean(notice?.ok && !notice.later) && !(notice?.key === 'came' && open && !decided);
    return (
       <div aria-label="Decide on this call" className="flex flex-wrap items-center gap-2" data-testid="call-decision" role="group">
          {notice ? (

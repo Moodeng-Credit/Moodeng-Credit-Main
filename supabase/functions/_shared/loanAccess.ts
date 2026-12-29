@@ -14,7 +14,7 @@
 import { photoCheckLine } from './fbPhotoCheck.ts';
 import {
    adminUserUrl,
-   approveAnywayButtons,
+   cameAfterAllButtons,
    type CardStamp,
    OPEN_IN_ADMIN_TEXT,
    openInAdminButton,
@@ -76,6 +76,29 @@ export const parseDecisionCallback = (data?: string | null): { decision: LoanAcc
    const match = (data ?? '').match(/^la:([arn]):([0-9a-f-]{36})$/i);
    if (!match) return null;
    return { decision: CODE_DECISION[match[1].toLowerCase()], requestId: match[2] };
+};
+
+// After the call (George, 2026-12-29): "Showed up" only says that they came. The yes for a loan is a press of its own.
+// callback_data "ld:<y|n>:<user uuid>".
+export const loanDecisionButtons = (userId: string) => [
+   [
+      { text: '🔓 Approve for loan', callback_data: `ld:y:${userId}` },
+      { text: '🚫 Reject', callback_data: `ld:n:${userId}` }
+   ]
+];
+export const parseLoanDecisionCallback = (data?: string | null): { yes: boolean; userId: string } | null => {
+   const match = (data ?? '').match(/^ld:([yn]):([0-9a-f-]{36})$/i);
+   return match ? { yes: match[1].toLowerCase() === 'y', userId: match[2].toLowerCase() } : null;
+};
+
+/** Keeps who said it and when (loan_decisions), for Admin → Calls → After the call. Never stops the decision itself. */
+export const rememberDecision = async (svc: SupabaseClient, userId: string, what: 'came' | 'loan_yes', by: string) => {
+   try {
+      const { error } = await svc.from('loan_decisions').insert({ user_id: userId, what, by_name: by });
+      if (error) console.error('loanAccess: who decided was not kept', what, userId, error.message);
+   } catch (err) {
+      console.error('loanAccess: who decided was not kept', what, userId, err instanceof Error ? err.message : err);
+   }
 };
 
 // The admin buttons for a request: attendance for a 'call' request, approve/reject otherwise.
@@ -273,7 +296,7 @@ export const notifyAdminsOfRequest = async (svc: SupabaseClient, request: Reques
       ...timelineLines(onboarding),
       '',
       isCall
-         ? `After the call, tap Showed up (they can then apply) or No-show. Or type /approve ${shortId(request.id)} · /noshow ${shortId(request.id)}`
+         ? `After the call, tap Showed up or No-show. Showed up only says they came: the yes for a loan comes after it. Or type /showed ${shortId(request.id)} · /noshow ${shortId(request.id)}`
          : `Chat with them in the Page inbox, then decide. Or type /approve ${shortId(request.id)} · /reject ${shortId(request.id)}`
    ].filter((l) => l !== null) as string[];
    const text = lines.join('\n');
@@ -464,6 +487,12 @@ const BORROWER_MESSAGES = {
       body: "We've confirmed you made it to your Moodeng call — thank you. Please ignore our earlier message about booking a new time. If you have a loan request, lenders can see it again.",
       url: `${SITE_URL}/request-board`
    },
+   // The same, while nobody has said yes or no to a loan yet.
+   no_show_corrected_waiting: {
+      title: 'You made it to your call',
+      body: "We've confirmed you were on your Moodeng call, thank you. Please ignore our earlier message about booking a new time. Our team is deciding now, and we'll message you.",
+      url: `${SITE_URL}/request-board`
+   },
    expired: {
       title: 'Still want to borrow with Moodeng?',
       body: "We didn't get to finish connecting. Tap Apply for a loan to reach out again — it only takes a minute.",
@@ -586,6 +615,7 @@ const ID_EVENT: Partial<Record<BorrowerMessageKind, IdEvent>> = {
    missed_call_request_paused: 'call_no_show',
    missed_call_request_waiting: 'call_no_show',
    no_show_corrected: 'no_show_corrected',
+   no_show_corrected_waiting: 'no_show_corrected',
    expired: 'access_expired'
 };
 
@@ -835,13 +865,12 @@ export type DecideResult =
    | { ok: false; summary: string; stamp?: CardStamp; retry?: boolean };
 
 // The header of a decided loan-access / call card: the decision, then what it means for the person.
-export const loanAccessStampHeader = (
-   decision: LoanAccessDecision | 'attended' | 'corrected',
-   name: string,
-   opts: { call?: boolean } = {}
-) =>
+// came = they were on the call, and nobody has said yes or no to a loan yet.
+export const loanAccessStampHeader = (decision: LoanAccessDecision | 'attended' | 'corrected' | 'came', name: string) =>
    decision === 'approved'
-      ? `${opts.call ? '✅ SHOWED UP → 🔓 CAN BORROW' : '🔓 CAN BORROW'} — ${name} is approved and can now apply for a loan`
+      ? `🔓 CAN BORROW — ${name} is approved and can now apply for a loan`
+      : decision === 'came'
+        ? `✅ SHOWED UP — ${name} came to the call. No yes for a loan yet`
       : decision === 'rejected'
         ? `🚫 REJECTED — ${name}'s application is closed`
         : decision === 'no_show'
@@ -869,6 +898,19 @@ export const findPendingRequest = async (svc: SupabaseClient, arg: string): Prom
    // Case-insensitive exact match: escape ilike's wildcards, since usernames often contain "_".
    const { data: user } = await svc.from('users').select('id').ilike('username', escapeLike(clean)).maybeSingle();
    return rows.find((r) => r.user_id === user?.id) ?? null;
+};
+
+/** When they came to the call this request is about, if somebody pressed "Showed up" already. */
+const cameToCallAt = async (svc: SupabaseClient, requestId: string): Promise<string | null> => {
+   const { data } = await svc
+      .from('loan_access_requests')
+      .select('users!inner(video_call_outcome, video_call_outcome_at)')
+      .eq('id', requestId)
+      .eq('status', 'pending')
+      .eq('kind', 'call')
+      .maybeSingle();
+   const user = (data as { users?: { video_call_outcome?: string | null; video_call_outcome_at?: string | null } } | null)?.users;
+   return user?.video_call_outcome === 'attended' ? (user.video_call_outcome_at ?? null) : null;
 };
 
 export const decideLoanAccess = async (
@@ -901,6 +943,10 @@ export const decideLoanAccess = async (
       }
    }
 
+   // Someone already saw them on the call: a late No-show tap on an old card changes nothing.
+   const cameAt = decision === 'rejected' ? null : await cameToCallAt(svc, requestId);
+   if (decision === 'no_show' && cameAt) return { ok: false, summary: 'Already marked as came to the call — nothing changed.' };
+
    // Conditional on still-pending, so two admins tapping at once can't double-decide.
    const { data: request, error } = await svc
       .from('loan_access_requests')
@@ -924,7 +970,8 @@ export const decideLoanAccess = async (
    // A no-show goes back to 'none' so they can book again; a call request also records attendance.
    const attendance =
       request.kind === 'call' && decision !== 'rejected'
-         ? { video_call_outcome: decision === 'approved' ? 'attended' : 'no_show', video_call_outcome_at: now }
+         ? // When they came stays as it was pressed; the yes has its own time.
+           { video_call_outcome: decision === 'approved' ? 'attended' : 'no_show', video_call_outcome_at: cameAt ?? now }
          : {};
    const { data: borrower, error: userError } = await svc
       .from('users')
@@ -939,6 +986,7 @@ export const decideLoanAccess = async (
       .maybeSingle();
    if (userError) throw new Error(userError.message);
    if (!borrower) return { ok: false, summary: 'Borrower account not found.' };
+   if (decision === 'approved') await rememberDecision(svc, request.user_id, 'loan_yes', decidedBy);
 
    // A no-show parks any open request they have (database trigger); say which one.
    const held = decision === 'no_show' ? await describeHeldRequests(svc, request.user_id) : '';
@@ -946,16 +994,16 @@ export const decideLoanAccess = async (
    // Flip every card about this person (request card, call-start and "Did they show up?" cards) to
    // its after-state before the slower borrower messages go out.
    let stamp: CardStamp = {
-      header: loanAccessStampHeader(decision, personName(borrower, request.display_name), { call: request.kind === 'call' }),
+      header: loanAccessStampHeader(decision, personName(borrower, request.display_name)),
       detail: held || null,
       by: decidedBy,
-      ...(decision === 'no_show' ? { buttons: approveAnywayButtons(request.user_id) } : {}),
+      ...(decision === 'no_show' ? { buttons: cameAfterAllButtons(request.user_id) } : {}),
       // Rejected: the card then asks for how long (for good until someone picks), and can undo it.
       ...(decision === 'rejected'
          ? { detail: REJECT_FOLLOW_UP_ASK, buttons: rejectFollowUpButtons(request.user_id) }
          : {})
    };
-   // A no-show keeps its cards remembered, so ✅ Approve anyway can stamp them all again later; a
+   // A no-show keeps its cards remembered, so "They came after all" can stamp them all again later; a
    // reject keeps them for its follow-up buttons (for good / for now / approve after all).
    await stampDecisionCards(svc, 'loan_access', request.user_id, stamp, { final: decision === 'approved' });
 
@@ -981,9 +1029,7 @@ export const decideLoanAccess = async (
 
    const verb =
       decision === 'approved'
-         ? request.kind === 'call'
-            ? '✅ Showed up → approved:'
-            : '✅ Approved'
+         ? `✅ Approved for a loan${opts.noCall ? ', no call' : ''}:`
          : decision === 'no_show'
            ? '❌ No-show:'
            : opts.strikeReason
@@ -1017,7 +1063,7 @@ export const rejectUser = async (
    // flipped: the database already set them to rejected, in the same transaction as its own checks
    // (signup_no_papers_reject); only what follows a reject happens here: cards, call, message, Discord.
    opts: { strikeReason?: StrikeReason | null; flipped?: boolean } = {}
-): Promise<{ ok: boolean; summary: string; ways?: string[] }> => {
+): Promise<{ ok: boolean; summary: string; ways?: string[]; stamp?: CardStamp }> => {
    if (opts.flipped) {
       const { data: flipped, error: flippedError } = await svc
          .from('users')
@@ -1040,7 +1086,7 @@ export const rejectUser = async (
       .maybeSingle();
    if (pending) {
       const result = await decideLoanAccess(svc, (pending as { id: string }).id, 'rejected', decidedBy, opts);
-      return { ok: result.ok, summary: result.summary };
+      return { ok: result.ok, summary: result.summary, stamp: result.stamp };
    }
 
    const { data: borrower, error } = await svc
@@ -1074,14 +1120,9 @@ const afterReject = async (
    borrower: BorrowerRow,
    decidedBy: string,
    opts: { strikeReason?: StrikeReason | null }
-): Promise<{ ok: boolean; summary: string; ways: string[] }> => {
-   await stampDecisionCards(
-      svc,
-      'loan_access',
-      userId,
-      { header: loanAccessStampHeader('rejected', personName(borrower)), detail: REJECT_FOLLOW_UP_ASK, by: decidedBy, buttons: rejectFollowUpButtons(userId) },
-      { final: false }
-   );
+): Promise<{ ok: boolean; summary: string; ways: string[]; stamp: CardStamp }> => {
+   const stamp: CardStamp = { header: loanAccessStampHeader('rejected', personName(borrower)), detail: REJECT_FOLLOW_UP_ASK, by: decidedBy, buttons: rejectFollowUpButtons(userId) };
+   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: false });
    let callNote = '';
    try {
       const why = await cancelUpcomingCall(svc, userId, `${decidedBy} (rejected)`, { stamp: false });
@@ -1095,7 +1136,7 @@ const afterReject = async (
    const told = await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   return { ok: true, summary, ways: told.ways };
+   return { ok: true, summary, ways: told.ways, stamp };
 };
 
 /** Is money still to pay on an old loan we closed for them (20261224100000_old_loan_plan.sql)? null = couldn't be read. */
@@ -1228,6 +1269,7 @@ export const decideRejectFollowUp = async (
       // The team let them back in: no automatic rule turns them down for the same thing again (as /reopen does).
       const { error: clearedError } = await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: now.toISOString() });
       if (clearedError) console.error('loanAccess: let back in, not marked', userId, clearedError.message);
+      await rememberDecision(svc, userId, 'loan_yes', by);
       const stamp: CardStamp = { header: `🔓 CAN BORROW (approved after all) — ${personName(borrower)} can now apply for a loan`, by };
       await stampDecisionCards(svc, 'loan_access', userId, stamp);
       await notifyBorrower(svc, borrower, 'approved');
@@ -1268,10 +1310,10 @@ export const decideRejectFollowUp = async (
  * asked them to book a second call and hold_request_until_first_call hid their request from lenders.
  * Conditional, so a double tap approves (and messages the borrower) only once.
  */
-export const approveUser = async (svc: SupabaseClient, userId: string, by: string, opts: { noCall?: boolean } = {}): Promise<{ ok: boolean; summary: string }> => {
+export const approveUser = async (svc: SupabaseClient, userId: string, by: string, opts: { noCall?: boolean } = {}): Promise<{ ok: boolean; summary: string; retry?: boolean }> => {
    // Indonesia track: not before Didit has approved their ID.
    const idBlocked = await idApprovalBlock(svc, userId);
-   if (idBlocked) return { ok: false, summary: idBlocked };
+   if (idBlocked) return { ok: false, retry: true, summary: idBlocked };
    const { data: pendingRequest } = await svc
       .from('loan_access_requests')
       .select('id')
@@ -1285,14 +1327,15 @@ export const approveUser = async (svc: SupabaseClient, userId: string, by: strin
       return { ok: result.ok, summary: result.summary };
    }
    const approvedAt = new Date().toISOString();
+   // Pressed "Showed up" before: when they came stays as it is.
+   const { data: call } = await svc.from('users').select('video_call_outcome').eq('id', userId).maybeSingle();
    const { data: approved, error } = await svc
       .from('users')
       .update({
          loan_access_status: 'approved',
          loan_access_approved_at: approvedAt,
          loan_access_seen_at: null,
-         video_call_outcome: 'attended',
-         video_call_outcome_at: approvedAt
+         ...(call?.video_call_outcome === 'attended' ? {} : { video_call_outcome: 'attended', video_call_outcome_at: approvedAt })
       })
       .eq('id', userId)
       .or('loan_access_status.is.null,loan_access_status.neq.approved')
@@ -1301,6 +1344,7 @@ export const approveUser = async (svc: SupabaseClient, userId: string, by: strin
    if (error) throw new Error(error.message);
    if (!approved) return { ok: false, summary: 'Already approved — nothing changed.' };
    const borrower = approved as BorrowerRow;
+   await rememberDecision(svc, userId, 'loan_yes', by);
    await stampDecisionCards(svc, 'loan_access', userId, loanAccessStampHeader('approved', personName(borrower)), { by });
    await notifyBorrower(svc, borrower, 'approved', opts);
    const summary = `✅ Approved${opts.noCall ? ' for a loan, no call' : ''}: ${who(borrower)} — by ${by}`;

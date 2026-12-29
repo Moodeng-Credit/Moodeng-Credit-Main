@@ -1,18 +1,17 @@
 // "Did they show up?" — the post-call attendance loop for borrower video calls.
 //
 // ~20 min after a call starts, video-call-reminders asks the admin Telegram channel. Which buttons:
-//   * the borrower has a pending 'call' loan-access request (loan_flow = call) → the request's own
-//     la: buttons, so Showed up = approved (they can apply) and No-show = back to none (rebook);
-//   * otherwise (loan_flow = open: the request already posted when they booked) → vc: buttons that
-//     just record the outcome on users.video_call_outcome and, for a no-show, nudge the borrower.
+//   * the borrower has a pending 'call' loan-access request → the request's own la: buttons;
+//   * otherwise → vc: buttons that record the outcome on users.video_call_outcome.
+// "Showed up" only says that they came (George, 2026-12-29). Nobody hears anything and nothing goes on the board: the
+// card then asks "Approve for loan" or "Reject" (loanDecisionButtons). A no-show goes back to none and is asked to rebook.
 // Commands work too: /showed <@username> and /noshow <@username or request id>.
 //
 // With Zoom wired up (zoom-webhook), the card carries the evidence ("✅ joined 11:02, stayed 14 min"
 // / "❌ never joined"), and a borrower Zoom never saw is marked a no-show automatically an hour in
-// if nobody has tapped by then (autoMarkNoShow). Showing up still needs a human ✅ — the call is
-// where the host judges they're ready to borrow.
+// if nobody has tapped by then (autoMarkNoShow).
 
-import { approveAnywayButtons, type CardStamp, openInAdminButton, personName, sendAdminCard, stampDecisionCards } from './adminCards.ts';
+import { cameAfterAllButtons, type CardStamp, openInAdminButton, personName, sendAdminCard, stampDecisionCards } from './adminCards.ts';
 import { ATTENDANCE_COLUMNS, type AttendanceFields, describeAttendance, zoomActiveForHost } from './attendance.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 import { postDiscord } from './discord.ts';
@@ -25,8 +24,10 @@ import {
    getAdminChatId,
    getCallChangesChatId,
    loanAccessStampHeader,
+   loanDecisionButtons,
    notifyBorrower,
    PAGE_INBOX_URL,
+   rememberDecision,
    REQUEST_COLUMNS,
    type RequestRow,
    who
@@ -91,13 +92,6 @@ export const promptAdminsForAttendance = async (svc: SupabaseClient, userId: str
    if (!chat) return;
 
    const request = await findPendingCallRequest(svc, userId);
-   const { data: flowData } = await svc.rpc('get_loan_flow');
-   const preKyc = await needsPreKycGate(svc, userId);
-   const gateOn = preKyc || (typeof flowData === 'string' && flowData !== 'open');
-   const noRequestNote =
-      gateOn && user.loan_access_status !== 'approved'
-         ? `Their request never reached us (app closed after booking?) — Showed up still approves them${preKyc ? ' (they can then apply)' : ''}.`
-         : 'Their loan request is already on the board (open flow).';
    const zoomActive = await zoomActiveForHost(svc, user.video_call_host);
    // Both cards go out while the call is still on (at the start and ~20 min in).
    const callOver = Date.now() - Date.parse(user.video_call_starts_at) >= AUTO_NO_SHOW_AFTER_MIN * 60000;
@@ -114,9 +108,9 @@ export const promptAdminsForAttendance = async (svc: SupabaseClient, userId: str
       `Call was: ${formatCallTimeForTeam(user.video_call_starts_at, user.video_call_timezone)}`,
       evidence,
       user.video_call_confirmed_at ? "They'd tapped ✅ I'll be there." : 'They never confirmed.',
-      request
-         ? 'Showed up = they can apply for a loan now. No-show = they have to book again.'
-         : noRequestNote,
+      user.loan_access_status === 'approved'
+         ? 'They are approved for a loan already. This only says whether they came.'
+         : 'Showed up = they came, nothing more. The yes or no for a loan is the next tap. No-show = they have to book again.',
       zoomActive && !user.video_call_arrived_at && user.video_call_meeting_id
          ? `No tap by ${autoAt} (Bangkok) → I'll mark them a no-show automatically.`
          : null
@@ -142,10 +136,113 @@ export const promptAdminsForAttendance = async (svc: SupabaseClient, userId: str
    });
 };
 
-// Open-flow outcome: record it, and for a no-show nudge the borrower to rebook. Idempotent — the
-// first recorded outcome wins, so two admins tapping can't flip it back and forth. The one exception:
-// "Showed up" corrects a no-show (a wrong Zoom auto-mark or a mis-tap), since for an unreferred
-// borrower attending is the only thing that puts their request on the board.
+type OutcomeResult = { ok: boolean; summary: string; stamp?: CardStamp; retry?: boolean; autoRejected?: StrikeReason };
+
+// How long a request may wait for the yes or no once they came (it would else expire a week after the call).
+const DECIDE_WITHIN_DAYS = 30;
+
+/** They came: from now on they wait for our yes or no. Never touches somebody approved or rejected. */
+const waitForDecision = async (svc: SupabaseClient, userId: string) => {
+   const { error } = await svc
+      .from('users')
+      .update({ loan_access_status: 'pending' })
+      .eq('id', userId)
+      .or('loan_access_status.is.null,loan_access_status.eq.none');
+   if (error) throw new Error(error.message);
+   await svc
+      .from('loan_access_requests')
+      .update({ expires_at: new Date(Date.now() + DECIDE_WITHIN_DAYS * 86400000).toISOString() })
+      .eq('user_id', userId)
+      .eq('status', 'pending');
+};
+
+/** A no-show that was wrong: it no longer counts against them, and a request it closed is open again. */
+const undoNoShow = async (svc: SupabaseClient, userId: string, decidedBy: string, approved: boolean) => {
+   const { data: lastStrike } = await svc
+      .from('video_call_no_shows')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('active', true)
+      .eq('kind', 'no_show')
+      .order('recorded_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+   if (lastStrike) await svc.from('video_call_no_shows').update({ active: false }).eq('id', (lastStrike as { id: string }).id);
+   // Turned down only because of missed calls, and this was one they came to.
+   await svc
+      .from('users')
+      .update({ loan_access_status: 'pending', loan_access_reject_reason: null })
+      .eq('id', userId)
+      .eq('loan_access_status', 'rejected')
+      .eq('loan_access_reject_reason', 'missed_calls');
+   // Only a recent no-show is this call's; an old, unrelated one stays as it was.
+   const { data: lastNoShow } = await svc
+      .from('loan_access_requests')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('status', 'no_show')
+      .gte('decided_at', new Date(Date.now() - 7 * 86400000).toISOString())
+      .order('decided_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+   if (!lastNoShow) return;
+   const { error } = await svc
+      .from('loan_access_requests')
+      .update(approved ? { status: 'approved', decided_by: `${decidedBy} (corrected no-show)` } : { status: 'pending', decided_at: null, decided_by: null })
+      .eq('id', (lastNoShow as { id: string }).id);
+   if (error) console.error('videoCallOutcome: the no-show request was not reopened', error.message);
+};
+
+/** "Showed up": that they came, who saw them and when. The yes for a loan is a press of its own (approveUser). */
+const recordShowedUp = async (svc: SupabaseClient, userId: string, decidedBy: string): Promise<OutcomeResult> => {
+   const correcting = (await loadUser(svc, userId))?.video_call_outcome === 'no_show';
+   const { data: updated, error } = await svc
+      .from('users')
+      .update({ video_call_outcome: 'attended', video_call_outcome_at: new Date().toISOString() })
+      .eq('id', userId)
+      .or('video_call_outcome.is.null,video_call_outcome.eq.no_show')
+      .select(BORROWER_COLUMNS)
+      .maybeSingle();
+   if (error) throw new Error(error.message);
+   if (updated) {
+      await rememberDecision(svc, userId, 'came', decidedBy);
+      if (correcting) await undoNoShow(svc, userId, decidedBy, (updated as BorrowerRow).loan_access_status === 'approved');
+   }
+   await waitForDecision(svc, userId);
+   const user = await loadUser(svc, userId);
+   if (user?.video_call_outcome !== 'attended') return { ok: false, summary: 'Borrower not found.' };
+
+   const name = personName(user);
+   const approved = user.loan_access_status === 'approved';
+   if (!updated && (approved || user.loan_access_status === 'rejected'))
+      return { ok: false, summary: `Already marked as came, and ${approved ? 'approved for a loan' : 'rejected'} — nothing changed.` };
+   if (user.loan_access_status === 'rejected') {
+      const stamp: CardStamp = { header: `✅ SHOWED UP — ${name} came, and stays rejected`, by: decidedBy };
+      await stampDecisionCards(svc, 'loan_access', userId, stamp);
+      return { ok: true, summary: `✅ Showed up: ${who(user)}. They stay rejected. — by ${decidedBy}`, stamp };
+   }
+
+   // Indonesia track: the yes for a loan has to wait for Didit's check of their ID.
+   const idBlocked = approved ? null : await idApprovalBlock(svc, userId);
+   if (updated && idBlocked) await sendIdTelegram(svc, userId, 'attended_kyc_pending');
+   else if (correcting) await notifyBorrower(svc, user, approved ? 'no_show_corrected' : 'no_show_corrected_waiting');
+
+   const stamp: CardStamp = {
+      header: loanAccessStampHeader(approved ? (correcting ? 'corrected' : 'attended') : 'came', name),
+      detail: idBlocked,
+      by: decidedBy,
+      ...(approved ? {} : { buttons: loanDecisionButtons(userId) })
+   };
+   // Not decided yet: the cards stay remembered, so the yes or no stamps them all again.
+   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: approved });
+   if (!updated) return { ok: true, summary: `${who(user)} was already marked as came. Still to decide: approve for a loan, or reject.`, stamp };
+   const summary = `✅ Showed up: ${who(user)} — by ${decidedBy}${approved ? '' : '\nStill to decide: approve for a loan, or reject.'}${idBlocked ? `\n${idBlocked}` : ''}`;
+   await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   return { ok: true, summary, stamp };
+};
+
+// Did they come? Idempotent — the first recorded outcome wins, so two admins tapping can't flip it back and forth.
+// The one exception: "Showed up" corrects a no-show (a wrong Zoom auto-mark or a mis-tap).
 export const recordCallOutcome = async (
    svc: SupabaseClient,
    userId: string,
@@ -153,7 +250,7 @@ export const recordCallOutcome = async (
    decidedBy: string,
    // From a card's button: the call it was sent for. A mismatch means they've rebooked since.
    expectedCallKey?: string | null
-): Promise<{ ok: boolean; summary: string; stamp?: CardStamp; retry?: boolean; autoRejected?: StrikeReason }> => {
+): Promise<OutcomeResult> => {
    if (expectedCallKey) {
       const current = await loadUser(svc, userId);
       if (callKeyFor(current?.video_call_starts_at) !== expectedCallKey) {
@@ -164,11 +261,12 @@ export const recordCallOutcome = async (
          };
       }
    }
-   // A pending call request (e.g. /showed <user id>, which findPendingRequest can't resolve) is
-   // decided the normal way, so the request closes with the outcome instead of staying pending.
+   if (outcome === 'attended') return await recordShowedUp(svc, userId, decidedBy);
+
+   // A pending call request closes with the no-show instead of staying pending.
    const pendingRequest = await findPendingCallRequest(svc, userId);
    if (pendingRequest) {
-      const decided = await decideLoanAccess(svc, pendingRequest.id, outcome === 'attended' ? 'approved' : 'no_show', decidedBy);
+      const decided = await decideLoanAccess(svc, pendingRequest.id, 'no_show', decidedBy);
       return {
          ok: decided.ok,
          summary: decided.summary,
@@ -177,135 +275,43 @@ export const recordCallOutcome = async (
          autoRejected: (decided as { autoRejected?: StrikeReason }).autoRejected
       };
    }
-   // Read before the outcome is written: the pre-KYC gate makes this tap the approval too.
-   const preKyc = await needsPreKycGate(svc, userId);
-   // Indonesia track: "Showed up" is their approval too (the team ✅s after the call), but only once
-   // Didit has approved their ID (idApprovalBlock); until then attendance is recorded and they wait.
-   const idTrack = await isIdTrackUser(svc, userId);
-   const idBlocked = idTrack && outcome === 'attended' ? await idApprovalBlock(svc, userId) : null;
-   // A "Showed up" that corrects a no-show tells the borrower: they were told to rebook.
-   const correctingNoShow = outcome === 'attended' && (await loadUser(svc, userId))?.video_call_outcome === 'no_show';
-   const update = svc
+   const { data: updated, error } = await svc
       .from('users')
-      .update({ video_call_outcome: outcome, video_call_outcome_at: new Date().toISOString() })
-      .eq('id', userId);
-   const { data: updated, error } = await (outcome === 'attended'
-      ? update.or('video_call_outcome.is.null,video_call_outcome.eq.no_show')
-      : update.is('video_call_outcome', null)
-   )
+      .update({ video_call_outcome: 'no_show', video_call_outcome_at: new Date().toISOString() })
+      .eq('id', userId)
+      .is('video_call_outcome', null)
       .select(BORROWER_COLUMNS)
       .maybeSingle();
    if (error) throw new Error(error.message);
-
    if (!updated) {
       const current = await loadUser(svc, userId);
-      // Attended an earlier call (open flow, never approved) and now held by the pre-KYC gate: the
-      // outcome is already 'attended', but this ✅ must still approve them, or nothing can.
-      if (idBlocked && current?.video_call_outcome === 'attended' && current.loan_access_status !== 'approved') {
-         return { ok: false, retry: true, summary: `${idBlocked} Attendance is already recorded.` };
-      }
-      if (outcome === 'attended' && (preKyc || idTrack) && current?.video_call_outcome === 'attended' && current.loan_access_status !== 'approved') {
-         // Conditional, so two admins tapping at once approve (and message the borrower) only once.
-         const { data: approvedRows, error: approveError } = await svc
-            .from('users')
-            .update({ loan_access_status: 'approved', loan_access_approved_at: new Date().toISOString(), loan_access_seen_at: null })
-            .eq('id', userId)
-            .neq('loan_access_status', 'approved')
-            .select('id');
-         if (approveError) throw new Error(approveError.message);
-         if (!approvedRows?.length) return { ok: false, summary: 'Already approved — nothing changed.' };
-         const stamp: CardStamp = { header: loanAccessStampHeader('approved', personName(current), { call: true }), by: decidedBy };
-         await stampDecisionCards(svc, 'loan_access', userId, stamp);
-         await notifyBorrower(svc, current, 'approved');
-         const summary = `✅ Showed up → approved: ${who(current)} — by ${decidedBy}`;
-         await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
-         return { ok: true, summary, stamp };
-      }
       return {
          ok: false,
          summary: current?.video_call_outcome ? `Already marked ${current.video_call_outcome.replace('_', '-')} — nothing changed.` : 'Borrower not found.'
       };
    }
 
-   // Gated flows (call/approval): a borrower who isn't approved yet but booked and attended — e.g.
-   // they closed the app before their request reached us — is approved by this same tap, so
-   // "Showed up" always unlocks the application. A no-show stays locked and is asked to rebook.
-   // Same for the pre-KYC gate in any flow: Showed up unlocks ID verification.
+   const borrower = updated as BorrowerRow;
    const { data: flowData } = await svc.rpc('get_loan_flow');
-   const gateOn = preKyc || idTrack || (typeof flowData === 'string' && flowData !== 'open');
-   const unapproved = (updated as BorrowerRow).loan_access_status !== 'approved';
-   let approvedNow = false;
-   if (idBlocked && unapproved && outcome === 'attended') {
-      await sendIdTelegram(svc, userId, 'attended_kyc_pending');
-   } else if (gateOn && unapproved && outcome === 'attended') {
-      // Conditional, so a concurrent tap that also got here approves (and messages) only once.
-      const { data: approvedRows, error: approveError } = await svc
-         .from('users')
-         .update({ loan_access_status: 'approved', loan_access_approved_at: new Date().toISOString(), loan_access_seen_at: null })
-         .eq('id', userId)
-         .neq('loan_access_status', 'approved')
-         .select('id');
-      if (approveError) throw new Error(approveError.message);
-      approvedNow = Boolean(approvedRows?.length);
-      if (approvedNow) await notifyBorrower(svc, updated as BorrowerRow, 'approved');
-   }
+   const gateOn = (await needsPreKycGate(svc, userId)) || (await isIdTrackUser(svc, userId)) || (typeof flowData === 'string' && flowData !== 'open');
    // A no-show parks their open request (database trigger); say which one, to them and the team.
-   const held = outcome === 'no_show' ? await describeHeldRequests(svc, userId) : '';
-   if (correctingNoShow) {
-      // The corrected no-show must not count as a strike toward the rebooking cooldown.
-      const { data: lastStrike } = await svc
-         .from('video_call_no_shows')
-         .select('id')
-         .eq('user_id', userId)
-         .eq('active', true)
-         .eq('kind', 'no_show')
-         .order('recorded_at', { ascending: false })
-         .limit(1)
-         .maybeSingle();
-      if (lastStrike) await svc.from('video_call_no_shows').update({ active: false }).eq('id', (lastStrike as { id: string }).id);
-      // Only a recent gated-flow no-show is this call's; an old, unrelated one stays as it was.
-      const { data: lastNoShow } = await svc
-         .from('loan_access_requests')
-         .select('id')
-         .eq('user_id', userId)
-         .eq('status', 'no_show')
-         .gte('decided_at', new Date(Date.now() - 7 * 86400000).toISOString())
-         .order('decided_at', { ascending: false })
-         .limit(1)
-         .maybeSingle();
-      if (lastNoShow) {
-         await svc
-            .from('loan_access_requests')
-            .update({ status: 'approved', decided_by: `${decidedBy} (corrected no-show)` })
-            .eq('id', (lastNoShow as { id: string }).id);
-      }
-   }
-   if (correctingNoShow && !approvedNow) {
-      await notifyBorrower(svc, updated as BorrowerRow, 'no_show_corrected');
-   }
+   const held = await describeHeldRequests(svc, userId);
    // Their 2nd missed call (and never attended one): rejected just below instead of "book again".
-   const strikeOut = outcome === 'no_show' ? strikeVerdict(await loadCallStrikes(svc, userId)) : null;
+   const strikeOut = strikeVerdict(await loadCallStrikes(svc, userId));
    const noShowMessage = () =>
-      notifyBorrower(svc, updated as BorrowerRow, gateOn && unapproved ? 'no_show' : held.includes('until they attend') ? 'missed_call_request_waiting' : held ? 'missed_call_request_paused' : 'missed_call');
-   if (outcome === 'no_show' && !strikeOut) await noShowMessage();
+      notifyBorrower(
+         svc,
+         borrower,
+         gateOn && borrower.loan_access_status !== 'approved' ? 'no_show' : held.includes('until they attend') ? 'missed_call_request_waiting' : held ? 'missed_call_request_paused' : 'missed_call'
+      );
+   if (!strikeOut) await noShowMessage();
 
-   const name = personName(updated as BorrowerRow);
-   const stamp: CardStamp = {
-      header:
-         outcome === 'no_show'
-            ? loanAccessStampHeader('no_show', name)
-            : approvedNow
-              ? loanAccessStampHeader('approved', name, { call: true })
-              : loanAccessStampHeader(correctingNoShow ? 'corrected' : 'attended', name),
-      detail: held || (idBlocked && unapproved ? idBlocked : null),
-      by: decidedBy,
-      // An Indonesian waiting on KYC keeps ✅ Approve anyway too, for once Didit approves them.
-      ...(outcome === 'no_show' || (idBlocked && unapproved) ? { buttons: approveAnywayButtons(userId) } : {})
-   };
-   // A no-show keeps its cards remembered, so ✅ Approve anyway can stamp them all again later.
-   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: outcome !== 'no_show' && !(idBlocked && unapproved) });
+   const name = personName(borrower);
+   const stamp: CardStamp = { header: loanAccessStampHeader('no_show', name), detail: held || null, by: decidedBy, buttons: cameAfterAllButtons(userId) };
+   // A no-show keeps its cards remembered, so "They came after all" can stamp them all again later.
+   await stampDecisionCards(svc, 'loan_access', userId, stamp, { final: false });
 
-   let summary = `${outcome === 'attended' ? (approvedNow ? '✅ Showed up → approved' : '✅ Showed up') : '❌ No-show'}: ${who(updated as BorrowerRow)} — by ${decidedBy}${held ? `\n${held}` : ''}${idBlocked && unapproved ? `\n${idBlocked} Tap ✅ Approve anyway (or /showed) once KYC is approved.` : ''}`;
+   let summary = `❌ No-show: ${who(borrower)} — by ${decidedBy}${held ? `\n${held}` : ''}`;
    await postDiscord({ content: `📞 Video call ${summary}` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
    const autoRejected = strikeOut ? await autoRejectForStrikes(svc, userId) : null;
    if (autoRejected) {
@@ -329,15 +335,12 @@ export const autoMarkNoShow = async (svc: SupabaseClient, userId: string): Promi
    const result = request ? await decideLoanAccess(svc, request.id, 'no_show', decidedBy) : await recordCallOutcome(svc, userId, 'no_show', decidedBy);
    if (!result.ok) return null;
    if ((result as { autoRejected?: StrikeReason }).autoRejected) return result.summary;
-   // With a request, or held by the pre-KYC gate, /showed approves them; otherwise (open flow) it
-   // puts their loan request back on the board.
-   const approves = Boolean(request) || (await needsPreKycGate(svc, userId));
-   const text = approves
-      ? `🤖 ${result.summary}\nZoom never saw them join, so they've been asked to book a new time. If they did make it, send /showed ${userId} and they'll be approved.`
-      : `🤖 ${result.summary}\nZoom never saw them join, so they've been asked to book a new time. If they did make it, send /showed ${userId} and their request goes back on the board.`;
+   // Approved already: their loan request goes back on the board. Else the yes or no is still to come.
+   const approved = (await loadUser(svc, userId))?.loan_access_status === 'approved';
+   const text = `🤖 ${result.summary}\nZoom never saw them join, so they've been asked to book a new time. If they did make it, send /showed ${userId}${approved ? ' and their request goes back on the board' : ', then say yes or no to the loan'}.`;
    try {
       const chat = await getAdminChatId(svc);
-      if (chat) await sendTelegramMessage(chat, text, { inlineKeyboard: approveAnywayButtons(userId) });
+      if (chat) await sendTelegramMessage(chat, text, { inlineKeyboard: cameAfterAllButtons(userId) });
    } catch (err) {
       console.error('videoCallOutcome: auto no-show telegram failed', err instanceof Error ? err.message : err);
    }
