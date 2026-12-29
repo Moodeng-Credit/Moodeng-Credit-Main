@@ -63,6 +63,10 @@ export const viPapers: Record<string, string> = {
    'From your employer': 'Từ nơi bạn làm việc',
    'Screenshot from the My.SSS app': 'Ảnh chụp màn hình từ ứng dụng My.SSS',
    'GCash or Maya history': 'Lịch sử GCash hoặc Maya',
+   'Your GCash or Maya, last 30 days': 'GCash hoặc Maya của bạn, 30 ngày gần nhất',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'Chúng tôi cần cả cái này, ngoài lịch sử ngân hàng của bạn. Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'Không có GCash hay Maya? Nhấn “Tôi không có cái này” và cho chúng tôi biết.',
    'Showing your salary coming in': 'Thấy lương của bạn chuyển vào',
    'Showing your payouts coming in': 'Thấy tiền công của bạn chuyển vào',
    'Showing your sales coming in': 'Thấy tiền bán hàng chuyển vào',
@@ -233,6 +237,7 @@ export const viPapers: Record<string, string> = {
    'Your request is waiting, not rejected.': 'Yêu cầu của bạn đang chờ, không bị từ chối.',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'Vui lòng gửi bằng chứng cho những gì bạn đã nói trong cuộc gọi. Mất khoảng 2 phút.',
+   'Please send what we ask for below. It takes about 2 minutes.': 'Vui lòng gửi những gì chúng tôi yêu cầu bên dưới. Mất khoảng 2 phút.',
    'We have this': 'Chúng tôi đã có',
    'We still need:': 'Chúng tôi vẫn cần:',
    'Add it below. We already have the files you sent before.': 'Hãy thêm ở bên dưới. Chúng tôi đã có các tệp bạn gửi trước đây.',

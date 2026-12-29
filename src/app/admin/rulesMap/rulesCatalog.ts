@@ -56,7 +56,8 @@ export const GROUPS: RuleGroup[] = [
 
 const HELD = 'No automatic yes. A person decides.';
 /** Under the automatic yes line only by this: they are asked (supabase/functions/_shared/heldAsk.ts). */
-const ASKED = 'With a good score and only this against them, the AI asks them on Messenger and reads the answer. A clear answer that fits their papers: yes. Still not clear, or it is true: a person decides. No reply at all, asked twice: a person decides.';
+const ASKED =
+   'With a good score and only this against them, the AI asks them on Messenger and reads the answer. A clear answer that fits their papers: yes. Still not clear, or it is true: a person decides. No reply at all, asked twice: a person decides.';
 
 export const RULES: Rule[] = [
    // --- New people ---
@@ -580,8 +581,16 @@ export const RULES: Rule[] = [
    },
    ...(
       [
-         ['papers_history', 'GCash or bank history', '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'],
-         ['papers_payslips', 'Payslips for the month', 'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'],
+         [
+            'papers_history',
+            'GCash or bank history',
+            '$20 or less: one month (28 days or more). Over $20: two months (56 days or more), several files count together. Not older than 90 days. Last month’s full statement (PDF) is enough when the bank has none for this month yet.'
+         ],
+         [
+            'papers_payslips',
+            'Payslips for the month',
+            'They have a job or sell. A whole month, or a work certificate with their name and pay on it, from the sign-up or sent later. With only a certificate, their pay must also be seen arriving in their account, or a person looks.'
+         ],
          ['papers_bill', 'The bill', 'The loan is for a bill, rent, school or medicine. Not older than 90 days.'],
          ['papers_electric', 'Electric bill', 'Every request.'],
          ['papers_gscore', 'GScore', 'They use lending apps, or we see one in their history.'],
@@ -757,7 +766,10 @@ export const RULES: Rule[] = [
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'no',
       then: 'This request is turned down with kind words. We never say why.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first !== true
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         json(s.request_decline).gambling_ask_first !== true
    },
    {
       id: 'd_betask',
@@ -766,7 +778,10 @@ export const RULES: Rule[] = [
       when: '₱1,000 or more went to betting, in a history, a paper, a proof link or their sign-up. Not if a person approved it before.',
       effect: 'hold',
       then: 'The request waits off the board. We ask on Messenger who the betting was for, once for a person, and a person decides.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && json(s.request_decline).gambling_ask_first === true
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         json(s.request_decline).gambling_ask_first === true
    },
    {
       id: 'd_betsmall',
@@ -775,7 +790,10 @@ export const RULES: Rule[] = [
       when: 'Under ₱1,000 went to betting in all, or the amount could not be read. Not if a person approved it before 23 December 2026.',
       effect: 'hold',
       then: 'The request waits and the app asks who made the payments. The AI reads the answer. If it makes sense, they get the agreement to sign. If not, a person reads it.',
-      on: (s) => json(s.request_decline).mode === 'on' && json(s.request_decline).gambling === true && Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
+      on: (s) =>
+         json(s.request_decline).mode === 'on' &&
+         json(s.request_decline).gambling === true &&
+         Number(json(s.request_decline).gambling_pay_percent ?? 0) > 0
    },
    {
       id: 'd_betlimit',
@@ -907,6 +925,22 @@ export const RULES: Rule[] = [
       when: 'Part of a two-month history is on file.',
       effect: 'ask',
       then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month no days are named: the month must be in one file.'
+   },
+   {
+      id: 'w_same_link',
+      group: 'wait',
+      name: 'No second link for the same papers',
+      when: 'A person of the team asks for something that is already on a link they have not answered.',
+      effect: 'hold',
+      then: 'No new link is made for it. The form offers to send the same link again, and the database refuses a second one.'
+   },
+   {
+      id: 'w_held_why',
+      group: 'wait',
+      name: 'A reason to ask again for a paper we hold',
+      when: 'The one list says a paper is complete, and a person of the team asks for it again.',
+      effect: 'ask',
+      then: 'They type why first. The reason is kept with the link, for the team only.'
    },
    {
       id: 'w_pass',

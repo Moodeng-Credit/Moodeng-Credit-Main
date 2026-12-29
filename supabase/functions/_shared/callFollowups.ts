@@ -83,9 +83,8 @@ export const FOLLOWUP_MENU: Record<FollowupKey, FollowupItem> = {
 };
 export const MENU_ORDER: FollowupKey[] = ['bank', 'payslips', 'gscore', 'bills'];
 
-/** True when a proof request was made from a call sheet (has any of our items). Pure. */
-export const isCallFollowup = (items: Array<{ id?: string }> | null | undefined) =>
-   (items ?? []).some((i) => typeof i?.id === 'string' && i.id.startsWith('cf_'));
+/** True when a proof request was made from a call sheet. Lives in callLink.ts, which the borrower's page reads too. */
+export { isCallFollowup } from './callLink.ts';
 
 const SKIP_WORDS: Record<FollowupKey, RegExp> = {
    bank: /\b(bank|statement|gcash history|history)\b/i,

@@ -1,7 +1,7 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
-import type { AfterCallPerson } from '@/app/admin/calls/afterCall';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import type { AfterCallPerson } from '@/app/admin/calls/afterCall';
 import { isFreshRequest } from '@/app/admin/freshRequest';
 import { tryTwice } from '@/app/admin/home/tryTwice';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
@@ -3046,19 +3046,20 @@ export async function listParkedForInfo(): Promise<Record<string, number>> {
    return Object.fromEntries((rows ?? []).map((l) => [l.borrower_user_id ?? '', Number(l.loan_amount)]));
 }
 
-/** Their newest link that still works (open, not expired), so the admin can copy it again instead of making a new one. */
-export async function latestOpenProofLink(userId: string): Promise<OpenProofLink | null> {
+/** Their links that still work (open, not expired, not turned down), newest first: shown again in place of a second one. */
+export async function openProofLinks(userId: string): Promise<OpenProofLink[]> {
    const rows = await requireOk(
       getSupabaseBrowserClient()
          .from('proof_requests')
          .select('id, token, created_at, sent_at, sent_via, opened_at, expires_at, items')
          .eq('user_id', userId)
          .eq('status', 'open')
+         .is('declined_at', null)
          .gt('expires_at', new Date().toISOString())
          .order('created_at', { ascending: false })
-         .limit(1)
+         .limit(10)
    );
-   return ((rows ?? []) as OpenProofLink[])[0] ?? null;
+   return (rows ?? []) as OpenProofLink[];
 }
 
 /**
@@ -3076,22 +3077,27 @@ export async function agentProofPicks(userId: string): Promise<{ picks: Picked; 
    return { picks: r.picked ?? { paid: [], back: [] }, unsure: r.unsure === true, sites: r.sites };
 }
 
-/** Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. */
+/**
+ * Make the link; with send = true it also goes to them on push / Messenger / Telegram right away. `why` = the reason to ask
+ * again for a paper we hold (the database wants one); whySaved = the database kept it.
+ */
 export async function createProofRequest(input: {
    userId: string;
    items: ProofItem[];
    message: string | null;
    send: boolean;
-}): Promise<{ id: string; token: string }> {
-   const data = await requireOk(
-      getSupabaseBrowserClient().rpc('create_proof_request', {
-         p_user_id: input.userId,
-         p_items: input.items,
-         p_message: input.message,
-         p_send: input.send
-      })
-   );
-   return data as { id: string; token: string };
+   why?: string | null;
+}): Promise<{ id: string; token: string; whySaved: boolean }> {
+   const client = getSupabaseBrowserClient();
+   const args = { p_user_id: input.userId, p_items: input.items, p_message: input.message, p_send: input.send };
+   if (input.why) {
+      const { data, error } = await client.rpc('create_proof_request', { ...args, p_why: input.why });
+      if (!error) return { ...(data as { id: string; token: string }), whySaved: true };
+      if ((error as { code?: string }).code !== 'PGRST202') throw error;
+      // An older database does not know the reason yet (PGRST202 = no function with these names): the link is made as before.
+   }
+   const data = await requireOk(client.rpc('create_proof_request', args));
+   return { ...(data as { id: string; token: string }), whySaved: false };
 }
 
 export type AskDraft = {

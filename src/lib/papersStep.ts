@@ -436,6 +436,9 @@ const PAY_SCREENSHOT = /^A screenshot of your (.{2,40}) showing your pay for (\d
 // FIL: native check
 const TWO_FROM = /^From (\d{1,2} [A-Z][a-z]{2}) to today, or the last two months’ full statements$/;
 const SAME_FROM = /^From the same (GCash|Maya) as last time, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// The team's own ask, with the day it starts (proofRequests.ts payAccountHint).
+// FIL: native check
+const PAY_ACCOUNT_FROM = /^GCash, Maya or your bank\. Every day from ([A-Z][a-z]{2} \d{1,2}) to today, with the dates showing\.$/;
 // The betting question names the site it saw (betting_business_proof).
 // FIL: native check
 // Up to four names of up to 40 letters each.
@@ -515,6 +518,8 @@ export const paperText = (text: string, lang: PapersLanguage, locale?: string | 
    const who = BETS_WHO.exec(text);
    if (who)
       return `May nakita kaming bayad sa ${who[1]} sa history mo. Sabihin sa amin kung sino ang gumawa ng mga ito, at kung sino pa ang gumagamit ng account na ito. Kung ikaw, sabihin mo lang.`;
+   const team = PAY_ACCOUNT_FROM.exec(text);
+   if (team) return `GCash, Maya o bank mo. Bawat araw mula ${team[1]} hanggang ngayon, kita ang mga petsa.`;
    return FIL_TEXT[text] ?? text;
 };
 

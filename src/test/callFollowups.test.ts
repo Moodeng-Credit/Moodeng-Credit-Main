@@ -28,7 +28,9 @@ describe('call follow-ups: what gets asked', () => {
    });
 
    it('only treats ask:/skip: at the start of a line as a command', () => {
-      const { asks, skip } = parseNoteCommands('He asked me: can I pay late?\nshe wants to skip: nothing\n- ask: Send your rent bill\n• Skip: bank statement, showed it');
+      const { asks, skip } = parseNoteCommands(
+         'He asked me: can I pay late?\nshe wants to skip: nothing\n- ask: Send your rent bill\n• Skip: bank statement, showed it'
+      );
       expect(asks).toEqual(['Send your rent bill']);
       expect([...skip]).toEqual(['bank']);
    });
@@ -69,6 +71,9 @@ describe('call follow-ups: what gets asked', () => {
 describe('call follow-ups: reading what came back', () => {
    it('knows a call follow-up request by its item ids', () => {
       expect(isCallFollowup([{ id: 'cf_bank' }])).toBe(true);
+      expect(isCallFollowup([{ id: 'cfq_1' }])).toBe(true);
+      expect(isCallFollowup([{ id: 'p_abc123' }, null])).toBe(false);
+      expect(isCallFollowup(null)).toBe(false);
       expect(isCallFollowup([{ id: 'work' }, { id: 'q_company' }])).toBe(false);
    });
 

@@ -64,6 +64,10 @@ export const idPapers: Record<string, string> = {
    'From your employer': 'Dari tempat kerjamu',
    'Screenshot from the My.SSS app': 'Screenshot dari aplikasi My.SSS',
    'GCash or Maya history': 'Riwayat GCash atau Maya',
+   'Your GCash or Maya, last 30 days': 'GCash atau Maya kamu, 30 hari terakhir',
+   'We need this as well as your bank history. No GCash or Maya? Tap “I don’t have this” and tell us.':
+      'Kami perlu ini juga, selain riwayat bankmu. Tidak punya GCash atau Maya? Ketuk “Aku tidak punya ini” dan beri tahu kami.',
+   'No GCash or Maya? Tap “I don’t have this” and tell us.': 'Tidak punya GCash atau Maya? Ketuk “Aku tidak punya ini” dan beri tahu kami.',
    'Showing your salary coming in': 'Terlihat gajimu masuk',
    'Showing your payouts coming in': 'Terlihat pendapatanmu masuk',
    'Showing your sales coming in': 'Terlihat hasil jualanmu masuk',
@@ -226,6 +230,7 @@ export const idPapers: Record<string, string> = {
    'Your request is waiting, not rejected.': 'Permintaanmu sedang menunggu, bukan ditolak.',
    'Please send proof of what you told us on the call. It takes about 2 minutes.':
       'Tolong kirim bukti dari apa yang kamu ceritakan di telepon. Butuh sekitar 2 menit.',
+   'Please send what we ask for below. It takes about 2 minutes.': 'Tolong kirim yang kami minta di bawah ini. Butuh sekitar 2 menit.',
    'We have this': 'Sudah ada di kami',
    'We still need:': 'Kami masih perlu:',
    'Add it below. We already have the files you sent before.': 'Tambahkan di bawah. File yang kamu kirim sebelumnya sudah ada di kami.',
