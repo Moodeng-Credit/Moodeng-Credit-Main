@@ -62,13 +62,24 @@ select pg_temp.is('3 written to: the dots know by whom', (select pg_temp.of(a, 3
 select pg_temp.is('3 everybody else as in the copy, everybody once', (select count(*) filter (where x ->> 'team_line' = 'from the copy') || ' ' || count(*) || ' ' || count(distinct x ->> 'user_id')
   from after, jsonb_array_elements(a -> 'people') x), '5 7 7');
 select pg_temp.is('3 the copy itself is not written over', (select count(*) from app_private.stuck_saved, jsonb_array_elements(people) x where x ->> 'team_line' = 'from the copy')::text, '8');
--- Ten people decided on: 8 are read again.
+-- The buttons on a call and "Approve for loan" write on the account only.
+update public.users set loan_access_status = 'approved', loan_access_approved_at = now(), updated_at = now() where id = pg_temp.u(6);
+select pg_temp.is('3 approved for a loan: not shown as waiting for our yes', (coalesce(pg_temp.of(public.admin_stuck_saved(), 6) ->> 'stage', 'gone') <> 'decision')::text, 'true');
+update public.users set loan_access_status = 'rejected', updated_at = now() where id = pg_temp.u(7);
+select pg_temp.is('3 our no on the account: off the list', (pg_temp.of(public.admin_stuck_saved(), 7) is null)::text, 'true');
+update public.users set video_call_outcome = 'no_show', video_call_outcome_at = now(), updated_at = now() where id = pg_temp.u(8);
+select pg_temp.is('3 their call was marked: read again', (pg_temp.of(public.admin_stuck_saved(), 8) ->> 'team_line' is distinct from 'from the copy')::text, 'true');
+update public.users set updated_at = now() where id = pg_temp.u(5);
+select pg_temp.is('3 anything else on an account: as in the copy', pg_temp.of(public.admin_stuck_saved(), 5) ->> 'team_line', 'from the copy');
+-- More than 8: the last 8 are read again, the others are not shown as they were.
 update public.pre_screenings set team_decided_at = null;
+update public.users set updated_at = now() - interval '2 days' where id <= pg_temp.u(10);
 delete from public.person_updates;
 delete from public.proof_requests where user_id = pg_temp.u(4);
 insert into public.users (id, username, display_name, loan_access_status, created_at) select pg_temp.u(g), 'sample' || g, 'Sample ' || g, 'none', now() - interval '3 days' from generate_series(11, 20) g;
 insert into public.person_updates (user_id, step, body, ways, created_at) select pg_temp.u(g), 'interview', 'Sample words', '{Messenger}', now() - make_interval(mins => 30 - g) from generate_series(11, 20) g;
-select pg_temp.is('3 at most the last 8', (select count(*) from jsonb_array_elements(public.admin_stuck_saved() -> 'people') x where x ->> 'user_id' between pg_temp.u(11)::text and pg_temp.u(20)::text)
+update app_private.stuck_saved set people = people || jsonb_build_array(jsonb_build_object('user_id', pg_temp.u(11), 'team_line', 'from the copy'));
+select pg_temp.is('3 the last 8, and nobody as they were', (select count(*) from jsonb_array_elements(public.admin_stuck_saved() -> 'people') x where x ->> 'user_id' between pg_temp.u(11)::text and pg_temp.u(20)::text)
   || ' ' || (pg_temp.of(public.admin_stuck_saved(), 20) is not null) || ' ' || (pg_temp.of(public.admin_stuck_saved(), 11) is not null), '8 true false');
 delete from public.person_updates;
 

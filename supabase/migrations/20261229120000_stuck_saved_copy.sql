@@ -5,8 +5,9 @@
 -- 1. app_private.stuck_saved: the last answer, one row. Only the two functions below read or write it.
 -- 2. public.admin_stuck_now(p_fresh): a new answer (what public.admin_stuck_page gives), saved on the way. Two people who open the
 --    page together wait for one answer. p_fresh = one that is worked out after this call: the Refresh button, and after a decision.
--- 3. public.admin_stuck_saved(): the last answer, not older than a day, for the seconds until the new one is there. Who was decided
---    on, asked for papers or written to since is read again, so a person who was just approved is not shown as waiting.
+-- 3. public.admin_stuck_saved(): the last answer, not older than a day, for the seconds until the new one is there. Who got a yes or
+--    a no, had their call marked, was asked for papers or was written to since is never shown as they were: the last 8 of them are
+--    read again, more than that are left out until the new answer.
 -- Nothing runs by itself: only an admin who opens the page makes a new answer.
 --
 -- ROLLBACK (the page then waits for the list again, by itself):
@@ -65,16 +66,19 @@ begin
   end if;
   select s.at, s.people into v_at, v_people from app_private.stuck_saved s where s.at > now() - interval '24 hours';
   if v_at is null then return null; end if;
-  -- What the team did since. The last 8 people at most, so that this stays quick; the new answer has everybody.
-  select array_agg(c.user_id) into v_changed from (
-    select x.user_id from (
+  -- What was decided or sent since, the last one first. A yes or no on the account itself has no stamp of its own for a no.
+  select array_agg(x.user_id order by x.at desc) into v_changed from (
+    select y.user_id, max(y.at) as at from (
       select s.user_id, s.team_decided_at as at from public.pre_screenings s where s.team_decided_at >= v_at
+      union all select u.id, u.updated_at from public.users u
+                 where u.updated_at >= v_at and (u.loan_access_approved_at >= v_at or u.video_call_outcome_at >= v_at or u.loan_access_status::text = 'rejected')
       union all select k.user_id, greatest(k.created_at, k.sent_at, k.reviewed_at) from public.proof_requests k
                  where k.created_at >= v_at or k.sent_at >= v_at or k.reviewed_at >= v_at
       union all select r.user_id, r.decided_at from public.loan_access_requests r where r.decided_at >= v_at
-      union all select p.user_id, p.created_at from public.person_updates p where p.created_at >= v_at) x
-     where x.user_id is not null group by x.user_id order by max(x.at) desc limit 8) c;
-  if v_changed is not null then v_new := app_private.stuck_rows(45, v_changed, 'page'); end if;
+      union all select p.user_id, p.created_at from public.person_updates p where p.created_at >= v_at) y
+     where y.user_id is not null group by y.user_id) x;
+  -- 8 at most, so that this stays quick.
+  if v_changed is not null then v_new := app_private.stuck_rows(45, v_changed[1:8], 'page'); end if;
   -- Somebody whose account is gone is not shown from the copy either.
   select coalesce(jsonb_agg(t.p order by t.n), '[]'::jsonb) into v_people
     from (select e.p, e.n from jsonb_array_elements(v_people) with ordinality e(p, n)

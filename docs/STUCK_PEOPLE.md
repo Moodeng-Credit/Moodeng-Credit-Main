@@ -120,8 +120,9 @@ the list out and keeps it in `app_private.stuck_saved` (one row, written over ea
 by itself a few seconds later; somebody who already reads a person keeps them in the same spot.
 
 - Nothing runs by itself: only an admin who opens the page makes a new answer. One from over a day ago is not shown.
-- Who was decided on, asked for papers or written to since the last answer (the last 8 people) is read again for it, so nobody is shown
-  as waiting for a yes they already got. A new kind of decision that matters here goes into `v_changed` in `admin_stuck_saved`.
+- Who got a yes or a no, had their call marked, was asked for papers or was written to since the last answer is never shown as they were:
+  the last 8 are read again, more than that are left out until the new answer. A new kind of decision goes into `v_changed` in
+  `admin_stuck_saved`.
 - Refresh, and the first look after a decision or an update, always get an answer worked out after that moment (`p_fresh`). Two people
   who open the page together share one.
 - The last answer is only for this page's screen (`savedAt` in `stuck/stuckApi.ts`): no menu count, no other page and no post uses it.

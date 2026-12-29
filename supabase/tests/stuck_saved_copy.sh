@@ -12,6 +12,8 @@ new=supabase/migrations/20261229110000_stuck_list_once.sql
 # The same people, stand-ins and functions: its own lines, up to where its tests start.
 eval "$(sed -n '/^M=/,/^look()/p' supabase/tests/stuck_list_once.sh | sed '$d')"
 run -1 -f "$new"
+# On live every change to an account stamps it (update_users_updated_at); the stand-in has no such column.
+run -c 'alter table public.users add column if not exists updated_at timestamptz default now(), add column if not exists loan_access_approved_at timestamptz'
 copy=supabase/migrations/20261229120000_stuck_saved_copy.sql
 for _ in 1 2; do run -1 -f $copy; done
 psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/stuck_saved_copy.test.sql 2>&1 | grep -v '^|*$'
