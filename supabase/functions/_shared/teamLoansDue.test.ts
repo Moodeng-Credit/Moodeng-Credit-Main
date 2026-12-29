@@ -27,7 +27,7 @@ Deno.test('day is the Bangkok calendar day', () => {
    assertEquals(bangkokDay(new Date('2026-11-27T02:00:00Z')).start.toISOString(), '2026-11-26T17:00:00.000Z');
 });
 
-Deno.test('next 7 days and overdue sections, with 💬 buttons once per person', () => {
+Deno.test('next 7 days and overdue sections, with one 📥 Page inbox button', () => {
    // Wed 28 Oct, 16:00 Bangkok. Due dates are stored at 00:00 UTC (07:00 Bangkok).
    const now = new Date('2026-10-28T09:00:00Z');
    const { text, keyboard } = buildTeamLoansDue(
@@ -51,11 +51,16 @@ Deno.test('next 7 days and overdue sections, with 💬 buttons once per person',
    assertStringIncludes(text, '• Thu 15 Oct (13d late) · Ana (@ana.c)');
    assertStringIncludes(text, 'Ben · $10.00 left · no FB · on hold');
    assertEquals(keyboard, [
-      [
-         { text: '💬 Ana Cruz', url: 'https://login.sendpulse.com/chatbots/chats?contact_id=c1&channel=messenger' },
-         { text: '💬 Dee', url: 'https://login.sendpulse.com/chatbots/chats?contact_id=c2&channel=messenger' }
-      ]
+      [{ text: '📥 Open the Page inbox', url: 'https://business.facebook.com/latest/inbox/all?asset_id=1148756028310286' }]
    ]);
+   assertEquals(JSON.stringify({ text, keyboard }).toLowerCase().includes('sendpulse'), false);
+});
+
+Deno.test('no inbox button when nobody listed is on Messenger', () => {
+   const now = new Date('2026-10-28T09:00:00Z');
+   // The second loan is on Messenger but due too late to be listed.
+   const loans = [loan('2026-10-29T00:00:00Z', { messengerContactId: null }), loan('2026-11-20T00:00:00Z')];
+   assertEquals(buildTeamLoansDue(loans, now).keyboard, []);
 });
 
 Deno.test('tomorrow is labelled', () => {

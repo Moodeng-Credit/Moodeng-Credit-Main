@@ -1,6 +1,6 @@
 // Food voucher claims → sent automatically, with an admin Telegram card.
 // Every send also goes to the borrower on Messenger (when they linked it), and the cards carry a
-// 💬 button to their SendPulse chat so the team can follow up by hand.
+// 📥 button to the Page inbox so the team can follow up by hand (search their Facebook name there).
 //
 // Borrowers claim a reward in the app (public.submit_voucher_claim → voucher_claims, status 'pending').
 // The notify_voucher_claim_telegram trigger hands each new claim to voucher-claim-telegram-notification,
@@ -21,7 +21,7 @@ import { sendEmail } from './email.ts';
 import { getGiftawayConfig, giftawaySource, type GiftawayBrand, orderGiftawayEgift, toPhilippineMobile } from './giftaway.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
-import { type MessengerCard, messengerChatUrl, sendMessengerMessage, sendWhatsAppTemplate, type WhatsAppTemplate } from './sendpulse.ts';
+import { type MessengerCard, sendMessengerMessage, sendWhatsAppTemplate, type WhatsAppTemplate } from './sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 // Telegram callback_data for the card buttons: "vo:<s|r>:<claim uuid>" (≤64 bytes).
@@ -131,7 +131,7 @@ export const buildVoucherSentCard = (claim: VoucherClaimRow, summary: string, fa
 
 type SupabaseClient = any;
 
-// ---- Messenger: tell the borrower, and give the team a 💬 button to their chat ----------------
+// ---- Messenger: tell the borrower, and give the team a 📥 button to the Page inbox ----------------
 
 const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 const DASHBOARD_URL = `${SITE_URL}/dashboard`;
@@ -171,15 +171,15 @@ export const loadMessengerContact = async (supabase: SupabaseClient, userId: str
 
 const facebookLine = (facebook?: MessengerContact | null) => {
    if (!facebook) return null;
-   if (facebook.contactId) return `Facebook: ${facebook.facebookName ?? 'name not saved'} · tap 💬 to message them`;
+   if (facebook.contactId)
+      return facebook.facebookName ? `Facebook: ${facebook.facebookName} · search this name in the Page inbox` : 'Facebook: name not saved';
    return facebook.facebookName ? `Facebook: ${facebook.facebookName} (Messenger not linked)` : 'Facebook: not linked';
 };
 
-/** The 💬 button under an admin card: opens their SendPulse chat. Null when they never linked Messenger. */
-export const messengerChatButton = (facebook?: MessengerContact | null, name?: string | null) =>
-   facebook?.contactId
-      ? { text: `💬 Message ${(facebook.facebookName ?? name ?? 'them').split(/\s+/)[0]} on Messenger`, url: messengerChatUrl(facebook.contactId) }
-      : null;
+/** The 📥 button under an admin card: opens the Page inbox, where the team searches their Facebook name
+ *  (no link to one person's chat can be built). Null when they never linked Messenger. */
+export const messengerChatButton = (facebook?: MessengerContact | null, _name?: string | null) =>
+   facebook?.contactId ? { text: '📥 Open the Page inbox', url: PAGE_INBOX_URL } : null;
 
 export type RewardMessengerContent = { text: string; card: MessengerCard };
 
@@ -358,7 +358,7 @@ export const messengerOutcomeLine = (outcome: 'sent' | string, whatsapp: 'sent' 
          : `💬 Messenger: didn't go through (${outcome === 'send_failed' ? 'likely outside the 24h window' : outcome})`;
    if (whatsapp === 'sent') return `${messenger} · 🟢 WhatsApp: told them where it went ✓`;
    if (whatsapp) return `${messenger} · 🟢 WhatsApp failed too (${whatsapp}) — message them yourself`;
-   return outcome === 'no_contact' ? `${messenger} — only the email went out` : `${messenger} — tap 💬 to message them`;
+   return outcome === 'no_contact' ? `${messenger} — only the email went out` : `${messenger} — message them in the Page inbox`;
 };
 
 /** Telegram line when the borrower answers "Did your Moo-meal arrive?". */
@@ -475,7 +475,7 @@ const reachSection = (digest: VoucherDigest) => {
          if (person.facebook) {
             onFacebook.push(`• Type "${person.facebook}" — that's ${person.name}${owed(key)}`);
          } else if (person.messenger) {
-            onFacebook.push(`• ${person.name} — on Messenger, name not saved: tap their 💬 below${owed(key)}`);
+            onFacebook.push(`• ${person.name} — on Messenger, name not saved: use their 📤 below${owed(key)}`);
          } else {
             const how = [person.phone ? `📞 ${person.phone}` : null, email ? `✉️ ${email}` : null].filter(Boolean).join(' · ') || 'no contact saved — open 👤';
             offFacebook.push(`• ${person.name} — ${how}${owed(key)}`);
@@ -516,7 +516,7 @@ export const buildVoucherDigest = (digest: VoucherDigest, linksLeft: number | nu
    const stock = `${linksLeft === null ? '' : `\n\n₱50 Xoxo links left: ${linksLeft} = ${pesoUsd(linksLeft * 50)}${linksLeft <= 5 ? ' — restock soon' : ''}`}${credits}`;
    if (!notGotten.length && !sent.length) return `🧾 Daily rewards check: everyone who claimed has their voucher and confirmed it. 🎉${stock}`;
    const tap = Object.values(claimed).some((people) => (people ?? []).length)
-      ? '\n\nButtons below: 📤 sends them the ready message on Messenger (from the Moodeng Page) in one tap · 💬 opens their Messenger chat in SendPulse · 🟢 WhatsApp opens a chat with the message already typed — just tap Send · 📋 copies the message (no Messenger: paste into an email or text).'
+      ? '\n\nButtons below: 📤 sends them the ready message on Messenger (from the Moodeng Page) in one tap · 🟢 WhatsApp opens a chat with the message already typed — just tap Send · 📋 copies the message (no Messenger: paste into an email or text).'
       : '';
    const text = `🧾 Daily rewards check — people who claimed\n\n${sections.join('\n\n')}${reachSection(claimed)}${stock}${tap}`;
    // Telegram's limit is 4096 characters.
@@ -529,7 +529,7 @@ const firstTwoWords = (value: string) => value.split(/\s+/).slice(0, 2).join(' '
 
 /**
  * A ready-to-send message for one person, for the 📋 button: the team copies it, opens their chat
- * (💬, or email / text) and pastes. Worded for where they are; Telegram allows 256 characters.
+ * (Page inbox, or email / text) and pastes. Worded for where they are; Telegram allows 256 characters.
  */
 export const buildNudgeDraft = (bucket: keyof VoucherDigest, person: VoucherDigestPerson) => {
    const first = (person.facebook ?? person.name).trim().split(/\s+/)[0] || 'there';
@@ -593,8 +593,7 @@ export const whatsappUrl = (phone: string | null | undefined, text: string) => {
 
 /**
  * Buttons under the digest: 📥 the Page inbox, then one row per person who claimed (most urgent first) —
- * 💬 their Messenger chat in SendPulse and 📤 sends them the ready message there in one tap (people
- * who linked Messenger), 🟢 WhatsApp with the message already typed (people with a phone), 📋 copies
+ * 📤 sends them the ready message on Messenger in one tap (people who linked Messenger), 🟢 WhatsApp with the message already typed (people with a phone), 📋 copies
  * the message for everyone else (email / text).
  */
 export const buildVoucherDigestKeyboard = (digest: VoucherDigest): TelegramInlineKeyboard => {
@@ -612,8 +611,10 @@ export const buildVoucherDigestKeyboard = (digest: VoucherDigest): TelegramInlin
          const draft = buildNudgeDraft(bucket, person);
          const wa = whatsappUrl(person.phone, draft);
          if (person.messengerContactId && person.userId) {
-            row.push({ text: `💬 ${label}`, url: messengerChatUrl(person.messengerContactId) });
-            row.push({ text: wa ? '📤 Send' : '📤 Send on Messenger', callback_data: buildMessengerNudgeCallback(person.userId) });
+            row.push({
+               text: `${wa ? '📤 Send' : '📤 Send on Messenger'} · ${label}`,
+               callback_data: buildMessengerNudgeCallback(person.userId)
+            });
          }
          if (wa) row.push({ text: row.length ? '🟢 WhatsApp' : `🟢 WhatsApp · ${label}`, url: wa });
          // No Messenger: the ready message to paste into an email or text.
