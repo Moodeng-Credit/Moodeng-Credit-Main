@@ -7,6 +7,9 @@ import { Check, Plus, X } from 'lucide-react';
 import { agentProofPicks, createProofRequest, latestOpenProofLink } from '@/app/admin/adminSupabase';
 import AgentProofPicks from '@/app/admin/AgentProofPicks';
 import { INPUT, MAIN_BUTTON, QUIET_BUTTON, TEXT_LINK } from '@/app/admin/call/callParts';
+import BeforeYouAsk, { AskWarningNote } from '@/app/admin/proof/BeforeYouAsk';
+import { onlyMissing, warningFor } from '@/app/admin/proof/stillNeeded';
+import { useStillNeeded } from '@/app/admin/proof/useStillNeeded';
 import StillOwesNote from '@/app/admin/StillOwesNote';
 import { owesMoney, useStillOwes } from '@/app/admin/useStillOwes';
 import {
@@ -27,7 +30,8 @@ import { agentItems, type Picked } from '../../../supabase/functions/_shared/age
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
 // right away, and ready to copy into the chat too. If they already have a link that still works, it's
 // shown at the top to copy again, so nobody makes a second one by accident. Somebody who still owes us gets a red line on top
-// (stillOwes.ts). Used from the Call sheet and Admin → Proof requests.
+// (stillOwes.ts). "Before you ask" shows what is on file, what is missing and what we asked today (proof/stillNeeded.ts); a
+// paper asked three times today needs one more tap. Used from the Call sheet and Admin → Proof requests.
 
 type Custom = ProofItem & { draft: true };
 
@@ -140,6 +144,11 @@ export default function ProofRequestComposer({
    // undefined = still checking; null = no open link. One read when the modal opens, no polling.
    const [existing, setExisting] = useState<OpenProofLink | null | undefined>(undefined);
    const owes = useStillOwes(userId);
+   const needed = useStillNeeded(userId);
+   // The exact missing days, in place of a ready-made item's own hint.
+   const [hints, setHints] = useState<Record<string, string>>({});
+   // The list they pressed the button for once, when something on it was asked three times today. Another list = ask again.
+   const [sureOf, setSureOf] = useState<string | null>(null);
    // "Proof they are an agent": picks = the casino payments they have to show, each checked on the picture. Read on the first tick.
    const [agent, setAgent] = useState<{ on: boolean; busy: boolean; unsure: boolean; sites: string[]; picks: Picked | null }>({
       on: false,
@@ -174,14 +183,30 @@ export default function ProofRequestComposer({
       };
    }, [userId]);
 
-   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+   const toggle = (id: string) => {
+      setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+      setHints((h) => Object.fromEntries(Object.entries(h).filter(([k]) => k !== id)));
+   };
+   const askOnlyMissing = () => {
+      if (!needed) return;
+      const missing = onlyMissing(needed);
+      setPicked(missing.map((i) => i.id));
+      setHints(Object.fromEntries(missing.map((i) => [i.id, i.hint ?? ''])));
+      setCustoms([]);
+      setAgent((a) => ({ ...a, on: false }));
+   };
    const addCustom = (kind: ProofItem['kind']) =>
       setCustoms((c) => [...c, { id: customItemId(kind), kind, label: '', hint: '', draft: true }]);
    const editCustom = (id: string, patch: Partial<Custom>) => setCustoms((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
    const items: ProofItem[] = [
       ...(agent.on && agent.picks ? (agentItems(agent.picks) ?? []) : []),
-      ...PROOF_PRESETS.filter((p) => picked.includes(p.id)).map(({ id, kind, label, hint }) => ({ id, kind, label, hint })),
+      ...PROOF_PRESETS.filter((p) => picked.includes(p.id)).map(({ id, kind, label, hint }) => ({
+         id,
+         kind,
+         label,
+         hint: hints[id] ?? hint
+      })),
       ...customs
          .filter((c) => c.kind === 'proof' && c.label.trim())
          .map(({ id, kind, label, hint }) => ({ id, kind, label: label.trim(), hint: hint?.trim() || null })),
@@ -189,6 +214,10 @@ export default function ProofRequestComposer({
       ...customs.filter((c) => c.kind === 'question' && c.label.trim()).map(({ id, kind, label }) => ({ id, kind, label: label.trim() }))
    ];
    const tooMany = items.length > MAX_ITEMS;
+   const warnings = warningFor(picked, needed);
+   const list = items.map((i) => i.id).join();
+   const askSure = Object.values(warnings).some((w) => w.level === 'stop');
+   const sure = askSure && sureOf === list;
    const things = `${items.length} ${items.length === 1 ? 'thing' : 'things'}`;
 
    const create = async () => {
@@ -249,6 +278,7 @@ export default function ProofRequestComposer({
                         <p className="mt-2 text-[13px] text-[#6b6280]">Need to ask for something different? Make a new link below.</p>
                      </section>
                   ) : null}
+                  {needed ? <BeforeYouAsk needed={needed} onAskMissing={askOnlyMissing} /> : null}
                   <section>
                      <p className="mb-2 text-[15px] font-bold text-[#1c1530]">Proof to upload</p>
                      <div className="mb-1.5">
@@ -274,7 +304,15 @@ export default function ProofRequestComposer({
                      </div>
                      <div className="grid gap-1.5 sm:grid-cols-2">
                         {PROOF_PRESETS.map((p) => (
-                           <Tick hint={p.hint} key={p.id} on={picked.includes(p.id)} onClick={() => toggle(p.id)} title={p.label} />
+                           <div key={p.id}>
+                              <Tick
+                                 hint={hints[p.id] ?? p.hint}
+                                 on={picked.includes(p.id)}
+                                 onClick={() => toggle(p.id)}
+                                 title={p.label}
+                              />
+                              <AskWarningNote warning={warnings[p.id]} />
+                           </div>
                         ))}
                      </div>
                      {customs
@@ -374,8 +412,22 @@ export default function ProofRequestComposer({
 
                   <button
                      className={`w-full ${MAIN_BUTTON}`}
-                     disabled={busy || agent.busy || existing === undefined || owes === undefined || !items.length || tooMany}
-                     onClick={() => void create()}
+                     disabled={
+                        busy ||
+                        agent.busy ||
+                        existing === undefined ||
+                        owes === undefined ||
+                        needed === undefined ||
+                        !items.length ||
+                        tooMany
+                     }
+                     onClick={(e) => {
+                        if (!askSure) return void create();
+                        // The second click of a double click is not a second decision.
+                        if (e.detail > 1) return;
+                        if (sure) void create();
+                        else setSureOf(list);
+                     }}
                      type="button"
                   >
                      {busy
@@ -384,9 +436,13 @@ export default function ProofRequestComposer({
                           ? 'Checking for a link they already have…'
                           : owes === undefined
                             ? 'Checking if they still owe us…'
-                            : !items.length
-                              ? 'Pick at least one thing'
-                              : `Make ${existing ? 'a new' : 'the'} link ${owesMoney(owes) ? 'anyway, ' : ''}for ${things}`}
+                            : needed === undefined
+                              ? 'Checking what we already asked…'
+                              : !items.length
+                                ? 'Pick at least one thing'
+                                : sure
+                                  ? 'Send anyway'
+                                  : `Make ${existing ? 'a new' : 'the'} link ${owesMoney(owes) ? 'anyway, ' : ''}for ${things}`}
                   </button>
                </div>
             )}
