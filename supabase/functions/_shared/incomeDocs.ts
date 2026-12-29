@@ -264,6 +264,42 @@ export type Metrics = {
 /** Their open request or loan, in USD. */
 export type LoanContext = { amount: number; total_repayment: number; due_date: Nullable<string> };
 
+type OpenLoan = { loan_amount: unknown; total_repayment_amount: unknown; due_date?: string | null; loan_status?: string | null; created_at?: string | null; funded_at?: string | null; on_hold_reason?: string | null };
+/** A request nobody funded closes after 7 days, as in the app (borrowerCreditUsage.ts) and confirm-loan-payment. */
+const REQUEST_OPEN_MS = 7 * 24 * 60 * 60 * 1000;
+/** Still a request of theirs: not funded, not turned down ('not_sent'), not past its 7 days. As loadApprovedFacts (loanAccess.ts). */
+const stillAsked = (l: OpenLoan, now: number): boolean =>
+   l.loan_status === 'Requested' && !l.funded_at && l.on_hold_reason !== 'not_sent' && !(l.created_at && Date.parse(l.created_at) + REQUEST_OPEN_MS <= now);
+/**
+ * The amount, repayment and due date a paper is judged against: what they were asking for when they sent it (loan form),
+ * else their newest unpaid loan. With a request still open (stillAsked), the larger of the two counts, and
+ * the request's due date with it; of several open requests, the largest. A repayment is never below its own amount.
+ * `loans`: their unpaid loans, newest first. Pure.
+ */
+export const judgedAsk = (
+   sent: { requested_amount?: unknown; requested_repay?: unknown },
+   loans: OpenLoan[] | null | undefined,
+   now = Date.now()
+): { amount: number | null; repay: number | null; due_date: string | null } => {
+   const read = (v: unknown) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+   const atLeast = (amount: number | null, repay: number | null) => (amount != null && repay != null ? Math.max(amount, repay) : repay);
+   const amount = read(sent.requested_amount);
+   const repay = atLeast(amount, read(sent.requested_repay));
+   const request = (loans ?? [])
+      .filter((l) => stillAsked(l, now))
+      .reduce<OpenLoan | null>((top, l) => (top && (read(top.loan_amount) ?? 0) >= (read(l.loan_amount) ?? 0) ? top : l), null);
+   const loan = request ?? loans?.[0] ?? null;
+   const [loanAmount, loanRepay, due] = [read(loan?.loan_amount), read(loan?.total_repayment_amount), loan?.due_date ?? null];
+   if (!request) {
+      if (amount != null) return { amount, repay, due_date: null };
+      return { amount: loanAmount, repay: atLeast(loanAmount, repay ?? loanRepay), due_date: due };
+   }
+   const larger = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.max(a, b));
+   const judged = larger(amount, loanAmount);
+   const requestWins = amount == null || (loanAmount ?? 0) > amount || (loanAmount === amount && (loanRepay ?? 0) > (repay ?? 0));
+   return { amount: judged, repay: atLeast(judged, larger(repay, loanRepay)), due_date: requestWins ? due : null };
+};
+
 // DeepSeek's JSON mode has no schema, so the prompt carries an example of the exact shape and
 // normalizeExtracted() fills anything it leaves out.
 const EXAMPLE_JSON = {
@@ -3236,13 +3272,22 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
    return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
 };
 
+const readsLine = (votes: readonly string[]): string =>
+   votes.length < 2
+      ? `1 AI read: ${votes.join('')}`
+      : votes.every((v) => v === votes[0])
+        ? `${votes.length} AI reads agree: ${votes[0]}`
+        : `AI reads differ: ${votes.join(', ')}`;
+/** A text for Telegram without the row numbers ("[T2, T7]"): the rows are only on the Admin page. Pure. */
+export const withoutRowCodes = (text: string): string => text.replace(/[ \t]*\[\s*T\d+(?:\s*[,–-]\s*T\d+)*\s*…?\s*\]/g, '');
+
 /**
  * The opinion as it goes out in the Telegram reply and the Discord post. `unproven` = part of the proof is still
  * missing: its notes and questions stay, but not a "lend" next to "not proven yet". Pure.
  */
 export const opinionText = (o: AiDirection, unproven = false) =>
    [
-      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
+      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${readsLine(o.votes)} · with their history)`,
       o.note,
       ...(o.mismatches ?? []).map((m) => `🔀 Doesn't fit: ${m}`),
       ...o.ask.map((q) => `❓ ${q}`)
@@ -4517,10 +4562,10 @@ export const analyseIncomeDocument = async (
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user, error: userError }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
+   const [{ data: user, error: userError }, { data: kyc }, { data: loans }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase
          .from('users')
-         .select('username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .select('username, display_name, monthly_income, market, whatsapp_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
          .eq('id', row.user_id)
          .maybeSingle(),
       supabase
@@ -4533,12 +4578,11 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('id, loan_amount, total_repayment_amount, due_date, loan_status')
+         .select('id, loan_amount, total_repayment_amount, due_date, loan_status, created_at, funded_at, on_hold_reason')
          .eq('borrower_user_id', row.user_id)
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
+         .limit(20),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH, PAPER_RETRY_KEY, PHOTO_READER_KEY, PAPER_CUT_OFF_KEY, UNREAD_PHOTOS_KEY, GARBLED_WORDS_KEY, SAMPLE_PAPERS_KEY, REQUEST_QUESTIONS_SWITCH]),
@@ -4563,9 +4607,8 @@ export const analyseIncomeDocument = async (
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
    const betsUnder = smallBetsUnder(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === BETS_SETTING_KEY)?.value);
 
-   // The amount they were asking for when they sent it (loan form), else their open request.
-   const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
-   const askedRepay = row.requested_repay != null ? Number(row.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+   const loan = loans?.[0] ?? null;
+   const { amount: askedAmount, repay: askedRepay, due_date: askedDue } = judgedAsk(row, loans);
    let steps: IncomeDocStep[] = [];
    try {
       steps = parseSteps(JSON.parse(stepsRow?.value ?? '[]'));
@@ -4583,7 +4626,8 @@ export const analyseIncomeDocument = async (
          : 'No open request';
    const docUrl = incomeDocUrl(id);
    // The link the team copies to the borrower (Messenger etc.) to send it again, with their ask kept.
-   const resendLink = `${DOCUMENTS_URL}${askedAmount != null ? `?back=loan&amount=${askedAmount}${askedRepay ? `&repay=${askedRepay}` : ''}` : ''}`;
+   const [ownAmount, ownRepay] = [row.requested_amount ?? askedAmount, row.requested_repay ?? askedRepay];
+   const resendLink = `${DOCUMENTS_URL}${ownAmount != null ? `?back=loan&amount=${ownAmount}${ownRepay ? `&repay=${ownRepay}` : ''}` : ''}`;
    const resendRow: TelegramInlineKeyboard[number] = [{ text: '📋 Copy resend link for them', copy_text: { text: resendLink } }];
    const idName = kyc?.full_name?.trim();
    // What they said, never the band we placed them in (saidPay.ts).
@@ -4650,7 +4694,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = resultPost(body, { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
+      const text = resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
@@ -5308,7 +5352,7 @@ export const analyseIncomeDocument = async (
    // A usable pay paper in an earlier send that was not declined (a COE sent alone, or one inside a history send).
    const paperOnFile = ((mine ?? []) as Array<{ metrics: unknown; decision: string | null }>).some((r) => r.decision !== 'declined' && hasUsablePaper(r.metrics));
    const loanCtx: LoanContext | null =
-      askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
+      askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: askedDue } : null;
    // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
    const earlierSlips = countedReads((mine ?? []) as HalfRow[]);
    // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
@@ -5330,7 +5374,8 @@ export const analyseIncomeDocument = async (
       statedMonthlyIncome: isPlacedBand(user?.monthly_income) ? null : parseStatedIncome(user?.monthly_income),
       loan: loanCtx,
       photoRead: doc.from_photos ?? (loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime))),
-      phones: [user?.whatsapp_number, user?.viber_number]
+      // Only the WhatsApp number was proven to be theirs.
+      phones: [user?.whatsapp_number]
    });
    if (seenOn.some((u) => !strangers.has(u))) flags.push(ownAccountFlag());
    if (halfHold) {
@@ -5789,18 +5834,17 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const askedAt = claimed.questions_asked_at ? Date.parse(String(claimed.questions_asked_at)) : NaN;
    const teamOnly = heard.length < pairs.length && !heard.some((p) => !(Date.parse(p.at ?? '') < askedAt));
 
-   const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
+   const [{ data: user, error: userError }, { data: chatRows }, { data: loans }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, market, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', BETS_SETTING_KEY, PAPER_CHECKS_SWITCH, ASK_ROUNDS_SWITCH]),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, due_date')
+         .select('loan_amount, total_repayment_amount, due_date, loan_status, created_at, funded_at, on_hold_reason')
          .eq('borrower_user_id', claimed.user_id)
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
+         .limit(20),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -5883,13 +5927,12 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // A pay paper sent alone (paperAlonePatch): their answer goes to the team below, with no AI opinion and so no
    // automatic approval. There is nothing in that row to lend on.
    if (apiKey && doc && metrics && !teamOnly && !isPaperAloneRow(doc, claimed.metrics)) {
-      const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
-      const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
+      const { amount, repay, due_date: due } = judgedAsk(claimed, loans);
       const borrower = await borrowerContext(supabase, claimed.user_id);
       ai = await writeDirection(apiKey, {
          borrower,
          earlier_opinions_on_this_borrower: claimed.ai_note ? earlierOpinions(borrower, [{ created_at: claimed.created_at, ai_note: claimed.ai_note }]) : [],
-         loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
+         loan_usd: amount != null ? { amount, repay: repay ?? amount, due: due ?? 'about 30 days after funding' } : null,
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
          monthly_income_stands_on: incomeBasis(doc, metrics),

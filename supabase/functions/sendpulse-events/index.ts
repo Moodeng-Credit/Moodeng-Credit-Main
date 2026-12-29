@@ -184,7 +184,7 @@ type Borrower = {
 type MatchEvent = { at: number; contactName?: string | null };
 // testOnly: the switch messenger_no_sendpulse is on 'test', so only test accounts may be connected this way.
 type MatchOpts = { viaMeta?: boolean; testOnly?: boolean };
-type Kyc = { user_id: string; full_name: string | null; first_name: string | null; last_name: string | null };
+type Kyc = { user_id: string; full_name: string | null; first_name: string | null; last_name: string | null; session_status: string | null };
 type OpenCode = { id: string; code: string; user_id: string; created_at: string; suggested_contact_id: string | null };
 
 // Android: the borrower tapped "Open Messenger" (stamping chat_opened_at) and this chat opened within
@@ -267,19 +267,19 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
    const ids = (codes as OpenCode[]).map((c) => c.user_id);
    const [{ data: users }, { data: kycs }] = await Promise.all([
       svc.from('users').select('id, username, display_name, email, user_role, account_status, messenger_verified_at, is_test').in('id', ids),
-      svc.from('kyc_identities').select('user_id, full_name, first_name, last_name').in('user_id', ids)
+      svc.from('kyc_identities').select('user_id, full_name, first_name, last_name, session_status').in('user_id', ids)
    ]);
    const userById = new Map(((users ?? []) as Borrower[]).map((u) => [u.id, u]));
    const kycByUser = new Map<string, Kyc[]>();
    for (const k of (kycs ?? []) as Kyc[]) kycByUser.set(k.user_id, [...(kycByUser.get(k.user_id) ?? []), k]);
 
-   const namesFor = (u: Borrower) =>
-      [
-         u.display_name,
-         ...(kycByUser.get(u.id) ?? []).flatMap((k) => [k.full_name, [k.first_name, k.last_name].filter(Boolean).join(' ')]),
-         u.email,
-         u.username
-      ].filter((n): n is string => Boolean(n && n.trim()));
+   const present = (names: Array<string | null | undefined>) => names.filter((n): n is string => Boolean(n && n.trim()));
+   const isApproved = (k: Kyc) => k.session_status?.toLowerCase() === 'approved';
+   const kycNames = (u: Borrower, approved: boolean) =>
+      (kycByUser.get(u.id) ?? []).filter((k) => isApproved(k) === approved).flatMap((k) => [k.full_name, [k.first_name, k.last_name].filter(Boolean).join(' ')]);
+   const idNames = (u: Borrower) => present(kycNames(u, true));
+   // The name of an ID check that was not approved is no more certain than one they typed.
+   const typedNames = (u: Borrower) => present([u.display_name, u.email, u.username, ...kycNames(u, false)]);
 
    const attempts: Array<OpenAttempt & { row: OpenCode; user: Borrower }> = [];
    for (const row of codes as OpenCode[]) {
@@ -287,7 +287,7 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
       if (!user || user.messenger_verified_at || user.user_role === 'lender') continue;
       if (user.account_status && user.account_status !== 'active') continue;
       if (opts.testOnly && user.is_test !== true) continue;
-      attempts.push({ code: row.code, user_id: row.user_id, created_at: row.created_at, names: namesFor(user), row, user });
+      attempts.push({ code: row.code, user_id: row.user_id, created_at: row.created_at, names: typedNames(user), idNames: idNames(user), row, user });
    }
 
    const decision = decideAutoMatch(facebookName, event.at, attempts);
@@ -323,7 +323,7 @@ const matchByName = async (svc: Svc, event: MatchEvent, contactId: string, opts:
          .update({ suggested_contact_id: contactId, suggested_contact_name: facebookName, suggested_at: new Date().toISOString() })
          .eq('id', attempt.row.id)
          .is('verified_at', null);
-      const text = buildMatchSuggestionCard(attempt.user, attempt.names.slice(0, 3).filter((n): n is string => Boolean(n)), facebookName, attempt, event.at);
+      const text = buildMatchSuggestionCard(attempt.user, present([attempt.user.display_name, ...(attempt.idNames ?? []), attempt.user.email, attempt.user.username]).slice(0, 3), facebookName, attempt, event.at);
       if (chat) {
          await sendAdminCard(svc, chat, {
             kind: 'messenger',

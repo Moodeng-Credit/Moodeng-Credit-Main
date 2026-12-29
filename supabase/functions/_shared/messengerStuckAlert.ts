@@ -1,4 +1,4 @@
-import { type CardStamp, openInAdminButton, stampDecisionCards } from './adminCards.ts';
+import { type CardStamp, openInAdminButton, stampCardsCounted } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { testAccountRow } from './testAccount.ts';
@@ -292,8 +292,8 @@ export const markMessengerVerified = async (
 
    const matched = (openCode as { suggested_contact_name?: string | null } | null)?.suggested_contact_name;
    const stamp = messengerVerifiedStamp(borrowerName(updated), admin, matched);
-   await stampDecisionCards(supabase, 'messenger', userId, stamp);
+   const cards = await stampCardsCounted(supabase, 'messenger', userId, stamp);
    const summary = `✅ Facebook marked verified for ${borrowerName(updated)}${matched ? ` (Facebook: ${matched})` : ''} — by ${admin}`;
-   await postDiscord({ content: summary }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   if (!cards.discord) await postDiscord({ content: summary }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary, stamp };
 };

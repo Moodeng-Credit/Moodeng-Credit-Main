@@ -117,8 +117,8 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'rejected':
          return reply(
-            'Thank you for your interest in Moodeng. We can\'t offer you a loan right now.',
-            'Salamat sa interes mo sa Moodeng. Hindi ka pa namin mabibigyan ng loan sa ngayon.',
+            'Thank you for your interest in Moodeng 💜 We can\'t offer you a loan. We wish you all the best.',
+            'Salamat sa interes mo sa Moodeng 💜 Hindi ka namin mabibigyan ng loan. Hangad namin ang lahat ng mabuti para sa iyo.',
             []
          );
       case 'lender':
@@ -332,7 +332,7 @@ export const borrowReply = (
    const back = BACK[locale];
    const cardTitle = say('👇 Your next step', '👇 Ang susunod mong hakbang');
 
-   // Rejected: no steps, no buttons — just the polite "not right now".
+   // Rejected: no steps, no buttons, just the kind no.
    if (stage === 'rejected' && !loans.active) return nextStepReply(stage, locale, firstName, triesLeft);
 
    if (stage === 'unlinked' || stage === 'lender') {

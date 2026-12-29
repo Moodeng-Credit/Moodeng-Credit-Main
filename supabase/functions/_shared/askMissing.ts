@@ -12,6 +12,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { ItemMark, MarkNeed } from './callFollowups.ts';
+import { fetchStillNeeded, HISTORY, historyAccount, type HistoryAccount, historyAsk, itemTakes, paperOf } from './stillNeeded.ts';
 
 type Item = { id: string; kind?: string; label?: string };
 type Answer = { text?: string; missing?: boolean };
@@ -57,14 +58,21 @@ const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 /**
  * The note for the "Ask again" message: one fixed sentence for each missing paper, the first two only (the page shows
  * the rest). Null = we cannot say it in fixed words (a question, a betting item, a label we would not show, nothing to
- * name): the link then stays with a person. Pure.
+ * name): the link then stays with a person. `history` = the sentence with the exact missing days of the history
+ * (stillNeeded.ts), in the place of "send all of it" when only a part of it arrived; `account` = the account those
+ * days are of. An item that asks for another account ("GCash or Maya history" when the days are a bank's) keeps the
+ * old words: nobody is asked for a bank's days under a wallet's name. Pure.
  */
 export const missingNote = (
    row: { items: unknown; answers?: unknown; files?: unknown; marks?: unknown },
-   code: MissingCode | null | undefined
+   code: MissingCode | null | undefined,
+   history: string | null = null,
+   account: HistoryAccount | null = null
 ): string | null => {
    const items = list<Item>(row.items).filter((i) => i && typeof i.id === 'string');
    if (!code || !MISSING_CODES.includes(code) || !items.length) return null;
+   const histories = items.filter((i) => paperOf(i) === HISTORY);
+   if (code === 'history' && history && histories.length && histories.every((i) => itemTakes(i.id, account))) return history;
    if (code === 'history' || code === 'payslips' || code === 'unreadable') return OWN[code];
    if (code === 'nothing') {
       const answers = (row.answers && typeof row.answers === 'object' ? row.answers : {}) as Record<string, Answer>;
@@ -83,11 +91,34 @@ export const missingNote = (
    if (!missing.length) return null;
    const out: string[] = [];
    for (const m of missing) {
-      const name = nameOf(items.find((i) => i.id === m.item));
+      const item = items.find((i) => i.id === m.item);
+      const name = nameOf(item);
       if (!name) return null;
-      out.push(SENTENCE[m.need ?? 'other'](name));
+      const days = history && m.need === 'part' && item && paperOf(item) === HISTORY && itemTakes(item.id, account) ? history : null;
+      if (!days || !out.includes(days)) out.push(days ?? SENTENCE[m.need ?? 'other'](name));
    }
    return out.slice(0, 2).join(' ');
+};
+
+/**
+ * Is every file they sent for the history on this link in a copy we keep (document_scans)? The days of the list count
+ * only those. A file with no copy (it came after the tenth, or its copy failed) was sent and not counted: the app
+ * must not ask for it again, a person looks. True when the link has no history file, or when it can't be told.
+ */
+const historyCounted = async (supabase: SupabaseClient, id: string, items: unknown, files: unknown): Promise<boolean> => {
+   const histories = list<Item>(items).filter((i) => i && i.kind === 'proof' && paperOf(i) === HISTORY);
+   const paths = list<FileRow>(files)
+      .filter((f) => f?.path && histories.some((i) => i.id === f.item))
+      .map((f) => f.path as string);
+   if (!paths.length) return true;
+   try {
+      const { data, error } = await supabase.from('document_scans').select('paths').eq('origin', 'proof_request').eq('slot', id);
+      if (error || !Array.isArray(data)) return true;
+      const seen = new Set(data.flatMap((s: { paths?: unknown }) => list<string>(s?.paths)));
+      return paths.every((p) => seen.has(p));
+   } catch {
+      return true;
+   }
 };
 
 type Senders = {
@@ -117,7 +148,19 @@ export const askMissing = async (supabase: SupabaseClient, id: string, opts: { d
          .maybeSingle();
       if (!row) return { ok: false, why: 'not found' };
       const marks = (row.ai_read as { marks?: unknown } | null)?.marks;
-      const note = missingNote({ items: row.items, answers: row.answers, files: row.files, marks }, m.code);
+      const link = { items: row.items, answers: row.answers, files: row.files, marks };
+      // The exact missing days, asked of the database only when this link misses a part of the history.
+      const partOfHistory =
+         m.code === 'history' ||
+         (m.code === 'read' &&
+            list<ItemMark>(marks).some((x) => x?.mark === 'missing' && x.need === 'part' && list<Item>(row.items).some((i) => i?.id === x.item && paperOf(i) === HISTORY)));
+      if (partOfHistory && !(await historyCounted(supabase, id, row.items, row.files))) {
+         // They sent a file for the history that was never counted: what looks missing may be in it.
+         if (!opts.dry) await supabase.rpc('link_ask_skip', { p_id: id });
+         return { ok: false, why: 'a person looks: a file they sent for the history was not counted', code: m.code ?? null };
+      }
+      const needed = partOfHistory ? await fetchStillNeeded(supabase, row.user_id) : null;
+      const note = missingNote(link, m.code, historyAsk(needed)?.en ?? null, historyAccount(needed));
       if (!note) {
          // Not something fixed words can ask for: a person does, and we don't try this send again.
          if (!opts.dry) await supabase.rpc('link_ask_skip', { p_id: id });

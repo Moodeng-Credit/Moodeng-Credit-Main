@@ -181,10 +181,13 @@ export const rememberAdminCard = async (
 export const sendAdminCard = async (
    svc: SupabaseClient,
    chatId: number | string,
-   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard }
+   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard; aboutUserIds?: string[] }
 ) => {
    const text = truncateForTelegram(card.text);
-   const sent = await sendTelegramMessage(chatId, text, card.keyboard ? { inlineKeyboard: card.keyboard } : {});
+   const sent = await sendTelegramMessage(chatId, text, {
+      ...(card.keyboard ? { inlineKeyboard: card.keyboard } : {}),
+      ...(card.aboutUserIds ? { aboutUserIds: card.aboutUserIds } : {})
+   });
    await rememberAdminCard(svc, { ...card, text }, sent);
    return sent;
 };
@@ -266,7 +269,19 @@ export const stampDecisionCards = async (
    refId: string,
    header: string | CardStamp,
    detail: Omit<CardStamp, 'header'> & { final?: boolean } = {}
-): Promise<number> => {
+): Promise<number> => (await stampCardsCounted(svc, kind, refId, header, detail)).stamped;
+
+/**
+ * The same, and says how many Discord cards really were edited (`discord`): then the outcome is on Discord already and a
+ * new line about it is not needed. 0 = no card there, or the edit failed: post the line.
+ */
+export const stampCardsCounted = async (
+   svc: SupabaseClient,
+   kind: AdminCardKind,
+   refId: string,
+   header: string | CardStamp,
+   detail: Omit<CardStamp, 'header'> & { final?: boolean } = {}
+): Promise<{ stamped: number; discord: number }> => {
    const { final = true, ...rest } = detail;
    const stamp: CardStamp = typeof header === 'string' ? { ...rest, header } : { ...header, ...rest };
    try {
@@ -278,14 +293,14 @@ export const stampDecisionCards = async (
          : await query.select(columns).eq('kind', kind).eq('ref_id', refId);
       if (error) {
          console.error('adminCards: claiming cards failed', kind, refId, error.message);
-         return 0;
+         return { stamped: 0, discord: 0 };
       }
       const refs = (data ?? []) as MessageRef[];
-      await Promise.all(refs.map((ref) => stampRef(ref, { ...stamp, at })));
-      return refs.length;
+      const edited = await Promise.all(refs.map((ref) => stampRef(ref, { ...stamp, at })));
+      return { stamped: refs.length, discord: refs.filter((ref, i) => ref.channel === 'discord' && edited[i]).length };
    } catch (err) {
       console.error('adminCards: stampDecisionCards failed', kind, refId, err instanceof Error ? err.message : err);
-      return 0;
+      return { stamped: 0, discord: 0 };
    }
 };
 

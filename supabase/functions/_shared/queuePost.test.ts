@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 
 import type { PathFacts } from './personPath.ts';
 import { personPath } from './personPath.ts';
-import { postQueue, type QueuePerson, queuePost, queueSlot } from './queuePost.ts';
+import { keptQuietLine, postQueue, type QueuePerson, queuePost, queueSlot, withKeptQuiet } from './queuePost.ts';
 import { type Gaps, missingOf, openItems, pathWithItems } from './stuckItems.ts';
 
 const NOW = Date.parse('2026-12-28T05:00:00Z'); // 12 PM in Bangkok
@@ -154,47 +154,51 @@ const crowd = () => {
    };
 };
 
-Deno.test('the post: who needs us, who misses what and how much, and the rest by step', () => {
+const linked = (post: { text: string; entities: Array<{ type: string; offset: number; length: number; url?: string }> }) =>
+   post.entities.filter((e) => e.type === 'text_link').map((e) => [post.text.slice(e.offset, e.offset + e.length), e.url?.split('/').pop()]);
+
+Deno.test('the post: our move with the longest wait first, their move, and the rest as counts', () => {
    const { all, paths } = crowd();
    const post = queuePost(all, paths, NOW);
    assert(post);
    assertEquals(
       post.text,
-      `🚦 The queue, last 48 hours (Dec 28, 12:00 PM)
-9 people · 2 need you · 6 still have something to do
+      `🚦 The queue · Mon 28 Dec, 12:00 PM
+3 need you · 2 wait on them · 5 not started
 
-👉 Need you (2)
-1. Ben Cruz, 30 h: your yes or no
-   🔴 1 thing missing: payslips for the whole month (only half a month came)
-2. Ana Reyes, 13 h: money for the loan
+👉 Your move, oldest first
+1. Old But Ours · 3 days · yes or no
+2. Ben Cruz · 30 h · yes or no
+3. Ana Reyes · 13 h · fund the loan
 
-⚖️ Graded, no yes or no yet: 1 (oldest 1 day)
+⏳ Their move (the app reminds them)
+• Dan Uy · 6 h · 1 missing
+• Cara Lim · 20 h · 2 missing
 
-⏰ Need you for longer than 48 hours (1): Old But Ours (3 days)
-
-🔴 Past the interview, something is missing (2)
-• Dan Uy, 6 h: 1 thing missing: a time for the video call
-• Cara Lim, 20 h: 2 things missing: payslips for the whole month, one month of GCash or bank history (only 9 days came)
-
-🎥 Stopped in the interview (2): Finn Sy (under an hour), Ella Go (2 h)
-
-💬 Messenger not connected (1): Gia Tan (40 h)
-
-📝 First questions not finished (1): Hal Ong (3 h)
-
-📅 Nothing to do now, for example a booked call (1): Ivy Yu (10 h)
-
-💤 1 more did not answer us for a day, so they are not counted here.`
+💤 Nothing to do: 2 in the interview · 1 no Messenger · 1 first questions · 1 quiet for a day · 1 call booked`
+   );
+   // The emoji before a name do not shift its link
+   assertEquals(linked(post), [
+      ['Old But Ours', id(11)],
+      ['Ben Cruz', id(2)],
+      ['Ana Reyes', id(1)],
+      ['Dan Uy', id(4)],
+      ['Cara Lim', id(3)]
+   ]);
+   assertEquals(
+      post.entities.filter((e) => e.type === 'bold').map((e) => post.text.slice(e.offset, e.offset + e.length)),
+      ['🚦 The queue', '👉 Your move, oldest first', '⏳ Their move']
    );
    assertEquals(
-      post.keyboard.flat().map((b) => b.text),
-      ['See what is missing', '1. Ben Cruz', '2. Ana Reyes']
+      post.keyboard.map((row) => row.map((b) => b.text)),
+      [['See what is missing'], ['1. Old But Ours', '2. Ben Cruz', '3. Ana Reyes']]
    );
+   assertEquals([post.ours, post.missing], [3, 2]);
    assertEquals(queuePost([], new Map(), NOW), null);
    assertEquals(queuePost([all[9]], paths, NOW), null);
 });
 
-Deno.test('a very long queue still fits one Telegram message', () => {
+Deno.test('a very long queue: 8 and 6 names, then "+N more", and it fits one message', () => {
    const many = Array.from({ length: 60 }, (_, i) =>
       person(100 + i, `Somebody With A Rather Long Name ${i}`, i % 3 ? 'asked' : 'decision', 1 + (i % 40), {
          whose: i % 3 ? 'them' : 'us',
@@ -207,7 +211,10 @@ Deno.test('a very long queue still fits one Telegram message', () => {
    );
    const post = queuePost(many, new Map(many.map((p) => [p.user_id, facts(p)])), NOW);
    assert(post && post.text.length <= 3600, String(post?.text.length));
-   assert(post.text.includes('60 people') && /\+\d+ more/.test(post.text));
+   assert(post.text.includes('20 need you · 40 wait on them'));
+   assert(post.text.includes('\n+12 more') && post.text.includes('\n+34 more'));
+   assertEquals(linked(post).length, 14);
+   assertEquals(post.keyboard.map((row) => row.length), [1, 3]);
 });
 
 Deno.test('sent once per slot, only when it is on, and a fault never stops the cards', async () => {
@@ -240,43 +247,114 @@ Deno.test('the four times a day are those of the cron', () => {
    assertEquals(queueSlot(Date.parse('2026-12-28T22:59:00Z')), '2026-12-28T17:00:00.000Z');
 });
 
-Deno.test('their move, but a paper of theirs waits for our look: it is named', () => {
+const textOf = (...all: QueuePerson[]) => queuePost(all, new Map(all.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '';
+
+Deno.test('a paper nobody looked at puts them in our move, once, and never also in theirs', () => {
    const booking = person(1, 'Ian Santos', 'book_call', 4, {
       blocker: 'call_not_booked',
       gaps: gaps(['papers_payslips', 'us', 'payslips for the whole month'], ['papers_pay_lands', 'them', 'where their pay arrives'])
    });
    const booked = person(2, 'Tony Cruz', 'call', 2, {
       whose: 'nobody',
-      gaps: gaps(['papers_payslips', 'us', 'payslips for the whole month'])
+      gaps: gaps(['papers_history', 'us', 'one month of GCash or bank history'], ['papers_electric', 'us', 'electric bill'])
    });
-   const ours = person(3, 'Ana Reyes', 'decision', 9, {
-      whose: 'us',
-      gaps: gaps(['papers_history', 'us', 'one month of GCash or bank history'])
-   });
-   const all = [booking, booked, ours];
-   const text = queuePost(all, new Map(all.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '';
-   const line = text.split('\n\n').find((part) => part.startsWith('👀')) ?? '';
-   assertEquals(line, '👀 Nobody has looked yet (2): Ian Santos (payslips for the whole month), Tony Cruz (payslips for the whole month)');
-   // Nothing of ours to look at: no line
-   const alone = [person(4, 'Bea Lim', 'book_call', 4, { gaps: gaps(['papers_history', 'them', 'one month of GCash or bank history']) })];
-   assert(!(queuePost(alone, new Map(alone.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '').includes('👀'));
+   const ours = person(3, 'Ana Reyes', 'decision', 60, { whose: 'us', gaps: gaps(['papers_history', 'us', 'one month of GCash or bank history']) });
+   const text = textOf(booking, booked, ours);
+   assert(text.includes('1. Ana Reyes · 2 days · yes or no\n2. Ian Santos · 4 h · look at the payslips\n3. Tony Cruz · 2 h · look at the GCash or bank history and the electric bill'), text);
+   for (const name of ['Ian Santos', 'Tony Cruz', 'Ana Reyes']) assertEquals(text.split(name).length, 2, name);
+   assert(!text.includes('Their move') && !text.includes('booked'), text);
 });
 
-Deno.test('graded, no yes or no yet: how many and the oldest, also who looks like a no; nobody = no line', () => {
-   const waits = (n: number, hours: number, more: Partial<QueuePerson> = {}) =>
-      person(n, `Sample ${n}`, 'decision', hours, { whose: 'us', blocker: 'team_decision', ...more });
-   const text = (...all: QueuePerson[]) => queuePost(all, new Map(all.map((p) => [p.user_id, facts(p)])), NOW)?.text ?? '';
-   const line = (t: string) => t.split('\n\n').find((part) => part.startsWith('⚖️'));
-   const likeNo = { detail: { flags: ['Small betting in their statement: x', 'borrowing to repay other loans (x)'] } };
-   const all = text(
-      waits(1, 20),
-      waits(2, 12 * 24 + 5),
-      waits(3, 50, likeNo),
-      person(4, 'Bea Lim', 'closed', 300, { blocker: 'rejected' })
+Deno.test('what the team has to do, in plain words', () => {
+   const says = (stage: string, blocker: string, more: Partial<PathFacts> = {}, g?: Gaps) => {
+      const p = person(1, 'Bea Lim', stage, 5, { whose: 'us', blocker, gaps: g ?? gaps() });
+      return /1\. Bea Lim · 5 h · (.*)/.exec(queuePost([p], new Map([[p.user_id, facts(p, more)]]), NOW)?.text ?? '')?.[1];
+   };
+   assertEquals(says('decision', 'team_decision'), 'yes or no');
+   assertEquals(says('decision', 'team_decision', { call_outcome: 'attended' }), 'yes or no after the call');
+   assertEquals(says('call', 'call_done_no_decision'), 'yes or no after the call');
+   assertEquals(says('call', 'call_no_outcome'), 'say how the call went');
+   assertEquals(says('decision', 'answer_not_read'), 'read their answer');
+   assertEquals(says('team_check', 'team_check_not_approved', { yes: true }), 'check their held request');
+   assertEquals(says('papers', 'paper_team_check', { yes: true }, gaps(['papers_electric', 'us', 'electric bill'])), 'look at the electric bill');
+   assertEquals(says('grading', 'ai_grade_failed'), 'look at their interview');
+   assertEquals(says('asked', 'something new', { yes: true }), 'open their page');
+});
+
+Deno.test('no day known: last, without a time', () => {
+   const text = textOf(person(1, 'No Day', 'decision', 1, { whose: 'us', since: null }), person(2, 'Ana Reyes', 'decision', 1, { whose: 'us' }));
+   assert(text.includes('1. Ana Reyes · 1 h · yes or no\n2. No Day · yes or no'), text);
+});
+
+Deno.test('kept quiet: the sum, the two biggest named, the rest together; nothing kept = no line', () => {
+   assertEquals(
+      keptQuietLine([
+         { label: 'ID check steps', n: 2 },
+         { label: 'reminders sent', n: 9 },
+         { label: 'ID check steps', n: 3 }
+      ]),
+      '🔕 Kept quiet since the last list: 14 posts (9 reminders sent, 5 ID check steps)'
    );
-   assertEquals(line(all), '⚖️ Graded, no yes or no yet: 3 (oldest 12 days)');
-   assert(all.includes('⏰ Need you for longer than 48 hours (1): Sample 2 (12 days)'));
-   assertEquals(line(text(waits(1, 30))), '⚖️ Graded, no yes or no yet: 1 (oldest 1 day)');
-   assertEquals(line(text(waits(3, 300, likeNo))), '⚖️ Graded, no yes or no yet: 1 (oldest 12 days)');
-   assertEquals(line(text(person(5, 'Ana Reyes', 'asked', 5))), undefined);
+   assertEquals(keptQuietLine([{ label: 'a', n: 3 }, { label: 'b', n: 2 }, { label: 'c', n: 1 }, { label: 'd', n: 1 }]), '🔕 Kept quiet since the last list: 7 posts (3 a, 2 b, +2 other)');
+   assertEquals(keptQuietLine([]), '');
+   assertEquals(keptQuietLine([{ label: 'a', n: 0 }]), '');
+   const post = queuePost([person(1, 'Ana Reyes', 'decision', 5, { whose: 'us' }), person(2, 'Hal Ong', 'signup', 3)], new Map(), NOW);
+   assert(post);
+   assert(withKeptQuiet(post, '🔕 x').text.endsWith('1 first questions\n🔕 x'));
+   assertEquals(withKeptQuiet(post, ''), post);
+});
+
+Deno.test('the counts are read for the six hours before this list, and a missing table only leaves the line out', async () => {
+   const asked: unknown[][] = [];
+   const sent: string[] = [];
+   const svc = (counts: { data: unknown; error: unknown }) => ({
+      from: (table: string) => {
+         if (table === 'team_post_counts') {
+            // deno-lint-ignore no-explicit-any
+            const q: any = { then: (ok: (r: unknown) => void) => ok(counts) };
+            for (const f of ['select', 'eq', 'not', 'gte', 'lt']) q[f] = (...a: unknown[]) => (asked.push([f, ...a]), q);
+            return q;
+         }
+         return {
+            select: () => ({ in: () => Promise.resolve({ data: [{ key: 'queue_post', value: 'on' }, { key: 'queue_post_chat_id', value: '-1' }], error: null }) }),
+            upsert: () => Promise.resolve({ error: null })
+         };
+      }
+   });
+   // deno-lint-ignore no-explicit-any
+   const send = ((_chat: string, text: string) => Promise.resolve(sent.push(text))) as any;
+   const { all, paths } = crowd();
+   assertEquals(await postQueue(svc({ data: [{ label: 'reminders sent', n: 4 }], error: null }), all, paths, NOW + 20_000, send), 'sent');
+   assertEquals(asked, [
+      ['select', 'label, n'],
+      ['eq', 'level', 'held'],
+      ['not', 'chat_id', 'like', 'discord:%'],
+      ['gte', 'hour', '2026-12-27T23:00:00.000Z'],
+      ['lt', 'hour', '2026-12-28T05:00:00.000Z']
+   ]);
+   assert(sent[0].endsWith('\n🔕 Kept quiet since the last list: 4 posts (4 reminders sent)'));
+   assertEquals(await postQueue(svc({ data: null, error: { message: 'no such table' } }), all, paths, NOW, send), 'sent');
+   assert(!sent[1].includes('🔕'));
+});
+
+Deno.test('two or more serious warnings: still in our move, by waiting time, and a post goes out for them alone', () => {
+   const flags = ['Small betting in their statement: x', 'borrowing to repay other loans (x)'];
+   const warned = person(1, 'Rey Salas', 'decision', 12 * 24, { whose: 'us', blocker: 'team_decision', detail: { flags } });
+   const one = person(2, 'Ben Cruz', 'decision', 30, { whose: 'us', blocker: 'team_decision', detail: { flags: flags.slice(0, 1) } });
+   const older = person(3, 'Ana Reyes', 'decision', 15 * 24, { whose: 'us', blocker: 'team_decision' });
+   assertEquals(
+      textOf(one, warned, older),
+      `🚦 The queue · Mon 28 Dec, 12:00 PM
+3 need you
+
+👉 Your move, oldest first
+1. Ana Reyes · 15 days · yes or no
+2. Rey Salas · 12 days · yes or no · 2 warnings
+3. Ben Cruz · 30 h · yes or no`
+   );
+   // As on live: no dots in the map for them, only on the person
+   const alone = queuePost([{ ...warned, path: facts(warned, { call_outcome: 'attended' }) }], new Map(), NOW);
+   assert(alone?.text.endsWith('1. Rey Salas · 12 days · yes or no after the call · 2 warnings'), alone?.text);
+   // Rejected since: not ours any more
+   assertEquals(textOf({ ...warned, stage: 'closed', blocker: 'rejected', whose: 'nobody' }), '');
 });

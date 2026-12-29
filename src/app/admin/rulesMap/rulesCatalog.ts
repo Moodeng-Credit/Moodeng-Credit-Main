@@ -890,7 +890,7 @@ export const RULES: Rule[] = [
       name: 'One list of what is still needed',
       when: 'A paper is still missing.',
       effect: 'note',
-      then: 'One list says what is on file, which days are missing and what was asked in the last 24 hours. The link form of the team and the questions of the AI read it.'
+      then: 'One list says what is on file, which days are missing, what waits for one of us (sent or answered on the loan form) and what was asked in the last 24 hours. The link form of the team and the questions of the AI read it.'
    },
    {
       id: 'w_thrice',
@@ -898,7 +898,7 @@ export const RULES: Rule[] = [
       name: 'Asked 3 times in 24 hours',
       when: 'The same paper was asked for 3 times in 24 hours, by the app, the AI or the team.',
       effect: 'hold',
-      then: 'The app and the AI do not ask for it again. A person decides. This comes on top of the 2 times the app may ask again on one link.'
+      then: 'The app and the AI do not ask for it again, also not a day later: it stays with a person until they send something new. The team page still says what is missing. One message is one ask, however many questions or files it has. This comes on top of the 2 times the app may ask again on one link.'
    },
    {
       id: 'w_days',

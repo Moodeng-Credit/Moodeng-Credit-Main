@@ -23,6 +23,7 @@ import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Proof requests (see the proof_requests migration): the team asks a new applicant to back up what
@@ -537,7 +538,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
       if (error) return { ok: false, error: error.message };
       // Their send could not be read then, so nothing was asked: ask now.
       if ((row.ai_ask as ProofAsk | null)?.failed && !locked) {
-         const work = askAboutProof(supabase, row.id, read).catch((err) =>
+         const work = askAboutProof(supabase, row.id, row.user_id, read).catch((err) =>
             console.error('proof questions failed', err instanceof Error ? err.message : err)
          );
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
@@ -566,8 +567,31 @@ const startLastCheck = async (supabase: SupabaseClient, userId: string) => {
    }
 };
 
+/**
+ * Papers we did not ask for again (asked 3 times in 24 hours): one quiet line each on the read, for the team. Only on the
+ * read we loaded: a newer one that came in meanwhile is never written over. Never throws.
+ */
+export const noteNotAsked = async (supabase: SupabaseClient, id: string, notAsked: NotAsked[]): Promise<void> => {
+   if (!notAsked.length) return;
+   try {
+      const { data } = await supabase.from('proof_requests').select('ai_read').eq('id', id).maybeSingle();
+      const read = (data?.ai_read ?? null) as (FollowupRead & { at?: string }) | null;
+      if (!read?.at) return;
+      const papers = notAsked.map((n) => `(${n.label}). A person decides.`);
+      const checks = (read.checks ?? []).filter((c) => !(isNotAskedLine(c.text) && papers.some((p) => c.text.endsWith(p))));
+      const { error } = await supabase
+         .from('proof_requests')
+         .update({ ai_read: { ...read, checks: [...checks, ...notAsked.map((n) => ({ tone: 'note' as const, text: notAskedLine(n) }))] } })
+         .eq('id', id)
+         .eq('ai_read->>at', read.at);
+      if (error) console.error('not asked again: not noted', error.message);
+   } catch (err) {
+      console.error('not asked again: not noted', err instanceof Error ? err.message : err);
+   }
+};
+
 /** The AI's questions about this send, once, right after its read (read null = it could not be read: nothing to ask). */
-const askAboutProof = async (supabase: SupabaseClient, id: string, read: FollowupRead | null) => {
+const askAboutProof = async (supabase: SupabaseClient, id: string, userId: string, read: FollowupRead | null) => {
    const load = async () =>
       (
          await supabase
@@ -578,7 +602,10 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
             .eq('id', id)
             .maybeSingle()
       ).data;
-   const row = await load();
+   // The list may not count the files of this send yet: its days come from document_scans, and copyProofFiles saves those
+   // in the background, often after this. So no daysReady here: no day of the list is named (proofQuestions.ts).
+   const [row, needed] = await Promise.all([load(), read ? fetchStillNeeded(supabase, userId) : null]);
+   const notAsked: NotAsked[] = [];
    const asked = (row?.ai_ask ?? null) as ProofAsk | null;
    const sendNo = Number(row?.submit_count) || 1;
    const user = row?.user as unknown as { market?: string | null; loan_access_status?: string | null } | null;
@@ -590,6 +617,9 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
            read,
            market: user?.market ?? null,
+           needed,
+           notAsked,
+           linkId: id,
            idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
         })
       : [];
@@ -605,6 +635,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
       .eq('status', 'submitted')
       .eq('submit_count', sendNo);
    if (error) console.error('proof questions not saved', error.message);
+   await noteNotAsked(supabase, id, notAsked);
 };
 
 /**
@@ -625,13 +656,18 @@ export const askOnceMore = async (
       .maybeSingle();
    const before = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || row.status !== 'submitted' || !open.length || lastRoundUsed(before) || (before?.list?.length && !before.done_at)) return false;
+   const notAsked: NotAsked[] = [];
    const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read: { worry: 'some', lines: open } as FollowupRead,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      needed: await fetchStillNeeded(supabase, row.user_id),
+      notAsked,
+      linkId: id,
       idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
+   await noteNotAsked(supabase, id, notAsked);
    if (!list.length) return false;
    const sendNo = Number(row.submit_count) || 1;
    const save = supabase
@@ -705,28 +741,41 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
    const read = asks.length
       ? { ...saved, checks: [...(saved.checks ?? []), ...asks.map((ask) => ({ tone: 'warn' as const, text: ask, ask }))] }
       : saved;
+   const notAsked: NotAsked[] = [];
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      needed: await fetchStillNeeded(supabase, row.user_id),
+      notAsked,
+      linkId: id,
       idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
-   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions };
+   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}) };
 };
 
 /** They answered the last question: everything is read again with the answers, and the team gets both. */
 export const readProofAnswers = async (supabase: SupabaseClient, id: string) => {
-   const [{ data: row }, { data: setting }] = await Promise.all([
+   const [{ data: row }, { data: settingRows }] = await Promise.all([
       supabase.from('proof_requests').select('id, user_id, items, answers, files, submit_count, ai_ask').eq('id', id).maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY, PHOTO_READER_KEY])
    ]);
    const ask = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || !ask?.done_at || !ask.list?.length) return { ok: false, error: 'no answers' };
    const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
-   const work = postFollowupRead(supabase, row, personOf(user, row.user_id), setting?.value ?? null, false, questionLines(ask)).finally(() =>
-      startLastCheck(supabase, row.user_id)
-   );
+   const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value ?? null;
+   // The files they sent as an answer are counted like any other file (document_scans): without the copy the list
+   // of what is still needed never saw them, and the app asked again for days they had just sent.
+   const work = postFollowupRead(
+      supabase,
+      row,
+      personOf(user, row.user_id),
+      chat,
+      scansFromRows(settingRows),
+      questionLines(ask),
+      photosOn(settingRows)
+   ).finally(() => startLastCheck(supabase, row.user_id));
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
@@ -748,7 +797,7 @@ const postFollowupRead = async (
       // A locked PDF: they are asked for its password first, and the questions come with the read of the opened file.
       answered || waitsForPdf
          ? Promise.resolve()
-         : askAboutProof(supabase, row.id, read).catch((err) =>
+         : askAboutProof(supabase, row.id, row.user_id, read).catch((err) =>
               console.error('proof questions failed', err instanceof Error ? err.message : err)
            );
    try {

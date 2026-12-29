@@ -18,6 +18,11 @@ export type NeededPaper = {
    missing: DayRange[];
    /** Asks of the last 24 hours only. */
    asked: number;
+   /**
+    * They sent it in the app, or answered about it there ("I have no electric bill", "paid in cash", another proof), and
+    * it waits for one of you. Not missing: there is nothing more to ask them for.
+    */
+   waits: boolean;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
 export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; openLinks: number };
@@ -50,7 +55,8 @@ export function parseStillNeeded(raw: unknown): StillNeeded | null {
          account: isAccount(p.account) ? p.account : null,
          have,
          missing,
-         asked: count(p.asked)
+         asked: count(p.asked),
+         waits: !p.done && (p.state === 'waiting_team' || p.state === 'reading')
       });
    }
    return {
@@ -112,6 +118,8 @@ export function onFileLine(paper: NeededPaper): string {
    if (!paper.have.length) return `${tick}${paper.label}`;
    return `${tick}${paper.id === HISTORY ? historyName(paper) : paper.label}: ${daysText(paper.have)}`;
 }
+/** One line under "Waiting for one of you". Pure. */
+export const waitingLine = (paper: NeededPaper): string => `${paper.label}: sent or answered in the app`;
 /** One line under "Still missing". Pure. */
 export function missingLine(paper: NeededPaper): string {
    if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
@@ -135,17 +143,21 @@ export function askLine(ask: PastAsk): string {
    return [askTime(ask.at), WHO[ask.by], short].filter(Boolean).join(' · ');
 }
 
+const WAITS = 'They sent or answered this in the app already. It waits for one of you: look at it before you ask again.';
 export type AskWarning = { level: 'info' | 'have' | 'asked' | 'stop'; text: string };
 /** What to say next to each chosen item, by item id. Nothing for a paper we do not know, or that nobody asked for. Pure. */
 export function warningFor(chosenItemIds: string[], needed: StillNeeded | null | undefined): Record<string, AskWarning> {
    const warnings: Record<string, AskWarning> = {};
    for (const id of chosenItemIds) {
       const near = NEAR_PAPER[id];
-      if (near && needed?.papers.some((p) => p.id === near.paper && p.done)) warnings[id] = { level: 'info', text: near.onFile };
+      const nearPaper = near && needed?.papers.find((p) => p.id === near.paper);
+      if (near && nearPaper?.done) warnings[id] = { level: 'info', text: near.onFile };
+      else if (nearPaper?.waits) warnings[id] = { level: 'have', text: WAITS };
       const paper = needed?.papers.find((p) => p.id === paperOfItem(id));
       if (!paper) continue;
       const { asked } = paper;
       if (paper.done) warnings[id] = { level: 'have', text: 'We already have this.' };
+      else if (paper.waits) warnings[id] = { level: 'have', text: WAITS };
       else if (asked >= 3)
          warnings[id] = {
             level: 'stop',
@@ -171,7 +183,7 @@ export function historyAsk(paper: NeededPaper): string {
    const missing =
       paper.missing.length <= NAMED_MAX
          ? daysInWords(paper.missing)
-         : `the days between ${between(paper.missing)} that are not in what you sent`;
+         : `the ${paper.have.length ? 'other ' : ''}days between ${between(paper.missing)}`;
    if (!paper.have.length) return `Please send your GCash or bank history for ${missing}.`;
    const have = paper.have.length <= NAMED_MAX ? daysInWords(paper.have) : `some days between ${between(paper.have)}`;
    return paper.account
@@ -184,7 +196,7 @@ const ASK_WITH: Record<string, string> = { [HISTORY]: 'wallet', papers_payslips:
 /** "Ask only for what is missing": the form's own item for each paper that is not done. Pure. */
 export const onlyMissing = (needed: StillNeeded): ProofItem[] =>
    needed.papers
-      .filter((p) => !p.done)
+      .filter((p) => !p.done && !p.waits)
       .flatMap((paper) =>
          PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label, hint }) => ({
             id,

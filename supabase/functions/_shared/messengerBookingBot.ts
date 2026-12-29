@@ -412,7 +412,8 @@ const ENDED_TEXT: Record<Bot.Lang, string> = {
    id: 'Oke 👍 Tidak ada panggilan terjadwal. Ketik BOOK kapan saja untuk menjadwalkan.'
 };
 
-const REJECTED_TEXT = "Sorry, we can't offer you a loan right now, so there's no call to book. We wish you all the best 🦛";
+// No "sorry" and no "right now" (George: a no is kind, final, and never "maybe later").
+const REJECTED_TEXT = "Thank you for writing to us 💜 We can't offer you a loan, so there's no call to book. We wish you all the best 🦛";
 
 /** True when the booking bot answered this message (so it isn't also a support ticket). Never throws. */
 export const handleBookingMessage = async (svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> => {

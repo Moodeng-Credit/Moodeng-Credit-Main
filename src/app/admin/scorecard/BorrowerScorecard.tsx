@@ -387,6 +387,7 @@ export default function BorrowerScorecard({
                     quoted={rows.quoted}
                     row={shownRow}
                     urls={rows.urls}
+                    userId={userId}
                     wide={wide}
                  />,
                  windowPlace
