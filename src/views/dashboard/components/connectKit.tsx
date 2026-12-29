@@ -465,6 +465,7 @@ export function ConfettiRain() {
 // pinned at the bottom — the borrower moves on when they're ready.
 export function StepCelebration({
    image,
+   art,
    title,
    subtitle,
    stats = NO_STATS,
@@ -476,6 +477,8 @@ export function StepCelebration({
    tone = 'purple'
 }: {
    image: string;
+   // A moving picture in place of the still image (same spot, same height).
+   art?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    stats?: CelebrationStat[];
@@ -532,13 +535,17 @@ export function StepCelebration({
                      }
                   />
                ))}
-               <img
-                  alt=""
-                  aria-hidden="true"
-                  className="relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
-                  draggable={false}
-                  src={image}
-               />
+               {art ? (
+                  <span className="relative flex h-[204px] w-[200px] items-end justify-center">{art}</span>
+               ) : (
+                  <img
+                     alt=""
+                     aria-hidden="true"
+                     className="relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
+                     draggable={false}
+                     src={image}
+                  />
+               )}
                <span className="connect-celebrate-pop absolute -bottom-2 right-0 grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024]">
                   <Check aria-hidden="true" className="size-8" strokeWidth={3} />
                </span>

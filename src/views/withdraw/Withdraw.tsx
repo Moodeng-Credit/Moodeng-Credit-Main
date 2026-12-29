@@ -30,6 +30,9 @@ import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherA
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
+import { FILMS } from '@/components/waiting/films';
+import { MoodengFilm, preloadFilms } from '@/components/waiting/MoodengFilm';
+import { SEND_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
@@ -1250,11 +1253,21 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
 const SEND_STEPS = ['Preparing your wallet', 'Sending your USDC', 'Confirming on Base'] as const;
 const SEND_STEP_2_AT_MS = 2500; // advance to "Sending your USDC"
 const SEND_STEP_3_AT_MS = 5500; // then to "Confirming on Base" (+3000ms)
-const SEND_SLOW_AT_MS = 20_000; // still going: the hippo settles in with popcorn
-// A happy Moodeng that changes pose at every step (was a worried hippo at an oven, same pose
-// throughout): holds the envelope → hugs it → winks → popcorn while a slow send finishes.
-// The "Sent!" screen then shows the same hippo throwing it as a paper plane.
-const SEND_HIPPOS = ['a', 'b', 'e', 'd'].map((k) => `/hippos/sendstory/frame-${k}.webp`);
+const SEND_SLOW_AT_MS = 20_000; // still going: the hippo sits down with a cup
+// One small film that follows the steps (was four still pictures that swapped with a hop): the hippo
+// puts the coin in the envelope → folds it into a paper plane and throws it → looks after it and waves
+// → sits down with a cup when a send is slow. The happy jump is kept for the "Sent!" screen, which
+// shows only once the app knows the send went through (sendFilmName).
+const SEND_FILMS = SEND_FILM_NAMES.map((name) => FILMS[name]);
+/** Fetches the cash-out films when Send is about to be tapped (never on the first page load). */
+function usePreloadSendFilms(when: boolean) {
+   useEffect(() => {
+      if (!when) return;
+      // A moment later, so it never competes with the screen they are looking at.
+      const timer = setTimeout(() => preloadFilms(SEND_FILMS), 1200);
+      return () => clearTimeout(timer);
+   }, [when]);
+}
 
 type SendPhase = 'progress' | 'success';
 
@@ -1276,8 +1289,10 @@ function SendProgressOverlay({
    const succeeded = phase === 'success';
    const ToLogo = SENT_TO_LOGOS[exchange];
    const [activeStep, setActiveStep] = useState(0);
-   // Past SEND_SLOW_AT_MS: popcorn hippo + "taking a bit longer", so a slow first send still shows life.
+   // Past SEND_SLOW_AT_MS: the hippo sits down + "taking a bit longer", so a slow first send still shows life.
    const [slow, setSlow] = useState(false);
+   // The paper plane is thrown once per send; after that the hippo looks after it.
+   const [thrown, setThrown] = useState(false);
 
    // Auto-advance the first two steps on a timer while the send is in flight. Reset + rearm
    // whenever we (re)enter the progress phase; the success view ignores this.
@@ -1285,6 +1300,7 @@ function SendProgressOverlay({
       if (succeeded) return;
       setActiveStep(0);
       setSlow(false);
+      setThrown(false);
       const timers = [
          setTimeout(() => setActiveStep(1), SEND_STEP_2_AT_MS),
          setTimeout(() => setActiveStep(2), SEND_STEP_3_AT_MS),
@@ -1303,7 +1319,8 @@ function SendProgressOverlay({
          >
             <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col">
                <StepCelebration
-                  image="/hippos/sendstory/frame-c.webp"
+                  image={FILMS.cheer.still}
+                  art={<MoodengFilm scene={FILMS[sendFilmName({ phase, activeStep, slow, thrown })]} size={160} />}
                   title="Sent!"
                   subtitle="Lands in a few minutes."
                   stats={[
@@ -1329,24 +1346,20 @@ function SendProgressOverlay({
       );
    }
 
-   const hippo = SEND_HIPPOS[slow ? 3 : activeStep];
+   const filmName = sendFilmName({ phase, activeStep, slow, thrown });
    return (
       <div
          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto px-[24px] bg-gradient-to-b from-[#fff1c2] via-[#fffaf0] to-[#fffaf0] dark:from-[#2a2110] dark:via-[#16120c] dark:to-[#100d17]"
          style={{ fontFamily: FONT }}
       >
          <div className="my-auto flex w-full max-w-[360px] flex-col items-center py-[24px] text-center" aria-live="polite">
-            {/* Preload every pose so each step swaps instantly; the shown one hops in. */}
-            {SEND_HIPPOS.map((src) => (
-               <link key={src} rel="preload" as="image" href={src} />
-            ))}
-            <span className="relative grid place-items-center" aria-hidden="true">
-               <img
-                  key={hippo}
-                  src={hippo}
-                  alt=""
-                  draggable={false}
-                  className="connect-hippo-jump relative h-[180px] w-auto select-none object-contain drop-shadow-[0_12px_18px_rgba(89,77,101,0.22)]"
+            {/* A stage of one fixed size: the hippo's feet stay on the same spot from film to film. */}
+            <span className="relative flex h-[180px] w-[180px] items-end justify-center" aria-hidden="true">
+               <span className="absolute bottom-[1px] h-[14px] w-[104px] rounded-[50%] bg-[#594d65]/20 blur-[5px] dark:bg-black/40" />
+               <MoodengFilm
+                  className={filmName === 'wait' ? 'connect-hippo-jump' : ''}
+                  onEnd={filmName === 'throw' ? () => setThrown(true) : undefined}
+                  scene={FILMS[filmName]}
                />
             </span>
             <h2 className="mt-[14px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#2b2116] dark:text-[#f5efe3]">
@@ -1539,6 +1552,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    const { status: sentStatus, txHash, chainTxHash, onSent, reset } = useSendStatus(isPreview);
    const arrived = sentStatus === 'arrived';
    const addrValid = isValidAddress(address);
+   usePreloadSendFilms(wiz === 'send' && addrValid);
    // Base lessons hook: returning borrowers tick "I chose Base" before the paste box unlocks (null / unlocked when off).
    const baseTick = useCashOutBaseTick();
    const amtNum = parseFloat(amount);
@@ -2208,6 +2222,7 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    const { status: sentStatus, txHash, chainTxHash, onSent, reset } = useSendStatus(isPreview);
    const arrived = sentStatus === 'arrived';
    const addrValid = isValidAddress(address);
+   usePreloadSendFilms(addrValid);
    const amtNum = parseFloat(amount);
    // Cap on the verified on-chain balance only; send stays off until it loads.
    // USDC has 6 decimals: more than that can't be sent exactly (and String(1e-7) would be '1e-7').
@@ -2791,7 +2806,9 @@ export default function Withdraw() {
          isInstantWallet: activePaymentMethod === 'openfort',
          send: async (toAddress: string, amount: string, exchange: string, onSubmitted?: () => void) => {
             if (isPreview) {
-               await new Promise((r) => setTimeout(r, 1500));
+               // /withdraw-preview?sendms=30000: a slow send, to look at the waiting films.
+               const previewSendMs = Number(new URLSearchParams(window.location.search).get('sendms')) || 1500;
+               await new Promise((r) => setTimeout(r, previewSendMs));
                // Not confirmed: let the ?sim logic drive the arrival timing in preview.
                return { hash: '0xpreview', confirmed: false };
             }
