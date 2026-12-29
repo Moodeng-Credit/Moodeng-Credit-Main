@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { archiveEventAttachments, extOf, folderOf, itemsFromLoggedPayload, sniffMime, sortUnchecked, sourceKey } from './messengerAttachmentArchive.ts';
+import { archiveEventAttachments, extOf, folderOf, itemsFromLoggedPayload, MAX_VIDEO_BYTES, sniffMime, sortUnchecked, sourceKey } from './messengerAttachmentArchive.ts';
 
 Deno.test('sourceKey drops the signed query so a re-delivered link matches', () => {
    assertEquals(sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=1&oe=2'), 'scontent.xx.fbcdn.net/v/t1/a.jpg');
@@ -15,10 +15,12 @@ Deno.test('sniffMime trusts a real header, else the first bytes', () => {
    assertEquals(sniffMime(bytes('GIF89a'), ''), 'image/gif');
    assertEquals(sniffMime(bytes('hello'), 'image/webp; charset=x'), 'image/webp');
    assertEquals(sniffMime(bytes('hello'), ''), 'application/octet-stream');
+   assertEquals(sniffMime(bytes('\0\0\0\x18ftypmp42'), 'application/octet-stream'), 'video/mp4');
+   assertEquals(sniffMime(bytes('\0\0\0\x14ftypqt  '), ''), 'video/quicktime');
 });
 
 Deno.test('extOf and folderOf', () => {
-   assertEquals([extOf('image/jpeg'), extOf('application/pdf'), extOf('video/mp4')], ['jpg', 'pdf', 'bin']);
+   assertEquals([extOf('image/jpeg'), extOf('application/pdf'), extOf('video/mp4'), extOf('video/quicktime'), extOf('x/y')], ['jpg', 'pdf', 'mp4', 'mov', 'bin']);
    assertEquals(folderOf('u-1', '123'), 'u-1');
    assertEquals(folderOf(null, '12/3'), 'contact-123');
 });
@@ -129,4 +131,50 @@ Deno.test('a message with 17 photos: all are saved, in the order sent, and the s
    const urls = Array.from({ length: 17 }, (_, i) => `https://scontent.xx.fbcdn.net/v/${i}.jpg?x=1`);
    const r = await world([], Array(17).fill({ status: 200, category: 'money_history' }), (svc) => archiveEventAttachments(svc, { ...photo, imageUrls: [...urls, urls[0]] }, 'u1'));
    assertEquals(r.added.map((a) => (a as unknown as { source_key: string }).source_key), urls.map(sourceKey));
+});
+
+// ── Videos ───────────────────────────────────────────────────────────────────────────────────────────────────
+type VideoRow = { kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null };
+const video = async (answer: () => Response, uploadError: string | null = null) => {
+   const rows: VideoRow[] = [];
+   const uploads: string[] = [];
+   let looks = 0;
+   const q: Record<string, unknown> = {};
+   for (const k of ['select', 'eq', 'in']) q[k] = () => q;
+   q.maybeSingle = () => Promise.resolve({ data: null });
+   q.upsert = (row: VideoRow) => (rows.push(row), Promise.resolve({ error: null }));
+   q.then = (done: (v: unknown) => void) => done({ data: [], error: null });
+   const svc = {
+      from: () => q,
+      rpc: () => Promise.resolve({ data: 'key' }),
+      storage: { from: () => ({ upload: (path: string) => (uploads.push(path), Promise.resolve({ error: uploadError ? { message: uploadError } : null })) }) }
+   };
+   const real = globalThis.fetch;
+   globalThis.fetch = ((url: string) => {
+      if (String(url).startsWith('https://video.')) return Promise.resolve(answer());
+      looks++;
+      return Promise.resolve(new Response('no', { status: 500 }));
+   }) as typeof fetch;
+   try {
+      await archiveEventAttachments(svc, { ...photo, imageUrls: [], videoUrls: ['https://video.xx.fbcdn.net/v/a.mp4?x=1'] }, 'u1');
+   } finally {
+      globalThis.fetch = real;
+   }
+   return { row: rows[0], uploads, looks };
+};
+const mp4 = (length = 12) => () => new Response(new Uint8Array(12), { headers: { 'content-type': 'video/mp4', 'content-length': String(length) } });
+
+Deno.test('a video is saved in their folder, and no AI looks at it', async () => {
+   const r = await video(mp4());
+   assertEquals([r.row.kind, r.row.mime, r.row.size, r.row.skipped, r.row.category, r.looks], ['video', 'video/mp4', 12, null, null, 0]);
+   assertEquals([r.row.path === r.uploads[0], /^u1\/2026-12-19-[0-9a-f-]{36}\.mp4$/.test(r.row.path ?? '')], [true, true]);
+});
+
+Deno.test('a video over the limit, or one that is gone, keeps its row and says why', async () => {
+   const big = await video(mp4(MAX_VIDEO_BYTES + 1));
+   assertEquals([big.row.path, big.row.skipped, big.uploads.length], [null, 'too_big', 0]);
+   const gone = await video(() => new Response('no', { status: 403 }));
+   assertEquals([gone.row.path, gone.row.skipped], [null, 'http_403']);
+   const refused = await video(mp4(), 'too large');
+   assertEquals([refused.row.path, refused.row.skipped], [null, 'upload_failed: too large']);
 });
