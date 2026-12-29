@@ -6,8 +6,8 @@
 // it into the Discord forum thread with the Discord bot (Reply / ✅ Resolve / Quick reply). The widget
 // picks the forum from the conversation's channel: 'email' → SUPPORT_EMAIL_CHANNEL_ID, everything else
 // (Messenger, website chat) → #web-support (SUPPORT_CHANNEL_ID). That needs
-// no Discord webhook secret here, unlike postDiscord(), whose fallback DISCORD_TEAM_WEBHOOK_URL isn't
-// set on this project.
+// no Discord webhook secret here, unlike postDiscord(): its fallback DISCORD_TEAM_WEBHOOK_URL isn't
+// set on this project, so alertTeam names the KYC channel.
 import { postDiscord } from './discord.ts';
 import { getAdminChatId } from './loanAccess.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -62,5 +62,5 @@ export const alertTeam = async (svc: Svc, text: string, keyboard?: TelegramInlin
    } catch (err) {
       console.error('supportTickets: telegram alert failed', err instanceof Error ? err.message : err);
    }
-   await postDiscord({ content: text });
+   await postDiscord({ content: text }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
 };
