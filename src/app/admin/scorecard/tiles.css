@@ -477,63 +477,58 @@ button.ev-tile:focus-visible {
 }
 
 /* Movement: where they are and what just changed. Each one runs once, but for two that go on only as long as
-   what they are about: the walk while they scroll, the waiting hippo while the figures load. None for who asked for less. */
-.ev-landed-calm {
-   outline: 3px solid var(--bento-taro-edge);
-   outline-offset: 2px;
+   what they are about: the walk while they scroll, the waiting hippo while the figures load. They play whatever the
+   computer's motion setting says: the owner asked for that on the admin (29 Dec 2026), and each one is small and short. */
+.ev-pill[data-placed] {
+   transition:
+      transform 180ms ease-out,
+      width 180ms ease-out;
 }
-@media (prefers-reduced-motion: no-preference) {
-   .ev-pill[data-placed] {
-      transition:
-         transform 180ms ease-out,
-         width 180ms ease-out;
-   }
-   .ev-pill-face {
-      animation: ev-came 120ms ease-out;
-   }
-   /* Only for a press. While they scroll the line and the hippo stay with the hand. */
-   .ev-progress[data-glide] .ev-progress-fill {
-      transition: transform 180ms ease-out;
-   }
-   .ev-progress[data-glide] .ev-walker {
-      transition: translate 180ms ease-out;
-   }
-   .ev-landed {
-      position: relative;
-      border-radius: 8px;
-      animation: ev-landed 900ms ease-in;
-   }
-   .ev-landed:is(.ev-row, summary) {
-      border-radius: 16px;
-      animation-name: ev-landed-box;
-   }
-   .ev-landed::after {
-      content: '';
-      position: absolute;
-      top: -8px;
-      right: -4px;
-      width: 22px;
-      height: 22px;
-      background: url('/icons/bento/move-spark.webp') center / contain no-repeat;
-      opacity: 0;
-      pointer-events: none;
-      animation: ev-spark 600ms ease-out;
-   }
-   .ev-progress[data-walk] .ev-walker {
-      animation: ev-walk 700ms steps(8) infinite;
-   }
-   .ev-hold {
-      animation: ev-hold 700ms ease-in-out infinite alternate;
-   }
-   .ev-open {
-      animation: ev-open 160ms ease-out;
-   }
-   .ev-came > * {
-      animation: ev-came 120ms ease-out;
-   }
-   .ev-dot {
-      animation: ev-dot 200ms ease-out;
-   }
+.ev-pill-face {
+   animation: ev-came 120ms ease-out;
+}
+/* Only for a press. While they scroll the line and the hippo stay with the hand. */
+.ev-progress[data-glide] .ev-progress-fill {
+   transition: transform 180ms ease-out;
+}
+.ev-progress[data-glide] .ev-walker {
+   transition: translate 180ms ease-out;
+}
+.ev-landed {
+   position: relative;
+   border-radius: 8px;
+   animation: ev-landed 900ms ease-in;
+}
+.ev-landed:is(.ev-row, summary) {
+   border-radius: 16px;
+   animation-name: ev-landed-box;
+}
+.ev-landed::after {
+   content: '';
+   position: absolute;
+   top: -8px;
+   right: -4px;
+   width: 22px;
+   height: 22px;
+   background: url('/icons/bento/move-spark.webp') center / contain no-repeat;
+   opacity: 0;
+   pointer-events: none;
+   animation: ev-spark 600ms ease-out;
+}
+.ev-progress[data-walk] .ev-walker {
+   animation: ev-walk 700ms steps(8) infinite;
+}
+.ev-hold {
+   animation: ev-hold 700ms ease-in-out infinite alternate;
+}
+.ev-open {
+   animation: ev-open 160ms ease-out;
+}
+.ev-came > * {
+   animation: ev-came 120ms ease-out;
+}
+.ev-dot {
+   animation: ev-dot 200ms ease-out;
 }
 /* A heading has no room around its words: the spread gives it some without moving anything. */
 @keyframes ev-landed {

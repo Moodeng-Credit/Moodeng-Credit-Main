@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { calm, markLanding, rowScroll, scrolled } from '@/app/admin/call/motion';
+import { markLanding, rowScroll, scrolled } from '@/app/admin/call/motion';
 import { currentPart, JUMP, jumpTo, type MapPart, PART_NAMES, type PartKey, partsOn, placeText } from '@/app/admin/call/sectionMap';
 import { BentoIcon, type BentoIconName } from '@/app/admin/scorecard/BentoIcon';
 import '@/app/admin/scorecard/tiles.css';
@@ -251,7 +251,7 @@ export default function SectionBar({ scroller }: { scroller: HTMLElement | null 
             { left: chip.offsetLeft, width: chip.offsetWidth },
             { scroll: line.scrollLeft, width: line.clientWidth, full: line.scrollWidth }
          );
-         line.scrollTo?.({ left, behavior: calm() ? 'auto' : 'smooth' });
+         line.scrollTo?.({ left, behavior: 'smooth' });
       };
       keep();
       if (typeof ResizeObserver === 'undefined') return undefined;

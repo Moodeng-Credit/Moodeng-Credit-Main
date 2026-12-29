@@ -1,7 +1,6 @@
 // The movement of the call sheet's left side. It only says where they are and what just changed: every one is short and runs
-// once. The keyframes are at the end of scorecard/tiles.css.
-
-export const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+// once. The keyframes are at the end of scorecard/tiles.css. It plays whatever the computer's motion setting says: the
+// owner asked for that on the admin (29 Dec 2026).
 
 /** How far down a scroller is, 0 to 1. Nothing to scroll is 0. Pure. */
 export function scrolled({ scrollTop, scrollHeight, clientHeight }: Pick<Element, 'scrollTop' | 'scrollHeight' | 'clientHeight'>): number {
@@ -21,21 +20,8 @@ export function rowScroll(chip: { left: number; width: number }, row: { scroll: 
 }
 
 const LANDED = 'ev-landed';
-const LANDED_CALM = 'ev-landed-calm';
-const CALM_MS = 1000;
-const calmTimers = new WeakMap<HTMLElement, number>();
-
 /** Marks the place a press led to, once. Pressed again, it starts again. */
 export function markLanding(el: HTMLElement) {
-   if (calm()) {
-      window.clearTimeout(calmTimers.get(el));
-      el.classList.add(LANDED_CALM);
-      calmTimers.set(
-         el,
-         window.setTimeout(() => el.classList.remove(LANDED_CALM), CALM_MS)
-      );
-      return;
-   }
    el.classList.remove(LANDED);
    // Read, so the browser sees it without the class and starts again.
    void el.offsetWidth;
