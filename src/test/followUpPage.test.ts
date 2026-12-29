@@ -204,6 +204,9 @@ describe('follow-up page (sample)', () => {
       expect(panel.textContent).toContain('Reached');
       // A person with no number: she is sent to her own lists, never to an admin page or the Page inbox.
       expect(panel.querySelector('[data-testid="call-helper-no-number"]')).not.toBeNull();
+      // One narrow column, also on a computer: cards only, the admin's wide table would run off the page.
+      expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBeGreaterThan(0);
+      expect(panel.querySelector('table')).toBeNull();
       expect(panel.querySelector('a[href^="/admin"]')).toBeNull();
       expect(panel.querySelector('[data-testid="call-message"]')).toBeNull();
       // A tap in sample mode calls no server (the rpc mock throws) and takes the row off the list.
