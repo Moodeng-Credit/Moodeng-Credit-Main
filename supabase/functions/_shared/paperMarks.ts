@@ -39,7 +39,9 @@ Return the spots worth looking at, most important first, at most ${pdf ? MAX_PDF
   loan = a loan, a lending app, a cash advance or a loan deduction (money in or out)
   betting = a line of gambling or betting (a casino, bingo, sabong, sports betting or slots name). A game shop or phone load is not betting
   big_in = another large amount coming in that is not clearly pay (at most 3)
-  bill_total = the amount to pay on a bill
+  bill_total = the whole amount to pay on a bill
+  bill_month = the charges of this month or billing period only, on a bill
+  bill_before = what is still unpaid from older bills, on a bill: the total of it, and each older unpaid month listed
   due_date = when a bill is due
   balance = the final balance or the printed totals
   score = a credit score such as GScore
