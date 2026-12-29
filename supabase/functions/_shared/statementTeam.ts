@@ -10,7 +10,7 @@
 //   "betting ₱0" is only said when every photo was read line by line for betting; else "2 of 3 photos couldn’t be
 //   checked for gambling" stands in its place (photoGambling.ts).
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
-import { type BettingFacts, bettingNotes, bettingView, type MarkedFile, unusedPhotoNotes } from './photoGambling.ts';
+import { type BettingFacts, bettingNotes, bettingView, clashOf, type MarkedFile, unusedPhotoNotes } from './photoGambling.ts';
 import { addDays, manilaToday, RECENT_DAYS } from './statementCoverage.ts';
 
 export type StatementRow = BettingFacts & {
@@ -63,7 +63,8 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    const head = row.status === 'complete' ? '🧾 30 days' : row.status === 'partial' ? '🧾 partial' : '🧾 not finished';
    const notes = bettingNotes(bettingView(row));
    const bet = notes.instead ?? `betting ${peso(row.bet_total_php)}${(row.bet_days ?? 0) > 0 ? ` on ${row.bet_days} days` : ''}`;
-   const parts = [`${head}: ${peso(row.income_in_php)} in`, `${Math.min(30, row.days_covered ?? 0)}/30 days`, bet, ...notes.more, `other lenders ${peso(row.lender_out_php)}`];
+   const clash = clashOf(row);
+   const parts = [`${head}: ${clash ? 'money in not counted' : `${peso(row.income_in_php)} in`}`, `${Math.min(30, row.days_covered ?? 0)}/30 days`, bet, ...notes.more, `other lenders ${peso(row.lender_out_php)}`];
    const suffix: string[] = [];
    if (row.unlock === 'standard') suffix.push('🔒 opened with the standard password');
    else if (row.unlock === 'typed') suffix.push(row.unlock_surname_match === false ? '🔒 password typed by borrower (not their surname)' : '🔒 password typed by borrower');
@@ -72,7 +73,7 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    if (row.route === 'photo') suffix.push('photo of a screen');
    if (monthOnlyEnd(row)) suffix.push(`last month’s statement, nothing after ${row.date_to}`);
    if (row.page_capped) suffix.push('long PDF: not every page read for amounts, all pages checked for gambling names');
-   return [...parts, ...suffix].join(' · ');
+   return [...(clash ? [`🔴 ${clash}`] : []), [...parts, ...suffix].join(' · ')].join('\n');
 };
 
 /** The statement's part of the would-auto-approve check (repeatAutoEligible). Null = switch off: not evaluated. Pure. */
@@ -86,6 +87,8 @@ export type StatementElig = {
    betFound?: boolean;
    betMaybe?: boolean;
    betUnchecked?: boolean;
+   /** Two histories of theirs that can't both be true. Left out when not. */
+   clash?: boolean;
 };
 export const statementEligOf = (row: StatementRow | null, fresh: boolean): StatementElig => {
    const bet = bettingView(row ?? {});
@@ -97,14 +100,16 @@ export const statementEligOf = (row: StatementRow | null, fresh: boolean): State
       lenderOut: Math.max(0, Number(row?.lender_out_php) || 0),
       ...(!bet.total && bet.names.length ? { betFound: true } : {}),
       ...(bet.maybe.length ? { betMaybe: true } : {}),
-      ...(bet.unchecked ? { betUnchecked: true } : {})
+      ...(bet.unchecked ? { betUnchecked: true } : {}),
+      ...(clashOf(row ?? {}) ? { clash: true } : {})
    };
 };
 /** The reasons it adds (never a reject; a person decides). Pure. */
 export const statementReasons = (s: StatementElig | null | undefined): string[] => {
    if (!s) return [];
-   if (!s.fresh || s.status !== 'complete') return [s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
-   const out: string[] = [];
+   const clash = s.clash ? ['two histories of one bank that can’t both be true'] : [];
+   if (!s.fresh || s.status !== 'complete') return [...clash, s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
+   const out: string[] = [...clash];
    if (s.betHold) out.push('betting over the line in their history');
    else if (s.betTotal > 0 || s.betFound) out.push('betting in their history');
    if (s.betMaybe) out.push('maybe betting in their history');

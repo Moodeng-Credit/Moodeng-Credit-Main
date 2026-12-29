@@ -254,7 +254,9 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       out.push(
          thin.why === 'short'
             ? `Statement covers only ${thin.days} day${thin.days === 1 ? '' : 's'} (${peso(thin.inPhp)} came in): not a month, not counted as income proof`
-            : `Statement ends ${thin.days} days before it was sent: too old, not counted as income proof`
+            : thin.why === 'person'
+              ? 'Statement not counted as income proof yet: a person looks at it first'
+              : `Statement ends ${thin.days} days before it was sent: too old, not counted as income proof`
       );
    else if (!shown) out.push('Proof could not be read');
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')

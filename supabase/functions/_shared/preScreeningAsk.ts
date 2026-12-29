@@ -51,6 +51,7 @@ import { gapOnLink, morningLink, paperLinkOf, PAPERS_RULE_KEY, papersFirst, pape
 import { noPapersToday } from './noPapersToday.ts';
 import { isSettled, notSettled } from './settledAccount.ts';
 import { madeWithTool } from './paperChecks.ts';
+import { loadPersonPapers, personFlags } from './paperFindings.ts';
 import { letBackIn, loadSampleMode, noteSample } from './samplePaperReject.ts';
 import { applyPreScreeningDecision, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
@@ -716,6 +717,8 @@ export const redFlagSystem = (definitions = false): string => withScoringIncomeD
 /** A PDF they sent is still locked: lockedPdfAsk.ts asks them for the password, and the re-grade after it decides. */
 /** The stamp alone may be a photo enhancer (George 2026-12-22): never an automatic ❌, never an automatic ✅. */
 export const AI_STAMP_FLAG = 'AI stamp on a paper, maybe a photo enhancer like Remini: ask for the original photo';
+/** Their papers could not be held against each other: our own failure, looked at again by itself (heldAsk.heldKind 'ours'). */
+export const PAPERS_NOT_COMPARED = 'our paper check didn’t run';
 export const LOCKED_PDF_FLAG = 'they sent a PDF with a password and our AI has not read it';
 /**
  * Red flags we can see without asking the AI: nobody on camera, a document tagged as AI-made, and (v2)
@@ -937,6 +940,16 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
       }
    }
+   // Papers that can't all be true, first on the list, and an AI stamp on any paper of theirs, also one our reader could not
+   // use (paperFindings.ts, George 2026-12-29). A person decides: never an automatic ❌.
+   try {
+      const papers = await loadPersonPapers(svc, { userId: row.user_id, preScreeningId: row.id });
+      plain.unshift(...personFlags(papers));
+      if (papers.stamped && !plain.some((f) => f === AI_STAMP_FLAG || f === 'document tagged as AI-made')) plain.push(AI_STAMP_FLAG);
+   } catch (err) {
+      console.warn('pre-screening red flags: papers not compared', err instanceof Error ? err.message : err);
+      plain.push(PAPERS_NOT_COMPARED);
+   }
    // Lives outside the Philippines and Indonesia (internet and phone both say so): the team asks first.
    if (row.user_id) {
       try {
@@ -1035,7 +1048,7 @@ export async function warningsForLoan(svc: SupabaseClient, id: string, look: typ
    if (!row) return null;
    const texts = answerTexts(row.followup_answers);
    const flags = await look(svc, row, texts);
-   if (flags.includes(AI_CHECK_FAILED)) return null;
+   if (flags.includes(AI_CHECK_FAILED) || flags.includes(PAPERS_NOT_COMPARED)) return null;
    const bar = autoAskThreshold(await setting(svc, 'prescreen_auto_ask_below')) ?? 50;
    await saveAutoCheck(svc, row, { stage: 'loan', score: row.score ?? 0, bar, flags });
    return flags;
@@ -1905,7 +1918,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (read && shouldAutoGood(read, goodBar, warnings)) {
          let flags = await redFlags(svc, row, texts);
          // Our AI didn't answer: once more now, so our own failure doesn't end the talk with them.
-         if (flags.includes(AI_CHECK_FAILED)) flags = await redFlags(svc, row, texts);
+         if (flags.includes(AI_CHECK_FAILED) || flags.includes(PAPERS_NOT_COMPARED)) flags = await redFlags(svc, row, texts);
          if (notOpened) flags = [...flags, 'a file they sent on Messenger or the link could not be opened'];
          await saveAutoCheck(svc, row, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {

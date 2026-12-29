@@ -91,6 +91,22 @@ describe('CallSentBack', () => {
       expect(card?.textContent).not.toContain('No proof of income sent yet');
    });
 
+   it('papers that can’t all be true: red, above the other checks', async () => {
+      const checks = [
+         { tone: 'good', text: 'Payslip: the numbers add up' },
+         { tone: 'warn', text: 'We can’t see yet if the pay landed' },
+         { tone: 'warn', red: true, text: 'Two histories for the same days can’t both be true' }
+      ];
+      admin.listProofRequests.mockResolvedValue([request('one', '2026-12-02T07:16:00.000Z', { ai_read: { lines: ['A payslip'], worry: 'serious', at: '2026-12-02T07:20:00Z', checks } })]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const shown = [...host.querySelectorAll('[data-testid="paper-checks"] .papers-check')];
+      expect(shown.map((c) => [c.getAttribute('data-tone'), c.textContent])).toEqual([
+         ['bad', expect.stringContaining('can’t both be true')],
+         ['warn', expect.stringContaining('We can’t see yet')]
+      ]);
+   });
+
    it('says what nobody checked right above "Looks good", once for all their links', async () => {
       admin.listProofRequests.mockResolvedValue([request('one', '2026-01-09T07:07:00.000Z'), request('two', '2026-01-09T09:09:00.000Z')]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);

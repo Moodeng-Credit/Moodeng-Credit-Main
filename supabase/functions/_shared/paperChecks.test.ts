@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { otherNameOn } from './notAddingUp.ts';
-import { holdWords, loansOn, loanWords, type ChecksInput, paperChecks } from './paperChecks.ts';
+import { AI_STAMP_WORDS, holdWords, isAiStamp, loansOn, loanWords, type ChecksInput, paperChecks } from './paperChecks.ts';
 import { labelledNames, settleName, withSecondName } from './secondName.ts';
 
 // Everyone here is made up.
@@ -39,6 +39,15 @@ Deno.test('old, changed or sent by someone else', () => {
    assertEquals(holds('gcash_history', { period_end: '2026-01-31' }), []);
    assertEquals(holds('gcash_history', {}, { madeWith: 'saved by Photoshop', reused: true }), ['edited', 'reused']);
    assertEquals(run('payslip', { readable: false }), null);
+});
+
+Deno.test('a paper our reader could not use keeps the stamp in its file, and says what to do', () => {
+   const c = run('other', { readable: false }, { madeWith: 'labelled as AI-made (Content Credentials)' });
+   assertEquals([c?.hold, isAiStamp(c?.made_with)], [['edited'], true]);
+   assertEquals(holdWords(c!), [AI_STAMP_WORDS]);
+   // Another tool keeps its own words, and is no AI stamp.
+   const edited = run('payslip', { holder_name: 'Lina Villar' }, { madeWith: 'saved by Photoshop' });
+   assertEquals([holdWords(edited!), isAiStamp(edited?.made_with)], [['the file was changed or made with a tool: saved by Photoshop'], false]);
 });
 
 Deno.test('every loan on a payslip, also the ones not taken', () => {

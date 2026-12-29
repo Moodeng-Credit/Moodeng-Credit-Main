@@ -46,6 +46,22 @@ Deno.test('a clean GCash statement with a loan request: the whole card', () => {
    );
 });
 
+Deno.test('two histories that contradict each other: red, first, and the money in is not said', () => {
+   const clash = "Two SunnyBank histories for the same days can't both be true for one account: money in ₱0 on one, ₱80,000 on the other.";
+   const t = statementCardText({ ...base, income_in_php: 0, files: [{ path: 'a', clash }, { path: 'b' }] });
+   assertStringIncludes(t, '🔴 Look at: two histories that can’t both be true');
+   assertEquals(t.split('\n\n')[1].split('\n')[0], `🔴 ${clash}`);
+   assertStringIncludes(t, '🔴 Money in: not counted, see above');
+   assertEquals(/no money in|💰/.test(t), false);
+});
+
+Deno.test('an AI stamp on one of the files, also one our reader could not use: red, with what to do', () => {
+   const t = statementCardText(base, { stamped: true });
+   assertStringIncludes(t, '🔴 Look at: an AI stamp on a file');
+   assertStringIncludes(t, '🔴 On one of the files: the photo file says an AI made or redrew it');
+   assertStringIncludes(t, '💰 Money in: ₱18,240');
+});
+
 Deno.test('worries: betting, other lenders, other name, partial, typed password', () => {
    const t = statementCardText({
       ...base,

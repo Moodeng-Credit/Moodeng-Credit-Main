@@ -1,6 +1,6 @@
 // Small words for a 30-day statement (public.borrower_statements) in team text: the app's name, pesos and a short
 // date. Pure: riskVerdict.ts (check 8) and statementCard.ts (the Pre Screening card) both use it.
-import { type BettingFacts, bettingFound, bettingView } from './photoGambling.ts';
+import { type BettingFacts, bettingFound, bettingView, clashOf } from './photoGambling.ts';
 
 const APPS: Record<string, string> = {
    gcash: 'GCash',
@@ -65,10 +65,11 @@ export const statementWorries = (s: StatementFacts): string[] => {
          ...bettingWorries(s)
       ];
    }
-   const out: string[] = [];
+   const clash = clashOf(s);
+   const out: string[] = clash ? ['two histories that can’t both be true'] : [];
    if (s.status === 'partial') out.push('partial');
    if (s.unlock === 'failed') out.push('could not open');
-   if (!(Number(s.income_in_php) > 0)) out.push('no money in');
+   if (!clash && !(Number(s.income_in_php) > 0)) out.push('no money in');
    out.push(...bettingWorries(s));
    if (Number(s.lender_out_php) > 0) out.push('other lenders');
    if (s.holder_match === false) out.push('other name on it');

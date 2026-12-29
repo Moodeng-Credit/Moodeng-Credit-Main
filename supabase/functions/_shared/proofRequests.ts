@@ -14,7 +14,8 @@ import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { checkProofBets } from './proofBets.ts';
-import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
+import { loadPersonPapers } from './paperFindings.ts';
+import { checkLine, type CopiedPapers, historyOf, type PayHistory, redFirst } from './proofChecks.ts';
 import { sentElsewhere } from './proofOnFile.ts';
 import { lastRoundUsed, nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
@@ -438,7 +439,12 @@ const papersOnFile = (supabase: SupabaseClient, row: { id: string; user_id: stri
    const load = () => (loading ??= loadPayLandingInputs(supabase, row.user_id));
    return {
       histories: async () => historiesIn((await load()).reads),
-      elsewhere: async () => sentElsewhere((await load()).reads, row.id)
+      elsewhere: async () => sentElsewhere((await load()).reads, row.id),
+      onFile: () => loadPersonPapers(supabase, { userId: row.user_id }),
+      sentAt: async () => {
+         const { data } = await supabase.from('proof_requests').select('submitted_at').eq('id', row.id).maybeSingle();
+         return (data as { submitted_at?: string | null } | null)?.submitted_at ?? null;
+      }
    };
 };
 
@@ -463,7 +469,7 @@ const readSent = async (
    ]);
    if (!mine || !others) return mine ?? others;
    const worst = (['serious', 'some', 'none'] as const).find((w) => mine.worry === w || others.worry === w)!;
-   return { ...others, worry: worst, lines: [...mine.lines, ...others.lines], checks: [...(mine.checks ?? []), ...(others.checks ?? [])] };
+   return { ...others, worry: worst, lines: [...mine.lines, ...others.lines], checks: redFirst([...(mine.checks ?? []), ...(others.checks ?? [])]) };
 };
 
 /**
@@ -803,7 +809,7 @@ const postFollowupRead = async (
          .from('proof_requests')
          .update({ ai_read: { ...read, at: new Date().toISOString() } })
          .eq('id', row.id);
-      const checked = (read.checks ?? []).map((c) => `${CHECK_ICON[c.tone]} ${c.text}`);
+      const checked = (read.checks ?? []).map(checkLine);
       const body = [
          ...(answered ? [`They answered the AI's questions:`, ...answered, '', 'With the answers:'] : []),
          ...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []),

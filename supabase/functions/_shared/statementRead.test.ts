@@ -1,7 +1,7 @@
 // deno test --no-lock supabase/functions/_shared/statementRead.test.ts
 // The statement read (check-loan-input kind statement_read) with invented statements: no DeepSeek, no
 // database. Locked PDFs are made in the test and opened by the real pdf library (unpdf / pdf.js).
-import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { toPhp } from './foreignPay.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
@@ -165,6 +165,51 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
    assertEquals(r2.coverage.need, []);
    assertEquals(state.saved[1].summary.days_covered, 30);
    assertEquals(state.saved[1].summary.income_in_php, 17 * 400 + 5 * 300 + 8 * 100);
+});
+
+// Two histories of one bank that can't both be true (paperClash.ts). All made up.
+const POOR = doc({ doc_type: 'bank_statement', institution: 'SunnyBank', period_start: '2026-11-01', period_end: '2026-11-30', opening_balance: 60.5, closing_balance: 7.25, transactions: [{ ...tx('2026-11-03', -50, 'Fee'), balance: 10.5 }, { ...tx('2026-11-05', -3.25, 'Fee'), balance: 7.25 }] });
+const RICH = doc({ doc_type: 'bank_statement', institution: 'SunnyBank', holder_name: null, period_start: '2026-11-01', period_end: '2026-11-30', closing_balance: 120000, transactions: [{ ...tx('2026-11-10', -8000, 'Sent'), balance: 40000 }, { ...tx('2026-11-12', 20000, 'Received'), balance: 60000 }, { ...tx('2026-11-28', 60000, 'Salary Credit'), balance: 120000 }] });
+const clashIn = (files: unknown) => (files as Array<{ clash?: string }>).filter((f) => f.clash);
+
+Deno.test('two histories of one bank that contradict each other: the money in is not counted, the team gets both numbers, the phone hears nothing', async () => {
+   const { deps, state } = world({ files: { [P('a.png')]: img('POOR'), [P('b.png')]: img('RICH') }, reads: { POOR, RICH } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.income_in_php, 0);
+   const [one, ...more] = clashIn(state.saved[0].files);
+   assertEquals(more, []);
+   assertStringIncludes(one.clash!, 'money in ₱0 on one, ₱80,000 on the other; ₱7.25 left on one, ₱120,000 on the other');
+   assertEquals(/clash|both be true|not counted/.test(JSON.stringify(r)), false);
+   assertEquals(r.problem, null);
+   // A later file that fits: still not counted while the other two are there.
+   const later = world({ files: { [P('c.png')]: img('MORE') }, reads: { MORE: doc({ transactions: [tx('2026-11-29', 500, 'Cash in')] }) }, row: { files: state.row.files } });
+   const r2 = await readStatementFiles(later.deps, UID, { statement_id: SID, paths: [P('c.png')] });
+   assert(r2.ok);
+   assertEquals([later.state.saved[0].summary.income_in_php, clashIn(later.state.saved[0].files).length], [0, 0]);
+});
+
+Deno.test('the other history came on another day or another way: the same; when it can not be loaded the read goes on', async () => {
+   const { historySeen } = await import('./paperFindings.ts');
+   const run = async (earlier: StatementDeps['earlier']) => {
+      const { deps, state } = world({ files: { [P('b.png')]: img('RICH') }, reads: { RICH } });
+      const r = await readStatementFiles({ ...deps, earlier }, UID, { statement_id: SID, paths: [P('b.png')] });
+      assert(r.ok);
+      return [state.saved[0].summary.income_in_php, clashIn(state.saved[0].files).length];
+   };
+   assertEquals(await run(() => Promise.resolve([historySeen('bank_statement', POOR)!])), [0, 1]);
+   // Its own copy, saved a moment before.
+   assertEquals(await run(() => Promise.resolve([historySeen('bank_statement', RICH)!])), [80000, 0]);
+   assertEquals(await run(() => Promise.reject(new Error('down'))), [80000, 0]);
+   assertEquals(await run(undefined), [80000, 0]);
+});
+
+Deno.test('at sign-up such a history never stands in for the proof of income, and the flag does not say why', async () => {
+   const [a, b] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const { deps, state } = world({ files: { [a]: img('POOR'), [b]: img('RICH') }, reads: { POOR, RICH }, row: { context: 'registration', pre_screening_id: 'ps-1' } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [a, b] });
+   assert(r.ok);
+   assertEquals((state.intake[0].read as { thin?: { why: string } }).thin?.why, 'person');
 });
 
 Deno.test('registration: a photo from last year next to a new one is not a year of history', async () => {

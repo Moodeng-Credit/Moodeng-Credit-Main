@@ -20,7 +20,17 @@
 export type PhotoMark = { ok: boolean; names?: string[]; ai?: string[]; bets?: PhotoBet[] };
 /** One betting row: the name on our list, the pesos (null = not read), money back from it, the time printed for it. */
 export type PhotoBet = { n: string; a: number | null; in?: true; w?: string };
-export type MarkedFile = { path?: string; mime?: string | null; problem?: string | null; gambling?: PhotoMark | null };
+export type MarkedFile = {
+   path?: string;
+   mime?: string | null;
+   problem?: string | null;
+   gambling?: PhotoMark | null;
+   /** Another history of theirs contradicts this one (statementRead.ts, paperClash.ts): the words for the team. */
+   clash?: string | null;
+};
+/** Two histories that can't both be true for one account: the words, or null. The money in is then not counted. Pure. */
+export const clashOf = (s: { files?: unknown }): string | null =>
+   (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).find((f) => typeof f?.clash === 'string' && f.clash.trim())?.clash ?? null;
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
 export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);

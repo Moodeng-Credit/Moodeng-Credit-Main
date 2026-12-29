@@ -25,7 +25,10 @@ export type PaperChecks = {
    name: { on: string | null; id: string | null; level: NameLevel | null; read?: NameRead };
    /** Only with 'old': the last day it covers. */
    ends?: string;
-   /** Only with 'edited': what the file itself says. */
+   /**
+    * What the file itself says ("labelled as AI-made", "saved by Photoshop"). With 'edited' it holds the paper. Without it
+    * (an unreadable photo between the pages of a money history, withFileTag) it is only told to the team.
+    */
    made_with?: string;
    /** Only with 'sample': what is printed on it (samplePaper.ts). */
    sample?: string[];
@@ -108,9 +111,19 @@ export type ChecksInput = {
    madeWith?: string | null;
    reused?: boolean;
 };
+/** Nothing on it was read: no name, no date. */
+const UNREAD: PaperChecks = { v: 1, hold: [], name: { on: null, id: null, level: null } };
+/**
+ * A paper our reader could not use still says who made its file (George, 2026-12-29: two receipts drawn by an AI came
+ * through without a word, because one receipt is "not a proof of income" and nobody looked at the file after that).
+ * `hold` false = only told: a photo between the pages of a money history would hold back the whole history. Pure.
+ */
+export const withFileTag = (madeWith: string | null | undefined, hold = true): PaperChecks | null =>
+   madeWith ? { ...UNREAD, hold: hold ? ['edited'] : [], made_with: madeWith } : null;
+
 export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    const x = obj(i.extracted);
-   if (x.readable === false) return null;
+   if (x.readable === false) return withFileTag(i.madeWith);
    const type = i.docType ?? str(x.doc_type);
    const kept = obj(x.name_read);
    const read = i.read ?? (str(kept.first) && str(kept.says) ? (kept as NameRead) : null);
@@ -144,9 +157,14 @@ export const paperChecks = (i: ChecksInput): PaperChecks | null => {
 
 /** The checks of a paper that says itself it is a sample: also when nothing else on it could be read. Pure. */
 export const withSample = (c: PaperChecks | null, words: string[]): PaperChecks => {
-   const base: PaperChecks = c ?? { v: 1, hold: [], name: { on: null, id: null, level: null } };
+   const base: PaperChecks = c ?? UNREAD;
    return { ...base, hold: [...base.hold.filter((h) => h !== 'sample'), 'sample'], sample: words.slice(0, 5) };
 };
+
+/** The AI stamp in a file's tag, as fileMarkers words it. A maker's own name ("carries a … tag") has its own rule. Pure. */
+export const isAiStamp = (madeWith: string | null | undefined): boolean => /labelled as AI-made/i.test(madeWith ?? '');
+/** What a stamped paper means and what to do, for the team. Never for the borrower. */
+export const AI_STAMP_WORDS = 'the photo file says an AI made or redrew it. A photo enhancer like Remini leaves the same stamp: ask for the original photo';
 
 const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s);
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -170,7 +188,7 @@ export const holdWords = (c: PaperChecks): string[] =>
          case 'old':
             return `it is old: up to ${dayWords(c.ends ?? '')}`;
          case 'edited':
-            return `the file was changed or made with a tool: ${c.made_with}`;
+            return isAiStamp(c.made_with) ? AI_STAMP_WORDS : `the file was changed or made with a tool: ${c.made_with}`;
          case 'reused':
             return 'another account sent the same file';
          case 'sample':

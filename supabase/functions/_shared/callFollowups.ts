@@ -4,12 +4,16 @@ import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
+import { type PersonPapers, stampChecks } from './paperFindings.ts';
 import {
    billNotes,
    checksForAi,
+   clashChecks,
    type CopiedPapers,
    COPY_PROMPT,
    MAYBE_UNREAD,
+   NOT_COMPARED,
+   paidEarly,
    paydayChecks,
    type PayHistory,
    payslipOff,
@@ -622,6 +626,8 @@ const checkPapers = async (
       unread: string[];
       /** The bank they say their pay goes into. */
       theirs?: TheirBank;
+      /** The day they sent it (Manila). */
+      sentDay: string;
    }
 ): Promise<{ checks: ProofCheck[]; unchecked?: true }> => {
    if (!files.length || !opts.histories) return { checks: [] };
@@ -639,7 +645,7 @@ const checkPapers = async (
          opts.until
       );
       // An empty answer is not "no payslips": without this the read looked checked.
-      if (!['payslips', 'histories', 'bills'].some((k) => Array.isArray((raw as Record<string, unknown> | null)?.[k])))
+      if (!['payslips', 'histories', 'transfers', 'bills'].some((k) => Array.isArray((raw as Record<string, unknown> | null)?.[k])))
          throw new Error('the copy came back empty');
       return toCopiedPapers(raw);
    };
@@ -677,9 +683,14 @@ const checkPapers = async (
       if (!first.payslips.length) return done(notes);
       const onFile = await opts.histories().catch(() => [] as PayHistory[]);
       const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+      // Marked PAID on a day still to come: a red line of its own (clashChecks). No green "the numbers add up" for it, and no
+      // "still to come" either.
+      const early = (p: CopiedPapers['payslips'][number]) => paidEarly(p, opts.sentDay) != null;
+      const later = first.payslips.filter((p) => !early(p));
       return done([
-         ...sumChecks(first.payslips, again?.payslips ?? null),
-         ...paydayChecks(first.payslips, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread], opts.theirs ?? null),
+         ...sumChecks(later, again?.payslips ?? null),
+         ...sumChecks(first.payslips.filter(early), again?.payslips ?? null).filter((c) => c.tone !== 'good'),
+         ...paydayChecks(later, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread], opts.theirs ?? null),
          ...notes
       ]);
    } catch (err) {
@@ -705,6 +716,10 @@ export const readCallFollowupAnswers = async (
       stillLocked?: (files: Array<{ path: string; name: string }>) => Promise<string>;
       /** The bank and wallet histories already on file, for the payday check. */
       histories?: () => Promise<PayHistory[]>;
+      /** Everything saved of this person (paperFindings.ts), to hold this link's papers against. Not given = not compared. */
+      onFile?: () => Promise<PersonPapers>;
+      /** When they sent it (ISO time). Not given = now. */
+      sentAt?: () => Promise<string | null>;
       /** The papers they sent another way, named (proofOnFile.ts): the AI sees only this link's files. */
       elsewhere?: () => Promise<string[]>;
       /** What was copied, for a dry run. */
@@ -795,21 +810,47 @@ export const readCallFollowupAnswers = async (
       row.items.filter((it) => it.kind === 'question').map((it) => answers[it.id]?.text),
       pay_route
    );
+   const sentMs = Date.parse((opts.sentAt ? await opts.sentAt().catch(() => null) : null) ?? '');
+   const sentDay = new Date((Number.isFinite(sentMs) ? sentMs : Date.now()) + 8 * 3_600_000).toISOString().slice(0, 10);
+   let papers: CopiedPapers | null = null;
    const { checks, unchecked } = await checkPapers(svc, ai, files, {
       ...opts,
+      sentDay,
+      copied: (c) => {
+         papers = c;
+         opts.copied?.(c);
+      },
       until: until - forMs * 0.45,
       saidOn: (item) => answers[item]?.text ?? null,
       unread: notSent,
       theirs
    });
-   const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
+   // Papers that can't all be true, and files an AI made (George, 2026-12-29): first, in red, whatever the AI thinks of them.
+   const onFile = opts.onFile
+      ? await opts.onFile().catch((err) => {
+           console.error('call followups: papers on file not compared', err instanceof Error ? err.message : err);
+           return null;
+        })
+      : null;
+   const clash = opts.onFile ? clashChecks(papers, onFile, sentDay) : [];
+   const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
+   const stamped = files.filter((f) => stampChecks([f]).length);
+   const red = [...clash, ...stampChecks(stamped)];
+   const worse = !!lockedLine || red.length + notCompared.length > 0 || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
-      ...(worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
+      // A stamp alone can be a photo enhancer: a worry, not a serious one.
+      ...(clash.length ? { worry: 'serious' as const } : worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
+      // "Filled out correctly" next to a red line about the same paper: no.
+      ...(read.marks && stamped.length
+         ? { marks: read.marks.map((m) => (m.mark === 'ok' && stamped.some((f) => f.item === m.item) ? { item: m.item, mark: 'problem' as const, why: 'an AI made or redrew the photo' } : m)) }
+         : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
-      ...(checks.length || elsewhere.length
+      ...(red.length || notCompared.length || checks.length || elsewhere.length
          ? {
               checks: [
+                 ...red,
+                 ...notCompared,
                  ...checks,
                  ...(elsewhere.length ? [{ tone: 'note' as const, text: `Also sent to us another way: ${elsewhere.join('; ')}` }] : [])
               ]

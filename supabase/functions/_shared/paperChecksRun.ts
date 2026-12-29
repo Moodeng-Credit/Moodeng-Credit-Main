@@ -8,7 +8,7 @@ import { buildSections, type CheckSection, type Extracted, type Flag, type Metri
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
-import { paperChecks, type PaperChecks, withSample } from './paperChecks.ts';
+import { paperChecks, type PaperChecks, withFileTag, withSample } from './paperChecks.ts';
 import { type SampleFound, sampleIn } from './samplePaper.ts';
 import { closedForSample, loadSampleMode, rejectForSample } from './samplePaperReject.ts';
 import { readNameAgain, withSecondName } from './secondName.ts';
@@ -89,6 +89,16 @@ const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound
    if (closedForSample(done)) console.log('sample paper: closed', s.userId);
 };
 
+/**
+ * The checks of a paper our reader could not use: what the file itself says, and what is printed on it. Between the pages
+ * of a money history the tag is told, not held: a held page would take the whole history out (app_private.papers_history_ok).
+ * Null = nothing to save. Pure.
+ */
+export const unreadChecks = (origin: string, bytes: readonly Uint8Array[], sample: SampleFound | null): PaperChecks | null => {
+   const tagged = withFileTag(madeWith(bytes), origin !== 'statement');
+   return sample ? withSample(tagged, sample.words) : tagged;
+};
+
 /** Right after a copy is saved, in the background. Never throws. */
 export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: string[] | null): Promise<void> {
    try {
@@ -97,10 +107,12 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
       // not a payslip" is exactly what the reader calls unreadable.
       const sample = s.origin === 'prescreen_grade' ? null : await sampleOnPaper(svc, s);
       if (s.doc.readable === false) {
-         if (!sample) return;
-         const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: withSample(null, sample.words), p_holder: null, p_read: null });
+         const checks = unreadChecks(s.origin, s.bytes ?? [], sample);
+         if (!checks) return;
+         const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: checks, p_holder: null, p_read: null });
          if (error) console.warn('paper checks: not saved', error.message);
-         return await actOnSample(svc as SupabaseClient, s, sample);
+         if (sample) await actOnSample(svc as SupabaseClient, s, sample);
+         return;
       }
       const db = svc as Pick<SupabaseClient, 'from'>;
       const idName = s.userId ? await idNameOf(db, s.userId) : null;

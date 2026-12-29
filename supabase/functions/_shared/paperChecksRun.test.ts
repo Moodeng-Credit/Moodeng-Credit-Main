@@ -2,7 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { keepDocumentScan } from './documentScans.ts';
 import type { Extracted } from './incomeDocs.ts';
-import { withNameSettled } from './paperChecksRun.ts';
+import { unreadChecks, withNameSettled } from './paperChecksRun.ts';
 
 // Everyone here is made up.
 // deno-lint-ignore no-explicit-any
@@ -98,3 +98,13 @@ Deno.test({ name: 'an unreadable paper that says itself it is a sample still get
    const saved = f.rpcs.find((r) => r.fn === 'document_scan_checked');
    assertEquals([saved?.args.p_checks.hold, saved?.args.p_checks.sample.length], [['sample'], 1]);
 } });
+
+Deno.test('an unreadable paper with an AI stamp: saved and held; a page of a money history is told, not held', () => {
+   const stamped = [new TextEncoder().encode('PNG trainedAlgorithmicMedia Created by Google Generative AI')];
+   assertEquals(unreadChecks('proof_request', stamped, null)?.hold, ['edited']);
+   const page = unreadChecks('statement', stamped, null);
+   assertEquals([page?.hold, /AI-made/.test(page?.made_with ?? '')], [[], true]);
+   assertEquals(unreadChecks('proof_request', [new Uint8Array([1, 2])], null), null);
+   // "Sample" on the paper itself still goes first.
+   assertEquals(unreadChecks('proof_request', stamped, { level: 'fake', words: ['SAMPLE'] })?.hold.includes('sample'), true);
+});
