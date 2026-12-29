@@ -289,10 +289,17 @@ function whereIsLive(file: string, live: Uint8Array, change: Change): { known: b
          .filter(Boolean)
    );
    const earlier: string[] = [];
-   for (const line of gitText(['log', '-80', '--format=%H%x09%s', change.next, '--', file]).split('\n').filter(Boolean)) {
-      const [sha, subject] = line.split('\t');
-      if (git(['rev-parse', `${sha}:${file}`]).stdout.trim() === blob) return { known: true, earlier };
+   // One call: every commit that changed the file, with the version it left behind.
+   const log = gitText(['log', '-400', '--first-parent', '-m', '--no-abbrev', '--raw', '--format=%x01%H%x09%s', change.next, '--', file]);
+   for (const entry of log.split('\u0001').filter(Boolean)) {
+      const [head, ...rest] = entry.split('\n');
+      const [sha, subject] = head.split('\t');
+      const raw = rest.find((line) => line.startsWith(':'));
+      const after = raw?.split(' ')[3];
+      const before = raw?.split(' ')[2];
+      if (after === blob) return { known: true, earlier };
       if (!mine.has(sha)) earlier.push(nameOfMerge(subject ?? ''));
+      if (before === blob) return { known: true, earlier };
    }
    return { known: false, earlier: [] };
 }
@@ -417,7 +424,8 @@ function buildOnTop(fn: string, change: Change, beforeDir: string, buildDir: str
 // ---------- type check ----------
 
 function denoCheck(dir: string, fn: string): { ran: boolean; errors: string[]; raw: string } {
-   const r = run([DENO, 'check', `${ROOT}/${fn}/index.ts`], { cwd: dir, timeoutMs: 15 * 60_000 });
+   const config = fs.existsSync(path.join(dir, ROOT, 'deno.json')) ? ['--config', `${ROOT}/deno.json`] : [];
+   const r = run([DENO, 'check', ...config, `${ROOT}/${fn}/index.ts`], { cwd: dir, timeoutMs: 15 * 60_000 });
    if (r.failedToStart) return { ran: false, errors: [], raw: 'deno is not installed' };
    const errors = typeErrors(r.text);
    if (r.code !== 0 && errors.length === 0) return { ran: false, errors: [], raw: r.text.trim().slice(-1200) };
