@@ -297,7 +297,16 @@ function ReachedSheet({
 }
 
 /** helper: mounted on the follow-up helper's own page (/follow-up, "Calls" tab): no links into the admin pages. */
-export default function CallTodaySection({ preview, helper = false }: { preview?: CallTodayPreview; helper?: boolean }) {
+export default function CallTodaySection({
+   preview,
+   helper = false,
+   onSaved
+}: {
+   preview?: CallTodayPreview;
+   helper?: boolean;
+   /** A tap was saved: the follow-up page shows its little film. */
+   onSaved?: (outcome: CallOutcome, day: string | null) => void;
+}) {
    const [state, setState] = useState<CallQueueState | null>(preview ? preview.state : null);
    const [failed, setFailed] = useState(false);
    const [busy, setBusy] = useState<string | null>(null);
@@ -342,6 +351,7 @@ export default function CallTodaySection({ preview, helper = false }: { preview?
       setBusy(null);
       // A list read before this tap would put the person back: read it again instead.
       if (reading.current) void load();
+      if (status === 'saved') onSaved?.(outcome, day ?? null);
       if (status === 'saved' && outcome === 'wrong_number') {
          // The row stays: no number now, their chat line instead; "Undo" right here.
          setUndo((u) => ({ ...u, [row.user_id]: row.phone }));

@@ -18,15 +18,18 @@ export function MoodengFilm({
    scene,
    size = 170,
    onEnd,
+   always = false,
    className = ''
 }: {
    scene: FilmScene;
    size?: number;
    /** Called when a film that plays once has reached its last frame. Never called for a loop. */
    onEnd?: () => void;
+   /** Team pages only: plays also when the phone asks for less motion (George 2026-12-29, "Play it anyway"). */
+   always?: boolean;
    className?: string;
 }) {
-   const still = useFilmStill();
+   const still = useFilmStill() && !always;
    const timeline = useMemo(() => filmTimeline(scene), [scene]);
    const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
    const playing = !still && loadedSrc === scene.src;

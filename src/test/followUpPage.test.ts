@@ -68,7 +68,7 @@ describe('follow-up page (sample)', () => {
    it('shows the pay box, the tabs and the card sections', () => {
       // The pay card: this month's amount on one ticket, the most she can earn on the other.
       const pay = container.querySelector('[aria-label="Your pay"]')!;
-      expect(pay.textContent).toContain('My Pay');
+      expect(text()).toContain('My pay$56.50');
       expect(pay.textContent).toContain('This month so far$56.50');
       expect(pay.textContent).toContain('$100most in a month');
       expect(pay.textContent).toContain('Last month: $82.50');
@@ -107,7 +107,7 @@ describe('follow-up page (sample)', () => {
    });
 
    it('finds a person on any list by name or number, and says who is left today', async () => {
-      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toMatch(/^\d+ left today/);
+      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toMatch(/^\d+ left on this list today$/);
       const box = container.querySelector<HTMLInputElement>('input[type="search"]')!;
       const headings = () => Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
       await typeInto(box, '0917 000 0001');
@@ -217,7 +217,7 @@ describe('follow-up page (sample)', () => {
       await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
       const titles = Array.from(container.querySelectorAll('[role="tabpanel"] h2')).map((h) => h.textContent);
       expect(titles.slice(0, 2)).toEqual(['Due today and in the next 3 days', 'Due in 4 to 10 days']);
-      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toBe('1 left today · 1 done');
+      expect(container.querySelector('[data-testid="follow-up-today"]')!.textContent).toBe('1 left on this list today');
       expect(container.querySelectorAll('[data-testid="follow-up-extend"]')).toHaveLength(1);
       expect(container.querySelector('[data-testid="follow-up-extend"]')!.textContent).toContain('1 week: +$1, pays $30.00 by Dec 27');
    });
