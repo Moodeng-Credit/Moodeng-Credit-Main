@@ -22,6 +22,7 @@ import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
+import { saveFileChecks } from './fileChecks.ts';
 import { ENHANCER_NOTE, fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
@@ -57,7 +58,7 @@ import {
    type WordsPhoto
 } from './garbledWords.ts';
 import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
-import { SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
+import { type PrintPhoto, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
 import { DecidedMeanwhile, GAVE_UP_LINE, KILLED_AFTER_MS, PAPER_RETRY_KEY, paperRetryOn, TEAM_ONLY_LINE, WAIT_LINE, waitAfter, waitingError } from './paperWait.ts';
@@ -1810,9 +1811,9 @@ export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8
  * What the "is this a sample" check looks at: the photos, and the PDFs whose words can't be searched because their text
  * layer is broken. `texts` = pdfWords(files), one for each PDF. Pure.
  */
-export const photosForSample = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): WordsPhoto[] => [
-   ...photosForWords(files),
-   ...files.filter((f) => f.mime === 'application/pdf').filter((_f, i) => brokenPdfText([texts[i] ?? '']))
+export const photosForSample = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): PrintPhoto[] => [
+   ...files.flatMap((f, file) => photosForWords([f]).map((photo) => ({ ...photo, file }))),
+   ...files.filter((f) => f.mime === 'application/pdf').filter((_f, i) => brokenPdfText([texts[i] ?? ''])).map((f) => ({ ...f, file: files.indexOf(f) }))
 ];
 
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
@@ -4825,6 +4826,8 @@ export const analyseIncomeDocument = async (
    const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
    // Each file's storage path, for the copy (document_scans).
    const pathOf = new Map<Uint8Array, string>();
+   /** PDFs that came with a password, by path. */
+   const sealed = new Set<string>();
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
       if (error || !blob)
@@ -4840,6 +4843,7 @@ export const analyseIncomeDocument = async (
       uploads.push({ name: f.name ?? f.path.split('/').pop() ?? 'file', mime: mime || 'application/octet-stream', bytes });
       if (mime === 'application/pdf') {
          let info = readPdfInfo(bytes);
+         if (info.encrypted) sealed.add(f.path);
          // They typed its password for the first read and we keep no passwords: the open copy saved then is read instead.
          if (retry && info.encrypted) {
             const { data: open } = await supabase.storage.from('income-docs').download(openPathOf(f.path));
@@ -5077,6 +5081,16 @@ export const analyseIncomeDocument = async (
    };
    // It says itself that it is not real: nothing on it counts, nothing is asked, and the account is closed by the rule.
    const print = await within(sampleRead, 100_000);
+   // The three lines the team sees on each photo and PDF (fileChecks.ts). In the background, and nothing here reads them.
+   const asSent = full;
+   void saveFileChecks(supabase, () => ({
+      files: loaded.map((f) => ({ path: pathOf.get(f.bytes) ?? f.name, mime: f.mime, bytes: f.bytes, locked: sealed.has(pathOf.get(f.bytes) ?? '') })),
+      docType: asSent.doc_type,
+      extracted: asSent,
+      print,
+      sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()),
+      account: kyc?.full_name
+   }));
    const sample = print?.sample ?? null;
    if (sample?.level === 'fake') {
       const flag = sampleFlag(sample);

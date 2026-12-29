@@ -3,8 +3,10 @@ import { type MouseEvent, type ReactNode, type RefObject, useCallback, useEffect
 import { ChevronUp, ExternalLink, Maximize2 } from 'lucide-react';
 
 import { BOX_EDGE, BOX_TITLE } from '@/app/admin/scorecard/scorecardLook';
+import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink, listLink } from '@/app/admin/user/files/filesApi';
 import { notSaved, notSavedText, type SentFile, type SentItem } from '@/app/admin/user/files/filesModel';
+import '@/app/admin/user/files/paperTheatre.css';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
@@ -359,6 +361,7 @@ export function PaperInline({
    onBig: (key: string, file: number, page?: number) => void;
    onClose: () => void;
 }) {
+   const checks = useFileChecks(items.flatMap((i) => i.files));
    return (
       <section
          aria-label={`Papers: ${label}`}
@@ -397,6 +400,7 @@ export function PaperInline({
                                  <FileButtons file={file} onBig={() => big(n)} what={nameOf(n)} />
                               </div>
                            ) : null}
+                           <FileCheckLines className="fc-page" file={file} load={checks} />
                            <FileBody file={file} first={at + n === 0} name={nameOf(n)} onBig={() => big(n)} url={urls[file.path]} />
                         </div>
                      ))}

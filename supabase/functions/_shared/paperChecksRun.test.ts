@@ -54,6 +54,15 @@ Deno.test({ name: 'a copy of a paper gets its checks: their own name, nothing re
    assertEquals([saved.args.p_id, saved.args.p_checks.hold, saved.args.p_holder, saved.args.p_read], [SCAN, [], null, null]);
    assertEquals(sent.filter((u) => /ocr/.test(u)).length, 0);
    assertEquals(f.filters.includes('document_scans.neq:user_id') && f.filters.includes('income_documents.overlaps:file_hashes'), true);
+   // And each file its three answers for the viewer. The shared reader did not look at it (no switch here): no answer on the name.
+   const { p_rows, p_by } = f.rpcs.find((r) => r.fn === 'save_file_checks').args;
+   assertEquals([p_rows, p_by], [[{ path: 'a/1.png', ai: { state: 'ok' }, dates: { state: 'ok' } }], 'code']);
+} });
+
+Deno.test({ name: 'a paper our reader could not use gets them too', ...opts, fn: async () => {
+   const f = fake(false);
+   await keep(f.svc, { ...slip('LINA S VILLAR'), readable: false }, null);
+   assertEquals(f.rpcs.find((r) => r.fn === 'save_file_checks').args.p_rows.map((r: Any) => [r.path, r.ai.state, r.dates.state]), [['a/1.png', 'ok', 'cannot']]);
 } });
 
 Deno.test({ name: 'the same file from another account, and a name the second reader cannot settle: both wait for a person', ...opts, fn: async () => {

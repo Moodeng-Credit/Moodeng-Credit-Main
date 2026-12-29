@@ -327,11 +327,15 @@ Deno.test('withoutScanExtras: drops only the three scan keys; a read without the
 
 Deno.test({ name: 'an example address on a payslip: red and held for a person, never turned down, and the AI that asks them things is not told', sanitizeOps: false, sanitizeResources: false, fn: async () => {
    const saved = async (copied: Record<string, unknown>) => {
-      const { calls, opinions } = await run('off', undefined, { lines: [], company: 'Bright Bakery Inc', paid: null, ...copied });
+      const { calls, opinions, rpcs } = await run('off', undefined, { lines: [], company: 'Bright Bakery Inc', paid: null, ...copied });
       const row = calls.filter((c) => c.table === 'income_documents' && c.op === 'update').map((c) => c.payload as Record<string, unknown>).find((p) => Array.isArray(p.flags) && p.doc_checks) as Record<string, unknown>;
-      return { row, codes: (row.flags as Array<{ code: string }>).map((f) => f.code), opinions, calls };
+      return { row, codes: (row.flags as Array<{ code: string }>).map((f) => f.code), opinions, calls, files: rpcs.filter((r) => r.fn === 'save_file_checks') };
    };
    const bad = await saved({ addresses: ['123 Business Avenue, New York, NY'] });
+   // The three lines on the photo itself (fileChecks.ts), saved once and also with document_scans off.
+   const lines = (r: typeof bad) => (r.files[0].args.p_rows as Array<Record<string, { state?: string } | string>>).map((f) => [f.path, ...['ai', 'numbers', 'dates'].map((k) => (f[k] as { state?: string } | undefined)?.state)]);
+   assertEquals([bad.files.length, lines(bad)[0].slice(1)], [1, ['ok', 'bad', 'ok']]);
+   assert(String(lines(bad)[0][0]).includes('/'), 'by its path in storage');
    assert(bad.codes.includes('made_up_paper'));
    assertEquals([bad.row.risk, bad.row.verdict, bad.row.decision ?? null, (bad.row.doc_checks as { hold: string[] }).hold.includes('made_up')], ['red', 'needs_review', null, true]);
    assertEquals(/Business Avenue|template/.test(JSON.stringify([bad.row.questions, bad.opinions.map((o) => o.input)])), false);
@@ -339,6 +343,7 @@ Deno.test({ name: 'an example address on a payslip: red and held for a person, n
    // The same payslip with a real address: no new flag.
    const good = await saved({ addresses: ['12 Mabini St, Cebu'] });
    assertEquals([good.codes.includes('made_up_paper'), (good.row.doc_checks as { hold: string[] }).hold], [false, []]);
+   assertEquals(lines(good)[0].slice(1), ['ok', 'ok', 'ok']);
 } });
 
 Deno.test({ name: 'an income paper our main reader calls unreadable, with an example address: it stays with the team, in red', sanitizeOps: false, sanitizeResources: false, fn: async () => {

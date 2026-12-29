@@ -179,35 +179,48 @@ export const readLinesWith =
    };
 
 /** What the words on a send say: is it a sample, and what is printed on each photo and PDF (paperFake.ts). */
-export type PaperPrint = { sample: SampleFound | null; printed: Printed[] };
+export type PaperPrint = {
+   sample: SampleFound | null;
+   printed: Printed[];
+   /** The same for each photo that was looked at, and each PDF's text, so a find can be shown on its own file (fileChecks.ts). */
+   photos?: Array<{ /** Its place in the send. */ file?: number; /** false = the reader gave no answer. */ read: boolean; sample: SampleFound | null; printed: Printed | null }>;
+   texts?: Array<{ words: boolean; sample: SampleFound | null; printed: Printed }>;
+};
+/** A photo of a send, or one inside a PDF of it. `file` = which file of the send it is. */
+export type PrintPhoto = WordsPhoto & { file?: number };
 /**
  * One photo. A find is read a second time: a sample must be seen by both reads, and an example address the second read
  * does not see is left out. No answer the second time: the address stays, because all it does is ask a person to look.
  */
-const lookAt = async (photo: WordsPhoto, read: ReadPrint): Promise<{ sample: SampleFound | null; printed: Printed | null }> => {
+const lookAt = async (photo: PrintPhoto, read: ReadPrint): Promise<{ file?: number; read: boolean; sample: SampleFound | null; printed: Printed | null }> => {
    const first = await read(photo).catch(() => null);
-   if (!first) return { sample: null, printed: null };
+   const on = { ...(photo.file === undefined ? {} : { file: photo.file }), read: first !== null };
+   if (!first) return { ...on, sample: null, printed: null };
    const signs = signsIn(first.lines);
    const address = worthSecondLook(first.printed);
-   if (!sampleOf(signs) && !address) return { sample: null, printed: first.printed };
+   if (!sampleOf(signs) && !address) return { ...on, sample: null, printed: first.printed };
    const second = await read(photo).catch(() => null);
    return {
+      ...on,
       sample: sampleOf(signs) ? sampleOf(inBoth(signs, signsIn(second?.lines ?? []))) : null,
       printed: address && second ? afterSecondLook(first.printed, second.printed) : first.printed
    };
 };
 /** The worst find over all photos and PDF texts of a send, and what is printed on them. Never throws. */
-export const readPrint = async (photos: readonly WordsPhoto[], texts: readonly string[], read: ReadPrint): Promise<PaperPrint> => {
+export const readPrint = async (photos: readonly PrintPhoto[], texts: readonly string[], read: ReadPrint): Promise<PaperPrint> => {
    const seen = await Promise.all(photos.slice(0, SAMPLE_MAX_PHOTOS).map((photo) => lookAt(photo, read)));
-   const found = [...texts.map((t) => sampleOf(signsIn(t.split('\n')))), ...seen.map((s) => s.sample)].filter((f): f is SampleFound => f !== null);
+   const inTexts = texts.map((t) => ({ words: t.trim().length > 0, sample: sampleOf(signsIn(t.split('\n'))), printed: printedInText(t) }));
+   const found = [...inTexts, ...seen].map((s) => s.sample).filter((f): f is SampleFound => f !== null);
    return {
       sample: found.find((f) => f.level === 'fake') ?? found[0] ?? null,
-      printed: [...texts.map(printedInText), ...seen.flatMap((s) => s.printed ?? [])]
+      printed: [...inTexts.map((t) => t.printed), ...seen.flatMap((s) => s.printed ?? [])],
+      photos: seen,
+      texts: inTexts
    };
 };
 
 /** No key = the PDF texts only. Null = could not look at all. Never throws. */
-export const sampleIn = async (photos: readonly WordsPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
+export const sampleIn = async (photos: readonly PrintPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
    try {
       const made = madeWithChatGpt(photos);
       if (made) return { sample: made, printed: texts.map(printedInText) };
