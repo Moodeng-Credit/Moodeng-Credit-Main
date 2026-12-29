@@ -287,7 +287,7 @@ older than 7 days is off this page but not lost.
 yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
 **Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
-same moment, and about 1 second more with the dots in it. `admin_stuck_people`, `admin_stuck_page`, `admin_people_paths` and the two
+same moment, and with the dots in it about 1 second more on the test database (expected about 2 on live). `admin_stuck_people`, `admin_stuck_page`, `admin_people_paths` and the two
 for a few people may take 25 seconds, not the usual 8 (`statement_timeout` on the function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
 the live database: it slows everything down, borrowers too.
 
