@@ -3236,13 +3236,22 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
    return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
 };
 
+const readsLine = (votes: readonly string[]): string =>
+   votes.length < 2
+      ? `1 AI read: ${votes.join('')}`
+      : votes.every((v) => v === votes[0])
+        ? `${votes.length} AI reads agree: ${votes[0]}`
+        : `AI reads differ: ${votes.join(', ')}`;
+/** A text for Telegram without the row numbers ("[T2, T7]"): the rows are only on the Admin page. Pure. */
+export const withoutRowCodes = (text: string): string => text.replace(/[ \t]*\[\s*T\d+(?:\s*[,–-]\s*T\d+)*\s*…?\s*\]/g, '');
+
 /**
  * The opinion as it goes out in the Telegram reply and the Discord post. `unproven` = part of the proof is still
  * missing: its notes and questions stay, but not a "lend" next to "not proven yet". Pure.
  */
 export const opinionText = (o: AiDirection, unproven = false) =>
    [
-      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
+      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${readsLine(o.votes)} · with their history)`,
       o.note,
       ...(o.mismatches ?? []).map((m) => `🔀 Doesn't fit: ${m}`),
       ...o.ask.map((q) => `❓ ${q}`)
@@ -4650,7 +4659,7 @@ export const analyseIncomeDocument = async (
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (body: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
-      const text = resultPost(body, { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
+      const text = resultPost(withoutRowCodes(body), { who, whoLine, loanLine }, retry ? 'read again' : pingLost ? 'lost' : 'posted');
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
          await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>

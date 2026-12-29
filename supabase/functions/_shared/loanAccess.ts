@@ -895,9 +895,9 @@ export const loanAccessStampHeader = (decision: LoanAccessDecision | 'attended' 
       : decision === 'came'
         ? `✅ SHOWED UP — ${name} came to the call. No yes for a loan yet`
       : decision === 'rejected'
-        ? `🚫 REJECTED — ${name}'s application is closed`
+        ? `❌ REJECTED — ${name}'s application is closed`
         : decision === 'no_show'
-          ? `❌ NO-SHOW — ${name} was asked to book a new call`
+          ? `🚫 NO-SHOW — ${name} was asked to book a new call`
           : decision === 'corrected'
             ? `✅ SHOWED UP — no-show corrected; ${name} was told to ignore the rebook message`
             : `✅ SHOWED UP — ${name}'s attendance is recorded`;
