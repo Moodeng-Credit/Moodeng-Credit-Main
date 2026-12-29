@@ -102,7 +102,7 @@ describe('recordings', () => {
    it('the calls that carry the answer never keep their body', () => {
       for (const fn of ['save_pay_route', 'pay_route_state', 'my_papers', 'admin_user_dossier']) expect(isPayAnswerUrl(base + fn)).toBe(true);
       expect(isPayAnswerUrl(base + 'my_tier')).toBe(false);
-      for (const fn of ['admin_people_paths', 'admin_people_standing', 'admin_stuck_person']) expect(isPayAnswerUrl(base + fn)).toBe(true);
+      for (const fn of ['admin_people_paths', 'admin_people_standing', 'admin_stuck_page', 'admin_stuck_people', 'admin_stuck_person']) expect(isPayAnswerUrl(base + fn)).toBe(true);
       expect(isPayAnswerUrl('https://x.supabase.co/functions/v1/person-update')).toBe(true);
       expect(isPayAnswerUrl('https://x.supabase.co/functions/v1/close-people')).toBe(true);
    });

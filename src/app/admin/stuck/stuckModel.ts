@@ -48,7 +48,9 @@ export type StuckFacts = {
    /** Before the interview is sent: when we checked in with them since the last thing they did. */
    check_in_at?: string | null;
    request?: { amount?: number | string | null; hold?: string | null } | null;
-   /** A group with its evidence, never a number. */
+   /** The facts behind their dots, when the list brought them along (public.admin_stuck_page). */
+   path?: PathFacts | null;
+   /** A group with its evidence, never a number. Only on who stopped lately or waits for our yes or no. */
    risk?: { group?: string | null; label?: string | null; evidence?: string[] | null } | null;
 };
 /** Only where somebody stands: whose move it is, since when, and the sentence. */
@@ -593,6 +595,8 @@ const isMissing =
       );
    };
 export const isListMissing = isMissing('admin_stuck_people');
+/** The list with the dots in it is not there yet: the list and the dots come apart. */
+export const isPageMissing = isMissing('admin_stuck_page');
 
 /** The dots' own function is not there yet: the list stays, without dots. */
 export const isPathsMissing = isMissing('admin_people_paths');
