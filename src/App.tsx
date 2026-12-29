@@ -102,6 +102,8 @@ const DirectRepay = /* @__PURE__ */ lazyPage(() => import('@/views/repay/DirectR
 const DocumentsPage = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page'));
 const DocumentsPreview = /* @__PURE__ */ lazyPage(() => import('@/app/documents/page').then((m) => ({ default: m.DocumentsPreview })));
 const FollowUpPage = /* @__PURE__ */ lazyPage(() => import('@/app/follow-up/page'));
+const RecruitPage = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/page'));
+const RecruitTeamPreview = /* @__PURE__ */ lazyPage(() => import('@/app/recruit/TeamPreview'));
 const ForgotPassword = /* @__PURE__ */ lazyPage(() => import('@/app/forgot-password/page'));
 const FundWalletPreview = /* @__PURE__ */ lazyPage(() => import('@/views/fund/FundWalletPreview'));
 const Guide = /* @__PURE__ */ lazyPage(() => import('@/app/guide/page'));
@@ -803,6 +805,17 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
+            {/* Finds and writes to possible affiliates (app_private.recruiters). Shut for everyone without a row there. */}
+            <Route
+               path="/recruit"
+               element={
+                  <ProtectedRoute>
+                     <RecruitPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/recruit-preview" element={<RecruitPage sample />} /> : null}
+            {import.meta.env.DEV ? <Route path="/recruit-team-preview" element={<RecruitTeamPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route

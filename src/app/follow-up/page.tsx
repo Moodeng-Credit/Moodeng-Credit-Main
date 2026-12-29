@@ -2,12 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import CallTodaySection from '@/app/admin/CallTodaySection';
 import MahjidCalls from '@/app/follow-up/MahjidCalls';
+import {
+   BUTTON,
+   BUTTON_MAIN,
+   BUTTON_QUIET,
+   ContractGate,
+   ContractPanel,
+   CopyButton,
+   copyText,
+   MUTED,
+   PURPLE_GRADIENT,
+   SOFT_PANEL,
+   TAG,
+   WARN
+} from '@/app/follow-up/shared';
 import { previewHelperCallRows } from '@/lib/callQueue';
 import {
    addDays,
@@ -20,8 +34,6 @@ import {
    canWait,
    contactBy,
    contactLine,
-   type ContractBlock,
-   contractBlocks,
    doneCountsLine,
    extendChoices,
    extendDetails,
@@ -32,7 +44,6 @@ import {
    FOLLOW_UP_SAMPLE_CONTRACT,
    type FollowUpBoard,
    type FollowUpChannel,
-   type FollowUpContract,
    followUpErrorKind,
    type FollowUpKind,
    type FollowUpLogEntry,
@@ -54,14 +65,10 @@ import {
    rowParts,
    saveFollowUpResult,
    shortDay,
-   signedWhen,
-   signErrorKind,
    signFollowUpContract,
-   signNameProblem,
    SOON_CONTACT_DAYS,
    splitRows,
    summaryLines,
-   tidyName,
    todayCounts,
    whatsAppLink,
    whatsAppTextLink
@@ -99,14 +106,10 @@ const LISTS: readonly FollowUpKind[] = ['overdue', 'soon', 'new'];
 const isTab = (v: string | null): v is Tab =>
    v === 'mahjid' || v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
 
-const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
-const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
-
 /*
  * The look of /affiliate (the Figma invite screen): purple hero, a gradient card with white tickets, italic section
  * titles, one white list per section with rows and pills. Buttons are purple; gold is not used here.
  */
-const PURPLE_GRADIENT = 'linear-gradient(77deg, #9584ff, #6b55f7)';
 const CARD_GRADIENT = 'linear-gradient(160deg, #8f7dff 0%, #6b55f7 55%, #5a44e6 100%)';
 const HERO_GRADIENT = 'linear-gradient(180deg, #7f86f6 0%, #8c94f7 100%)';
 const SECTION_TITLE = 'text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]';
@@ -118,8 +121,6 @@ const PILL_TONE = {
    quiet: 'bg-[#f1eff4] text-[#7b6b8c] dark:bg-[#2a2235] dark:text-[#cfc4dd]',
    good: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
 } as const;
-const SOFT_PANEL = 'rounded-[14px] bg-[#f6f3ff] p-3 dark:bg-[#241e33]';
-const TAG = 'inline-block -rotate-2 rounded-[6px] bg-[#e6dcff] px-2 py-0.5 text-[12px] font-extrabold italic text-[#6b55f7]';
 const TICKET = 'rounded-[14px] bg-gradient-to-b from-white to-[#ece8ff]';
 
 function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
@@ -213,71 +214,8 @@ function Shell({
    );
 }
 
-const BUTTON =
-   'inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[15px] font-extrabold active:scale-[0.98]';
-/** The first contact button on a card: purple, as on /affiliate. The others are quiet. */
-const BUTTON_MAIN = 'text-white';
-const BUTTON_QUIET = 'bg-[#ece9ff] text-[#6b55f7] dark:bg-[#2a2448] dark:text-[#b3a6ff]';
-
 const TEXT_BUTTON =
    'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
-
-/**
- * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
- * API). False when both fail.
- */
-/** The old way to copy (a hidden text box). It must run inside the tap itself, so it is tried first. */
-function copyWithTextBox(text: string): boolean {
-   try {
-      const area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', '');
-      // Outside the page wrapper: mask it for session replays too.
-      area.className = 'ph-no-capture';
-      area.setAttribute('data-clarity-mask', 'true');
-      area.style.position = 'fixed';
-      area.style.top = '-1000px';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      area.focus();
-      area.select();
-      // iOS often selects nothing with select() alone.
-      area.setSelectionRange(0, text.length);
-      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
-      area.remove();
-      return ok;
-   } catch {
-      return false;
-   }
-}
-
-async function copyText(text: string): Promise<boolean> {
-   // In-app browsers (Messenger, Facebook) often refuse the clipboard API, and by the time it refuses the tap
-   // no longer counts. So the text-box way goes first, while the tap is still live.
-   if (copyWithTextBox(text)) return true;
-   try {
-      if (navigator.clipboard?.writeText) {
-         await navigator.clipboard.writeText(text);
-         return true;
-      }
-   } catch {
-      // Both ways failed: the caller tells her to press and hold the text.
-   }
-   return false;
-}
-
-function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
-   return (
-      <button
-         type="button"
-         onClick={onCopy}
-         className="inline-flex min-h-[44px] min-w-[84px] items-center justify-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-extrabold text-[#6b55f7] shadow-[0_2px_0_rgba(107,85,247,0.18)] active:scale-[0.98] dark:bg-[#2a2448] dark:text-[#b3a6ff]"
-      >
-         <Copy className="h-4 w-4 shrink-0" aria-hidden />
-         <span>{copied ? 'Copied' : 'Copy'}</span>
-      </button>
-   );
-}
 
 /** "Messages": ready texts to copy or send on WhatsApp, what to say on a call, and the number to copy. */
 function MessagesPanel({
@@ -900,216 +838,6 @@ function LogList({ log, everyone }: { log: FollowUpLogEntry[]; everyone: boolean
                );
             })}
          </ul>
-      </section>
-   );
-}
-
-/** The contract text. Part titles, section titles, paragraphs and lists; never HTML from the text. */
-function ContractText({ contract }: { contract: FollowUpContract }) {
-   const blocks: { id: string; block: ContractBlock }[] = [];
-   for (const block of contractBlocks(contract.body)) blocks.push({ id: `b${blocks.length}`, block });
-   return (
-      <div className="text-[15px] leading-[23px] text-[#3d3347] dark:text-[#e6def2]">
-         {blocks.map(({ id, block }) => {
-            if (block.kind === 'part') {
-               return (
-                  <h3 key={id} className="mt-6 text-[19px] font-extrabold italic leading-6 text-[#6b55f7] dark:text-[#b3a6ff]">
-                     {block.text}
-                  </h3>
-               );
-            }
-            if (block.kind === 'section') {
-               return (
-                  <h4 key={id} className="mt-5 text-[16px] font-extrabold leading-[22px] text-[#2f2540] dark:text-white">
-                     {block.text}
-                  </h4>
-               );
-            }
-            if (block.kind === 'list') {
-               const items: { id: string; text: string }[] = [];
-               for (const text of block.items) items.push({ id: `${id}-${items.length}`, text });
-               return (
-                  <ul key={id} className="mt-2 list-disc space-y-2 pl-5">
-                     {items.map((item) => (
-                        <li key={item.id}>{item.text}</li>
-                     ))}
-                  </ul>
-               );
-            }
-            return (
-               <p key={id} className="mt-3">
-                  {block.text}
-               </p>
-            );
-         })}
-      </div>
-   );
-}
-
-const SIGN_FAILED = {
-   changed: 'The contract changed. Read it again, then sign.',
-   name: 'Type your first name and last name',
-   other: 'Not saved. Check your internet and try again.'
-} as const;
-
-/**
- * First visit: the whole contract, then "I agree" + her typed full name. Nothing else on the page until she
- * signs (the server sends no lists before that).
- */
-function ContractGate({
-   contract,
-   onSign,
-   onChanged
-}: {
-   contract: FollowUpContract;
-   onSign: (name: string) => Promise<void>;
-   onChanged: () => void;
-}) {
-   const [agree, setAgree] = useState(false);
-   const [name, setName] = useState('');
-   const [busy, setBusy] = useState(false);
-   const [error, setError] = useState<string | null>(null);
-
-   const submit = async () => {
-      if (busy) return;
-      if (!agree) {
-         setError('Tick the box first');
-         return;
-      }
-      const problem = signNameProblem(name);
-      if (problem) {
-         setError(problem);
-         return;
-      }
-      setBusy(true);
-      setError(null);
-      try {
-         await onSign(tidyName(name));
-      } catch (e) {
-         const kind = signErrorKind(e);
-         setError(SIGN_FAILED[kind]);
-         if (kind === 'changed') {
-            setAgree(false);
-            onChanged();
-         }
-      } finally {
-         setBusy(false);
-      }
-   };
-
-   return (
-      <section className="rounded-[18px] bg-dv2-card p-5 shadow-[0_8px_24px_rgba(107,85,247,0.12)]" aria-label="Your contract">
-         <span className={TAG}>Before you start</span>
-         <h2 className="mt-2 text-[24px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
-         <p className={clsx('mt-1 text-[15px] leading-[21px]', MUTED)}>Read it all. Then sign at the bottom.</p>
-         <ContractText contract={contract} />
-         {contract.company_signer ? (
-            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
-         ) : null}
-         <form
-            className={clsx(SOFT_PANEL, 'mt-5 p-4')}
-            onSubmit={(e) => {
-               e.preventDefault();
-               void submit();
-            }}
-         >
-            <h3 className="text-[18px] font-extrabold italic leading-6 text-[#2f2540] dark:text-white">Sign</h3>
-            <label className="mt-3 flex min-h-[44px] cursor-pointer items-start gap-3 text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
-               <input
-                  type="checkbox"
-                  checked={agree}
-                  onChange={(e) => {
-                     setAgree(e.target.checked);
-                     setError(null);
-                  }}
-                  className="mt-0.5 h-6 w-6 shrink-0 accent-[#6b55f7]"
-               />
-               <span>I have read this contract and I agree to it.</span>
-            </label>
-            <label className="mt-4 block text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe6]" htmlFor="follow-up-sign-name">
-               Type your full name to sign
-            </label>
-            <input
-               id="follow-up-sign-name"
-               type="text"
-               value={name}
-               onChange={(e) => {
-                  setName(e.target.value);
-                  setError(null);
-               }}
-               maxLength={80}
-               autoComplete="name"
-               autoCapitalize="words"
-               spellCheck={false}
-               placeholder="First name and last name"
-               className="mt-1.5 block min-h-[50px] w-full rounded-[12px] border border-[#d9d2ee] bg-white px-3.5 text-[18px] font-semibold italic text-[#2f2540] placeholder:font-normal placeholder:not-italic placeholder:text-[#a79bb8] focus:border-[#6b55f7] focus:outline-none dark:border-[#3a3150] dark:bg-[#1b1626] dark:text-white"
-            />
-            {error ? (
-               <p role="alert" className={clsx('mt-2 text-[14px] font-semibold leading-5', WARN)}>
-                  {error}
-               </p>
-            ) : null}
-            <button
-               type="submit"
-               disabled={busy}
-               className={clsx(BUTTON, BUTTON_MAIN, 'mt-4 w-full disabled:opacity-60')}
-               style={{ backgroundImage: PURPLE_GRADIENT }}
-            >
-               {busy ? 'Signing…' : 'Sign and start'}
-            </button>
-            <p className={clsx('mt-3 text-[13px] leading-[18px]', MUTED)}>
-               We save your name, the date and this text. You can read it any time in the Contract tab.
-            </p>
-         </form>
-      </section>
-   );
-}
-
-/** The Contract tab: who signed and when, then the text she signed. */
-function ContractPanel({ contract }: { contract: FollowUpContract }) {
-   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-   const signedLine =
-      contract.signed && contract.signed_name && contract.signed_at
-         ? `Signed by ${contract.signed_name} on ${signedWhen(contract.signed_at)} (Philippine time)`
-         : null;
-   const onCopy = () => {
-      const parts = [contract.title, contract.body];
-      if (contract.company_signer) parts.push(`For Moodeng: ${contract.company_signer}`);
-      if (signedLine) parts.push(signedLine);
-      void copyText(parts.join('\n\n')).then((ok) => setCopied(ok ? 'yes' : 'failed'));
-   };
-   return (
-      <section className="mt-5 rounded-[18px] bg-dv2-card p-5" aria-label="Your contract">
-         {signedLine ? (
-            <div className={clsx(SOFT_PANEL, 'flex items-start gap-2.5')}>
-               <span
-                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
-                  style={{ backgroundImage: PURPLE_GRADIENT }}
-                  aria-hidden
-               >
-                  <Check className="h-4 w-4" strokeWidth={3} />
-               </span>
-               <p className="text-[15px] font-semibold leading-[21px] text-[#3d3347] dark:text-[#e6def2]">
-                  Signed by <span className="italic">{contract.signed_name}</span>
-                  <span className={clsx('block text-[13px] font-normal', MUTED)}>
-                     {signedWhen(contract.signed_at ?? '')} (Philippine time)
-                  </span>
-               </p>
-            </div>
-         ) : (
-            <p className={clsx(SOFT_PANEL, 'text-[15px] font-semibold', WARN)}>Not signed yet</p>
-         )}
-         <h2 className="mt-4 text-[22px] font-black italic leading-7 text-[#2f2540] dark:text-white">{contract.title}</h2>
-         <ContractText contract={contract} />
-         {contract.company_signer ? (
-            <p className={clsx('mt-6 text-[14px] leading-5', MUTED)}>For Moodeng: {contract.company_signer}</p>
-         ) : null}
-         <div className="mt-4 flex items-center gap-3">
-            <CopyButton copied={copied === 'yes'} onCopy={onCopy} />
-            {copied === 'failed' ? (
-               <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Could not copy. Press and hold the text.</p>
-            ) : null}
-         </div>
       </section>
    );
 }

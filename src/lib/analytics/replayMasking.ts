@@ -104,9 +104,9 @@ export const redactHeaders = (headers?: Record<string, string>) => {
 };
 
 // The team helper's follow-up board and contact log: other borrowers' names, numbers, what they owe and notes.
-// Also her contract and the name she signs it with.
+// Also her contract and the name she signs it with. And /recruit: the pages of people who did not ask to be on a list.
 const FOLLOW_UP_URL =
-   /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result|sign_followup_contract|team_followup_updates|followup_mahjid_list|followup_mahjid_save)\b/i;
+   /\/rpc\/(my_followup_board|admin_followup_board|log_followup_contact|save_followup_result|sign_followup_contract|team_followup_updates|followup_mahjid_list|followup_mahjid_save|my_recruit_board|admin_recruit_board|recruit_[a-z_]+|sign_recruiter_contract)\b/i;
 
 // The agency flow (@/lib/agency): the company page's calls carry the private link's secret (p_token) and come
 // back with staff names and amounts; the worker's calls carry her staff code and the words she agreed to; the
