@@ -3,6 +3,9 @@
 // change without uploading the 50+ functions that bundle telegram.ts. This file asks, and does what the answer says.
 // No answer, or the plan switched off = the post goes out exactly as it did before.
 
+// The site's type check reads this file too, and it does not know Deno.
+declare const Deno: { env: { get(name: string): string | undefined } };
+
 export type TeamPlan = {
    on: boolean;
    /** false = not posted, only saved and counted. */
