@@ -116,7 +116,8 @@
          (function () {
             try {
                var page = location.pathname.replace(/\/$/, '');
-               if (page !== '/repay' && page !== '/dashboard') return;
+               var admin = /^\/admin(\/|$)/.test(page);
+               if (page !== '/repay' && page !== '/dashboard' && !admin) return;
                if (localStorage.getItem('moodeng.askEarlyOff')) return;
                var base = '%VITE_SUPABASE_URL%'.trim().replace(/\/$/, '');
                var key = '%VITE_SUPABASE_PUBLISHABLE_KEY%'.trim();
@@ -138,7 +139,7 @@
                var id = session.user && session.user.id;
                // The big picture at the top of the page: start it now too, or it waits for the app and (on Repay) the loans.
                // No priority given: the app file goes first. Same addresses as in Repay.tsx and dashboard-v2/assets.ts.
-               if (id) {
+               if (id && !admin) {
                   var picture = document.createElement('link');
                   picture.rel = 'preload';
                   picture.as = 'image';
@@ -170,8 +171,16 @@
                   return ask('POST', '/rest/v1/rpc/' + fn, uses, { 'Content-Profile': 'public', 'Content-Type': 'application/json' });
                };
 
-               ask('GET', '/auth/v1/user', 1, { 'X-Supabase-Api-Version': '2024-01-01' });
+               // The admin asks who is signed in once more, for its own check.
+               ask('GET', '/auth/v1/user', admin ? 2 : 1, { 'X-Supabase-Api-Version': '2024-01-01' });
                var me = read('users?select=*&id=eq.' + id, 2);
+               if (admin) {
+                  // The database only answers for the team; anybody else gets an empty list, as from the app.
+                  read('admin_users?select=id%2Cuser_id%2Crole%2Cactive%2Cdisplay_name&user_id=eq.' + id + '&active=eq.true', 1);
+                  // The last answer the database kept, for the seconds until the new one is there (stuck/stuckApi.ts).
+                  if (page === '/admin/stuck') call('admin_stuck_saved', 1);
+                  return;
+               }
                read('loans?select=*&or=%28borrower_user_id.eq.' + id + '%2Clender_user_id.eq.' + id + '%29&order=created_at.desc', 1);
                read('loans?select=*&borrower_user_id=eq.' + id + '&loan_status=eq.Lent&repayment_status=neq.Paid', 1);
                call('my_loan_fee_discounts', 3);

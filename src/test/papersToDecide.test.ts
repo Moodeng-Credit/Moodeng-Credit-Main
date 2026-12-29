@@ -23,8 +23,8 @@ import { orderGroups } from '@/app/admin/home/homeWorkModel';
 import type { LinkAnswer } from '@/app/admin/proof/linkMarks';
 import { forgetLinkAnswers, getAppLinks, loadLinkAnswers } from '@/app/admin/proof/linkMarksApi';
 
-const stuck = vi.hoisted(() => ({ load: async (): Promise<unknown> => ({ on: false }) }));
-vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStuckPeople: () => stuck.load(), OLD_LIST_OK_MS: 600_000 }));
+const stuck = vi.hoisted(() => ({ load: async (_ids: string[]): Promise<Map<string, unknown> | null> => null }));
+vi.mock('@/app/admin/stuck/stuckApi', () => ({ loadStandings: (ids: string[]) => stuck.load(ids) }));
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 const reads: Record<string, { data: unknown; error: unknown }> = {};
 vi.mock('@/lib/supabase/client', () => ({
@@ -285,15 +285,28 @@ describe('whose turn it is, from Stuck people', () => {
       expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: true })).toBe('AI score 80 of 100');
       expect(why({ asked_at: '2026-11-29T00:00:00Z', answered: false })).toBe('AI score 80 of 100 · asked on Messenger, never answered');
    });
-   it('leaves nobody out when that list cannot be read', async () => {
+   it('asks only about the people a yes or no waits for', async () => {
+      const asked: string[][] = [];
+      stuck.load = async (ids) => {
+         asked.push(ids);
+         return new Map();
+      };
+      const done = { ...scored, id: 's-done', user_id: 'u-done', user: { ...scored.user, loan_access_status: 'approved' } };
+      const noAccount = { ...scored, id: 's-no-account', user_id: null, user: null };
+      reads.pre_screenings = { data: [scored, done, noAccount], error: null };
+      expect((await loadPreScreeningsToDecide()).map((p) => p.id)).toEqual([scored.id, 's-no-account']);
+      expect(asked).toEqual([['u2']]);
+      stuck.load = async () => null;
+   });
+   it('leaves nobody out when that cannot be read', async () => {
       reads.pre_screenings = { data: [scored], error: null };
       stuck.load = async () => {
          throw new Error('down');
       };
       expect((await loadPreScreeningsToDecide()).map((p) => p.why)).toEqual(['AI score 80 of 100']);
-      stuck.load = async () => ({ on: true, facts: [{ user_id: 'u2', stage: 'asked', whose: 'them', since: new Date().toISOString() }] });
+      stuck.load = async () => new Map([['u2', { stage: 'asked', whose: 'them', since: new Date().toISOString() }]]);
       expect(await loadPreScreeningsToDecide()).toEqual([]);
-      stuck.load = async () => ({ on: false });
+      stuck.load = async () => null;
    });
 });
 

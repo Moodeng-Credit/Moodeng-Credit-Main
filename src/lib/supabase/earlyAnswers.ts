@@ -1,6 +1,6 @@
 /**
- * index.html (script "ask-early") asks our database the first questions of /repay and /dashboard while the app file is
- * still downloading. The app then asks exactly what it always did, through this fetch, and gets the answer that is
+ * index.html (script "ask-early") asks our database the first questions of /repay, /dashboard and the admin while the app
+ * file is still downloading. The app then asks exactly what it always did, through this fetch, and gets the answer that is
  * already here or on its way.
  *
  * An early answer is only for the very same question by the same signed-in session, as many times as the app asks it
@@ -29,6 +29,9 @@ export const EARLY_WAIT_MS = 4_000;
 const CHANGES_NOTHING_EARLY =
    /\/rest\/v1\/rpc\/(get_\w+|my_(?!agency$)\w+|account_merge_offer|reminder_answer_state|record_milestone_completion|record_signup_\w+|register_push_subscription|set_my_timezone|sync_user_rewards|card_switches|evidence_switches|home_checkin_card|repay_source_card_state|money_goes_asks|rates_announcement|auto_repay_active_loans)$|\/functions\/v1\/(record-session-ip|check-geo|openfort-shield-session)$/;
 
+/** The kept list of Stuck people. Only the team's buttons change it, and it is used before the first one is on screen. */
+const ONLY_BUTTONS_CHANGE_IT = /\/rest\/v1\/rpc\/admin_stuck_saved$/;
+
 const inTime = <T>(promise: Promise<T>): Promise<T | null> =>
    Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), EARLY_WAIT_MS))]);
 
@@ -54,7 +57,8 @@ export const fetchWithEarlyAnswers: typeof fetch = async (input, init) => {
          if (answer?.ok) return answer.clone();
       }
    } else if (method !== 'GET' && method !== 'HEAD' && !CHANGES_NOTHING_EARLY.test(url.split('?')[0])) {
-      delete window.__moodengEarly;
+      early.asks = Object.fromEntries(Object.entries(early.asks).filter(([question]) => ONLY_BUTTONS_CHANGE_IT.test(question)));
+      if (!Object.keys(early.asks).length) delete window.__moodengEarly;
    }
    return fetch(input, init);
 };

@@ -7,7 +7,9 @@
 //   older ones whose links still work (backfillAttachments).
 // Stored in the private messenger-attachments bucket as <user id | contact-<contact id>>/<date>-<uuid>.<ext>,
 // one row per item in messenger_attachments (unique per contact + media path, so re-runs skip what's saved).
-// Videos are listed but not stored: storage is near the free plan's 1 GB. 👍 and other stickers are skipped.
+// Videos are stored too since 2026-12-29 (George: the team could not open one; Facebook's own link to a video dies after about
+// a day and a half). They go after the photos, one at a time, so a big one never holds a photo up. No AI looks at them.
+// 👍 and other stickers are skipped.
 // Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
 // (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
 // skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
@@ -24,6 +26,8 @@ type Svc = any;
 
 export const BUCKET = 'messenger-attachments';
 export const MAX_BYTES = 10 * 1024 * 1024;
+/** Also the bucket's own limit (migration 20261229120000). A phone video on Messenger is about 10 MB a minute. */
+export const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 const AT_ONCE = 5;
 
 export type OnLabel = (url: string, category: string | null) => void;
@@ -49,12 +53,13 @@ export const itemsOf = (e: { imageUrls: string[]; fileUrls: string[]; videoUrls:
 export const sniffMime = (bytes: Uint8Array, header: string) => {
    const h = header.split(';')[0].trim().toLowerCase();
    if (h && h !== 'application/octet-stream' && h !== 'binary/octet-stream') return h;
-   const head = String.fromCharCode(...bytes.subarray(0, 8));
+   const head = String.fromCharCode(...bytes.subarray(0, 12));
    if (head.startsWith('%PDF-')) return 'application/pdf';
    if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
    if (head.startsWith('\x89PNG')) return 'image/png';
    if (head.startsWith('GIF8')) return 'image/gif';
    if (head.startsWith('PK')) return 'application/zip';
+   if (head.slice(4, 8) === 'ftyp') return head.slice(8, 10) === 'qt' ? 'video/quicktime' : 'video/mp4';
    return 'application/octet-stream';
 };
 
@@ -70,7 +75,10 @@ const EXT: Record<string, string> = {
    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
    'application/msword': 'doc',
    'application/vnd.ms-excel': 'xls',
-   'text/plain': 'txt'
+   'text/plain': 'txt',
+   'video/mp4': 'mp4',
+   'video/quicktime': 'mov',
+   'video/webm': 'webm'
 };
 export const extOf = (mime: string) => EXT[mime] ?? 'bin';
 
@@ -96,18 +104,18 @@ type Row = {
    sent_at: string;
 };
 
-async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; mime: string } | { skipped: string }> {
+async function fetchBytes(url: string, max = MAX_BYTES, waitMs = 20_000): Promise<{ bytes: Uint8Array; mime: string } | { skipped: string }> {
    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(waitMs) });
       if (!res.ok) return { skipped: `http_${res.status}` };
       const length = Number(res.headers.get('content-length') ?? '0');
-      if (length > MAX_BYTES) {
+      if (length > max) {
          await res.body?.cancel();
          return { skipped: 'too_big' };
       }
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (!bytes.length) return { skipped: 'empty' };
-      if (bytes.length > MAX_BYTES) return { skipped: 'too_big' };
+      if (bytes.length > max) return { skipped: 'too_big' };
       return { bytes, mime: sniffMime(bytes, res.headers.get('content-type') ?? '') };
    } catch (err) {
       return { skipped: err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'fetch_failed' };
@@ -178,14 +186,14 @@ export async function archiveAttachments(
    // Five at a time: one by one, 6 photos took up to 68 s and 30 would outlive the function.
    const store = async (item: ArchiveItem): Promise<Row> => {
       const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: sourceKey(item.url), path: null, mime: null, size: null, skipped: null, category: null, second_category: null, sent_at: sentAt };
-      if (item.kind === 'video') return { ...row, skipped: 'video_not_stored' };
-      const got = await fetchBytes(item.url);
+      const video = item.kind === 'video';
+      const got = video ? await fetchBytes(item.url, MAX_VIDEO_BYTES, 60_000) : await fetchBytes(item.url);
       if ('skipped' in got) {
          input.onLabel?.(item.url, null);
          return { ...row, skipped: got.skipped };
       }
-      const relevance = await photoRelevance(svc, got);
-      input.onLabel?.(item.url, relevance.category);
+      const relevance = video ? null : await photoRelevance(svc, got);
+      if (relevance) input.onLabel?.(item.url, relevance.category);
       if (relevance) Object.assign(row, { category: relevance.category, second_category: relevance.second });
       if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
       if (relevance && !relevance.keep) return { ...row, skipped: 'not_relevant' };
@@ -193,9 +201,13 @@ export async function archiveAttachments(
       const { error } = await svc.storage.from(BUCKET).upload(path, got.bytes, { contentType: got.mime, upsert: false });
       return error ? { ...row, skipped: `upload_failed: ${String(error.message).slice(0, 80)}` } : { ...row, path, mime: got.mime, size: got.bytes.length };
    };
-   for (let i = 0; i < todo.length; i += AT_ONCE) {
+   const stills = todo.filter((i) => i.kind !== 'video');
+   const groups: ArchiveItem[][] = [];
+   for (let i = 0; i < stills.length; i += AT_ONCE) groups.push(stills.slice(i, i + AT_ONCE));
+   for (const v of todo) if (v.kind === 'video') groups.push([v]);
+   for (const group of groups) {
       // The rows go in one by one, in the order they were sent.
-      for (const row of await inGroups(todo.slice(i, i + AT_ONCE), AT_ONCE, store)) {
+      for (const row of await inGroups(group, AT_ONCE, store)) {
          const { error } = await svc.from('messenger_attachments').upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
          if (error) {
             console.error('messenger archive: row insert failed', error.message);

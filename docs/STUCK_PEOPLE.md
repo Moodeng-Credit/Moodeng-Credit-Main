@@ -11,20 +11,34 @@ update", after somebody on the team has read the words.
 | `app_private.stage_team_line(answer)` | The same answer as one sentence for the team. Pages and posts show it as it is. |
 | `app_private.stuck_missing_line(user, answer)` | What is missing from them, what waits for us and what nobody asked for yet, as one sentence. |
 | `app_private.stuck_chat_line(user)` | What their Messenger chat says, as one sentence. |
-| `app_private.stuck_people_rows(days)` | Everyone who is not `active` and not `closed`. |
-| `public.admin_stuck_people(days)` | The same rows, for admins and the service role. |
+| `app_private.stuck_rows(days, users, what)` | **The one text of the list**: everyone who is not `active` and not `closed`. `what` = how much of each row: `step`, `row`, `list` or `page`. A change to who is listed, or to a row, goes here. |
+| `app_private.stuck_people_rows(days)` | `stuck_rows` with `list`. |
+| `public.admin_stuck_people(days)` | The same rows, for admins and the service role. For the Telegram posts, Home's cards and an older page. |
+| `public.admin_stuck_page(days)` | The same rows with the facts for the dots in them (`path`). For Admin → Stuck people. |
+| `public.admin_people_standing(users)` | Only the step and its sentence, only for these people (at most 400). For the menu on every admin page. |
+| `public.admin_stuck_now(fresh)`, `public.admin_stuck_saved()` | The page's own: `admin_stuck_page`, kept for the next look, and the one kept last. |
+| `public.admin_stuck_person(user)` | One person's whole row, without the risk group. For the person page. |
 | `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
 
 Each row also carries the risk group's label and its first line of evidence (`docs/RISK_GROUPS.md`), for reading only.
+Since `20261229110000` it is worked out only for who is read: they stopped in the last 8 days, or wait for our yes or no however
+long ago (Claude's notes in `_shared/closeBoard.ts` name it for them too). For everybody else `risk` is there and empty.
 It never changes the order, the step or who is listed, and it is empty when that function is missing or fails. The
 Telegram post does not show it.
 
 The rules it uses are not written again: papers come from the loan form's own check (`paper_states`), holds from
 `loans.on_hold_reason`, "did they answer" follows New applicants. Change them there.
 
-Admin → Pre-screenings, and its count on Home, read it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
+Admin → Pre-screenings, and its count on Home and in the menu, use it too (`approvals/papersToDecide.ts`). Someone at `asked` whose
 move it is does not wait for our yes or no for 7 days. After that they are back on that list, marked "no answer". When
-this list cannot be read, everyone undecided is shown.
+this cannot be read, everyone undecided is shown.
+
+**Only the page itself, Home's cards and the Telegram posts read the whole list.** The menu stands on every admin page, so it asks
+where the few people stand whose interview waits for a yes or no (`loadStandings`), and the person page asks for its one person
+(`loadStuckPerson`, both in `stuck/stuckApi.ts`). Same rules, same words: `app_private.stuck_rows(days, users, what)`
+(`20261229100000`). Somebody who is not on the list has no answer there either. An answer is kept for 10 minutes, a yes or no made
+on the page drops it, and a copy of the whole list that is here already is used first. A database without these two functions still
+works: the pages then read the whole list, as before.
 
 ## What is missing, and what their chat says
 
@@ -96,8 +110,26 @@ line on top counts how many people stand on each dot; a tap shows only them (`/a
 
 When the dots cannot be read, the page says so and the list stays.
 
-**The list first, the dots after it** (2026-12-29, `stuck/stuckApi.ts`). The page shows everybody as soon as
-`admin_stuck_people` is back. The dots follow, 15 people a call and two calls at once, the people on screen first. Pale dots
+**The dots come with the list** (`20261229110000`, `stuck/stuckApi.ts`). `admin_stuck_page` works out where somebody stands and
+reads their papers once, for the row and for the dots. It gives dots to who is on the page: not to who stopped long ago, and not to
+who is off it because they did not answer our check-in. After "Send an update" only that person's dots are read again.
+
+**The page opens with the last answer** (`20261229130000`; George, 2026-12-29: "11 seconds is way too long"). `admin_stuck_now` works
+the list out and keeps it in `app_private.stuck_saved` (one row, written over each time). The next time somebody opens the page,
+`admin_stuck_saved` gives that one at once, and the page says "From 40 min ago. The newest is on its way." The new one takes its place
+by itself a few seconds later; somebody who already reads a person keeps them in the same spot.
+
+- Nothing runs by itself: only an admin who opens the page makes a new answer. One from over a day ago is not shown.
+- Who got a yes or a no, had their call marked, was asked for papers or was written to since the last answer is never shown as they were:
+  the last 8 are read again, more than that are left out until the new answer. A new kind of decision goes into `v_changed` in
+  `admin_stuck_saved`.
+- Refresh, and the first look after a decision or an update, always get an answer worked out after that moment (`p_fresh`). Two people
+  who open the page together share one.
+- The last answer is only for this page's screen (`savedAt` in `stuck/stuckApi.ts`): no menu count, no other page and no post uses it.
+- `index.html` asks for it while the app still downloads.
+
+**Somebody without dots, or a database without `admin_stuck_page`:** the page shows everybody at once and asks for the dots that
+are not there (`admin_people_paths`), 15 people a call and two calls at once, the people on screen first. Pale dots
 stand where they will be. Until everybody has theirs:
 
 - "Closest to a loan" and "Where they stand" need all of them, so they say they are still loading. Who waits longest is on top.
@@ -263,15 +295,15 @@ Where the list also holds other questions ("The top of the ranking" below), the 
 
 **On the page and on Home: only people who stopped in the last 7 days** (George, 2026-12-25; the order since 2026-12-27
 is "Who comes first" above), **and everyone graded who still has no yes or no from us, however long ago** (`waitsForYesNo`). It goes by when they stopped ("Waiting 4 h"), not by when they joined. The rule is `onList` in `_shared/stuckList.ts`.
-The database still returns everyone below: the person page, Pre-screenings and the daily post read them too, so someone
+The database still returns everyone below: the person page, Pre-screenings and the daily post need them too, so someone
 older than 7 days is off this page but not lost.
 
 **The box on Home**, "Who is close to a loan", has its own page: `docs/CLOSE_TO_A_LOAN.md`. It keeps the list "New since
 yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
 **Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
-same moment. `admin_stuck_people` and `admin_people_paths` may take 25 seconds, not the usual 8 (`statement_timeout` on the
-function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
+same moment, and with the dots in it about 1 second more on the test database (expected about 2 on live). `admin_stuck_people`, `admin_stuck_page`, `admin_stuck_now`, `admin_people_paths` and the two
+for a few people may take 25 seconds, not the usual 8 (`statement_timeout` on the function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
 the live database: it slows everything down, borrowers too.
 
 **The bottom of the ranking** (George, 2026-12-27: "remove people who are on the bottom if no answer after 1 day from them if we
@@ -348,7 +380,10 @@ has to finish.
 `supabase/tests/stuck_what_is_missing.sh` for what is missing and the chat lines; `supabase/tests/waiting_requests.sh` for the requests that wait for us; `_shared/queuePost.test.ts` for the buttons' rule and the queue post; `_shared/stuckChats.test.ts` for the reader.
 
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
+- `supabase/tests/people_standing.sh`: the answers for a few people are the same as the list, row by row. `src/test/standings.test.ts`: who asks for whom, and how long an answer is kept.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
+- `supabase/tests/stuck_list_once.sh`: the list and the dots against the texts of before, row by row, and the way back. `src/test/stuckLoading.test.ts`: the page with the dots in the list, and without, and with the last answer first.
+- `supabase/tests/stuck_saved_copy.sh`: when the last answer is kept, what is read again for it, two people at the same moment, and the way back.
 - `supabase/tests/people_paths.sh`, `_shared/personPath.test.ts`, `_shared/personUpdate.test.ts`: the dots and the update.
 
 ## Stopped in the middle of sign-up
