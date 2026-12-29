@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FILMS } from '@/components/waiting/films';
 import type { FilmName } from '@/components/waiting/films';
+import { FilmSparkles } from '@/components/waiting/FilmSparkles';
 import { filmAnimation, filmTimeline, frameTransform } from '@/components/waiting/filmTimeline';
 import type { FilmScene } from '@/components/waiting/filmTimeline';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
@@ -118,6 +119,13 @@ describe('cash-out: the happy film plays only on success', () => {
       for (const name of ['pack', 'board', 'fly', 'snack'] as const) expect([FILMS[name].w, FILMS[name].h]).toEqual([336, 332]);
    });
 
+   it('starts the sparkles of the calm loop only when the film has played', () => {
+      const html = renderToStaticMarkup(createElement(FilmSparkles, { scene: FILMS.paid, children: null }));
+      const delays = [...html.matchAll(/animation-delay:(\d+)ms/g)].map((match) => Number(match[1]));
+      expect(delays).toHaveLength(3);
+      for (const delay of delays) expect(delay).toBeGreaterThanOrEqual(filmTimeline(FILMS.paid).totalMs);
+   });
+
    it('plays the happy films once and then a calm loop', () => {
       for (const name of ['landed', 'paid'] as const) {
          const timeline = filmTimeline(FILMS[name]);
@@ -171,7 +179,7 @@ describe('repay: the films follow what the app really knows', () => {
 
    it('shows the full money box only on the paid screen, and the coin in the pouch only beside "arrived"', () => {
       // Two looks of the same "You're paid!" screen.
-      const paid = source.split('FILMS.paid}').slice(1);
+      const paid = source.split('<MoodengFilm scene={FILMS.paid}').slice(1);
       expect(paid).toHaveLength(2);
       for (const after of paid) expect(after.slice(0, 400)).toContain('You’re paid!');
       expect(source.split('FILMS.caught}')).toHaveLength(2);

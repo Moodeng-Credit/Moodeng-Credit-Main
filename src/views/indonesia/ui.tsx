@@ -160,7 +160,7 @@ export function StepHead({
    image: string;
    /** A moving picture in place of the still image (same spot, same size). */
    art?: ReactNode;
-   /** A bigger spot for the moving picture, so a small movement can be seen. */
+   /** A bigger moving picture, so a small movement can be seen. Nothing below it moves down. */
    bigArt?: boolean;
    title: ReactNode;
    subtitle?: ReactNode;
@@ -168,7 +168,8 @@ export function StepHead({
    return (
       <div className="flex items-center gap-3">
          {art ? (
-            <span className={`flex shrink-0 items-end justify-center ${bigArt ? 'h-[114px] w-[92px]' : 'h-[84px] w-[72px]'}`}>{art}</span>
+            // bigArt: the row keeps its height; the taller picture stands a little over the card's top edge.
+            <span className={`flex h-[84px] shrink-0 items-end justify-center ${bigArt ? 'w-[92px]' : 'w-[72px]'}`}>{art}</span>
          ) : (
             <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
          )}

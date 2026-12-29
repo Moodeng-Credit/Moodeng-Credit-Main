@@ -33,6 +33,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { FILMS } from '@/components/waiting/films';
+import { FilmSparkles } from '@/components/waiting/FilmSparkles';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 
 import { useBorrowAgain } from '@/hooks/useBorrowAgain';
@@ -2600,7 +2601,9 @@ export default function Repay() {
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
                   {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
-                  <MoodengFilm scene={FILMS.paid} size={208} />
+                  <FilmSparkles scene={FILMS.paid}>
+                     <MoodengFilm scene={FILMS.paid} size={208} />
+                  </FilmSparkles>
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -2667,7 +2670,9 @@ export default function Repay() {
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center">
                   {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
-                  <MoodengFilm scene={FILMS.paid} size={208} />
+                  <FilmSparkles scene={FILMS.paid}>
+                     <MoodengFilm scene={FILMS.paid} size={208} />
+                  </FilmSparkles>
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">

@@ -1548,6 +1548,19 @@ html[lang='id'] .connect-bubble-in > h3 {
    }
 }
 
+@keyframes moodengSparkle {
+   0%,
+   100% {
+      opacity: 0;
+      transform: scale(0.4) rotate(0deg);
+   }
+
+   45% {
+      opacity: 1;
+      transform: scale(1) rotate(18deg);
+   }
+}
+
 @keyframes moodengStarBlink {
    from {
       opacity: 0.35;
@@ -1575,10 +1588,16 @@ html[lang='id'] .connect-bubble-in > h3 {
    animation: moodengStarBlink 2.4s ease-in-out infinite alternate;
 }
 
+.moodeng-sparkle {
+   opacity: 0;
+   animation: moodengSparkle 2.6s ease-in-out infinite backwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
    .moodeng-cloud,
    .moodeng-plane-bob,
    .moodeng-plane-bob-calm,
+   .moodeng-sparkle,
    .moodeng-star {
       animation: none !important;
    }
