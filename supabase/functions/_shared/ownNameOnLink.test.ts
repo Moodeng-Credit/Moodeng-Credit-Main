@@ -30,6 +30,9 @@ const says = (name: string) => ({
    ]
 });
 
+/** The real case: the reason and the worry, and no paper marked. */
+const calmly = (name: string) => ({ ...says(name), papers: [{ n: 1, mark: 'ok', why: '', need: '' }, { n: 2, mark: 'ok', why: '', need: '' }] });
+
 const read = async (answer: Any, o: { idName?: string | null; copied?: Any } = {}) => {
    const asked: Array<{ system: string; told: string; body: string }> = [];
    const svc: Any = fakeSvc({ users: [{ id: 'u1', display_name: 'Mayang' }], pre_screenings: [] }, { gemini_api_key: 'g' });
@@ -70,12 +73,12 @@ const OWN_COPY = { names: [{ name: ON_PAPER, employee_no: null, file: 1 }] };
 const alarms = (r: Any) => [r.worry, (r.reasons ?? []).includes('other_name'), r.marks?.map((m: Any) => m.mark)];
 
 T('a nickname in the app, payslips in the name on their ID: the reader is told the ID name, and the read is clean', async () => {
-   const { r, told } = await read(says(ON_PAPER), { idName: ID, copied: OWN_COPY });
+   const { r, told } = await read(calmly(ON_PAPER), { idName: ID, copied: OWN_COPY });
    const line = told.split('\n').find((l) => l.startsWith('NAME ON THEIR ID'));
    assert(line, 'the reader is not told the name on their ID');
    assertStringIncludes(line, ID);
    assertStringIncludes(told, '"display_name":"Mayang"');
-   // Even when it calls it another name anyway: no 🔴, no reason "other_name", no problem mark.
+   // Even when it calls it another name anyway: no 🔴 and no reason "other_name".
    assertEquals(alarms(r), ['none', false, ['ok', 'ok']]);
    assertEquals(r.marks, [{ item: 'slip', mark: 'ok' }, { item: 'bank', mark: 'ok' }]);
    // The team reads why, next to the reader's own line; the list of names is never saved.
@@ -86,7 +89,7 @@ T('a nickname in the app, payslips in the name on their ID: the reader is told t
 });
 
 T('the name as a payslip prints it, copied by our own check too: still their own', async () => {
-   const { r } = await read(says('REYES, MARIA LOURDES SANTOS'), { idName: ID, copied: { names: [{ name: 'REYES, MARIA LOURDES SANTOS', employee_no: '20-0113', file: 1 }] } });
+   const { r } = await read(calmly('REYES, MARIA LOURDES SANTOS'), { idName: ID, copied: { names: [{ name: 'REYES, MARIA LOURDES SANTOS', employee_no: '20-0113', file: 1 }] } });
    assertEquals(alarms(r), ['none', false, ['ok', 'ok']]);
    assertEquals(r.checks?.some((c: Any) => c.red) ?? false, false);
 });
@@ -168,8 +171,11 @@ T('the reader lists only her name, but its "problem" is about a third person on 
    assertEquals(alarms(r), ['serious', true, ['ok', 'problem']]);
 });
 
-T('a "problem" that names no name: turned when our own copy read their name on that very paper', async () => {
+T('a paper the reader marks "problem" stays one, also when our own copy read their name on that very paper: a person looks', async () => {
    const nameless = { ...says(ON_PAPER), papers: [{ n: 1, mark: 'problem', why: 'The payslips are in a different name than the applicant.', need: '' }, { n: 2, mark: 'ok', why: '', need: '' }] };
    const { r } = await read(nameless, { idName: ID, copied: { names: [{ name: 'REYES, MARIA LOURDES S.', employee_no: null, file: 1 }] } });
-   assertEquals(alarms(r), ['none', false, ['ok', 'ok']]);
+   assertEquals(alarms(r), ['serious', true, ['problem', 'ok']]);
+   const named = await read(says(ON_PAPER), { idName: ID, copied: OWN_COPY });
+   assertEquals(alarms(named.r), ['serious', true, ['problem', 'ok']]);
+   assertEquals(named.r.checks, undefined);
 });

@@ -30,8 +30,9 @@ const flagged = (named: string[] | undefined, over: Partial<Read> = {}): Read =>
    why: ['other_name'],
    reasons: ['other_name'],
    ...(named ? { named } : {}),
+   // As in the real case: the reader gave the reason and the worry, and marked no paper.
    marks: [
-      { item: 'slip', mark: 'problem', why: nameWhy(named?.[0] ?? ON_PAPER) },
+      { item: 'slip', mark: 'ok' },
       { item: 'bank', mark: 'ok' }
    ],
    ...over
@@ -153,10 +154,28 @@ describe('theirs beyond doubt, or the alarm stays', () => {
          'REYES, MARIA LOURDES SANTOS',
          'Maria Reyes',
          'Ma. Lourdes Reyes',
-         'Mrs. Maria L. Reyes',
-         'Maria Lourdez Santos Reyes'
+         'Maria L. Reyes',
+         'María Lourdes Reyes'
       ])
          expect([name, surelyTheirs(name, ID)]).toEqual([name, true]);
+   });
+
+   it('one word that is not on their ID, and it is not theirs: a title, a note, a number, a letter off, another script', () => {
+      for (const name of [
+         'Mrs. Maria L. Reyes',
+         'Maria Lourdez Santos Reyes',
+         'Maria Reyes 2nd',
+         'Maria Santos Reyes 3rd',
+         'Maria Reyes To',
+         'Maria Reyes Maya',
+         'Maria S. Reyes (payslips)',
+         'Maria Reyes 田中太郎',
+         'Maria Reyes Junior'
+      ]) {
+         expect([name, surelyTheirs(name, ID)]).toEqual([name, false]);
+         const read = flagged([name]);
+         expect(back(read, [])).toEqual(asSaid(read));
+      }
    });
 
    it('a surname alone, an initial with the surname, their second name, hidden letters, a married name: the one name rule passes them, taking an alarm back does not', () => {
@@ -204,14 +223,24 @@ describe('theirs beyond doubt, or the alarm stays', () => {
    it('a father "Sr" and his son "Jr" are two people, on the paper and in our own copy', () => {
       const [son, father] = ['Ramon Jr Dizon Velasco', 'RAMON D. VELASCO SR.'];
       expect([nameLevel(father, son), surelyTheirs(father, son)]).toEqual(['same', false]);
-      expect([surelyTheirs('Ramon Dizon Velasco III', son), surelyTheirs('Ramon Dizon Velasco', son), surelyTheirs('RAMON D. VELASCO JR.', son)]).toEqual([false, true, true]);
+      expect([
+         surelyTheirs('Ramon Dizon Velasco III', son),
+         surelyTheirs('Ramon Dizon Velasco', son),
+         surelyTheirs('RAMON D. VELASCO JR.', son)
+      ]).toEqual([false, false, true]);
       // A plain ID name and a paper with "Sr" or "Jr": the other generation.
-      expect([surelyTheirs('Ramon Dizon Velasco Sr', 'Ramon Dizon Velasco'), surelyTheirs('Ramon Dizon Velasco Jr.', 'Ramon Dizon Velasco')]).toEqual([false, false]);
+      expect([
+         surelyTheirs('Ramon Dizon Velasco Sr', 'Ramon Dizon Velasco'),
+         surelyTheirs('Ramon Dizon Velasco Jr.', 'Ramon Dizon Velasco')
+      ]).toEqual([false, false]);
       const read = flagged([father]);
       for (const printed of [[], [{ name: father, item: 'slip' }]]) expect(back(read, printed, son)).toEqual(asSaid(read));
       // The reader names only the son, our own copy read the father on a payslip: nothing is taken back.
-      const own = flagged(['Ramon Dizon Velasco']);
+      const own = flagged(['RAMON D. VELASCO JR.']);
       expect(back(own, [{ name: father, item: 'slip' }], son)).toEqual(asSaid(own));
+      // The son's ID says "Jr" and the paper does not: that can be the father, nothing is taken back.
+      const plain = flagged(['Ramon Dizon Velasco']);
+      for (const printed of [[], [{ name: 'Ramon Dizon Velasco', item: 'slip' }]]) expect(back(plain, printed, son)).toEqual(asSaid(plain));
    });
 });
 
@@ -233,17 +262,47 @@ describe('what our own copy read on the papers', () => {
       }
    });
 
-   it('a "problem" on a paper our own copy read no name on: nothing is taken back', () => {
+   it('a name our own copy cannot judge is not theirs: another script, letters hidden with x', () => {
       const read = flagged([ON_PAPER]);
-      // Not read at all, read on another paper, on a history (no paper is known for it), or only with hidden letters.
-      for (const printed of [
-         [],
-         [{ name: ON_PAPER, item: 'bank' }],
-         [{ name: ON_PAPER }],
-         [{ name: null, item: 'slip' }],
-         [{ name: 'MA*** LO***** R****', item: 'slip' }]
-      ])
-         expect(back(read, printed)).toEqual(asSaid(read));
+      for (const name of ['田中太郎', 'Мария Рейес', 'MARxx REYxx', 'Maria Reyes 2nd'])
+         expect([name, back(read, [{ name: ON_PAPER, item: 'slip' }, { name }])]).toEqual([name, asSaid(read)]);
+   });
+
+   it('a paper marked "problem": a person looks, whatever its sentence says and whatever our own copy read', () => {
+      for (const why of [
+         nameWhy(ON_PAPER),
+         'The payslips are in a different name than the applicant.',
+         'Payslip is in another name and from a different employer than stated.',
+         'Payslip name is not theirs; it is his brother’s.',
+         'The GCash screenshot is under someone else, Pedro Gomez.',
+         'One payslip is his wife’s.',
+         'Both 2 payslips are in another name.',
+         'It is not the paper we asked for.',
+         ''
+      ]) {
+         const marks: Read['marks'] = [
+            { item: 'slip', mark: 'problem', ...(why ? { why } : {}) },
+            { item: 'bank', mark: 'ok' }
+         ];
+         const read = flagged([ON_PAPER], { marks });
+         for (const printed of [COPY, [], [{ name: ON_PAPER, item: 'slip' }]])
+            expect([why, back(read, printed)]).toEqual([why, asSaid(read)]);
+         for (const more of ['edited', 'numbers', 'other', 'gambling', 'missing']) {
+            const also = flagged([ON_PAPER], { marks, why: ['other_name', more], reasons: ['other_name', more] });
+            expect(back(also)).toEqual(asSaid(also));
+         }
+      }
+   });
+
+   it('a line that doubts who they are by more than the name: nothing is taken back', () => {
+      for (const line of [
+         'Company ID: name Maria L. Reyes but birth year 1961 and photo of an older man',
+         'The selfie does not look like the ID photo',
+         'Signature differs from the one on the ID'
+      ]) {
+         const read = flagged([ON_PAPER], { lines: [LINES[0], line] });
+         expect([line, back(read)]).toEqual([line, asSaid(read)]);
+      }
    });
 
    it('the reader names only their name, but a sentence is about a third person on a paper we read no name on: nothing is taken back', () => {
@@ -262,40 +321,13 @@ describe('what our own copy read on the papers', () => {
       }
    });
 
-   it('a sentence that only says "another name" is turned when our own copy read their name on that paper', () => {
-      const marks: Read['marks'] = [{ item: 'slip', mark: 'problem', why: 'The payslips are in a different name than the applicant.' }];
-      expect(back(flagged([ON_PAPER], { marks })).marks).toEqual([{ item: 'slip', mark: 'ok' }]);
-   });
-
-   it('a "problem" that speaks of something else than a name stays one; the reason still goes', () => {
-      for (const why of ['The payslip is from another employer than the one they told us.', 'It is not the paper we asked for.', '']) {
-         const marks: Read['marks'] = [{ item: 'slip', mark: 'problem', ...(why ? { why } : {}) }];
-         const out = back(flagged([ON_PAPER], { marks }));
-         expect([why, out.marks]).toEqual([why, marks]);
-         expect([out.worry, out.reasons, alarms(out).problem]).toEqual(['none', [], true]);
-      }
-   });
-
-   it('another reason a paper can be a problem for (editing, numbers, other): no mark is turned', () => {
+   it('another reason is left: it stays, and no mark is touched', () => {
       for (const more of ['edited', 'numbers', 'other', 'gambling']) {
          const why = ['other_name', more];
          const read = flagged([ON_PAPER], { why, reasons: why });
          const out = back(read);
-         expect([more, out.marks]).toEqual([more, read.marks]);
-         expect(out.reasons).toEqual([more]);
-         // The sentence speaks of a name: with no name read on that paper nothing changes at all.
-         expect(back(read, [])).toEqual(asSaid(read));
-         // A "problem" that speaks of no name is the other reason's: it does not stand in the way.
-         const numbers = flagged([ON_PAPER], {
-            why,
-            reasons: why,
-            marks: [{ item: 'slip', mark: 'problem', why: 'Gross less deductions is not the net pay.' }]
-         });
-         expect(back(numbers, []).reasons).toEqual([more]);
+         expect([more, out.marks, out.reasons]).toEqual([more, read.marks, [more]]);
       }
-      // "missing" and a bill's name are about other papers: the name's own mark is turned.
-      const why = ['other_name', 'missing', 'bill_name'];
-      expect(back(flagged([ON_PAPER], { why, reasons: why })).marks?.[0]).toEqual({ item: 'slip', mark: 'ok' });
    });
 });
 
@@ -340,7 +372,7 @@ describe('what is left of the worry when the name was their own', () => {
       for (const line of [
          'No gambling seen.',
          'No gambling or editing signs seen.',
-         'No signs of editing, tampering or gambling.',
+         'No signs of editing or tampering.',
          'Statement shows no casino or betting transactions.',
          'Without any bets, salary lands on the 15th.'
       ])
@@ -355,34 +387,30 @@ describe('what is left of the worry when the name was their own', () => {
          why: ['other_name'],
          reasons: ['other_name'],
          named: [paper],
-         marks: [{ item: 'slip', mark: 'problem', why: `The payslip is in the name ${paper}, not the applicant Edz.` }]
+         marks: [{ item: 'slip', mark: 'ok' }]
       });
       const out = back(read(`Payslips: under ${paper} instead of applicant Edz`), [{ name: paper, item: 'slip' }], id);
       expect([out.worry, out.marks]).toEqual(['none', [{ item: 'slip', mark: 'ok' }]]);
+      // "No editing, but …": what comes after the comma is a finding of its own.
+      for (const line of [
+         'No editing, but casino deposits seen',
+         'No signs of editing, and gambling transfers found',
+         'No payslip, but gambling transfers seen'
+      ])
+         expect([line, back(flagged([ON_PAPER], { lines: [LINES[0], line] })).worry]).toEqual([line, 'serious']);
       // Written another way the word stays in the line: the worry is kept, to be safe.
       expect(back(read('Payslips: under Editha Santos instead of applicant Edz'), [{ name: paper, item: 'slip' }], id).worry).toBe(
          'serious'
       );
    });
 
-   it('a mark that also speaks of editing, a made-up paper or a contradiction stays a problem', () => {
-      for (const why of [
-         `The payslip is in the name ${ON_PAPER} and the net pay looks edited: the fonts differ.`,
-         `In the name ${ON_PAPER}, and the paper looks fake.`,
-         `The name is ${ON_PAPER}; the employer contradicts what they told us.`
-      ]) {
-         const out = back(flagged([ON_PAPER], { marks: [{ item: 'slip', mark: 'problem', why }] }));
-         expect(out.marks).toEqual([{ item: 'slip', mark: 'problem', why }]);
-      }
-   });
-
    it('a missing paper stays missing, an unseen one unseen', () => {
       const marks: Read['marks'] = [
-         { item: 'slip', mark: 'problem', why: nameWhy(ON_PAPER) },
+         { item: 'slip', mark: 'ok' },
          { item: 'bank', mark: 'missing', why: 'Only the first half of November.', need: 'part' },
          { item: 'bill', mark: 'unseen' }
       ];
-      expect(back(flagged([ON_PAPER], { marks })).marks).toEqual([{ item: 'slip', mark: 'ok' }, marks[1], marks[2]]);
+      expect(back(flagged([ON_PAPER], { marks })).marks).toEqual(marks);
    });
 
    it('the lines are the reader’s own words: never changed', () => {
@@ -393,11 +421,20 @@ describe('what is left of the worry when the name was their own', () => {
 describe('the names the reader lists', () => {
    it('are taken off its answer, and never when it lists none', () => {
       const raw = { lines: ['x'], worry: 'serious', why: ['other_name'] };
-      expect(toFollowupRead({ ...raw, other_names: [` ${ON_PAPER} `, '', 7, null, 'Carlo Santos Reyes'] })?.named).toEqual([
+      expect(toFollowupRead({ ...raw, other_names: [` ${ON_PAPER} `, 'Carlo Santos Reyes'] })?.named).toEqual([
          ON_PAPER,
          'Carlo Santos Reyes'
       ]);
-      for (const none of [undefined, [], 'MARIA', [' ', 3]]) expect('named' in toFollowupRead({ ...raw, other_names: none })!).toBe(false);
+      // A list we cannot read whole is no list: an entry that is no text, more than five, or one too long to be a name.
+      const broken = [
+         [ON_PAPER, { name: 'Pedro Gomez' }],
+         [ON_PAPER, ''],
+         [ON_PAPER, 7, null],
+         Array(6).fill(ON_PAPER),
+         [`${ON_PAPER} ${'x'.repeat(80)}`]
+      ];
+      for (const none of [undefined, [], 'MARIA', [' ', 3], ...broken])
+         expect('named' in toFollowupRead({ ...raw, other_names: none })!).toBe(false);
       // Nothing else about the read changes.
       expect(toFollowupRead(raw)).toEqual({ lines: ['x'], worry: 'serious', why: ['other_name'] });
    });
