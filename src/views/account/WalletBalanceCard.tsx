@@ -225,7 +225,7 @@ export default function WalletBalanceCard({
    // The loan money is here: funded in the last 24 hours (the rule of the "Cash out" tab) and still in the wallet. Never from
    // a balance that went up: money they add to repay is not cheered.
    const isBorrower = useIsBorrower();
-   const loans = useSelector((state: RootState) => state.loans.loans.gloans);
+   const loans = useSelector((state: RootState) => state.loans?.loans.gloans);
    const liveFreshLoan = isBorrower ? freshFundedLoan(loans || [], user?.id) : null;
    const freshLoanId = isPreview ? (previewParcel ? 'preview' : null) : (liveFreshLoan?.id ?? null);
    const parcelLoanId = !isLoading && balance != null && balance >= 0.01 ? freshLoanId : null;
