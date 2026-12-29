@@ -365,12 +365,13 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // A scan longer than the reader's page photos: every page photo is read for the listed names, next to the read.
          const longScan = base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES;
          const scanning = longScan ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
-         // Every other photo: the line-by-line betting read, next to the read. It never throws; if it ever did, the
-         // photo is one nobody checked.
-         const checking: Promise<PhotoCheck | null> =
-            longScan || !deps.photoGambling
-               ? Promise.resolve(null)
-               : deps.photoGambling(file, password, account.names).catch(() => ({ files: 1, ok: false, lines: 0, listed: [], ai: [], error: 'failed' }));
+         // Every other photo, and a PDF of any length whose text layer is broken: the line-by-line betting read, next to the
+         // read. It never throws; if it ever did, the photo is one nobody checked.
+         const checking: Promise<PhotoCheck | null> = scanning.then((s) =>
+            s || !deps.photoGambling
+               ? null
+               : deps.photoGambling(file, password, account.names).catch(() => ({ files: 1, ok: false, lines: 0, listed: [], ai: [], error: 'failed' }))
+         );
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
          const scanned = await scanning;
          const photo = await checking;

@@ -5,11 +5,11 @@
 // Made-up papers and faked answers, no network.
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import { type LineQuestion, setLineStore } from './claudeLine.ts';
-import { brokenPdfText, pdfText, pdfWords, photosForSample, PICTURE_PDF_PAGES, readIncomeDoc } from './incomeDocs.ts';
+import { BROKEN_TEXT_NOTE, brokenPdfText, pdfText, pdfWords, photosForSample, PICTURE_PDF_PAGES, readIncomeDoc } from './incomeDocs.ts';
 import { onePagePdfs } from './lockedPdfs.ts';
 import { setMainAi } from './mainAi.ts';
 import { makePhotoReader } from './photoReader.ts';
-import { hasPdfText, pdfLines, scanForGambling } from './statementGambling.ts';
+import { checkPhotosForGambling, hasPdfText, pdfLines, scanForGambling, scannedPdfNames } from './statementGambling.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
 setMainAi({ gemini: false, key: null });
@@ -160,7 +160,67 @@ Deno.test({ name: 'the betting check never calls such a file searched, and the "
    const [broken, good] = [brokenPdf([SLIP]), makeStatementPdf(SLIP)];
    assertEquals([hasPdfText((await pdfLines(broken)) ?? []), hasPdfText((await pdfLines(good)) ?? [])], [false, true]);
    const g = await scanForGambling({ files: [file(broken)], geminiKey: null, merchants: [] });
-   assertEquals([g?.checked.unread_scans, g?.checked.pdfs], [1, 0]);
+   assertEquals([g?.error, g?.checked.lines], ['no Gemini key', 0]);
    const files = [file(good, 'good'), { name: 'photo', mime: 'image/jpeg', bytes: new Uint8Array([1]) }, file(broken, 'broken')];
    assertEquals(photosForSample(files, await pdfWords(files)).map((f) => (f as Any).name ?? f.mime), ['image/jpeg', 'broken']);
+} });
+
+Deno.test({ name: 'a newer Ghostscript calls the nameless letters little pictures: broken too. Accents, pesos and ticks are not', ...opts, fn: () => {
+   assertEquals(brokenPdfText(['✁✂✄☎✆✝✞✁✟✠ ✓✌✌✏✔✟✍✝✟✁✂✆✕ ✚✆☛✎✏✜✕✝✢✣✢✤✥✦✦✥✣✦ ✍✏✝✢✣✢✤✥✦✦✥✧✣']), true);
+   const rows = ['✓ 2026-11-03 Padala kay Niño Peña ₱1,250.00 + ₱15.00 = ₱1,265.00', '● 2026-11-04 Cafe\u0301 “Señorita” – 50% off™ ₱99.00', '2026-11-05\u2003Load\u00ad500 | balance: 3,400.10 → ok'];
+   assertEquals(brokenPdfText(rows), false);
+} });
+
+/** Gemini's betting read, faked: `answer` gives the rows of one page. Keeps every question. */
+const betting = (answer: (page: number) => Any[]) => {
+   const real = globalThis.fetch;
+   const asked: Any[] = [];
+   globalThis.fetch = ((_u: string, init: RequestInit) => {
+      asked.push(JSON.parse(String(init.body)));
+      const text = JSON.stringify({ lines: answer(asked.length) });
+      return Promise.resolve(new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] })));
+   }) as typeof fetch;
+   return { asked, done: () => (globalThis.fetch = real) };
+};
+const ROW = { text: 'Jollibee Cubao', betting: false, name: null };
+const BET = { text: 'Payment to BingoPlus', betting: true, name: 'BingoPlus', amount: 500, dir: 'out', when: '2026-11-03' };
+const check = (bytes: Uint8Array<ArrayBuffer>) => checkPhotosForGambling({ files: [file(bytes, 'history.pdf')], geminiKey: 'k', merchants: ['BingoPlus'], feature: 'test' });
+
+Deno.test({ name: 'the betting check looks at every page of such a history, and a name on it counts like one on a photo', ...opts, fn: async () => {
+   const w = betting((n) => (n === 2 ? [ROW, BET] : [ROW]));
+   try {
+      const r = await check(brokenPdf([SLIP, [...SLIP].reverse(), SLIP]));
+      assertEquals([r?.ok, r?.listed, r?.lines], [true, [{ name: 'BingoPlus', count: 1 }], 4]);
+      assertEquals(w.asked.map((q) => pdfsIn(q).length), [1, 1, 1]);
+      for (const q of w.asked) {
+         assertEquals((await pdfText(pdfsIn(q)[0])).length, 1);
+         assertStringIncludes(partsIn(q).map((p) => p.text ?? '').join('\n'), BROKEN_TEXT_NOTE);
+      }
+   } finally {
+      w.done();
+   }
+} });
+
+Deno.test({ name: 'never "checked" when it was not: a page with no rows read, too many pages, only the letterhead', ...opts, fn: async () => {
+   const logo = (pdf: Uint8Array<ArrayBuffer>) => {
+      const jpeg = `\xff\xd8${'x'.repeat(60_000)}`;
+      const at = new TextDecoder('latin1').decode(pdf).replace('%PDF-1.4\n', `%PDF-1.4\n90 0 obj\n<</Subtype/Image/Filter/DCTDecode/Length ${jpeg.length}>>\nstream\n${jpeg}\nendstream\nendobj\n`);
+      return Uint8Array.from(at, (c) => c.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
+   };
+   const long = Array.from({ length: PICTURE_PDF_PAGES + 1 }, () => SLIP);
+   for (const [what, pdf, answer, ok, pages] of [
+      ['a page with no rows', brokenPdf([SLIP, SLIP]), (n: number) => (n === 1 ? [ROW] : []), false, 2],
+      ['too many pages', brokenPdf(long), () => [ROW], false, PICTURE_PDF_PAGES],
+      ['a letterhead in it', logo(brokenPdf([SLIP, SLIP])), () => [ROW], true, 2]
+   ] as Array<[string, Uint8Array<ArrayBuffer>, (n: number) => Any[], boolean, number]>) {
+      const w = betting(answer);
+      try {
+         const r = await check(pdf);
+         assertEquals([r?.ok, w.asked.flatMap(pdfsIn).length], [ok, pages], what);
+      } finally {
+         w.done();
+      }
+   }
+   // The long scan's own check leaves it to the one above: its "unread" asks the borrower for the file again.
+   assertEquals(await scannedPdfNames({ bytes: brokenPdf(long), geminiKey: null, merchants: [] }), null);
 } });

@@ -7,7 +7,8 @@
 //   - PDFs: their text layer (opened with the password when it was locked), every line, in code: no AI;
 //   - images: a separate Gemini read that only copies the history's lines and marks the betting ones;
 //   - scanned PDFs (photos of pages, no text): their page photos, read like images (2026-12-14: before this a
-//     scan counted as a checked PDF with nothing found).
+//     scan counted as a checked PDF with nothing found);
+//   - PDFs with a broken text layer (clear to the eye, the letters have no name): the pages themselves, read like images.
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
 import { toBase64 } from './base64.ts';
@@ -15,12 +16,13 @@ import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, si
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { brokenPdfText, pdfJpegs, pdfText } from './incomeDocs.ts';
+import { BROKEN_TEXT_NOTE, brokenPdfText, pdfJpegs, pdfText, PICTURE_PDF_PAGES } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { latePapersFlag } from './latePapers.ts';
 import { leftOutFlag } from './leftOutPhotos.ts';
+import { onePagePdfs } from './lockedPdfs.ts';
 import type { PhotoMark } from './photoGambling.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
@@ -267,6 +269,15 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
    const jpegs = pdfJpegs(f.bytes, max + 1);
    return { pages: jpegs.slice(0, max).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'image/jpeg', bytes })), more: jpegs.length > max };
 };
+/**
+ * The pages of a PDF whose text layer is broken, each as a PDF of its own, as the amounts are read (incomeDocs). It has no
+ * page photos to take out: its letters are drawings. `more` = pages past the limit, or it could not be taken apart.
+ */
+const drawnPages = async (f: GamblingFile, password: string | null): Promise<{ pages: GamblingFile[]; more: boolean }> => {
+   const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
+   const pages = (await onePagePdfs(f.bytes, password ?? undefined, Math.min(count, PICTURE_PDF_PAGES))) ?? [];
+   return { pages: pages.map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: count > pages.length };
+};
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
 Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), without dates, amounts or reference numbers. Keep it short: one entry per line, nothing else.
@@ -358,7 +369,8 @@ export async function readHistoryLines(
 ): Promise<{ lines: AiLine[]; cut: boolean }> {
    const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
    images.forEach((f, i) => {
-      parts.push({ text: `Screenshot ${i + 1}:` });
+      // A page of a PDF with a broken text layer (drawnPages): without the note one such page never came back (2026-12-29, 4 of 4).
+      parts.push({ text: `Screenshot ${i + 1}:${isPdf(f) ? ` ${BROKEN_TEXT_NOTE}` : ''}` });
       parts.push({ inlineData: { mimeType: f.mime || 'image/jpeg', data: toBase64(f.bytes) } });
    });
    const res = await geminiFetch(key, {
@@ -478,7 +490,8 @@ export async function scanForGambling(opts: {
    const scanImages: GamblingFile[] = [];
    let unreadScans = 0;
    for (const f of opts.files.filter(isPdf)) {
-      const lines = await pdfLines(f.bytes, opts.passwords?.[f.name] ?? null);
+      const password = opts.passwords?.[f.name] ?? null;
+      const lines = await pdfLines(f.bytes, password);
       if (!lines) {
          checked.skipped += 1;
          continue;
@@ -486,7 +499,7 @@ export async function scanForGambling(opts: {
       if (!hasPdfText(lines)) {
          // A scan: no text to search. Its page photos are read by the AI with the screenshots; a scan whose
          // pages can't be taken out, or that is longer than the limit, is said to be not fully checked.
-         const scan = scanPages(f);
+         const scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
          scanImages.push(...scan.pages);
@@ -520,7 +533,6 @@ export async function scanForGambling(opts: {
       images.push(f);
    }
    if (scanOver) unreadScans += 1;
-   if (unreadScans) checked.unread_scans = unreadScans;
    if (images.length) {
       if (!opts.geminiKey) error = 'no Gemini key';
       else {
@@ -532,15 +544,19 @@ export async function scanForGambling(opts: {
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
          unread = r.unread;
          blank = r.blank;
+         // Not one row on a page we know has text on it: the read saw nothing, so it is not a check.
+         if (images.some((f) => isPdf(f) && blank.includes(f.name))) unreadScans += 1;
       }
    }
+   if (unreadScans) checked.unread_scans = unreadScans;
    if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
    return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}), ...(blank.length ? { blank } : {}), ...(opts.keepHits ? { hits } : {}) };
 }
 
 /**
  * The listed gambling names in a scanned PDF (photos of pages, no text), from an AI read of every page photo.
- * Null = not a scan (it has text, or it won't open). `unread` = some pages could not be read. Never throws.
+ * Null = not a scan (it has text, also a broken text layer, or it won't open). `unread` = some pages could not be read.
+ * Never throws.
  */
 export async function scannedPdfNames(opts: {
    bytes: Uint8Array;
@@ -551,7 +567,7 @@ export async function scannedPdfNames(opts: {
 }): Promise<{ names: string[]; ai: string[]; pages: number; unread: boolean } | null> {
    // Two pages are enough to tell a scan from an export, and cheap on a long file.
    const head = await pdfText(new Uint8Array(opts.bytes) as Uint8Array<ArrayBuffer>, undefined, 2).catch(() => null);
-   if (!head || hasPdfText(head)) return null;
+   if (!head || hasPdfText(head) || brokenPdfText(head)) return null;
    const scan = scanPages({ name: 'scan.pdf', mime: 'application/pdf', bytes: opts.bytes });
    const pages: GamblingFile[] = [];
    let size = 0;

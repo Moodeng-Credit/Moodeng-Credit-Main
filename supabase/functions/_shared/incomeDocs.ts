@@ -2174,11 +2174,11 @@ export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string,
    }
 };
 
-/** Signs that stand for no letter: control characters, "unknown" and private ones. */
-const noLetter = (c: string): boolean => {
-   const n = c.codePointAt(0) as number;
-   return n < 32 || (n >= 127 && n < 160) || n === 0xfffd || (n >= 0xe000 && n <= 0xf8ff);
-};
+/**
+ * Signs no paper is written in: all but letters, numbers, punctuation, spaces, money and maths signs. Control characters,
+ * "unknown" ones, and little pictures (✁✂✄): what a newer Ghostscript calls the same nameless letters.
+ */
+const noLetter = (c: string): boolean => !/[\p{L}\p{M}\p{N}\p{P}\p{Z}\p{Cf}\p{Sc}\p{Sm}\p{Sk}]/u.test(c);
 /**
  * Is a PDF's text layer broken: letters that do not say which letter they are (2026-12-29: a payslip printed with
  * Ghostscript, clear to the eye, its text one letter in five a control character and the others the wrong letters)? One
@@ -2190,7 +2190,7 @@ export const brokenPdfText = (pages: readonly string[]): boolean => {
 };
 /** Longer PDFs with a broken text layer are not looked at page by page: they go to the reader as text, as before. */
 export const PICTURE_PDF_PAGES = 12;
-const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
+export const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
 
 /**
  * Which of these passwords opens this locked PDF (pdf.js checks it), else null. A wrong one throws
