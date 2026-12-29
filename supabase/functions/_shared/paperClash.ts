@@ -2,9 +2,8 @@
 // ₱4.15 left and one with ₱152,500, a payslip stamped PAID on a day still to come, and pay that was a different amount on
 // every paper. Each paper was fine on its own, so they got 88 points and no warning.
 //
-// Three rules, each about what is printed and nothing else:
+// Two rules here, each about what is printed and nothing else (what can't be real on ONE paper is in paperFake.ts):
 //   historyClash   two histories of one account, the same days, balances or money in that can't both be true
-//   paidTooEarly   a payslip that says it was paid, on a day after the day it was sent
 //   payClashes     the same employer's pay, a different amount on the payslip, the transfer and the bank
 //
 // They stop every automatic yes and show red to the team. They never turn anybody down, and never say "fake": two real
@@ -172,17 +171,6 @@ export const historyClashes = (all: readonly SeenHistory[]): HistoryClash[] => {
    const found = all.flatMap((a, i) => clashesWith(a, all.slice(i + 1)));
    const seen = new Set<string>();
    return found.sort(biggest).filter((c) => (seen.has(brandOf(c.bank)) ? false : (seen.add(brandOf(c.bank)), true)));
-};
-
-// ── a payslip paid on a day still to come ──────────────────────────────────────────────────────────────
-/**
- * "PAID" on a payslip with a pay date after the day we got it. A payslip handed out a few days before payday is normal, so
- * without a paid stamp nothing is said. One day later is a clock or a bank's night, not a finding. Pure.
- */
-export const paidTooEarly = (p: { paid: string | null; pay_date: string | null }, sentDay: string): string | null => {
-   const payday = dayOf(p.pay_date);
-   if (!p.paid?.trim() || !payday || payday <= addDays(sentDay, 1)) return null;
-   return `A payslip says it was already paid (“${p.paid.trim().slice(0, 40)}”) on ${shortDay(payday)}, but they sent it on ${shortDay(sentDay)}, before that day. Ask for proof that this pay arrived.`;
 };
 
 // ── the same pay, another amount on every paper ────────────────────────────────────────────────────────

@@ -55,6 +55,14 @@ Deno.test('two histories that contradict each other: red, first, and the money i
    assertEquals(/no money in|💰/.test(t), false);
 });
 
+Deno.test('a date or address that can not be real: red, with the words, from the file or from its saved copy', () => {
+   const made_up = 'A payment on it is dated 20 Dec 2026, but they sent it on 27 Nov, before that day. Look at it closely.';
+   const t = statementCardText({ ...base, files: [{ path: 'a', made_up }] });
+   assertStringIncludes(t, '🔴 Look at: a date or address that can’t be real');
+   assertStringIncludes(t, `🔴 ${made_up}`);
+   assertEquals(statementCardText({ ...base, files: [{ path: 'a' }] }, { madeUp: made_up }), t);
+});
+
 Deno.test('an AI stamp on one of the files, also one our reader could not use: red, with what to do', () => {
    const t = statementCardText(base, { stamped: true });
    assertStringIncludes(t, '🔴 Look at: an AI stamp on a file');

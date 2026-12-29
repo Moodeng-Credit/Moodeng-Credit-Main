@@ -2,7 +2,8 @@
 // Papers that can't all be true. Everyone, every company and every amount here is made up.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type HistoryRow, historyClash, historyClashes, paidTooEarly, payClashes, sameAccountName, sameEmployer, type SeenHistory, type SeenSlip } from './paperClash.ts';
+import { type HistoryRow, historyClash, historyClashes, payClashes, sameAccountName, sameEmployer, type SeenHistory, type SeenSlip } from './paperClash.ts';
+import { paidTooEarly } from './paperFake.ts';
 
 const row = (date: string, amount: number, balance: number | null = null): HistoryRow => ({ date: `2026-11-${date}`, amount, balance });
 const history = (o: Partial<SeenHistory> = {}): SeenHistory => ({

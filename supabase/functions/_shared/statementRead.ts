@@ -51,6 +51,7 @@ import { type GapRow, tailCut } from './photoGaps.ts';
 import { photoBackup } from './gamblingBackupRead.ts';
 import { fileMarkers } from './fileForensics.ts';
 import { biggest, clashesWith, type SeenHistory } from './paperClash.ts';
+import { madeUpSigns } from './paperFake.ts';
 import { historySeen, loadPersonHistories } from './paperFindings.ts';
 import { asideBets, type PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
@@ -109,12 +110,14 @@ export type FileOut = {
    clash?: string;
    /** The file itself says an AI made or redrew it (fileForensics.ts), also a page our reader could not use. For the team. Never in the reply. */
    ai_stamp?: true;
+   /** A day or an address on it that can't be real (paperFake.ts), in the team's words. Never in the reply. */
+   made_up?: string;
 };
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling' | 'bet' | 'names_unchecked' | 'printed' | 'clash' | 'ai_stamp' | 'made_up'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -508,6 +511,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    // On one file, the biggest difference: the list of files has a size limit when it is saved.
    const [top] = found.sort((a, b) => biggest(a.c, b.c));
    if (top) top.out.clash = top.c.text;
+   // A payment on a day still to come: told, and a person decides. The money in is counted as before.
+   for (const x of results) {
+      const [sign] = 'read' in x && x.read?.doc ? madeUpSigns({ docType: x.read.doc.doc_type, extracted: x.read.doc, sentDay: today }) : [];
+      if (sign && !files.some((f) => f.made_up)) x.out.made_up = sign.slice(0, 300);
+   }
    const notCounted = files.some((f) => f.clash) || row.files.some((f) => f.clash && !paths.includes(f.path));
    // 0, not null: the save keeps the last number when it gets none.
    if (notCounted) summary.income_in_php = 0;
@@ -574,7 +582,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    return {
       ok: true,
       // Without the betting marks: the borrower is never told what was looked for.
-      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
+      files: results.map(({ out: { gambling: _marks, bet: _bet, names_unchecked: _unchecked, printed: _printed, clash: _clash, ai_stamp: _stamp, made_up: _madeUp, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,

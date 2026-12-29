@@ -5,6 +5,7 @@
 //
 // NEVER FOR THE BORROWER: nothing here has words to send them, and we never say that we look for AI pictures or fakes.
 import { aiStamp, fileMarkers } from './fileForensics.ts';
+import { madeUpSigns, manilaDay } from './paperFake.ts';
 import { historyClashes, payClashes, type SeenHistory, type SeenPayment, type SeenSlip } from './paperClash.ts';
 import { AI_STAMP_WORDS, isAiStamp } from './paperChecks.ts';
 import type { ProofCheck } from './proofChecks.ts';
@@ -29,6 +30,7 @@ export type SavedPaper = {
    extracted: unknown;
    doc_checks?: unknown;
    file_hashes?: string[] | null;
+   created_at?: string | null;
 };
 const HISTORY: Readonly<Record<string, string | null>> = { gcash_history: 'GCash', maya_history: 'Maya', bank_statement: null };
 
@@ -94,6 +96,15 @@ export type PersonPapers = {
    history: SeenPayment[];
    /** One of their files carries the AI stamp. */
    stamped: boolean;
+   /** Dates and addresses that can't be real on one of their papers (paperFake.ts), each once. */
+   madeUp: string[];
+};
+/** What was found when it came. A copy from before this check: its days and addresses are looked at now. Pure. */
+const madeUpOn = (r: SavedPaper): string[] => {
+   const found = obj(r.doc_checks).made_up;
+   if (Array.isArray(found)) return found.filter((s): s is string => typeof s === 'string');
+   const sent = Date.parse(r.created_at ?? '');
+   return Number.isFinite(sent) ? madeUpSigns({ docType: r.doc_type, extracted: r.readable === false ? { readable: false } : r.extracted, sentDay: manilaDay(sent) }) : [];
 };
 /** Everything saved for one person, sorted by what it is. Pure. */
 export const papersSeen = (rows: readonly SavedPaper[]): PersonPapers => {
@@ -104,7 +115,8 @@ export const papersSeen = (rows: readonly SavedPaper[]): PersonPapers => {
       transfers: read.filter((r) => r.doc_type === 'remittance').flatMap((r) => transfersSeen(r.extracted)),
       history: read.filter((r) => (r.doc_type ?? '') in HISTORY).flatMap((r) => paidIn(r.extracted)),
       // Also the ones our reader could not use (paperChecks.withFileTag).
-      stamped: rows.some((r) => isAiStamp(str(obj(r.doc_checks).made_with)))
+      stamped: rows.some((r) => isAiStamp(str(obj(r.doc_checks).made_with))),
+      madeUp: [...new Set(rows.flatMap(madeUpOn))]
    };
 };
 
@@ -130,7 +142,7 @@ export const loadPersonPapers = async (
          by.map(({ k, v }) =>
             svc
                .from('document_scans')
-               .select('id, origin, slot, doc_type, readable, extracted, doc_checks, file_hashes')
+               .select('id, origin, slot, doc_type, readable, extracted, doc_checks, file_hashes, created_at')
                .eq(k, v)
                .gte('created_at', since)
                .order('created_at', { ascending: false })
@@ -162,7 +174,7 @@ export const loadPersonHistories = async (svc: Svc, userId: string, now = Date.n
 };
 
 /** The red lines for sign-up, the strongest first. The stamp has a line of its own there (AI_STAMP_FLAG). Pure. */
-export const personFlags = (p: PersonPapers): string[] => [...historyClashes(p.histories).map((c) => c.text), ...payClashes(p.slips, p)];
+export const personFlags = (p: PersonPapers): string[] => [...historyClashes(p.histories).map((c) => c.text), ...payClashes(p.slips, p), ...p.madeUp];
 
 /**
  * The AI stamp in the files of a link, with the stamp's own words: one red line for each thing we asked for, however many of

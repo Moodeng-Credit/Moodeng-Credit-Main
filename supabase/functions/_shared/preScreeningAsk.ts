@@ -140,6 +140,7 @@ type Row = {
       urgency?: { urgent: string | null; caps: boolean } | null;
       garbled_print?: string;
       sample_paper?: { fake: boolean; line: string; words: string[] };
+      made_up_paper?: string;
    } | null;
    score: number | null;
    team_decision: string | null;
@@ -348,8 +349,10 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const garbled = (grade as { garbled_print?: string } | null | undefined)?.garbled_print;
    // Nor what a sample paper prints about itself.
    const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
+   // Nor a date or an address that can't be real (paperFake.ts): a question would say what to change.
+   const madeUp = (grade as { made_up_paper?: string } | null | undefined)?.made_up_paper;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample))];
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample && f !== madeUp))];
 };
 
 async function geminiJson(
@@ -740,6 +743,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    if (grade?.garbled_print) out.push(grade.garbled_print);
    // A paper that may be a sample, or one whose account the rule could not close: the team looks.
    if (grade?.sample_paper) out.push(grade.sample_paper.line);
+   // A day still to come or an example address: the team looks, never an automatic ❌.
+   if (grade?.made_up_paper) out.push(grade.made_up_paper);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -944,7 +949,8 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
    // use (paperFindings.ts, George 2026-12-29). A person decides: never an automatic ❌.
    try {
       const papers = await loadPersonPapers(svc, { userId: row.user_id, preScreeningId: row.id });
-      plain.unshift(...personFlags(papers));
+      // What the grade itself just said about a paper stands on its saved copy too: one line, not two.
+      plain.unshift(...personFlags(papers).filter((l) => !plain.some((p) => p.includes(l))));
       if (papers.stamped && !plain.some((f) => f === AI_STAMP_FLAG || f === 'document tagged as AI-made')) plain.push(AI_STAMP_FLAG);
    } catch (err) {
       console.warn('pre-screening red flags: papers not compared', err instanceof Error ? err.message : err);

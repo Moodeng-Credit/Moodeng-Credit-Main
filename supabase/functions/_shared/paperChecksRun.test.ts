@@ -2,6 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { keepDocumentScan } from './documentScans.ts';
 import type { Extracted } from './incomeDocs.ts';
+import { holdWords } from './paperChecks.ts';
 import { unreadChecks, withNameSettled } from './paperChecksRun.ts';
 
 // Everyone here is made up.
@@ -76,7 +77,8 @@ Deno.test('an older proof of income: the name put right takes the wrong warning 
    assertEquals(Object.keys(withNameSettled(row, other, 'Lina Santos Villar')), ['extracted']);
 });
 
-Deno.test({ name: 'an unreadable paper that says itself it is a sample still gets its label', ...opts, fn: async () => {
+/** An unreadable picture on a link, with what the shared reader copies off it → the checks saved on its copy. */
+const unreadableOnLink = async (copied: Any) => {
    const f = fake(false);
    const from = f.svc.from;
    f.svc.from = (t: string) => {
@@ -89,14 +91,23 @@ Deno.test({ name: 'an unreadable paper that says itself it is a sample still get
    f.svc.rpc = ((was: Any) => (fn: string, args: Any) => (/gemini/i.test(fn) ? Promise.resolve({ data: 'k', error: null }) : was(fn, args)))(f.svc.rpc);
    Deno.env.set('GEMINI_API_KEY', 'k');
    const real = globalThis.fetch;
-   globalThis.fetch = (() => Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: ['SAMPLE PAYSLIP • NOT AN OFFICIAL PAYROLL DOCUMENT'] }) }] } }] }))) as typeof fetch;
+   globalThis.fetch = (() => Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(copied) }] } }] }))) as typeof fetch;
    try {
       await keepDocumentScan(f.svc, { userId: U, origin: 'proof_request', slot: 's', paths: ['a/1.jpg'], doc: { readable: false, doc_type: 'other', transactions: [] }, bytes: [new Uint8Array([0xff, 0xd8, 1, 2])], holderName: null } as Any);
    } finally {
       globalThis.fetch = real;
    }
-   const saved = f.rpcs.find((r) => r.fn === 'document_scan_checked');
-   assertEquals([saved?.args.p_checks.hold, saved?.args.p_checks.sample.length], [['sample'], 1]);
+   return f.rpcs.find((r) => r.fn === 'document_scan_checked')?.args.p_checks;
+};
+Deno.test({ name: 'an unreadable paper that says itself it is a sample still gets its label', ...opts, fn: async () => {
+   const saved = await unreadableOnLink({ lines: ['SAMPLE PAYSLIP • NOT AN OFFICIAL PAYROLL DOCUMENT'] });
+   assertEquals([saved?.hold, saved?.sample.length], [['sample'], 1]);
+} });
+
+Deno.test({ name: 'an unreadable picture with only an example address on it: held on its saved copy, with the address', ...opts, fn: async () => {
+   const saved = await unreadableOnLink({ lines: [], addresses: ['123 Business Avenue, New York, NY'], company: null, paid: null });
+   assertEquals([saved?.hold, saved?.made_up.length, saved?.made_up[0].includes('“123 Business Avenue, New York, NY”, and no company name')], [['made_up'], 1, true]);
+   assertEquals(await unreadableOnLink({ lines: [], addresses: ['12 Mabini St, Cebu'], company: null, paid: null }), undefined);
 } });
 
 Deno.test('an unreadable paper with an AI stamp: saved and held; a page of a money history is told, not held', () => {
@@ -106,5 +117,16 @@ Deno.test('an unreadable paper with an AI stamp: saved and held; a page of a mon
    assertEquals([page?.hold, /AI-made/.test(page?.made_with ?? '')], [[], true]);
    assertEquals(unreadChecks('proof_request', [new Uint8Array([1, 2])], null), null);
    // "Sample" on the paper itself still goes first.
-   assertEquals(unreadChecks('proof_request', stamped, { level: 'fake', words: ['SAMPLE'] })?.hold.includes('sample'), true);
+   assertEquals(unreadChecks('proof_request', stamped, { sample: { level: 'fake', words: ['SAMPLE'] }, printed: [] })?.hold.includes('sample'), true);
+});
+
+Deno.test('an unreadable paper with an example address or a PAID date to come: held on a link, only told on a page of a money history', () => {
+   const print = { sample: null, printed: [{ addresses: ['123 Business Avenue, New York'], company: null, paid: { words: 'PAID', date: '2026-11-30', printed: 'Nov 30, 2026' } }] };
+   const at = Date.parse('2026-11-27T04:00:00Z');
+   const c = unreadChecks('proof_request', [], print, at);
+   assertEquals([c?.hold, c?.made_up?.length], [['made_up'], 2]);
+   assertEquals(holdWords(c)[0].startsWith('the paper says it was already paid (“PAID”) on 30 Nov'), true);
+   const page = unreadChecks('statement', [], print, at);
+   assertEquals([page?.hold, page?.made_up?.length], [[], 2]);
+   assertEquals(unreadChecks('intake_card', [], { sample: null, printed: [{ addresses: ['12 Mabini St'], company: null }] }, at), null);
 });

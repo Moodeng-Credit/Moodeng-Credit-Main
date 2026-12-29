@@ -124,7 +124,9 @@ const afterToday = (system: string) => system.slice(system.indexOf('\n\n') + 2);
 
 const run = async (
    scans: 'on' | 'off',
-   rpc: (fn: string) => Promise<{ data: unknown; error: unknown }> = () => Promise.resolve({ data: null, error: null })
+   rpc: (fn: string) => Promise<{ data: unknown; error: unknown }> = () => Promise.resolve({ data: null, error: null }),
+   /** What the shared reader (samplePaper.ts) copies off the photo; the switches it needs are then on. */
+   copied?: Record<string, unknown>
 ) => {
    const reads: Array<{ system: string }> = [];
    const opinions: Array<{ system: string; input: string }> = [];
@@ -147,7 +149,8 @@ const run = async (
          if (c.filters.some((f) => f[0] === 'in'))
             return [
                { key: DOCUMENT_SCANS_KEY, value: scans },
-               { key: INCOME_DEFINITIONS_KEY, value: 'off' }
+               { key: INCOME_DEFINITIONS_KEY, value: 'off' },
+               ...(copied ? [{ key: 'sample_papers', value: 'reject' }, { key: 'paper_checks', value: 'on' }] : [])
             ];
          if (eq('key') === LEAN_LEND_SWITCH) return { value: 'on' };
          if (eq('key') === PAYSLIP_MONTH_SWITCH) return { value: 'on' };
@@ -156,7 +159,7 @@ const run = async (
       return c.single ? null : [];
    };
    const { svc, calls, rpcs } = fakeSvc(answer, (fn) =>
-      fn === 'document_scan_save' ? rpc(fn) : Promise.resolve({ data: null, error: null })
+      fn === 'document_scan_save' ? rpc(fn) : Promise.resolve({ data: copied && /gemini/i.test(fn) ? 'k' : null, error: null })
    );
    const real = globalThis.fetch;
    globalThis.fetch = ((url: string, init: RequestInit) => {
@@ -177,6 +180,7 @@ const run = async (
             })
          );
       }
+      if (copied && String(url).includes('generativelanguage')) return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(copied) }] } }] }));
       return Promise.resolve(new Response('{"ok":true,"result":{}}', { status: 200 }));
    }) as typeof fetch;
    try {
@@ -315,3 +319,19 @@ Deno.test('withoutScanExtras: drops only the three scan keys; a read without the
    );
    assertEquals((full.payslip as Record<string, unknown>).hire_date, null, 'the input is not changed');
 });
+
+Deno.test({ name: 'an example address on a payslip: red and held for a person, never turned down, and the AI that asks them things is not told', sanitizeOps: false, sanitizeResources: false, fn: async () => {
+   const saved = async (copied: Record<string, unknown>) => {
+      const { calls, opinions } = await run('off', undefined, { lines: [], company: 'Bright Bakery Inc', paid: null, ...copied });
+      const row = calls.filter((c) => c.table === 'income_documents' && c.op === 'update').map((c) => c.payload as Record<string, unknown>).find((p) => Array.isArray(p.flags) && p.doc_checks) as Record<string, unknown>;
+      return { row, codes: (row.flags as Array<{ code: string }>).map((f) => f.code), opinions, calls };
+   };
+   const bad = await saved({ addresses: ['123 Business Avenue, New York, NY'] });
+   assert(bad.codes.includes('made_up_paper'));
+   assertEquals([bad.row.risk, bad.row.verdict, bad.row.decision ?? null, (bad.row.doc_checks as { hold: string[] }).hold.includes('made_up')], ['red', 'needs_review', null, true]);
+   assertEquals(/Business Avenue|template/.test(JSON.stringify([bad.row.questions, bad.opinions.map((o) => o.input)])), false);
+   assertEquals(bad.calls.some((c) => c.table === 'users' && c.op === 'update'), false);
+   // The same payslip with a real address: no new flag.
+   const good = await saved({ addresses: ['12 Mabini St, Cebu'] });
+   assertEquals([good.codes.includes('made_up_paper'), (good.row.doc_checks as { hold: string[] }).hold], [false, []]);
+} });

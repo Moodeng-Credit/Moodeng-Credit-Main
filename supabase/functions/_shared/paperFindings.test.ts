@@ -65,3 +65,13 @@ Deno.test('a stamped file on a link: red, with its own words, once for each thin
    assertStringIncludes(lines[0].text, 'Remini');
    assertEquals(/carries an? .+ tag/i.test(lines[0].text), false);
 });
+
+Deno.test('a date or address that can not be real, on any saved paper: a red line at sign-up, once', () => {
+   const line = 'The address on it is an example, like in a template: “123 Main Street”. Check that the company on it is real.';
+   const found = (o: Partial<SavedPaper>) => statement({}, { readable: false, doc_type: 'other', extracted: { readable: false }, ...o });
+   assertEquals(personFlags(papersSeen([found({ doc_checks: { hold: ['made_up'], made_up: [line] } }), found({ doc_checks: { hold: [], made_up: [line] } })])), [line]);
+   // A copy from before this check: its own rows are looked at against the day it was saved.
+   const late = { transactions: [{ date: '2026-12-20', amount: 5, source_text: '20 Dec 2026 Cash in' }] };
+   assertEquals(personFlags(papersSeen([statement(late, { created_at: '2026-11-27T04:00:00Z' })])).length, 1);
+   assertEquals(personFlags(papersSeen([statement(late, { created_at: '2026-12-21T04:00:00Z' })])), []);
+});

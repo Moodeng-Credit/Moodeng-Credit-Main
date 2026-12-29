@@ -29,6 +29,8 @@ export type MarkedFile = {
    clash?: string | null;
    /** The file says an AI made or redrew it (statementRead.ts). */
    ai_stamp?: boolean;
+   /** A day or an address on it that can't be real (paperFake.ts). */
+   made_up?: string;
 };
 /** Two histories that can't both be true for one account: the words, or null. The money in is then not counted. Pure. */
 export const clashOf = (s: { files?: unknown }): string | null =>
@@ -36,6 +38,10 @@ export const clashOf = (s: { files?: unknown }): string | null =>
 
 /** An AI stamp on one of its files, also one our reader could not use. Alone never a no: photo enhancers leave it too. Pure. */
 export const stampedFile = (s: { files?: unknown }): boolean => (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).some((f) => f?.ai_stamp === true);
+
+/** A day or an address on one of its files that can't be real (paperFake.ts): the words, or null. Pure. */
+export const madeUpOnFile = (s: { files?: unknown }): string | null =>
+   (Array.isArray(s.files) ? (s.files as MarkedFile[]) : []).find((f) => typeof f?.made_up === 'string' && f.made_up.trim())?.made_up ?? null;
 
 /** Files that are not part of the history (the same list as statement_save_read's files_count). */
 export const NOT_COUNTED = new Set(['locked', 'upload_failed', 'wrong_doc', 'unreadable']);

@@ -138,6 +138,10 @@ Deno.test('STOP needs evidence: weak signs on a paper are 🟡 in plain words, h
    assertStringIncludes(income(stamped).lines.join('|'), 'Ask for the original');
    assert(!income(stamped).lines.join('|').includes('fake / someone'));
    assertEquals(ruleVerdict(paper('ai_label', 'ai_generator')), 'stop');
+   // A date or address that can't be real: a person looks first, never STOP by itself.
+   const madeUp = paper('made_up_paper');
+   assertEquals([income(madeUp).status, ruleVerdict(madeUp)], ['watch', 'careful']);
+   assertStringIncludes(income(madeUp).lines.join('|'), 'can’t be real');
    const passed = riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['ai_label'], team_decision: 'approved' }] });
    assertEquals(ruleVerdict(passed), 'go');
    assertStringIncludes(RISK_SYSTEM, 'ai_label');

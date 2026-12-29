@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { otherNameOn } from './notAddingUp.ts';
-import { AI_STAMP_WORDS, holdWords, isAiStamp, loansOn, loanWords, type ChecksInput, paperChecks } from './paperChecks.ts';
+import { AI_STAMP_WORDS, holdWords, isAiStamp, loansOn, loanWords, type ChecksInput, keepFound, looksUnreal, paperChecks } from './paperChecks.ts';
 import { labelledNames, settleName, withSecondName } from './secondName.ts';
 
 // Everyone here is made up.
@@ -103,4 +103,27 @@ Deno.test('an app screen with no year printed: a wrongly guessed year is not an 
    assertEquals(holds('remittance', screen('Lina Villar Sent 1,500', '2026-09-01')), ['old']);
    // A payslip prints its year.
    assertEquals(holds('payslip', { ...screen('Basic pay 1,500'), holder_name: 'Lina Villar' }), ['old']);
+});
+
+Deno.test('a date or an address that can not be real holds any paper, in the words of the shared rule', () => {
+   const c = run('payslip', { holder_name: 'Lina Villar', payslip: { employer: 'Tiny Shop' } }, { printed: [{ addresses: ['123 Main Street, Anytown'], company: 'Tiny Shop' }] });
+   assertEquals(c?.hold, ['made_up']);
+   assertEquals(holdWords(c)[0].startsWith('the address on it is an example, like in a template: “123 Main Street, Anytown”'), true);
+   assertEquals(c && looksUnreal(c), true);
+   const row = { date: '2027-01-20', amount: 5, source_text: '20 Jan 2027 Cash in 5.00' };
+   assertEquals(holds('gcash_history', { transactions: [row] }), ['made_up']);
+   // Next to another reason both stay.
+   assertEquals(holds('gcash_history', { transactions: [row] }, { madeWith: 'saved by Photoshop' }), ['edited', 'made_up']);
+   assertEquals(holds('payslip', { holder_name: 'Lina Villar' }, { printed: [{ addresses: ['12 Mabini St'], company: null }] }), []);
+});
+
+Deno.test('a later look at the name alone keeps what the file and the print said when it came', () => {
+   const before = { v: 1, hold: ['edited', 'no_name', 'made_up'], made_with: 'labelled as AI-made', made_up: ['The address on it is an example.'], sample: null };
+   const now = run('payslip', { holder_name: 'Lina Villar' });
+   assertEquals(keepFound(now, before)?.hold, ['edited', 'made_up']);
+   assertEquals(keepFound(now, before)?.made_with, 'labelled as AI-made');
+   // Only told (a page of a money history): it stays told, and is not held now.
+   assertEquals(keepFound(now, { hold: [], made_with: 'labelled as AI-made', made_up: ['x'] })?.hold, []);
+   assertEquals(keepFound(null, { hold: ['sample'], sample: ['Sample payslip'] })?.hold, ['sample']);
+   assertEquals([keepFound(now, null), keepFound(null, null)], [now, null]);
 });

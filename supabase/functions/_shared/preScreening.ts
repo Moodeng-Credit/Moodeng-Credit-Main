@@ -28,7 +28,8 @@ import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { within } from './incomeDocPhotos.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
-import { SAMPLE_PAPERS_KEY, type SampleFound, sampleIn, sampleModeFrom, sampleWords } from './samplePaper.ts';
+import { madeUpSigns, manilaDay } from './paperFake.ts';
+import { type PaperPrint, SAMPLE_PAPERS_KEY, sampleIn, sampleModeFrom, sampleWords } from './samplePaper.ts';
 import { GARBLED_WORDS_KEY, garbledIn, garbledWordsOn } from './garbledWords.ts';
 import { UNREAD_PHOTOS_KEY, unreadPhotosOn } from './unreadPhotos.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
@@ -232,6 +233,8 @@ export type PreScreenGrade = {
    garbled_print?: string;
    /** A paper that says itself it is a sample (samplePaper.ts): `fake` = turned down (preScreeningAsk.ts), else a person looks. */
    sample_paper?: { fake: boolean; line: string; words: string[] };
+   /** A day still to come or an example address on a paper (paperFake.ts): the team's line. Never a no by itself. */
+   made_up_paper?: string;
    /** Papers sent after Send: their gambling marks, and which of them the score has read (latePapers.ts). */
    late_papers?: LatePapers | null;
    /** What the backup reader saw on photos Gemini could not read: for the team only (gamblingBackup.ts). */
@@ -969,7 +972,7 @@ export async function gradePreScreening(
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
-   let sampleRead: Promise<SampleFound | null> = Promise.resolve(null);
+   let sampleRead: Promise<PaperPrint | null> = Promise.resolve(null);
    let garbledRead: ReturnType<typeof garbledIn> = Promise.resolve(null);
    // The team's merchant list, the document_scans and the income_definitions settings, in one query.
    const settings = loadGradeSettings(svc);
@@ -1411,8 +1414,12 @@ export async function gradePreScreening(
    // Only what would refuse the paper on /documents. For the team: no automatic ✅, and no question to them gives it away.
    const garbled = await within(garbledRead, 60_000);
    const garbledLine = garbled?.severity === 'red' ? `🖨️ ${garbled.detail} Not auto-approved; your call.` : null;
-   const sample = await within(sampleRead, 100_000);
+   const print = await within(sampleRead, 100_000);
+   const sample = print?.sample ?? null;
    const sampleLine = sample ? `🧾 ${sampleWords(sample)}` : null;
+   // A day still to come, an example address (paperFake.ts). Against today: graded again weeks later it finds less, never more.
+   const madeUp = madeUpSigns({ docType: null, extracted: { readable: false }, printed: print?.printed, sentDay: manilaDay(Date.now()) });
+   const madeUpLine = madeUp.length ? `🔴 On a paper: ${madeUp.join(' ')}` : (row.grade?.made_up_paper ?? null);
    const lateMarks = await lateRead;
    const lateNow: LatePapers | null = latePapers.length ? { files: lateMarks, scored: latePapers.map((f) => f.path).filter((x) => !notRead.includes(x)) } : null;
    // What the AI noted about their answers the first time is kept, also when it does not say it again this time.
@@ -1443,7 +1450,7 @@ export async function gradePreScreening(
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, garbledLine].filter((f): f is string => !!f),
+         ...[betting.history, betting.backup, betting.late, betting.leftOut, sampleLine, madeUpLine, garbledLine].filter((f): f is string => !!f),
          ...(lying ? [LYING_NOTE] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1471,6 +1478,7 @@ export async function gradePreScreening(
       gambling: gamblingNow,
       ...(garbledLine ? { garbled_print: garbledLine } : {}),
       ...(sample && sampleLine ? { sample_paper: { fake: sample.level === 'fake', line: sampleLine, words: sample.words } } : {}),
+      ...(madeUpLine ? { made_up_paper: madeUpLine } : {}),
       ...(leftOut ? { left_out_photos: leftOut } : {}),
       ...(lateNow ? { late_papers: lateNow } : {}),
       ...(backupNow ? { gambling_backup: backupNow } : {}),

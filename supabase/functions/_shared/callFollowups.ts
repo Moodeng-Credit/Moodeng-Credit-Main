@@ -11,6 +11,7 @@ import {
    clashChecks,
    type CopiedPapers,
    COPY_PROMPT,
+   exampleAddress,
    MAYBE_UNREAD,
    NOT_COMPARED,
    paidEarly,
@@ -658,6 +659,7 @@ const checkPapers = async (
          used = pictures;
          return copy(pictures);
       });
+      for (const a of first.addresses ?? []) if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
       const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
       opts.copied?.(first);
       const notes =
@@ -836,14 +838,17 @@ export const readCallFollowupAnswers = async (
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);
    const red = [...clash, ...stampChecks(stamped)];
+   // What we asked for whose paper can't be right as it is, and why.
+   const wrong = new Map<string, string>(stamped.map((f) => [f.item, 'an AI made or redrew the photo']));
+   for (const a of (opts.onFile && (papers as CopiedPapers | null)?.addresses) || []) if (a.item && !wrong.has(a.item) && exampleAddress(a)) wrong.set(a.item, 'the address on it is an example');
    const worse = !!lockedLine || red.length + notCompared.length > 0 || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
       // A stamp alone can be a photo enhancer: a worry, not a serious one.
       ...(clash.length ? { worry: 'serious' as const } : worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
       // "Filled out correctly" next to a red line about the same paper: no.
-      ...(read.marks && stamped.length
-         ? { marks: read.marks.map((m) => (m.mark === 'ok' && stamped.some((f) => f.item === m.item) ? { item: m.item, mark: 'problem' as const, why: 'an AI made or redrew the photo' } : m)) }
+      ...(read.marks && wrong.size
+         ? { marks: read.marks.map((m) => (m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m)) }
          : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
       ...(red.length || notCompared.length || checks.length || elsewhere.length

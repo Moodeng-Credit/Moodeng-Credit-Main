@@ -93,6 +93,25 @@ T('a stamp alone is red and a worry, never "serious": a photo enhancer leaves it
    assertEquals([r.worry, r.checks!.filter((c) => c.red).length], ['some', 1]);
 });
 
+T('a payslip our main reader calls unreadable, with an example address and no company: red, serious, and the paper is not "ok"', async () => {
+   const { r, toAi } = await read({ addresses: [{ address: '123 Business Avenue, New York, NY', paper: 'payslip', company: null, file: 1 }, { address: '123 Business Avenue, New York, NY', paper: 'payslip', company: null, file: 1 }] });
+   const red = r.checks!.filter((c) => c.red);
+   assertEquals(red.length, 1);
+   assertStringIncludes(red[0].text, '“123 Business Avenue, New York, NY”, and no company name is printed. Check that this employer is real.');
+   assertEquals([r.worry, r.marks?.map((m) => m.mark), red[0].ask], ['serious', ['problem', 'ok'], undefined]);
+   assertEquals(toAi.some((b) => b.includes('Business Avenue')), false);
+   // A small employer or a client abroad with a short address, a bill at home, no address at all.
+   const fine = await read({ addresses: [{ address: '45 Main Street, Dublin', paper: 'invoice', company: 'Tiny Shop Ltd', file: 1 }, { address: '123 Main St, Brgy. San Roque', paper: 'electric bill', company: 'Sunny Power', file: 2 }] });
+   assertEquals([fine.r.checks, fine.r.worry], [undefined, 'none']);
+});
+
+T('a receipt for a payment on a day still to come', async () => {
+   const pay = (date: string, date_printed: string) => read({ transfers: [{ from: 'Rosa Lim', to: 'Lina Villar', amount: 50, currency: 'USD', date, date_printed }] });
+   assertStringIncludes((await pay('2026-12-15', 'Sent on December 15, 2026')).r.checks![0].text, 'A payment on it is dated 15 Dec 2026, but they sent it on 27 Nov');
+   assertEquals((await pay('2026-12-15', 'Should arrive by December 15, 2026')).r.checks, undefined);
+   assertEquals((await pay('2026-12-15', 'Dec 15')).r.checks, undefined);
+});
+
 T('our own papers could not be loaded: said, and the link stays with a person', async () => {
    const { r } = await read({}, { onFile: () => Promise.reject(new Error('down')) });
    assertEquals([r.checks!.includes(NOT_COMPARED), r.worry], [true, 'some']);

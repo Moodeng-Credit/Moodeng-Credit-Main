@@ -204,6 +204,16 @@ Deno.test('the other history came on another day or another way: the same; when 
    assertEquals(await run(undefined), [80000, 0]);
 });
 
+Deno.test('a payment on a day still to come: on the row for the team, the money in stays, the phone hears nothing', async () => {
+   const late = { ...tx('2026-12-20', 700, 'Cash in'), source_text: '20 Dec 2026 Cash in 700.00' };
+   const { deps, state } = world({ files: { [P('a.png')]: img('LATE') }, reads: { LATE: doc({ transactions: [tx('2026-11-12', 500, 'Cash in'), late] }) } });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r.ok);
+   assertStringIncludes((state.saved[0].files as Array<{ made_up?: string }>)[0].made_up ?? '', 'A payment on it is dated 20 Dec 2026');
+   assertEquals(/made_up|A payment on it/.test(JSON.stringify(r)), false);
+   assert(Number(state.saved[0].summary.income_in_php) > 0);
+});
+
 Deno.test('an AI stamp in a file of the history, also one our reader could not use: on the row for the team, never in the reply', async () => {
    const stamped = img('trainedAlgorithmicMedia Created by Google Generative AI NOTREAD');
    const { deps, state } = world({ files: { [P('a.png')]: stamped, [P('b.png')]: img('RICH') }, reads: { NOTREAD: doc({ readable: false, transactions: [] }), RICH } });
