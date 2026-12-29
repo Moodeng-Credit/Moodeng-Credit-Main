@@ -258,6 +258,9 @@ describe('the early questions of the admin', () => {
       expect(asked).toHaveLength(4);
       const [early] = last();
       await startAdmin(app);
+      // What the rest of the admin asks at the same moment drops the other early answers, not this one.
+      await app.client.getSupabaseBrowserClient().rpc('admin_directory_bundle' as never);
+      expect(Object.keys(window.__moodengEarly?.asks ?? {})).toHaveLength(1);
       expect(await look()).toBe(1);
       expect(last()).toEqual([early]);
       // Without the early one the page asks the same thing itself.
