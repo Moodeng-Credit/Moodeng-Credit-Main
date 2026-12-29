@@ -450,5 +450,8 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'Our team will tell you what to do.': 'Sasabihin sa iyo ng team namin ang gagawin.',
    'One more thing for our team': 'Isa pang bagay para sa team namin',
    'Slide down to send': 'I-slide pababa para mag-send',
-   'Slide down to pay': 'I-slide pababa para magbayad'
+   'Slide down to pay': 'I-slide pababa para magbayad',
+   Sent: 'Naipadala',
+   Reading: 'Binabasa',
+   Deciding: 'Nagdedesisyon'
 };

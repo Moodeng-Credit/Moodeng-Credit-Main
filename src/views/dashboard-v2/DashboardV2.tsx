@@ -458,7 +458,8 @@ export default function DashboardV2() {
                userId={slotUserId}
             />
          ) : null}
-         {nextOnHome ? <NextStepCard card={nextOnHome} className="mb-5" language={language} /> : null}
+         {/* One picture of the way at a time: the track, or the card's own steps. */}
+         {nextOnHome ? <NextStepCard card={nextOnHome} checkSteps={!track} className="mb-5" language={language} /> : null}
       </ReservedSlot>
    );
    // Money waiting for them. Above the pay block unless paying is near.

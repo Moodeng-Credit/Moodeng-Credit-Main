@@ -11,11 +11,13 @@ const RequestFixSheet = lazyPage(() => import('@/views/dashboard/components/Requ
 /** Where their sent request is, inside their own card on the board. A tap on "what's missing" opens that, not the request. */
 export default function SentRequestStatus({
    card,
+   requestId,
    language,
    onCall,
    onChanged
 }: {
    card: RequestCard;
+   requestId?: string;
    language: RequestLanguage;
    onCall: () => void;
    onChanged?: () => void;
@@ -27,7 +29,12 @@ export default function SentRequestStatus({
    }, [needsYou]);
    return (
       <>
-         <RequestStatusCard card={card} language={language} onAction={() => (card.key === 'needs_you' ? setFixing(true) : onCall())} />
+         <RequestStatusCard
+            card={card}
+            language={language}
+            onAction={() => (card.key === 'needs_you' ? setFixing(true) : onCall())}
+            requestId={requestId}
+         />
          {fixing ? (
             <Suspense fallback={null}>
                <RequestFixSheet

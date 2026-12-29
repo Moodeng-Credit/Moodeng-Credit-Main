@@ -141,4 +141,45 @@ describe('ContactsStep on a computer', () => {
       expect(chat?.getAttribute('href')).toContain('facebook.com/messages/t/');
       expect(chat?.getAttribute('target')).toBe('_blank');
    });
+
+   it('keeps "Copied" after the code is copied, so nobody taps again and again', async () => {
+      vi.useFakeTimers();
+      const { default: CopyCodeButton } = await import('@/views/dashboard/components/CopyCodeButton');
+      const onCopy = vi.fn();
+      const draw = (copied: boolean) => act(() => root.render(createElement(CopyCodeButton, { className: 'bg-white', copied, onCopy })));
+      const button = () => container.querySelector('button') as HTMLButtonElement;
+      draw(false);
+      expect(button().textContent).toBe('Copy');
+      act(() => button().click());
+      draw(true);
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(button().textContent).toBe('Copied');
+      // Another tap still copies: something else may be on their clipboard by now.
+      act(() => button().click());
+      expect(onCopy).toHaveBeenCalledTimes(2);
+      vi.useRealTimers();
+   });
+
+   it('ContactsStep: still "Copied" half a minute after the tap', async () => {
+      const { default: ContactsStep } = await import('@/views/dashboard/components/ContactsStep');
+      Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
+      await act(async () => {
+         root.render(createElement(ContactsStep, { userId: 'user-1', source: 'connect', onBack: vi.fn(), onContinue: vi.fn() }));
+      });
+      const find = (words: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes(words));
+      await act(async () => {
+         find('Connect Messenger')?.click();
+         await Promise.resolve();
+         await Promise.resolve();
+      });
+      vi.useFakeTimers();
+      await act(async () => {
+         find('Copy')?.click();
+         await vi.advanceTimersByTimeAsync(30_000);
+      });
+      vi.useRealTimers();
+      expect(container.querySelector('[data-copied]')?.textContent).toBe('Copied');
+   });
 });

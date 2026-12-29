@@ -4,7 +4,7 @@ import { LOAN_IN, loansIn, OWN_POCKET } from './loanIn.ts';
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import { betDays, BETS_SETTING_KEY, type BetSize, betWords, isSmallBetting, smallBetNote, smallBetsUnder } from './betSize.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { chatPasswords, noteLockedPdfsLater, openPathOf } from './lockedPdfs.ts';
+import { chatPasswords, noteLockedPdfsLater, onePagePdfs, openPathOf } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
@@ -1805,6 +1805,15 @@ export const photosForWords = (files: ReadonlyArray<{ mime: string; bytes: Uint8
            : []
    );
 
+/**
+ * What the "is this a sample" check looks at: the photos, and the PDFs whose words can't be searched because their text
+ * layer is broken. `texts` = pdfWords(files), one for each PDF. Pure.
+ */
+export const photosForSample = <T extends { mime: string; bytes: Uint8Array }>(files: readonly T[], texts: readonly string[]): WordsPhoto[] => [
+   ...photosForWords(files),
+   ...files.filter((f) => f.mime === 'application/pdf').filter((_f, i) => brokenPdfText([texts[i] ?? '']))
+];
+
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
 /**
  * Statement step hook (_shared/statementRead.ts): a locked PDF's password for this one read (in memory only,
@@ -2163,6 +2172,24 @@ export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string,
    }
 };
 
+/** Signs that stand for no letter: control characters, "unknown" and private ones. */
+const noLetter = (c: string): boolean => {
+   const n = c.codePointAt(0) as number;
+   return n < 32 || (n >= 127 && n < 160) || n === 0xfffd || (n >= 0xe000 && n <= 0xf8ff);
+};
+/**
+ * Is a PDF's text layer broken: letters that do not say which letter they are (2026-12-29: a payslip printed with
+ * Ghostscript, clear to the eye, its text one letter in five a control character and the others the wrong letters)? One
+ * stray sign, or an icon on every line, is not that. Pure.
+ */
+export const brokenPdfText = (pages: readonly string[]): boolean => {
+   const signs = [...pages.join('')].filter((c) => !/[ \t\r\n\u00a0]/.test(c));
+   return signs.length > 40 && signs.filter(noLetter).length > signs.length * 0.05;
+};
+/** Longer PDFs with a broken text layer are not looked at page by page: they go to the reader as text, as before. */
+export const PICTURE_PDF_PAGES = 12;
+const BROKEN_TEXT_NOTE = 'The text layer inside this file is broken and gives wrong letters and numbers. Read only what you SEE on the page, as on a photo.';
+
 /**
  * Which of these passwords opens this locked PDF (pdf.js checks it), else null. A wrong one throws
  * PasswordException; each try gets its own copy of the bytes (pdf.js may take the buffer).
@@ -2477,10 +2504,10 @@ export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>, p
 };
 
 /** The picture on a page, or null for a page of PDF text. Pure. */
-const photoOn = (page: ChatPart[], name: string): PagePhoto | null => {
+const photoOn = (page: ChatPart[], name: string, note?: string): PagePhoto | null => {
    const url = page.flatMap((p) => (p.type === 'image_url' ? [p.image_url.url] : []))[0];
    const m = url?.match(/^data:([^;]+);base64,/);
-   return url && m ? { name, mime: m[1], data: url.slice(m[0].length) } : null;
+   return url && m ? { name, mime: m[1], data: url.slice(m[0].length), ...(note ? { note } : {}) } : null;
 };
 /** A picture read alone is one page of the send, whatever number the model gave it. Pure. */
 const onPage = (doc: Extracted, page: number): Extracted => ({
@@ -2573,11 +2600,28 @@ export const WHOLE_PDF_PAGES = 4;
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
-   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean }> = [];
+   const pages: Array<{ parts: ChatPart[]; file: number; pdf: boolean; note?: string }> = [];
    const unreadable: string[] = [];
    for (const [file, f] of files.entries()) {
       if (f.mime === 'application/pdf') {
-         const texts = await pdfText(f.bytes, open.passwords?.[f.name] ?? f.password, open.maxPages).catch(() => [] as string[]);
+         const password = open.passwords?.[f.name] ?? f.password;
+         const texts = await pdfText(f.bytes, password, open.maxPages).catch(() => [] as string[]);
+         // A broken text layer: the photo reader looks at the pages, one at a time, before anybody is asked to send it again.
+         const looks = open.photoReader && texts.length <= PICTURE_PDF_PAGES && brokenPdfText(texts) ? await onePagePdfs(f.bytes, password, texts.length) : null;
+         if (looks) {
+            for (const page of looks) {
+               pages.push({
+                  file,
+                  pdf: true,
+                  note: BROKEN_TEXT_NOTE,
+                  parts: [
+                     { type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, the page itself) ---` },
+                     { type: 'image_url', image_url: { url: `data:application/pdf;base64,${toBase64(page)}`, detail: 'high' } }
+                  ]
+               });
+            }
+            continue;
+         }
          if (texts.some((t) => t.length > 40)) {
             for (const t of texts) pages.push({ file, pdf: true, parts: [{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }] });
             continue;
@@ -2662,7 +2706,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    // full of rows) can run past one answer's length (Nov 11: 5 GoTyme screenshots), so read 2 pages
    // at a time, all at once, splitting a batch that is still too long; then merge the rows.
    const nameOn = (page: number) => files[pages[page].file].name;
-   const photosOf = (from: number, run: ChatPart[][]) => run.map((parts, i) => (open.photoReader ? photoOn(parts, nameOn(from + i)) : null));
+   const photosOf = (from: number, run: ChatPart[][]) => run.map((parts, i) => (open.photoReader ? photoOn(parts, nameOn(from + i), pages[from + i].note) : null));
    const readRun = async (from: number, run: ChatPart[][], system: string): Promise<{ docs: Extracted[]; whole: boolean }> => {
       const photos = photosOf(from, run).filter((p): p is PagePhoto => p !== null);
       if (open.photoReader && photos.length === run.length) {
@@ -3800,20 +3844,35 @@ export const photoAnswerPath = (answer: string | null | undefined, userId: strin
 };
 
 /** `shown_end` = the last day of the pay period printed on the payslip IN the chat, which can be another one than they sent us. */
-export type PayslipSourceRead = { sent_date: string | null; shows_payslip: boolean; shown_end: string | null; notes: string };
+export type PayslipSourceRead = {
+   sent_date: string | null;
+   shows_payslip: boolean;
+   shown_end: string | null;
+   /** The payday the message itself names ("payslip for the November 30 payout"), also when the payslip is a closed file. Absent = none. */
+   payout_date?: string;
+   notes: string;
+};
 
-const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the chat or email where they received it. You get that screenshot and what the payslip says. Read:
+const SOURCE_SYSTEM = `A borrower sent a payslip as proof of income. We asked them for a screenshot of the chat or email where they received it. You get that screenshot and what the payslip says. When "payslips" is there, they sent several: the chat can be about any one of them, and that is normal. Read:
 - sent_date: the date the payslip (image, file or message) was sent in that chat, as YYYY-MM-DD. Chat apps often show a date like "OCT 15 AT 9:39 AM" with no year: use the most recent such date that is not after today. Use the date shown just above or next to the payslip, not today's date or the phone's clock. null if no date is visible for it.
 - shows_payslip: true only if a payslip is actually visible in the chat.
 - shown_end: the last day of the pay period printed on the payslip you SEE in the chat, as YYYY-MM-DD. Read it from the picture ("FOR THE PERIOD OF NOVEMBER 6-20, 2026" = 2026-11-20). It can be another payslip than the one described: never copy the described period. null if you cannot read it.
+- payout_date: the payday written in the message itself or in the name of the file ("payslip for the November 30 payout"), as YYYY-MM-DD, also when the payslip is a closed attachment. No year printed: the year closest to sent_date. null if no payday is written there; never take it from the described payslip.
 - notes: at most 2 short plain sentences on anything that doesn't fit: the payslip in the chat looks different from the one described, the chat reads like a job application or recruitment rather than payroll, it's not a chat at all. Empty string if nothing.
-Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "shown_end": "YYYY-MM-DD" | null, "notes": "..."}`;
+Reply with only a json object: {"sent_date": "YYYY-MM-DD" | null, "shows_payslip": true | false, "shown_end": "YYYY-MM-DD" | null, "payout_date": "YYYY-MM-DD" | null, "notes": "..."}`;
 
 /** Whatever the model sent back, cleaned. Pure. */
 export const parseSourceRead = (raw: unknown): PayslipSourceRead => {
    const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
    const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) ? v : null);
-   return { sent_date: day(r.sent_date), shows_payslip: r.shows_payslip === true, shown_end: day(r.shown_end), notes: strOrNull(r.notes)?.slice(0, 300) ?? '' };
+   const payout = day(r.payout_date);
+   return {
+      sent_date: day(r.sent_date),
+      shows_payslip: r.shows_payslip === true,
+      shown_end: day(r.shown_end),
+      ...(payout ? { payout_date: payout } : {}),
+      notes: strOrNull(r.notes)?.slice(0, 300) ?? ''
+   };
 };
 
 const DAY_MS_DOCS = 86_400_000;
@@ -3841,13 +3900,58 @@ export const sourceDateFlag = (sentDate: string | null, periodEnd: string | null
    return null;
 };
 
-/** The chat shows another payslip than the one they sent us: its date says nothing about ours. Pure. */
-export const otherSlipInChat = (read: Pick<PayslipSourceRead, 'shown_end'>, periodEnd: string | null): boolean =>
-   !!read.shown_end && !!periodEnd && Math.abs(Date.parse(read.shown_end) - Date.parse(periodEnd)) > 3 * DAY_MS_DOCS;
+/** The last day of the payslip they sent us, or of each one when they sent several. */
+type SlipEnds = string | null | readonly string[];
+const endsOf = (ends: SlipEnds): readonly string[] => (typeof ends === 'string' ? [ends] : (ends ?? []));
+/** The last days a chat is held against, newest first: every payslip's own when they sent several, else the paper's. Pure. */
+export const slipEnds = (doc: Pick<Extracted, 'period_end' | 'slips'>): string[] => {
+   const ends = [...new Set((doc.slips ?? []).flatMap((s) => (s.period_end && Number.isFinite(Date.parse(s.period_end)) ? [s.period_end] : [])))].sort().reverse();
+   return ends.length > 1 ? ends : doc.period_end ? [doc.period_end] : [];
+};
 
-/** The date check against the payslip that is IN the chat. Pure. */
-export const chatDateFlag = (read: PayslipSourceRead, periodEnd: string | null): Flag | null =>
-   sourceDateFlag(read.sent_date, otherSlipInChat(read, periodEnd) ? read.shown_end : periodEnd);
+/** The same payslip's last day, read twice: up to 3 days apart. */
+const sameEnd = (a: string, b: string): boolean => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * DAY_MS_DOCS;
+/** The chat shows another payslip than the one(s) they sent us: its date says nothing about ours. Pure. */
+export const otherSlipInChat = (read: Pick<PayslipSourceRead, 'shown_end'>, ends: SlipEnds): boolean => {
+   const ours = endsOf(ends);
+   return !!read.shown_end && ours.length > 0 && !ours.some((end) => sameEnd(end, read.shown_end as string));
+};
+
+/**
+ * Which payslip the chat is held against, by its last day. One payslip: that one, or the other one the chat shows.
+ * Several (2026-12-29: the first half's email was held against the second half, and the AI said no): the one seen in the
+ * chat, else the one whose payday the message names, else the newest that was over when it was sent. A date that fits any
+ * of them is no red flag. Pure.
+ */
+const slipInChat = (read: PayslipSourceRead, ends: SlipEnds): string | null => {
+   const ours = endsOf(ends);
+   const seen = otherSlipInChat(read, ours) ? read.shown_end : (ours.find((end) => read.shown_end && sameEnd(end, read.shown_end)) ?? null);
+   if (ours.length < 2) return seen ?? ours[0] ?? null;
+   const fits = (day: string | null | undefined) => (end: string) => sourceDateFlag(day ?? null, end)?.severity !== 'red';
+   const named = read.payout_date ? ours.filter(fits(read.payout_date)) : [];
+   return [...(seen ? [seen] : []), ...named, ...ours].find(fits(read.sent_date)) ?? seen ?? ours[ours.length - 1];
+};
+
+/** The date check against the payslip the chat is about (slipInChat). Pure. */
+export const chatDateFlag = (read: PayslipSourceRead, ends: SlipEnds): Flag | null => sourceDateFlag(read.sent_date, slipInChat(read, ends));
+
+/**
+ * They sent several payslips and the chat's date fits one of them: which one, and that it says nothing about a newer one.
+ * For the team, and for the AI, which else sees "sent 30 Nov" next to "period until 5 Dec". Null = nothing to add. Pure.
+ */
+export const chatFitsNote = (read: PayslipSourceRead, ends: SlipEnds): { text: string; look: boolean } | null => {
+   const ours = endsOf(ends);
+   const about = slipInChat(read, ours);
+   if (ours.length < 2 || !read.sent_date || !about || !ours.includes(about) || sourceDateFlag(read.sent_date, about)?.severity === 'red') return null;
+   const newer = ours.filter((end) => end > about);
+   if (!newer.length) return null;
+   const seen = newer.find((end) => read.shown_end && sameEnd(end, read.shown_end));
+   const text = [
+      `They sent ${ours.length} payslips. The date in the chat (${read.sent_date}) fits the one up to ${about}, so that is normal. It says nothing about the one${newer.length > 1 ? 's' : ''} up to ${[...newer].reverse().join(', ')}.`,
+      ...(seen ? [`But the payslip seen in the chat looks like the one up to ${seen}, which was not over yet that day: please look.`] : [])
+   ].join(' ');
+   return { text, look: !!seen };
+};
 
 /** Read the chat screenshot they sent as a photo answer. Null when it can't be loaded or read. */
 const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path: string, doc: Extracted): Promise<PayslipSourceRead | null> => {
@@ -3863,7 +3967,8 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
             {
                type: 'text',
                text: JSON.stringify({
-                  payslip: { employer: doc.payslip?.employer ?? doc.institution, pay_period: [doc.period_start, doc.period_end], net_pay: doc.payslip?.net_pay ?? null, currency: doc.currency }
+                  payslip: { employer: doc.payslip?.employer ?? doc.institution, pay_period: [doc.period_start, doc.period_end], net_pay: doc.payslip?.net_pay ?? null, currency: doc.currency },
+                  ...(slipEnds(doc).length > 1 ? { payslips: (doc.slips ?? []).map((x) => ({ pay_period: [x.period_start, x.period_end], net_pay: x.net_pay })) } : {})
                })
             },
             { type: 'image_url', image_url: { url: `data:${mime};base64,${toBase64(bytes)}`, detail: 'high' } }
@@ -3879,15 +3984,25 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
 };
 
 const CHAT_DATE = 'payslip_sent_before_period_end';
-/** A paper with its "sent before the period ended" mark taken off, once the chat turned out to show another payslip. Pure. */
+/**
+ * A paper with its "sent before the period ended" mark taken off, once the chat turned out to be about another payslip. Its
+ * check says what the marks that stay say: an orange one is a warning, not a fail. Pure.
+ */
 export const withoutChatDate = <D extends { flags: Flag[] | null; checks: CheckSection[] | null }>(d: D): { flags: Flag[]; checks: CheckSection[] } => {
    const gone = new Set((d.flags ?? []).filter((f) => f.code === CHAT_DATE).map((f) => f.detail));
+   const left = (d.flags ?? []).filter((f) => f.code !== CHAT_DATE);
+   const statusOf = (notes: string[], was: CheckSection['status']): CheckSection['status'] => {
+      const marks = notes.map((n) => left.find((f) => f.detail === n)?.severity);
+      // A line that is no mark of ours: nobody knows how bad it is, so the check stays as it was.
+      if (marks.includes(undefined)) return was;
+      return marks.includes('red') ? 'fail' : marks.includes('orange') ? 'warn' : 'pass';
+   };
    return {
-      flags: (d.flags ?? []).filter((f) => f.code !== CHAT_DATE),
+      flags: left,
       checks: (d.checks ?? []).map((c) => {
          if (c.key !== 'authentic' || !c.notes.some((n) => gone.has(n))) return c;
          const notes = c.notes.filter((n) => !gone.has(n));
-         return { ...c, status: notes.length ? c.status : ('pass' as const), notes };
+         return { ...c, status: statusOf(notes, c.status), notes };
       })
    };
 };
@@ -3895,6 +4010,8 @@ export const withoutChatDate = <D extends { flags: Flag[] | null; checks: CheckS
 /**
  * "Sent before its pay period ended" marks from before the chat's own payslip was read (2026-12-27): the screenshot is looked
  * at again, once. Another payslip in it = the mark goes. Returns how many went. dry = only counts. Never throws.
+ * `again` on the mark = looked at. Several payslips have their own word for it: until 2026-12-29 the chat was held against
+ * the newest one only, so a mark with the old `true` on such a paper is looked at once more.
  */
 export const recheckChatDates = async (supabase: SupabaseClient, userId: string, opts: { dry?: boolean; read?: typeof readPayslipSource } = {}): Promise<number> => {
    let gone = 0;
@@ -3910,13 +4027,16 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
          .limit(3);
       for (const d of (data ?? []) as Array<{ id: string; user_id: string; flags: Flag[]; checks: CheckSection[] | null; answers: BorrowerAnswer[] | null; extracted: Extracted | null }>) {
          const path = photoAnswerPath((d.answers ?? []).find((a) => a.id === 'p2')?.a, d.user_id);
-         if (!path || !d.extracted || d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: boolean }).again)) continue;
+         if (!path || !d.extracted) continue;
+         const ends = slipEnds(d.extracted);
+         const looked = ends.length > 1 ? 'every payslip' : true;
+         if (d.flags.some((f) => f.code === CHAT_DATE && (f as Flag & { again?: unknown }).again === looked)) continue;
          const read = await (opts.read ?? readPayslipSource)(supabase, apiKey, path, d.extracted);
          if (!read) continue;
-         const red = chatDateFlag(read, d.extracted.period_end)?.severity === 'red';
+         const red = chatDateFlag(read, ends)?.severity === 'red';
          if (!red) gone++;
          if (opts.dry) continue;
-         const patch = red ? { flags: d.flags.map((f) => (f.code === CHAT_DATE ? { ...f, again: true } : f)) } : withoutChatDate(d);
+         const patch = red ? { flags: d.flags.map((f) => (f.code === CHAT_DATE ? { ...f, again: looked } : f)) } : withoutChatDate(d);
          const { error } = await supabase.from('income_documents').update(patch).eq('id', d.id);
          if (error) throw new Error(error.message);
       }
@@ -3927,15 +4047,20 @@ export const recheckChatDates = async (supabase: SupabaseClient, userId: string,
 };
 
 /** The team line for the chat-screenshot check. Pure. */
-export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null, periodEnd: string | null = null) => {
+export const sourceLine = (read: PayslipSourceRead | null, flag: Flag | null, ends: SlipEnds = null) => {
    if (!read) return '📸 Chat screenshot: couldn’t read it — open it in Admin → Income docs.';
+   const ours = endsOf(ends);
+   const fits = chatFitsNote(read, ours);
    const parts = [
       flag?.severity === 'red' ? `🔴 ${flag.detail}` : null,
       !read.shows_payslip ? '🟠 No payslip visible in the chat screenshot.' : null,
       !read.sent_date ? '🟠 No date visible next to the payslip in the chat.' : null,
-      otherSlipInChat(read, periodEnd) ? `ℹ️ The chat shows their payslip up to ${read.shown_end}, not the one they sent us (up to ${periodEnd}).` : null,
+      otherSlipInChat(read, ours)
+         ? `ℹ️ The chat shows their payslip up to ${read.shown_end}, not ${ours.length > 1 ? 'one of those' : 'the one'} they sent us (up to ${ours.join(', ')}).`
+         : null,
       flag?.severity === 'info' ? `✅ ${flag.detail}` : null,
-      read.sent_date && !flag ? `✅ Chat shows it sent on ${read.sent_date}, after the pay period ended.` : null,
+      read.sent_date && !flag && !fits ? `✅ Chat shows it sent on ${read.sent_date}, after the pay period ended.` : null,
+      fits ? `${fits.look ? '🟠' : 'ℹ️'} ${fits.text}` : null,
       read.notes ? `📝 ${read.notes}` : null
    ].filter(Boolean);
    return `📸 Chat screenshot check\n${parts.join('\n')}`;
@@ -4824,7 +4949,7 @@ export const analyseIncomeDocument = async (
    const garbledRead = garbledWordsOn(chatRows) ? garbledIn(photosForWords(loaded), () => geminiKeyOf(supabase)) : Promise.resolve(null);
    // Does it say itself that it is a sample (samplePaper.ts)? Next to the read as well.
    const sampleRead =
-      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForWords(loaded), texts, () => geminiKeyOf(supabase)));
+      sampleModeFrom(chatRows) === 'off' ? Promise.resolve(null) : pdfWords(loaded, passwords).then((texts) => sampleIn(photosForSample(loaded, texts), texts, () => geminiKeyOf(supabase)));
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
@@ -5703,7 +5828,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    let source: { read: PayslipSourceRead | null; flag: Flag | null } | null = null;
    if (photoPath && apiKey && doc) {
       const read = await readPayslipSource(supabase, apiKey, photoPath, doc);
-      const flag = read ? chatDateFlag(read, doc.period_end) : null;
+      const flag = read ? chatDateFlag(read, slipEnds(doc)) : null;
       source = { read, flag };
       if (flag?.severity === 'red') {
          const flags = [...((claimed.flags ?? []) as Flag[]), flag];
@@ -5743,7 +5868,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          score: claimed.score,
          their_answers_to_our_questions: heard.map(({ question, answer }) => ({ question, answer })),
          ...(against.length ? { their_answers_do_not_match_their_papers: against.map((l) => l.text) } : {}),
-         ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
+         ...(source
+            ? {
+                 payslip_chat_screenshot: {
+                    read: source.read,
+                    date_check: [source.flag?.detail, source.read ? chatFitsNote(source.read, slipEnds(doc))?.text : null].filter(Boolean).join(' ') || null
+                 }
+              }
+            : {})
       }, definitions, await loadPaperLessons(supabase)).catch((err) => {
          console.error('income doc re-read failed', err);
          return null;
@@ -5855,7 +5987,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       saidBet?.detail ?? null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai, teamOnly),
-      source ? sourceLine(source.read, source.flag, doc?.period_end ?? null) : null
+      source ? sourceLine(source.read, source.flag, doc ? slipEnds(doc) : null) : null
    ]
       .filter(Boolean)
       .join('\n\n')

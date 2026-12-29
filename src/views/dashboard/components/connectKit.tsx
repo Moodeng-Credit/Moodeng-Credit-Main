@@ -32,7 +32,8 @@ export function ConnectHero({
    trail,
    small = false,
    below,
-   film
+   film,
+   scene
 }: {
    image: string;
    /** A film in the place of `image`, in the same box: the hippo about 100 px high, 75 when `small`. */
@@ -44,14 +45,16 @@ export function ConnectHero({
    small?: boolean;
    /** One short thing under the hippo that belongs to the hello, like the first loan line. */
    below?: ReactNode;
+   /** A whole picture of its own, above the words, instead of `image` beside them. */
+   scene?: ReactNode;
 }) {
    // Duolingo-style: the step trail on top as the progress bar, then the hippo "saying" the step in
    // a speech bubble — one compact header, so the step's content and its button get the screen.
    return (
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
-         <div className="flex items-end gap-1">
-            {film ?? (
+         <div className={scene ? 'flex flex-col gap-3' : 'flex items-end gap-1'}>
+            {scene ?? film ?? (
                <img
                   alt=""
                   aria-hidden="true"
@@ -61,12 +64,14 @@ export function ConnectHero({
                />
             )}
             <div
-               className={`connect-bubble-in relative ${small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
+               className={`connect-bubble-in relative ${scene ? '' : small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
             >
-               <span
-                  aria-hidden="true"
-                  className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
-               />
+               {scene ? null : (
+                  <span
+                     aria-hidden="true"
+                     className="absolute -left-[9px] bottom-4 size-4 rotate-45 border-b-2 border-l-2 border-[#e5ddf0] bg-white dark:border-[#3a2d4f]"
+                  />
+               )}
                <h3 className="relative text-[20px] font-extrabold leading-[24px] tracking-[-0.01em] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {title}
                </h3>

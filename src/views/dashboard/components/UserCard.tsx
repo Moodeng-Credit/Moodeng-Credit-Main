@@ -1032,6 +1032,7 @@ function UserCard(loan: UserCardProps) {
                      language={statusLanguage}
                      onCall={() => setShowRebook(true)}
                      onChanged={onRequestStatusChanged}
+                     requestId={loanData.id}
                   />
                ) : isOwnLoan && showsHoldNotice(loanData) && loanData.loanStatus === 'Requested' ? (
                   <HeldRequestNotice reason={loanData.onHoldReason} onBookCall={() => setShowRebook(true)} />

@@ -3,9 +3,12 @@ import { type PointerEvent, type RefObject, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import type { RequestCard } from '@/lib/requestStatus';
 import { REQUEST_COPY, type RequestLanguage } from '@/lib/requestStatusCopy';
+import { requestFilm, useCoversRequestFilm } from '@/views/dashboard/components/requestFilmState';
 import { RequestSteps } from '@/views/dashboard/components/RequestStatusCard';
 
 interface SuccessModalProps {
@@ -31,6 +34,8 @@ export default function SuccessModal({ clickOutsideRef, isOpen, onClose, languag
    const dismissOffsetRef = useRef(0);
    const [dismissOffset, setDismissOffset] = useState(0);
    const helpLink = messengerSupportLinkProps('request_sent');
+
+   useCoversRequestFilm(isOpen);
 
    if (!isOpen) return null;
 
@@ -93,7 +98,10 @@ export default function SuccessModal({ clickOutsideRef, isOpen, onClose, languag
                 to moo-lenders and will get back to them. Mahjid's tone: never "we can't do many loans", never a
                 promise it gets funded. The sign-in screen's crisp look. */}
             <div className="flex flex-col items-center px-6 pb-6 pt-8 text-center">
-               {isHeld ? (
+               {isHeld && requestFilm(status.key) ? (
+                  // 132 px high, 120 on a small phone: the button stays on the screen.
+                  <MoodengFilm box={{ width: 'min(156px, 44vw)' }} scene={WAIT_FILMS.boardCover} />
+               ) : isHeld ? (
                   <img
                      alt=""
                      aria-hidden="true"

@@ -4,6 +4,8 @@ import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/
 
 import type { RequestCard, RequestInMotion, RequestStepIndex } from '@/lib/requestStatus';
 import { REQUEST_COPY, requestItemName, type RequestLanguage, requestStepsRead, requestWords } from '@/lib/requestStatusCopy';
+import RequestFilm from '@/views/dashboard/components/RequestFilm';
+import { requestFilm } from '@/views/dashboard/components/requestFilmState';
 import '@/views/dashboard/components/requestStatus.css';
 
 // "Your request": where it is, whose move it is, one thing to tap (George, 2026-12-21). On the board and home for an
@@ -70,6 +72,7 @@ const MAX_NAMES = 2;
 export default function RequestStatusCard({
    card,
    request,
+   requestId = request?.stage === 'sent' ? request.loanId : undefined,
    language,
    onAction,
    onDismiss,
@@ -79,6 +82,8 @@ export default function RequestStatusCard({
    card: RequestCard;
    /** Left out inside their own request card: the amount and the reason are right above. */
    request?: RequestInMotion;
+   /** The sent request's id, where `request` is left out: the cloth comes off the board once for each request. */
+   requestId?: string;
    language: RequestLanguage;
    onAction: () => void;
    onDismiss?: () => void;
@@ -90,6 +95,16 @@ export default function RequestStatusCard({
    const amber = card.key === 'needs_you' || card.key === 'missed_call';
    const yours = words.action !== undefined;
    const more = card.items.length - MAX_NAMES;
+   const film = requestFilm(card.key);
+   const head = (
+      <>
+         <span className={`rs-turn${amber ? ' amber' : yours ? ' you' : ''}`}>{words.turn}</span>
+         <p className="rs-title">{words.title}</p>
+      </>
+   );
+   const line = words.line ? <p className="rs-sub">{words.line}</p> : null;
+   // With a list of papers the line stays under the list, where it belongs.
+   const lineInside = film !== null && !card.items.length;
    return (
       <section
          aria-label={copy.name}
@@ -128,8 +143,17 @@ export default function RequestStatusCard({
          )}
          <RequestSteps language={language} needsYou={amber} now={card.now} wrap={!request} />
          <div aria-live="polite" className="rs-status">
-            <span className={`rs-turn${amber ? ' amber' : yours ? ' you' : ''}`}>{words.turn}</span>
-            <p className="rs-title">{words.title}</p>
+            {film ? (
+               <div className="rs-pic">
+                  <div className="min-w-0 flex-1">
+                     {head}
+                     {lineInside ? line : null}
+                  </div>
+                  <RequestFilm film={film} key={requestId} requestId={requestId} />
+               </div>
+            ) : (
+               head
+            )}
             {card.items.length ? (
                <ul className={`rs-names${card.key === 'team' ? ' plain' : ''}`}>
                   {card.items.slice(0, MAX_NAMES).map((item) => (
@@ -141,7 +165,7 @@ export default function RequestStatusCard({
                   {more > 0 ? <li className="more">{copy.more(more)}</li> : null}
                </ul>
             ) : null}
-            {words.line ? <p className="rs-sub">{words.line}</p> : null}
+            {lineInside ? null : line}
             {words.action ? (
                <button className={`rs-btn${card.key === 'needs_you' ? ' whole' : ''}`} disabled={busy} onClick={onAction} type="button">
                   {words.action.label}

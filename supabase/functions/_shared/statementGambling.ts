@@ -15,7 +15,7 @@ import { amountOnLine, type BetSize, betWords, cameIn, dayIn, isSmallBetting, si
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { pdfJpegs, pdfText } from './incomeDocs.ts';
+import { brokenPdfText, pdfJpegs, pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
@@ -260,8 +260,8 @@ export async function pdfLines(bytes: Uint8Array, password?: string | null): Pro
 export const SCAN_PAGES_MAX = 40;
 // All scan pages of one check together (page photos are a few hundred KB each).
 const MAX_SCAN_BYTES = 16 * 1024 * 1024;
-/** Real text, not the stray characters a scanner app leaves. Pure. */
-export const hasPdfText = (lines: readonly string[]) => lines.join('').replace(/\s+/g, '').length > 40;
+/** Real text, not the stray characters a scanner app leaves, and not a broken text layer: no name can be found in that. Pure. */
+export const hasPdfText = (lines: readonly string[]) => lines.join('').replace(/\s+/g, '').length > 40 && !brokenPdfText(lines);
 /** A scanned PDF's page photos as images; `more` = it has pages past the limit. Pure. */
 export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: GamblingFile[]; more: boolean } => {
    const jpegs = pdfJpegs(f.bytes, max + 1);

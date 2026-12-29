@@ -25,7 +25,7 @@ import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type Gem
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { BET_AWAY, evidenceFlags, type GoalCheck, type GoalCheckFailed, goalFlags, NO_NAME_OUT, notProof } from './goalCheck.ts';
 import { gradeByGoals, loadGoalCheck } from './goalCheckRun.ts';
-import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { type Extracted, type IncomeProofRead, parseRepayChance, pdfWords, photosForSample, photosForWords, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { within } from './incomeDocPhotos.ts';
 import { PAPER_CUT_OFF_KEY, paperCutOffOn } from './paperCutOff.ts';
 import { SAMPLE_PAPERS_KEY, type SampleFound, sampleIn, sampleModeFrom, sampleWords } from './samplePaper.ts';
@@ -1088,7 +1088,11 @@ export async function gradePreScreening(
          garbledRead = settings.then((s) => (s.garbled ? garbledIn(photosForWords(files), () => Promise.resolve(geminiKey)) : null)).catch(() => null);
          // A paper that says itself it is a sample (samplePaper.ts): the same.
          sampleRead = settings
-            .then(async (s) => (s.samples ? await sampleIn(photosForWords(files), await pdfWords(files), () => Promise.resolve(geminiKey)) : null))
+            .then(async (s) => {
+               if (!s.samples) return null;
+               const texts = await pdfWords(files);
+               return await sampleIn(photosForSample(files, texts), texts, () => Promise.resolve(geminiKey));
+            })
             .catch(() => null);
          // Too big to send together: the papers are what is new, so the videos go as the words already heard in them.
          const size = (x?: { bytes: Uint8Array } | null) => x?.bytes.length ?? 0;

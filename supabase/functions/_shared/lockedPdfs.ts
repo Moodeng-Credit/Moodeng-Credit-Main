@@ -44,6 +44,28 @@ export async function withoutPassword(bytes: Uint8Array, password: string): Prom
    }
 }
 
+/**
+ * The first `count` pages, each as a PDF of its own without a password, for a reader that looks at one page at a time.
+ * A file of one page that anybody can open comes back as it is. Null = it can't be taken apart.
+ */
+export async function onePagePdfs(bytes: Uint8Array, password: string | undefined, count: number): Promise<Uint8Array[] | null> {
+   if (count === 1 && !readPdfInfo(bytes).encrypted) return [bytes];
+   try {
+      const { PDFDocument } = await import('npm:@cantoo/pdf-lib@2.11.1');
+      const src = await PDFDocument.load(bytes, { password: password ?? '', updateMetadata: false });
+      const out: Uint8Array[] = [];
+      for (const i of src.getPageIndices().slice(0, count)) {
+         const one = await PDFDocument.create();
+         one.addPage((await one.copyPages(src, [i]))[0]);
+         out.push(await one.save());
+      }
+      return out.length === count ? out : null;
+   } catch (err) {
+      console.error('pdf: not taken apart', err instanceof Error ? err.name : 'error');
+      return null;
+   }
+}
+
 const firstThatOpens = async (bytes: Uint8Array, guesses: string[]): Promise<string | null> => {
    for (const g of guesses) if (await opensWith(bytes, g)) return g;
    return null;
