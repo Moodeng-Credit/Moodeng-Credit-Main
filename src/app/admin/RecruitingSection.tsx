@@ -101,14 +101,14 @@ export default function RecruitingSection({ sample }: { sample?: AdminRecruitBoa
                {c ? (
                   <BentoFold title="Last 30 days" hint={`${c.wrote} written, ${c.replied} replied, ${c.approved} approved`}>
                      <StatGrid three>
-                        <Stat label="Written to">{c.wrote}</Stat>
-                        <Stat label="Replied">{c.replied}</Stat>
-                        <Stat label="Given to us">{c.handed_over}</Stat>
-                        <Stat label="Approved">{c.approved}</Stat>
+                        <Stat label="Written to">{String(c.wrote)}</Stat>
+                        <Stat label="Replied">{String(c.replied)}</Stat>
+                        <Stat label="Given to us">{String(c.handed_over)}</Stat>
+                        <Stat label="Approved">{String(c.approved)}</Stat>
                         <Stat label="Brought someone" note="All time">
-                           {c.active}
+                           {String(c.active)}
                         </Stat>
-                        <Stat label="Asked us to stop">{c.asked_to_stop}</Stat>
+                        <Stat label="Asked us to stop">{String(c.asked_to_stop)}</Stat>
                      </StatGrid>
                   </BentoFold>
                ) : null}
