@@ -588,7 +588,8 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
            items: readable(row.items),
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
            read,
-           market: user?.market ?? null
+           market: user?.market ?? null,
+           idName: await idNameOf(supabase, row.user_id).catch(() => null)
         })
       : [];
    // The team may have decided, or they sent it again, while the questions were written.
