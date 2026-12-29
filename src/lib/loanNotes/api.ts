@@ -210,6 +210,10 @@ export interface RiskCheck {
    title: string;
    status: 'ok' | 'watch' | 'stop' | 'none';
    lines: string[];
+   /** Alone enough for "be careful". */
+   careful?: boolean;
+   /** Shown, but not counted in the answer. */
+   uncounted?: boolean;
 }
 
 /** The one risk check for a borrower: every check 1 by 1, a rule verdict, and the AI's read (it may raise it). */

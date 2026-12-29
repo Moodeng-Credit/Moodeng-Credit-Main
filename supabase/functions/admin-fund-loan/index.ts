@@ -11,7 +11,7 @@ import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWalle
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
 import { decodeUsdcTransfers, RPC_URL, rpcCall, transferSpendKey } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
-import { runRiskVerdict } from '../_shared/riskVerdict.ts'
+import { runRiskVerdict, sameChecks } from '../_shared/riskVerdict.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -198,7 +198,12 @@ serve(async (req) => {
               .gt('photo_check_at', new Date(Date.parse(saved.created_at) - 3 * 60_000).toISOString())
               .limit(1)
           : { data: null }
-        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) return json({ verdict: { ...saved, at: saved.created_at } })
+        if (saved && !later?.length && !(saved.ai as { error?: string } | null)?.error) {
+          // Our own checks are run again (no AI, nothing saved). They say the same: the saved read is shown as it was, so
+          // the window does not change between two openings. Something is new: a fresh one is made.
+          const now = await runRiskVerdict(supabase, userId, { stage: 'pre_fund', loanId, mode: 'rules_only', dry: true }).catch(() => null)
+          if (now && sameChecks(now.checks, saved.checks)) return json({ verdict: { ...saved, at: saved.created_at } })
+        }
       }
       try {
         const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })
