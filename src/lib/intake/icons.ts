@@ -23,6 +23,7 @@ export const INCOME_ICONS = [
    'growing',
    'health',
    'job',
+   'just-me',
    'lender',
    'long',
    'month-end',
@@ -45,6 +46,9 @@ export const INCOME_ICONS = [
    'sell',
    'send',
    'services',
+   'share-half',
+   'share-little',
+   'share-most',
    'stock',
    'store',
    'student',
@@ -74,6 +78,7 @@ export const ANSWER_ICONS = {
    payWho: { employer: 'company', customers: 'customers', family: 'relatives' },
    /** "Your family" (FamilyPeopleStep): who else pays for the home, and how much of it. */
    familyHelper: { me: 'cash', partner: 'partner', parents: 'parents', others: 'relatives' },
+   familyShare: { little: 'share-little', half: 'share-half', most: 'share-most' },
    payLoans: { sss: 'bank', pagibig: 'rent', company: 'company', coop: 'co-op', none: 'no' },
    banks: {
       BPI: '/bank-logos/bpi.webp',

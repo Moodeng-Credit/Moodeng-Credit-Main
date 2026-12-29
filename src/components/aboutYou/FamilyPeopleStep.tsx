@@ -354,7 +354,7 @@ export default function FamilyPeopleStep({
                               type="button"
                            >
                               <span className="flex justify-center">
-                                 <ChipText picture={undefined} text={copy.justMe} />
+                                 <ChipText picture="just-me" text={copy.justMe} />
                               </span>
                            </button>
                         </div>
@@ -375,6 +375,7 @@ export default function FamilyPeopleStep({
                      {others && helper && helper !== 'me' ? (
                         <ChoiceChips
                            cols={3}
+                           icons={ANSWER_ICONS.familyShare}
                            label={copy.share}
                            onPick={setShare}
                            options={HELPER_SHARES.map((id) => ({ id, text: copy.shares[id] }))}
