@@ -48,7 +48,7 @@ export function GoodbyeStage({ play, small = false }: { play: boolean; small?: b
             <span className={ended && !still ? 'moodeng-goodbye-breath' : ''}>
                <MoodengFilm
                   onEnd={() => setEnded(true)}
-                  onStart={() => setStarted(true)}
+                  onCycle={() => setStarted(true)}
                   play={play}
                   scene={FILMS.thanks}
                   size={small ? 158 : 236}

@@ -281,7 +281,7 @@ function BorrowerConnectView({
                    wallet, so the brand mascot (never the Base logo) makes clear it's a Moodeng
                    wallet you're creating, not an external one you're connecting. */}
                {/* While it's created, the hippo grows up one stage per setup step (GrowingWalletHippo). */}
-               <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.webp" phase={isCreatingInstantWallet && !instantWalletError ? instantWalletPhase : null} />
+               <GrowingWalletHippo phase={isCreatingInstantWallet && !instantWalletError ? instantWalletPhase : null} />
                <div className="mb-md-5 flex max-w-[320px] flex-col items-center gap-md-2">
                   <h2 className="text-[32px] font-semibold leading-[1.12] text-md-heading dark:text-md-neutral-100">
                      Create your Instant Wallet

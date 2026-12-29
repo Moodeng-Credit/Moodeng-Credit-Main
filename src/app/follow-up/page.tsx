@@ -52,6 +52,7 @@ import {
    prettyPhone,
    resultWords,
    rowParts,
+   saidLine,
    saveFollowUpResult,
    shortDay,
    signedWhen,
@@ -665,6 +666,7 @@ function RowCard({
 }) {
    const line = contactLine(row);
    const by = contactBy(row);
+   const said = saidLine(row);
    const open = actions.picker?.key === row.key ? actions.picker : null;
    const parts = rowParts(row, kind);
    const canExtend = kind === 'soon' ? extendDetails(row) : [];
@@ -678,7 +680,7 @@ function RowCard({
          className={clsx(
             'px-4 py-3.5',
             index > 0 && ROW_LINE,
-            line?.warn ? 'bg-orange-50/70 dark:bg-orange-900/10' : done && !open && 'bg-emerald-50/60 dark:bg-emerald-900/10'
+            line?.warn || said?.warn ? 'bg-orange-50/70 dark:bg-orange-900/10' : done && !open && 'bg-emerald-50/60 dark:bg-emerald-900/10'
          )}
       >
          <div className="flex items-start justify-between gap-3">
@@ -725,6 +727,14 @@ function RowCard({
                   </p>
                ))}
             </div>
+         ) : null}
+         {said ? (
+            <p
+               className={clsx('mt-2 text-[14px] font-semibold leading-5', said.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}
+               data-testid="follow-up-said"
+            >
+               {said.text}
+            </p>
          ) : null}
          {line ? (
             <div className="mt-2 text-[14px] leading-5">

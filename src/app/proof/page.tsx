@@ -11,7 +11,9 @@ import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { getDateFormatterLocale } from '@/utils/dateFormatters';
 
@@ -242,6 +244,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [changed, setChanged] = useState<LinkChange | null>(null);
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+   usePreloadFilms(READING_FILMS, stage === 'open');
    // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
    const { info, user, refresh, pdfOpened, onOpened } = useInfoNeeded(
       !preview,

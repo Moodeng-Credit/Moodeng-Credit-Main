@@ -17,7 +17,8 @@ import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate'
 import FirstLoanDeal from '@/app/screen/deal/FirstLoanDeal';
 import GamingPicker from '@/app/screen/GamingPicker';
 import MoneyPicker from '@/app/screen/MoneyPicker';
-import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
+import HippoStory from '@/app/screen/HippoStory';
+import { STORY_FILMS } from '@/app/screen/hippoStories';
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
@@ -26,6 +27,7 @@ import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -435,10 +437,9 @@ export function AnswerRecorder({
    const [readingClip, setReadingClip] = useState(false);
    const liveRef = useRef<HTMLVideoElement>(null);
    const reviewRef = useRef<HTMLVideoElement>(null);
-   useEffect(() => {
-      preloadHippoStory('camera');
-      preloadHippoStory('send');
-   }, []);
+   // Each film a moment before it is needed: the camera one while they read the question, the send one once they record.
+   usePreloadFilms(STORY_FILMS.camera, state === 'idle');
+   usePreloadFilms(STORY_FILMS.send, state === 'recording' || (state === 'review' && !busy));
    // The send story covers the clip: don't let it keep talking underneath.
    useEffect(() => {
       if (busy) reviewRef.current?.pause();
@@ -1773,6 +1774,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <StepTrail current={step === 'end' ? trailSteps.length : Math.max(0, trailSteps.indexOf(step))} steps={trailSteps} />
    );
    const question = questions[index];
+   usePreloadFilms(STORY_FILMS.doc, !busy && (stage === 'proof' || (stage === 'question' && question?.kind === 'doc')));
    const unheardTimes = (question && unheard[question.id]?.times) || 0;
    // Typed intro, no selfie yet: read from the saved answers, so a reload comes back to this step.
    const selfieStep = preview

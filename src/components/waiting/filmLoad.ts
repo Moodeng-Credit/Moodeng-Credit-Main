@@ -32,3 +32,15 @@ export function preloadFilms(scenes: readonly FilmScene[]): void {
       if (!still) new Image().src = scene.src;
    });
 }
+
+/**
+ * Fetches films a moment after a screen has opened: its own pictures come first, and the films are there before they are
+ * needed. `when` false: not now (this screen has no upload, or a send is already running and must have the line for itself).
+ */
+export function usePreloadFilms(scenes: readonly FilmScene[], when = true, afterMs = 1200): void {
+   useEffect(() => {
+      if (!when) return undefined;
+      const timer = window.setTimeout(() => preloadFilms(scenes), afterMs);
+      return () => window.clearTimeout(timer);
+   }, [scenes, when, afterMs]);
+}

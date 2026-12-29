@@ -54,9 +54,9 @@ import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/
 import { decideBottomNav } from '@/lib/bottomNavMode';
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
+import { isGoodbye, showsGoodbye } from '@/lib/goodbyeGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { hasStoredSession } from '@/lib/inAppHandoff';
-import { isGoodbye, showsGoodbye } from '@/lib/goodbyeGate';
 import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
@@ -641,12 +641,7 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
-            {showPreviewRoutes ? (
-               <Route
-                  path="/goodbye-preview"
-                  element={<GoodbyePreview />}
-               />
-            ) : null}
+            {showPreviewRoutes ? <Route path="/goodbye-preview" element={<GoodbyePreview />} /> : null}
             {showPreviewRoutes ? (
                <Route
                   path="/new-user-pause-preview"

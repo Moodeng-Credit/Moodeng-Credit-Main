@@ -20,7 +20,9 @@ import {
 
 // HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { langOf } from '@/app/screen/intake/copy';
 import {
@@ -454,6 +456,7 @@ export default function InterviewFlow({
       setWait(null);
       waitEnded(ready);
    };
+   usePreloadFilms(READING_FILMS, !wait && ((q !== null && !q.done && q.kind === 'photo') || Boolean(help)));
    const waitRow = wait ? <ReadingWait light lang={lang} progress={wait.progress} since={wait.since} stage={wait.stage} /> : null;
    const onPhoto = (ask: Ask, files: File[]) => {
       if (sendingNow.current) return;

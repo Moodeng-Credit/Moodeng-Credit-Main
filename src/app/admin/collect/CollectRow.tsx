@@ -7,8 +7,9 @@ import { Link } from 'react-router-dom';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import { shortDay } from '@/app/admin/charts/chartModel';
+import { saidWords } from '@/app/admin/collect/chatPromises';
 import { type CollectActivity, sendContact } from '@/app/admin/collect/collectData';
-import { contactWords, facebookLink, promiseOf, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
+import { agoWords, contactWords, facebookLink, promiseOf, promiseWords, saidNow, whatsappLink } from '@/app/admin/collect/contactModel';
 import { type BookRow, whenWords } from '@/app/admin/collect/lateBook';
 import RowNotes from '@/app/admin/collect/RowNotes';
 import { Pill, usd } from '@/app/admin/creditLineUi';
@@ -44,13 +45,26 @@ function History({
    const call = activity.calls?.get(row.loanId);
    const mine = activity.contacts?.filter((contact) => contact.userId === row.userId) ?? [];
    const last = mine[0];
-   const promise = promiseOf(mine, row.loanId, call);
+   const promise = promiseOf(mine, row.loanId, call, activity.said?.get(row.loanId));
+   const said = saidNow(mine, row.loanId, activity.said?.get(row.loanId));
+   const overdue = promise != null && promise < today;
    const tried = call?.tried ?? 0;
    return (
       <div className="space-y-0.5 text-sm text-[#a89bb8]">
-         {promise ? (
-            <p className={`font-black ${promise < today ? 'text-red-300' : 'text-emerald-300'}`}>{promiseWords(promise, today)}</p>
+         {said ? (
+            <>
+               <p
+                  className={`font-black ${overdue ? 'text-red-300' : promise ? 'text-emerald-300' : 'text-amber-300'}`}
+                  data-testid="collect-said"
+               >
+                  {saidWords(said, promise, today)}
+               </p>
+               <p className="break-words text-[#cfc6dd]">{`They wrote ${agoWords(said.saidAt, now)}: “${said.words}”`}</p>
+            </>
+         ) : promise ? (
+            <p className={`font-black ${overdue ? 'text-red-300' : 'text-emerald-300'}`}>{promiseWords(promise, today)}</p>
          ) : null}
+         {activity.said ? null : <p>Could not load what they said on Messenger.</p>}
          <p className={last ? 'font-bold text-white' : undefined}>
             {activity.contacts == null ? 'Could not load the last contact.' : last ? contactWords(last, now) : 'No contact saved yet'}
          </p>

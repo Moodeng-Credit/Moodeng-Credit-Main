@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
+import type { AnimationEvent, CSSProperties } from 'react';
 
 import { useFilmStill } from '@/components/waiting/filmLoad';
 import { FILM_HIPPO_HEIGHT } from '@/components/waiting/films';
@@ -13,38 +13,38 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  * `size` is the height of the standing hippo on screen in CSS pixels; every scene uses the same
  * scale, so the hippo keeps its size when one scene follows another. The feet are at the bottom
  * middle of the box. (For the coin, `size` is the height of the coin.)
+ *
+ * `box` instead of `size`: a CSS width or height ('100%', 'min(100%, 228px)'); the film keeps its shape.
  */
 export function MoodengFilm({
    scene,
    size = 170,
+   box,
    play = true,
-   onStart,
    onEnd,
+   onCycle,
    className = ''
 }: {
    scene: FilmScene;
    size?: number;
+   box?: Pick<CSSProperties, 'width' | 'height' | 'maxWidth' | 'maxHeight'>;
    /** false: the first frame waits (for the words beside it, for example). */
    play?: boolean;
-   /** Called when the film really starts to move. Never called with motion off. */
-   onStart?: () => void;
    /** Called when a film that plays once has reached its last frame. Never called for a loop. */
    onEnd?: () => void;
+   /** Called each time the film (not its calm tail) starts at its first frame: words can follow the picture. */
+   onCycle?: () => void;
    className?: string;
 }) {
    const still = useFilmStill();
    const timeline = useMemo(() => filmTimeline(scene), [scene]);
    const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
    const playing = play && !still && loadedSrc === scene.src;
-   const onStartRef = useRef(onStart);
-   useEffect(() => {
-      onStartRef.current = onStart;
-   });
-   useEffect(() => {
-      if (playing) onStartRef.current?.();
-   }, [playing]);
    const scale = size / (scene.unit ?? FILM_HIPPO_HEIGHT);
-   const box: CSSProperties = { width: Math.round(scene.w * scale), height: Math.round(scene.h * scale) };
+   const shape: CSSProperties = box
+      ? { ...box, aspectRatio: `${scene.w} / ${scene.h}` }
+      : { width: Math.round(scene.w * scale), height: Math.round(scene.h * scale) };
+   const cycle = onCycle && ((event: AnimationEvent) => event.animationName === timeline.name && onCycle());
 
    return (
       <span
@@ -52,7 +52,7 @@ export function MoodengFilm({
          className={`relative block shrink-0 select-none overflow-hidden ${className}`}
          data-film={scene.name}
          data-film-state={still ? 'still' : playing ? 'playing' : 'loading'}
-         style={box}
+         style={shape}
       >
          {playing ? null : (
             <img alt="" className="absolute inset-0 h-full w-full" draggable={false} src={still ? scene.still : scene.first} />
@@ -64,8 +64,11 @@ export function MoodengFilm({
                   alt=""
                   className="absolute left-0 top-0 max-w-none"
                   draggable={false}
-                  key={scene.name}
+                  // Two scenes on one sheet (the wait and its happy end) keep the picture, only the frames change.
+                  key={scene.src}
                   onAnimationEnd={scene.loop ? undefined : (event) => event.animationName === timeline.name && onEnd?.()}
+                  onAnimationIteration={cycle}
+                  onAnimationStart={cycle}
                   onLoad={() => setLoadedSrc(scene.src)}
                   src={scene.src}
                   style={{
