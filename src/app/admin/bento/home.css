@@ -621,3 +621,162 @@
       transition: none;
    }
 }
+
+/* ── The short Home (2026-12-29) ── */
+/* A team note on a late person's row: one line, the words that matter in front, a tap for the rest. */
+.home-late-note .home-note {
+   margin: 2px 0 6px;
+}
+.home-note {
+   border-radius: 14px;
+   background: var(--bento-butter);
+   color: #4a2204;
+   font-size: 15px;
+}
+.home-note-line {
+   display: flex;
+   width: 100%;
+   min-height: 44px;
+   align-items: center;
+   gap: 4px 8px;
+   padding: 4px 12px;
+   border-radius: 14px;
+   text-align: left;
+}
+.home-note-line > svg {
+   flex: none;
+}
+.home-note-line > b {
+   flex: none;
+   font-weight: 800;
+}
+.home-note-flag {
+   flex: none;
+   padding: 1px 8px;
+   border-radius: 9px;
+   background: #fff;
+   box-shadow: inset 0 0 0 2px var(--bento-butter-edge);
+   font-size: 14px;
+   font-weight: 800;
+   white-space: nowrap;
+}
+.home-note-text {
+   min-width: 0;
+   flex: 1;
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+.home-note-more {
+   display: inline-flex;
+   flex: none;
+   align-items: center;
+   gap: 2px;
+   margin-left: auto;
+   font-weight: 800;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+   white-space: nowrap;
+}
+.home-note[data-open] .home-note-more svg {
+   transform: rotate(180deg);
+}
+.home-note-all {
+   margin: 0;
+   padding: 0 14px 10px 38px;
+   list-style: disc;
+   overflow-wrap: anywhere;
+}
+.home-note-all li + li {
+   margin-top: 2px;
+}
+@container home-card (max-width: 619px) {
+   .home-note-line {
+      flex-wrap: wrap;
+   }
+   .home-note-text {
+      flex: 1 0 100%;
+      order: 9;
+   }
+}
+.home-late-foot .home-today {
+   margin: 0 auto 0 0;
+}
+.home-late-foot > span:empty {
+   display: none;
+}
+
+/* The shut parts stand side by side when there is room; an open one takes the whole row. */
+.home-folds {
+   display: grid;
+   grid-template-columns: minmax(0, 1fr);
+   grid-auto-flow: row dense;
+   gap: 12px;
+}
+@media (min-width: 900px) {
+   .home-folds {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+   }
+   .home-folds > .home-fold[data-open] {
+      grid-column: 1 / -1;
+   }
+   .home-folds > .home-fold:not([data-open]) .home-fold-head {
+      height: 100%;
+      align-content: center;
+   }
+   .home-folds > .home-fold:not([data-open]) .home-fold-hint {
+      flex: 1 0 100%;
+      font-size: 14px;
+   }
+   .home-folds > .home-fold:not([data-open]),
+   .home-folds > .home-fold:not([data-open]) > h3 {
+      height: 100%;
+   }
+}
+
+/* The people opened last in this browser. */
+.home-recent {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px;
+   padding: 0 6px;
+   color: var(--bento-ink);
+}
+.home-recent h3 {
+   font: 800 16px/1.2 var(--bento-title);
+}
+.home-recent .bento-chip {
+   min-height: 44px;
+}
+
+/* What changed since the last look: one line a change. */
+.home-changes {
+   font: 500 15px/1.4 var(--bento-body);
+   color: var(--bento-ink);
+}
+.home-changes li {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 4px 12px;
+   min-height: 44px;
+   padding: 6px 0;
+   border-top: 2px solid #f3ecff;
+}
+.home-changes li:first-child {
+   border-top: 0;
+}
+.home-change-what {
+   min-width: 0;
+}
+.home-change-when {
+   margin-left: auto;
+   color: var(--bento-ink2);
+   font-size: 14px;
+}
+@container home-card (min-width: 820px) {
+   .home-act {
+      min-height: 44px;
+   }
+}

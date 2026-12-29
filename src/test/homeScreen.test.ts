@@ -13,6 +13,7 @@ import type { HomeWorkGroup } from '@/app/admin/home/homeWorkModel';
 import type { LateChat } from '@/app/admin/home/lateChats';
 import { LatePeopleView, type LatePeopleViewProps } from '@/app/admin/home/LatePeople';
 import { lateToContact } from '@/app/admin/home/lateToContact';
+import { noteFlags } from '@/app/admin/home/noteWords';
 import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
 
 // Admin → Home on the screen: the late people, what waits for our answer, and the parts that stay shut. Every person here
@@ -156,6 +157,38 @@ describe('Home: the late people', () => {
       await draw(late({ notes: [note as never] }));
       expect(lateRows()[1].textContent).toContain('Due moved to Jan 2, no fee');
       expect(lateRows()[0].textContent).not.toContain('Due moved');
+   });
+
+   it('a long team note is one line with a tap for the rest, and the word that matters stays in sight', async () => {
+      const long = 'Wrote that the phone was stolen and somebody else took the money out. Looks like they were scammed.';
+      const notes = [
+         { id: 'n1', userId: 'u2', source: 'chat', lines: [{ text: 'Said: I work in a shop' }] },
+         { id: 'n2', userId: 'u2', source: 'person', lines: [{ text: long }, { text: 'Promised to pay on Jan 5' }] }
+      ];
+      await draw(late({ notes: notes as never }));
+      const note = lateRows()[1].querySelector('[data-testid=row-notes]')!;
+      // What a person typed comes first; the lines after it wait behind the tap.
+      expect(note.querySelector('.home-note-text')?.textContent).toBe(long);
+      expect(note.textContent).not.toContain('I work in a shop');
+      expect([...note.querySelectorAll('.home-note-flag')].map((flag) => flag.textContent)).toEqual(['About a scam', 'About a promise']);
+      const more = note.querySelector('button')!;
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      expect(more.textContent).toContain('All 3 lines');
+      await act(async () => more.click());
+      expect(more.getAttribute('aria-expanded')).toBe('true');
+      expect([...note.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+         long,
+         'Promised to pay on Jan 5',
+         'Said: I work in a shop'
+      ]);
+      expect(noteFlags([{ text: 'Called, no answer' }])).toEqual([]);
+      expect(noteFlags([{ text: 'Do not call before noon' }, { text: 'Due moved to Jan 2, no fee' }])).toEqual([
+         'About a deal',
+         'Read first'
+      ]);
+      // A flag never claims more than the note: a person who pays late has promised nothing.
+      expect(noteFlags([{ text: 'Always pays late, never on time' }])).toEqual(['Read first']);
+      expect(noteFlags([{ text: 'Pays on Jan 15, her payday' }])).toEqual(['About a promise']);
    });
 });
 

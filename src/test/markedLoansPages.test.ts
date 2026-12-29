@@ -55,7 +55,7 @@ describe('All loans', () => {
       expect(await page.shows('12 overdue')).toBe(true);
       expect(page.text()).toContain('3 late, not counted');
       expect(page.text()).not.toMatch(/15 overdue|Could not read/);
-      const rows = [...page.box.querySelectorAll('tbody tr')].map((row) => row.textContent ?? '');
+      const rows = [...page.box.querySelectorAll('[data-loan]')].map((row) => row.textContent ?? '');
       expect(rows).toHaveLength(15);
       expect(rows.filter((row) => row.includes('not counted'))).toHaveLength(3);
       expect(rows.find((row) => row.includes('Xander Bayabas'))).toContain('Scam, not counted');
@@ -82,7 +82,7 @@ describe('All loans', () => {
       await arrive();
       await settle();
       expect(page.text()).not.toContain('overdue');
-      expect(page.box.querySelectorAll('tbody tr')).toHaveLength(1);
+      expect(page.box.querySelectorAll('[data-loan]')).toHaveLength(1);
       await page.end();
    });
 

@@ -2,11 +2,27 @@
 
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import {
+   Ban,
+   Check,
+   ChevronDown,
+   ChevronLeft,
+   ChevronRight,
+   ClipboardList,
+   Inbox,
+   type LucideIcon,
+   User,
+   UserX,
+   Video
+} from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
 import { type AdminCallApprovalRow, getAdminCallApprovals } from '@/app/admin/adminSupabase';
+import { BentoPhoto, BentoState, type BentoTone } from '@/app/admin/bento/Bento';
+import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
+import '@/app/admin/bento/calls.css';
 import CalendarSection from '@/app/admin/CalendarSection';
 import type { CallSheetDecision } from '@/app/admin/call/CallDecisionBar';
 import {
@@ -20,17 +36,26 @@ import {
    groupCallApprovals,
    isLiveNow,
    nextToDecide,
-   relativeStart,
    type ScheduleState,
    splitCalls,
    waitingLabel
 } from '@/app/admin/callApprovalsModel';
 import CallBriefCard from '@/app/admin/CallBrief';
-import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
+import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
+import {
+   actionWords,
+   callTime,
+   dayLabel,
+   formatClock,
+   hostName,
+   localDayStart,
+   personName,
+   startsIn,
+   whenWords
+} from '@/app/admin/calls/callWords';
 import CallSheet from '@/app/admin/CallSheet';
-import { Tabs } from '@/app/admin/creditLineUi';
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
-import { PageIcon } from '@/app/admin/PageIcon';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { takeTrailScroll } from '@/app/admin/trail/adminTrail';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -43,6 +68,7 @@ import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 // runs the same code), so the borrower gets the usual message and Telegram stays in sync.
 // The URL picks what is shown: the calls, ?view=waiting (people who still have to book) or ?view=hours
 // (calendar and hours). ?sheet=<userId> opens a call sheet on top of any of them.
+// The look: the next call big on top, the later ones as short rows (bento/calls.css). Words: calls/callWords.ts.
 
 type CallsView = 'calls' | 'waiting' | 'hours';
 const readView = (value: string | null): CallsView => (value === 'waiting' || value === 'hours' ? value : 'calls');
@@ -55,30 +81,6 @@ const CLOCK_MS = 15000;
 // "Time changed" stays on a card this long after a borrower moves their call.
 const MOVED_NOTE_MS = 3 * 60000;
 const DAY_MS = 24 * 3600000;
-// The soft-teal look (preview). /admin/calls?look=teal turns it on for this computer (teal-light and
-// teal-dark pick the mode; plain teal is dark, like the rest of the admin), ?look=off turns it off.
-// Only the full Calls screen wears it: colors are CSS variables set by the .calls-teal wrapper
-// (globals.css) and every class falls back to the purple admin look without it.
-const LOOK_KEY = 'moodeng_admin_calls_look';
-const LOOKS = ['teal', 'teal-light', 'teal-dark'];
-const readLook = (): string => {
-   try {
-      const fromLink = new URLSearchParams(window.location.search).get('look');
-      if (fromLink) {
-         if (LOOKS.includes(fromLink)) window.localStorage.setItem(LOOK_KEY, fromLink);
-         else window.localStorage.removeItem(LOOK_KEY);
-      }
-      const saved = window.localStorage.getItem(LOOK_KEY) ?? '';
-      return LOOKS.includes(saved) ? saved : '';
-   } catch {
-      return '';
-   }
-};
-const lookClass = (look: string): string => {
-   if (!look) return '';
-   // The admin shell is dark only, so plain 'teal' is the dark version; light is asked for by name.
-   return `calls-teal ${look === 'teal-light' ? 'calls-teal-light' : ''} rounded-[28px] p-4 sm:p-6`;
-};
 
 // "My calls": show one host's calls only. Remembered on this computer.
 const HOST_KEY = 'moodeng_admin_calls_host';
@@ -90,40 +92,18 @@ const readSavedHost = () => {
    }
 };
 
-const formatClock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-// The row name is "Name · @username · email"; the card shows just the name, the rest sits underneath.
-const shortName = (name: string) => name.split(' · ')[0] || name;
-// New accounts get a made-up handle ("moodeng-nx8wxv") until they set a name; their Facebook name says who
-// they are, so show that instead.
+// Phone sign-ups get a made-up email (phone_…@moodeng.app): never shown.
 const PHONE_EMAIL = /^phone_[0-9a-f]+@moodeng\.app$/i;
-const AUTO_HANDLE = /^@?moodeng-[a-z0-9]{4,}$/i;
-const personName = (row: Pick<AdminCallApprovalRow, 'name' | 'facebookName'>) => {
-   const name = shortName(row.name);
-   return AUTO_HANDLE.test(name) && row.facebookName?.trim() ? row.facebookName.trim() : name;
-};
-const localDayStart = (ms: number, offsetDays = 0) => {
-   const d = new Date(ms);
-   d.setHours(0, 0, 0, 0);
-   d.setDate(d.getDate() + offsetDays);
-   return d.getTime();
-};
-const dayLabel = (dayStart: number, now: number) => {
-   const diff = Math.round((dayStart - localDayStart(now)) / DAY_MS);
-   if (diff === 0) return 'Today';
-   if (diff === 1) return 'Tomorrow';
-   if (diff === -1) return 'Yesterday';
-   return new Date(dayStart).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-};
 
-const SCHEDULE_MARK: Record<ScheduleState, { icon: string; label: string; color: string }> = {
-   approved: { icon: '✅', label: 'Approved', color: 'text-[color:var(--ct-good,#6ee7b7)]' },
-   no_show: { icon: '❌', label: 'No-show', color: 'text-[color:var(--ct-warn,#fcd34d)]' },
-   rejected: { icon: '🚫', label: 'Rejected', color: 'text-[color:var(--ct-bad,#fca5a5)]' },
-   unmarked: { icon: '❔', label: 'Not marked', color: 'text-[color:var(--ct-dim,#a89bb8)]' },
-   now: { icon: '🟢', label: 'On now', color: 'text-[color:var(--ct-good,#6ee7b7)]' },
-   next: { icon: '⏭', label: 'Up next', color: 'text-[color:var(--ct-gold-text,#ffd166)]' },
-   waiting: { icon: '⏳', label: 'Decide', color: 'text-[color:var(--ct-warn,#fcd34d)]' },
-   upcoming: { icon: '', label: '', color: 'text-[color:var(--ct-dim,#a89bb8)]' }
+const SCHEDULE_MARK: Record<ScheduleState, { label: string; tone: BentoTone }> = {
+   approved: { label: 'Approved', tone: 'good' },
+   no_show: { label: 'No show', tone: 'warn' },
+   rejected: { label: 'Rejected', tone: 'bad' },
+   unmarked: { label: 'Not marked', tone: 'plain' },
+   now: { label: 'On now', tone: 'good' },
+   next: { label: 'Up next', tone: 'plain' },
+   waiting: { label: 'Decide', tone: 'warn' },
+   upcoming: { label: '', tone: 'plain' }
 };
 
 // Cards slide to their new place when the order changes (a call starts, ends or is moved), so the eye
@@ -152,44 +132,44 @@ function useSlideOnReorder(root: RefObject<HTMLElement | null>) {
    });
 }
 
-const formatCallTime = (iso: string | null) =>
-   iso ? new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
-// Completed calls go back further, so they also show the date.
-const formatCallDate = (iso: string | null) =>
-   iso
-      ? new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
-      : '';
-
 type ResultFilter = 'all' | CallResult;
 // Upcoming, or one of the finished-call tabs ('all' = every finished call, not-marked ones included).
 type CallsTab = 'upcoming' | ResultFilter;
 
-const RESULT_LABEL: Record<CallResult, string> = {
-   approved: '✅ Approved',
-   no_show: '❌ No-show',
-   rejected: '🚫 Rejected',
-   unmarked: '❔ Not marked'
+const RESULT: Record<CallResult, { label: string; tone: BentoTone }> = {
+   approved: { label: 'Approved', tone: 'good' },
+   no_show: { label: 'No show', tone: 'warn' },
+   rejected: { label: 'Rejected', tone: 'bad' },
+   unmarked: { label: 'Not marked', tone: 'plain' }
 };
-const resultLabel = (row: AdminCallApprovalRow) =>
-   cameNotDecided(row) ? '✅ Showed up · not approved for loans yet' : RESULT_LABEL[callResult(row)];
-const RESULT_COLOR: Record<CallResult, string> = {
-   approved: 'text-[color:var(--ct-good,#6ee7b7)]',
-   no_show: 'text-[color:var(--ct-warn,#fcd34d)]',
-   rejected: 'text-[color:var(--ct-bad,#fca5a5)]',
-   unmarked: 'text-[color:var(--ct-dim,#a89bb8)]'
+const resultOf = (row: AdminCallApprovalRow): { label: string; tone: BentoTone } =>
+   cameNotDecided(row) ? { label: 'Showed up, not approved for loans yet', tone: 'warn' } : RESULT[callResult(row)];
+const ACTION_ICON: Record<CallAction['key'], LucideIcon> = { approve: Check, no_show: UserX, reject: Ban };
+const ACTION_KIND: Record<CallAction['tone'], 'ink' | 'bad' | undefined> = {
+   main: 'ink',
+   outline: undefined,
+   plain: undefined,
+   bad: 'bad'
 };
-const ACTION_CLASS: Record<CallAction['tone'], string> = {
-   main: 'bg-emerald-600 text-white hover:bg-emerald-500',
-   outline: 'border border-emerald-700 text-[color:var(--ct-good,#6ee7b7)] hover:bg-emerald-950',
-   plain: 'border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]',
-   bad: 'border border-red-800 text-[color:var(--ct-bad,#fca5a5)] hover:bg-red-950'
-};
-const RESULT_TABS: { id: ResultFilter; label: string }[] = [
-   { id: 'approved', label: '✅ Approved' },
-   { id: 'rejected', label: '🚫 Rejected' },
-   { id: 'no_show', label: '❌ No-show' },
+const TABS: { id: CallsTab; label: string }[] = [
+   { id: 'upcoming', label: 'Upcoming' },
+   { id: 'approved', label: 'Approved' },
+   { id: 'rejected', label: 'Rejected' },
+   { id: 'no_show', label: 'No show' },
    { id: 'all', label: 'All finished' }
 ];
+
+// Their handle and email, minus the made-up email phone sign-ups get. When the headline is already their Facebook
+// name, it is not said twice.
+const handlesOf = (row: AdminCallApprovalRow) => {
+   const extra = row.name
+      .split(' · ')
+      .slice(1)
+      .filter((part) => !PHONE_EMAIL.test(part))
+      .join(' · ');
+   const fb = row.facebookName && personName(row) !== row.facebookName.trim() ? `FB: ${row.facebookName}` : null;
+   return [extra || (row.username ? `@${row.username}` : null), fb].filter(Boolean).join(' · ');
+};
 
 interface CallApprovalsSectionProps {
    // How many calls need a decision, for the tab badge: everyone's, whatever the host filter shows.
@@ -224,7 +204,6 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const [openId, setOpenId] = useState<string | null>(null);
    // Which day the schedule on the right shows (0 = today).
    const [dayOffset, setDayOffset] = useState(0);
-   const look = useMemo(() => lookClass(readLook()), []);
    // '' = everyone's calls, else one host's (people asking for access without a call always show).
    const [hostFilter, setHostFilter] = useState(readSavedHost);
    const pickHost = (host: string) => {
@@ -413,36 +392,38 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const y = takeTrailScroll(CALLS_PATH);
       if (y) window.scrollTo(0, y);
    }, [rows, view]);
-
    const renderActions = (row: AdminCallApprovalRow) => {
       const actions = actionsFor(row);
       if (!actions.length) return null;
-      return actions.map((a) => (
-         <button
-            key={a.key}
-            type="button"
-            disabled={busyId === row.userId}
-            onClick={() => void a.run()}
-            className={`rounded-xl px-4 py-2 text-sm font-black disabled:opacity-50 ${ACTION_CLASS[a.tone]}`}
-         >
-            {a.label}
-         </button>
-      ));
+      return actions.map((a) => {
+         const Icon = ACTION_ICON[a.key];
+         return (
+            <button
+               key={a.key}
+               type="button"
+               disabled={busyId === row.userId}
+               onClick={() => void a.run()}
+               className="bento-btn"
+               data-kind={ACTION_KIND[a.tone]}
+            >
+               <Icon aria-hidden className="size-[18px]" strokeWidth={2.6} />
+               {actionWords(a)}
+            </button>
+         );
+      });
    };
 
-   const callTimeLine = (row: AdminCallApprovalRow, withDate: boolean) =>
-      row.callStartsAt ? (
-         <p className="mt-0.5 text-sm font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">
-            {withDate ? formatCallDate(row.callStartsAt) : `${formatCallTime(row.callStartsAt)} · ${relativeStart(row.callStartsAt, now)}`}
-            {row.host ? ` · with ${row.host}` : ''}
-         </p>
-      ) : (
-         <p className="mt-0.5 text-sm font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">
-            {row.request?.kind === 'call' ? 'Asked for a call, no time booked' : 'Asked for access (no call)'}
-         </p>
-      );
+   const callTimeLine = (row: AdminCallApprovalRow, withDate: boolean) => (
+      <p className="calls-when">
+         {row.callStartsAt
+            ? `${withDate ? callTime(row.callStartsAt, true) : whenWords(row.callStartsAt, now)}${row.host ? `, with ${hostName(row.host)}` : ''}`
+            : row.request?.kind === 'call'
+              ? 'Asked for a call, no time booked'
+              : 'Asked for access (no call)'}
+      </p>
+   );
 
-   // 📥 They sent proof back since the call: "2 new" until this browser opens their call sheet, then a quiet "sent back".
+   // They sent proof back since the call: "2 new" until this browser opens their call sheet, then a quiet "sent back".
    const sentBackPill = (row: AdminCallApprovalRow) => {
       const s = sentBack.summary.get(row.userId);
       if (!s) return null;
@@ -450,10 +431,12 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          <button
             type="button"
             onClick={() => openSheet(row)}
-            title={`Last sent ${formatCallDate(s.latestAt)}`}
-            className={`rounded-full px-2.5 py-0.5 text-xs font-black ${s.unseen ? 'bg-[#6b55f7] text-white' : 'bg-[var(--ct-soft,#2a1453)] text-[color:var(--ct-soft-ink,#c9bde0)]'}`}
+            title={`Last sent ${callTime(s.latestAt, true)}`}
+            className="calls-pill"
+            data-new={s.unseen ? '' : undefined}
          >
-            📥 {s.unseen ? `${s.unseen} new` : 'Sent back'}
+            <Inbox aria-hidden strokeWidth={2.6} />
+            {s.unseen ? `${s.unseen} new` : 'Sent back'}
          </button>
       );
    };
@@ -462,57 +445,54 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const m = moved[row.userId];
       if (!m || now - m.at > MOVED_NOTE_MS) return null;
       return (
-         <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-[color:var(--ct-warn,#fde68a)]">
-            🔄 Time changed · was {formatCallTime(m.from)}
-         </span>
+         <BentoState pill tone="warn">
+            Time changed, was {callTime(m.from)}
+         </BentoState>
       );
    };
 
    // Everything we know for the call, under the name: handles, how to reach them, Zoom, why they borrow, result.
-   const renderDetails = (row: AdminCallApprovalRow) => {
+   const renderDetails = (row: AdminCallApprovalRow, withHandles = true) => {
       const p = indo.get(row.userId);
       const wa = p ? whatsappChatUrl(p.whatsappNumber) : null;
       const tg = p ? telegramUrl(p.telegramUsername) : null;
-      // Their handle and email, minus the made-up email phone sign-ups get (phone_…@moodeng.app).
-      const extra = row.name
-         .split(' · ')
-         .slice(1)
-         .filter((part) => !PHONE_EMAIL.test(part))
-         .join(' · ');
-      // When the headline is already their Facebook name, don't say it twice.
-      const fb = row.facebookName && personName(row) !== row.facebookName.trim() ? `FB: ${row.facebookName}` : null;
-      const handles = [extra || (row.username ? `@${row.username}` : null), fb].filter(Boolean).join(' · ');
+      const handles = withHandles ? handlesOf(row) : '';
+      const result = row.outcome || row.loanAccessStatus === 'rejected' ? resultOf(row) : null;
+      if (!handles && !p && !row.attendance && !row.request?.reason && !result) return null;
       return (
-         <>
-            {handles ? <p className="break-words text-sm text-[color:var(--ct-soft-ink,#c9bde0)]">{handles}</p> : null}
+         <div className="calls-details">
+            {handles ? <p className="calls-quiet">{handles}</p> : null}
             {p ? (
-               <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm font-bold">
+               <p className="calls-reach">
                   {wa ? (
-                     <a className="text-[color:var(--ct-good,#6ee7b7)] underline" href={wa} rel="noopener noreferrer" target="_blank">
+                     <a className="bento-link" href={wa} rel="noopener noreferrer" target="_blank">
                         Chat on WhatsApp
                      </a>
                   ) : null}
                   {tg ? (
-                     <a className="text-[color:var(--ct-link,#7dd3fc)] underline" href={tg} rel="noopener noreferrer" target="_blank">
+                     <a className="bento-link" href={tg} rel="noopener noreferrer" target="_blank">
                         @{p.telegramUsername?.replace(/^@/, '')}
                      </a>
                   ) : null}
-                  <span className="text-[color:var(--ct-dim,#a89bb8)]">
+                  <span className="calls-quiet">
                      KYC {p.kyc} · income doc {p.incomeDoc ?? 'none'}
                   </span>
                </p>
             ) : null}
-            {row.attendance ? <p className="mt-1 text-sm text-[color:var(--ct-dim,#a89bb8)]">{row.attendance}</p> : null}
-            {row.request?.reason ? (
-               <p className="mt-1 break-words text-sm text-[color:var(--ct-dim,#a89bb8)]">“{row.request.reason}”</p>
-            ) : null}
-            {row.outcome || row.loanAccessStatus === 'rejected' ? (
-               <p className={`mt-1 text-sm font-black ${RESULT_COLOR[callResult(row)]}`}>
-                  {resultLabel(row)}
-                  {row.outcomeAt ? ` · ${formatCallDate(row.outcomeAt)}` : ''}
+            {row.attendance ? (
+               <p className="calls-fact">
+                  <Video aria-hidden strokeWidth={2.4} />
+                  {row.attendance}
                </p>
             ) : null}
-         </>
+            {row.request?.reason ? <p className="calls-said">“{row.request.reason}”</p> : null}
+            {result ? (
+               <BentoState tone={result.tone}>
+                  {result.label}
+                  {row.outcomeAt ? `, ${callTime(row.outcomeAt, true)}` : ''}
+               </BentoState>
+            ) : null}
+         </div>
       );
    };
 
@@ -525,88 +505,71 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          : completedShown
       ).map((r) => r.userId)
    };
-   const nameLink = (row: AdminCallApprovalRow, className: string) => (
-      <PersonLink userId={row.userId} trail={trail} className={`${className} hover:text-[color:var(--ct-soft-ink,#c9a7ff)]`}>
+   const nameLink = (row: AdminCallApprovalRow) => (
+      <PersonLink userId={row.userId} trail={trail} className="calls-name">
          {personName(row)}
       </PersonLink>
    );
+   const canJoin = (row: AdminCallApprovalRow) => Boolean(row.joinUrl && !row.outcome && row.loanAccessStatus !== 'rejected');
 
-   const prepButtons = (row: AdminCallApprovalRow, big: boolean) => (
-      <>
-         <button
-            type="button"
-            onClick={() => openSheet(row)}
-            className={`rounded-xl font-black ${big ? 'bg-[var(--ct-pill,#8336f0)] px-5 py-3 text-base text-[color:var(--ct-pill-ink,#fff)] hover:bg-[var(--ct-pill-hover,#9450f5)]' : 'border border-[color:var(--ct-pill,#8336f0)] px-3.5 py-2 text-sm text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
-         >
-            📋 {big ? 'Get ready — call sheet' : 'Call sheet'}
-         </button>
-         {row.joinUrl && !row.outcome && row.loanAccessStatus !== 'rejected' ? (
-            <a
-               href={row.joinUrl}
-               target="_blank"
-               rel="noreferrer"
-               className={`rounded-xl border border-[color:var(--ct-line2,#3d1f6e)] font-black text-[color:var(--ct-ink,#fff)] no-underline hover:bg-[var(--ct-soft,#2a1453)] ${big ? 'px-5 py-3 text-base' : 'px-3.5 py-2 text-sm'}`}
-            >
-               🎥 Join call
-            </a>
-         ) : null}
-      </>
-   );
+   // The call on top of the page gets the one deep purple box.
+   const topId = line.onNow[0]?.userId ?? line.upNext?.userId;
 
    // The big card at the top: the call that is on now, or the next one.
    const renderHero = (row: AdminCallApprovalRow, kind: 'now' | 'next') => {
+      const face = faces[row.userId];
+      const pictures = (face?.avatar ? 1 : 0) + (face?.clip ? 1 : 0) + (face?.photos.length ?? 0) + (face?.proof?.length ?? 0);
+      const handles = handlesOf(row);
+      const details = renderDetails(row, false);
       return (
-         <div
-            key={row.userId}
-            id={`call-${row.userId}`}
-            data-flip={row.userId}
-            className={`rounded-3xl border-2 p-5 sm:p-6 ${kind === 'now' ? 'border-emerald-500 bg-emerald-950/30' : 'border-[color:var(--ct-pill,#8336f0)] bg-[var(--ct-card,#1c0a3a)]'}`}
-         >
-            <div className="flex flex-wrap items-center gap-2">
-               <span
-                  className={`rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide ${kind === 'now' ? 'bg-emerald-500 text-[#06281a]' : 'bg-[#ffd166] text-[color:var(--ct-gold-ink,#2a1453)]'}`}
-               >
-                  {kind === 'now' ? '🟢 On now' : '⏭ Up next'}
-               </span>
-               <span className="text-lg font-black text-[color:var(--ct-ink,#fff)]">{relativeStart(row.callStartsAt, now)}</span>
-               <span className="text-base font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">
-                  {formatCallTime(row.callStartsAt)}
-                  {row.host ? ` · with ${row.host}` : ''}
-               </span>
-               {movedNote(row)}
-            </div>
-            <div className="mt-3 flex items-start gap-4">
-               <FaceThumb face={faces[row.userId]} name={personName(row)} size="lg" />
-               <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 break-words text-3xl font-black text-[color:var(--ct-ink,#fff)]">
-                     {nameLink(row, 'text-[color:var(--ct-ink,#fff)] no-underline')}
-                     {indo.has(row.userId) ? <IndonesiaBadge /> : null}
+         <article key={row.userId} id={`call-${row.userId}`} data-flip={row.userId} className="bento-tray calls-hero" data-kind={kind}>
+            <div className="bento-box calls-hero-top" data-tone={row.userId === topId ? 'nori' : undefined}>
+               <BentoPhoto className="calls-hero-photo" face={face} name={personName(row)} />
+               <div className="calls-hero-who">
+                  <p className="calls-hero-state">
+                     <BentoState pill tone={kind === 'now' ? 'good' : 'plain'}>
+                        {kind === 'now' ? 'On now' : 'Up next'}
+                     </BentoState>
+                     {movedNote(row)}
                   </p>
-                  <div className="mt-1">{renderDetails(row)}</div>
+                  <h2>
+                     {nameLink(row)}
+                     {indo.has(row.userId) ? <IndonesiaBadge /> : null}
+                  </h2>
+                  {handles ? <p className="calls-hero-handles">{handles}</p> : null}
+                  <p className="calls-hero-when">{whenWords(row.callStartsAt, now)}</p>
+                  {row.host ? <p className="calls-hero-host">With {hostName(row.host)}</p> : null}
+               </div>
+               <div className="calls-hero-acts">
+                  <button type="button" onClick={() => openSheet(row)} className="bento-btn" data-kind="go">
+                     <ClipboardList aria-hidden className="size-[22px]" strokeWidth={2.4} />
+                     Get ready: call sheet
+                  </button>
+                  {canJoin(row) ? (
+                     <a href={row.joinUrl ?? undefined} target="_blank" rel="noreferrer" className="bento-btn">
+                        <Video aria-hidden className="size-[18px]" strokeWidth={2.4} />
+                        Join call
+                     </a>
+                  ) : null}
+                  <PersonLink userId={row.userId} trail={trail} className="bento-btn">
+                     <User aria-hidden className="size-[18px]" strokeWidth={2.4} />
+                     Full profile
+                  </PersonLink>
                </div>
             </div>
-            <div className="mt-3">
-               <FaceStrip face={faces[row.userId]} />
-            </div>
-            <div className="mt-3">
-               <CallBriefCard userId={row.userId} />
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-               {prepButtons(row, true)}
-               <PersonLink
-                  userId={row.userId}
-                  trail={trail}
-                  className="rounded-xl border border-[color:var(--ct-line2,#3d1f6e)] px-5 py-3 text-base font-black text-[color:var(--ct-ink,#fff)] no-underline hover:bg-[var(--ct-soft,#2a1453)]"
-               >
-                  👤 Full profile
-               </PersonLink>
-            </div>
+            {details}
             {/* The decision is always one tap away, on now or up next: no need to open anything first. */}
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[color:var(--ct-line,#2a1453)] pt-3">
-               <span className="mr-1 text-xs font-black uppercase tracking-wide text-[color:var(--ct-dim,#a89bb8)]">Decide</span>
+            <div className="calls-decide" role="group" aria-label={`Decide on ${personName(row)}`}>
+               <span className="calls-label">Decide</span>
                {renderActions(row)}
             </div>
-         </div>
+            <CallBriefCard userId={row.userId} />
+            {pictures ? (
+               <BentoFold art="look" hint={`${pictures} to look at`} title="Their pictures">
+                  <FaceStrip face={face} light />
+               </BentoFold>
+            ) : null}
+         </article>
       );
    };
 
@@ -616,71 +579,81 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const open = mode === 'open' || openId === row.userId;
       const finished = tab !== 'upcoming';
       const live = isLiveNow(row, now);
+      const result = resultOf(row);
+      const actions = open ? renderActions(row) : null;
       return (
          <li
             key={row.userId}
             id={`call-${row.userId}`}
             data-flip={row.userId}
-            className={`rounded-2xl border bg-[var(--ct-card,#1c0a3a)] ${open ? 'p-4' : 'px-4 py-2.5'} ${live ? 'border-emerald-600' : 'border-[color:var(--ct-line,#2a1453)]'}`}
+            className="calls-row"
+            data-tone={waits ? 'butter' : undefined}
+            data-live={live ? '' : undefined}
+            data-open={open ? '' : undefined}
          >
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-                  {mode === 'line' && row.callStartsAt ? (
-                     <span className="w-[5.5rem] shrink-0 text-base font-black tabular-nums text-[color:var(--ct-ink,#fff)]">
-                        {finished
-                           ? new Date(row.callStartsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-                           : formatClock(Date.parse(row.callStartsAt))}
-                     </span>
-                  ) : null}
-                  <span className="flex min-w-0 flex-wrap items-center gap-2 break-words text-lg font-black text-[color:var(--ct-ink,#fff)]">
-                     {tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={personName(row)} /> : null}
-                     {nameLink(
-                        row,
-                        'text-[color:var(--ct-ink,#fff)] underline decoration-[color:var(--ct-pill,#8336f0)] decoration-2 underline-offset-4'
-                     )}
+            <div className="calls-row-line">
+               {mode === 'line' && row.callStartsAt ? (
+                  <span className="calls-row-time">
+                     {finished
+                        ? new Date(row.callStartsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+                        : formatClock(Date.parse(row.callStartsAt))}
+                  </span>
+               ) : null}
+               {tab === 'upcoming' ? <BentoPhoto className="calls-row-photo" face={faces[row.userId]} name={personName(row)} /> : null}
+               <span className="calls-row-who">
+                  <span className="calls-row-name">
+                     {nameLink(row)}
                      {indo.has(row.userId) ? <IndonesiaBadge /> : null}
                   </span>
                   {mode === 'line' ? (
-                     <span className="text-sm font-bold text-[color:var(--ct-dim,#a89bb8)]">
-                        {finished ? (
-                           <span className={RESULT_COLOR[callResult(row)]}>{resultLabel(row)}</span>
-                        ) : (
-                           relativeStart(row.callStartsAt, now)
-                        )}
-                        {row.host ? ` · ${row.host}` : ''}
+                     <span className="calls-row-sub">
+                        {finished ? <BentoState tone={result.tone}>{result.label}</BentoState> : startsIn(row.callStartsAt, now)}
+                        {row.host ? `${finished ? ' ' : ', '}with ${hostName(row.host)}` : ''}
                      </span>
                   ) : null}
+               </span>
+               <span className="calls-row-marks">
                   {waits ? (
-                     <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-black text-[color:var(--ct-warn,#fde68a)]">
+                     <BentoState pill tone="warn">
                         {waitingLabel(row, now)}
-                     </span>
+                     </BentoState>
                   ) : null}
                   {sentBackPill(row)}
                   {movedNote(row)}
-               </div>
-               <div className="flex flex-wrap items-center gap-2">
-                  {prepButtons(row, false)}
+               </span>
+               <span className="calls-row-acts">
+                  <button type="button" onClick={() => openSheet(row)} className="bento-btn">
+                     <ClipboardList aria-hidden className="size-[18px]" strokeWidth={2.4} />
+                     Call sheet
+                  </button>
                   {mode === 'line' ? (
                      <button
                         type="button"
                         aria-expanded={open}
                         aria-label={open ? 'Show less' : 'Show more'}
                         onClick={() => setOpenId(open ? null : row.userId)}
-                        className="rounded-xl border border-[color:var(--ct-line2,#3d1f6e)] px-3 py-2 text-sm font-black text-[color:var(--ct-soft-ink,#c9bde0)] hover:bg-[var(--ct-soft,#2a1453)]"
+                        className="calls-more"
                      >
-                        {open ? '▴' : '▾'}
+                        <ChevronDown aria-hidden strokeWidth={2.6} />
                      </button>
                   ) : null}
-               </div>
+               </span>
             </div>
             {open ? (
-               <div className="mt-2">
+               <div className="calls-row-more">
                   {callTimeLine(row, finished || (waits && now - Date.parse(row.callStartsAt ?? '') > DAY_MS))}
                   {renderDetails(row)}
-                  {(() => {
-                     const actions = renderActions(row);
-                     return actions ? <div className="mt-3 flex flex-wrap gap-2">{actions}</div> : null;
-                  })()}
+                  {actions || canJoin(row) ? (
+                     <div className="calls-row-decide">
+                        {canJoin(row) ? (
+                           <a href={row.joinUrl ?? undefined} target="_blank" rel="noreferrer" className="bento-btn">
+                              <Video aria-hidden className="size-[18px]" strokeWidth={2.4} />
+                              Join call
+                           </a>
+                        ) : null}
+                        {actions}
+                     </div>
+                  ) : null}
                </div>
             ) : null}
          </li>
@@ -688,9 +661,9 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    };
 
    const heading = (title: string, count: number) => (
-      <h3 className="text-sm font-black uppercase tracking-wide text-[color:var(--ct-dim,#a89bb8)]">
-         {title} <span className="text-[color:var(--ct-faint,#6f6385)]">{count}</span>
-      </h3>
+      <h2 className="calls-group-title">
+         {title} <span>{count}</span>
+      </h2>
    );
 
    // The calls after the next one, a heading per day.
@@ -717,49 +690,36 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    };
 
    const scheduleCard = (
-      <aside className="rounded-2xl border border-[color:var(--ct-line,#2a1453)] bg-[var(--ct-card,#1c0a3a)] p-4 xl:sticky xl:top-4">
-         <div className="flex items-center justify-between gap-2">
-            <button
-               type="button"
-               aria-label="Day before"
-               disabled={dayOffset <= -7}
-               onClick={() => setDayOffset((d) => d - 1)}
-               className="rounded-lg border border-[color:var(--ct-line2,#3d1f6e)] px-2.5 py-1 text-sm font-black text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)] disabled:opacity-40"
-            >
-               ‹
+      <aside className="bento-tray calls-day">
+         <div className="calls-day-head">
+            <button type="button" aria-label="Day before" disabled={dayOffset <= -7} onClick={() => setDayOffset((d) => d - 1)}>
+               <ChevronLeft aria-hidden strokeWidth={2.6} />
             </button>
-            <div className="text-center">
-               <p className="text-base font-black text-[color:var(--ct-ink,#fff)]">{dayLabel(dayStart, now)}</p>
-               <p className="text-xs text-[color:var(--ct-dim,#a89bb8)]">
+            <div>
+               <h2>
+                  <BentoIcon inline name="calendar" size={22} />
+                  {dayLabel(dayStart, now)}
+               </h2>
+               <p className="calls-quiet">
                   {new Date(dayStart).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
-                  {dayOffset !== 0 ? (
-                     <button
-                        type="button"
-                        onClick={() => setDayOffset(0)}
-                        className="ml-2 font-black text-[color:var(--ct-soft-ink,#c9a7ff)] hover:text-[color:var(--ct-ink,#fff)]"
-                     >
-                        Back to today
-                     </button>
-                  ) : null}
                </p>
             </div>
-            <button
-               type="button"
-               aria-label="Day after"
-               disabled={dayOffset >= 13}
-               onClick={() => setDayOffset((d) => d + 1)}
-               className="rounded-lg border border-[color:var(--ct-line2,#3d1f6e)] px-2.5 py-1 text-sm font-black text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)] disabled:opacity-40"
-            >
-               ›
+            <button type="button" aria-label="Day after" disabled={dayOffset >= 13} onClick={() => setDayOffset((d) => d + 1)}>
+               <ChevronRight aria-hidden strokeWidth={2.6} />
             </button>
          </div>
+         {dayOffset !== 0 ? (
+            <button type="button" onClick={() => setDayOffset(0)} className="bento-link calls-day-back">
+               Back to today
+            </button>
+         ) : null}
          {schedule.length ? (
             <>
-               <p className="mt-2 text-center text-xs font-bold text-[color:var(--ct-dim,#a89bb8)]">
+               <p className="calls-day-count">
                   {schedule.length} {schedule.length === 1 ? 'call' : 'calls'} ·{' '}
                   {schedule.filter((e) => e.state === 'now' || e.state === 'next' || e.state === 'upcoming').length} to go
                </p>
-               <ol className="mt-3 max-h-64 space-y-1 overflow-y-auto xl:max-h-[calc(100vh-11rem)]">
+               <ol className="calls-day-list">
                   {schedule.map((entry, i) => {
                      const mark = SCHEDULE_MARK[entry.state];
                      const nowLine = dayOffset === 0 && entry.startMs > now && (i === 0 || schedule[i - 1].startMs <= now);
@@ -767,31 +727,19 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                         entry.state === 'approved' || entry.state === 'no_show' || entry.state === 'rejected' || entry.state === 'unmarked';
                      return (
                         <li key={entry.row.userId}>
-                           {nowLine ? (
-                              <div className="my-1.5 flex items-center gap-2 text-[11px] font-black uppercase text-[color:var(--ct-gold-text,#ffd166)]">
-                                 <span className="h-px flex-1 bg-[#ffd166]/60" />
-                                 Now {formatClock(now)}
-                                 <span className="h-px flex-1 bg-[#ffd166]/60" />
-                              </div>
-                           ) : null}
+                           {nowLine ? <div className="calls-day-now">Now {formatClock(now)}</div> : null}
                            <button
                               type="button"
                               onClick={() => jumpTo(entry.row)}
-                              className={`flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--ct-soft,#2a1453)] ${entry.state === 'now' ? 'bg-emerald-950/50' : entry.state === 'next' ? 'bg-[var(--ct-soft,#2a1453)]' : ''}`}
+                              data-state={entry.state}
+                              data-done={done ? '' : undefined}
                            >
-                              <span
-                                 className={`w-[4.75rem] shrink-0 whitespace-nowrap text-sm font-black tabular-nums ${done ? 'text-[color:var(--ct-faint,#6f6385)]' : 'text-[color:var(--ct-ink,#fff)]'}`}
-                              >
-                                 {formatClock(entry.startMs)}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                 <span
-                                    className={`block truncate text-sm font-bold ${done ? 'text-[color:var(--ct-dim,#a89bb8)]' : 'text-[color:var(--ct-ink,#fff)]'}`}
-                                 >
-                                    {personName(entry.row)}
-                                 </span>
-                                 <span className={`block text-xs font-bold ${mark.color}`}>
-                                    {[mark.icon && `${mark.icon} ${mark.label}`, entry.row.host].filter(Boolean).join(' · ')}
+                              <span className="calls-day-time">{formatClock(entry.startMs)}</span>
+                              <span className="calls-day-who">
+                                 <b>{personName(entry.row)}</b>
+                                 <span>
+                                    {mark.label ? <BentoState tone={mark.tone}>{mark.label}</BentoState> : null}
+                                    {entry.row.host ? <span className="calls-quiet">{hostName(entry.row.host)}</span> : null}
                                  </span>
                               </span>
                            </button>
@@ -801,7 +749,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                </ol>
             </>
          ) : (
-            <p className="mt-4 text-center text-sm text-[color:var(--ct-dim,#a89bb8)]">{rows ? 'No calls this day.' : 'Loading…'}</p>
+            <p className="calls-day-count">{rows ? 'No calls this day.' : 'Loading…'}</p>
          )}
       </aside>
    );
@@ -809,18 +757,23 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const banners = (
       <>
          {notice ? (
-            <p
-               className={`rounded-2xl border p-4 text-base font-bold ${notice.ok ? 'border-emerald-900 bg-emerald-950/60 text-[color:var(--ct-good,#6ee7b7)]' : 'border-amber-900 bg-amber-950/60 text-[color:var(--ct-warn,#fcd34d)]'}`}
-            >
-               {notice.text}
+            <p className="bento-notice" role="status">
+               <BentoState tone={notice.ok ? 'good' : 'warn'}>{notice.text}</BentoState>
             </p>
          ) : null}
          {error ? (
-            <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-[color:var(--ct-bad,#fca5a5)]">
-               {error}
+            <p className="bento-notice" role="alert">
+               <BentoState tone="bad">Could not load the calls. It tries again by itself. ({error})</BentoState>
             </p>
          ) : null}
-         {!rows && !error ? <p className="text-lg text-[color:var(--ct-dim,#a89bb8)]">Loading calls…</p> : null}
+         {!rows && !error ? (
+            <div aria-busy="true" className="bento-tray calls-wait" role="status">
+               <div className="bento-box" data-tone="white">
+                  <BentoIcon name="phone" size={56} />
+                  <p>Loading the calls…</p>
+               </div>
+            </div>
+         ) : null}
       </>
    );
 
@@ -877,144 +830,136 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          row={sheetRow}
       />
    ) : null;
-   const viewTabs = (
-      <Tabs
-         active={view}
-         onChange={pickView}
-         tabs={[
-            { id: 'calls', label: 'Calls', count: rows ? toDecide : undefined, alert: toDecide > 0 },
-            { id: 'waiting', label: 'Waiting to book' },
-            { id: 'hours', label: 'Calendar and hours' }
-         ]}
-      />
+   const hostPick =
+      view === 'calls' && hosts.length > 1 ? (
+         <div className="calls-hosts" role="group" aria-label="Whose calls">
+            {['', ...hosts].map((host) => (
+               <button key={host || 'all'} type="button" aria-pressed={activeHost === host} onClick={() => pickHost(host)}>
+                  {host || 'Everyone'}
+               </button>
+            ))}
+         </div>
+      ) : null;
+   const head = (
+      <>
+         <BentoPageHead
+            help={
+               <p>
+                  Who you meet next, and one tap to get ready. The list moves by itself. After a call, say if they showed up. Finished calls
+                  of the last 30 days are under Approved, Rejected and No show.
+               </p>
+            }
+            tab="calls"
+            title="Calls"
+         >
+            {hostPick}
+         </BentoPageHead>
+         <BentoChips
+            chips={[
+               { id: 'calls', label: 'Calls', count: rows ? toDecide : null },
+               { id: 'waiting', label: 'Waiting to book' },
+               { id: 'hours', label: 'Calendar and hours' }
+            ]}
+            label="Part of Calls"
+            onPick={pickView}
+            picked={view}
+         />
+      </>
    );
    if (view !== 'calls')
       return (
-         <div className="space-y-5">
+         <section className="bento calls">
             {sheet}
-            {viewTabs}
+            {head}
             {view === 'waiting' ? <WaitingToBookSection /> : <CalendarSection />}
-         </div>
+         </section>
       );
 
    const noCalls = !line.onNow.length && !line.upNext;
    return (
-      <section className={`space-y-5 ${look}`}>
+      <section className="bento calls">
          {sheet}
-         {viewTabs}
-         <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">
-               <PageIcon tab="calls" />
-               Calls
-            </h2>
-            <p className="mt-1 text-base text-[color:var(--ct-dim,#a89bb8)]">
-               Who you meet next, and one tap to get ready. The list moves by itself.
-            </p>
+         {head}
+         <div className="calls-tabs" role="tablist" aria-label="Which calls">
+            {TABS.map(({ id, label }) => (
+               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                  {label}
+                  {rows ? <b>{id === 'upcoming' ? groups.needsDecision.length + groups.upcoming.length : resultCounts[id]}</b> : null}
+               </button>
+            ))}
          </div>
          {banners}
-         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
-            <div className="xl:col-start-2 xl:row-start-1">{scheduleCard}</div>
-            <div ref={lineRef} className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-1">
-               <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-wrap gap-1.5" role="tablist">
-                     {([{ id: 'upcoming', label: 'Upcoming' }, ...RESULT_TABS] as { id: CallsTab; label: string }[]).map(
-                        ({ id, label }) => (
-                           <button
-                              key={id}
-                              type="button"
-                              role="tab"
-                              aria-selected={tab === id}
-                              onClick={() => setTab(id)}
-                              className={`rounded-full px-3.5 py-1.5 text-sm font-black ${tab === id ? 'bg-[var(--ct-pill,#8336f0)] text-[color:var(--ct-pill-ink,#fff)]' : 'border border-[color:var(--ct-line2,#3d1f6e)] text-[color:var(--ct-soft-ink,#c9bde0)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
-                           >
-                              {label}{' '}
-                              {rows ? (
-                                 <span className="opacity-70">
-                                    {id === 'upcoming' ? groups.needsDecision.length + groups.upcoming.length : resultCounts[id]}
-                                 </span>
-                              ) : null}
+         {hiddenToDecide > 0 ? (
+            <p className="bento-notice">
+               <BentoState tone="warn">{hiddenToDecide} more to decide for other hosts</BentoState>
+               <button type="button" onClick={() => pickHost('')} className="bento-link calls-show-all">
+                  Show all
+               </button>
+            </p>
+         ) : null}
+         <div ref={lineRef} className="calls-line">
+            {rows && tab === 'upcoming' ? (
+               <>
+                  {line.onNow.map((r) => renderHero(r, 'now'))}
+                  {line.upNext ? renderHero(line.upNext, 'next') : null}
+                  {noCalls && !line.waiting.length ? (
+                     <div className="bento-tray">
+                        <div className="bento-box calls-empty" data-tone="white">
+                           <BentoIcon name="calendar" size={56} />
+                           <p>No calls booked in the next 2 weeks.</p>
+                        </div>
+                     </div>
+                  ) : null}
+               </>
+            ) : null}
+            <div className="calls-below">
+               {scheduleCard}
+               <div className="calls-lists">
+                  {rows && tab === 'upcoming' ? (
+                     <>
+                        {waiting.recent.length ? (
+                           <div className="bento-tray calls-group">
+                              {heading('Still to decide', waiting.recent.length)}
+                              <ul>{waiting.recent.map((r) => renderRow(r, 'open', true))}</ul>
+                           </div>
+                        ) : null}
+                        {waiting.older.length ? (
+                           <div className="bento-tray calls-group">
+                              {heading('Older than a week, still undecided', waiting.older.length)}
+                              <ul>{waiting.older.map((r) => renderRow(r, 'open', true))}</ul>
+                           </div>
+                        ) : null}
+                        {laterByDay.length ? (
+                           <div className="bento-tray calls-group">
+                              {laterByDay.map((day, i) => (
+                                 <div key={day.start}>
+                                    {heading(`${i ? '' : 'After that: '}${dayLabel(day.start, now)}`, day.list.length)}
+                                    <ul>{day.list.map((r) => renderRow(r, 'line'))}</ul>
+                                 </div>
+                              ))}
+                           </div>
+                        ) : null}
+                     </>
+                  ) : null}
+                  {rows && tab !== 'upcoming' ? (
+                     <div className="bento-tray calls-group">
+                        <div className="calls-done-head">
+                           <p className="calls-quiet">
+                              Last 30 days{tab === 'all' && resultCounts.unmarked ? `, ${resultCounts.unmarked} never marked` : ''}
+                           </p>
+                           <button type="button" onClick={() => setNewestFirst((v) => !v)} className="bento-link">
+                              {newestFirst ? 'Newest first' : 'Oldest first'}
+                              <ChevronDown aria-hidden className="size-[18px]" data-up={newestFirst ? undefined : ''} strokeWidth={2.6} />
                            </button>
-                        )
-                     )}
-                  </div>
-                  {hosts.length > 1 ? (
-                     <div
-                        className="ml-auto flex overflow-hidden rounded-full border border-[color:var(--ct-line2,#3d1f6e)]"
-                        role="group"
-                        aria-label="Whose calls"
-                     >
-                        {['', ...hosts].map((host) => (
-                           <button
-                              key={host || 'all'}
-                              type="button"
-                              aria-pressed={activeHost === host}
-                              onClick={() => pickHost(host)}
-                              className={`px-3 py-1.5 text-sm font-black capitalize ${activeHost === host ? 'bg-[#ffd166] text-[color:var(--ct-gold-ink,#2a1453)]' : 'text-[color:var(--ct-soft-ink,#c9bde0)] hover:bg-[var(--ct-soft,#2a1453)]'}`}
-                           >
-                              {host || 'Everyone'}
-                           </button>
-                        ))}
+                        </div>
+                        {completedShown.length ? (
+                           <ul>{completedShown.map((r) => renderRow(r, 'line'))}</ul>
+                        ) : (
+                           <p className="calls-none">None in the last 30 days.</p>
+                        )}
                      </div>
                   ) : null}
                </div>
-               {hiddenToDecide > 0 ? (
-                  <p className="text-sm font-bold text-[color:var(--ct-warn,#fcd34d)]">
-                     {hiddenToDecide} more to decide for other hosts{' '}
-                     <button type="button" onClick={() => pickHost('')} className="font-black underline underline-offset-4">
-                        Show all
-                     </button>
-                  </p>
-               ) : null}
-               {rows && tab === 'upcoming' ? (
-                  <>
-                     {line.onNow.map((r) => renderHero(r, 'now'))}
-                     {line.upNext ? renderHero(line.upNext, 'next') : null}
-                     {noCalls && !line.waiting.length ? (
-                        <p className="rounded-2xl border border-[color:var(--ct-line,#2a1453)] bg-[var(--ct-card,#1c0a3a)] p-5 text-base text-[color:var(--ct-dim,#a89bb8)]">
-                           No calls booked in the next 2 weeks. 🎉
-                        </p>
-                     ) : null}
-                     {waiting.recent.length ? (
-                        <div>
-                           {heading('⏳ Still to decide', waiting.recent.length)}
-                           <ul className="mt-2 space-y-2">{waiting.recent.map((r) => renderRow(r, 'open', true))}</ul>
-                        </div>
-                     ) : null}
-                     {waiting.older.length ? (
-                        <div>
-                           {heading('Older than a week, still undecided', waiting.older.length)}
-                           <ul className="mt-2 space-y-2">{waiting.older.map((r) => renderRow(r, 'open', true))}</ul>
-                        </div>
-                     ) : null}
-                     {laterByDay.map((day) => (
-                        <div key={day.start}>
-                           {heading(`After that · ${dayLabel(day.start, now)}`, day.list.length)}
-                           <ul className="mt-2 space-y-2">{day.list.map((r) => renderRow(r, 'line'))}</ul>
-                        </div>
-                     ))}
-                  </>
-               ) : null}
-               {rows && tab !== 'upcoming' ? (
-                  <div className="space-y-3">
-                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm text-[color:var(--ct-dim,#a89bb8)]">
-                           Last 30 days{tab === 'all' && resultCounts.unmarked ? ` · ${resultCounts.unmarked} never marked` : ''}
-                        </p>
-                        <button
-                           type="button"
-                           onClick={() => setNewestFirst((v) => !v)}
-                           className="rounded-full border border-[color:var(--ct-pill,#8336f0)] px-3.5 py-1.5 text-sm font-black text-[color:var(--ct-ink,#fff)] hover:bg-[var(--ct-soft,#2a1453)]"
-                        >
-                           {newestFirst ? '↓ Newest first' : '↑ Oldest first'}
-                        </button>
-                     </div>
-                     {completedShown.length ? (
-                        <ul className="space-y-2">{completedShown.map((r) => renderRow(r, 'line'))}</ul>
-                     ) : (
-                        <p className="text-base text-[color:var(--ct-dim,#a89bb8)]">None in the last 30 days.</p>
-                     )}
-                  </div>
-               ) : null}
             </div>
          </div>
       </section>

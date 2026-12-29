@@ -11,11 +11,11 @@ import { useLiveSeries } from '@/app/admin/charts/useLiveSeries';
 import { type CollectActivity, loadCollectActivity, loadLateBook, saveTalk, type Talk } from '@/app/admin/collect/collectData';
 import { agoWords, contactWords, promiseWords, whatsappLink } from '@/app/admin/collect/contactModel';
 import { bandHref, type BookRow, collectCounts, type CollectCounts, rowsInBand, whenWords } from '@/app/admin/collect/lateBook';
-import RowNotes from '@/app/admin/collect/RowNotes';
 import TalkSheet from '@/app/admin/collect/TalkSheet';
 import { usd } from '@/app/admin/creditLineUi';
 import { partyName } from '@/app/admin/directoryLoanFilter';
 import { loadLateChats } from '@/app/admin/home/lateChats';
+import LateNote from '@/app/admin/home/LateNote';
 import { type LateContact, lateToContact } from '@/app/admin/home/lateToContact';
 import { tryTwice } from '@/app/admin/home/tryTwice';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
@@ -208,7 +208,7 @@ function Row({
          </div>
          {notes.length ? (
             <div className="home-late-note">
-               <RowNotes notes={notes} />
+               <LateNote name={name} notes={notes} />
             </div>
          ) : null}
          {said ? (
@@ -246,12 +246,12 @@ export function LatePeopleView({
       <section aria-labelledby="home-late-title" className="home-card ph-no-capture" data-clarity-mask="true" data-testid="home-late">
          <div className="home-head">
             <div>
-               <h3 id="home-late-title">
+               <h3 id="home-late-title" title="First who missed a promised day or was just in touch, then the newest late.">
                   <BentoIcon inline name="clock" size={26} />
                   Late: write to these people
                </h3>
                {list?.length ? (
-                  <p className="home-sub">First who missed a promised day or was just in touch, then the newest late.</p>
+                  <p className="sr-only">First who missed a promised day or was just in touch, then the newest late.</p>
                ) : null}
             </div>
             {counts && list?.length ? (
@@ -342,24 +342,27 @@ export function LatePeopleView({
             </ul>
          ) : null}
 
-         {list?.length ? (
+         {list?.length || dueToday ? (
             <div className="home-late-foot">
-               {list.length > LATE_FIRST ? (
+               {list && list.length > LATE_FIRST ? (
                   <button aria-expanded={all} className="home-more" onClick={() => setAll(!all)} type="button">
                      {all ? `Show only the first ${LATE_FIRST}` : `Show all ${list.length}`}
                   </button>
                ) : (
                   <span />
                )}
-               <Link className="home-link" to={bandHref('late')}>
-                  Open in Collect
-               </Link>
+               {dueToday ? (
+                  <p className="home-today">
+                     Due today: {people(dueToday.dueTodayPeople)}, {usd(dueToday.dueTodayDollars)}.{' '}
+                     <Link to={bandHref('today')}>See who</Link>
+                  </p>
+               ) : null}
+               {list?.length ? (
+                  <Link className="home-link" to={bandHref('late')}>
+                     Open in Collect
+                  </Link>
+               ) : null}
             </div>
-         ) : null}
-         {dueToday ? (
-            <p className="home-today">
-               Due today: {people(dueToday.dueTodayPeople)}, {usd(dueToday.dueTodayDollars)}. <Link to={bandHref('today')}>See who</Link>
-            </p>
          ) : null}
       </section>
    );

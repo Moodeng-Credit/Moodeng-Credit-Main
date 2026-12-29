@@ -252,3 +252,10 @@ export function money(baht: number | null, unit: AdsMoney, thbPerUsd: number | n
 
 export const share = (part: number | null): string =>
    part === null ? '–' : part > 0 && part < 0.01 ? 'under 1%' : `${Math.round(part * 100)}%`;
+
+/** The same people see the ad three times or more. */
+export const seenTooOften = (report: AdsReport) => (report.reach?.times ?? 0) >= 3;
+
+/** Of everybody new who stopped on the way: how many still get a message from us. */
+export const canStillWrite = (report: AdsReport) =>
+   report.stopped.reduce((sum, row) => (ADS_STEPS.some((s) => s.key === row.step && s.stopped) ? sum + row.reachable : sum), 0);

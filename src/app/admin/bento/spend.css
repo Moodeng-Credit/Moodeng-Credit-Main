@@ -155,8 +155,15 @@
 /* ── On top: spent, one new account, one borrower who paid back ── */
 .spend-top {
    display: grid;
-   grid-template-columns: minmax(0, 1fr);
+   grid-template-columns: repeat(2, minmax(0, 1fr));
    gap: 8px;
+}
+/* Narrow: what we spent and what one loan costs over the whole width, the two smaller costs next to each other. */
+.spend-top > :nth-child(-n + 2) {
+   grid-column: span 2;
+}
+.spend-top > :nth-child(n + 3) .spend-top-label {
+   min-height: 44px;
 }
 .spend-top-label {
    font-size: 15px;
@@ -652,6 +659,22 @@
 .spend-back-top {
    margin-bottom: 8px;
 }
+.spend-back-foot {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   justify-content: space-between;
+   gap: 10px 16px;
+   padding: 12px 4px 4px;
+}
+/* What is not needed every day: three shut parts in one tray. */
+.spend-folds {
+   display: grid;
+   gap: 8px;
+}
+.spend-folds .bento-fold-body {
+   padding: 4px 8px 10px;
+}
 
 /* ── Lists: who, which ad, who to win back ── */
 .spend-who-bar {
@@ -734,8 +757,11 @@
 }
 
 @container spend (min-width: 640px) {
-   .spend-top {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+   .spend-top > :nth-child(n) {
+      grid-column: auto;
+   }
+   .spend-top > :nth-child(n) .spend-top-label {
+      min-height: 0;
    }
    .bento-spend .spend-days {
       border-radius: 38px;

@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 
-const { docs } = vi.hoisted(() => ({ docs: vi.fn() }));
+const { docs, rpc } = vi.hoisted(() => ({ docs: vi.fn(), rpc: vi.fn(async () => ({ data: null, error: null })) }));
 vi.mock('@/app/admin/sharedLoads', () => ({ sharedIncomeDocs: docs }));
 vi.mock('@/app/admin/home/homeWorkStore', () => ({ homeWorkDone: () => undefined }));
 vi.mock('@/app/admin/useAdminLive', () => ({ useAdminLiveReload: () => undefined }));
 vi.mock('@/app/admin/usePictureLinks', () => ({ usePictureLinks: () => ({}) }));
-vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }), isSupabaseBrowserConfigured: () => true }));
 
 const { default: IncomeDocsSection } = await import('@/app/admin/IncomeDocsSection');
 const { FileDetails } = await import('@/app/admin/user/files/FileDetails');
@@ -86,6 +86,60 @@ describe('an income paper on its card', () => {
       await show(paper({ error }));
       for (const words of ['Needs review', error, 'Approve this paper', 'Decline']) expect(box.textContent).toContain(words);
       expect(box.textContent).not.toContain(LINE);
+   });
+   const read = (more: Partial<AdminIncomeDocument> = {}) =>
+      paper({
+         status: 'done',
+         error: null,
+         memo: 'A long memo about the payslip.',
+         checks: [
+            { key: 'readable', label: 'Readable', status: 'pass', notes: [] },
+            { key: 'name', label: 'Name matches the ID', status: 'fail', notes: ['Another name is on the payslip.'] },
+            { key: 'recent', label: 'Recent', status: 'skip', notes: [] }
+         ],
+         ...more
+      });
+   const press = (words: string) =>
+      act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent?.includes(words))?.click());
+   it('what is wrong stays in sight with its reason; the fine checks and the memo open on a tap', async () => {
+      await show(read());
+      const checks = box.querySelector('[data-testid="paper-checks"]');
+      expect(checks?.querySelector('[data-tone="bad"]')?.textContent).toBe('Name matches the IDAnother name is on the payslip.');
+      expect(checks?.querySelector('[data-tone="plain"]')?.textContent).toContain('Not checked, we could not read it');
+      expect(box.textContent).toContain('1 problem, 1 not shown yet, 1 fine.');
+      expect(box.querySelector('.papers-memo')).toBeNull();
+      await press('What the AI wrote');
+      expect(box.querySelector('.papers-memo')?.textContent).toBe('A long memo about the payslip.');
+      expect(box.querySelector('.papers-fine')).toBeNull();
+      await press('1 check fine');
+      expect(box.querySelector('.papers-fine')?.textContent).toBe('Readable');
+   });
+   it('a red mark with evidence is a pill on top, without a tap', async () => {
+      await show(
+         read({
+            risk: 'red',
+            flags: [{ code: 'same_file_other_account', severity: 'red', detail: 'a.jpg was sent by another account' }]
+         } as Partial<AdminIncomeDocument>)
+      );
+      expect(box.querySelector('.papers-answer .bento-state[data-tone="bad"]')?.textContent).toBe('Another account sent the same file');
+   });
+   it('a decline asks for the reason first, then sends it; a decided paper has no buttons until "Change decision"', async () => {
+      rpc.mockClear();
+      await show(read());
+      await press('Decline');
+      expect(rpc).not.toHaveBeenCalled();
+      await press('This is a company account');
+      await press('Send decline');
+      expect(rpc).toHaveBeenCalledWith('decide_income_document', {
+         p_id: 'd1',
+         p_decision: 'declined',
+         p_reason: 'This is a company account. Please send your own personal account or payslip.'
+      });
+      expect(box.textContent).toContain('Told them: “This is a company account.');
+      expect(box.textContent).not.toContain('Approve this paper');
+      await press('Change decision');
+      for (const words of ['Approve this paper', 'Decline', 'They get another message.', 'Keep it as it is'])
+         expect(box.textContent).toContain(words);
    });
    it('the person’s page says the same about it', async () => {
       const input = {

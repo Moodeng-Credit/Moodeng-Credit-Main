@@ -16,6 +16,7 @@ import {
    type AdsSlice,
    type AdsSliceKind,
    type AdsStep,
+   canStillWrite,
    FEW,
    share,
    sliceCost
@@ -59,10 +60,7 @@ export function AdsWho({ report, scope, unit }: Shared) {
    const ours = list.some((slice) => slice.people);
 
    return (
-      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-who-title">
-         <div className="spend-head">
-            <h2 id="spend-who-title">Who the ads reach</h2>
-         </div>
+      <div className="spend-fold-in">
          <div className="spend-who-bar">
             <div className="spend-chips" role="group" aria-label="Group people by">
                {KINDS.map((k) => (
@@ -243,22 +241,14 @@ export function AdsAds({ report, unit, posters }: Omit<Shared, 'scope'> & { post
    );
 }
 
-export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
+// Who can still get a message is only known for all new accounts together, so everything here counts all of them:
+// "9 people, 11 we can write to" was two different groups next to each other.
+export function AdsWinBack({ report }: { report: AdsReport }) {
    const rows = report.stopped.filter((row) => stepOf(row.step).stopped);
-   const total = rows.reduce((sum, row) => sum + row.people[scope], 0);
-   const reach = rows.reduce((sum, row) => sum + row.reachable, 0);
+   const total = rows.reduce((sum, row) => sum + row.people.all, 0);
+   const reach = canStillWrite(report);
    return (
-      <div className="bento-tray spend-tray" role="group" aria-labelledby="spend-back-title">
-         <div className="spend-head spend-head-split">
-            <h2 id="spend-back-title">
-               <AdsIcon name="spend-back" size={36} />
-               Who to win back
-            </h2>
-            <Link className="bento-btn" data-kind="ink" to="/admin/stuck">
-               Open Stuck people
-               <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />
-            </Link>
-         </div>
+      <div className="spend-fold-in">
          <StatGrid className="spend-tiles spend-back-top">
             <Stat label="Stopped on the way" big>
                {total ? count(total) : 'Nobody'}
@@ -267,7 +257,7 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
                {reach ? count(reach) : 'Nobody'}
             </Stat>
             <Stat label="We said no to" big note="Not in the list below" tone="white">
-               {count(report.saidNo[scope])}
+               {count(report.saidNo.all)}
             </Stat>
          </StatGrid>
          {rows.length ? (
@@ -279,7 +269,7 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
                      </div>
                      <StatGrid className="spend-tiles">
                         <Stat label="People" tone="white">
-                           {row.people[scope] ? count(row.people[scope]) : 'Nobody'}
+                           {row.people.all ? count(row.people.all) : 'Nobody'}
                         </Stat>
                         <Stat
                            label="Can write to"
@@ -293,12 +283,13 @@ export function AdsWinBack({ report, scope }: Omit<Shared, 'unit'>) {
                ))}
             </ul>
          ) : null}
-         {scope !== 'all' ? (
-            <p className="spend-foot bento-dim">
-               People: only {scope === 'tagged' ? 'accounts with our ad tag' : 'those who came from Facebook'}. “Can write to” counts every
-               new account.
-            </p>
-         ) : null}
+         <div className="spend-back-foot">
+            <p className="bento-dim">Everybody new counts here, also people who did not come from Facebook.</p>
+            <Link className="bento-btn" data-kind="ink" to="/admin/stuck">
+               Open Stuck people
+               <ArrowRight aria-hidden className="size-[18px]" strokeWidth={2.6} />
+            </Link>
+         </div>
       </div>
    );
 }

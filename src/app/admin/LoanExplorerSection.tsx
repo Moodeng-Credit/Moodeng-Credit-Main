@@ -1,22 +1,26 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { ChevronDown, FlaskConical, Search } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
-import { deriveLoanStatus } from '@/app/admin/adminStatus';
-import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
+import { ADMIN_STATUS_META, type AdminStatus, deriveLoanStatus } from '@/app/admin/adminStatus';
+import { BentoPhoto, BentoState, type BentoTone } from '@/app/admin/bento/Bento';
+import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import { directoryNames, partyName } from '@/app/admin/directoryLoanFilter';
 import { dueNow, partText } from '@/app/admin/lateRule';
 import LoanBehaviourExport from '@/app/admin/LoanBehaviourExport';
 import { countAdminLoans, LOAN_READ_LIMIT } from '@/app/admin/loanExplorerCount';
 import { cappedNote, dueWording, LOAN_SORTS, type LoanSort, sortLoans, summarizeLoans } from '@/app/admin/loanExplorerModel';
 import { countsLate, labelOf, loadLoanLabels, type LoanLabels, NO_LABELS, NOT_COUNTED_VIEW } from '@/app/admin/loanLabels';
+import { LoanCode, MoneyNote } from '@/app/admin/moneyLook';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useKeepInAddress } from '@/app/admin/trail/useKeepInAddress';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { DEFAULT_LOAN_TIMEZONE, formatDeadlineForViewer, getLoanTimezone } from '@/lib/loanDeadline';
 
 import AdminDeadline from './AdminDeadline';
 import { type AdminLoanRecord, listAdminLoans, type LoanExplorerStatus, setEntityTest } from './adminSupabase';
@@ -40,7 +44,10 @@ function shortDate(value: string | null): string {
    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
 }
 
-export default function LoanExplorerSection() {
+const STATE_TONE: Partial<Record<AdminStatus, BentoTone>> = { overdue: 'bad', repaid: 'good', funded: 'plain', requested: 'plain' };
+const SORT_WORDS: Record<LoanSort, string> = { newest: 'Newest first', oldest: 'Oldest first', due: 'By due date' };
+
+export default function LoanExplorerSection({ top }: { /** Shown under the title, over the list: the chart. */ top?: ReactNode }) {
    const [loans, setLoans] = useState<AdminLoanRecord[]>([]);
    const [loading, setLoading] = useState(false);
    const [error, setError] = useState<string | null>(null);
@@ -141,220 +148,234 @@ export default function LoanExplorerSection() {
       const summary = summarizeLoans(shown);
       const leftOut = summarizeLoans(shown.filter((loan) => !countsLate(loan, labels))).overdue;
       const overdue = summary.overdue - leftOut;
-      return [
-         overdue ? { text: `${overdue} overdue`, className: 'text-red-300' } : null,
-         leftOut ? { text: `${leftOut} late, not counted`, className: 'text-[#a89bb8]' } : null,
-         overdue && !marks
-            ? {
-                 text: 'Could not read the “not counted” marks, so those loans are in the overdue number for now.',
-                 className: 'text-amber-300'
-              }
-            : null,
-         summary.active ? { text: `${summary.active} active`, className: 'text-blue-300' } : null,
-         summary.requested ? { text: `${summary.requested} requested`, className: 'text-purple-300' } : null,
-         summary.repaid ? { text: `${summary.repaid} paid back`, className: 'text-emerald-300' } : null,
-         summary.outNow > 0 ? { text: `${money(summary.outNow)} still out`, className: 'text-white' } : null
-      ].filter((part): part is { text: string; className: string } => part !== null);
+      return {
+         parts: [
+            overdue ? { figure: String(overdue), words: 'overdue', tone: 'bad' } : null,
+            leftOut ? { figure: String(leftOut), words: 'late, not counted' } : null,
+            summary.active ? { figure: String(summary.active), words: 'active' } : null,
+            summary.requested ? { figure: String(summary.requested), words: 'requested' } : null,
+            summary.repaid ? { figure: String(summary.repaid), words: 'paid back' } : null,
+            summary.outNow > 0 ? { figure: money(summary.outNow), words: 'still out', tone: 'nori' } : null
+         ].filter((part): part is { figure: string; words: string; tone?: string } => part !== null),
+         marksMissing: Boolean(overdue && !marks)
+      };
    }, [shown, labels, marks]);
 
    return (
-      <div className="space-y-4">
-         <LoanBehaviourExport />
-         <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-3xl font-black">
-               Loans <span className="text-xl font-bold text-[#a89bb8]">({shown.length})</span>
-            </h3>
-            <div className="flex flex-wrap items-center gap-2">
-               {FILTERS.map((f) => (
-                  <button
-                     key={f.id}
-                     type="button"
-                     onClick={() => setFilter(f.id)}
-                     className={`rounded-full px-4 py-1.5 text-sm font-black ${filter === f.id ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-                  >
-                     {f.label}
-                  </button>
-               ))}
-               <button
-                  type="button"
-                  onClick={() => setSortOrder((v) => (v === 'newest' ? 'oldest' : 'newest'))}
-                  aria-pressed={sortOrder !== 'due'}
-                  title="Sort by requested date"
-                  className={`rounded-full px-4 py-1.5 text-sm font-black ${sortOrder !== 'due' ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-               >
-                  {sortOrder === 'oldest' ? 'Oldest first ↑' : 'Newest first ↓'}
-               </button>
-               <button
-                  type="button"
-                  onClick={() => setSortOrder('due')}
-                  aria-pressed={sortOrder === 'due'}
-                  title="Most late first, then the soonest due"
-                  className={`rounded-full px-4 py-1.5 text-sm font-black ${sortOrder === 'due' ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
-               >
-                  By due date
-               </button>
-               <button
-                  type="button"
-                  onClick={() => setHideTest((v) => !v)}
-                  className={`rounded-full px-4 py-1.5 text-sm font-black ${hideTest ? 'bg-emerald-900/50 text-emerald-300' : 'bg-amber-900/50 text-amber-300'}`}
-               >
+      <section className="bento money" data-testid="all-loans">
+         <BentoPageHead
+            help="Every loan: requested, active, paid back or not paid back. Pick a group, search, or tap a row for its details."
+            loading={loading}
+            onRefresh={() => void load(filter, !hideTest)}
+            tab="loans"
+            title="Loans"
+         />
+         {top}
+
+         <section className="money-section">
+            <header>
+               <h2>
+                  All loans <span className="money-count">{shown.length}</span>
+               </h2>
+            </header>
+            <BentoChips chips={FILTERS} label="Which loans" onPick={setFilter} picked={filter} />
+            <div className="money-tools">
+               <label className="money-search">
+                  <span className="sr-only">Search the loans</span>
+                  <Search aria-hidden strokeWidth={2.4} />
+                  <input
+                     className="bento-field"
+                     onChange={(e) => setSearch(e.target.value)}
+                     placeholder="Search a name, wallet, reason or loan code"
+                     value={search}
+                  />
+               </label>
+               <label className="money-pick">
+                  Order
+                  <select onChange={(e) => setSortOrder(e.target.value as LoanSort)} value={sortOrder}>
+                     {LOAN_SORTS.map((order) => (
+                        <option key={order} value={order}>
+                           {SORT_WORDS[order]}
+                        </option>
+                     ))}
+                  </select>
+               </label>
+               <button aria-pressed={!hideTest} className="money-switch" onClick={() => setHideTest((v) => !v)} type="button">
+                  <FlaskConical aria-hidden strokeWidth={2.4} />
                   {hideTest ? 'Test data hidden' : 'Showing test data'}
                </button>
-               <button
-                  type="button"
-                  onClick={() => load(filter, !hideTest)}
-                  disabled={loading}
-                  className="rounded-full bg-[#1c053d] px-4 py-1.5 text-sm font-black text-white disabled:opacity-50"
-               >
-                  {loading ? '…' : 'Refresh'}
-               </button>
             </div>
-         </div>
 
-         <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by tracking ID, borrower, lender, wallet, or reason"
-            className="w-full rounded-xl border border-[#3d1f6e] bg-[#241044] px-4 py-3 text-base font-bold text-white placeholder:text-[#6f6385]"
-         />
+            {error ? <MoneyNote tone="bad">{error}</MoneyNote> : null}
+            {summaryParts.marksMissing ? (
+               <MoneyNote tone="warn">Could not read the “not counted” marks, so those loans are in the overdue number for now.</MoneyNote>
+            ) : null}
+            {capped ? <MoneyNote tone="warn">{capped}</MoneyNote> : null}
 
-         {error ? <div className="rounded-2xl border border-red-900 bg-red-950/40 p-4 text-lg font-bold text-red-300">{error}</div> : null}
+            {summaryParts.parts.length ? (
+               <p className="money-sum" data-testid="loans-summary">
+                  {summaryParts.parts.map((part) => (
+                     <span data-tone={part.tone} key={part.words}>
+                        <b>{part.figure}</b> {part.words}
+                     </span>
+                  ))}
+               </p>
+            ) : null}
 
-         {summaryParts.length || capped ? (
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-black">
-               {summaryParts.map((part) => (
-                  <span key={part.text} className={part.className}>
-                     {part.text}
-                  </span>
-               ))}
-               {capped ? <span className="text-amber-300">{capped}</span> : null}
-            </p>
-         ) : null}
-
-         {shown.length ? (
-            <div className="overflow-x-auto rounded-2xl border border-[#2a1453]">
-               <table className="w-full min-w-[640px] border-collapse text-left">
-                  <thead>
-                     <tr className="bg-[#1c0a3a] text-xs font-black uppercase tracking-wide text-[#a89bb8]">
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3">Borrower</th>
-                        <th className="px-4 py-3 text-right">Amount</th>
-                        <th className="px-4 py-3 text-right">Repaid</th>
-                        <th className="px-4 py-3">Due</th>
-                        <th className="px-4 py-3 text-right">Actions</th>
-                     </tr>
-                  </thead>
-                  <tbody>
-                     {shown.map((l) => {
-                        const status = deriveLoanStatus(l);
-                        const overdue = status === 'overdue';
-                        const dueNote = dueWording(status, dueNow(l), l.due_timezone);
-                        const part = status === 'requested' || status === 'repaid' ? null : partText(l);
-                        const mark = labelOf(l, labels)?.notCounted;
-                        const open = openId === l.id;
-                        return (
-                           <Fragment key={l.id}>
-                              <tr className="border-t border-[#241044] bg-[#150730] align-top">
-                                 <td className="px-4 py-3">
-                                    <AdminLiveRow ids={[l.id]} className="rounded-xl">
-                                       <AdminStatusBadge status={status} />
-                                    </AdminLiveRow>
-                                 </td>
-                                 <td className="px-4 py-3 text-sm font-bold text-white">
-                                    <span className="inline-flex items-center gap-1.5">
-                                       <PersonLink userId={l.borrower_user_id} trail={trail} className="hover:underline">
-                                          {partyName(l.borrower, 'No name')}
-                                       </PersonLink>
-                                       {l.market === 'ID' ? <IndonesiaBadge compact /> : null}
-                                    </span>
-                                 </td>
-                                 <td className="whitespace-nowrap px-4 py-3 text-right text-sm font-black text-white">
-                                    {money(l.loan_amount)} <span className="font-bold text-[#a89bb8]">→</span>{' '}
-                                    <span className="text-emerald-300">{money(l.total_repayment_amount)}</span>
-                                 </td>
-                                 <td className="px-4 py-3 text-right text-sm font-bold text-[#cfc6dd]">
-                                    {l.repaid_amount == null ? '—' : money(l.repaid_amount)}
-                                 </td>
-                                 <td className="px-4 py-3 text-sm font-medium text-[#a89bb8]">
-                                    {dueNote ? (
-                                       <span className={`block font-black ${overdue ? 'text-red-300' : 'text-white'}`}>{dueNote}</span>
-                                    ) : null}
-                                    {mark ? (
-                                       <span className="block font-bold text-white" title={NOT_COUNTED_VIEW[mark].title}>
-                                          {NOT_COUNTED_VIEW[mark].label}, not counted
-                                       </span>
-                                    ) : null}
-                                    {part ? <span className="block font-bold">{part}</span> : null}
-                                    <AdminDeadline dueDate={part ? (dueNow(l) ?? l.due_date) : l.due_date} dueTimezone={l.due_timezone} />
-                                 </td>
-                                 <td className="px-4 py-3 text-right">
-                                    <span className="inline-flex items-center justify-end gap-2">
-                                       {status === 'requested' ? (
+            {shown.length ? (
+               <ul className="money-rows">
+                  {shown.map((l) => {
+                     const status = deriveLoanStatus(l);
+                     const overdue = status === 'overdue';
+                     const dueNote = dueWording(status, dueNow(l), l.due_timezone);
+                     const part = status === 'requested' || status === 'repaid' ? null : partText(l);
+                     const mark = labelOf(l, labels)?.notCounted;
+                     const open = openId === l.id;
+                     const dueAt = part ? (dueNow(l) ?? l.due_date) : l.due_date;
+                     // The day only on the row ("Dec 26"); the clock time is in the opened part.
+                     const dueDay =
+                        dueAt && !Number.isNaN(new Date(dueAt).getTime())
+                           ? formatDeadlineForViewer(
+                                dueAt,
+                                getLoanTimezone({ dueTimezone: l.due_timezone }, DEFAULT_LOAN_TIMEZONE)
+                             ).borrower.split(',')[0]
+                           : 'No date';
+                     const name = partyName(l.borrower, 'No name');
+                     const username = l.borrower?.username && l.borrower.username !== name ? `@${l.borrower.username}` : null;
+                     return (
+                        <li
+                           className="money-row money-loan"
+                           data-loan={l.id}
+                           data-open={open ? '' : undefined}
+                           data-tone={overdue && !mark ? 'late' : undefined}
+                           key={l.id}
+                        >
+                           <BentoPhoto className="money-row-lead money-row-photo" name={name} />
+                           <div className="money-row-who">
+                              <h3>
+                                 <PersonLink trail={trail} userId={l.borrower_user_id}>
+                                    {name}
+                                 </PersonLink>{' '}
+                                 {l.market === 'ID' ? <IndonesiaBadge compact /> : null}
+                              </h3>
+                              {username ? <p>{username}</p> : null}
+                           </div>
+                           <div className="money-loan-state">
+                              <AdminLiveRow className="rounded-xl" ids={[l.id]}>
+                                 <BentoState tone={STATE_TONE[status] ?? 'plain'}>{ADMIN_STATUS_META[status].label}</BentoState>
+                              </AdminLiveRow>
+                              {mark ? (
+                                 <span className="money-tag" data-tone="ask" title={NOT_COUNTED_VIEW[mark].title}>
+                                    {NOT_COUNTED_VIEW[mark].label}, not counted
+                                 </span>
+                              ) : null}
+                              {l.is_test ? <span className="money-tag">Test</span> : null}
+                           </div>
+                           <div className="money-row-amount">
+                              <span
+                                 aria-label={`${money(l.loan_amount)} lent, ${money(l.total_repayment_amount)} to repay`}
+                                 className="money-num"
+                                 role="text"
+                              >
+                                 {money(l.loan_amount)} → {money(l.total_repayment_amount)}
+                              </span>
+                              {Number(l.repaid_amount ?? 0) > 0 ? <small>repaid {money(l.repaid_amount)}</small> : null}
+                           </div>
+                           <div className="money-loan-due" data-tone={overdue ? 'bad' : undefined}>
+                              {dueNote ? <b>{dueNote}</b> : null}
+                              <span>{dueDay}</span>
+                           </div>
+                           <div className="money-row-acts">
+                              {status === 'requested' ? (
+                                 <button
+                                    className="bento-btn"
+                                    data-kind="bad"
+                                    onClick={() => setRemoving(l)}
+                                    title="Remove this request and tell the borrower why"
+                                    type="button"
+                                 >
+                                    Remove
+                                 </button>
+                              ) : null}
+                              <button
+                                 aria-expanded={open}
+                                 aria-label={open ? 'Show less' : 'Show more'}
+                                 className="bento-btn"
+                                 onClick={() => setOpenId(open ? null : l.id)}
+                                 title="Due time, loan code, lender, requested date, test tag"
+                                 type="button"
+                              >
+                                 More
+                                 <ChevronDown aria-hidden className={`size-[18px] ${open ? 'rotate-180' : ''}`} strokeWidth={2.6} />
+                              </button>
+                           </div>
+                           {open ? (
+                              <div className="money-row-panel">
+                                 <dl className="money-facts">
+                                    <div>
+                                       <dt>Due</dt>
+                                       <dd>
+                                          <AdminDeadline dueDate={dueAt} dueTimezone={l.due_timezone} />
+                                          {part ? <span className="block">{part}</span> : null}
+                                       </dd>
+                                    </div>
+                                    <div>
+                                       <dt>Repaid</dt>
+                                       <dd>{l.repaid_amount == null ? 'Nothing yet' : money(l.repaid_amount)}</dd>
+                                    </div>
+                                    <div>
+                                       <dt>Lender</dt>
+                                       <dd>
+                                          <PersonLink className="hover:underline" userId={l.lender_user_id}>
+                                             {partyName(l.lender)}
+                                          </PersonLink>
+                                       </dd>
+                                    </div>
+                                    <div>
+                                       <dt>Interest</dt>
+                                       <dd>{money(l.total_repayment_amount - l.loan_amount)}</dd>
+                                    </div>
+                                    <div>
+                                       <dt>Requested</dt>
+                                       <dd>{shortDate(l.created_at)}</dd>
+                                    </div>
+                                    <div>
+                                       <dt>Counts as</dt>
+                                       <dd>
                                           <button
-                                             type="button"
-                                             onClick={() => setRemoving(l)}
-                                             title="Remove this request and tell the borrower why"
-                                             className="rounded-full bg-red-900/50 px-3 py-1 text-xs font-black uppercase text-red-300"
-                                          >
-                                             Remove
-                                          </button>
-                                       ) : null}
-                                       <button
-                                          type="button"
-                                          aria-expanded={open}
-                                          aria-label={open ? 'Show less' : 'Show more'}
-                                          title="Tracking, lender, requested date, test tag"
-                                          onClick={() => setOpenId(open ? null : l.id)}
-                                          className="rounded-full bg-[#241044] px-3 py-1 text-xs font-black text-[#a89bb8]"
-                                       >
-                                          {open ? '▴' : '▾'}
-                                       </button>
-                                    </span>
-                                 </td>
-                              </tr>
-                              {open ? (
-                                 <tr className="bg-[#150730]">
-                                    <td colSpan={6} className="px-4 pb-4 pt-0">
-                                       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-[#2a1453] bg-[#1c0a3a] px-4 py-3 text-sm font-bold text-[#a89bb8]">
-                                          <span>
-                                             Tracking <span className="font-mono text-[#cfc6dd]">{l.tracking_id}</span>
-                                          </span>
-                                          <span>
-                                             Lender{' '}
-                                             <PersonLink userId={l.lender_user_id} className="text-white hover:underline">
-                                                {partyName(l.lender)}
-                                             </PersonLink>
-                                          </span>
-                                          <span>
-                                             Interest <span className="text-white">{money(l.total_repayment_amount - l.loan_amount)}</span>
-                                          </span>
-                                          <span>
-                                             Requested <span className="text-white">{shortDate(l.created_at)}</span>
-                                          </span>
-                                          <button
-                                             type="button"
-                                             onClick={() => toggleTest(l)}
+                                             className="bento-btn"
                                              disabled={busy === l.id}
-                                             title={l.is_test ? 'Marked as test — click to mark real' : 'Real loan — click to mark as test'}
-                                             className={`rounded-full px-3 py-1 text-xs font-black uppercase disabled:opacity-50 ${l.is_test ? 'bg-amber-900/50 text-amber-300' : 'bg-[#241044] text-[#a89bb8]'}`}
+                                             onClick={() => toggleTest(l)}
+                                             title={
+                                                l.is_test ? 'Marked as test. Tap to mark it real.' : 'A real loan. Tap to mark it as test.'
+                                             }
+                                             type="button"
                                           >
                                              {l.is_test ? 'Test' : 'Real'}
                                           </button>
-                                       </div>
-                                    </td>
-                                 </tr>
-                              ) : null}
-                           </Fragment>
-                        );
-                     })}
-                  </tbody>
-               </table>
-            </div>
-         ) : (
-            <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-xl font-black text-[#a89bb8]">
-               {loading ? 'Loading loans…' : 'No loans match.'}
-            </div>
-         )}
+                                       </dd>
+                                    </div>
+                                 </dl>
+                                 <LoanCode code={l.tracking_id} />
+                              </div>
+                           ) : null}
+                        </li>
+                     );
+                  })}
+               </ul>
+            ) : loading ? (
+               <p className="bento-tray money-wait" role="status">
+                  <span aria-hidden />
+                  Loading loans
+               </p>
+            ) : (
+               <p className="bento-tray money-none">No loans match.</p>
+            )}
+         </section>
+
+         <BentoFold art="folder" hint="One row per loan, as a file" title="Download loan data">
+            <LoanBehaviourExport />
+         </BentoFold>
 
          {removing ? (
             <RemoveLoanRequestDialog
@@ -363,6 +384,6 @@ export default function LoanExplorerSection() {
                onRemoved={() => setLoans((prev) => prev.filter((row) => row.id !== removing.id))}
             />
          ) : null}
-      </div>
+      </section>
    );
 }

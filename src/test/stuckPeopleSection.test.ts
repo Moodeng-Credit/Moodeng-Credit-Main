@@ -100,6 +100,10 @@ describe('Stuck people page', () => {
       expect(chip('Our system')).toBe('Our system1');
       expect(chip('All')).toBe('All11');
       expect(names()).toEqual(['Bea Cruz', 'Carlo Mendoza', 'Ana Reyes']);
+      // What the page is for, and what the signs mean, wait behind the "?": the people come first.
+      expect(host.querySelector('.bento-stuck-about')).toBeNull();
+      await act(async () => (host.querySelector('[aria-label="What is this page?"]') as HTMLButtonElement).click());
+      expect(host.querySelector('.bento-head-words')?.textContent).toContain('Holds them up');
       expect(host.querySelector('.bento-stuck-about')?.textContent).toContain(
          'Only people who stopped in the last 7 days, and everyone who still waits for your yes or no.'
       );
@@ -472,6 +476,10 @@ describe('Stuck people page', () => {
 
    it('the line on top counts who stands on each dot; one tap shows only them', async () => {
       await show();
+      // Shut until asked for; it says where most people stand.
+      expect(host.querySelector('[data-testid=path-counts]')).toBeNull();
+      expect(button('Where they stand').textContent).toBe('Where they standMost at Interview: 3');
+      await tap('Where they stand');
       const dots = () => [...host.querySelectorAll('[data-testid=path-counts] button')];
       expect(dots().map((b) => b.textContent)).toEqual([
          '0Signed up',
@@ -584,12 +592,22 @@ describe('Stuck people page', () => {
       expect(host.querySelectorAll('button, input')).toHaveLength(0);
    });
 
+   it('says in words what it is doing while the list is read', async () => {
+      loadStuckPeople.mockReturnValue(new Promise(() => undefined));
+      await show();
+      const wait = host.querySelector('[data-testid=stuck-loading]')!;
+      expect(wait.getAttribute('aria-busy')).toBe('true');
+      expect(wait.textContent).toContain('Reading everybody’s papers');
+      expect(wait.textContent).toContain('10 to 20 seconds');
+      expect(host.querySelector('[data-testid=stuck-row]')).toBeNull();
+   });
+
    it('a failed read says so and Refresh reads again', async () => {
       loadStuckPeople.mockRejectedValueOnce(new Error('Admins only'));
       await show();
       expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load the list. Tap Refresh to try again. (Admins only)');
       // No number that could be read as "nobody is stuck".
-      expect(chip('Needs you')).toBe('Needs you–');
+      expect(chip('Needs you')).toBe('Needs you');
       expect(host.textContent).not.toContain('Nobody got stuck');
       await tap('Refresh');
       expect(loadStuckPeople).toHaveBeenLastCalledWith(true);

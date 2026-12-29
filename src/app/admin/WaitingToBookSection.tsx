@@ -4,12 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
+import { BentoState } from '@/app/admin/bento/Bento';
+import { BentoFold } from '@/app/admin/bento/BentoPage';
+import '@/app/admin/bento/calls.css';
 import { type BookingRow, bookingRows, type BookingScreen, type BookingUser } from '@/app/admin/outstandingModel';
+import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import PersonLink from '@/app/admin/trail/PersonLink';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// People → Waiting to book: everyone we said ✅ good fit to on pre-screening who hasn't got a call on the
+// Calls → Waiting to book: everyone we said ✅ good fit to on pre-screening who hasn't got a call on the
 // calendar yet (and isn't approved or rejected). The same people the 03:30 Telegram digest lists under
 // "Good fit but no call booked", but all days in one place. Booked calls sit at the bottom.
 
@@ -106,101 +110,113 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
 
    const shown = { waiting, missed, passed, booked }[filter];
    const trail = { label: 'Waiting to book', ids: shown.map((r) => r.userId) };
-   const chip = (id: typeof filter, label: string) => (
-      <button
-         type="button"
-         onClick={() => setFilter(id)}
-         className={`rounded-full px-4 py-1.5 text-sm font-black ${filter === id ? 'bg-[#8336f0] text-white' : 'border border-[#3d1f6e] text-[#c9bde0] hover:bg-[#2a1453]'}`}
-      >
-         {label}
-      </button>
-   );
+   const state = (row: BookingRow) =>
+      row.stage === 'call_passed' ? (
+         <BentoState tone="warn">
+            {row.callOutcome === 'no_show'
+               ? `Missed the call on ${when(row.callStartsAt)}. They need a new time.`
+               : `The call was on ${when(row.callStartsAt)}. No yes or no yet.`}
+         </BentoState>
+      ) : row.stage === 'booked' ? (
+         <BentoState tone="good">Call {when(row.callStartsAt) || 'booked'}</BentoState>
+      ) : (
+         <BentoState tone={row.waitingDays >= 2 ? 'warn' : 'plain'}>
+            Waiting {row.waitingDays === 0 ? 'since today' : `${row.waitingDays} day${row.waitingDays === 1 ? '' : 's'}`}
+            {row.stage === 'no_account' ? ', no account linked' : ''}
+         </BentoState>
+      );
 
    return (
-      <section className="space-y-6">
-         <div>
-            <h2 className="break-words text-2xl font-black sm:text-3xl">
-               Waiting to book {rows ? <span className="text-[#a89bb8]">{waiting.length + missed.length + passed.length}</span> : null}
-            </h2>
-            <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               ✅ Good fit on pre-screening and not approved or rejected yet: no call booked, or the call time passed (missed it, or waiting
-               for your decision). Longest wait first. Last {WINDOW_DAYS} days.
+      <section className="calls-book">
+         <BentoFold hint="Good fit, no call yet" title="Who is on this list">
+            <p>
+               People we said “good fit” to on pre-screening who are not approved or rejected yet: no call booked, or the call time passed
+               (they missed it, or it waits for your decision). Longest wait first. Last {WINDOW_DAYS} days.
             </p>
+         </BentoFold>
+         {error ? (
+            <p className="bento-notice" role="alert">
+               <BentoState tone="bad">Could not load the list. ({error})</BentoState>
+            </p>
+         ) : null}
+         <div className="calls-tabs" role="group" aria-label="Which people">
+            {(
+               [
+                  ['waiting', 'Not booked', waiting.length],
+                  ['missed', 'Missed their call', missed.length],
+                  ['passed', 'Call passed, no decision', passed.length],
+                  ['booked', 'Call booked', booked.length]
+               ] as const
+            ).map(([id, label, count]) => (
+               <button aria-pressed={filter === id} key={id} onClick={() => setFilter(id)} type="button">
+                  {label}
+                  {rows ? <b>{count}</b> : null}
+               </button>
+            ))}
          </div>
-         {error ? <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-red-300">{error}</p> : null}
-         {!rows && !error ? <p className="text-lg text-[#a89bb8]">Loading…</p> : null}
-         <div className="flex flex-wrap items-center gap-3">
-            {chip('waiting', `Not booked ${waiting.length}`)}
-            {chip('missed', `Missed their call ${missed.length}`)}
-            {chip('passed', `Call passed, no decision ${passed.length}`)}
-            {chip('booked', `Call booked ${booked.length}`)}
-         </div>
+         {!rows && !error ? (
+            <div aria-busy="true" className="bento-tray calls-wait" role="status">
+               <div className="bento-box" data-tone="white">
+                  <BentoIcon name="phone-clock" size={56} />
+                  <p>Loading the list…</p>
+               </div>
+            </div>
+         ) : null}
          {rows ? (
-            shown.length ? (
-               <ul className="space-y-3">
-                  {shown.map((row) => (
-                     <li key={row.id} className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                           <div className="min-w-0">
-                              <p className="break-words text-lg font-black text-white">
-                                 <PersonLink userId={row.userId} trail={trail} className="hover:underline">
-                                    {row.name}
-                                 </PersonLink>
-                                 {row.score != null ? <span className="ml-2 text-sm font-bold text-[#a89bb8]">{row.score}/100</span> : null}
-                              </p>
-                              {row.username ? <p className="break-words text-sm text-[#c9bde0]">@{row.username}</p> : null}
-                              <p className="mt-0.5 text-sm font-bold text-emerald-300">
-                                 ✅ {when(row.decidedAt ?? row.createdAt)}
-                                 {row.decidedBy ? ` · by ${row.decidedBy}` : ''}
-                              </p>
-                              {row.stage === 'call_passed' ? (
-                                 <p className="mt-0.5 text-sm font-black text-amber-300">
-                                    {row.callOutcome === 'no_show'
-                                       ? `🚫 Missed the call ${when(row.callStartsAt)} — needs to rebook`
-                                       : `📞 Call was ${when(row.callStartsAt)} — no approve/reject yet`}
-                                 </p>
-                              ) : row.stage === 'booked' ? (
-                                 <p className="mt-0.5 text-sm font-black text-emerald-300">📅 Call {when(row.callStartsAt) || 'booked'}</p>
-                              ) : (
-                                 <p className={`mt-0.5 text-sm font-black ${row.waitingDays >= 2 ? 'text-amber-300' : 'text-[#c9bde0]'}`}>
-                                    ⏳ Waiting{' '}
-                                    {row.waitingDays === 0 ? 'since today' : `${row.waitingDays} day${row.waitingDays === 1 ? '' : 's'}`}
-                                    {row.stage === 'no_account' ? ' · no account linked' : ''}
-                                 </p>
-                              )}
-                              <p className="mt-0.5 text-sm text-[#a89bb8]">
-                                 {row.bookNudges ? `Reminded ${row.bookNudges}× (last ${when(row.bookNudgedAt)})` : 'No reminder yet'}
-                                 {' · '}
-                                 {[row.messenger ? 'Messenger' : null, row.whatsapp ? 'WhatsApp' : null].filter(Boolean).join(' + ') ||
-                                    'no Messenger/WhatsApp'}
-                              </p>
+            <div className="bento-tray calls-group">
+               <h2 className="calls-group-title">
+                  Waiting to book <span>{waiting.length + missed.length + passed.length}</span>
+               </h2>
+               {shown.length ? (
+                  <ul>
+                     {shown.map((row) => (
+                        <li className="calls-row" data-tone={row.stage === 'call_passed' ? 'butter' : undefined} key={row.id}>
+                           <div className="calls-row-line">
+                              <span className="calls-row-who">
+                                 <span className="calls-row-name">
+                                    <PersonLink userId={row.userId} trail={trail} className="calls-name">
+                                       {row.name}
+                                    </PersonLink>
+                                    {row.score != null ? <span className="calls-quiet">{row.score}/100</span> : null}
+                                 </span>
+                                 {row.username ? <span className="calls-row-sub">@{row.username}</span> : null}
+                              </span>
+                              <span className="calls-row-acts">
+                                 {row.userId ? (
+                                    <PersonLink userId={row.userId} trail={trail} className="bento-btn">
+                                       Account
+                                    </PersonLink>
+                                 ) : null}
+                                 <Link to={`/admin/pre-screening?screen=${row.id}`} className="bento-btn">
+                                    Pre-screening
+                                 </Link>
+                              </span>
                            </div>
-                           <div className="flex flex-wrap gap-2">
-                              {row.userId ? (
-                                 <PersonLink
-                                    userId={row.userId}
-                                    trail={trail}
-                                    className="rounded-xl border border-[#8336f0] px-4 py-2 text-sm font-black text-white hover:bg-[#2a1453]"
-                                 >
-                                    Account
-                                 </PersonLink>
-                              ) : null}
-                              <Link
-                                 to={`/admin/pre-screening?screen=${row.id}`}
-                                 className="rounded-xl border border-[#3d1f6e] px-4 py-2 text-sm font-black text-[#c9bde0] hover:bg-[#2a1453]"
-                              >
-                                 Pre-screening
-                              </Link>
+                           <div className="calls-book-facts">
+                              {state(row)}
+                              <span>
+                                 Good fit since {when(row.decidedAt ?? row.createdAt)}
+                                 {row.decidedBy ? `, by ${row.decidedBy}` : ''}
+                              </span>
+                              <span>
+                                 {row.bookNudges
+                                    ? `Reminded ${row.bookNudges} ${row.bookNudges === 1 ? 'time' : 'times'}, last ${when(row.bookNudgedAt)}`
+                                    : 'No reminder yet'}
+                              </span>
+                              <span>
+                                 {[row.messenger ? 'Messenger' : null, row.whatsapp ? 'WhatsApp' : null].filter(Boolean).join(' and ') ||
+                                    'No Messenger or WhatsApp'}
+                              </span>
                            </div>
-                        </div>
-                     </li>
-                  ))}
-               </ul>
-            ) : (
-               <p className="text-base text-[#a89bb8]">
-                  {filter === 'waiting' ? 'Nobody is waiting to book.' : filter === 'booked' ? 'No calls booked.' : 'Nobody here.'}
-               </p>
-            )
+                        </li>
+                     ))}
+                  </ul>
+               ) : (
+                  <p className="calls-none">
+                     {filter === 'waiting' ? 'Nobody is waiting to book.' : filter === 'booked' ? 'No calls booked.' : 'Nobody here.'}
+                  </p>
+               )}
+            </div>
          ) : null}
       </section>
    );

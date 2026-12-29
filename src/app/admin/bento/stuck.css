@@ -14,17 +14,52 @@
    color: var(--bento-ink2);
 }
 
-/* Search, the switch, and who comes first: quiet buttons, not tiles. */
+/* Whose move, and beside it the fold with the line of stages. Open, the fold takes the whole row. */
+.bento-stuck-top {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: flex-start;
+   gap: 0 12px;
+}
+.bento-stuck-top > .bento-page-chips {
+   flex: 1 1 auto;
+   min-width: 0;
+   margin-bottom: 4px;
+}
+.bento-stuck-top > .bento-fold {
+   flex: 1 1 100%;
+   margin-bottom: 10px;
+   background: #fff;
+   box-shadow: 0 3px 0 var(--bento-rim);
+}
+.bento-stuck-top .bento-path-counts {
+   margin-top: 0;
+   padding: 4px 0 0;
+   background: none;
+   box-shadow: none;
+}
+/* Behind the "?": what the page is for, and what the signs mean. */
+.bento-head-words .bento-stuck-about {
+   margin: 0 0 10px;
+   color: var(--bento-ink);
+}
+.bento-head-words .bento-path-key {
+   margin-top: 0;
+   padding: 0;
+}
+
+/* Search, who comes first and the switches: one row where there is room. */
 .bento-stuck-tools {
-   display: grid;
-   grid-template-columns: minmax(0, 1fr);
-   gap: 10px;
-   margin-top: 14px;
+   display: flex;
+   flex-wrap: wrap;
+   align-items: center;
+   gap: 8px 10px;
 }
 .bento-stuck-search {
    position: relative;
    display: block;
-   max-width: 360px;
+   flex: 1 1 220px;
+   min-width: 0;
 }
 .bento-stuck-search svg {
    position: absolute;
@@ -37,15 +72,18 @@
 .bento-stuck-search .bento-field {
    padding-left: 40px;
 }
+.bento-stuck-picks {
+   display: flex;
+   align-items: center;
+   gap: 8px 10px;
+   min-width: 0;
+}
 .bento-stuck-toggles,
 .bento-stuck-steps {
    display: flex;
    flex-wrap: wrap;
    align-items: center;
    gap: 6px;
-}
-.bento-stuck-steps .bento-label {
-   margin-right: 4px;
 }
 .bento-step {
    display: inline-flex;
@@ -89,8 +127,53 @@
    color: var(--bento-ink2);
    font: 600 16px var(--bento-body);
 }
+.bento-stuck-group-head {
+   display: flex;
+   flex-wrap: wrap;
+   align-items: baseline;
+   gap: 0 12px;
+   padding-bottom: 8px;
+}
 .bento-stuck-hint {
-   padding: 2px 8px 8px;
+   padding: 2px 8px 0;
+}
+
+/* Waiting for the list: calm, and it says why it takes a while. */
+.bento-stuck-wait {
+   display: grid;
+   justify-items: center;
+   gap: 8px;
+   padding: 34px 18px 38px;
+   text-align: center;
+}
+.bento-stuck-wait h2 {
+   font-size: 24px;
+}
+.bento-stuck-wait p {
+   max-width: 46ch;
+   color: var(--bento-ink2);
+}
+.bento-stuck-wait-bar {
+   position: relative;
+   width: min(220px, 70%);
+   height: 8px;
+   margin-top: 10px;
+   overflow: hidden;
+   border-radius: 4px;
+   background: var(--bento-taro);
+}
+.bento-stuck-wait-bar::after {
+   content: '';
+   position: absolute;
+   inset: 0 60% 0 0;
+   border-radius: inherit;
+   background: var(--bento-purple);
+   animation: bento-stuck-slide 1.8s ease-in-out infinite alternate;
+}
+@keyframes bento-stuck-slide {
+   to {
+      inset: 0 0 0 60%;
+   }
 }
 .bento-stuck-list {
    display: grid;
@@ -360,15 +443,16 @@
       overflow: hidden;
       clip-path: inset(50%);
    }
-   .bento-stuck-steps {
-      flex-wrap: nowrap;
+   .bento-stuck-picks {
+      flex: 1 1 100%;
       margin: 0 -12px;
       padding: 0 12px 4px;
       overflow-x: auto;
       scrollbar-width: none;
    }
-   .bento-stuck-steps > * {
+   .bento-stuck-picks :is(.bento-stuck-steps, .bento-stuck-toggles) {
       flex: none;
+      flex-wrap: nowrap;
    }
 }
 
@@ -380,12 +464,17 @@
 
 /* Tablet and small laptop: everything goes beside the photo, the button to the right of the name. */
 @container stuck (min-width: 620px) {
-   .bento-stuck-tools {
-      grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-      align-items: center;
+   .bento-stuck-top > .bento-fold:not([data-open]) {
+      flex: 0 1 auto;
+      max-width: 100%;
+      margin-top: 12px;
    }
-   .bento-stuck-steps {
-      grid-column: 1 / -1;
+   .bento-stuck-top > .bento-fold:not([data-open]) .bento-fold-head {
+      min-height: 40px;
+      padding: 0 12px 0 16px;
+   }
+   .bento-stuck-top > .bento-fold:not([data-open]) .bento-fold-title {
+      font: 600 16px/1.2 var(--bento-body);
    }
    .bento-step {
       min-height: 38px;
@@ -432,14 +521,52 @@
    }
 }
 
-/* Two buttons beside the words, as one button is. */
+/* Room beside the name: the buttons go up there, and the card is a row shorter. */
 @container stuck (min-width: 900px) and (max-width: 1039.98px) {
-   .bento-sr[data-claude] .bento-sr-foot {
+   .bento-sr-line {
+      grid-template-areas: 'photo who who fold' 'photo wait wait fold' 'photo words words words' 'photo miss miss miss' 'path path path path' 'foot foot foot foot';
+      gap: 2px 14px;
+      padding-bottom: 10px;
+   }
+   .bento-sr-who {
+      padding-right: 200px;
+   }
+   .bento-sr[data-claude] .bento-sr-who {
       padding-right: 420px;
    }
+   .bento-sr-who > span {
+      margin-top: 0;
+   }
+   .bento-sr-wait {
+      justify-self: start;
+   }
+   .bento-sr .bento-sr-foot,
+   .bento-sr[data-claude] .bento-sr-foot {
+      min-height: 0;
+      padding-right: 0;
+   }
+   .bento-sr .bento-sr-do,
    .bento-sr[data-claude] .bento-sr-do {
       position: absolute;
+      top: 12px;
+      right: 50px;
+      bottom: auto;
       margin: 0;
+   }
+   .bento-sr-miss .bento-miss {
+      margin: 2px 0;
+   }
+   .bento-sr-path {
+      padding: 2px 0;
+   }
+   .bento-sr-path .bento-path-group {
+      padding: 5px 2px 6px;
+   }
+   .bento-sr-path .bento-path-stop {
+      gap: 2px;
+   }
+   .bento-sr-path .bento-path-stop::before {
+      top: 46px;
    }
 }
 
