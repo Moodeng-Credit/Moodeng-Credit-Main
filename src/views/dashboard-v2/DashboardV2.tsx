@@ -392,6 +392,7 @@ export default function DashboardV2() {
       !isVerifyOpen &&
       !claimingVoucher &&
       !showFastRepay;
+   const popupOpen = showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher);
    const dismissStreak = () => {
       setDismissedStreak(streakSignature);
       try {
@@ -486,7 +487,7 @@ export default function DashboardV2() {
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
             <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
-               <WalletBalanceCard />
+               <WalletBalanceCard parcelWaits={popupOpen || !fastRepay.isSettled} />
             </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
@@ -801,7 +802,7 @@ export default function DashboardV2() {
                language={language}
                userId={userId}
                preview={!isReal || isRatesPreview}
-               blocked={showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher)}
+               blocked={popupOpen}
             />
          ) : null}
          {showFastRepay && fastRepay.notice ? (

@@ -32,6 +32,13 @@ export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    picked: [{ item: 'visa', name: 'visa-page.pdf' }]
 };
 
+// On its way (/proof-preview/sending).
+export const PROOF_PAGE_SENDING_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_SAMPLE,
+   stage: 'sending',
+   picked: ['payslip-1.jpg', 'payslip-2.jpg', 'visa-page.pdf'].map((name) => ({ item: 'work', name }))
+};
+
 // Sent, and our AI has two questions about it (/proof-preview/questions).
 export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    ...PROOF_PAGE_SAMPLE,

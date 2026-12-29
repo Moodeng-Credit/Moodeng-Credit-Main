@@ -60,6 +60,7 @@ import type { RootState } from '@/store/store';
 import { BaseLessonGate, useBaseLessons, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
 import { cashoutVariant } from '@/views/baseLessons/placement';
 import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/connectKit';
+import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 import { DoneRow, GoldButton, Card as GoldCard, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
@@ -1871,7 +1872,10 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          {/* ── Done ─────────────────────────────────────────────── */}
          {wiz === 'done' ? (
             <div className="flex flex-col items-center gap-4 pt-4 text-center">
-               <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+               {/* As high as the still was, so nothing under it moves. The streamers fly over the sides and catch no taps. */}
+               <span className="pointer-events-none relative block h-[170px] w-[200px]">
+                  <StepDoneFilm />
+               </span>
                <h2 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">
                   {cfg.receiveCurrency === 'PHP' ? 'You got your pesos! 🎉' : 'All done! 🎉'}
                </h2>

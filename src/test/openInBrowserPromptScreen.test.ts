@@ -5,6 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
+import { MORE_FILMS } from '@/components/waiting/moreFilms';
+
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 (globalThis as ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,12 +19,13 @@ vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({ rpc: async () => ({ data: h.enabled, error: null }) })
 }));
 
-import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
-
 const FB_ANDROID =
    'Mozilla/5.0 (Linux; Android 15; Pixel 7 Build/AP4A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/540.0.0.0;]';
 const FB_IOS =
    'Mozilla/5.0 (iPhone; CPU iPhone OS 26_6_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/23G83 [FBAN/FBIOS;FBAV/582.0.0.26.106;FBSN/iOS]';
+
+/** The first picture of the film at the top. */
+const DOOR = `img[src="${MORE_FILMS.door.first}"]`;
 
 describe('OpenInBrowserPrompt', () => {
    let container: HTMLDivElement;
@@ -59,16 +63,20 @@ describe('OpenInBrowserPrompt', () => {
       expect(container.textContent).toContain('open Moodeng in Chrome');
       const links = Array.from(container.querySelectorAll('a'));
       const button = links.find((a) => a.textContent?.includes('Open in Chrome'));
-      const hippo = links.find((a) => a.querySelector('img[src="/hippos/hippo-chrome.webp"]'));
+      const hippo = links.find((a) => a.querySelector(DOOR));
       expect(button?.getAttribute('href')).toMatch(/^intent:\/\/.*package=com\.android\.chrome/);
+      expect(hippo).toBeDefined();
+      expect(hippo).not.toBe(button);
       expect(hippo?.getAttribute('href')).toBe(button?.getAttribute('href'));
+      expect(hippo?.querySelector('[data-browser="chrome"]')).not.toBeNull();
       expect(new URL(window.location.href).searchParams.get('ia')).toBe('1');
    });
 
    it('iPhone in Facebook: Safari hippo, Open in Safari points at ⋯, and "Continue here" closes it and is remembered', async () => {
       await render(FB_IOS);
       expect(container.textContent).toContain('open Moodeng in Safari');
-      expect(container.querySelector('img[src="/hippos/hippo-safari.webp"]')).not.toBeNull();
+      expect(container.querySelector(`button ${DOOR}`)).not.toBeNull();
+      expect(container.querySelector('button [data-browser="safari"]')).not.toBeNull();
       // Just two buttons; the ⋯ steps appear when they tap Open in Safari.
       expect(container.textContent).not.toContain('Open in external browser');
       const openSafari = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === 'Open in Safari');
@@ -104,6 +112,29 @@ describe('OpenInBrowserPrompt', () => {
       expect(buttonNamed('Link copied ✓')).toBeDefined();
       expect(container.textContent).toContain('✓Link copiedIf Safari opens without Moodeng, paste it in the address bar.');
       expect(buttonNamed('📋Copy link')).toBeUndefined();
+   });
+
+   it('iPhone: a tap on the picture itself does what the button does', async () => {
+      vi.mocked(posthog.capture).mockClear();
+      setExecCopy(true);
+      await render(FB_IOS);
+      await act(async () => {
+         container.querySelector(DOOR)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+      expect(container.textContent).toContain('Open in external browser');
+      expect(posthog.capture).toHaveBeenCalledWith('iab_prompt_open_tapped', { os: 'ios', app: 'Facebook', via: 'safari_button' });
+   });
+
+   it('Android: a tap on the picture itself hands off to Chrome, counted as the hippo', async () => {
+      vi.mocked(posthog.capture).mockClear();
+      setExecCopy(true);
+      await render(FB_ANDROID);
+      const picture = container.querySelector(DOOR);
+      picture?.closest('a')?.addEventListener('click', (event) => event.preventDefault());
+      await act(async () => {
+         picture?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+      expect(posthog.capture).toHaveBeenCalledWith('iab_prompt_open_tapped', { os: 'android', app: 'Facebook', via: 'hippo' });
    });
 
    it('iPhone: when the copy is refused, the guide shows the link with Copy link, and says if that fails too', async () => {
