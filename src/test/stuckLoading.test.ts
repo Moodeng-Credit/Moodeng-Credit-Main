@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forgetStuckPeople, loadStuckAll, sendUpdate } from '@/app/admin/stuck/stuckApi';
+import { forgetStuckPeople, loadStandings, loadStuckAll, loadStuckPeople, sendUpdate } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import { type PathFacts, type StuckFacts, stuckRows, stuckView, tabCounts } from '@/app/admin/stuck/stuckModel';
 import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
@@ -15,18 +15,21 @@ import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Answer = { data: unknown; error: unknown };
-type Call = { fn: string; ids: string[]; answer: (a: Answer) => Promise<void> };
+type Call = { fn: string; ids: string[]; args: { p_fresh?: boolean }; answer: (a: Answer) => Promise<void> };
 let calls: Call[] = [];
 /** The list with the dots in it (admin_stuck_page). Off = an older database: the list first, the dots after it. */
 let dotsInList = false;
+/** The database keeps its last answer (admin_stuck_now, admin_stuck_saved). */
+let keepsLast = false;
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: false,
    getSupabaseBrowserClient: () => ({
       functions: { invoke: async () => ({ data: { ok: true, ways: ['Messenger'] }, error: null }) },
-      rpc: (fn: string, args: { p_users?: string[] }) =>
+      rpc: (fn: string, args: { p_users?: string[]; p_fresh?: boolean } = {}) =>
          new Promise<Answer>((done) => {
             if (fn === 'admin_stuck_page' && !dotsInList) return done({ data: null, error: { code: 'PGRST202' } });
-            calls.push({ fn, ids: args.p_users ?? [], answer: (a) => act(async () => done(a)) });
+            if (/admin_stuck_(now|saved)/.test(fn) && !keepsLast) return done({ data: null, error: { code: 'PGRST202' } });
+            calls.push({ fn, args, ids: args.p_users ?? [], answer: (a) => act(async () => done(a)) });
          })
    })
 }));
@@ -82,7 +85,11 @@ beforeEach(() => {
    vi.setSystemTime(STUCK_NOW);
    calls = [];
    dotsInList = false;
+   keepsLast = false;
+   // Something decided here long ago, so that nothing of the test before is kept.
+   vi.setSystemTime(STUCK_NOW - 10 * 60_000);
    forgetStuckPeople();
+   vi.setSystemTime(STUCK_NOW);
    host = document.createElement('div');
    document.body.append(host);
    root = createRoot(host);
@@ -329,12 +336,13 @@ describe('Stuck people: the list first, the dots after it', () => {
    });
 });
 
+const whole = (facts: StuckFacts[]) => {
+   const dots = Object.fromEntries(factsOf(facts.map((f) => f.user_id)).map((d) => [d.user_id, d]));
+   return facts.map((f) => ({ ...f, path: dots[f.user_id] }));
+};
+
 describe('Stuck people: the dots come with the list', () => {
    const pageCall = (n = 0) => open('admin_stuck_page')[n];
-   const whole = (facts: StuckFacts[]) => {
-      const dots = Object.fromEntries(factsOf(facts.map((f) => f.user_id)).map((d) => [d.user_id, d]));
-      return facts.map((f) => ({ ...f, path: dots[f.user_id] }));
-   };
    beforeEach(() => {
       dotsInList = true;
    });
@@ -384,6 +392,7 @@ describe('Stuck people: the dots come with the list', () => {
 
    it('after an update to one person only their dots are read again', async () => {
       const first = loadStuckAll();
+      await vi.waitFor(() => expect(pageCall()).toBeDefined());
       await pageCall().answer({ data: whole(crowd(20)), error: null });
       const all = await first;
       expect(all.on && all.waiting.size).toBe(0);
@@ -405,6 +414,176 @@ describe('Stuck people: the dots come with the list', () => {
       expect(calls).toHaveLength(1);
       expect(names()).toEqual([]);
       expect(host.querySelector('[role=alert]')).not.toBeNull();
+   });
+});
+
+describe('Stuck people: the last answer is there at once, then the new one', () => {
+   const savedCall = (n = 0) => open('admin_stuck_saved')[n];
+   const newCall = (n = 0) => open('admin_stuck_now')[n];
+   const savedBack = (facts: StuckFacts[], age_s = 40 * 60, n = 0) =>
+      savedCall(n).answer({ data: { age_s, people: whole(facts) }, error: null });
+   const newBack = (facts: StuckFacts[], n = 0) => newCall(n).answer({ data: { age_s: 0, people: whole(facts) }, error: null });
+   const note = () => at('head-note')?.textContent;
+   const leave = async () => {
+      await act(async () => root.unmount());
+      root = createRoot(host);
+   };
+   beforeEach(() => {
+      keepsLast = true;
+      dotsInList = true;
+   });
+
+   it('shows the last one whole, and says how old it is and that the newest is on its way', async () => {
+      await show();
+      expect(calls.map((c) => c.fn).sort()).toEqual(['admin_stuck_now', 'admin_stuck_saved']);
+      await savedBack(crowd(70));
+      expect(at('stuck-loading')).toBeNull();
+      expect(names()).toHaveLength(60);
+      expect(names()[0]).toBe(person(9));
+      expect(host.querySelectorAll('[data-testid=path-line]')).toHaveLength(60);
+      expect(chip('All')).toBe('All70');
+      expect(note()).toBe('From 40 min ago. The newest is on its way.');
+      expect(host.textContent).not.toContain('Updated');
+      // Then the new one, by itself.
+      await newBack(crowd(69));
+      expect(chip('All')).toBe('All69');
+      expect(note()).toBeUndefined();
+      expect(host.textContent).toContain('Updated');
+      expect(calls).toHaveLength(2);
+   });
+
+   it('the new one is here first: the last one never takes its place', async () => {
+      await show();
+      await newBack(crowd(5));
+      await savedBack(crowd(70));
+      expect(chip('All')).toBe('All5');
+      expect(note()).toBeUndefined();
+   });
+
+   it.each([
+      ['there is none', { data: null, error: null }],
+      ['it cannot be read', { data: null, error: new Error('no') }],
+      ['it is empty', { data: { age_s: 5, people: [] }, error: null }]
+   ])('%s: the page waits for the new one as before, and never says "nobody"', async (_label, answer) => {
+      await show();
+      await savedCall().answer(answer);
+      expect(at('stuck-loading')).not.toBeNull();
+      expect(host.textContent).not.toContain('Nobody got stuck');
+      await newBack(crowd(5));
+      expect(names()).toHaveLength(5);
+   });
+
+   it('the new one fails: the last one stays, with its age, and the page says that it may be old', async () => {
+      await show();
+      await savedBack(crowd(5));
+      await newCall().answer({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
+      expect(names()).toHaveLength(5);
+      expect(note()).toBe('From 40 min ago');
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t refresh, so this may be old.');
+   });
+
+   it('Refresh asks for one that is worked out now, and never for the last one', async () => {
+      await show();
+      expect(newCall().args.p_fresh).toBe(false);
+      await newBack(crowd(5));
+      await tap('Refresh');
+      expect(newCall(1).args.p_fresh).toBe(true);
+      expect(open('admin_stuck_saved')).toHaveLength(1);
+      expect(names()).toHaveLength(5);
+   });
+
+   it('after a decision here: one that is worked out after it; later an answer of a moment ago is good enough again', async () => {
+      await show();
+      await newBack(crowd(5));
+      await leave();
+      forgetStuckPeople();
+      await show();
+      expect(newCall(1).args.p_fresh).toBe(true);
+      // The database reads who was decided on again for its last answer, so that one may be shown meanwhile.
+      await savedBack(crowd(4), 120, 1);
+      expect(names()).toHaveLength(4);
+      expect(note()).toBe('From 2 min ago. The newest is on its way.');
+      await newBack(crowd(4), 1);
+      await leave();
+      vi.setSystemTime(STUCK_NOW + 5 * 60_000);
+      await show();
+      expect(newCall(2).args.p_fresh).toBe(false);
+   });
+
+   it('after an update to somebody too', async () => {
+      const first = loadStuckAll();
+      await newBack(crowd(5));
+      await first;
+      await sendUpdate(id(3), 'papers', 'Hi!');
+      void loadStuckPeople(false, 0);
+      expect(newCall(1).args.p_fresh).toBe(true);
+   });
+
+   it('only this page gets the last answer: not the menu, not another page that borrows the list', async () => {
+      await show();
+      await savedBack(crowd(5));
+      let borrowed = false;
+      void loadStuckPeople().then(() => (borrowed = true));
+      void loadStandings([id(1)]);
+      await act(async () => undefined);
+      expect(borrowed).toBe(false);
+      expect(open('admin_people_standing').map((c) => c.ids)).toEqual([[id(1)]]);
+      await newBack(crowd(5));
+      expect(borrowed).toBe(true);
+      expect(open('admin_stuck_now')).toHaveLength(1);
+   });
+
+   it('back on the page while the new one still loads: the last one is there, nothing is asked again', async () => {
+      await show();
+      await savedBack(crowd(5));
+      await leave();
+      await show();
+      expect(names()).toHaveLength(5);
+      expect(calls).toHaveLength(2);
+      await newBack(crowd(6));
+      expect(names()).toHaveLength(6);
+   });
+
+   it('a link to somebody who is only in the new one: they open then, and nobody says that they are not stuck', async () => {
+      await show(`/admin/stuck?person=${id(66)}`);
+      await savedBack(crowd(5));
+      expect(host.textContent).not.toContain('not stuck right now');
+      expect(host.querySelector('[data-open]')).toBeNull();
+      await newBack(crowd(70));
+      expect(host.querySelector('[data-open]')?.textContent).toContain(person(66));
+   });
+
+   it('somebody who reads a person keeps them under their finger when the new one comes', async () => {
+      const moved = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      // Rows of 100 pixels, one under the other.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+         const top = [...document.querySelectorAll('[data-testid=stuck-row]')].indexOf(this) * 100;
+         return { top, bottom: top + 100 } as DOMRect;
+      });
+      await show();
+      await savedBack(crowd(30));
+      await tap(person(9));
+      expect(names().indexOf(person(9))).toBe(0);
+      // One more who is closer to a loan and waits longer: 9 is the second now.
+      const closer = {
+         ...whole(crowd(1, 19))[0],
+         user_id: id(219),
+         username: 'new',
+         name: 'Person 219',
+         since: new Date(STUCK_NOW - 160 * 3600_000).toISOString()
+      };
+      await newCall().answer({ data: { age_s: 0, people: [closer, ...whole(crowd(30))] }, error: null });
+      expect(names().indexOf(person(9))).toBe(1);
+      expect(host.querySelector('[data-open]')?.textContent).toContain(person(9));
+      expect(moved).toHaveBeenLastCalledWith(0, 100);
+   });
+
+   it('nobody touched the page yet: it just shows the new one', async () => {
+      const moved = vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      await show();
+      await savedBack(crowd(30));
+      await newBack(crowd(31));
+      expect(moved).not.toHaveBeenCalled();
    });
 });
 

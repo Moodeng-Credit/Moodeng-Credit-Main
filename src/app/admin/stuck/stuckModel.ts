@@ -597,12 +597,18 @@ const isMissing =
 export const isListMissing = isMissing('admin_stuck_people');
 /** The list with the dots in it is not there yet: the list and the dots come apart. */
 export const isPageMissing = isMissing('admin_stuck_page');
+/** Nor the one that also keeps its answer for the next look. */
+export const isNowMissing = isMissing('admin_stuck_now');
 
 /** The dots' own function is not there yet: the list stays, without dots. */
 export const isPathsMissing = isMissing('admin_people_paths');
 /** The two for a few people are not there yet: the whole list has the same answers. */
 export const isStandingMissing = isMissing('admin_people_standing');
 export const isPersonMissing = isMissing('admin_stuck_person');
+
+/** How old the list on the screen is, while the new one is on its way. */
+export const savedWords = (savedAt: number, now: number): string =>
+   now - savedAt < 60_000 ? 'From a moment ago' : `From ${howLong(new Date(savedAt).toISOString(), now)} ago`;
 
 // ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────
 // George, 2026-12-25: who can get a loan and what is missing was spread over many lines. The database works out one answer

@@ -21,6 +21,8 @@ type Args = { p_users?: string[]; p_user?: string };
 const calls: Array<[string, string[]]> = [];
 /** Functions this database does not have yet. */
 let missing: string[] = [];
+/** The database of these tests does not keep its last answer: src/test/stuckLoading.test.ts has the one that does. */
+const OLDER = ['admin_stuck_now'];
 /** The next call of this function fails. */
 let down: string | null = null;
 let people: StuckFacts[] = [];
@@ -45,7 +47,7 @@ let held: Array<() => void> | null = null;
 vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: async (fn: string, args: Args) => {
-         calls.push([fn, args.p_users ?? (args.p_user ? [args.p_user] : [])]);
+         if (fn !== 'admin_stuck_now') calls.push([fn, args.p_users ?? (args.p_user ? [args.p_user] : [])]);
          if (held && fn === 'admin_stuck_page') await new Promise<void>((go) => held!.push(go));
          return answer(fn, args);
       }
@@ -55,7 +57,7 @@ vi.mock('@/lib/supabase/client', () => ({
 beforeEach(() => {
    vi.useFakeTimers({ now: new Date('2026-12-27T03:00:00Z') });
    calls.length = 0;
-   missing = [];
+   missing = OLDER;
    down = null;
    held = null;
    people = [at('a'), at('b', 'asked'), at('c')];
@@ -96,6 +98,7 @@ describe('the menu asks where a few people stand', () => {
    it('the list is here already: it is used. While it still loads nobody waits for it', async () => {
       held = [];
       const list = loadStuckPeople();
+      await vi.advanceTimersByTimeAsync(0);
       expect(await stages(['a'])).toEqual({ a: 'decision' });
       expect(calls.map(([fn]) => fn)).toEqual(['admin_stuck_page', 'admin_people_standing']);
       held.forEach((go) => go());
@@ -118,7 +121,7 @@ describe('the menu asks where a few people stand', () => {
    });
 
    it('an older database: the whole list, read once in 10 minutes as before', async () => {
-      missing = ['admin_people_standing', 'admin_stuck_person', 'admin_stuck_page'];
+      missing = [...OLDER, 'admin_people_standing', 'admin_stuck_person', 'admin_stuck_page'];
       expect(await stages(['a'])).toMatchObject({ a: 'decision' });
       expect(await stages(['b'])).toMatchObject({ b: 'asked' });
       expect((await loadStuckPerson('c')).on).toBe(true);
@@ -162,7 +165,7 @@ describe('the person page asks for its one person', () => {
    });
 
    it('a change with an older database reads the whole list again', async () => {
-      missing = ['admin_stuck_person'];
+      missing = [...OLDER, 'admin_stuck_person'];
       await loadStuckPerson('a');
       people = [at('a', 'book_call')];
       const load = await loadStuckPerson('a', true);

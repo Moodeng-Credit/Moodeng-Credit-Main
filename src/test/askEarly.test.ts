@@ -41,6 +41,7 @@ const answer = async (ask: Asked): Promise<Response> => {
    if (ask.url.includes('/rest/v1/users')) return json([row]);
    if (ask.url.includes('/rest/v1/admin_users')) return json(team);
    if (ask.url.includes('/rest/v1/loans')) return json([loan]);
+   if (ask.url.endsWith('/admin_stuck_saved')) return json({ age_s: 60, people: [{ user_id: ME }] });
    if (ask.url.endsWith('/my_pre_kyc_gate')) return json(true);
    if (ask.url.endsWith('/get_wallet_last')) return json(false);
    if (ask.url.endsWith('/my_loan_fee_discounts')) return json([]);
@@ -221,7 +222,7 @@ describe('the early questions of the admin', () => {
       return { profile, admin: await getCurrentAdmin(profile?.id) };
    };
 
-   it.each(['/admin', '/admin/', '/admin/stuck', `/admin/user/${ME}`])(
+   it.each(['/admin', '/admin/', '/admin/home', `/admin/user/${ME}`])(
       'are the app’s own on %s: the same result, and nothing asked twice',
       async (path) => {
          const before = await startAdmin(app);
@@ -243,9 +244,35 @@ describe('the early questions of the admin', () => {
       }
    );
 
+   it('Stuck people: also the last answer the database kept, word for word as the page asks it, and not asked twice', async () => {
+      const { loadStuckAll } = await import('@/app/admin/stuck/stuckApi');
+      const look = () =>
+         new Promise<number>((done) => {
+            void loadStuckAll(false, { onScreen: () => [], onPart: (part) => part.savedAt && done(part.facts.length) }).catch(
+               () => undefined
+            );
+         });
+      const last = () => asked.filter((ask) => name(ask).endsWith('/admin_stuck_saved'));
+      openPage('/admin/stuck');
+      await settle();
+      expect(asked).toHaveLength(4);
+      const [early] = last();
+      await startAdmin(app);
+      expect(await look()).toBe(1);
+      expect(last()).toEqual([early]);
+      // Without the early one the page asks the same thing itself.
+      delete window.__moodengEarly;
+      const { forgetStuckPeople } = await import('@/app/admin/stuck/stuckApi');
+      forgetStuckPeople();
+      expect(await look()).toBe(1);
+      const own = last()[1];
+      expect([own.method, own.url, own.body]).toEqual([early.method, early.url, early.body]);
+      expect([...own.headers.keys()].sort()).toEqual([...early.headers.keys()].sort());
+   });
+
    it('give nobody else a way in: not on the team = not an admin', async () => {
       team = [];
-      openPage('/admin/stuck');
+      openPage('/admin/home');
       await settle();
       expect((await startAdmin(app)).admin).toBeNull();
       expect(asked).toHaveLength(3);

@@ -25,6 +25,7 @@ import {
    type Paths,
    quietRows,
    rowLinks,
+   savedWords,
    type SortKey,
    sortNow,
    SORTS,
@@ -68,13 +69,27 @@ const standHint = (steps: Record<StepKey, number>, picked: StepKey | null) => {
 type Props = {
    /**
     * For tests and the look check: skip the database. facts = null: the database does not have the list yet. paths = null: the
-    * dots could not be read. waiting = whose dots are still on their way.
+    * dots could not be read. waiting = whose dots are still on their way. savedAt = the last answer, while a new one loads.
     */
-   preview?: { facts: StuckFacts[] | null; now: number; paths?: Paths | null; waiting?: readonly string[]; claude?: string };
+   preview?: {
+      facts: StuckFacts[] | null;
+      now: number;
+      paths?: Paths | null;
+      waiting?: readonly string[];
+      savedAt?: number;
+      claude?: string;
+   };
 };
 
 /** One answer of the database: people and dots of the same read are always shown together, never of two reads. */
-type Shown = { facts: StuckFacts[]; now: number; paths: Paths; waiting: ReadonlySet<string>; failed: ReadonlySet<string> };
+type Shown = {
+   facts: StuckFacts[];
+   now: number;
+   paths: Paths;
+   waiting: ReadonlySet<string>;
+   failed: ReadonlySet<string>;
+   savedAt?: number;
+};
 const NOBODY: Shown = { facts: [], now: 0, paths: {}, waiting: new Set(), failed: new Set() };
 
 export default function StuckPeopleSection({ preview }: Props) {
@@ -86,14 +101,15 @@ export default function StuckPeopleSection({ preview }: Props) {
               now: preview.now,
               paths: preview.paths ?? {},
               waiting: new Set(preview.waiting),
+              savedAt: preview.savedAt,
               failed: new Set(preview.paths ? [] : preview.facts.map((f) => f.user_id))
            }
          : null
    );
-   const { facts, now, paths, waiting, failed } = shown ?? NOBODY;
+   const { facts, now, paths, waiting, failed, savedAt } = shown ?? NOBODY;
    const [sort, setSort] = useState<SortKey>('close');
    const [off, setOff] = useState(preview ? preview.facts === null : false);
-   const [loading, setLoading] = useState(!preview);
+   const [loading, setLoading] = useState(!preview || Boolean(preview.savedAt));
    const [error, setError] = useState<string | null>(null);
    const [search, setSearch] = useState('');
    const [week, setWeek] = useState(false);
@@ -125,13 +141,31 @@ export default function StuckPeopleSection({ preview }: Props) {
    const touched = useRef(false);
    const list = useRef<HTMLDivElement>(null);
    const onScreenNow = useRef<Shown | null>(shown);
+   // The people in view when the new list takes the place of the last one, the opened one first: whoever is read here stays put.
+   const inView = useRef<Array<{ id: string; top: number }>>([]);
    const show = useCallback((next: Shown) => {
       const was = onScreenNow.current;
+      if (was?.savedAt && !next.savedAt && (touched.current || (list.current?.getBoundingClientRect().top ?? 0) < 0))
+         inView.current = [...(list.current?.querySelectorAll<HTMLElement>('[data-testid=stuck-row]') ?? [])]
+            .map((el) => ({
+               id: el.id,
+               open: el.hasAttribute('data-open'),
+               top: el.getBoundingClientRect().top,
+               end: el.getBoundingClientRect().bottom
+            }))
+            .filter((r) => r.open || (r.end > 0 && r.top < window.innerHeight))
+            .sort((a, b) => Number(b.open) - Number(a.open));
       if (was?.waiting.size && !next.waiting.size && !next.failed.size)
          setHeld(touched.current || (list.current?.getBoundingClientRect().top ?? 0) < 0);
       onScreenNow.current = next;
       setShown(next);
    }, []);
+
+   useLayoutEffect(() => {
+      const stay = inView.current.find((r) => document.getElementById(r.id));
+      inView.current = [];
+      if (stay) window.scrollBy(0, (document.getElementById(stay.id)?.getBoundingClientRect().top ?? stay.top) - stay.top);
+   }, [shown]);
 
    // Who a list puts on the screen with what is picked here now: their dots are read first.
    const picks = useRef({ tab, sort, search, week, limit, openId });
@@ -209,8 +243,10 @@ export default function StuckPeopleSection({ preview }: Props) {
    useEffect(() => {
       const id = asked.current;
       if (!id || !shown || error || off) return;
-      asked.current = null;
       const hit = rows.find((r) => r.userId === id);
+      // Not in the last answer: they may well be in the new one.
+      if (!hit && shown.savedAt) return;
+      asked.current = null;
       if (!hit) {
          setGone({
             id,
@@ -268,6 +304,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                </>
             }
             loading={loading}
+            note={savedAt ? `${savedWords(savedAt, now)}${loading ? '. The newest is on its way.' : ''}` : null}
             onRefresh={preview ? undefined : () => void load(true)}
             tab="stuck"
             title="Stuck people"

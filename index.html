@@ -177,6 +177,8 @@
                if (admin) {
                   // The database only answers for the team; anybody else gets an empty list, as from the app.
                   read('admin_users?select=id%2Cuser_id%2Crole%2Cactive%2Cdisplay_name&user_id=eq.' + id + '&active=eq.true', 1);
+                  // The last answer the database kept, for the seconds until the new one is there (stuck/stuckApi.ts).
+                  if (page === '/admin/stuck') call('admin_stuck_saved', 1);
                   return;
                }
                read('loans?select=*&or=%28borrower_user_id.eq.' + id + '%2Clender_user_id.eq.' + id + '%29&order=created_at.desc', 1);
