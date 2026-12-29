@@ -83,7 +83,9 @@ export default function StuckPreview() {
                preview={{
                   facts: state === 'off' ? null : state === 'empty' ? [] : STUCK_FIXTURES,
                   now: STUCK_NOW,
-                  paths: state === 'nodots' ? null : STUCK_PATHS,
+                  paths: state === 'nodots' ? null : state === 'first' ? {} : STUCK_PATHS,
+                  // The list is here, the dots are still on their way.
+                  waiting: state === 'first' ? STUCK_FIXTURES.map((f) => f.user_id) : undefined,
                   claude
                }}
             />

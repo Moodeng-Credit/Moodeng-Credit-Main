@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronDown, Search, Send } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -15,9 +15,9 @@ import { useCallFaces } from '@/app/admin/CallFaces';
 import { bkk } from '@/app/admin/requestPipeline';
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import MissingItems from '@/app/admin/stuck/MissingItems';
-import { PathCounts, PathKeyLine, PathLine, PathMark } from '@/app/admin/stuck/PathLine';
+import { PathCounts, PathKeyLine, PathLine, PathMark, PathWait } from '@/app/admin/stuck/PathLine';
 import { pathStops, stopWords } from '@/app/admin/stuck/pathStops';
-import { loadStuckAll } from '@/app/admin/stuck/stuckApi';
+import { loadStuckAll, type StuckWatch } from '@/app/admin/stuck/stuckApi';
 import {
    isStep,
    leftOutRows,
@@ -26,6 +26,7 @@ import {
    quietRows,
    rowLinks,
    type SortKey,
+   sortNow,
    SORTS,
    type StepKey,
    type StuckFacts,
@@ -47,6 +48,8 @@ import { PATH_KEYS, pathLabel } from '../../../../supabase/functions/_shared/per
 // (PathLine.tsx). What is missing is red, and a button: it says what came, what counts and what to do (MissingItems.tsx).
 // Ranked by how far they are. A tap on a person drops their details down under their row, with "Send an
 // update" (UpdateBox.tsx): the only thing here that messages a borrower, and only after a person read the words.
+// The list is there first, who waits longest on top; the dots come after it, the people on screen first (stuckApi.ts). What
+// needs everybody's dots, the order "Closest to a loan", the places and the counts per dot, waits for all of them.
 // "Get unstuck with Claude" (UnstickLink.tsx) opens Claude on this admin's computer for that one person.
 // Nothing here decides anything. Links: ?list=them, ?step=payslip (a dot), ?person=<user id>.
 
@@ -63,19 +66,35 @@ const standHint = (steps: Record<StepKey, number>, picked: StepKey | null) => {
 };
 
 type Props = {
-   /** For tests and the look check: skip the database. facts = null: the database does not have the list yet. */
-   preview?: { facts: StuckFacts[] | null; now: number; paths?: Paths | null; claude?: string };
+   /**
+    * For tests and the look check: skip the database. facts = null: the database does not have the list yet. paths = null: the
+    * dots could not be read. waiting = whose dots are still on their way.
+    */
+   preview?: { facts: StuckFacts[] | null; now: number; paths?: Paths | null; waiting?: readonly string[]; claude?: string };
 };
+
+/** One answer of the database: people and dots of the same read are always shown together, never of two reads. */
+type Shown = { facts: StuckFacts[]; now: number; paths: Paths; waiting: ReadonlySet<string>; failed: ReadonlySet<string> };
+const NOBODY: Shown = { facts: [], now: 0, paths: {}, waiting: new Set(), failed: new Set() };
 
 export default function StuckPeopleSection({ preview }: Props) {
    const [params, setParams] = useSearchParams();
-   const [facts, setFacts] = useState<StuckFacts[]>(preview?.facts ?? []);
-   const [paths, setPaths] = useState<Paths | null>(preview?.paths ?? null);
+   const [shown, setShown] = useState<Shown | null>(() =>
+      preview?.facts
+         ? {
+              facts: preview.facts,
+              now: preview.now,
+              paths: preview.paths ?? {},
+              waiting: new Set(preview.waiting),
+              failed: new Set(preview.paths ? [] : preview.facts.map((f) => f.user_id))
+           }
+         : null
+   );
+   const { facts, now, paths, waiting, failed } = shown ?? NOBODY;
    const [sort, setSort] = useState<SortKey>('close');
    const [off, setOff] = useState(preview ? preview.facts === null : false);
    const [loading, setLoading] = useState(!preview);
    const [error, setError] = useState<string | null>(null);
-   const [now, setNow] = useState(preview?.now ?? Date.now());
    const [search, setSearch] = useState('');
    const [week, setWeek] = useState(false);
    const [limit, setLimit] = useState(PAGE);
@@ -85,6 +104,8 @@ export default function StuckPeopleSection({ preview }: Props) {
    // Someone a link asked for who is not on the list: said once, above the list. old = they stopped over 7 days ago.
    const [gone, setGone] = useState<{ id: string; old: boolean; no: boolean; quiet: boolean } | null>(null);
    const asked = useRef(params.get('person'));
+   // The new order waits for a tap when somebody already reads here: the person under their finger must not move away.
+   const [held, setHeld] = useState(false);
    const folder = useClaudeFolder(preview);
 
    const listParam = params.get('list');
@@ -98,47 +119,96 @@ export default function StuckPeopleSection({ preview }: Props) {
       setLimit(PAGE);
       setOpenId(null);
       setTellId(null);
+      setHeld(false);
    };
 
+   const touched = useRef(false);
+   const list = useRef<HTMLDivElement>(null);
+   const onScreenNow = useRef<Shown | null>(shown);
+   const show = useCallback((next: Shown) => {
+      const was = onScreenNow.current;
+      if (was?.waiting.size && !next.waiting.size && !next.failed.size)
+         setHeld(touched.current || (list.current?.getBoundingClientRect().top ?? 0) < 0);
+      onScreenNow.current = next;
+      setShown(next);
+   }, []);
+
+   // Who a list puts on the screen with what is picked here now: their dots are read first.
+   const picks = useRef({ tab, sort, search, week, limit, openId });
+   useLayoutEffect(() => {
+      picks.current = { tab, sort, search, week, limit, openId };
+   });
+   const onScreen = useCallback<StuckWatch['onScreen']>((got) => {
+      const p = picks.current;
+      const all = stuckView(stuckRows(got.facts, got.at), {
+         tab: p.tab,
+         sort: sortNow(p.sort, false),
+         search: p.search,
+         joinedDays: p.week ? 7 : null,
+         now: got.at
+      });
+      const ids = all.groups.flatMap((g) => g.rows.map((r) => r.userId)).slice(0, p.limit);
+      return [asked.current ?? p.openId, ...ids].filter((id): id is string => Boolean(id));
+   }, []);
+
+   const turn = useRef(0);
    const load = useCallback(
       async (fresh: boolean) => {
          if (preview) return;
+         const mine = ++turn.current;
          setLoading(true);
          try {
-            const got = await loadStuckAll(fresh);
-            if (got.on) {
-               setFacts(got.facts);
-               setPaths(got.paths);
-               setNow(got.at);
-            }
+            const got = await loadStuckAll(fresh, {
+               onScreen,
+               onPart: (part) => {
+                  // What is on the screen stays until the new answer knows as much: a whole list until the next one is whole.
+                  const least = onScreenNow.current?.waiting.size ?? Infinity;
+                  if (mine === turn.current && part.waiting.size <= least) show({ ...part, now: part.at });
+               }
+            });
+            if (mine !== turn.current) return;
+            if (got.on) show({ ...got, now: got.at });
             setOff(!got.on);
             setError(null);
          } catch (err) {
-            setError(errorWords(err));
+            if (mine === turn.current) setError(errorWords(err));
          } finally {
-            setLoading(false);
+            if (mine === turn.current) setLoading(false);
          }
       },
-      [preview]
+      [preview, onScreen, show]
    );
    useEffect(() => {
       void load(false);
+      return () => {
+         turn.current += 1;
+      };
    }, [load]);
 
-   const rows = useMemo(() => stuckRows(facts, now, paths ?? {}), [facts, now, paths]);
+   const rows = useMemo(() => stuckRows(facts, now, paths, waiting), [facts, now, paths, waiting]);
    const leftOut = useMemo(() => leftOutRows(facts, now), [facts, now]);
    const quiet = useMemo(() => quietRows(facts, now), [facts, now]);
    const counts = useMemo(() => tabCounts(rows), [rows]);
+   const loaded = Boolean(shown);
+   const reading = waiting.size > 0;
+   /** Everybody's dots are here. Without that there is no count per dot and no "Closest to a loan". */
+   const everyDot = loaded && !reading && !failed.size;
+   const sorted = sortNow(sort, everyDot && !held);
    const view = useMemo(
-      () => stuckView(rows, { tab, step, sort, search, joinedDays: week ? 7 : null, now }),
-      [rows, tab, step, sort, search, week, now]
+      () => stuckView(rows, { tab, step: everyDot ? step : null, sort: sorted, search, joinedDays: week ? 7 : null, now }),
+      [rows, tab, step, everyDot, sorted, search, week, now]
    );
-   const loaded = !loading || rows.length > 0;
+   // A link to one dot: who stands on it is not known yet, and everybody would be the wrong answer.
+   const findStep = reading && step ? step : null;
+   const order = (key: SortKey) => {
+      setHeld(false);
+      setSort(key);
+   };
 
    // A link to one person (the team's Telegram posts): their list, their row open and on screen.
    useEffect(() => {
       const id = asked.current;
-      if (!id || loading || error || off) return;
+      if (!id || !shown || error || off) return;
       asked.current = null;
       const hit = rows.find((r) => r.userId === id);
       if (!hit) {
@@ -154,12 +224,13 @@ export default function StuckPeopleSection({ preview }: Props) {
       setParams(hit.list === 'other' ? {} : { list: hit.list }, { replace: true });
       setLimit(Number.MAX_SAFE_INTEGER);
       setOpenId(id);
+      touched.current = true;
       requestAnimationFrame(() => document.getElementById(`stuck-${id}`)?.scrollIntoView({ block: 'center' }));
-   }, [facts, rows, leftOut, quiet, loading, error, off, setParams]);
+   }, [shown, facts, rows, leftOut, quiet, error, off, setParams]);
 
    // Only the people drawn: the first page of the list.
    let room = limit;
-   const groups = view.groups.map((g) => {
+   const groups = (findStep ? [] : view.groups).map((g) => {
       const part = g.rows.slice(0, Math.max(0, room));
       room -= part.length;
       return { ...g, shown: part };
@@ -210,15 +281,23 @@ export default function StuckPeopleSection({ preview }: Props) {
                onPick={(key) => pick({ list: key, step: null })}
                picked={tab}
             />
-            {view.steps && loaded && !error && rows.length ? (
+            {reading && !error ? (
+               <p className="bento-fold bento-stuck-soon" data-testid="path-counts-wait">
+                  <span className="bento-fold-title">Where they stand</span>
+                  <span className="bento-fold-hint">Still loading</span>
+               </p>
+            ) : view.steps && everyDot && !error && rows.length ? (
                <BentoFold hint={standHint(view.steps, view.step)} startOpen={Boolean(view.step)} title="Where they stand">
                   <PathCounts onPick={(key) => pick({ step: key })} picked={view.step} steps={view.steps} />
                </BentoFold>
             ) : null}
          </div>
-         {rows.length && !paths && !loading && !error ? (
+         {rows.length && failed.size && !reading && !loading && !error ? (
             <p className="bento-notice" role="status">
-               <BentoState tone="warn">The dots could not be loaded. The list itself is right. Tap Refresh to try again.</BentoState>
+               <BentoState tone="warn">
+                  {rows.some((r) => r.path) ? 'Some dots' : 'The dots'} could not be loaded. The list itself is right.
+                  {sort === 'close' ? ' Who waits longest is on top.' : ''} Tap Refresh to try again.
+               </BentoState>
             </p>
          ) : null}
 
@@ -244,7 +323,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                         key={s.key}
                         type="button"
                         aria-pressed={sort === s.key}
-                        onClick={() => setSort(s.key)}
+                        onClick={() => order(s.key)}
                         className="bento-step"
                         title={s.hint}
                      >
@@ -256,7 +335,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                   <button type="button" aria-pressed={week} onClick={() => setWeek((v) => !v)} className="bento-step">
                      Joined this week
                   </button>
-                  {view.steps?.other ? (
+                  {everyDot && view.steps?.other ? (
                      <button
                         type="button"
                         aria-pressed={view.step === 'other'}
@@ -316,14 +395,48 @@ export default function StuckPeopleSection({ preview }: Props) {
                   <BentoIcon name="papers" size={72} />
                   <h2>Reading everybody’s papers</h2>
                   <p>
-                     We look at what each person sent, so this takes 10 to 20 seconds. The list shows by itself. You do not need to tap
+                     We look at what each person sent, so this takes about 5 seconds. The list shows by itself. You do not need to tap
                      anything.
                   </p>
                   <span aria-hidden className="bento-stuck-wait-bar" />
                </div>
             </div>
          ) : null}
-         {loaded && !error && !view.shown ? (
+         {findStep && !error ? (
+            <div aria-busy="true" className="bento-tray bento-stuck-tray" data-testid="stuck-finding" role="status">
+               <div className="bento-box bento-stuck-wait" data-tone="white">
+                  <h2>Looking who is {findStep === 'other' ? 'not on a dot' : `at “${pathLabel(findStep)}”`}</h2>
+                  <p>For this we need everybody’s steps, and they are still loading.</p>
+                  <span aria-hidden className="bento-stuck-wait-bar" />
+                  <button type="button" className="bento-btn mt-3" onClick={() => pick({ step: null })}>
+                     Show everyone
+                  </button>
+               </div>
+            </div>
+         ) : null}
+         {drawn.length && sort === 'close' && !error && (reading || held) ? (
+            <p className="bento-notice bento-stuck-order" data-ready={held ? '' : undefined} data-testid="stuck-order" role="status">
+               {held ? (
+                  <>
+                     <span>Everybody’s steps are here now.</span>
+                     <button
+                        type="button"
+                        className="bento-btn"
+                        data-kind="ink"
+                        onClick={() => {
+                           order('close');
+                           requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'start' }));
+                        }}
+                     >
+                        Put the closest first
+                     </button>
+                  </>
+               ) : (
+                  <span>Who waits longest is on top for now. “Closest to a loan” needs everybody’s steps, and they are still loading.</span>
+               )}
+            </p>
+         ) : null}
+         {loaded && !error && !findStep && !view.shown ? (
             <div className="bento-tray bento-stuck-tray">
                <div className="bento-box py-8 text-center" data-tone="white">
                   <p>
@@ -366,7 +479,13 @@ export default function StuckPeopleSection({ preview }: Props) {
          ) : null}
 
          {drawn.length ? (
-            <div className="bento-tray bento-stuck-tray">
+            <div
+               className="bento-tray bento-stuck-tray"
+               onClickCapture={() => {
+                  touched.current = true;
+               }}
+               ref={list}
+            >
                {groups.map((g) =>
                   g.shown.length ? (
                      <div key={g.key} role="group" aria-label={g.title} className="bento-stuck-group">
@@ -383,7 +502,7 @@ export default function StuckPeopleSection({ preview }: Props) {
                               <Row
                                  key={r.userId}
                                  row={r}
-                                 rank={i + 1}
+                                 rank={sorted === sort ? i + 1 : null}
                                  face={faces[r.userId]}
                                  folder={folder}
                                  open={openId === r.userId}
@@ -440,8 +559,8 @@ export default function StuckPeopleSection({ preview }: Props) {
 
 type RowProps = {
    row: StuckRow;
-   /** Their place in this list, 1 = first. */
-   rank: number;
+   /** Their place in this list, 1 = first. null = the order they asked for is not there yet, so nobody has a place. */
+   rank: number | null;
    face: AdminCallFace | undefined;
    /** Where Claude works on this admin's computer. null = no Claude button. */
    folder: string | null;
@@ -459,8 +578,10 @@ type RowProps = {
 function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, onSent }: RowProps) {
    const panelId = `stuck-panel-${row.userId}`;
    const { path, update } = row;
-   // Not for somebody told a moment ago, or whom nothing reaches. Claude is for exactly those too.
-   const canTell = !update?.fresh && row.reach.tone !== 'warn';
+   // Not for somebody told a moment ago, or whom nothing reaches. Claude is for exactly those too. Whether somebody told them
+   // comes with their dots.
+   const mayTell = !update?.fresh && row.reach.tone !== 'warn';
+   const canTell = mayTell && !row.wait;
    const [item, setItem] = useState<string | null>(null);
    const { groups, items, done, total } = useMemo(() => pathStops(path, row.items), [path, row.items]);
    const opens = useMemo(() => new Set(items.map((i) => i.dot)), [items]);
@@ -482,10 +603,12 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
          <div className="bento-sr-line" onClick={onCard}>
             <span className="bento-sr-face">
                <BentoPhoto className="bento-sr-photo" face={face} name={row.name.replace(/^@/, '')} />
-               <span className="bento-sr-rank">
-                  <span className="sr-only">Number </span>
-                  {rank}
-               </span>
+               {rank ? (
+                  <span className="bento-sr-rank">
+                     <span className="sr-only">Number </span>
+                     {rank}
+                  </span>
+               ) : null}
             </span>
             <button
                type="button"
@@ -561,23 +684,33 @@ function Row({ row, rank, face, folder, open, tell, listed, onToggle, onTell, on
                      waiting={row.waiting}
                   />
                </span>
+            ) : row.wait ? (
+               <span className="bento-sr-path">
+                  <PathWait />
+               </span>
             ) : null}
             <span className="bento-sr-foot">
                <span className="bento-sr-reach">
                   {row.reach.tone === 'warn' ? <BentoState tone="warn">{row.reach.words}</BentoState> : row.reach.words}
                </span>
                <span className="bento-sr-told">
-                  <span>{update?.words ?? row.told}</span>
+                  {row.wait ? null : <span>{update?.words ?? row.told}</span>}
                   <span className="bento-sr-seen">{row.seen}</span>
                </span>
             </span>
             <ChevronDown aria-hidden className="bento-sr-fold" strokeWidth={2.6} />
          </div>
-         {open || !(canTell || folder) ? null : (
+         {open || !(mayTell || folder) ? null : (
             <div className="bento-sr-do">
                <UnstickLink folder={folder} name={row.name} userId={row.userId} />
-               {canTell ? (
-                  <button aria-label={`Send ${row.name} an update`} className="bento-btn" onClick={onTell} type="button">
+               {mayTell ? (
+                  <button
+                     aria-label={`Send ${row.name} an update`}
+                     className="bento-btn"
+                     disabled={row.wait}
+                     onClick={onTell}
+                     type="button"
+                  >
                      <Send aria-hidden className="size-[18px]" strokeWidth={2.4} />
                      Send an update
                   </button>
@@ -613,7 +746,13 @@ function Opened({ row, folder, id, listed, tell, onSent }: OpenedProps) {
    ];
    return (
       <div className="bento-sr-panel" id={id} data-testid="stuck-opened">
-         <UpdateBox name={row.name} onSent={onSent} seen={row.update} start={tell} userId={row.userId} />
+         {row.wait ? (
+            <p className="bento-dim" role="status">
+               Loading their steps and what we told them last.
+            </p>
+         ) : (
+            <UpdateBox name={row.name} onSent={onSent} seen={row.update} start={tell} userId={row.userId} />
+         )}
          {row.path ? (
             <ul className="bento-sr-dots" data-testid="stuck-dots">
                {pathStops(row.path, row.items)

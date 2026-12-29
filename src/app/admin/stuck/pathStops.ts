@@ -37,6 +37,12 @@ const GROUPS: ReadonlyArray<[key: string, label: string, stops: readonly StopKey
    ['decision', 'Our decision', ['yes', 'call']],
    ['loan', 'The loan', ['id', 'request', 'funded']]
 ];
+/** The same four parts without anybody's facts: how many dots each has on the list. For the line that is still loading. */
+export const STOP_GROUPS: ReadonlyArray<{ key: string; label: string; dots: number }> = GROUPS.map(([key, label, stops]) => ({
+   key,
+   label,
+   dots: stops.filter((s) => s !== 'betting').length
+}));
 export const MARK_WORDS: Record<Mark, string> = {
    sent: 'They did it',
    good: 'Good',

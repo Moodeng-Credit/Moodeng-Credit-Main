@@ -291,6 +291,40 @@ button.bento-path-stop:hover .bento-path-name {
    }
 }
 
+/* Not here yet: a pale round and a bar where the dot, its name and its word will be, as tall as the real ones. */
+.bento-path-group[data-wait] {
+   animation: bento-path-breathe 1.6s ease-in-out infinite alternate;
+}
+.bento-path-soon {
+   position: relative;
+   height: 134px;
+}
+.bento-path-soon::before,
+.bento-path-soon::after {
+   content: '';
+   position: absolute;
+   left: 50%;
+   background: var(--bento-taro-edge);
+   transform: translateX(-50%);
+}
+.bento-path-soon::before {
+   top: 49px;
+   width: 20px;
+   height: 20px;
+   border-radius: 50%;
+}
+.bento-path-soon::after {
+   top: 89px;
+   width: min(52px, 70%);
+   height: 8px;
+   border-radius: 4px;
+}
+@keyframes bento-path-breathe {
+   to {
+      opacity: 0.55;
+   }
+}
+
 /* The person page: who said yes, and to what. */
 .bento-path-said {
    color: var(--bento-ink);

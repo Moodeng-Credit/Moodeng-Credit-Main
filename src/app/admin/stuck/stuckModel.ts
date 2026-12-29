@@ -313,6 +313,8 @@ export type StuckRow = {
    facts: StuckFact[];
    /** Their line of dots. null = not loaded, or the database did not send it. */
    path: PersonPath | null;
+   /** Their dots are still on their way: nothing here may be read as "nothing is missing" or "nobody told them". */
+   wait: boolean;
    /** The last update the team sent them with the button. */
    update: UpdateSeen | null;
 };
@@ -347,8 +349,8 @@ export const gapLines = (f: Pick<StuckFacts, 'missing' | 'chat'>, buttons = fals
       .map((t) => (typeof t === 'string' ? t.trim() : ''))
       .filter(Boolean);
 
-/** One person's row. Pure. */
-export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): StuckRow {
+/** One person's row. `wait` = their dots are still on their way. Pure. */
+export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null, wait = false): StuckRow {
    const given = typeof f.team_line === 'string' ? f.team_line.trim() : '';
    const list = listOf(f.whose);
    const risk = f.risk && (f.risk.label || f.risk.group) ? f.risk : null;
@@ -360,8 +362,9 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
    const since = isDate(f.since) && f.blocker !== 'paper_reading' ? f.since : null;
    const hold = f.request?.hold ? holdWords(f.request.hold)?.badge : null;
    const line = path ? personPath(path, now) : null;
-   // A sentence without the data behind it: the sentence stays, the dots alone would count something else.
-   const items = f.missing && !f.gaps ? [] : openItems(f.gaps, line);
+   // A sentence without the data behind it: the sentence stays, the dots alone would count something else. The same while the
+   // dots are on their way: "2 things missing" could become 3.
+   const items = wait || (f.missing && !f.gaps) ? [] : openItems(f.gaps, line);
    return {
       userId: f.user_id,
       name: f.name?.trim() || (f.username ? `@${f.username}` : 'No name'),
@@ -399,6 +402,7 @@ export function stuckRow(f: StuckFacts, now: number, path?: PathFacts | null): S
          : null,
       facts: detailFacts(f.detail),
       path: line && f.gaps ? pathWithItems(line, items) : line,
+      wait,
       update: updateSeen(path?.update, now)
    };
 }
@@ -434,12 +438,13 @@ const newestFirst = (a: StuckRow, b: StuckRow) =>
 
 /** The facts of the dots, by user id (public.admin_people_paths). */
 export type Paths = Readonly<Record<string, PathFacts>>;
+const NOBODY: ReadonlySet<string> = new Set();
 
-/** Everyone who stopped in the last 7 days or waits for our yes or no, does not look like a no and is not quiet at the bottom, the newest first. Pure. */
-export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}): StuckRow[] {
+/** Everyone who stopped in the last 7 days or waits for our yes or no, does not look like a no and is not quiet at the bottom, the newest first. `waiting` = whose dots are still on their way: it never changes who is here. Pure. */
+export function stuckRows(facts: readonly StuckFacts[], now: number, paths: Paths = {}, waiting = NOBODY): StuckRow[] {
    return facts
       .filter((f) => !looksLikeNo(f) && !quietAtBottom(f, now))
-      .map((f) => stuckRow(f, now, paths[f.user_id]))
+      .map((f) => stuckRow(f, now, paths[f.user_id], waiting.has(f.user_id)))
       .filter((r) => onList(r, now))
       .sort(newestFirst);
 }
@@ -509,6 +514,8 @@ const ORDERS: Record<SortKey, (a: StuckRow, b: StuckRow) => number> = {
    longest: longestFirst,
    newest: newestFirst
 };
+/** The order there can be now. Closest to a loan needs everybody's dots: from some of them it would be wrong, so until then who waits longest. Pure. */
+export const sortNow = (sort: SortKey, everyDot: boolean): SortKey => (sort === 'close' && !everyDot ? 'longest' : sort);
 export const ranked = (rows: readonly StuckRow[], sort: SortKey): StuckRow[] => [...rows].sort(ORDERS[sort]);
 
 /** Where someone stands who is on no dot we know. */
