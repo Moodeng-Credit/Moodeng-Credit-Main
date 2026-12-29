@@ -12,6 +12,7 @@ import {
    dayIsFull,
    dropBusySlots,
    dropMorningAfterLateNight,
+   HOST_DAY_END,
    hostsFreeAt,
    pinnedHostAway,
    isGoodCallTime,
@@ -140,6 +141,30 @@ Deno.test('calendlyToCalSchedule groups weekly hours and keeps only upcoming one
          { date: '2026-11-03', startTime: '12:00', endTime: '13:00' }
       ]
    });
+});
+
+Deno.test("calendlyToCalSchedule: Emma's day ends at 19:00, evenings in her Calendly are left out", () => {
+   const s = calendlyToCalSchedule(
+      [
+         { type: 'wday', wday: 'monday', intervals: [{ from: '11:00', to: '15:00' }, { from: '20:00', to: '23:00' }] },
+         { type: 'wday', wday: 'wednesday', intervals: [{ from: '17:00', to: '23:00' }] },
+         { type: 'wday', wday: 'friday', intervals: [{ from: '11:00', to: '19:00' }, { from: '21:00', to: '24:00' }] },
+         { type: 'date', date: '2027-01-12', intervals: [{ from: '20:00', to: '23:00' }] },
+         { type: 'date', date: '2027-01-13', intervals: [{ from: '12:00', to: '00:00' }] }
+      ],
+      'Asia/Bangkok',
+      '2027-01-05',
+      HOST_DAY_END.emma
+   );
+   assertEquals(s.availability, [
+      { days: ['Monday'], startTime: '11:00', endTime: '15:00' },
+      { days: ['Friday'], startTime: '11:00', endTime: '19:00' },
+      { days: ['Wednesday'], startTime: '17:00', endTime: '19:00' }
+   ]);
+   assertEquals(s.overrides, [
+      { date: '2027-01-12', startTime: '00:00', endTime: '00:00' },
+      { date: '2027-01-13', startTime: '12:00', endTime: '19:00' }
+   ]);
 });
 
 Deno.test('dropBusySlots removes any call that would overlap a busy block', () => {
