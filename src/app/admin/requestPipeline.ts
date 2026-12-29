@@ -247,6 +247,9 @@ export const SHORT_PAPER: Record<string, string> = {
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const shortPaper = (p: WhyPaper) => SHORT_PAPER[p.id] ?? p.label;
 
+/** Funded or removed, and nothing new asked: over, whatever their papers say. Never our move. */
+export const isOver = (f: PipelineFacts): boolean => !f.request && !f.draft && Boolean(f.funded || f.removed);
+
 /** One person's row. Pure. */
 export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
    const papersRaw = f.papers ?? [];
