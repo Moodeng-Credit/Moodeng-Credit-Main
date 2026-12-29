@@ -4,7 +4,7 @@ import { ChevronUp, ExternalLink, Maximize2 } from 'lucide-react';
 
 import { BOX_EDGE, BOX_TITLE } from '@/app/admin/scorecard/scorecardLook';
 import { freshLink, listLink } from '@/app/admin/user/files/filesApi';
-import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
+import { notSaved, notSavedText, type SentFile, type SentItem } from '@/app/admin/user/files/filesModel';
 import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
@@ -296,9 +296,11 @@ function FileButtons({ file, what, onBig }: { file: SentFile; what: string; onBi
          <button aria-label={`Open big: ${what}`} className={BTN} onClick={onBig} type="button">
             <Maximize2 aria-hidden="true" className="size-3.5" /> Open big
          </button>
-         <button aria-label={`New tab: ${what}`} className={BTN} onClick={openTab} type="button">
-            <ExternalLink aria-hidden="true" className="size-3.5" /> New tab
-         </button>
+         {notSaved(file) ? null : (
+            <button aria-label={`New tab: ${what}`} className={BTN} onClick={openTab} type="button">
+               <ExternalLink aria-hidden="true" className="size-3.5" /> New tab
+            </button>
+         )}
       </div>
    );
 }
@@ -316,6 +318,7 @@ function FileBody({
    first: boolean;
    onBig: () => void;
 }) {
+   if (notSaved(file)) return <Word>{notSavedText(file)}</Word>;
    if (file.kind === 'photo') return <Photo alt={name} file={file} url={url} />;
    if (file.kind === 'pdf') return <Pdf file={file} first={first} name={name} url={url} />;
    if (file.kind === 'video')

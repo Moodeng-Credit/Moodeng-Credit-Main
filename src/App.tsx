@@ -48,12 +48,14 @@ import type { PhotoPreview } from '@/app/screen/LivePhoto';
 import type { ScreenStage } from '@/app/screen/page';
 import type { SmsTestStage } from '@/app/sms-test/page';
 import { saveParkedAboutYou } from '@/lib/aboutYou';
+import { adminFileFor } from '@/lib/adminStart';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
 import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { overdueFromMyLoans } from '@/lib/defaultedBorrowerSupport';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
+import { hasStoredSession } from '@/lib/inAppHandoff';
 import { lazyPage, PageLoadBoundary } from '@/lib/lazyPage';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
@@ -206,10 +208,16 @@ const WaitHubPage = /* @__PURE__ */ lazyPage(() => import('@/views/pandesal/Wait
 // statically from here or from borrower code. Keep this list the same as ADMIN_ROUTE_ROOTS in vite.config.ts
 // (it names their built files admin-*): src/test/bundleNoTiers.test.ts checks both, and
 // `pnpm run check:bundle` checks the built files.
-const AdminPanel = lazy(() => import('@/app/admin/page'));
-const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
+const loadAdminPanel = () => import('@/app/admin/page');
+const loadPersonPage = () => import('@/app/admin/user/UserDossierPage');
+const AdminPanel = lazy(loadAdminPanel);
+const UserDossierPage = lazy(loadPersonPage);
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+// Opened on an admin address: its file downloads while the sign-in is checked, not after it. The guard still decides who sees it.
+const adminFile = adminFileFor(typeof window === 'undefined' ? '' : window.location.pathname, hasStoredSession());
+if (adminFile === 'panel') void loadAdminPanel().catch(() => undefined);
+if (adminFile === 'person') void loadPersonPage().catch(() => undefined);
 const CallTodayPreview = lazy(() => import('@/views/dashboard-v2/CallTodayPreview'));
 const AgenciesPreview = lazy(() => import('@/views/dashboard-v2/AgenciesPreview'));
 const StuckPreview = lazy(() => import('@/views/dashboard-v2/StuckPreview'));
@@ -1068,6 +1076,7 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/withdraw-preview" element={<Withdraw />} /> : null}
+            {showPreviewRoutes ? <Route path="/withdraw/face-check-preview" element={<CashoutFaceCheck preview />} /> : null}
             <Route
                path="/withdraw/face-check"
                element={

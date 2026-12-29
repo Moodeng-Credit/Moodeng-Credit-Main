@@ -449,7 +449,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
       // Sent, but our read failed (unreadPapers.ts): said first. Alone, it and the next one show 🟡 without changing the answer.
       const unread = strs(f.unread_papers);
       // What our own code found in the papers of a proof link (proofPapers.ts), word for word.
-      const found = strs(f.proof_warnings).filter((x) => !(payLandedOf(f.pay_landing) && saysNotLanded(x)));
+      // Not when our own look found that very pay in another of their papers (proofChecks.ts words it as "The ₱9,000.00 pay …").
+      const came = payLandedOf(f.pay_landing);
+      const samePay = (x: string) => Number(/^The \D{1,4}([\d,]+(?:\.\d+)?) pay\b/.exec(x)?.[1].replace(/,/g, '')) === came?.net;
+      const found = strs(f.proof_warnings).filter((x) => !(came && (saysNotLanded(x) || samePay(x))));
       lines.push(...found.map((x) => `our check: ${x}`));
       const onlyShown = (unread.length > 0 || found.length > 0) && (status === 'ok' || status === 'none');
       if (unread.length) lines.unshift(`not read by any AI yet: ${unread.join(', ')}. Please open it by hand`);

@@ -161,6 +161,10 @@ export type SentFile = {
    origin: string | null;
    url: string | null;
 };
+/** Not here: the chat says they sent it, but no copy was saved (path `messenger:<id>`). There is nothing to open. Pure. */
+export const notSaved = (f: Pick<SentFile, 'path'>): boolean => f.path.startsWith('messenger:');
+export const notSavedText = (f: Pick<SentFile, 'kind'>): string =>
+   `We have no copy of this ${f.kind === 'video' ? 'video' : f.kind === 'photo' ? 'photo' : 'file'}. Look for it in their chat in the Page inbox.`;
 export type LabelCheck = { path: string; shown: string; verdict: 'right' | 'wrong'; correct: string | null; by: string | null; at: string };
 /** Why a label needs a person. */
 export type CheckWhy = 'differs' | 'unread' | 'unknown' | 'not_checked';
