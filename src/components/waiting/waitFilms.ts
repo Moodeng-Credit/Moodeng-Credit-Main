@@ -14,6 +14,7 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  *   idFace, idFaceDone       the ID check: her face very close, the card at her cheek / card up, happy
  *   walletBaby, walletChild, the wallet is made: she grows up, one age for each real step; the wallet itself only at
  *   walletSaver, walletGrown the end (one sheet, a row for each age)
+ *   stepDone            a step of the sign-up is done: two party poppers and a jump like a star, then she stands calm
  *
  * `steps` name the frames of the built sheet (public/hippos/film), counted from 0 along the rows.
  */
@@ -439,6 +440,36 @@ const walletGrown: FilmScene = {
    ]
 };
 
+/** Poppers, a jump like a star, a soft landing; then a blink, an ear, a small sway. */
+const stepDone: FilmScene = {
+   name: 'burst',
+   src: `${DIR}/burst.webp`,
+   first: `${DIR}/burst-first.webp`,
+   still: `${DIR}/burst-still.webp`,
+   w: 384,
+   h: 226,
+   cols: 3,
+   rows: 3,
+   fps: 8,
+   loop: false,
+   steps: [
+      [0, 170],
+      [1, 100],
+      [2, 230],
+      [3, 120],
+      [4, 130],
+      [5, 260]
+   ],
+   tail: [
+      [5, 900],
+      [6, 120],
+      [5, 700],
+      [7, 150],
+      [5, 500],
+      [8, 600]
+   ]
+};
+
 export const WAIT_FILMS = {
    stripRead,
    stripSend,
@@ -456,7 +487,8 @@ export const WAIT_FILMS = {
    walletBaby,
    walletChild,
    walletSaver,
-   walletGrown
+   walletGrown,
+   stepDone
 } as const;
 export type WaitFilmName = keyof typeof WAIT_FILMS;
 

@@ -8,6 +8,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { playSuccess } from '@/lib/uiSounds';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectHippos';
+import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 
 // Visual kit for the Connect → Approve → Apply screens, taken from the Milestone_9.23 Figma
 // (verify_popup / milestones): a lavender-to-white hero with a 3D hippo, a short bold title, a
@@ -493,6 +494,8 @@ export function StepCelebration({
    tone?: 'purple' | 'gold';
 }) {
    const gold = tone === 'gold';
+   // The cheering hippo moves; any other picture stays the still it is.
+   const cheers = !art && image === CONNECT_HIPPOS.approved;
    // A little fanfare if they turned sounds on in the bio.
    useEffect(() => {
       playSuccess();
@@ -537,6 +540,11 @@ export function StepCelebration({
                ))}
                {art ? (
                   <span className="relative flex min-h-[204px] min-w-[200px] items-end justify-center">{art}</span>
+               ) : cheers ? (
+                  // As high as the still was, so nothing under it moves; the jump uses the empty room above.
+                  <span className="relative block h-[180px] w-[200px]">
+                     <StepDoneFilm />
+                  </span>
                ) : (
                   <img
                      alt=""

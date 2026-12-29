@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { closedText, fetchClosedAccount } from '@/app/documents/closedAccount';
 import FirstLoanLine from '@/app/screen/deal/FirstLoanLine';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import { type LoanLineAnswer, signupLoanDeal, useLoanLineView, useSeenOnce } from '@/lib/firstLoanLine';
@@ -55,6 +57,7 @@ import type { ClosedKind } from '../../../../supabase/functions/_shared/closedWo
 // option cards, gradient CTA — one short line per idea instead of paragraphs.
 
 const MIN_REASON = 10;
+const CHEER_FILMS = [WAIT_FILMS.stepDone] as const;
 // The call is 15 min; after start + 30 the waiting screen stops saying "see you on the call".
 const CALL_OVER_AFTER_MS = 30 * 60 * 1000;
 // Mirrors video-call-reminders: the "I'll be there" button opens 1h before the call (plus a cron
@@ -269,6 +272,10 @@ export default function ConnectStep({
       setCelebration(null);
       setPage(celebration.next);
    };
+
+   // The cheer that follows this step, fetched while they are still on it.
+   const cheerNext = page === 'contact' || page === 'about';
+   usePreloadFilms(CHEER_FILMS, cheerNext && !celebration && !wasCelebrated(userId, page));
 
    const direction = useStepDirection(celebration ? -1 : PAGE_ORDER[page]);
 

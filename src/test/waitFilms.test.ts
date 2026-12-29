@@ -17,6 +17,7 @@ import type { WaitFilmName } from '@/components/waiting/waitFilms';
 import { STORIES, type StoryKind } from '@/app/screen/hippoStories';
 import HippoStory from '@/app/screen/HippoStory';
 import { HippoOrbit } from '@/app/verify/HippoOrbit';
+import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/connectKit';
 import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
 
 vi.mock('@/lib/uiSounds', async (original) => ({ ...(await original<object>()), playSuccess: vi.fn() }));
@@ -297,6 +298,47 @@ describe('the wallet that grows', () => {
          expect(
             film.steps.reduce((sum: number, step) => sum + (typeof step === 'number' ? 1000 / film.fps : step[1]), 0)
          ).toBeLessThanOrEqual(520);
+   });
+});
+
+describe('a sign-up step is done', () => {
+   const props = { title: 'Facebook connected!', onDone: () => undefined };
+   const page = (more: Record<string, unknown>) => renderToStaticMarkup(h(StepCelebration, { ...props, ...more } as never));
+
+   it('jumps only with the cheering picture; other pictures and films stay as they are', () => {
+      expect(filmsIn(page({ image: CONNECT_HIPPOS.approved }))).toEqual(['burst']);
+      const other = page({ image: CONNECT_HIPPOS.call });
+      expect(filmsIn(other)).toEqual([]);
+      expect(other).toContain(CONNECT_HIPPOS.call);
+      const own = page({ image: CONNECT_HIPPOS.approved, art: h('i', null, 'own film') });
+      expect(filmsIn(own)).toEqual([]);
+      expect(own).toContain('own film');
+   });
+
+   it('gives her the rosette only when she has landed', async () => {
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      await act(async () => root.render(h(StepCelebration, { ...props, image: CONNECT_HIPPOS.approved })));
+      const rosette = () => box.querySelector('img[src$="rosette.webp"]')!.className;
+      const sheet = [...box.querySelectorAll('[data-film="burst"] img')].find((img) => img.getAttribute('src')?.endsWith('/burst.webp'))!;
+      expect(rosette()).toContain('opacity-0');
+      await act(async () => sheet.dispatchEvent(new Event('load')));
+      expect(rosette()).toContain('opacity-0');
+      const end = Object.assign(new Event('animationend', { bubbles: true }), {
+         animationName: filmTimeline(WAIT_FILMS.stepDone).name
+      });
+      await act(async () => sheet.dispatchEvent(end));
+      expect(rosette()).not.toContain('opacity-0');
+      await act(async () => root.unmount());
+   });
+
+   it('stands still with the rosette at once with motion turned off', () => {
+      motionOff(true);
+      const html = page({ image: CONNECT_HIPPOS.approved });
+      expect(html).toContain('burst-still.webp');
+      expect(html).not.toContain('/burst.webp');
+      expect(html).toContain('rosette.webp');
+      expect(html).not.toContain('opacity-0');
    });
 });
 
