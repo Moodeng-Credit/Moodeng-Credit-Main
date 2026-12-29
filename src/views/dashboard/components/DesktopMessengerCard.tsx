@@ -1,8 +1,13 @@
-import { Facebook, Loader2 } from 'lucide-react';
+import { Facebook } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import { buildMessengerHandoffLink, MESSENGER_DESKTOP_CHAT_LINK, MESSENGER_PAGE_ID } from '@/config/contactVerification';
 import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
+
+const LISTEN_SMALL = { width: 48 };
 
 // ContactsStep on a computer: the m.me code never reaches our bot from a desktop browser, so the
 // borrower scans a QR with their phone (MessengerHandoff opens Messenger there), or pastes the code
@@ -55,7 +60,7 @@ export default function DesktopMessengerCard({
             </ol>
          </div>
          <div className="flex items-center gap-2 text-[14px] leading-[18px] text-[#6b5b86]">
-            <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
+            <MoodengFilm box={LISTEN_SMALL} scene={WAIT_FILMS.listen} />
             <span>Waiting for Messenger…</span>
          </div>
 

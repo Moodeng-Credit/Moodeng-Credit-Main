@@ -15,6 +15,11 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  *   walletBaby, walletChild, the wallet is made: she grows up, one age for each real step; the wallet itself only at
  *   walletSaver, walletGrown the end (one sheet, a row for each age)
  *   stepDone            a step of the sign-up is done: two party poppers and a jump like a star, then she stands calm
+ *   benchRead, benchDecide   the long wait after the interview: on a bench by the window she reads their folder / has closed
+ *                            it and thinks. Slow, for people who come back many times
+ *   boardCover, boardUnveil, their loan request: the board is under a cloth while we check it / the cloth comes off once /
+ *   boardOpen                moo-lenders can see it
+ *   listen              we wait for their message on Messenger: a tin can at her ear, on a string
  *
  * `steps` name the frames of the built sheet (public/hippos/film), counted from 0 along the rows.
  */
@@ -471,6 +476,152 @@ const stepDone: FilmScene = {
    ]
 };
 
+const BENCH = { src: `${DIR}/bench.webp`, w: 176, h: 242, cols: 4, rows: 4, fps: 8, loop: true } as const;
+
+/** Page after page, no hurry: her eyes, a note, a look up, a look out of the window. 21 seconds. */
+const benchRead: FilmScene = {
+   ...BENCH,
+   name: 'bench-read',
+   first: `${DIR}/bench-read-first.webp`,
+   still: `${DIR}/bench-read-still.webp`,
+   steps: [
+      [0, 1800],
+      [1, 1600],
+      [2, 260],
+      [3, 420],
+      [0, 1500],
+      [1, 1400],
+      [4, 900],
+      [5, 1600],
+      [7, 600],
+      [0, 1700],
+      [1, 1500],
+      [2, 260],
+      [3, 420],
+      [6, 1800],
+      [7, 500],
+      [1, 1600]
+   ]
+};
+
+/** The folder is closed, she thinks. Never a tick, a stamp or a smile about a result: nobody knows it yet. 19 seconds. */
+const benchDecide: FilmScene = {
+   ...BENCH,
+   name: 'bench-decide',
+   first: `${DIR}/bench-decide-first.webp`,
+   still: `${DIR}/bench-decide-first.webp`,
+   steps: [
+      // looks at the folder, thinks, looks up
+      [14, 2200],
+      [8, 1800],
+      [14, 900],
+      [9, 1600],
+      [14, 700],
+      // turns it, lays a hand on it
+      [10, 500],
+      [11, 500],
+      [14, 1800],
+      // a look at us
+      [12, 1300],
+      [13, 130],
+      [12, 500],
+      [14, 800],
+      [8, 1500],
+      [14, 900]
+   ]
+};
+
+const PINBOARD = { src: `${DIR}/pinboard.webp`, w: 240, h: 206, cols: 4, rows: 4, fps: 8 } as const;
+
+/** Nobody else sees the request yet, and neither does the picture: under the cloth nothing shows. 9 seconds. */
+const boardCover: FilmScene = {
+   ...PINBOARD,
+   name: 'pinboard-cover',
+   first: `${DIR}/pinboard-cover-first.webp`,
+   still: `${DIR}/pinboard-cover-first.webp`,
+   steps: [
+      [0, 1500],
+      [1, 350],
+      [2, 1200],
+      [1, 300],
+      [3, 1100],
+      [4, 500],
+      [0, 1800],
+      [4, 400],
+      [0, 1500]
+   ],
+   loop: true
+};
+
+const boardOpenSteps: FilmScene['steps'] = [
+   [8, 2200],
+   // straightens the card, presses the pin
+   [9, 450],
+   [10, 450],
+   [8, 1500],
+   [11, 1800],
+   [8, 900],
+   // a look at us
+   [12, 1300],
+   [13, 130],
+   [12, 500],
+   [8, 900],
+   [11, 1500],
+   [8, 1200]
+];
+
+/** She stands by the open board with their card on it: straightens it, looks at it, looks at us. 13 seconds. */
+const boardOpen: FilmScene = {
+   ...PINBOARD,
+   name: 'pinboard-open',
+   first: `${DIR}/pinboard-open-first.webp`,
+   still: `${DIR}/pinboard-open-first.webp`,
+   steps: boardOpenSteps,
+   loop: true
+};
+
+/** The cloth comes off, once for each request, then the open board goes on. */
+const boardUnveil: FilmScene = {
+   ...PINBOARD,
+   name: 'pinboard-unveil',
+   first: `${DIR}/pinboard-unveil-first.webp`,
+   still: `${DIR}/pinboard-open-first.webp`,
+   steps: [
+      [5, 600],
+      [6, 260],
+      [7, 800]
+   ],
+   loop: false,
+   tail: boardOpenSteps
+};
+
+/** Small and light, for people who are new. Nothing ever "comes in" on the string: we don't know when they send it. */
+const listen: FilmScene = {
+   name: 'can',
+   src: `${DIR}/can.webp`,
+   first: `${DIR}/can-first.webp`,
+   still: `${DIR}/can-first.webp`,
+   w: 186,
+   h: 172,
+   cols: 3,
+   rows: 2,
+   fps: 8,
+   steps: [
+      [0, 1500],
+      [1, 900],
+      [0, 500],
+      [2, 140],
+      [0, 900],
+      [3, 1300],
+      [0, 700],
+      [5, 130],
+      [0, 900],
+      [4, 700],
+      [0, 500]
+   ],
+   loop: true
+};
+
 export const WAIT_FILMS = {
    stripRead,
    stripSend,
@@ -489,7 +640,13 @@ export const WAIT_FILMS = {
    walletChild,
    walletSaver,
    walletGrown,
-   stepDone
+   stepDone,
+   benchRead,
+   benchDecide,
+   boardCover,
+   boardUnveil,
+   boardOpen,
+   listen
 } as const;
 export type WaitFilmName = keyof typeof WAIT_FILMS;
 

@@ -20,6 +20,7 @@ export function MoodengFilm({
    scene,
    size = 170,
    box,
+   startMs,
    onEnd,
    onCycle,
    className = ''
@@ -27,6 +28,8 @@ export function MoodengFilm({
    scene: FilmScene;
    size?: number;
    box?: Pick<CSSProperties, 'width' | 'height' | 'maxWidth' | 'maxHeight'>;
+   /** A loop starts this far into the film: people who come back don't always see the same beginning. */
+   startMs?: number;
    /** Called when a film that plays once has reached its last frame. Never called for a loop. */
    onEnd?: () => void;
    /** Called each time the film (not its calm tail) starts at its first frame: words can follow the picture. */
@@ -61,8 +64,10 @@ export function MoodengFilm({
                   alt=""
                   className="absolute left-0 top-0 max-w-none"
                   draggable={false}
-                  // Two scenes on one sheet (the wait and its happy end) keep the picture, only the frames change.
-                  key={scene.src}
+                  // Two scenes on one sheet (the wait and its happy end) both play from the picture that is already loaded. Each
+                  // scene has its own element: on the same one, Chrome keeps the old pose until the second step of the new film.
+                  key={scene.name}
+                  decoding="sync"
                   onAnimationEnd={scene.loop ? undefined : (event) => event.animationName === timeline.name && onEnd?.()}
                   onAnimationIteration={cycle}
                   onAnimationStart={cycle}
@@ -73,7 +78,7 @@ export function MoodengFilm({
                      height: `${scene.rows * 100}%`,
                      opacity: playing ? 1 : 0,
                      willChange: 'transform',
-                     animation: playing ? filmAnimation(timeline, scene.loop) : undefined
+                     animation: playing ? filmAnimation(timeline, scene.loop, startMs) : undefined
                   }}
                />
             </>

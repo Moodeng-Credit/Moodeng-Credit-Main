@@ -1217,6 +1217,8 @@ describe('ContactsStep — WhatsApp OR Messenger verified line', () => {
       // The wait now reads as active work (with a reopen affordance), not a frozen "Waiting…".
       expect(container.textContent).toContain('Confirming on Messenger');
       expect(container.textContent).toContain('Open Messenger again');
+      // Moodeng listens in the place of the old spinner; her picture is fetched only now.
+      expect(container.querySelectorAll('[data-film="can"]')).toHaveLength(1);
    });
 
    it('disables Continue and shows "Submitting…" while the request is posting', async () => {

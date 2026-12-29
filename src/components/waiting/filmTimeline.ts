@@ -90,9 +90,12 @@ export function filmTimeline(scene: FilmScene): FilmTimeline {
    return { name, ...main, css: `${main.css} ${tail.css}`, tail: { name: tailName, totalMs: tail.totalMs } };
 }
 
-/** The CSS `animation` value that plays a timeline: once or as a loop, and then its calm tail if it has one. */
-export function filmAnimation(timeline: FilmTimeline, loop: boolean): string {
-   const main = `${timeline.name} ${timeline.totalMs}ms step-end ${loop ? 'infinite' : '1 forwards'}`;
+/**
+ * The CSS `animation` value that plays a timeline: once or as a loop, and then its calm tail if it has one.
+ * `startMs`: a loop begins this far into the film.
+ */
+export function filmAnimation(timeline: FilmTimeline, loop: boolean, startMs = 0): string {
+   const main = `${timeline.name} ${timeline.totalMs}ms step-end ${loop ? (startMs ? `-${startMs}ms infinite` : 'infinite') : '1 forwards'}`;
    if (loop || !timeline.tail) return main;
    return `${main}, ${timeline.tail.name} ${timeline.tail.totalMs}ms step-end ${timeline.totalMs}ms infinite`;
 }

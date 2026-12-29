@@ -82,6 +82,14 @@
    }
 }
 
+/* Sent, Reading, Deciding (CheckSteps): the request card's steps, three of them. */
+.rs-steps.three {
+   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ns-card .rs-steps.three {
+   margin-bottom: 14px;
+}
+
 /* The same label, date, list and "Message us" outside a card (the screen after the interview): the colours they need. */
 .ns-scope {
    --rs-text: #70617f;

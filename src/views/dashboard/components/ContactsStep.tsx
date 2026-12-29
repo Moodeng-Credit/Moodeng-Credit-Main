@@ -32,6 +32,8 @@ import { reportSignupStuck } from '@/lib/signupStuck';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playSuccess } from '@/lib/uiSounds';
 import { useReplayClass } from '@/components/motion/TapDelight';
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, LockedStepCard, OptionCard, PrimaryButton, StepLabel } from '@/views/dashboard/components/connectKit';
 import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
 import DesktopMessengerCard from '@/views/dashboard/components/DesktopMessengerCard';
@@ -58,6 +60,13 @@ import WhatsAppRemindersCard from '@/views/dashboard/components/WhatsAppReminder
 // Both stamp the verified-at column plus an id we can message them on. This component polls those
 // columns rather than trusting anything the client says — the point is a line we can prove works.
 type Channel = 'whatsapp' | 'messenger';
+
+/**
+ * Moodeng listens for their message: her place on the "Confirming" card, and in a line of text. On the card she is
+ * smaller on a narrow phone, so its words break where they always did and the card does not get taller.
+ */
+const LISTEN = { width: 'clamp(44px, calc(100vw - 313px), 64px)' };
+const LISTEN_SMALL = { width: 48 };
 
 // Inside TikTok's browser the Messenger button may not switch apps at all, so the paste card also
 // spells out doing it by hand. The code is already copied; the card turns green once it's sent.
@@ -1580,7 +1589,7 @@ export default function ContactsStep({
                         </>
                      )}
                      <div className="flex items-center gap-2 text-[14px] leading-[18px] text-[#6b5b86]">
-                        <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
+                        <MoodengFilm box={LISTEN_SMALL} scene={WAIT_FILMS.listen} />
                         <span>{inAppCard ? 'Waiting for your code…' : 'Waiting for your message. This turns green on its own.'}</span>
                      </div>
                      {/* Inside Facebook's browser: as little reading as possible (George, 18 Oct). */}
@@ -1615,16 +1624,15 @@ export default function ContactsStep({
                         aria-live="polite"
                         className="flex min-h-[88px] w-full items-center gap-3 rounded-[18px] border-2 border-[#c9bdf5] bg-[#f6f2ff] px-4 py-3"
                      >
-                        <span className="grid size-11 shrink-0 place-items-center">
-                           <Loader2 aria-hidden="true" className="size-7 animate-spin text-[#6b55f7]" strokeWidth={2.5} />
-                        </span>
+                        <MoodengFilm box={LISTEN} scene={WAIT_FILMS.listen} />
                         <div className="flex min-w-0 flex-col gap-0.5 text-left">
                            <span className="text-[18px] font-bold leading-[22px] text-[#4c239f]">Confirming on Messenger…</span>
                            <span className="text-[14px] leading-[18px] text-[#6b5b86]">
                               Keep this screen open — it turns green on its own. Tap <b data-i18n-skip>Get Started</b> in Messenger if it asks.
                            </span>
                            <ReopenMessengerLink
-                              className="mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4"
+                              // The words are one line high; the place to tap is 44 px.
+                              className="relative mt-1 w-fit text-[14px] font-semibold text-md-primary-1200 underline underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
                               href={iosMessenger ? messengerLink : undefined}
                               onClick={() => reopenMessenger('card')}
                            />
