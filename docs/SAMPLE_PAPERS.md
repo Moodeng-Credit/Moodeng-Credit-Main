@@ -39,7 +39,7 @@ Every paper was fine on its own. These warnings are **red, on top**. They stop e
 - The papers could not be loaded = "not compared", and a person looks. Never "nothing found".
 - Not seen yet by: the automatic yes for one income paper (`incomeDocs.ts`), which knows only that paper's own checks.
 
-## A date or an address that can't be real (George, 2026-12-29)
+## A name, a date or an address that can't be real (George, 2026-12-29)
 
 "It should be equipped in each check, for AI generated ones, and clearly fake dates, and fake addresses." One rule,
 `paperFake.ts`, on every paper we read: sign-up, proof links, Documents, loan form, money histories, bills, papers sent in
@@ -52,15 +52,16 @@ automatic yes, never an automatic no**, and the AI that writes questions to a bo
 | A payment still to come | A row of a history dated more than 5 days after we got it (banks give weekend payments Monday's date). One day for receipts | "Scheduled", "pending", "should arrive by" |
 | Made on a day still to come | The day the paper was printed or issued | Due dates, pay dates, the end of a period, a permit |
 | A day that does not exist | "Feb 30, 2026" | Only numbers (02/30), it may be two columns |
+| A test name | Every word of the name is a test word ("TESTING 3 SAMPLE 3"), or the employee number is ("TEST-03"). "Juan Dela Cruz" and "John Doe" only on a paper that must be their own, when the ID check has another name | "Joe Sample". A form's own label ("Employee Name"). A hidden name ("DEMO****"). A bill in the father's name. Anybody whose real name it is |
 | An example address | "123 Main Street", "123 Business Avenue", "Anytown", "[Company Address]" | An address with a barangay, block or lot. A real street with a normal number |
 | Nobody named | A payslip or invoice with no company name and only a general address | A small employer or a client abroad whose name is on it |
 
 - A year or a swapped day and month our reader had to guess is never a finding.
-- **The last days of December, one year too far** ("As of Dec 29, 2027" on December 29, 2026, seen in GCash on one iPhone) are left alone. Some apps print the year the week belongs to. This counts for every date here, also PAID.
-- An example address on a photo is read a second time, and it only counts when that read sees it too (or fails). A proof link reads it once.
+- **The last days of December, one year too far** ("As of Dec 29, 2027" on December 29, 2026, seen in GCash on one iPhone; five Android phones that week print 2026) are left alone. Some apps print the year the week belongs to. This counts for every date here, also PAID.
+- An example address or a test name on a photo is read a second time, and it only counts when that read sees it too (or fails). A proof link reads it once.
 - An example address does not count for "sample paper" above: that rule turns people down by itself.
 - A page of a money history is told, not held: the rest of that history still counts.
-- PAID and the address are read while `sample_papers` is not `off`. The other dates are checked always.
+- PAID and the address are read while `sample_papers` is not `off`. The other dates, and the name our main reader gives, are checked always.
 
-Code: `paperFake.ts` (dates and addresses), `paperClash.ts` (papers against each other), `paperFindings.ts` (all papers of
+Code: `paperFake.ts` (names, dates and addresses), `paperClash.ts` (papers against each other), `paperFindings.ts` (all papers of
 one person), `fileForensics.ts` (the stamp), `samplePaper.ts` (copies what is printed).

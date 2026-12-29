@@ -105,6 +105,16 @@ T('a payslip our main reader calls unreadable, with an example address and no co
    assertEquals([fine.r.checks, fine.r.worry], [undefined, 'none']);
 });
 
+T('a payslip on a link made out to a test name: red, serious, the paper is not "ok", and no question is made from it', async () => {
+   const { r, toAi } = await read({ names: [{ name: 'TESTING 3 TESTING 3 SAMPLE 3', employee_no: 'TEST-03', file: 2 }] });
+   const red = r.checks!.filter((c) => c.red);
+   assertEquals([red.length, r.worry, r.marks?.map((m) => m.mark), red[0].ask], [1, 'serious', ['ok', 'problem'], undefined]);
+   assertStringIncludes(red[0].text, '“TESTING 3 TESTING 3 SAMPLE 3”');
+   assertEquals(toAi.some((b) => b.includes('TESTING 3')), false);
+   const fine = await read({ names: [{ name: 'Lina Villar', employee_no: '20-0113', file: 1 }], bills: [{ kind: 'electric bill', name: 'Juan Dela Cruz', file: 2 }] });
+   assertEquals(fine.r.checks?.some((c) => c.red) ?? false, false);
+});
+
 T('a receipt for a payment on a day still to come', async () => {
    const pay = (date: string, date_printed: string) => read({ transfers: [{ from: 'Rosa Lim', to: 'Lina Villar', amount: 50, currency: 'USD', date, date_printed }] });
    assertStringIncludes((await pay('2026-12-15', 'Sent on December 15, 2026')).r.checks![0].text, 'A payment on it is dated 15 Dec 2026, but they sent it on 27 Nov');

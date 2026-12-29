@@ -125,8 +125,10 @@ Next to that, for every paper:
 "addresses": each postal address printed on it (of the employer, the company, the shop, the bank, the customer), whole and word for word, one text each, at most 6. Not an email or a website.
 "company": the name of the employer, company or shop that gave out the paper, as printed. null when no name is printed.
 "paid": only on a payslip or a payment receipt, and only when a stamp or mark says that this money WAS paid ("PAID", "Payment completed"): {"words":"the mark, word for word","date":"the pay or payment date printed on the paper, YYYY-MM-DD","printed":"that date exactly as it is printed"}. A label ("Paid to", "Date paid", "Net paid") is not such a mark. Never on a bill. Else null.
+"name": the person this paper was made out to (the employee, customer or account holder), all parts of the name exactly as printed. null when none is printed.
+"employee_no": the employee number or ID exactly as printed, only on a paper from an employer. Else null.
 
-Reply with JSON only: {"lines":[""],"addresses":[""],"company":null,"paid":null}`;
+Reply with JSON only: {"lines":[""],"addresses":[""],"company":null,"paid":null,"name":null,"employee_no":null}`;
 
 const READ_MS = 45_000;
 /** One photo: the lines about the paper itself, and what else is printed on it. */
@@ -148,7 +150,7 @@ export const readLinesWith =
                      role: 'user',
                      parts: [
                         { inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes) } },
-                        { text: 'Copy the lines this paper prints about itself, then its addresses, company and paid mark. Reply in json.' }
+                        { text: 'Copy the lines this paper prints about itself, then its addresses, company, paid mark and name. Reply in json.' }
                      ]
                   }
                ],

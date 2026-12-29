@@ -12,6 +12,7 @@ import {
    type CopiedPapers,
    COPY_PROMPT,
    exampleAddress,
+   testName,
    MAYBE_UNREAD,
    NOT_COMPARED,
    paidEarly,
@@ -659,7 +660,7 @@ const checkPapers = async (
          used = pictures;
          return copy(pictures);
       });
-      for (const a of first.addresses ?? []) if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
+      for (const a of [...(first.addresses ?? []), ...(first.names ?? [])]) if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
       const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
       opts.copied?.(first);
       const notes =
@@ -834,12 +835,14 @@ export const readCallFollowupAnswers = async (
            return null;
         })
       : null;
-   const clash = opts.onFile ? clashChecks(papers, onFile, sentDay) : [];
+   const account = opts.onFile && opts.theirName ? await opts.theirName().catch(() => null) : null;
+   const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);
    const red = [...clash, ...stampChecks(stamped)];
    // What we asked for whose paper can't be right as it is, and why.
    const wrong = new Map<string, string>(stamped.map((f) => [f.item, 'an AI made or redrew the photo']));
+   for (const n of (opts.onFile && (papers as CopiedPapers | null)?.names) || []) if (n.item && !wrong.has(n.item) && testName(n, account)) wrong.set(n.item, 'the name on it is not a real one');
    for (const a of (opts.onFile && (papers as CopiedPapers | null)?.addresses) || []) if (a.item && !wrong.has(a.item) && exampleAddress(a)) wrong.set(a.item, 'the address on it is an example');
    const worse = !!lockedLine || red.length + notCompared.length > 0 || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({

@@ -1,5 +1,6 @@
-// What can't be real on ONE paper: a day still to come, an example address (George, 2026-12-29: "it should be equipped in each
-// check, for ai generated ones, and clearly fake dates, and fake adresses").
+// What can't be real on ONE paper: a test name, a day still to come, an example address (George, 2026-12-29: "it should be
+// equipped in each check, for ai generated ones, and clearly fake dates, and fake adresses"). The test names came the same
+// day: somebody signed up with a payslip from a payroll program's test page, employee "TESTING 3", number "TEST-03".
 //
 // The one rule for every paper we read. paperChecks.ts asks it for each saved paper (sign-up, proof links, proof of income,
 // money histories, bills, papers from the chat), proofChecks.ts for the papers of a proof link, statementRead.ts for a money
@@ -17,6 +18,8 @@
 //
 // Red for the team, and no automatic yes. Never a no by itself. NEVER FOR THE BORROWER. Pure, no imports from the web: the
 // admin page reads paperChecks.ts, which reads this file.
+import { nameLevel } from './nameLevel.ts';
+import { nameWords } from './ownName.ts';
 
 /** What the shared reader copied off one photo or PDF. Words as printed, nothing it thinks. */
 export type Printed = {
@@ -25,12 +28,50 @@ export type Printed = {
    company?: string | null;
    /** A stamp that says the money WAS paid ("PAID"), with the date printed with it. */
    paid?: { words: string; date: string | null; printed: string | null } | null;
+   /** The person the paper was made out to, and their employee number. */
+   name?: string | null;
+   employeeNo?: string | null;
 };
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : []);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+// ── names ────────────────────────────────────────────────────────────────────────────────────────────────
+/** What people type to try out a program. */
+const TEST_NAME = /^(?:test(?:ing|er|s)?|sample|specimen|dummy|demo|example|placeholder|fake|mock(?:up)?|lorem|ipsum|asdf\w*|qwerty\w*)$/;
+/** "Test Employee", "Sample User Two". Alone they are a form's own label, which says nothing (nameLevel.isName). */
+const BESIDE_TEST = /^(?:employee|user|name|account|person|customer|client|staff|worker|only|one|two|three|first|middle|last|surname)$/;
+/** No "demo" here: a shop's demonstrators have numbers like DEMO-12. */
+const TEST_NUMBER = /^(?:test(?:ing)?|sample|dummy|example)$/;
+/** Names from examples that real people have too. */
+const EXAMPLE_PERSON = /^(?:(?:john|jane) doe|doe (?:john|jane)|juana? (?:dela|de la) cruz|(?:dela|de la) cruz juana?)$/;
+/** The whole name, its digits and initials left out. A hidden name ("DEMO******") can be anybody's: null. */
+const wholeName = (name: string | null | undefined): string[] | null => {
+   const words = nameWords(name ?? '');
+   return words.length && !words.some((w) => w.masked) ? words.map((w) => w.letters) : null;
+};
+/** Is every word of it a test word? "Joe Sample" and "Testa" are people. Pure. */
+export const isTestName = (name: string | null | undefined): boolean => {
+   const words = wholeName(name);
+   return !!words && words.some((w) => TEST_NAME.test(w)) && words.every((w) => TEST_NAME.test(w) || BESIDE_TEST.test(w));
+};
+/** "TEST-03", "SAMPLE 1". Pure. */
+export const isTestNumber = (no: string | null | undefined): boolean => !!wholeName(no)?.every((w) => TEST_NUMBER.test(w));
+/**
+ * A paper made out to nobody, or null. A real person can be called Juan Dela Cruz: such a name counts only on a paper that has
+ * to be their own (`own`), next to an account in another name. With no name on the account yet, nothing is said about it. Pure.
+ */
+export const nameSign = (names: ReadonlyArray<string | null | undefined>, numbers: ReadonlyArray<string | null | undefined>, o: { account?: string | null; own: boolean }): string | null => {
+   const others = names.filter((n): n is string => !!n?.trim() && nameLevel(n, o.account) !== 'same');
+   const test = others.find(isTestName);
+   if (test) return `The name on it is a test name, as on a page made to try out a program: ${quoted(test)}. It is not made out to a real person.`;
+   const no = numbers.find(isTestNumber);
+   if (no) return `The employee number on it is a test number: ${quoted(no)}. Look at it closely.`;
+   const example = o.own && o.account ? others.find((n) => EXAMPLE_PERSON.test(wholeName(n)?.join(' ') ?? '')) : undefined;
+   return example ? `The name on it is one used in examples: ${quoted(example)}, and the account has another name. Look at it closely.` : null;
+};
 
 // ── addresses ────────────────────────────────────────────────────────────────────────────────────────────
 const plain = (s: string) =>
@@ -93,13 +134,15 @@ export const addressSign = (addresses: readonly string[], o: { payPaper: boolean
    const bare = o.payPaper && o.nobody ? addresses.find(isPlainAddress) : undefined;
    return bare ? `No company name is printed on it, only a general address: ${quoted(bare)}. ${check}` : null;
 };
-/** An address on a photo that is worth a second read before anybody is told. Pure. */
-export const worthSecondLook = (p: Printed): boolean => p.addresses.some((a) => isExampleAddress(a) || (p.company === null && isPlainAddress(a)));
-/** What stays after it: the example address only when both saw one, a company when either did. Pure. */
+/** An address or a name on a photo that is worth a second read before anybody is told. Pure. */
+export const worthSecondLook = (p: Printed): boolean => isTestName(p.name) || isTestNumber(p.employeeNo) || p.addresses.some((a) => isExampleAddress(a) || (p.company === null && isPlainAddress(a)));
+/** What stays after it: a test name or an example address only when both saw one, a company when either did. Pure. */
 export const afterSecondLook = (first: Printed, second: Printed): Printed => ({
    ...first,
    addresses: second.addresses.some(isExampleAddress) ? first.addresses : first.addresses.filter((a) => !isExampleAddress(a)),
-   ...(first.company !== undefined ? { company: first.company ?? second.company ?? null } : {})
+   ...(first.company !== undefined ? { company: first.company ?? second.company ?? null } : {}),
+   ...(isTestName(first.name) && !isTestName(second.name) ? { name: null } : {}),
+   ...(isTestNumber(first.employeeNo) && !isTestNumber(second.employeeNo) ? { employeeNo: null } : {})
 });
 
 // ── days ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,8 +255,15 @@ export type PaperSeen = {
    printed?: readonly Printed[] | null;
    /** The day we got it (Manila). */
    sentDay: string;
+   /** The name on the account, from the ID check. Not known yet = names real people have too are left alone. */
+   account?: string | null;
 };
-/** Everything on one paper that can't be real, in words for the team: days first, then the address. [] = nothing. Pure. */
+/** Whose paper it is, on the field that says so. A nickname or a profile name is what somebody typed for fun. */
+const WHOSE = /^(?:(?:employee|account|member|contractor|customer|payee|full)(?:_holder)?_name|account_holder|employee)$/i;
+const EMPLOYEE_NO = /^(?:employee|emp|staff|payroll|personnel)_?(?:no|number|id|code)$/i;
+/** These can be in somebody else's name: a bill of the father, a receipt from a sister. */
+const NOT_THEIR_OWN = new Set(['', 'other', 'remittance', 'business_permit']);
+/** Everything on one paper that can't be real, in words for the team: the name, the days, the address. [] = nothing. Pure. */
 export const madeUpSigns = (p: PaperSeen): string[] => {
    const x = obj(p.extracted);
    const read = x.readable !== false;
@@ -228,6 +278,9 @@ export const madeUpSigns = (p: PaperSeen): string[] => {
       if (words && !out.has(what)) out.set(what, words);
    };
 
+   const keyed = (key: RegExp) => fields.filter((f) => key.test(String(f.key ?? ''))).map((f) => str(f.value));
+   const names = [...(read ? [str(x.holder_name), ...list(x.accounts).map((a) => str(a.holder_name))] : []), ...keyed(WHOSE), ...printed.map((q) => q.name)];
+   say('name', nameSign(names, [...keyed(EMPLOYEE_NO), ...printed.map((q) => q.employeeNo)], { account: p.account, own: read && !NOT_THEIR_OWN.has(type) }));
    for (const { paid } of printed) {
       // On a paper our reader could not use, the shared one looked for the stamp on payslips and receipts only.
       if (!paid || (read && !PAID_PAPERS.has(type))) continue;
@@ -273,6 +326,8 @@ export const toPrinted = (raw: unknown): Printed => {
    return {
       addresses: (Array.isArray(r.addresses) ? r.addresses : []).flatMap((a) => none(a) ?? []).slice(0, 6),
       ...('company' in r ? { company: none(r.company) } : {}),
+      ...(none(r.name) ? { name: none(r.name) } : {}),
+      ...(none(r.employee_no) ? { employeeNo: none(r.employee_no) } : {}),
       ...(words ? { paid: { words, date: dayOf(paid.date), printed: none(paid.printed) } } : {})
    };
 };

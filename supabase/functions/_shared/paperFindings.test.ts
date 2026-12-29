@@ -75,3 +75,9 @@ Deno.test('a date or address that can not be real, on any saved paper: a red lin
    assertEquals(personFlags(papersSeen([statement(late, { created_at: '2026-11-27T04:00:00Z' })])).length, 1);
    assertEquals(personFlags(papersSeen([statement(late, { created_at: '2026-12-21T04:00:00Z' })])), []);
 });
+
+Deno.test('a test name on a paper saved before this check is found at the next look, once for two copies', () => {
+   const slip = { doc_type: 'payslip', extracted: { readable: true, holder_name: 'TESTING 3 TESTING 3 SAMPLE 3', payslip: { employer: 'Tiny Shop' } }, doc_checks: { hold: ['old'] }, created_at: '2026-11-27T04:00:00Z' } as Partial<SavedPaper>;
+   const lines = personFlags(papersSeen([statement({}, slip), statement({}, { ...slip, doc_checks: null })]));
+   assertEquals([lines.length, lines[0]?.includes('test name')], [1, true]);
+});

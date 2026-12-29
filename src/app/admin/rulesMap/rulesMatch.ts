@@ -357,7 +357,7 @@ const CHECK_RULE: Record<string, [string, string]> = {
    edited: ['f_edit', 'Signs of editing'],
    reused: ['f_edit', 'Used before'],
    sample: ['f_sample', 'Says itself it is not real'],
-   made_up: ['f_edit', 'A date or address that can’t be real']
+   made_up: ['f_edit', 'A name, date or address that can’t be real']
 };
 const PAPER_CODE: Record<string, string> = {
    short_history: 'f_short',

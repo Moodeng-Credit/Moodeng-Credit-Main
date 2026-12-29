@@ -349,7 +349,7 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const garbled = (grade as { garbled_print?: string } | null | undefined)?.garbled_print;
    // Nor what a sample paper prints about itself.
    const sample = (grade as { sample_paper?: { line?: string } } | null | undefined)?.sample_paper?.line;
-   // Nor a date or an address that can't be real (paperFake.ts): a question would say what to change.
+   // Nor a name, a date or an address that can't be real (paperFake.ts): a question would say what to change.
    const madeUp = (grade as { made_up_paper?: string } | null | undefined)?.made_up_paper;
    const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
    return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && !f.startsWith(LYING_MARK) && f !== leftOut && f !== late && f !== backup && f !== garbled && f !== sample && f !== madeUp))];

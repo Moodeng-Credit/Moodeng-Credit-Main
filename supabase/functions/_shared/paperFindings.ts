@@ -96,7 +96,7 @@ export type PersonPapers = {
    history: SeenPayment[];
    /** One of their files carries the AI stamp. */
    stamped: boolean;
-   /** Dates and addresses that can't be real on one of their papers (paperFake.ts), each once. */
+   /** Names, dates and addresses that can't be real on one of their papers (paperFake.ts), each once. */
    madeUp: string[];
 };
 /** What was found when it came. A copy from before this check: its days and addresses are looked at now. Pure. */

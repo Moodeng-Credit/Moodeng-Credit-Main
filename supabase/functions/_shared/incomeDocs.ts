@@ -4983,7 +4983,7 @@ export const analyseIncomeDocument = async (
    }
    // A day still to come, an example address (paperFake.ts, George 2026-12-29). Red like a mark in the file: the team looks,
    // nothing approves itself, nobody is turned down by it, and the borrower hears nothing about it.
-   const madeUp = madeUpSigns({ docType: doc.doc_type, extracted: full, printed: print?.printed, sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()) });
+   const madeUp = madeUpSigns({ docType: doc.doc_type, extracted: full, printed: print?.printed, sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()), account: kyc?.full_name });
    if (madeUp.length) {
       fileFakeFlags.push(...madeUp.map(madeUpFlag));
       fileWarnings = [fileWarnings, ...madeUp.map((s) => `🔴 ${s}`)].filter(Boolean).join('\n');

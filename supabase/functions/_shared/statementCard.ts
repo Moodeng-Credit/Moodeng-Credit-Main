@@ -110,7 +110,7 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
    const clash = clashOf(s);
    const stamped = o.stamped || stampedFile(s);
    const madeUp = madeUpOnFile(s) ?? o.madeUp ?? null;
-   const worries = [...known, ...(madeUp ? ['a date or address that can’t be real'] : []), ...(stamped ? ['an AI stamp on a file'] : []), ...(web.length && !known.includes('maybe betting') ? ['maybe betting'] : []), ...(unnamed.length ? ['payments with no name'] : [])];
+   const worries = [...known, ...(madeUp ? ['a name, date or address that can’t be real'] : []), ...(stamped ? ['an AI stamp on a file'] : []), ...(web.length && !known.includes('maybe betting') ? ['maybe betting'] : []), ...(unnamed.length ? ['payments with no name'] : [])];
    const summary = worries.length ? `${clash || madeUp || stamped ? '🔴' : '🟡'} Look at: ${worries.join(', ')}` : '✅ Nothing to worry about';
    const top = [head, o.who ? `👤 ${o.who}` : null, summary].filter(Boolean).join('\n');
 

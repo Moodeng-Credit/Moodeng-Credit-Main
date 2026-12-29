@@ -2,7 +2,7 @@
 // What can't be real on one paper: a day still to come, an example address. Every person, company and address is made up.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { addressSign, dayPrinted, dayThatIsNone, isExampleAddress, madeUpSigns, namesNobody, paidTooEarly, paymentToCome, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
+import { addressSign, afterSecondLook, dayPrinted, dayThatIsNone, isExampleAddress, isTestName, isTestNumber, madeUpSigns, nameSign, namesNobody, paidTooEarly, paymentToCome, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
 
 const SENT = '2026-11-27';
 const signs = (docType: string | null, extracted: Record<string, unknown>, printed: Parameters<typeof madeUpSigns>[0]['printed'] = null, sentDay = SENT) => madeUpSigns({ docType, extracted, printed, sentDay });
@@ -140,4 +140,47 @@ Deno.test('the last days of December printed with next year, as GCash on an iPho
    assertEquals([asOf('Dec 20, 2027', '2026-12-29'), asOf('Dec 29, 2028', '2026-12-29'), asOf('Dec 29, 2026', '2026-11-27')], [1, 1, 1]);
    assert(row('2026-12-29', 'Dec 29, 2026', '2026-11-27'));
    assert(paidTooEarly({ paid: 'PAID', pay_date: '2026-12-31', printed: 'Dec 31, 2026' }, '2026-11-27'));
+});
+
+Deno.test('a test name is one only when every word of it is', () => {
+   for (const n of ['TESTING 3 TESTING 3 SAMPLE 3', 'Testing', 'Test3', 'Test, Employee A.', 'SAMPLE', 'Dummy User', 'Sample Name']) assertEquals(isTestName(n), true, n);
+   for (const n of ['Joe Sample', 'Lina Testa', 'Demo Santos', 'Rosa T. Villar', 'DEMO******', 'T*** S*****', 'Employee Name', 'Customer', '', null]) assertEquals(isTestName(n), false, String(n));
+   for (const n of ['TEST-03', 'TEST03', 'sample 1', 'TESTING']) assertEquals(isTestNumber(n), true, n);
+   for (const n of ['DEMO-12', 'T-03', 'TSTG-0412', '000123', 'EMP-TEST-1', 'N/A', null]) assertEquals(isTestNumber(n), false, String(n));
+});
+
+Deno.test('a payslip from a test page: the name first, and one line for one paper', () => {
+   const slip = (holder_name: string | null, employee_no: string | null = null, account: string | null = null) =>
+      madeUpSigns({ docType: 'payslip', sentDay: SENT, account, extracted: { readable: true, holder_name, payslip: { employer: 'Tiny Shop' }, fields: employee_no ? [{ key: 'employee_no', label: 'Employee No.', value: employee_no }] : [] } });
+   assertEquals(slip('TESTING 3 TESTING 3 SAMPLE 3', 'TEST-03').length, 1);
+   assertStringIncludes(slip('TESTING 3 TESTING 3 SAMPLE 3', 'TEST-03')[0], 'The name on it is a test name, as on a page made to try out a program: “TESTING 3 TESTING 3 SAMPLE 3”');
+   assertStringIncludes(slip('Lina Villar', 'TEST-03')[0], 'The employee number on it is a test number: “TEST-03”');
+   assertEquals(slip('Lina Villar', '20-0113'), []);
+   // On any paper, also one our reader could not use, and before anything else on it.
+   assertStringIncludes(signs('gcash_history', { readable: true, holder_name: 'Dummy Account' })[0], '“Dummy Account”');
+   const unread = signs(null, { readable: false }, [{ addresses: ['123 Main Street, Anytown'], name: 'Sample Employee' }]);
+   assertEquals([unread.length, unread[0].includes('“Sample Employee”')], [2, true]);
+});
+
+Deno.test('a name from examples that real people have too: only on their own paper, next to an account in another name', () => {
+   const said = (account: string | null, own = true, name = 'Juan P. Dela Cruz') => nameSign([name], [], { account, own }) !== null;
+   assertEquals([said('Lina Villar'), said('Lina Villar', true, 'DELA CRUZ, JUAN'), said('Lina Villar', true, 'John Doe')], [true, true, true]);
+   assertEquals(said('Juan Perez Dela Cruz'), false); // it is them
+   assertEquals(said(null), false); // no ID check yet: nothing to compare with
+   assertEquals(said('Lina Villar', false), false); // a bill can be the father's
+   for (const n of ['Juan Miguel Dela Cruz', 'Juan Cruz', 'Maria Dela Cruz', 'John Dorado']) assertEquals(said('Lina Villar', true, n), false, n);
+   // Somebody whose real name is a word like these.
+   assertEquals(nameSign(['Sample, Tester'], [], { account: 'Tester Sample', own: true }), null);
+   // The whole way: a father's electric bill, their own payslip.
+   const on = (docType: string) => madeUpSigns({ docType, sentDay: SENT, account: 'Lina Villar', extracted: { readable: true, holder_name: 'Juan Dela Cruz', payslip: { employer: 'Tiny Shop' } } }).length;
+   assertEquals([on('other'), on('remittance'), on('payslip'), on('gcash_history')], [0, 0, 1, 1]);
+});
+
+Deno.test('a test name on a photo counts only when the second read sees one too', () => {
+   const first = toPrinted({ addresses: [], company: 'Tiny Shop', name: 'TESTING 3', employee_no: 'TEST-03' });
+   assertEquals([first.name, first.employeeNo, worthSecondLook(first)], ['TESTING 3', 'TEST-03', true]);
+   assertEquals(worthSecondLook(toPrinted({ addresses: [], company: 'Tiny Shop', name: 'Lina Villar', employee_no: '20-0113' })), false);
+   const kept = afterSecondLook(first, toPrinted({ addresses: [], name: 'Testing 3', employee_no: 'T3ST-03' }));
+   assertEquals([kept.name, kept.employeeNo], ['TESTING 3', null]);
+   assertEquals(afterSecondLook(first, toPrinted({ addresses: [], name: 'Tessie Ting' })).name, null);
 });

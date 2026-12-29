@@ -114,7 +114,7 @@ export const statementEligOf = (row: StatementRow | null, fresh: boolean): State
 /** The reasons it adds (never a reject; a person decides). Pure. */
 export const statementReasons = (s: StatementElig | null | undefined): string[] => {
    if (!s) return [];
-   const first = [...(s.clash ? ['two histories of one bank that can’t both be true'] : []), ...(s.madeUp ? ['a date or an address on their history that can’t be real'] : []), ...(s.stamp ? ['an AI stamp on a file of their history'] : [])];
+   const first = [...(s.clash ? ['two histories of one bank that can’t both be true'] : []), ...(s.madeUp ? ['a name, a date or an address on their history that can’t be real'] : []), ...(s.stamp ? ['an AI stamp on a file of their history'] : [])];
    if (!s.fresh || s.status !== 'complete') return [...first, s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
    const out: string[] = [...first];
    if (s.betHold) out.push('betting over the line in their history');

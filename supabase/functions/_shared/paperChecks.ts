@@ -4,7 +4,7 @@
 //           read a second time first (secondName.ts). Bills and medical papers may be in another name: the app asks whose.
 //   recent  how old the paper is.
 //   real    not made with AI, not saved by a photo editor, not a file another account sent.
-//   made up a day still to come, an example address (paperFake.ts): what can't be real on this one paper.
+//   made up a test name, a day still to come, an example address (paperFake.ts): what can't be real on this one paper.
 //   loans   every loan a payslip lists, also the ones it could not take from the pay. Shown to the team, never a hold.
 //
 // `hold` = the checks that failed. It never turns anyone down: with telegram_bot_settings.paper_checks on, the paper waits
@@ -35,7 +35,7 @@ export type PaperChecks = {
    /** Only with 'sample': what is printed on it (samplePaper.ts). */
    sample?: string[];
    /**
-    * Dates and addresses that can't be real (paperFake.ts), in the team's words. With 'made_up' they hold the paper. Without
+    * Names, dates and addresses that can't be real (paperFake.ts), in the team's words. With 'made_up' they hold the paper. Without
     * it (an unreadable photo between the pages of a money history) they are only told to the team, like the tag above.
     */
    made_up?: string[];
@@ -139,7 +139,7 @@ export const withMadeUp = (c: PaperChecks | null, signs: readonly string[], hold
 
 export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    const x = obj(i.extracted);
-   const signs = madeUpSigns({ docType: i.docType, extracted: x, printed: i.printed, sentDay: manilaDay(i.sentAt) });
+   const signs = madeUpSigns({ docType: i.docType, extracted: x, printed: i.printed, sentDay: manilaDay(i.sentAt), account: i.idName });
    if (x.readable === false) return withMadeUp(withFileTag(i.madeWith), signs);
    const type = i.docType ?? str(x.doc_type);
    const kept = obj(x.name_read);
@@ -207,7 +207,7 @@ const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 /** "2025-11-30" → "Nov 30, 2025". */
 const dayWords = (d: string) => (isDay(d) ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : d);
-/** The dates and addresses that can't be real, as one part of a line: no capital, no full stop. Null = none. Pure. */
+/** The names, dates and addresses that can't be real, as one part of a line: no capital, no full stop. Null = none. Pure. */
 export const madeUpWords = (c: Pick<PaperChecks, 'made_up'>): string | null =>
    c.made_up?.length ? c.made_up.map((s) => `${s.charAt(0).toLowerCase()}${s.slice(1).replace(/\.$/, '')}`).join('; ') : null;
 /** A paper that may not be real at all: red for the team, not only "a person must look". Pure. */
@@ -237,7 +237,7 @@ export const holdWords = (c: PaperChecks): string[] =>
             if (madeWithTool(c.sample)) return `the photo file itself says it was made with ${madeWithTool(c.sample)}`;
             return `it says itself it is a sample or not official: “${cut((c.sample ?? [])[0] ?? '')}”`;
          case 'made_up':
-            return madeUpWords(c) ?? 'a date or an address on it can’t be real';
+            return madeUpWords(c) ?? 'a name, a date or an address on it can’t be real';
       }
    });
 /** "Loans on this payslip: ₱18,088 taken from the pay, ₱12,681 more due but not taken." Pure. */
