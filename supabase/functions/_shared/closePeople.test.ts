@@ -3,7 +3,7 @@ import { assertEquals, assertRejects, assertStringIncludes } from 'https://deno.
 import { answerOf, askAbout, sendDraft, turnsOf } from './closeAsk.ts';
 import { autoFor, nextQuiet } from './closeAuto.ts';
 import { type AutoFacts, type CardInput, closeBoard, closeCard, type Follow, jobWords, leftLine, type StuckPerson, TOP, wantsWords } from './closeBoard.ts';
-import { byDay, type ChatRead, forAll, type Heard, nextFor, nextLook, nextSend, runFollows, startFollow } from './closeWork.ts';
+import { byDay, type ChatRead, forAll, type Heard, lookAtAll, nextFor, nextLook, nextSend, queueOnly, runFollows, startFollow } from './closeWork.ts';
 import type { PathFacts } from './personPath.ts';
 import { reminderText } from './personUpdate.ts';
 import type { Look } from './personUpdateSend.ts';
@@ -194,7 +194,7 @@ function db(o: { look?: Look; follows?: Row[]; updates?: Row[]; claim?: string |
       const data = table === 'ai_follow' ? (o.follows ?? []) : table === 'person_updates' ? (o.updates ?? []) : [];
       // deno-lint-ignore no-explicit-any
       const q: any = {};
-      for (const m of ['select', 'eq', 'is', 'lte', 'lt', 'gt', 'in', 'order', 'limit']) q[m] = () => q;
+      for (const m of ['select', 'eq', 'is', 'lte', 'lt', 'gt', 'gte', 'in', 'order', 'limit']) q[m] = () => q;
       for (const m of ['insert', 'update', 'upsert', 'delete']) q[m] = (v: unknown) => (log.push([`${table}.${m}`, v]), q);
       q.maybeSingle = () => Promise.resolve({ data: table === 'close_boards' && o.board ? { read_at: h(1), new_others: 0, people: o.board } : null, error: null });
       q.single = () => Promise.resolve({ data: { id: 'u2' }, error: null });
@@ -412,4 +412,45 @@ Deno.test('Claude’s own words: the same rules, its name on it, and a dry run s
    assertEquals([dry.done, dry.said.length, dry.saved.length], [{ ok: true, ways: [], would: 'Messenger' }, 0, 0]);
    assertEquals((await say({ board: listed(), heard: quietFor(3) })).done, { ok: false, reason: 'heard_lately' });
    assertEquals((await say({ board: [], heard: quietFor(30) })).done, { ok: false, reason: 'own_card' });
+});
+
+// ── the list and the dots: one read ──
+const LISTED = [person(), person({ user_id: `${ID.slice(0, -1)}2`, name: 'Ben Cruz' })];
+const dotsOf = (id: string) => path({ user_id: id });
+/** `missing` = who comes without dots. `fault` = what admin_stuck_page says instead of an answer. */
+function lists(o: { missing?: string[]; fault?: { code: string; message: string } } = {}) {
+   const s = db();
+   const rpc = async (name: string, args: { p_users?: string[] }) => {
+      const other = await s.rpc(name, args);
+      if (name === 'admin_stuck_page')
+         return o.fault ? { data: null, error: o.fault } : { data: LISTED.map((p) => (o.missing?.includes(p.user_id) ? p : { ...p, path: dotsOf(p.user_id) })), error: null };
+      if (name === 'admin_stuck_people') return { data: LISTED, error: null };
+      return name === 'admin_people_paths' ? { data: args.p_users?.map(dotsOf), error: null } : other;
+   };
+   const asked = () => s.log.filter(([n]) => n.startsWith('admin_')).map(([n, a]) => [n, (a as { p_users?: string[] }).p_users?.length ?? 0]);
+   return { ...s, rpc, asked };
+}
+const NOT_THERE = { code: 'PGRST202', message: 'Could not find the function public.admin_stuck_page(p_days) in the schema cache' };
+
+Deno.test('the list brings the dots along: one call, and the same cards and post as from two', async () => {
+   const one = lists();
+   const two = lists({ fault: NOT_THERE });
+   const cards = await lookAtAll(one, { save: false }, NOW);
+   assertEquals(cards.people.map((p) => p.name).sort(), ['Ana Reyes', 'Ben Cruz']);
+   assertEquals(cards, await lookAtAll(two, { save: false }, NOW));
+   assertEquals(one.asked(), [['admin_stuck_page', 0]]);
+   assertEquals(two.asked(), [['admin_stuck_page', 0], ['admin_stuck_people', 0], ['admin_people_paths', 2]]);
+   assertEquals(await queueOnly(lists(), true, NOW), await queueOnly(lists({ fault: NOT_THERE }), true, NOW));
+});
+
+Deno.test('who came without dots is asked for, and nobody else', async () => {
+   const s = lists({ missing: [LISTED[1].user_id] });
+   assertEquals((await lookAtAll(s, { save: false }, NOW)).people.length, 2);
+   assertEquals(s.asked(), [['admin_stuck_page', 0], ['admin_people_paths', 1]]);
+});
+
+Deno.test('the list is too slow: it says so, and does not ask the older way on top', async () => {
+   const s = lists({ fault: { code: '57014', message: 'canceling statement due to statement timeout' } });
+   await assertRejects(() => lookAtAll(s, { save: false }, NOW), Error, 'statement timeout');
+   assertEquals(s.asked(), [['admin_stuck_page', 0]]);
 });

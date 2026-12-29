@@ -75,6 +75,9 @@ Telegram first (docs/STUCK_PEOPLE.md). Opening Home shows the last look at
 once; when it is older than that, a new one runs behind it. Kept for 3 days in `close_boards`, to say what moved since the
 look before.
 
+It reads everybody once: `public.admin_stuck_page` gives the list with the facts for the dots in it. Dots that did not come along are asked
+for (`admin_people_paths`). A database without that function: the list (`admin_stuck_people`) and all dots apart, as before.
+
 | Piece | Where |
 |---|---|
 | The shape of a card, shared with the browser | `_shared/closePeople.ts` |
