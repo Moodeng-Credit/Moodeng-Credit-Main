@@ -12,10 +12,7 @@ import { useAdminLive } from '@/app/admin/useAdminLive';
 // Approve for loan (decides their pending request if they have one, else approves them without a call). Someone who already
 // has a yes also gets Override reject, which takes it back.
 
-type ApprovalUser = Pick<
-   AdminDirectoryUser,
-   'id' | 'username' | 'user_role' | 'loan_access_status' | 'video_call_starts_at' | 'video_call_outcome'
->;
+type ApprovalUser = Pick<AdminDirectoryUser, 'id' | 'username' | 'user_role' | 'loan_access_status' | 'video_call_starts_at' | 'video_call_outcome'>;
 
 const STATUS_LABEL: Record<string, string> = {
    approved: 'Approved for loan',
@@ -71,9 +68,7 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
 
    return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
-         <span
-            className={`text-base font-black ${status === 'approved' ? 'text-emerald-300' : status === 'rejected' ? 'text-red-300' : 'text-[#c9a7ff]'}`}
-         >
+         <span className={`text-base font-black ${status === 'approved' ? 'text-emerald-300' : status === 'rejected' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>
             {STATUS_LABEL[status] ?? status}
             {callLabel ? ` · ${callLabel}${outcome ? ` (${outcome === 'attended' ? 'showed up' : 'no-show'})` : ''}` : ''}
          </span>
@@ -138,9 +133,7 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
             turn={turn}
             userId={user.id}
          />
-         {message ? (
-            <span className={`w-full text-sm font-bold ${message.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{message.text}</span>
-         ) : null}
+         {message ? <span className={`w-full text-sm font-bold ${message.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{message.text}</span> : null}
       </div>
    );
 }

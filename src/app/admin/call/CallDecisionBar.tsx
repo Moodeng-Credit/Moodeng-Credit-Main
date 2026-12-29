@@ -12,6 +12,8 @@ export interface CallSheetDecision {
    due: boolean;
    /** Not turned down: false for a rejection, and for a no-show, which can only be corrected. */
    open: boolean;
+   /** They can borrow already: a reject on the sheet takes that back. */
+   approved?: boolean;
    /** They came and can borrow: nothing left to decide, only to take it back. */
    decided?: boolean;
    /** What the last press on this person did. */

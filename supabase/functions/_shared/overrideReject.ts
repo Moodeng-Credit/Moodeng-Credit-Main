@@ -109,6 +109,8 @@ export const overrideReject = async (
    if (!done.ok) return no(done.summary);
 
    const notes: string[] = [];
+   // The request first: left behind, it could still be funded, and pressing again says "already rejected".
+   notes.push(await step('Their open request was NOT looked at, check it by hand', () => removeOpenRequests(svc, userId, actorId)));
    if (screenId) {
       const id = screenId;
       notes.push(
@@ -135,7 +137,6 @@ export const overrideReject = async (
          })
       );
    }
-   notes.push(await step('Their open request was NOT looked at, check it by hand', () => removeOpenRequests(svc, userId, actorId)));
    notes.push(
       await step('Not written to the log', async () => {
          const { error: logError } = await svc.from('admin_audit_logs').insert({
