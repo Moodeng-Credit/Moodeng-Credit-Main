@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { groupOf, isOver, type PipelineFacts, pipelineRow } from '@/app/admin/requestPipeline';
 import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 
 // Admin → the loan requests: the page and the menu use one answer, and a decision always gets a new one.
@@ -60,6 +61,22 @@ describe('the count in the menu', () => {
       expect(over.length).toBeGreaterThan(0);
       expect(idsOpen.p_users).toHaveLength(PIPELINE_FIXTURES.length - over.length);
       expect(idsOpen.p_users.some((id: string) => over.includes(id))).toBe(false);
+   });
+
+   it('whoever is left out can never be our move, whatever is wrong with their papers', () => {
+      const paper = PIPELINE_FIXTURES.flatMap((f) => f.papers ?? []).find((p) => p.state === 'waiting_team')!;
+      const funded = PIPELINE_FIXTURES.find((f) => f.funded)!.funded;
+      const removed = PIPELINE_FIXTURES.find((f) => f.removed)!.removed;
+      for (const fact of PIPELINE_FIXTURES)
+         for (const end of [
+            { funded, removed: null },
+            { funded: null, removed },
+            { funded, removed }
+         ]) {
+            const over = { ...fact, request: null, draft: null, papers: [paper], checks_failed: true, ...end } as PipelineFacts;
+            expect(isOver(over)).toBe(true);
+            expect(['funded', 'removed']).toContain(groupOf(pipelineRow(over)));
+         }
    });
 
    it('somebody funded who asked for a new loan still counts', async () => {

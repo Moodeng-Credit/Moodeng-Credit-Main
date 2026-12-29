@@ -7,6 +7,7 @@ import { openTabTalk, type TabTalk, type WorkCopy } from '@/app/admin/home/tabTa
 import { tryTwice } from '@/app/admin/home/tryTwice';
 import { forgetStuckPeople } from '@/app/admin/stuck/stuckApi';
 import { type AdminLiveTable, useAdminLiveReload } from '@/app/admin/useAdminLive';
+import { store } from '@/store/store';
 
 // Admin → Home, the worklist: one shared copy of the groups. The chips on every page, the sidebar badge and Home
 // all read this copy, so the work is read once and every number agrees. Kept while the tab is open, so coming back
@@ -86,7 +87,9 @@ export function createHomeWorkStore(
    const take = (copies: WorkCopy[]) => {
       for (const copy of copies) {
          const loader = loaderOf(copy.groups[0]?.key ?? '');
-         if (!loader || hasNewer(loader, copy.at) || isBefore(loader, copy.at)) continue;
+         if (!loader || isBefore(loader, copy.at)) continue;
+         // Every open tab answers a new one: what is on screen already is not drawn again.
+         if (hasNewer(loader, copy.at - 1)) continue;
          known.set(loader, { at: copy.at, ok: true });
          put(copy.groups);
       }
@@ -282,9 +285,10 @@ const onPress = (event: MouseEvent): void => {
 let connected = false;
 /** Once per tab, and only when the database said this is an admin: before that nothing is asked or heard. */
 const connectTabs = (): void => {
-   if (connected) return;
+   const adminId = store.getState().auth.user?.id;
+   if (connected || !adminId) return;
    connected = true;
-   const tabs = openTabTalk();
+   const tabs = openTabTalk(adminId);
    if (tabs) homeWork.connect(tabs, changedReader.pressed);
 };
 

@@ -92,6 +92,20 @@ describe('several admin tabs, one read', () => {
       expect(home.asked).toEqual({ requests: 1, bills: 1 });
    });
 
+   it('a copy that is on screen already is not drawn again', async () => {
+      const home = openTab();
+      openTab();
+      void home.store.refresh();
+      await settle();
+      const drawn = vi.fn();
+      home.store.subscribe(drawn);
+      const person = openTab();
+      void person.store.refresh();
+      await settle();
+      expect(totals(person.store)).toEqual([3, 1]);
+      expect(drawn).not.toHaveBeenCalled();
+   });
+
    it('the first tab, or one without this, reads for itself', async () => {
       const alone = openTab();
       void alone.store.refresh();

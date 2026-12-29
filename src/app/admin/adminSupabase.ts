@@ -9,7 +9,7 @@ import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { type PaidExtensionKind, paidExtensionNotice, type PaidExtensionQuote } from '@/app/admin/paidExtension';
 import { type PaperChecksLoad, withPaperChecks } from '@/app/admin/paperCheckLines';
 import type { PaperMark } from '@/app/admin/proof/linkMarks';
-import type { PipelineFacts } from '@/app/admin/requestPipeline';
+import { isOver, type PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
@@ -2995,7 +2995,7 @@ export async function listRequestPipeline(days = 7, { openOnly = false } = {}): 
       });
    }
    const all = await requestsAsked.rows;
-   const rows = openOnly ? all.filter((r) => r.request || r.draft || !(r.funded || r.removed)) : all;
+   const rows = openOnly ? all.filter((r) => !isOver(r)) : all;
    if (!rows.length) return rows;
    const checks = await adminPaperChecks(rows.map((r) => r.user_id));
    return rows.map((r) => withPaperChecks(r, r.user_id, checks));

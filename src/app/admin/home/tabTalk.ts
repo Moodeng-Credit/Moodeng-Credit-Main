@@ -26,11 +26,14 @@ export interface TabTalk {
    hear: (listener: (word: TabWord) => void) => void;
 }
 
-/** The other admin tabs of this browser, or null where the browser can't do it: each tab then reads for itself. */
-export function openTabTalk(): TabTalk | null {
+/**
+ * The other tabs of this browser where the same admin is signed in, or null where the browser can't do it: each tab then
+ * reads for itself.
+ */
+export function openTabTalk(adminId: string): TabTalk | null {
    if (typeof BroadcastChannel === 'undefined') return null;
    // Only tabs that run the same version understand each other: another one may write its lists down differently.
-   const channel = new BroadcastChannel(`moodeng-admin-work ${runningBuild() ?? 'dev'}`);
+   const channel = new BroadcastChannel(`moodeng-admin-work ${adminId} ${runningBuild() ?? 'dev'}`);
    return {
       say: (word) => {
          try {
