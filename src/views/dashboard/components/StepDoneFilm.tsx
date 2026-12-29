@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useFilmStill } from '@/components/waiting/filmLoad';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
+
+// The jump is over long before this. A film that does not load, or hangs, must not keep the rosette away.
+const ROSETTE_AT_LATEST_MS = 3000;
 
 /**
  * A sign-up step is done: she crouches, fires two party poppers, jumps like a star and lands. The purple rosette with
@@ -13,6 +16,10 @@ import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 export function StepDoneFilm() {
    const still = useFilmStill();
    const [landed, setLanded] = useState(false);
+   useEffect(() => {
+      const timer = window.setTimeout(() => setLanded(true), ROSETTE_AT_LATEST_MS);
+      return () => window.clearTimeout(timer);
+   }, []);
    return (
       <span className="absolute bottom-0 left-1/2 block -translate-x-1/2">
          <MoodengFilm box={{ width: 'min(calc(100vw - 24px), 344px)' }} onEnd={() => setLanded(true)} scene={WAIT_FILMS.stepDone} />

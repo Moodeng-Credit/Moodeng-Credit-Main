@@ -339,6 +339,22 @@ describe('a sign-up step is done', () => {
       await act(async () => root.unmount());
    });
 
+   it('still gives her the rosette when the film never loads', async () => {
+      vi.useFakeTimers();
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      await act(async () => root.render(h(StepCelebration, { ...props, image: CONNECT_HIPPOS.approved })));
+      const rosette = () => box.querySelector('img[src$="rosette.webp"]')!.className;
+      const sheet = [...box.querySelectorAll('[data-film="burst"] img')].find((img) => img.getAttribute('src')?.endsWith('/burst.webp'))!;
+      await act(async () => sheet.dispatchEvent(new Event('error')));
+      // Not in the middle of a jump that may still come.
+      await act(async () => vi.advanceTimersByTime(filmTimeline(WAIT_FILMS.stepDone).totalMs));
+      expect(rosette()).toContain('opacity-0');
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(rosette()).not.toContain('opacity-0');
+      await act(async () => root.unmount());
+   });
+
    it('stands still with the rosette at once with motion turned off', () => {
       motionOff(true);
       const html = page({ image: CONNECT_HIPPOS.approved });

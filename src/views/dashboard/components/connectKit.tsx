@@ -554,7 +554,12 @@ export function StepCelebration({
                      src={image}
                   />
                )}
-               <span className="connect-celebrate-pop absolute -bottom-2 right-0 grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024]">
+               <span
+                  className={`connect-celebrate-pop absolute grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024] ${
+                     // Beside her in the jump film: her foot and the popper in her hand stay free.
+                     cheers ? '-bottom-3 -right-9' : '-bottom-2 right-0'
+                  }`}
+               >
                   <Check aria-hidden="true" className="size-8" strokeWidth={3} />
                </span>
             </span>
