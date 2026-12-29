@@ -27,6 +27,8 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { OPEN_WORD } from '@/components/guide/openWord';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
+import SlideToSend from '@/components/slide/SlideToSend';
+import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -34,8 +36,6 @@ import { FILMS } from '@/components/waiting/films';
 import { preloadFilms } from '@/components/waiting/filmLoad';
 import { FlightStage } from '@/components/waiting/FlightStage';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
-import SlideToSend from '@/components/slide/SlideToSend';
-import { useMoneySlide } from '@/components/slide/useMoneySlide';
 import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
