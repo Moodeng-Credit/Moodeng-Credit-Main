@@ -191,7 +191,13 @@ const lookUpPeople = async (handles: string[], emails: string[], ids: string[]):
  */
 export type TeamPost = { text: string; team: boolean; about: string[]; mentioned: string[] };
 
-export const teamPost = async (chatId: unknown, text: string, aboutUserIds: string[] = []): Promise<TeamPost> => {
+export const teamPost = async (
+   chatId: unknown,
+   text: string,
+   aboutUserIds: string[] = [],
+   // ownNames: the post shows the Facebook names itself, so no lines are added.
+   opts: { ownNames?: boolean } = {}
+): Promise<TeamPost> => {
    const plain: TeamPost = { text, team: false, about: [], mentioned: [] };
    try {
       if (chatId == null || !text) return plain;
@@ -201,7 +207,7 @@ export const teamPost = async (chatId: unknown, text: string, aboutUserIds: stri
       const people = await lookUpPeople(handles.flatMap(handleForms), emails, aboutUserIds.slice(0, MAX_MENTIONS));
       const picked = pickPeople(text, people, aboutUserIds);
       return {
-         text: addFacebookLines(text, picked),
+         text: opts.ownNames ? text : addFacebookLines(text, picked),
          team: true,
          about: aboutUserIds.filter((id) => picked.some((p) => p.id === id)),
          mentioned: picked.map((p) => p.id).filter((id) => !aboutUserIds.includes(id))

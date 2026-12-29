@@ -137,7 +137,8 @@ const postLoginFeed = async (details: {
       await fetch(webhook, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json' },
-         body: JSON.stringify({ embeds: [embed] })
+         // 4096 = no notification: a list to look through, not something that rings.
+         body: JSON.stringify({ embeds: [embed], flags: 4096 })
       });
    } catch {
       // Swallow — the login feed is best-effort and must not break session logging.

@@ -181,6 +181,24 @@ export const answerNotes = (a: AnswerRow): string[] => {
    return out;
 };
 
+/** Their latest pre-screening card, when it is in this chat: the paper questions go under it. Never throws. */
+export const preScreenCardIn = async (svc: SupabaseClient, userId: string, chat: number | string): Promise<number | null> => {
+   try {
+      const { data } = await svc
+         .from('pre_screenings')
+         .select('team_card')
+         .eq('user_id', userId)
+         .not('team_card', 'is', null)
+         .order('created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const card = (data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;
+      return card?.chat && card.msg && String(card.chat) === String(chat) ? card.msg : null;
+   } catch {
+      return null;
+   }
+};
+
 export const teamCardText = (input: {
    name: string;
    username: string | null;
@@ -190,7 +208,7 @@ export const teamCardText = (input: {
 }): string => {
    const who = input.username ? `${input.name} (@${input.username})` : input.name;
    const lines = [
-      `🎥 Video answers: ${who}`,
+      `🎬 Paper questions: ${who}`,
       input.context === 'new' ? 'New borrower, before their call' : 'Existing borrower, with a loan request'
    ];
    for (const a of input.answers) {
@@ -611,7 +629,12 @@ export const videoDeps = (svc: SupabaseClient, token: string): VideoDeps => ({
          await callTelegramApi('editMessageText', { ...payload, message_id: msg.msg }, { aboutUserIds: [userId] });
          return msg;
       }
-      const sent = await callTelegramApi<{ message_id: number }>('sendMessage', payload, { aboutUserIds: [userId] });
+      const replyTo = await preScreenCardIn(svc, userId, chat);
+      const sent = await callTelegramApi<{ message_id: number }>(
+         'sendMessage',
+         { ...payload, ...(replyTo ? { reply_to_message_id: replyTo, allow_sending_without_reply: true } : {}) },
+         { aboutUserIds: [userId] }
+      );
       return { chat: String(chat), msg: sent.message_id };
    },
    isAdmin: async (userId) => {
