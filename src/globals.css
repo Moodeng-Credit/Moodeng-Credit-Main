@@ -1561,6 +1561,40 @@ html[lang='id'] .connect-bubble-in > h3 {
    }
 }
 
+/* The goodbye screen (src/components/goodbye): one heart rises once, then only a slow breath. */
+@keyframes moodengGoodbyeHeart {
+   0% {
+      opacity: 0;
+      transform: translate(-50%, 0) scale(0.4);
+   }
+
+   20% {
+      opacity: 1;
+      transform: translate(20%, -18%) scale(0.9);
+   }
+
+   70% {
+      opacity: 1;
+   }
+
+   100% {
+      opacity: 0;
+      transform: translate(285%, -330%) scale(1);
+   }
+}
+
+@keyframes moodengGoodbyeBreath {
+   to {
+      transform: scale(1.012);
+   }
+}
+
+@keyframes moodengGoodbyeDrift {
+   to {
+      transform: translate3d(14px, 0, 0);
+   }
+}
+
 @keyframes moodengStarBlink {
    from {
       opacity: 0.35;
@@ -1584,6 +1618,20 @@ html[lang='id'] .connect-bubble-in > h3 {
    animation: moodengPlaneBob 5.4s ease-in-out infinite;
 }
 
+.moodeng-goodbye-heart {
+   opacity: 0;
+   animation: moodengGoodbyeHeart 2.6s ease-out 1 both;
+}
+
+.moodeng-goodbye-breath {
+   transform-origin: 50% 100%;
+   animation: moodengGoodbyeBreath 2.2s ease-in-out infinite alternate;
+}
+
+.moodeng-goodbye-drift {
+   animation: moodengGoodbyeDrift 12s ease-in-out infinite alternate;
+}
+
 .moodeng-star {
    animation: moodengStarBlink 2.4s ease-in-out infinite alternate;
 }
@@ -1595,6 +1643,9 @@ html[lang='id'] .connect-bubble-in > h3 {
 
 @media (prefers-reduced-motion: reduce) {
    .moodeng-cloud,
+   .moodeng-goodbye-breath,
+   .moodeng-goodbye-drift,
+   .moodeng-goodbye-heart,
    .moodeng-plane-bob,
    .moodeng-plane-bob-calm,
    .moodeng-sparkle,

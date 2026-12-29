@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { useFilmStill } from '@/components/waiting/filmLoad';
@@ -17,11 +17,17 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
 export function MoodengFilm({
    scene,
    size = 170,
+   play = true,
+   onStart,
    onEnd,
    className = ''
 }: {
    scene: FilmScene;
    size?: number;
+   /** false: the first frame waits (for the words beside it, for example). */
+   play?: boolean;
+   /** Called when the film really starts to move. Never called with motion off. */
+   onStart?: () => void;
    /** Called when a film that plays once has reached its last frame. Never called for a loop. */
    onEnd?: () => void;
    className?: string;
@@ -29,7 +35,14 @@ export function MoodengFilm({
    const still = useFilmStill();
    const timeline = useMemo(() => filmTimeline(scene), [scene]);
    const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-   const playing = !still && loadedSrc === scene.src;
+   const playing = play && !still && loadedSrc === scene.src;
+   const onStartRef = useRef(onStart);
+   useEffect(() => {
+      onStartRef.current = onStart;
+   });
+   useEffect(() => {
+      if (playing) onStartRef.current?.();
+   }, [playing]);
    const scale = size / (scene.unit ?? FILM_HIPPO_HEIGHT);
    const box: CSSProperties = { width: Math.round(scene.w * scale), height: Math.round(scene.h * scale) };
 

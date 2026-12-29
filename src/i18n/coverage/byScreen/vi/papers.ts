@@ -904,5 +904,9 @@ export const viPapers: Record<string, string> = {
    'I have nothing else to send': 'Tôi không còn gì khác để gửi',
    'Or keep the limit you have': 'Hoặc giữ hạn mức hiện tại',
    'No more documents. Your limit stays the same.': 'Không cần thêm giấy tờ. Hạn mức của bạn giữ nguyên.',
-   'Keep my limit': 'Giữ hạn mức của tôi'
+   'Keep my limit': 'Giữ hạn mức của tôi',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'Hãy giữ gìn sức khỏe nhé.',
+   'Delete my account': 'Xóa tài khoản của tôi',
+   'Sign out': 'Đăng xuất'
 };

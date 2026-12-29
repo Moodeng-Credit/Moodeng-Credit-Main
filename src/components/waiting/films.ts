@@ -11,6 +11,7 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  *   watch                      looking out for a transfer that is on its way
  *   catch → caught             waiting for money to come in, then (only once it is there) the coin lands
  *   pay   → paid               paying back, then (only once it is paid) coins rain into the money box
+ *   thanks                     the goodbye screen: hat off, one bow, a paw on the heart (never on a money screen)
  *   coin                       a small turning coin for short "working on it" moments
  *
  * The sheets live in public/hippos/film. Frame numbers start at 0 and count along the rows.
@@ -206,6 +207,41 @@ const paid: FilmScene = {
    loop: false
 };
 
+/** Goodbye: the hat comes off and is held to the chest, one bow, the hat goes back on, a small wave, a paw on the heart. Once. */
+const thanks: FilmScene = {
+   name: 'thanks',
+   src: `${DIR}/thanks.webp`,
+   first: `${DIR}/thanks-first.webp`,
+   still: `${DIR}/thanks-still.webp`,
+   w: 264,
+   h: 306,
+   unit: 288,
+   cols: 4,
+   rows: 4,
+   steps: [
+      [0, 700],
+      1,
+      2,
+      3,
+      4,
+      [5, 280],
+      [6, 90],
+      [7, 1100],
+      [8, 90],
+      [9, 500],
+      10,
+      [11, 220],
+      [12, 320],
+      [13, 220],
+      [14, 200],
+      [13, 220],
+      [14, 200],
+      [15, 100]
+   ],
+   fps: 9,
+   loop: false
+};
+
 /** A gold coin that turns: the small "working on it" sign (in place of a spinning circle). */
 const coin: FilmScene = {
    name: 'coin',
@@ -222,5 +258,5 @@ const coin: FilmScene = {
    loop: true
 };
 
-export const FILMS = { pack, board, fly, snack, landed, watch, catch: catchLoop, caught, pay, paid, coin } as const;
+export const FILMS = { pack, board, fly, snack, landed, watch, catch: catchLoop, caught, pay, paid, thanks, coin } as const;
 export type FilmName = keyof typeof FILMS;
