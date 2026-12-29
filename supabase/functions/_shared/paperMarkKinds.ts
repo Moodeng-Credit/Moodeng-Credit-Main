@@ -7,12 +7,15 @@ export const MARK_KINDS = [
    'pay_in',
    'net_pay',
    'gross_pay',
+   'deductions',
    'employer',
    'name',
    'period',
    'loan',
+   'late',
    'betting',
    'big_in',
+   'big_out',
    'bill_total',
    'bill_month',
    'bill_before',
@@ -32,8 +35,21 @@ export type PaperMark = MarkBox & {
    page: number;
 };
 
-export const MAX_PHOTO_MARKS = 14;
-export const MAX_PDF_MARKS = 40;
+/** A dense phone history has about 45 lines. It was 14 and 40 until 2026-12-30: on one real page 25 more betting lines had none. */
+export const MAX_PHOTO_MARKS = 60;
+export const MAX_PDF_MARKS = 120;
+const FIRST_LIMITS = { photo: 14, pdf: 40 };
+/** The AI may count one or two it then repeats, and those are dropped: this close to the limit is full too. */
+const NEARLY = 2;
+
+/**
+ * Did the marks of a paper stop at the limit, so a line without one may still be worth a look? `version` 1 = made with the
+ * first, lower limits. Pure.
+ */
+export function marksFull(count: number, pdf: boolean, version: number): boolean {
+   const limit = version < 2 ? FIRST_LIMITS : { photo: MAX_PHOTO_MARKS, pdf: MAX_PDF_MARKS };
+   return count >= (pdf ? limit.pdf : limit.photo) - NEARLY;
+}
 const MAX_TEXT = 90;
 
 /** EXIF turns a phone photo when it is shown. One point of the stored picture → where a person sees it. Pure. */

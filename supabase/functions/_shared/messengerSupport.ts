@@ -6,6 +6,7 @@
 //       #web-support ticket with Reply / ✅ Resolve / Quick reply — exactly like a website chat.
 //     → first message of a conversation: an automatic reply (team online or offline, and a sign-up
 //       card for people who aren't Moodeng users yet).
+//     → from someone turned down for good: one kind final answer instead, never the reason (closedWords.ts).
 //   Team taps Reply in Discord → discord-interactions saves it as an 'agent' widget_messages row
 //     → trigger (migration 20261023140000) → sendpulse-events ?relay=1 → relayAgentReply() sends it
 //       on Messenger. A reply Meta refuses (outside its 24h window) is flagged in the admin Telegram chat.
@@ -13,8 +14,9 @@
 // Facebook confirmation traffic (MDNG codes, Get Started, bot button taps) and the "menu" keyword
 // (the SendPulse bot menu answers it) never become a ticket.
 import { adminUserUrl } from './adminCards.ts';
-import { PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
-import { HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
+import { closedAnswer, type ClosedKind, closedKindOf, type ClosedLoan, turnedDownForGood } from './closedWords.ts';
+import { oldLoanLeft, PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
+import { DAY_MIN, HOUR_MIN, sayOnce, unsay } from './sayOnce.ts';
 import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
@@ -125,7 +127,16 @@ export const buildAutoReply = (opts: {
    };
 };
 
-type Borrower = { id: string; username: string | null; email: string | null; display_name: string | null; cs: number | null };
+type Borrower = {
+   id: string;
+   username: string | null;
+   email: string | null;
+   display_name: string | null;
+   cs: number | null;
+   user_role?: string | null;
+   loan_access_status?: string | null;
+   loan_access_retry_at?: string | null;
+};
 
 // Their latest proof of income (moodeng.app/documents), so the team sees what a "why was my document
 // rejected?" message is about without looking it up. Team-only: never sent to the borrower.
@@ -249,6 +260,15 @@ export const findOrCreateConversation = async (
    return { conversation: data as Conversation, created: true };
 };
 
+/** Turned down for good: the kind answer just went out, they got it before, or the bot said nothing. */
+export type ClosedState = 'answered' | 'answered_before' | 'quiet';
+
+const CLOSED_LINES: Record<ClosedState, string> = {
+   answered: '🚫 Turned down for good. The bot gave the kind answer, with no reason. Never tell them why.',
+   answered_before: '🚫 Turned down for good. They got the kind answer before. Never tell them why.',
+   quiet: '🚫 Turned down for good. Never tell them why.'
+};
+
 // The Telegram ping for each new Page message: the team isn't signed in to the Page on their phones, so
 // Facebook never notifies them.
 export const buildMessengerPing = (opts: {
@@ -257,6 +277,8 @@ export const buildMessengerPing = (opts: {
    body: string;
    startsConversation: boolean;
    incomeDoc?: string | null;
+   /** Only for someone turned down for good. */
+   closed?: ClosedState | null;
 }) => {
    const who = opts.borrower
       ? [opts.borrower.display_name?.trim() || opts.facebookName || 'A borrower', opts.borrower.username ? `@${opts.borrower.username}` : null]
@@ -266,7 +288,7 @@ export const buildMessengerPing = (opts: {
    const head = opts.startsConversation ? `💬 New Messenger chat from ${who}` : `💬 ${who} on Messenger`;
    // A photo arrives as a long Facebook CDN link; the 📎 line already says there's one.
    const body = opts.body.replace(/https:\/\/\S*fbcdn\.net\S*/g, '').replace(/\n{2,}/g, '\n').trim();
-   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}Reply from the Discord ticket or the Page inbox.`;
+   const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}${opts.closed ? `${CLOSED_LINES[opts.closed]}\n` : ''}Reply from the Discord ticket or the Page inbox.`;
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]];
    if (opts.borrower) keyboard.push([{ text: '👤 Borrower in admin', url: adminUserUrl(opts.borrower.id, opts.borrower.username) }]);
    if (opts.incomeDoc) keyboard.push([{ text: '📄 Income docs', url: INCOME_DOCS_ADMIN_URL }]);
@@ -363,6 +385,95 @@ const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borro
 
 const RECENT_REPLY_MS = 30 * 60 * 1000;
 
+// Once per person. messenger_said keeps its rows, so a year really is a year.
+const CLOSED_ANSWER_KEY = 'closed_answer';
+const CLOSED_ANSWER_MIN = 365 * DAY_MIN;
+
+/** The kind final answer to send now, or null = send nothing. Pure. */
+export const closedAnswerFor = (o: {
+   user: Pick<Borrower, 'user_role' | 'loan_access_status' | 'loan_access_retry_at'> | null;
+   kind: ClosedKind;
+   locale: BotLocale;
+   firstName: string | null;
+   /** Switch telegram_bot_settings.closed_answer. */
+   on: boolean;
+   /** A person of the team wrote to them just now, or we can't tell. */
+   teamWroteRecently: boolean;
+}): string | null => (o.on && !o.teamWroteRecently && turnedDownForGood(o.user) ? closedAnswer(o.kind, o.locale, o.firstName) : null);
+
+// Their language: picked in the bot, else on the account.
+const localeOf = async (svc: Svc, contactId: string, userId: string | null): Promise<BotLocale> => {
+   const { data: contactRow } = await svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle();
+   const { data: accountRow } = userId ? await svc.from('users').select('preferred_locale').eq('id', userId).maybeSingle() : { data: null };
+   return toBotLocale(
+      (contactRow as { locale?: string | null } | null)?.locale ?? (accountRow as { preferred_locale?: string | null } | null)?.preferred_locale
+   );
+};
+
+const loadClosedKind = async (svc: Svc, userId: string): Promise<ClosedKind> => {
+   const { data, error } = await svc
+      .from('loans')
+      .select('loan_status, repayment_status, refunded_at, offplatform_settled_at')
+      .eq('borrower_user_id', userId)
+      .eq('loan_status', 'Lent');
+   return closedKindOf(error ? null : ((data ?? []) as ClosedLoan[]), await oldLoanLeft(svc, userId));
+};
+
+export const closedDeps = {
+   // Loaded here (not at the top), as in messengerLoanTiming.ts: it pulls in a lot, and only this path needs it.
+   teamStepIn: async (svc: Svc, contactId: string, since: string): Promise<boolean> =>
+      (await import('./messengerIncomeDocReply.ts')).teamStepIn(svc, contactId, since),
+   send: sendMessengerMessage
+};
+
+/**
+ * Someone turned down for good wrote (George, 2026-12-30). "George or Emma will reply" made a person explain by hand, and
+ * the reason got told. They get the kind final answer instead, once.
+ * `firstReply` = the usual first reply may still go out (they may be writing about paying back, or the switch is off).
+ * Never throws: the team's ping must go out whatever happens here.
+ */
+export const answerClosed = async (
+   svc: Svc,
+   o: { borrower: Borrower | null; contactId: string; conversationId: string; facebookName: string | null; hidden: boolean; at: number },
+   deps = closedDeps
+): Promise<{ state: ClosedState | null; firstReply: boolean }> => {
+   const { borrower, contactId } = o;
+   if (!borrower || !turnedDownForGood(borrower)) return { state: null, firstReply: true };
+   let firstReply = true;
+   let claimed = false;
+   try {
+      const { data: switchRow } = await svc.from('telegram_bot_settings').select('value').eq('key', 'closed_answer').maybeSingle();
+      const on = String((switchRow as { value?: string } | null)?.value ?? 'on').trim().toLowerCase() !== 'off';
+      const kind = on ? await loadClosedKind(svc, borrower.id) : 'unknown';
+      const asked = { user: borrower, kind, locale: await localeOf(svc, contactId, borrower.id), firstName: o.facebookName?.split(' ')[0] ?? null, on };
+      if (!closedAnswerFor({ ...asked, teamWroteRecently: false })) return { state: 'quiet', firstReply };
+      firstReply = false;
+      const { data: said } = await svc.from('messenger_said').select('said_at').eq('contact_id', contactId).eq('key', CLOSED_ANSWER_KEY).maybeSingle();
+      const saidAt = Date.parse((said as { said_at?: string } | null)?.said_at ?? '');
+      if (o.at - saidAt < CLOSED_ANSWER_MIN * 60_000) return { state: 'answered_before', firstReply };
+      if (o.hidden) return { state: 'quiet', firstReply };
+      // Only a person counts, never our own "we can't offer you a loan" a minute ago. Can't tell = yes: quiet now, and
+      // not counted as said, so their next message tries again.
+      const text = closedAnswerFor({ ...asked, teamWroteRecently: await deps.teamStepIn(svc, contactId, new Date(o.at - RECENT_REPLY_MS).toISOString()) });
+      if (!text) return { state: 'quiet', firstReply };
+      claimed = await sayOnce(svc, contactId, CLOSED_ANSWER_KEY, CLOSED_ANSWER_MIN);
+      if (!claimed) return { state: 'quiet', firstReply };
+      const sent = await deps.send(contactId, { text });
+      if (!sent.ok) {
+         console.log('messengerSupport: closed answer not sent:', sent.reason);
+         await unsay(svc, contactId, CLOSED_ANSWER_KEY);
+         return { state: 'quiet', firstReply };
+      }
+      claimed = false;
+      await svc.from('widget_messages').insert({ conversation_id: o.conversationId, sender: 'system', body: text, channel_delivered_at: new Date().toISOString() });
+      return { state: 'answered', firstReply };
+   } catch (err) {
+      console.error('messengerSupport: closed answer failed', err instanceof Error ? err.message : err);
+      if (claimed) await unsay(svc, contactId, CLOSED_ANSWER_KEY);
+      return { state: 'quiet', firstReply };
+   }
+};
+
 const ATTACHMENT_NOTE = '📎 Sent a photo or file on Messenger — open the Page inbox to see it.';
 
 export const openMessengerTicket = async (
@@ -379,7 +490,7 @@ export const openMessengerTicket = async (
    }
 ) => {
    const { data: borrowerRow } = input.userId
-      ? await svc.from('users').select('id, username, email, display_name, cs').eq('id', input.userId).maybeSingle()
+      ? await svc.from('users').select('id, username, email, display_name, cs, user_role, loan_access_status, loan_access_retry_at').eq('id', input.userId).maybeSingle()
       : { data: null };
    const borrower = (borrowerRow as Borrower | null) ?? null;
    const found = await findOrCreateConversation(svc, input.contactId, {
@@ -399,6 +510,15 @@ export const openMessengerTicket = async (
    const incomeDoc = borrower ? await loadIncomeDocStatus(svc, borrower.id, input.at) : null;
    // The status goes in the Discord ticket once per conversation (and in every Telegram ping).
    const posted = await postToTicket(conversation, startsConversation && incomeDoc ? `${body}\n— ${incomeDoc} · ${INCOME_DOCS_ADMIN_URL}` : body);
+   // Before the ping, which says whether they got it.
+   const closed = await answerClosed(svc, {
+      borrower,
+      contactId: input.contactId,
+      conversationId: conversation.id,
+      facebookName: input.facebookName,
+      hidden: Boolean(input.hidden),
+      at: input.at
+   });
    if (!posted) {
       // The ticket couldn't be posted: still make sure someone sees it.
       await alertTeam(
@@ -407,10 +527,13 @@ export const openMessengerTicket = async (
          [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]]
       );
    } else {
-      const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc });
+      const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc, closed: closed.state });
       await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
    }
    if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
+
+   // Turned down for good: never "George or Emma will reply".
+   if (!closed.firstReply) return;
 
    // No "we're offline" auto-reply while someone is mid-chat with them: a team member typing in
    // SendPulse never touches our conversation row, so check what was actually sent (Oct 28: the
@@ -428,13 +551,7 @@ export const openMessengerTicket = async (
               .select('id', { count: 'exact', head: true })
               .gte('created_at', new Date(input.at - SIGNING_UP_WINDOW_MS).toISOString());
       const registered = Boolean(borrower) || (recentAttempts ?? 0) > 0;
-      const { data: contactRow } = await svc.from('messenger_contacts').select('locale').eq('contact_id', input.contactId).maybeSingle();
-      const { data: accountRow } = borrower
-         ? await svc.from('users').select('preferred_locale').eq('id', borrower.id).maybeSingle()
-         : { data: null };
-      const locale = toBotLocale(
-         (contactRow as { locale?: string | null } | null)?.locale ?? (accountRow as { preferred_locale?: string | null } | null)?.preferred_locale
-      );
+      const locale = await localeOf(svc, input.contactId, borrower?.id ?? null);
       const withImage = registered ? false : await cardImageAvailable(borrowCardImage(locale));
       const firstName = input.facebookName?.split(' ')[0] ?? null;
       let reply = buildAutoReply({ at: input.at, firstName, registered, locale, withImage });
