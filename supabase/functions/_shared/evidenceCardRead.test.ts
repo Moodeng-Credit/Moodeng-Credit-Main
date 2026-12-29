@@ -151,8 +151,23 @@ Deno.test('bill facts: a bill needs an amount due or a due date; the name, bille
       amount_due: 1845.5,
       due_date: '2026-12-15',
       biller: 'Sample Electric Co',
-      months_late: 0
+      months_late: 0,
+      this_month: null,
+      unpaid_before: null
    });
+   // Older months in it: the two parts are kept as printed, next to the total
+   const old = billFacts(
+      proofRead(),
+      billDoc([
+         ['amount_due', '9,400.00'],
+         ['months_late', '3'],
+         ['this_month', '1,900.40'],
+         ['unpaid_before', '7,499.60']
+      ])
+   );
+   assertEquals([old.amount_due, old.this_month, old.unpaid_before], [9400, 1900.4, 7499.6]);
+   const kept = billEvidenceValue(BILL_PATH, old, '2026-12-07');
+   assertEquals([kept?.this_month, kept?.unpaid_before, kept?.months_late], [1900.4, 7499.6, 3]);
    // Readable but nothing a bill shows: not a bill
    assertEquals(billFacts(proofRead(), billDoc([])).readable, false);
    // Unreadable

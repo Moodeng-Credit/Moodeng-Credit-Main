@@ -14,6 +14,8 @@ export const MARK_KINDS = [
    'betting',
    'big_in',
    'bill_total',
+   'bill_month',
+   'bill_before',
    'due_date',
    'balance',
    'score'
