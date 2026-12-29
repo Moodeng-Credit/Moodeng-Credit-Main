@@ -619,6 +619,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
            market: user?.market ?? null,
            needed,
            notAsked,
+           linkId: id,
            idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
         })
       : [];
@@ -662,7 +663,8 @@ export const askOnceMore = async (
       read: { worry: 'some', lines: open } as FollowupRead,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
-      notAsked
+      notAsked,
+      linkId: id
    });
    await noteNotAsked(supabase, id, notAsked);
    if (!list.length) return false;
@@ -745,23 +747,33 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
       read,
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
-      notAsked
+      notAsked,
+      linkId: id
    });
    return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}) };
 };
 
 /** They answered the last question: everything is read again with the answers, and the team gets both. */
 export const readProofAnswers = async (supabase: SupabaseClient, id: string) => {
-   const [{ data: row }, { data: setting }] = await Promise.all([
+   const [{ data: row }, { data: settingRows }] = await Promise.all([
       supabase.from('proof_requests').select('id, user_id, items, answers, files, submit_count, ai_ask').eq('id', id).maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY, PHOTO_READER_KEY])
    ]);
    const ask = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || !ask?.done_at || !ask.list?.length) return { ok: false, error: 'no answers' };
    const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
-   const work = postFollowupRead(supabase, row, personOf(user, row.user_id), setting?.value ?? null, false, questionLines(ask)).finally(() =>
-      startLastCheck(supabase, row.user_id)
-   );
+   const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value ?? null;
+   // The files they sent as an answer are counted like any other file (document_scans): without the copy the list
+   // of what is still needed never saw them, and the app asked again for days they had just sent.
+   const work = postFollowupRead(
+      supabase,
+      row,
+      personOf(user, row.user_id),
+      chat,
+      scansFromRows(settingRows),
+      questionLines(ask),
+      photosOn(settingRows)
+   ).finally(() => startLastCheck(supabase, row.user_id));
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };

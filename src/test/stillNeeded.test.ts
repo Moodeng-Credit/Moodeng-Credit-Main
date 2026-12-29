@@ -14,6 +14,7 @@ import {
    onlyMissing,
    paperOfItem,
    parseStillNeeded,
+   waitingLine,
    warningFor
 } from '@/app/admin/proof/stillNeeded';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
@@ -75,7 +76,16 @@ describe('reading the answer', () => {
          asked_24h: -2
       });
       expect(needed?.papers).toEqual([
-         { id: 'papers_history', label: 'Two months of GCash or bank history', done: false, account: null, have: [], missing: [], asked: 0 }
+         {
+            id: 'papers_history',
+            label: 'Two months of GCash or bank history',
+            done: false,
+            account: null,
+            have: [],
+            missing: [],
+            asked: 0,
+            waits: false
+         }
       ]);
       expect(needed?.asks).toEqual([{ at: '2026-04-08T13:32:00Z', by: 'ai', words: '' }]);
       expect(needed).toMatchObject({ openLinks: 0 });
@@ -118,13 +128,13 @@ describe('the words', () => {
    it('more than three stretches: only the first and the last day, as the server says it', () => {
       const four = [r('2026-03-01', '2026-03-03'), r('2026-03-05'), r('2026-03-07', '2026-03-09'), r('2026-03-11')];
       expect(historyAsk(one({ have: [r('2026-03-12', '2026-03-20')], missing: four }))).toBe(
-         'We have your GCash history for Mar 12–Mar 20. Please send the days between Mar 1 and Mar 11 that are not in what you sent too, from the same account.'
+         'We have your GCash history for Mar 12–Mar 20. Please send the other days between Mar 1 and Mar 11 too, from the same account.'
       );
       expect(historyAsk(one({ have: four, missing: [r('2026-03-12', '2026-03-20')] }))).toBe(
          'We have your GCash history for some days between Mar 1 and Mar 11. Please send Mar 12–Mar 20 too, from the same account.'
       );
       expect(historyAsk(one({ have: [], missing: four }))).toBe(
-         'Please send your GCash or bank history for the days between Mar 1 and Mar 11 that are not in what you sent.'
+         'Please send your GCash or bank history for the days between Mar 1 and Mar 11.'
       );
    });
    it('many pieces: never longer than the 200 letters the database keeps', () => {
@@ -134,7 +144,7 @@ describe('the words', () => {
          'We have your GCash history for some days between Mar 1 and Mar 29. Please send Mar 30–Apr 7 and Apr 9–Apr 12 too, from the same account.'
       );
       const both = historyAsk(one({ have: odd, missing: even }));
-      expect(both).toContain('Please send the days between Mar 2 and Mar 30 that are not in what you sent too, from the same account.');
+      expect(both).toContain('Please send the other days between Mar 2 and Mar 30 too, from the same account.');
       expect(both.length).toBeLessThanOrEqual(200);
    });
    it('one ask, in Manila time and on one line', () => {
@@ -196,6 +206,18 @@ describe('ask only for what is missing', () => {
          { id: 'work', hint: 'Payslips for the whole month' },
          { id: 'address', hint: 'Electric bill' }
       ]));
+   it('what they sent or answered in the app waits for one of us: not asked for again', () => {
+      const said = { ...electric, state: 'waiting_team', asked: 0 };
+      expect(parsed([said]).papers[0].waits).toBe(true);
+      expect(parsed([{ ...said, done: true }]).papers[0].waits).toBe(false);
+      expect(parsed([electric]).papers[0].waits).toBe(false);
+      expect(onlyMissing(parsed([{ ...payslips, done: false }, said]))).toMatchObject([{ id: 'work' }]);
+      expect(waitingLine(parsed([said]).papers[0])).toBe('Electric bill: sent or answered in the app');
+      expect(warningFor(['address'], parsed([said])).address).toEqual({
+         level: 'have',
+         text: 'They sent or answered this in the app already. It waits for one of you: look at it before you ask again.'
+      });
+   });
 });
 
 describe('the form', () => {

@@ -3,7 +3,15 @@
 import type { ReactNode } from 'react';
 
 import { QUIET_BUTTON } from '@/app/admin/call/callParts';
-import { askLine, type AskWarning, missingLine, onFileLine, onlyMissing, type StillNeeded } from '@/app/admin/proof/stillNeeded';
+import {
+   askLine,
+   type AskWarning,
+   missingLine,
+   onFileLine,
+   onlyMissing,
+   type StillNeeded,
+   waitingLine
+} from '@/app/admin/proof/stillNeeded';
 
 const WARNING_LOOK: Record<AskWarning['level'], string> = {
    info: 'bg-[#f3f1f7] text-[#6b6280]',
@@ -34,7 +42,8 @@ function Lines({ title, children }: { title: string; children: ReactNode }) {
 export default function BeforeYouAsk({ needed, onAskMissing }: { needed: StillNeeded; onAskMissing: () => void }) {
    const { papers, asks, openLinks } = needed;
    const onFile = papers.filter((p) => p.done || p.have.length);
-   const missing = papers.filter((p) => !p.done);
+   const waiting = papers.filter((p) => p.waits);
+   const missing = papers.filter((p) => !p.done && !p.waits);
    if (!papers.length && !asks.length && !openLinks) return null;
    return (
       <section aria-label="Before you ask" className="rounded-lg border border-[#e7e1f4] bg-[#fafafa] p-3">
@@ -48,6 +57,13 @@ export default function BeforeYouAsk({ needed, onAskMissing }: { needed: StillNe
             <Lines title="On file">
                {onFile.map((p) => (
                   <li key={p.id}>{onFileLine(p)}</li>
+               ))}
+            </Lines>
+         ) : null}
+         {waiting.length ? (
+            <Lines title="Waiting for one of you">
+               {waiting.map((p) => (
+                  <li key={p.id}>{waitingLine(p)}</li>
                ))}
             </Lines>
          ) : null}

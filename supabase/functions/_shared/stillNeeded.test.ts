@@ -1,4 +1,4 @@
-// deno test --no-check --node-modules-dir=none -A supabase/functions/_shared/stillNeeded.test.ts
+// deno test --no-check --no-lock --node-modules-dir=none -A supabase/functions/_shared/stillNeeded.test.ts
 // One list of what we still need: the exact missing days in fixed words, nothing we hold, no fourth ask in a day.
 // Fake database, fake AI. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { askMissing, missingNote } from './askMissing.ts';
 import { writeProofQuestions } from './proofQuestions.ts';
 import { noteNotAsked } from './proofRequests.ts';
-import { askedTooOften, dayRanges, fetchStillNeeded, historyAsk, isNotAskedLine, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded } from './stillNeeded.ts';
+import { askedTooOften, dayRanges, fetchStillNeeded, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded } from './stillNeeded.ts';
 
 const r = (from: string, to: string) => ({ from: `2026-${from}`, to: `2026-${to}` });
 const HAVE = [r('11-28', '12-16')];
@@ -44,7 +44,7 @@ Deno.test('historyAsk: the fixed sentences', () => {
    const three = [r('10-29', '11-01'), r('11-05', '11-27'), r('12-17', '12-25')];
    assertEquals(historyAsk(list({ missing: three }))?.en, 'We have your GCash history for Nov 28–Dec 16. Please send Oct 29–Nov 1, Nov 5–Nov 27 and Dec 17–Dec 25 too, from the same account.');
    const four = [r('10-29', '11-01'), r('11-05', '11-06'), r('11-10', '11-27'), r('12-17', '12-25')];
-   assertEquals(historyAsk(list({ missing: four }))?.en, 'We have your GCash history for Nov 28–Dec 16. Please send the days between Oct 29 and Dec 25 that are not in what you sent too, from the same account.');
+   assertEquals(historyAsk(list({ missing: four }))?.en, 'We have your GCash history for Nov 28–Dec 16. Please send the other days between Oct 29 and Dec 25 too, from the same account.');
    for (const over of [{ done: true }, { missing: [] }]) assertEquals(historyAsk(list(over)), null);
    assertEquals(historyAsk(null), null);
 });
@@ -68,7 +68,7 @@ Deno.test('historyAsk: the account by its name, "at" in Taglish, and the long fo
    });
    const four = [r('11-01', '11-02'), r('11-05', '11-06'), r('11-10', '11-11'), r('11-20', '11-21')];
    assertEquals(historyAsk(list({ have: four, missing: four })), {
-      en: 'We have your GCash history for some days between Nov 1 and Nov 21. Please send the days between Nov 1 and Nov 21 that are not in what you sent too, from the same account.',
+      en: 'We have your GCash history for some days between Nov 1 and Nov 21. Please send the other days between Nov 1 and Nov 21 too, from the same account.',
       tl: 'Nasa amin na ang GCash history mo para sa ilang araw mula Nov 1 hanggang Nov 21. Paki-send din po ang mga araw mula Nov 1 hanggang Nov 21 na wala sa pinadala mo, galing sa parehong account.'
    });
 });
@@ -80,9 +80,38 @@ Deno.test('neededForAi: with the days, and without them only what is complete', 
    ]);
    const paper = 'Two months of GCash or bank history';
    const bill = { paper: 'The bill', days: 'complete' };
-   const asked_today = [{ by: 'team', words: 'Please send the last 2 months' }];
-   assertEquals(neededForAi(l, true), { on_file: [{ paper, days: 'Nov 28–Dec 16' }, bill], still_missing: [{ paper, days: 'Oct 29–Nov 27' }], asked_today });
-   assertEquals(neededForAi(l, false), { on_file: [bill], asked_today });
+   // What was asked, in its own words, with the paper it was about. The payslips were asked for 3 times: nobody asks again.
+   const asked_today = [{ by: 'team', words: 'Please send the last 2 months', paper }];
+   const do_not_ask = ['Payslips'];
+   assertEquals(neededForAi(l, true), { on_file: [{ paper, days: 'Nov 28–Dec 16' }, bill], still_missing: [{ paper, days: 'Oct 29–Nov 27' }], asked_today, do_not_ask });
+   assertEquals(neededForAi(l, false), { on_file: [bill], asked_today, do_not_ask });
+   // What they sent or answered on the loan form waits for a person: it is not "still missing".
+   const waiting = list({}, [{ id: 'papers_electric', label: 'Electric bill', done: false, state: 'waiting_team', have: [], missing: [], asked: 0 }]);
+   assertEquals(neededForAi(waiting, true).still_missing, [{ paper, days: 'Oct 29–Nov 27' }]);
+});
+
+Deno.test('asked_today: this link’s own request is left out; every other ask in its own words, with its paper', () => {
+   const history = 'Two months of GCash or bank history';
+   const asks = [
+      { at: 'x', by: 'ai', paper: null, words: 'Who is Maria Cruz on the bill?', ref: 'this' },
+      { at: 'x', by: 'app', paper: 'papers_history', words: history, ref: 'this' },
+      { at: 'x', by: 'team', paper: 'papers_history', words: 'GCash or Maya history', ref: 'other' },
+      { at: 'x', by: 'team', paper: 'papers_history', words: 'GCash or Maya history', ref: 'other2' },
+      { at: 'x', by: 'ai', paper: 'papers_gscore', words: `Please send your GScore. ${'x'.repeat(400)}`, ref: 'other' }
+   ];
+   const l = parseStillNeeded({ ...raw(), asks })!;
+   assertEquals(neededForAi(l, false, 'this').asked_today, [
+      { by: 'ai', words: 'Who is Maria Cruz on the bill?' },
+      { by: 'team', words: 'GCash or Maya history', paper: history },
+      { by: 'ai', words: `Please send your GScore. ${'x'.repeat(400)}`.slice(0, 300) }
+   ]);
+   // No link given (an older caller): the request counts like any other ask.
+   assertEquals(neededForAi(l, false).asked_today.slice(0, 2), [
+      { by: 'ai', words: 'Who is Maria Cruz on the bill?' },
+      { by: 'app', words: history, paper: history }
+   ]);
+   const many = parseStillNeeded({ ...raw(), asks: Array.from({ length: 20 }, (_, n) => ({ at: 'x', by: 'ai', paper: null, words: `Question ${n}`, ref: 'other' })) })!;
+   assertEquals(neededForAi(many, false, 'this').asked_today.length, 12);
 });
 
 Deno.test('the list: an unknown shape is no list, and a database without it never throws', async () => {
@@ -98,12 +127,32 @@ Deno.test('the list: an unknown shape is no list, and a database without it neve
 });
 
 Deno.test('paperOf and askedTooOften', () => {
-   assertEquals(['papers_history', 'cf_bank', 'wallet', 'bank', 'cf_payslips', 'cf_bills', 'work', 'q_job'].map((id) => paperOf({ id })), [
-      'papers_history', 'papers_history', 'papers_history', 'papers_history', 'papers_payslips', 'papers_bill', null, null
+   assertEquals(['papers_history', 'cf_bank', 'wallet', 'bank', 'cf_payslips', 'cf_bills', 'papers_electric', 'work', 'q_job'].map((id) => paperOf({ id })), [
+      'papers_history', 'papers_history', 'papers_history', 'papers_history', 'papers_payslips', 'papers_bill', 'papers_electric', null, null
    ]);
    assertEquals(paperOf({ id: 'papers_bill', paper_kind: 'medical' }), 'papers_bill_medical');
    assertEquals([2, 3, 4].map((asked) => askedTooOften(list({ asked }), 'papers_history')), [false, true, true]);
    assertEquals([askedTooOften(null, 'papers_history'), askedTooOften(list({ asked: 9 }), 'papers_bill'), askedTooOften(list({ asked: 9 }), null)], [false, false, false]);
+});
+
+Deno.test('the prescription or hospital bill and an ordinary bill share an id: each has its own count', () => {
+   const row = (over: Record<string, unknown>) => ({ id: 'papers_bill', label: 'The bill', done: false, have: [], missing: [], asked: 3, ...over });
+   const medical = list({}, [row({ label: 'The prescription or hospital bill' })]);
+   assertEquals([askedTooOften(medical, 'papers_bill_medical'), askedTooOften(medical, 'papers_bill')], [true, false]);
+   const byKind = list({}, [row({ label: 'Reseta', kind: 'medical' })]);
+   assertEquals([askedTooOften(byKind, 'papers_bill_medical'), askedTooOften(byKind, 'papers_bill')], [true, false]);
+   const ordinary = list({}, [row({})]);
+   assertEquals([askedTooOften(ordinary, 'papers_bill_medical'), askedTooOften(ordinary, 'papers_bill')], [false, true]);
+   const both = list({}, [row({ asked: 1 }), row({ label: 'The prescription or hospital bill', kind: 'medical' })]);
+   assertEquals([askedTooOften(both, 'papers_bill_medical'), askedTooOften(both, 'papers_bill')], [true, false]);
+});
+
+Deno.test('itemTakes: a wallet item is never asked for a bank’s days, nor a bank item for a wallet’s', () => {
+   assertEquals(
+      (['gcash', 'maya', 'bank', null] as const).map((a) => ['wallet', 'bank', 'papers_history', 'cf_bank'].map((id) => itemTakes(id, a))),
+      [[true, false, true, true], [true, false, true, true], [false, true, true, true], [true, true, true, true]]
+   );
+   assertEquals([historyAccount(list()), historyAccount(list({ account: 'bank' })), historyAccount(null)], ['gcash', 'bank', null]);
 });
 
 const WALLET = { id: 'wallet', kind: 'proof' as const, label: 'GCash or Maya history' };
@@ -139,17 +188,25 @@ t('the scans may not be saved yet (daysReady not given): no history sentence, an
    const answer = [q('Can you send the rest of your GCash history?', { item: 'wallet' }), q('Who is Maria Cruz?', { kind: 'text', item: 'papers_bill' })];
    const w = await ask(answer, { needed: list() });
    assertEquals(w.got.map((x) => [x.id, x.en]), [['q1', 'Can you send the rest of your GCash history?'], ['q2', 'Who is Maria Cruz?']]);
+   // Each question says which paper it asks about: the database counts the ask by it.
+   assertEquals(w.got.map((x) => x.paper), ['papers_history', 'papers_bill']);
+   assertEquals((await ask([q('Please send your payslips for November')], { needed: list() })).got.map((x) => [x.item, x.paper]), [[null, 'papers_payslips']]);
    assertEquals(w.input.on_file, []);
    assert(!('still_missing' in w.input));
-   assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months' }]);
+   assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months', paper: 'Two months of GCash or bank history' }]);
+   assert(!('do_not_ask' in w.input));
+   // The link's own request (asked on this link, not by the AI) is not "asked before" for the round about what they sent.
+   const own = parseStillNeeded({ ...raw(), asks: [{ at: 'x', by: 'app', paper: 'papers_history', words: 'GCash or Maya history', ref: 'l1' }] })!;
+   assertEquals((await ask(answer, { needed: own, linkId: 'l1' })).input.asked_today, []);
    assert(!('goes_out_already' in w.input));
    const given = w.system + JSON.stringify(w.input);
    for (const d of ['Nov 28', 'Dec 16', 'Oct 29', 'Nov 27', '–', ...[...HAVE, ...MISSING].flatMap((x) => [x.from, x.to])]) assert(!given.includes(d), d);
-   // The prompt is the one without a list plus exactly two lines.
+   // The prompt is the one without a list plus exactly three lines.
    const before = (await ask(answer)).system.split('\n');
    assertEquals(w.system.split('\n').filter((l) => !before.includes(l)), [
       '- "on_file" is what we already have from them, complete: never ask for a paper listed there',
-      '- "asked_today" was already asked in the last 24 hours, by us, our app or a team member: never ask the same thing again in other words'
+      '- "asked_today" was already asked in the last 24 hours, by us, our app or a team member: do not ask the same thing again in other words. When they sent only a part of a paper, you may still ask for exactly what is missing of it',
+      '- "do_not_ask", when there is one, lists papers they were asked for 3 times already: ask nothing about those, in no words, a person takes over'
    ]);
    assertEquals(await ask(answer, { needed: list(), daysReady: false }), w);
    // The AI is down, or the read is clean: only our own checks' words, nothing about the days.
@@ -167,8 +224,11 @@ t('daysReady: the missing days go first in fixed words, and the history is asked
    assertEquals(notAsked, []);
    assertEquals(w.input.on_file, [{ paper: 'Two months of GCash or bank history', days: 'Nov 28–Dec 16' }]);
    assertEquals(w.input.still_missing, [{ paper: 'Two months of GCash or bank history', days: 'Oct 29–Nov 27' }]);
-   assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months' }]);
+   assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months', paper: 'Two months of GCash or bank history' }]);
    assert(w.system.includes('"still_missing"'));
+   // The list's days are a bank's and the link asks for "GCash or Maya history": the fixed sentence does not go out under that name.
+   const bank = await ask([], { daysReady: true, needed: list({ account: 'bank' }), read: { lines: ['x'], worry: 'none' } as never });
+   assertEquals(bank.got, []);
    // Other markets: English only. Our own check's words about the history are not a second question.
    const id = await ask([], { daysReady: true, needed: list(), market: 'ID', read: { lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask: PAY_ASK }] } as never });
    assertEquals(id.got.map((x) => [x.en, x.local]), [[EN, null]]);
@@ -196,6 +256,7 @@ t('asked 3 times in 24 hours: no question about it from anyone, and one line for
    const w = await ask(answer, { needed: often, notAsked, read });
    assertEquals(w.got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
    assert(!('still_missing' in w.input));
+   assertEquals(w.input.do_not_ask, ['Two months of GCash or bank history', 'Payslips']);
    assertEquals(notAsked.map(notAskedLine), [
       'Not asked again: asked 4 times in the last 24 hours (Two months of GCash or bank history). A person decides.',
       'Not asked again: asked 3 times in the last 24 hours (Payslips). A person decides.'
@@ -205,6 +266,29 @@ t('asked 3 times in 24 hours: no question about it from anyone, and one line for
    assertEquals([d.got, d.input.still_missing, withDays], [w.got, [], notAsked]);
    const down: NotAsked[] = [];
    assertEquals([(await ask('down', { needed: often, notAsked: down, read })).got, down.length], [[], 1]);
+   // The model ties a request for the history to another item, or writes it as plain text: it is still an ask for the history.
+   const some = { lines: ['x'], worry: 'some' } as never;
+   const sly = [q('Please send the GCash history that shows your Dec 5 pay arriving.', { item: 'papers_bill' }), q('Can you send your GCash history for Nov 1 to Nov 27?', { kind: 'text' })];
+   assertEquals((await ask(sly, { needed: often, notAsked: [], read: some })).got, []);
+   // Our own check's question about a paper asked too often does not come back when the model is silent or down.
+   const WHY = 'On your payslip of Nov 30, the pay minus the deductions is ₱11,000, but the take-home pay says ₱12,000. Why are they different?';
+   const own = { lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask: WHY }] } as never;
+   for (const silent of [[], 'down'] as const) {
+      const kept: NotAsked[] = [];
+      assertEquals([(await ask(silent as never, { needed: often, notAsked: kept, read: own })).got, kept.map((n) => n.paper)], [[], ['papers_payslips']]);
+   }
+   // The electric bill: asked for as a file or by a question, the stop finds both.
+   const POWER = { id: 'papers_electric', kind: 'proof' as const, label: 'Electric bill' };
+   const power = list({}, [{ id: 'papers_electric', label: 'Electric bill', done: false, have: [], missing: [], asked: 5 }]);
+   const dark: NotAsked[] = [];
+   const e = await ask([q('Please send a clear photo of your whole electric bill.', { item: 'papers_electric' }), q('Whose name is on your electric bill?', { kind: 'text' })], { items: [POWER], needed: power, notAsked: dark, read: some });
+   assertEquals([e.got, dark.map(notAskedLine)], [[], ['Not asked again: asked 5 times in the last 24 hours (Electric bill). A person decides.']]);
+   // The prescription: its row has the id of the ordinary bill, and the stop still finds it.
+   const RX = { id: 'papers_bill', kind: 'proof' as const, label: 'The prescription or hospital bill', paper_kind: 'medical' };
+   const rx = list({}, [{ id: 'papers_bill', label: 'The prescription or hospital bill', kind: 'medical', done: false, have: [], missing: [], asked: 3 }]);
+   const medical: NotAsked[] = [];
+   const m = await ask([q('Please send a clear photo of the whole prescription.', { item: 'papers_bill' })], { items: [RX], needed: rx, notAsked: medical, read: { lines: ['x'], worry: 'some' } as never });
+   assertEquals([m.got, medical.map(notAskedLine)], [[], ['Not asked again: asked 3 times in the last 24 hours (The prescription or hospital bill). A person decides.']]);
 });
 
 t('no list: the same questions and the same words to the AI as before; forbidden words stay out with a list too', async () => {
@@ -246,6 +330,13 @@ Deno.test('askMissing: a part of the history is asked by its exact days; without
    assertEquals(missingNote(link('part'), 'read'), 'Only part of “GCash or Maya history” arrived. Please send all of it, every page.');
    assertEquals(missingNote(link('nothing'), 'read', EN), 'We did not get “GCash or Maya history”. Please send it.');
    assertEquals(missingNote(link('part'), 'history', EN), EN);
+   // The days are a bank's, the link asks for "GCash or Maya history": the old words, never a bank's days under that name.
+   const BANK_EN = EN.replace('GCash', 'bank');
+   assertEquals(missingNote(link('part'), 'read', BANK_EN, 'bank'), 'Only part of “GCash or Maya history” arrived. Please send all of it, every page.');
+   assertEquals(missingNote(link('part'), 'history', BANK_EN, 'bank'), 'The history you sent does not show the whole last month. Please send every day of the last 30 days, all pages.');
+   assertEquals(missingNote(link('part'), 'read', EN, 'gcash'), EN);
+   const any = { items: [{ id: 'papers_history', kind: 'proof', label: 'Two months of GCash or bank history' }], marks: [{ item: 'papers_history', mark: 'missing', need: 'part' }] };
+   assertEquals([missingNote(any, 'read', BANK_EN, 'bank'), missingNote(any, 'history', BANK_EN, 'bank')], [BANK_EN, BANK_EN]);
    const run = async (still: unknown) => {
       const row = { id: 'l1', user_id: 'u1', items: [WALLET], answers: {}, files: [], ai_read: { marks: link('part').marks } };
       const svc = {
@@ -256,5 +347,27 @@ Deno.test('askMissing: a part of the history is asked by its exact days; without
    };
    const tail = ' Tap below to add it — it only takes a minute.';
    assertEquals(await run({ data: raw(), error: null }), EN + tail);
+   // A file they sent for the history has no copy (it was never counted): the app does not ask again, a person looks.
+   const counted = async (scans: unknown, files: unknown[]) => {
+      const row = { id: 'l1', user_id: 'u1', items: [WALLET], answers: {}, files, ai_read: { marks: link('part').marks } };
+      const calls: string[] = [];
+      const svc = {
+         rpc: (fn: string) => (calls.push(fn), Promise.resolve(fn === 'link_missing' ? { data: { mark: 'missing', code: 'read' }, error: null } : { data: raw(), error: null })),
+         from: (table: string) =>
+            table === 'document_scans'
+               ? { select: () => ({ eq: () => ({ eq: () => Promise.resolve(scans) }) }) }
+               : { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row }) }) }) }
+      } as never;
+      const got = await askMissing(svc, 'l1', { dry: true });
+      return [got.ok, got.message?.body ?? got.why, calls.includes('still_needed_for')];
+   };
+   const sent = [{ item: 'wallet', path: 'a.jpg' }, { item: 'wallet', path: 'b.jpg', ask: 'q1' }];
+   assertEquals(await counted({ data: [{ paths: ['a.jpg'] }, { paths: ['b.jpg', 'x.jpg'] }], error: null }, sent), [true, EN + tail, true]);
+   assertEquals(await counted({ data: [{ paths: ['a.jpg'] }], error: null }, sent), [false, 'a person looks: a file they sent for the history was not counted', false]);
+   assertEquals(await counted({ data: [], error: null }, sent), [false, 'a person looks: a file they sent for the history was not counted', false]);
+   // It can't be told (the copies can't be read), or the link has no file for the history: as before.
+   assertEquals(await counted({ data: null, error: { message: 'down' } }, sent), [true, EN + tail, true]);
+   assertEquals(await counted({ data: [], error: null }, [{ item: 'work', path: 'w.jpg' }]), [true, EN + tail, true]);
+   assertEquals(await run({ data: raw({ account: 'bank' }), error: null }), `Only part of “GCash or Maya history” arrived. Please send all of it, every page.${tail}`);
    assertEquals(await run({ data: null, error: { message: 'no such function' } }), `Only part of “GCash or Maya history” arrived. Please send all of it, every page.${tail}`);
 });

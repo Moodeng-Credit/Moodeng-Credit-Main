@@ -12,6 +12,10 @@ export type NeededPaper = {
    id: string;
    label: string;
    done: boolean;
+   /** 'medical' on the prescription or hospital bill: its row has the id of the ordinary bill. */
+   kind: string | null;
+   /** The loan form's word for it. 'waiting_team' = they sent it or answered about it there, and a person decides. */
+   state: string | null;
    /** On the history only: the ONE account whose days count. Days of another account don't fill its gaps. */
    account: HistoryAccount | null;
    have: DayRange[];
@@ -19,7 +23,8 @@ export type NeededPaper = {
    /** How many times it was asked in the last 24 hours, by anyone. */
    asked: number;
 };
-export type NeededAsk = { by: string; paper: string | null; words: string };
+/** `ref` = the link or the file it was asked on. */
+export type NeededAsk = { by: string; paper: string | null; words: string; ref: string | null };
 export type StillNeeded = { papers: NeededPaper[]; asks: NeededAsk[] };
 /** A paper we did not ask for again. */
 export type NotAsked = { paper: string; label: string; asked: number };
@@ -55,12 +60,22 @@ export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
       const have = p && rangesOf(p.have);
       const missing = p && rangesOf(p.missing);
       if (!p || !have || !missing || typeof p.id !== 'string' || typeof p.label !== 'string' || typeof p.done !== 'boolean') return null;
-      papers.push({ id: p.id, label: p.label, done: p.done, account: accountOf(p.account), have, missing, asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0 });
+      papers.push({
+         id: p.id,
+         label: p.label,
+         done: p.done,
+         kind: typeof p.kind === 'string' ? p.kind : null,
+         state: typeof p.state === 'string' ? p.state : null,
+         account: accountOf(p.account),
+         have,
+         missing,
+         asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0
+      });
    }
    const asks = (Array.isArray(o.asks) ? o.asks : []).flatMap((x): NeededAsk[] => {
       const a = obj(x);
       if (!a || typeof a.words !== 'string' || !a.words.trim()) return [];
-      return [{ by: typeof a.by === 'string' ? a.by : 'app', paper: typeof a.paper === 'string' ? a.paper : null, words: a.words.trim() }];
+      return [{ by: typeof a.by === 'string' ? a.by : 'app', paper: typeof a.paper === 'string' ? a.paper : null, words: a.words.trim(), ref: typeof a.ref === 'string' ? a.ref : null }];
    });
    return { papers, asks };
 };
@@ -107,6 +122,8 @@ export const paperOf = (item: { id: string; kind?: string | null; paper_kind?: s
          return item.paper_kind === 'medical' || item.kind === 'medical' || item.label === 'The prescription or hospital bill' ? 'papers_bill_medical' : 'papers_bill';
       case 'cf_bills':
          return 'papers_bill';
+      case 'papers_electric':
+         return 'papers_electric';
       case 'papers_gscore':
       case 'cf_gscore':
          return 'papers_gscore';
@@ -117,7 +134,24 @@ export const paperOf = (item: { id: string; kind?: string | null; paper_kind?: s
    }
 };
 
-const paperIn = (needed: StillNeeded | null | undefined, paper: string | null) => (paper ? needed?.papers.find((p) => p.id === paper) : undefined);
+const MEDICAL_BILL = 'The prescription or hospital bill';
+const isMedical = (p: NeededPaper) => p.kind === 'medical' || p.label === MEDICAL_BILL;
+/** The list's row for a paper. The prescription or hospital bill and an ordinary bill share the id 'papers_bill': never one for the other. */
+const paperIn = (needed: StillNeeded | null | undefined, paper: string | null): NeededPaper | undefined =>
+   !paper
+      ? undefined
+      : paper === 'papers_bill_medical'
+        ? needed?.papers.find((p) => p.id === 'papers_bill' && isMedical(p))
+        : needed?.papers.find((p) => p.id === paper && !(paper === 'papers_bill' && isMedical(p)));
+
+/** The one account whose days the list counts. Null = not known, or no list. Pure. */
+export const historyAccount = (needed: StillNeeded | null | undefined): HistoryAccount | null => paperIn(needed, HISTORY)?.account ?? null;
+/**
+ * Does this item of a link ask for that account? "GCash or Maya history" ('wallet') is never asked for a bank's days,
+ * nor a bank statement ('bank') for a wallet's; the other history items take any. Pure.
+ */
+export const itemTakes = (itemId: string, account: HistoryAccount | null): boolean =>
+   !account || (itemId === 'wallet' ? account !== 'bank' : itemId === 'bank' ? account === 'bank' : true);
 
 /** Asked 3 times or more in the last 24 hours. Pure. */
 export const askedTooOften = (needed: StillNeeded | null | undefined, paper: string | null): boolean => (paperIn(needed, paper)?.asked ?? 0) >= ASKED_ENOUGH;
@@ -154,7 +188,8 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
    const p = paperIn(needed, HISTORY);
    if (!p || p.done || !p.missing.length) return null;
    const [from, to] = ends(p.missing);
-   const en = dayRanges(p.missing, 'and') ?? `the days between ${from} and ${to} that are not in what you sent`;
+   // More than three stretches: only the first and the last day. "other" = next to the ones we hold.
+   const en = dayRanges(p.missing, 'and') ?? `the ${p.have.length ? 'other ' : ''}days between ${from} and ${to}`;
    const tl = dayRanges(p.missing, 'at') ?? `mga araw mula ${from} hanggang ${to} na wala sa pinadala mo`;
    if (!p.have.length)
       return { en: `Please send your GCash or bank history for ${en}.`, tl: `Paki-send po ang GCash o bank history mo para sa ${tl}.` };
@@ -173,23 +208,40 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
    };
 };
 
+/** They sent it or answered about it on the loan form: not missing, a person decides. */
+const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading';
+
 /**
  * The list as the question writer's AI gets it. `withDays` = the days may be named (daysReady in proofQuestions.ts):
- * then it also gets still_missing, without the papers asked too often. Without it only complete papers are on file,
- * no day is given and nothing is listed as missing. Pure.
+ * then it also gets still_missing, without the papers asked too often and without what waits for a person. Without it
+ * only complete papers are on file, no day is given and nothing is listed as missing.
+ * asked_today: what was asked in the last 24 hours, in its own words, with the paper it was about. The request of THIS
+ * link is left out: it is in "asked_for" already, and what they sent for it is what this round is about.
+ * do_not_ask: the papers asked for 3 times already. Pure.
  */
-export const neededForAi = (needed: StillNeeded, withDays: boolean) => ({
-   on_file: needed.papers
-      .filter((p) => p.done || (withDays && p.have.length))
-      .map((p) => ({ paper: p.label, days: p.done ? 'complete' : joined(p.have, 'and') })),
-   // Without the days it is left out: a bare list of papers we lack would only invite a question about a paper that
-   // is not on this link.
-   ...(withDays
-      ? {
-           still_missing: needed.papers
-              .filter((p) => !p.done && !askedTooOften(needed, p.id))
-              .map((p) => ({ paper: p.label, days: p.missing.length ? joined(p.missing, 'and') : null }))
-        }
-      : {}),
-   asked_today: needed.asks.slice(0, 12).map((a) => ({ by: a.by, words: a.words.slice(0, 300) }))
-});
+export const neededForAi = (needed: StillNeeded, withDays: boolean, linkId: string | null = null) => {
+   const asked: Array<{ by: string; words: string; paper?: string }> = [];
+   for (const a of needed.asks) {
+      if (linkId && a.ref === linkId && a.by !== 'ai') continue;
+      const paper = paperIn(needed, a.paper)?.label;
+      const said = { by: a.by, words: a.words.slice(0, 300), ...(paper ? { paper } : {}) };
+      if (!asked.some((x) => x.by === said.by && x.words === said.words)) asked.push(said);
+   }
+   const often = needed.papers.filter((p) => !p.done && p.asked >= ASKED_ENOUGH);
+   return {
+      on_file: needed.papers
+         .filter((p) => p.done || (withDays && p.have.length))
+         .map((p) => ({ paper: p.label, days: p.done ? 'complete' : joined(p.have, 'and') })),
+      // Without the days it is left out: a bare list of papers we lack would only invite a question about a paper that
+      // is not on this link.
+      ...(withDays
+         ? {
+              still_missing: needed.papers
+                 .filter((p) => !p.done && !waits(p) && p.asked < ASKED_ENOUGH)
+                 .map((p) => ({ paper: p.label, days: p.missing.length ? joined(p.missing, 'and') : null }))
+           }
+         : {}),
+      asked_today: asked.slice(0, 12),
+      ...(often.length ? { do_not_ask: often.map((p) => p.label) } : {})
+   };
+};

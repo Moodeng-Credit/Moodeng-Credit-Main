@@ -560,53 +560,108 @@ export const billNameIsNotSerious = ({ why, ...read }: FollowupRead & { why?: st
       ? { ...read, worry: 'some' }
       : read;
 
-/** A full date with its year, however it is written; paperFake.ts says which day it is and whether it is still to come. */
-const FULL_DATE = /\b[a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?,? 20\d\d\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)?[ -][a-z]{3,9}\.?[ ,-]{1,2}20\d\d\b|\b20\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b/gi;
+/** A full date with its year, however it is written; dayPrinted in paperFake.ts says which day it is. */
+const FULL_DATE = /\b[a-z]{3,9}\.? \d{1,2}(?:st|nd|rd|th)?(?:, ?| )20\d\d\b|\b\d{1,2}(?:st|nd|rd|th)?(?: of)?[ -][a-z]{3,9}\.?[ ,-]{1,2}20\d\d\b|\b20\d\d[-/.]\d{1,2}[-/.]\d{1,2}\b|\b\d{1,2}[/.-]\d{1,2}[/.-]20\d\d\b/gi;
 const SAYS_EDITED = /\bedit|fake|tamper|alter(ed|ation)|modif|manipulat|suspicious|made[- ]up|future|not yet|has not (come|happened)/i;
-/** A sign that is about more than the date. Broad on purpose: a false hit only keeps the mark. */
-const MORE_THAN_THE_DATE =
-   /\bfonts?\b|add(s|ed)? up|crop|past(ed|ing)\b|photoshop|forge|overlap|align|spacing|logo|screenshot of a screenshot|made[- ]up|\bAI\b|balance|amounts?\b|totals?\b|numbers?\b|figures?\b|\bnames?\b|another|someone|contradict|duplicate|also|other (signs?|dates?)/i;
-/** Only a part of it arrived. */
-const PART_MISSING = /\bmissing\b|incomplete|cut off|only (a |one )?(part|covers?|shows?|half)|(does not|doesn['’]t) (cover|show)|not (all|the whole)\b/i;
-/** The dates in these words after the day it was sent: the app's own late-December label (stillToCome decides), or any other. */
-const laterDates = (words: string, sentDay: string) => {
-   const later = (words.match(FULL_DATE) ?? []).map(dayPrinted).filter((d): d is string => !!d && d > sentDay);
-   return { label: later.some((d) => !stillToCome(d, sentDay, 0)), real: later.some((d) => stillToCome(d, sentDay, 0)) };
-};
-/** The label is all these words have against the paper. */
-const onlyTheLabel = (words: string, sentDay: string): boolean => {
-   const { label, real } = laterDates(words, sentDay);
-   const rest = words.replace(FULL_DATE, ' ');
-   // "Mar 2027" next to it is not the label; the bare year is.
-   return label && !real && !MORE_THAN_THE_DATE.test(rest) && !/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? 20\d\d\b/i.test(rest);
-};
+const A_DAY = 86_400_000;
 /**
- * Some wallet apps print the year the WEEK belongs to: "As of Dec 29, 2027" on December 29, 2026 (stillToCome in
- * paperFake.ts). When that is the only thing the AI has for "edited", it is taken back: the paper is ok, or missing when
- * days are, and 🔴 turns 🟡 unless another reason makes it serious. One other sign and nothing changes. Lines never change. Pure.
+ * The app's own label: a December day printed with the coming year, in the week that January 1 falls in (Dec 27 to 31
+ * in 2026; no such day when January 1 is a Sunday). And only when they sent it around that day: from the day before (a
+ * phone can be a day ahead) to 21 days after. Narrower than stillToCome in paperFake.ts, which is for another question.
+ */
+const isAppLabel = (day: string, sentDay: string): boolean => {
+   const newYear = Date.parse(`${day.slice(0, 4)}-01-01`);
+   const sunday = newYear - new Date(newYear).getUTCDay() * A_DAY;
+   const real = Date.parse(`${Number(day.slice(0, 4)) - 1}${day.slice(4)}`);
+   const sent = Date.parse(sentDay.slice(0, 10));
+   return day.slice(5, 7) === '12' && real >= sunday && sent >= real - A_DAY && sent <= real + 21 * A_DAY;
+};
+/** Words that only describe the label. Short on purpose: any other word left in a sentence means more than the label. */
+const LABEL_WORDS = new RegExp(
+   String.raw`\b(?:as[- ]of|time[- ]?stamp|not yet|has not (?:come|happened)(?: yet)?|another year|wrong (?:year|date)|(?:year|date) (?:is|was) wrong|header|label|dated?|year|shows?|showing|says|said|printed|displays|screenshots?|screens?|images?|photos?|pages?|gcash|maya|wallet|bank|app|history|statement|future|impossible|inconsistent|edit(?:ed|ing)?|signs?|next|one|ahead|across|multiple|several|all|every|each|both|the|an?|of|in|on|at|to|for|from|is|are|was|were|be|its?|this|that|these|those|which|their|there|or)(?:['’]s)?\b`,
+   'gi'
+);
+const MONTH = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+/** Words that only say a part of the paper did not arrive: "miss most of the requested two months", "only Dec 5 to Dec 12 is shown". */
+const PART_WORDS = new RegExp(
+   String.raw`\b(?:miss(?:es|ing)?|most|only|part|half|rest|incomplete|cut off|days?|weeks?|months?|period|sent|shown|requested|asked|before|after|until|since|between|first|last|two|three|few|whole|full|${MONTH})\b|\d+(?:st|nd|rd|th)\b`,
+   'gi'
+);
+const PART_GONE = /\b(?:miss(?:es|ing)?|only|incomplete|cut off)\b/i;
+const PART_OF = new RegExp(String.raw`\b(?:incomplete|cut off|days?|weeks?|months?|pages?|part|half|most|rest|period)\b|\b(?:${MONTH})\.? \d|\d (?:${MONTH})\b`, 'i');
+const NEGATED = /\b(?:no|not|nothing|none|never)\b|n['’]t\b/i;
+/** Anything else that looks like a date with a year: 5/1/27, Mar 2027, '26, a bare 2028. */
+const OTHER_DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b(?:19|20)\d\d\b|['’]\d\d\b/;
+/** More signs of a changed paper than moreThanABill has. Broad on purpose: a hit only leaves the read as it is. */
+const MORE_SIGNS =
+   /overlap|align|spacing|logo|typed|typeface|pixelat|insert|twice|duplicat|template|generat|white box|\bcovers\b|\bcovered\b|out of order|contradict|they (?:told us|said)|sample|mock-?up|\bchang|made with|\bAI\b|(?:screenshot|photo|image)s? of (?:an? |the )?(?:screen|photo|image|printed)/i;
+const accuses = (words: string): boolean => moreThanABill(words) || MORE_SIGNS.test(words);
+/** "No signs of editing", "no gambling seen": taken out of a line before it is asked whether it accuses. */
+const NONE_SEEN =
+   /\b(?:no|not any|without|zero)(?: (?:clear|visible|obvious|other|further|any))?(?: (?:signs?|evidence|indications?|traces?) of)?(?: any)? (?:gambl|casino|bet|edit|tamper|alter|fak)\w*(?: (?:or|nor) (?:gambl|casino|bet|edit|tamper|alter|fak)\w*)*/gi;
+const lineAccuses = (line: string): boolean => {
+   const rest = line.replace(NONE_SEEN, ' ');
+   return SAYS_EDITED.test(rest) || accuses(rest);
+};
+/** A clause that only says days, weeks, months or pages are missing, or that only a part is there. Never "nothing is missing". */
+const partMissing = (clause: string): boolean =>
+   PART_GONE.test(clause) &&
+   PART_OF.test(clause) &&
+   !NEGATED.test(clause) &&
+   !SAYS_EDITED.test(clause) &&
+   !moreThanABill(clause) &&
+   !/\p{L}/u.test(clause.replace(LABEL_WORDS, ' ').replace(PART_WORDS, ' '));
+const CLAUSE_END = /[.;:,()!?–—]| - |\b(?:and|but|so|while|with)\b/i;
+/**
+ * null = these words have more against the paper than the label, or no label at all. Else the label is all they have,
+ * and `part` says whether they also say that days are missing. Any other date, digit or word = more.
+ */
+const onlyTheLabel = (words: string, sentDay: string): { part: boolean } | null => {
+   let labels = 0;
+   let others = 0;
+   const rest = words.replace(/\s+/g, ' ').replace(FULL_DATE, (found) => {
+      const day = dayPrinted(found.replace(/,(?=\d)/, ', '));
+      if (day && isAppLabel(day, sentDay)) labels++;
+      else others++;
+      return ' ';
+   });
+   if (!labels || others || OTHER_DATE.test(rest) || MORE_SIGNS.test(rest)) return null;
+   // The clauses that say more than the words that describe the label: each must only say that a part is missing.
+   const more = rest.split(CLAUSE_END).filter((c) => /[\p{L}\d]/u.test(c.replace(LABEL_WORDS, ' ')));
+   return more.every(partMissing) ? { part: more.length > 0 } : null;
+};
+const MONEY_HISTORY = new Set(['papers_history', 'wallet', 'bank', 'cf_bank']);
+/**
+ * Some wallet apps print the year the WEEK belongs to: "As of Dec 29, 2027" on December 29, 2026. When that label is
+ * all the AI has for "edited", it is taken back: the history is ok, or missing a part when days are missing, "edited"
+ * leaves the reasons, and "serious" turns "some" unless another reason or a line about betting or editing keeps it.
+ * It acts only when every "problem" mark is a money history whose words are about the label alone, and every line
+ * that speaks of editing is too. Anything else, or any doubt = the read comes back as it is, and a person looks.
+ * Lines never change. Pure.
  */
 export const decemberYearIsNoEdit = <R extends FollowupRead & { why?: string[] }>(read: R, sentDay: string): R => {
-   const accused = (read.marks ?? []).filter((m) => m.mark === 'problem');
-   const signs = [...read.lines.filter((l) => SAYS_EDITED.test(l)), ...accused.map((m) => m.why ?? '').filter((w) => SAYS_EDITED.test(w) || laterDates(w, sentDay).label)];
-   const all = [...read.lines, ...accused.map((m) => m.why ?? '')];
-   if (!all.some((w) => laterDates(w, sentDay).label) || all.some((w) => laterDates(w, sentDay).real) || !signs.every((w) => onlyTheLabel(w, sentDay))) return read;
-   // A line or a mark that hints at editing without saying the word, or a mark with no words at all.
-   if (read.lines.some((l) => /\bfonts?\b|add(s|ed)? up|cropped|\bpasted\b|screenshot of a screenshot/i.test(l)) || accused.some((m) => !m.why)) return read;
-   const marks = read.marks?.map((m): ItemMark =>
-      m.mark !== 'problem' || !onlyTheLabel(m.why ?? '', sentDay)
-         ? m
-         : PART_MISSING.test(m.why ?? '')
-           ? { item: m.item, mark: 'missing', why: m.why, need: 'part' }
-           : { item: m.item, mark: 'ok' }
+   const said = read.reasons ?? read.why ?? [];
+   const all = read.marks ?? [];
+   // A money history marked "problem" for the label alone, in words that say edited or future.
+   const found = all.map((m) =>
+      m.mark === 'problem' && MONEY_HISTORY.has(m.item) && SAYS_EDITED.test(m.why ?? '') ? onlyTheLabel(m.why ?? '', sentDay) : null
    );
-   const said = read.reasons ?? read.why;
-   const left = said?.filter((w) => w !== 'edited');
-   const calm = said?.includes('edited') && left?.every((w) => w === 'missing' || w === 'bill_name') && !marks?.some((m) => m.mark === 'problem');
+   if (!said.includes('edited') || !found.some(Boolean) || all.some((m, i) => m.mark === 'problem' && !found[i])) return read;
+   // A line that accuses must be about the label too. One that only says there is none does not count.
+   const others = read.lines.filter((l) => !onlyTheLabel(l, sentDay));
+   if (others.some(lineAccuses)) return read;
+   // The read says something is missing and no mark would say so any more: it is this paper.
+   const unsaid = said.includes('missing') && !all.some((m, i) => (found[i] ? found[i].part : m.mark === 'missing'));
+   const marks = all.map((m, i): ItemMark =>
+      !found[i] ? m : found[i].part || unsaid ? { item: m.item, mark: 'missing', why: m.why, need: 'part' } : { item: m.item, mark: 'ok' }
+   );
+   const left = (list: string[]) => list.filter((w) => w !== 'edited');
+   const calm = left(said).every((w) => w === 'missing' || w === 'bill_name') && !others.some(moreThanABill);
    return {
       ...read,
-      ...(marks ? { marks } : {}),
-      ...(read.reasons ? { reasons: left } : {}),
-      ...(read.why ? { why: left } : {}),
+      marks,
+      ...(read.reasons ? { reasons: left(read.reasons) } : {}),
+      ...(read.why ? { why: left(read.why) } : {}),
       ...(read.worry === 'serious' && calm ? { worry: 'some' as const } : {})
    };
 };
