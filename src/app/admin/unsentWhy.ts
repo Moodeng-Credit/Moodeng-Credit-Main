@@ -168,6 +168,9 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
       if (why.sent.hold === 'awaiting_call') {
          return { ...base, headline: `${sent}. Off the board until their call is marked done.`, tone: 'wait', sentId: why.sent.id };
       }
+      if (why.sent.hold === 'awaiting_yes') {
+         return { ...base, headline: `${sent}. Off the board: they came to the call and wait for our yes or no.`, tone: 'warn', sentId: why.sent.id };
+      }
       if (why.sent.hold === 'over_cap') {
          return { ...base, headline: `${sent}. Off the board: more than their cap.`, tone: 'warn', sentId: why.sent.id };
       }

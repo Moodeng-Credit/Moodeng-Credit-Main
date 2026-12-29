@@ -60,8 +60,8 @@ export type CardLink = { text: string; url: string };
 
 // The after-state of a card. `by` and `at` make the footer ("Decided by @george · …", or another
 // `verb` such as "Tapped by" for an already-decided tap); `detail` goes under the header.
-// `buttons` (Telegram only) stay on the decided card above its links — e.g. ✅ Approve anyway on a
-// no-show, for a borrower who turns up late and gets a separate call.
+// `buttons` (Telegram only) stay on the decided card above its links — e.g. "They came after all" on a
+// no-show, or the yes / no for a loan once they showed up.
 export type CardStamp = {
    header: string;
    detail?: string | null;
@@ -139,12 +139,11 @@ export const openInAdminButton = (userId: string, username?: string | null): Car
    url: adminUserUrl(userId, username)
 });
 
-// ✅ Approve anyway, for a no-show card: they turned up late / apologised and the team met them on a
-// separate call. Same callback as the call card's ✅ Showed up ("vc:a:<user id>", parsed by
-// videoCallOutcome.parseOutcomeCallback) but without a call key, so it still works after a rebook.
-// recordCallOutcome turns the no-show into "showed up", approves them and sends the approval message.
-export const approveAnywayButtons = (userId: string): TelegramInlineKeyboard => [
-   [{ text: '✅ Approve anyway (met them later)', callback_data: `vc:a:${userId}` }]
+// For a no-show card: they turned up late / apologised and the team met them on a separate call. Same callback as
+// the call card's ✅ Showed up ("vc:a:<user id>", parsed by videoCallOutcome.parseOutcomeCallback) but without a
+// call key, so it still works after a rebook. It says they came; the yes for a loan is the next press.
+export const cameAfterAllButtons = (userId: string): TelegramInlineKeyboard => [
+   [{ text: '✅ They came after all', callback_data: `vc:a:${userId}` }]
 ];
 
 // Adds the 👤 Open in admin link to a set of link rows unless one is already there.

@@ -566,6 +566,32 @@
 }
 
 /* Waiting to book: the same rows, with what we know under the name. */
+/* After the call: who said yes and when, then where they are now. */
+.calls-after-title {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+}
+.calls-after-title b {
+   font-weight: inherit;
+}
+.calls-after-facts {
+   display: grid;
+   gap: 3px;
+   margin-top: 7px;
+}
+.calls-after-facts .bento-state {
+   font-size: 15px;
+}
+.calls-after-facts + .calls-row-decide {
+   margin-top: 9px;
+}
+.calls-after-none {
+   padding: 2px 8px 8px;
+   color: var(--bento-ink2);
+   font-size: 15px;
+}
+
 .calls-book {
    display: grid;
    grid-template-columns: minmax(0, 1fr);

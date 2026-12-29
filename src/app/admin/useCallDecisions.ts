@@ -13,12 +13,13 @@ import { cameNotDecided, isApprovalRequest } from '@/app/admin/callApprovalsMode
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { overrideAsk, overrideLabel, pressOverride } from '@/app/admin/takeBackYes';
 
-// Calls: the decisions on one call (showed up, no-show, reject, approve for loans). The row on the list and the call
-// sheet both draw their buttons from `actionsFor`, so a decision is the same call to the server wherever it is pressed:
-// same limits, same message to the borrower, same log.
+// Calls: the decisions on one call. Two steps, never one press: did they come (showed up, no-show), then yes or no to a
+// loan (approve for loan, reject). The row on the list and the call sheet both draw their buttons from `actionsFor`, so a
+// decision is the same call to the server wherever it is pressed: same limits, same message to the borrower, same log.
 
 export interface CallAction {
-   key: 'approve' | 'no_show' | 'reject';
+   /** 'came' only saves that they were on the call; 'approve' is the yes for a loan. */
+   key: 'came' | 'approve' | 'no_show' | 'reject';
    label: string;
    tone: 'main' | 'outline' | 'plain' | 'bad';
    /** Cannot be pressed now; the page says why beside it. */
@@ -102,7 +103,9 @@ export function useCallDecisions(
       // With a call request it is decided like the Telegram card; without one they are rejected directly
       // (same message and call cancel as Telegram's Reject).
       const requestId = row.request?.id;
-      const rejectText = `Reject ${row.name}? Their call is cancelled and they're told they can't borrow.`;
+      const rejectText = cameNotDecided(row)
+         ? `Reject ${row.name}? They're told now that they can't borrow.`
+         : `Reject ${row.name}? Their call is cancelled and they're told they can't borrow.`;
       const reject: CallAction = {
          key: 'reject',
          label: '🚫 Reject',
@@ -141,16 +144,14 @@ export function useCallDecisions(
             reject
          ];
       if (row.outcome === 'attended') return approved ? [override] : [];
-      const showedUp = () => decide('approve', { userId: row.userId, decision: 'attended' }, locked ? undefined : anyway);
-      // Already approved for a loan, or it has to wait: this only saves that they came.
-      const forLoan = approved || locked ? '' : ': approve for loan';
+      const showedUp = () => decide('came', { userId: row.userId, decision: 'attended' });
       if (row.outcome === 'no_show')
          return [
-            { key: 'approve', label: `Actually showed up${forLoan}`, tone: 'outline', run: showedUp },
+            { key: 'came', label: 'Actually showed up', tone: 'outline', run: showedUp },
             ...(approved ? [override] : [])
          ];
       return [
-         { key: 'approve', label: `✅ Showed up${forLoan}`, tone: 'main', run: showedUp },
+         { key: 'came', label: '✅ Showed up', tone: 'main', run: showedUp },
          {
             key: 'no_show',
             label: '❌ No-show',

@@ -329,7 +329,8 @@ serve(async (req) => {
       if (body.action === 'decide') {
          const decision = body.decision;
          if ((decision === 'attended' || decision === 'no_show') && typeof body.userId === 'string') {
-            const result = await recordCallOutcome(svc, body.userId, decision, decidedBy, null, { skipSpending: await maySkipSpending(svc, callerId) });
+            // Only whether they came. The yes for a loan is approve_user, and that one waits for the account they spend from.
+            const result = await recordCallOutcome(svc, body.userId, decision, decidedBy);
             return json(result);
          }
          if ((decision === 'approved' || decision === 'rejected') && typeof body.requestId === 'string') {

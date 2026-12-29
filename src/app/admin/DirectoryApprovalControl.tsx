@@ -8,7 +8,7 @@ import OverrideReject from '@/app/admin/OverrideReject';
 import { useAdminLive } from '@/app/admin/useAdminLive';
 
 // Approve a borrower straight from their Directory card — the same decisions as Call approvals and
-// the Telegram buttons. With a booked, undecided call: Showed up / No-show. Otherwise: Approve for call, or
+// the Telegram buttons. With a booked, undecided call: Showed up / No-show (did they come). Otherwise: Approve for call, or
 // Approve for loan (decides their pending request if they have one, else approves them without a call). Someone who already
 // has a yes also gets Override reject, which takes it back.
 
@@ -80,18 +80,16 @@ export default function DirectoryApprovalControl({ user }: { user: ApprovalUser 
                   onClick={() =>
                      run(
                         () => decideAdminCall({ userId: user.id, decision: 'attended' }),
-                        (result) => {
+                        () => {
                            setOutcome('attended');
-                           // "Showed up" approves only a borrower still waiting on access; for others
-                           // (e.g. verified, open flow) it just records attendance — the server's
-                           // summary says which, so don't claim "Approved" when nothing was.
-                           if (/approved/i.test(result.summary)) setStatus('approved');
+                           // Only that they came: the yes or no to a loan is the next press.
+                           if (status === 'none') setStatus('pending');
                         }
                      )
                   }
                   className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
                >
-                  ✅ Showed up: approve for loan
+                  ✅ Showed up
                </button>
                <button
                   type="button"

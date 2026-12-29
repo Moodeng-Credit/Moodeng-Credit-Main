@@ -24,7 +24,7 @@ What is left out, so nobody is held for somebody else's account:
 
 - Admin: `public.decide_pre_screening` refuses a yes, and the button is grey and says what is missing.
 - Telegram: ✅ answers what is missing and saves nothing.
-- Loan: every "approve for loan" asks `loanLock` (`_shared/spendingRule.ts`): the person page, the Calls list, the call sheet, "approve after all", the Telegram buttons. "Showed up" still saves that they came, the loan waits, and "Approve for loan" on the Calls list finishes it later. Not for people who can borrow already, and not for Indonesia, which has its own papers.
+- Loan: every "approve for loan" asks `loanLock` (`_shared/spendingRule.ts`): the person page, the Calls list, the call sheet, "approve after all", the Telegram buttons. "Showed up" only saves that they came (`docs/AFTER_THE_CALL.md`), so it is never held. Not for people who can borrow already, and not for Indonesia, which has its own papers.
 - An exception: only the user ids in `telegram_bot_settings.spending_exception_by`, on the admin pages. Nobody when it is empty.
 - A no is never locked. Nobody is turned down for this, and a borrower only ever hears what is missing.
 

@@ -25,12 +25,15 @@ import {
 } from '../_shared/kycCards.ts';
 import {
    answerCallback,
+   approveUser,
    decideLoanAccess,
    decideRejectFollowUp,
    escapeLike,
    findPendingRequest,
    parseDecisionCallback,
+   parseLoanDecisionCallback,
    parseRejectFollowUpCallback,
+   rejectUser,
    reopenLoanAccess,
    ghostUser,
    unghostUser,
@@ -323,8 +326,29 @@ const adminHandle = (from?: TelegramUser) =>
 const COMMAND_DECISION: Record<string, 'approved' | 'rejected' | 'no_show'> = {
    approve: 'approved',
    reject: 'rejected',
-   showed: 'approved',
    noshow: 'no_show'
+};
+
+// Who a command is about: @username, the user's id, or the id of an already-decided request (after an automatic no-show
+// the request is no longer pending, but /showed must still correct it).
+const findCommandUser = async (supabase: SupabaseClient, arg: string): Promise<string | null> => {
+   const cleaned = arg.replace(/^@/, '');
+   if (/^[0-9a-f-]{36}$/i.test(cleaned)) {
+      const { data } = await supabase.from('users').select('id').eq('id', cleaned).maybeSingle();
+      if (data) return (data as { id: string }).id;
+   }
+   if (/^[0-9a-f-]{6,36}$/i.test(cleaned)) {
+      // ids are uuids (no ILIKE on uuid), so match the prefix here over recent requests.
+      const { data: recent } = await supabase
+         .from('loan_access_requests')
+         .select('id, user_id')
+         .order('created_at', { ascending: false })
+         .limit(500);
+      const rows = ((recent ?? []) as Array<{ id: string; user_id: string }>).filter((row) => row.id.toLowerCase().startsWith(cleaned.toLowerCase()));
+      if (new Set(rows.map((row) => row.user_id)).size === 1) return rows[0].user_id;
+   }
+   const { data } = await supabase.from('users').select('id').ilike('username', escapeLike(cleaned)).maybeSingle();
+   return (data as { id: string } | null)?.id ?? null;
 };
 
 const handleLoanAccessCommand = async (supabase: SupabaseClient, message: TelegramMessage) => {
@@ -332,8 +356,8 @@ const handleLoanAccessCommand = async (supabase: SupabaseClient, message: Telegr
    if (!match) return false;
    const chatId = message.chat.id;
    const command = match[1].toLowerCase();
-   const decision = COMMAND_DECISION[command];
    const arg = (match[2] ?? '').trim();
+   const by = adminHandle(message.from);
 
    if (!arg) {
       await sendTelegramMessage(chatId, `Usage: /${match[1].toLowerCase()} <request id or @username>\nThe id is on the "wants to connect" card.`);
@@ -345,50 +369,34 @@ const handleLoanAccessCommand = async (supabase: SupabaseClient, message: Telegr
       await sendTelegramMessage(chatId, `"${arg}" matches more than one pending request — use more of the id.`);
       return true;
    }
-   if (!request) {
-      // Open flow: no request to decide — record attendance on their call instead.
-      if (command === 'showed' || command === 'noshow') {
-         // Accept @username, the user's id, or the id of an already-decided request (e.g. after an
-         // automatic no-show the request is no longer pending, but /showed must still correct it).
-         const cleaned = arg.replace(/^@/, '');
-         let user: { id: string } | null = null;
-         if (/^[0-9a-f-]{36}$/i.test(cleaned)) {
-            const { data } = await supabase.from('users').select('id').eq('id', cleaned).maybeSingle();
-            user = (data as { id: string } | null) ?? null;
-         }
-         if (!user && /^[0-9a-f-]{6,36}$/i.test(cleaned)) {
-            // ids are uuids (no ILIKE on uuid), so match the prefix here over recent requests.
-            const { data: recent } = await supabase
-               .from('loan_access_requests')
-               .select('id, user_id')
-               .order('created_at', { ascending: false })
-               .limit(500);
-            const rows = ((recent ?? []) as Array<{ id: string; user_id: string }>).filter((row) =>
-               row.id.toLowerCase().startsWith(cleaned.toLowerCase())
-            );
-            if (new Set(rows.map((row) => row.user_id)).size === 1) user = { id: rows[0].user_id };
-         }
-         if (!user) {
-            const { data } = await supabase.from('users').select('id').ilike('username', escapeLike(cleaned)).maybeSingle();
-            user = (data as { id: string } | null) ?? null;
-         }
-         if (user?.id) {
-            const result = await recordCallOutcome(supabase, user.id, command === 'showed' ? 'attended' : 'no_show', adminHandle(message.from));
-            await sendTelegramMessage(chatId, result.summary);
-            return true;
-         }
+   // Did they come? Only that: the yes for a loan is /approve, or the button under the answer.
+   if (command === 'showed' || (command === 'noshow' && !request)) {
+      const userId = request?.user_id ?? (await findCommandUser(supabase, arg));
+      if (!userId) {
+         await sendTelegramMessage(chatId, `Nobody matches "${arg}".`);
+         return true;
       }
-      await sendTelegramMessage(chatId, `No pending loan-access request matches "${arg}".`);
+      const result = await recordCallOutcome(supabase, userId, command === 'showed' ? 'attended' : 'no_show', by);
+      await sendTelegramMessage(chatId, result.summary, result.stamp?.buttons ? { inlineKeyboard: result.stamp.buttons } : {});
       return true;
    }
-
-   const result = await decideLoanAccess(supabase, request.id, decision, adminHandle(message.from));
-   await sendTelegramMessage(chatId, result.ok ? `${result.summary} (${shortId(request.id)})` : result.summary);
+   if (request) {
+      const result = await decideLoanAccess(supabase, request.id, COMMAND_DECISION[command], by);
+      await sendTelegramMessage(chatId, result.ok ? `${result.summary} (${shortId(request.id)})` : result.summary);
+      return true;
+   }
+   // No request of theirs reached us, but they came to the call and wait for the yes or no.
+   const userId = await findCommandUser(supabase, arg);
+   const { data: waiting } = userId
+      ? await supabase.from('users').select('id').eq('id', userId).eq('loan_access_status', 'pending').eq('video_call_outcome', 'attended').maybeSingle()
+      : { data: null };
+   const result = waiting && userId ? await (command === 'approve' ? approveUser : rejectUser)(supabase, userId, by) : null;
+   await sendTelegramMessage(chatId, result?.summary ?? `No pending loan-access request matches "${arg}".`);
    return true;
 };
 
 // The inline buttons on admin cards: la: (loan-access Approve / Reject / Showed up / No-show), lr:
-// (after a Reject: for good / for now / approve after all),
+// (after a Reject: for good / for now / approve after all), ld: (they came to the call: yes or no for a loan),
 // vc: (open-flow call attendance), vo: (food voucher claim Send code / Reject), mv: (stuck
 // Facebook confirmation → Mark Facebook verified), kr: (out of KYC tries → 3 more tries), kv:
 // (Didit manual review → ✅ Approve / ❌ Decline, each with a confirm tap) and rp: (referral code
@@ -416,7 +424,8 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
    const payout = parsed || outcome || voucher || messenger || kycRetry ? null : parsePayoutCallback(query.data);
    const kycReview = parsed || outcome || voucher || messenger || kycRetry || payout ? null : parseKycReviewCallback(query.data);
    const rejectFollowUp = parsed || outcome || voucher || messenger || kycRetry || payout || kycReview ? null : parseRejectFollowUpCallback(query.data);
-   if (!parsed && !outcome && !voucher && !messenger && !kycRetry && !payout && !kycReview && !rejectFollowUp) {
+   const loanDecision = parseLoanDecisionCallback(query.data);
+   if (!parsed && !outcome && !voucher && !messenger && !kycRetry && !payout && !kycReview && !rejectFollowUp && !loanDecision) {
       await answerCallback(query.id, 'Unknown action.');
       return;
    }
@@ -475,12 +484,24 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
    ]);
 
    try {
-      let userId: string | null = outcome?.userId ?? messenger?.userId ?? kycRetry?.userId ?? kycReview?.userId ?? rejectFollowUp?.userId ?? null;
+      let userId: string | null = outcome?.userId ?? messenger?.userId ?? kycRetry?.userId ?? kycReview?.userId ?? rejectFollowUp?.userId ?? loanDecision?.userId ?? null;
       let result: ButtonResult;
       if (parsed) {
-         const decided = await decideLoanAccess(supabase, parsed.requestId, parsed.decision, by);
-         if (decided.ok) userId = decided.request.user_id;
-         result = decided;
+         // "Showed up" on a call request only says that they came. On any other request the same button is Approve.
+         const { data: call } =
+            parsed.decision === 'approved'
+               ? await supabase.from('loan_access_requests').select('user_id').eq('id', parsed.requestId).eq('kind', 'call').eq('status', 'pending').maybeSingle()
+               : { data: null };
+         if (call) {
+            userId = (call as { user_id: string }).user_id;
+            result = await recordCallOutcome(supabase, userId, 'attended', by);
+         } else {
+            const decided = await decideLoanAccess(supabase, parsed.requestId, parsed.decision, by);
+            if (decided.ok) userId = decided.request.user_id;
+            result = decided;
+         }
+      } else if (loanDecision) {
+         result = await (loanDecision.yes ? approveUser : rejectUser)(supabase, loanDecision.userId, by);
       } else if (outcome) {
          result = await recordCallOutcome(supabase, outcome.userId, outcome.outcome, by, outcome.callKey);
       } else if (voucher) {
@@ -506,8 +527,8 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
          const stamp: CardStamp =
             result.stamp ?? (result.ok ? { header: result.summary, by } : { header: alreadyDecidedHeader(result.summary), by, verb: 'Tapped by' });
          if (remembered) {
-            // Still remembered = the decision didn't stamp it (nothing changed): stamp it here. A
-            // no-show (stamp with buttons) did stamp it and keeps it remembered for ✅ Approve anyway.
+            // Still remembered = the decision didn't stamp it (nothing changed): stamp it here. A stamp with
+            // buttons (no-show, showed up and not decided yet, rejected) did stamp it and keeps it remembered.
             // A sent voucher already re-rendered its cards and keeps them for the delivered / opened /
             // tapped updates, so it isn't claimed here.
             const keepsUpdating = Boolean(voucher && result.ok && voucher.decision === 'sent');
@@ -534,7 +555,7 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
 const handlePendingCommand = async (supabase: SupabaseClient, message: TelegramMessage) => {
    const { data, error } = await supabase
       .from('loan_access_requests')
-      .select('id, user_id, kind, display_name, created_at, users!inner(username, email, video_call_starts_at)')
+      .select('id, user_id, kind, display_name, created_at, users!inner(username, email, video_call_starts_at, video_call_outcome)')
       .eq('status', 'pending')
       .eq('users.is_test', false)
       .order('created_at', { ascending: true })
@@ -544,7 +565,7 @@ const handlePendingCommand = async (supabase: SupabaseClient, message: TelegramM
       id: string;
       kind: string;
       display_name: string | null;
-      users: { username: string | null; email: string | null; video_call_starts_at: string | null };
+      users: { username: string | null; email: string | null; video_call_starts_at: string | null; video_call_outcome: string | null };
    }>;
    if (!rows.length) {
       await sendTelegramMessage(message.chat.id, 'Nobody is waiting — no pending requests. 🎉');
@@ -553,11 +574,12 @@ const handlePendingCommand = async (supabase: SupabaseClient, message: TelegramM
    const lines = rows.map((r, i) => {
       const name = [r.display_name, r.users?.username ? `@${r.users.username}` : null].filter(Boolean).join(' ') || r.users?.email || r.id;
       const call = r.kind === 'call' && r.users?.video_call_starts_at ? ` · call ${formatCallTime(r.users.video_call_starts_at, 'Asia/Bangkok')}` : '';
-      return `${i + 1}. ${name}${call} — ${shortId(r.id)}`;
+      const came = r.kind === 'call' && r.users?.video_call_outcome === 'attended' ? ' · came: yes or no for a loan?' : '';
+      return `${i + 1}. ${name}${call}${came} — ${shortId(r.id)}`;
    });
    await sendTelegramMessage(
       message.chat.id,
-      `⏳ Waiting on you (${rows.length}):\n${lines.join('\n')}\n\nDecide with /showed · /noshow · /approve · /reject + the id.`
+      `⏳ Waiting on you (${rows.length}):\n${lines.join('\n')}\n\n/showed · /noshow say if they came. /approve · /reject decide the loan. Add the id.`
    );
 };
 
@@ -566,7 +588,7 @@ const handlePendingCommand = async (supabase: SupabaseClient, message: TelegramM
 //   /loanflow open|call|approval   switch — takes effect for borrowers immediately, no deploy
 const LOAN_FLOWS: Record<string, string> = {
    open: 'OPEN — book a call, request posts right away (the old flow)',
-   call: 'CALL — request unlocks only after you tap ✅ Showed up',
+   call: 'CALL — request unlocks only after you approve them for a loan',
    approval: 'APPROVAL — you approve in Telegram, no call'
 };
 
@@ -602,7 +624,7 @@ const handleLoanFlowCommand = async (supabase: SupabaseClient, message: Telegram
 //   /kycgate          show whether it's on
 //   /kycgate on|off   switch — off = the old flow (KYC right after the wallet)
 const KYC_GATE_STATES: Record<string, string> = {
-   on: 'ON — new borrowers meet the team (Messenger + call, ✅ Showed up) before ID verification',
+   on: 'ON — new borrowers meet the team (Messenger + call, then your yes for a loan) before ID verification',
    off: 'OFF — new borrowers verify their ID right after setting up their wallet (the old flow)'
 };
 

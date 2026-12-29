@@ -40,7 +40,7 @@ describe('Calls: no yes for a loan before the account they spend from is seen', 
 
    it('seen: as before', async () => {
       const [first] = await actionsOf(row({}), null, false);
-      expect(first).toMatchObject({ label: '✅ Showed up: approve for loan' });
+      expect(first).toMatchObject({ key: 'came', label: '✅ Showed up' });
       expect(first.locked).toBeUndefined();
       await act(() => first.run());
       expect(confirm).not.toHaveBeenCalled();
@@ -51,6 +51,9 @@ describe('Calls: no yes for a loan before the account they spend from is seen', 
       expect(actions.map((a) => a.label)).toEqual(['✅ Showed up', '❌ No-show', '🚫 Reject']);
       expect(actions.some((a) => a.locked)).toBe(false);
       expect((await actionsOf(row({ outcome: 'no_show' }), HELD, false))[0].label).toBe('Actually showed up');
+      // Nothing to ask either: it is not a yes for a loan.
+      await act(() => actions[0].run());
+      expect(confirm).not.toHaveBeenCalled();
    });
 
    it('the yes itself is locked, a no never is', async () => {
@@ -62,14 +65,14 @@ describe('Calls: no yes for a loan before the account they spend from is seen', 
    });
 
    it('who may make the exception is asked first', async () => {
-      for (const r of [row({}), row({ outcome: 'attended' }), row({ request: REQUEST })]) {
+      for (const r of [row({ outcome: 'attended' }), row({ request: REQUEST })]) {
          confirm.mockClear();
          const [yes] = await actionsOf(r, HELD, true);
          expect(yes.locked).toBeUndefined();
          await act(() => yes.run());
          expect(confirm.mock.calls[0][0]).toContain('for a LOAN anyway?');
       }
-      expect(decide).toHaveBeenCalledTimes(2);
+      expect(decide).toHaveBeenCalledTimes(1);
       expect(approve).toHaveBeenCalledTimes(1);
    });
 

@@ -1,5 +1,5 @@
 // A tiny stand-in for the Supabase client, for deno tests of handlers (no network, no database).
-// rows: table → rows; filters eq / is / gte / lte / in / not-null / neq are applied; order + limit too.
+// rows: table → rows; filters eq / is / gte / lte / in / or / not-null / neq are applied; order + limit too.
 // Writes (insert / update / upsert / delete) are recorded in `writes` and applied to `rows`.
 type Row = Record<string, unknown>;
 
@@ -67,6 +67,20 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             gte: (c: string, v: string) => (preds.push((r) => String(r[c] ?? '') >= v), b),
             lte: (c: string, v: string) => (filters.push(`${c}<=${v}`), preds.push((r) => r[c] != null && String(r[c]) <= v), b),
             in: (c: string, v: unknown[]) => (preds.push((r) => v.includes(r[c])), b),
+            // "a.is.null,a.eq.x,a.lt.x,a.neq.x": the ones the handlers use.
+            or: (text: string) => {
+               const tests = text.split(',').map((t) => t.match(/^(\w+)\.(is|eq|neq|lt)\.(.*)$/));
+               preds.push((r) =>
+                  tests.some((m) => {
+                     if (!m) return false;
+                     const v = r[m[1]] ?? null;
+                     if (m[2] === 'is') return v === null;
+                     if (m[2] === 'lt') return v !== null && String(v) < m[3];
+                     return m[2] === 'eq' ? v === m[3] : v !== null && v !== m[3];
+                  })
+               );
+               return b;
+            },
             not: (c: string, _o: string, _v: unknown) => (preds.push((r) => r[c] != null), b),
             order: (col: string, o?: { ascending?: boolean }) => ((order = { col, asc: o?.ascending !== false }), b),
             limit: (n: number) => ((limit = n), b),

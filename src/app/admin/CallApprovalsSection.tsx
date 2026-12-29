@@ -12,6 +12,7 @@ import {
    Inbox,
    type LucideIcon,
    User,
+   UserCheck,
    UserX,
    Video
 } from 'lucide-react';
@@ -19,7 +20,7 @@ import { useSearchParams } from 'react-router-dom';
 
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
-import { type AdminCallApprovalRow, getAdminCallApprovals } from '@/app/admin/adminSupabase';
+import { type AdminCallApprovalRow, getAdminCallApprovals, getAfterCall } from '@/app/admin/adminSupabase';
 import { BentoPhoto, BentoState, type BentoTone } from '@/app/admin/bento/Bento';
 import { BentoChips, BentoFold, BentoPageHead } from '@/app/admin/bento/BentoPage';
 import '@/app/admin/bento/calls.css';
@@ -42,6 +43,8 @@ import {
 } from '@/app/admin/callApprovalsModel';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, useCallFaces } from '@/app/admin/CallFaces';
+import type { AfterCallPerson } from '@/app/admin/calls/afterCall';
+import AfterCallSection from '@/app/admin/calls/AfterCallSection';
 import {
    actionWords,
    callTime,
@@ -68,12 +71,13 @@ import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 // Call approvals — approve a borrower the moment their video call ends, without waiting for the
 // Telegram "Did they show up?" card. Same decisions as the card's buttons (admin-call-approvals
 // runs the same code), so the borrower gets the usual message and Telegram stays in sync.
-// The URL picks what is shown: the calls, ?view=waiting (people who still have to book) or ?view=hours
-// (calendar and hours). ?sheet=<userId> opens a call sheet on top of any of them.
+// The URL picks what is shown: the calls, ?view=after (who came: yes or no, what is missing, waiting for money),
+// ?view=waiting (people who still have to book) or ?view=hours (calendar and hours). ?sheet=<userId> opens a call sheet on top of any of them.
 // The look: the next call big on top, the later ones as short rows (bento/calls.css). Words: calls/callWords.ts.
 
-type CallsView = 'calls' | 'waiting' | 'hours';
-const readView = (value: string | null): CallsView => (value === 'waiting' || value === 'hours' ? value : 'calls');
+type CallsView = 'calls' | 'after' | 'waiting' | 'hours';
+const readView = (value: string | null): CallsView =>
+   value === 'after' || value === 'waiting' || value === 'hours' ? value : 'calls';
 // Where "Back to Calls" goes: never a link that would open somebody's call sheet again.
 const CALLS_PATH = '/admin/calls';
 
@@ -82,6 +86,8 @@ const REFRESH_MS = 30000;
 const CLOCK_MS = 15000;
 // "Time changed" stays on a card this long after a borrower moves their call.
 const MOVED_NOTE_MS = 3 * 60000;
+// Who came and what they wait for: read again this often while it is on the screen.
+const AFTER_REFRESH_MS = 60000;
 const DAY_MS = 24 * 3600000;
 
 // "My calls": show one host's calls only. Remembered on this computer.
@@ -145,8 +151,8 @@ const RESULT: Record<CallResult, { label: string; tone: BentoTone }> = {
    unmarked: { label: 'Not marked', tone: 'plain' }
 };
 const resultOf = (row: AdminCallApprovalRow): { label: string; tone: BentoTone } =>
-   cameNotDecided(row) ? { label: 'Showed up, not approved for loans yet', tone: 'warn' } : RESULT[callResult(row)];
-const ACTION_ICON: Record<CallAction['key'], LucideIcon> = { approve: Check, no_show: UserX, reject: Ban };
+   cameNotDecided(row) ? { label: 'Showed up, waiting for our yes or no', tone: 'warn' } : RESULT[callResult(row)];
+const ACTION_ICON: Record<CallAction['key'], LucideIcon> = { came: UserCheck, approve: Check, no_show: UserX, reject: Ban };
 const ACTION_KIND: Record<CallAction['tone'], 'ink' | 'bad' | undefined> = {
    main: 'ink',
    outline: undefined,
@@ -259,10 +265,36 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       setNow(Date.now());
    }, []);
 
-   const reload = useCallback(() => load(), [load]);
+   // After the call: loaded with the page, because its number stands on the button that opens it.
+   const [after, setAfter] = useState<AfterCallPerson[] | null>(null);
+   const [afterError, setAfterError] = useState<string | null>(null);
+   const loadAfter = useCallback(async () => {
+      try {
+         setAfter(await getAfterCall());
+         setAfterError(null);
+      } catch (err) {
+         // The database's error is a plain object, not an Error.
+         setAfterError((err as { message?: string } | null)?.message ?? 'no answer');
+      }
+   }, []);
+   useEffect(() => {
+      void loadAfter();
+      const timer = window.setInterval(() => {
+         if (view === 'after' && document.visibilityState === 'visible') void loadAfter();
+      }, AFTER_REFRESH_MS);
+      return () => window.clearInterval(timer);
+   }, [loadAfter, view]);
+   useAdminLiveReload(['users', 'loan_access_requests', 'loans'], () => loadAfter());
+
+   const reload = useCallback(async () => {
+      await Promise.all([load(), loadAfter()]);
+   }, [load, loadAfter]);
    // Not seen the account they spend from: no yes for a loan yet. Indonesia has its own papers.
    const notSeen = useNotSeen(
-      (rows ?? []).filter((r) => r.loanAccessStatus !== 'approved' && r.loanAccessStatus !== 'rejected').map((r) => r.userId)
+      [
+         ...(rows ?? []).filter((r) => r.loanAccessStatus !== 'approved' && r.loanAccessStatus !== 'rejected').map((r) => r.userId),
+         ...(after ?? []).filter((p) => p.group === 'decide').map((p) => p.id)
+      ]
    );
    const mayLend = useMaySkipSpending(notSeen.size > 0);
    const heldLine = useCallback(
@@ -874,8 +906,9 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          <BentoPageHead
             help={
                <p>
-                  Who you meet next, and one tap to get ready. The list moves by itself. After a call, say if they showed up. Finished calls
-                  of the last 30 days are under Approved, Rejected and No show.
+                  Who you meet next, and one tap to get ready. The list moves by itself. After a call, say if they showed up, then yes or no to a
+                  loan. After the call shows who said yes, and what each person still waits for. Finished calls of the last 30 days are under
+                  Approved, Rejected and No show.
                </p>
             }
             tab="calls"
@@ -886,6 +919,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          <BentoChips
             chips={[
                { id: 'calls', label: 'Calls', count: rows ? toDecide : null },
+               { id: 'after', label: 'After the call', count: after ? after.length : null },
                { id: 'waiting', label: 'Waiting to book' },
                { id: 'hours', label: 'Calendar and hours' }
             ]}
@@ -900,7 +934,23 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          <section className="bento calls">
             {sheet}
             {head}
-            {view === 'waiting' ? <WaitingToBookSection /> : <CalendarSection />}
+            {view === 'after' ? (
+               <AfterCallSection
+                  actionsFor={actionsFor}
+                  busyId={busyId}
+                  error={afterError}
+                  heldWords={heldWords}
+                  notice={notice}
+                  now={now}
+                  onOpenSheet={openSheet}
+                  people={after}
+                  rows={rows}
+               />
+            ) : view === 'waiting' ? (
+               <WaitingToBookSection />
+            ) : (
+               <CalendarSection />
+            )}
          </section>
       );
 

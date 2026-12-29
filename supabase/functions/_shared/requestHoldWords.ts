@@ -24,9 +24,16 @@ const HOLD: Record<string, HoldWords> = {
    },
    awaiting_call: {
       badge: 'Waiting for the call',
-      text: 'Lenders can’t see it yet. It goes up once their video call is marked as done.',
+      text: 'Lenders can’t see it yet. It goes up when we say yes to a loan after their video call.',
       why: 'their video call is not done',
       whose: 'them'
+   },
+   // 20261229210000_after_the_call.sql: they came, and nobody has said yes or no to a loan yet.
+   awaiting_yes: {
+      badge: 'Waiting for our yes or no',
+      text: 'Lenders can’t see it yet. They came to the call. It goes up when you approve them for a loan: Calls, After the call.',
+      why: 'they came to the call, and nobody has said yes or no to a loan yet',
+      whose: 'us'
    },
    no_show: {
       badge: 'Missed the call',

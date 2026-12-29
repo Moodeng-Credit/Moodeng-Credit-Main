@@ -1,4 +1,5 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
+import type { AfterCallPerson } from '@/app/admin/calls/afterCall';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
@@ -2596,6 +2597,12 @@ export async function getAdminCallBrief(
 
 export async function decideAdminCall(input: AdminCallDecision): Promise<{ ok: boolean; summary: string }> {
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'decide', ...input });
+}
+
+/** Everyone after their call, in three groups, with who said yes and when (public.admin_after_call). */
+export async function getAfterCall(): Promise<AfterCallPerson[]> {
+   const data = await tryTwice(() => requireOk(getSupabaseBrowserClient().rpc('admin_after_call' as never)));
+   return (data as { people?: AfterCallPerson[] } | null)?.people ?? [];
 }
 
 // Move a borrower's credit limit one ladder step up or down (fix a mistake / an early repay level-up).

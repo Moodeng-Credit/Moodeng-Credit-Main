@@ -1228,8 +1228,8 @@ export default function CallSheet({
                            <Question
                               hint={
                                  decision
-                                    ? '1 rejects them, 5 is great. For the rest, also press Showed up at the bottom.'
-                                    : '1 rejects them, 5 is great. For the rest, also mark Showed up on the Calls screen.'
+                                    ? '1 rejects them, 5 is great. For the rest: Showed up at the bottom, then yes or no to a loan.'
+                                    : '1 rejects them, 5 is great. For the rest: Showed up on the Calls screen, then yes or no to a loan.'
                               }
                               title="Lend to them?"
                            >

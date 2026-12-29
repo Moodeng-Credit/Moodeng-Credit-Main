@@ -23,13 +23,6 @@ const db = (states: unknown, user: Row = {}, requests: Row[] = [], more: Record<
    );
    // The tests of the send itself are elsewhere: nothing here may leave this computer.
    globalThis.fetch = () => Promise.resolve(new Response('{"ok":true,"result":{}}'));
-   // fakeSvc has no .or(); here it only ever asks "not decided yet", which the row is.
-   const chain = svc.from;
-   svc.from = (t: string) => {
-      const b = chain(t) as Record<string, unknown>;
-      b.or = () => b;
-      return b;
-   };
    return svc;
 };
 const user = (svc: ReturnType<typeof db>) => svc.rows.users[0] as Row;
@@ -84,12 +77,14 @@ Deno.test('a request without a call: refused, and it stays open', async () => {
    assertEquals(svc.writes, []);
 });
 
-Deno.test('"Showed up" with a request: that they came is saved, the loan waits', async () => {
+Deno.test('"Showed up" with a request: that they came is saved, and the yes for the loan is refused', async () => {
    const svc = db(MISSING, {}, [REQ('call')]);
-   const r = await decideLoanAccess(svc, 'r1', 'approved', 'Rosa');
-   assertEquals(r.ok, false);
-   assertStringIncludes(r.summary, 'That they came to the call is saved');
-   assertEquals([user(svc).video_call_outcome, status(svc), svc.rows.loan_access_requests[0].status], ['attended', 'none', 'pending']);
+   const came = await recordCallOutcome(svc, 'u1', 'attended', 'Rosa');
+   assertEquals(came.ok, true);
+   assertStringIncludes(came.summary, 'Not approved for a loan yet');
+   const yes = await decideLoanAccess(svc, 'r1', 'approved', 'Rosa');
+   assertEquals([yes.ok, yes.retry], [false, true]);
+   assertEquals([user(svc).video_call_outcome, status(svc), svc.rows.loan_access_requests[0].status], ['attended', 'pending', 'pending']);
 });
 
 Deno.test('a no is never locked by this', async () => {
@@ -108,9 +103,9 @@ Deno.test('everything in and checked, no call: the yes is taken back when the lo
 Deno.test('"Showed up" without a request: saved, not approved, and nobody is told they can borrow', async () => {
    const svc = db(MISSING, { video_call_starts_at: '2026-12-29T00:00:00Z' });
    const r = await recordCallOutcome(svc, 'u1', 'attended', 'Rosa');
-   assertEquals([r.ok, user(svc).video_call_outcome, status(svc)], [true, 'attended', 'none']);
+   assertEquals([r.ok, user(svc).video_call_outcome, status(svc)], [true, 'attended', 'pending']);
    assertStringIncludes(r.summary, 'Not approved for a loan yet');
-   assert(r.stamp?.buttons, 'the button to approve later stays on the card');
+   assert(r.stamp?.buttons, 'the buttons for the yes or no stay on the card');
 });
 
 Deno.test('seen: the same tap lets them borrow, as before', async () => {

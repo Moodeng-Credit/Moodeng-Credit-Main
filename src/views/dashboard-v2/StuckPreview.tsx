@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 // The guard on the real admin pages loads this one.
 import '@/app/admin/adminFigmaLook.css';
 import { applyAdminLook } from '@/app/admin/adminLook';
+import AfterCallPreview from '@/app/admin/calls/AfterCallPreview';
 import ClosePreview from '@/app/admin/close/ClosePreview';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import StuckLine from '@/app/admin/stuck/StuckLine';
@@ -54,7 +55,7 @@ const FAYE: Checklist = {
  * ?state=rows (default) | empty | off (the database does not have the list yet) | person (the person
  * page's line) | nodots (the dots could not be read) | close, close-loading, close-empty, close-failed, close-old (the last
  * check failed, the list from before stays): the new "Who is close to a loan" box, &ai=our AI for the other name. The page's own links work here too: &list=them | system | us,
- * &step=payslip, &person=u-bea. &claude=1: as an admin with Claude on the computer.
+ * &step=payslip, &person=u-bea. &claude=1: as an admin with Claude on the computer. after, after-empty: Calls, After the call.
  */
 export default function StuckPreview() {
    const [params] = useSearchParams();
@@ -63,6 +64,7 @@ export default function StuckPreview() {
    const claude = params.get('claude') ? '/made/up' : undefined;
    const preview = { facts: STUCK_FIXTURES, now: STUCK_NOW, paths: STUCK_PATHS, claude };
    if (state?.startsWith('close')) return <ClosePreview aiName={params.get('ai') ?? 'our AI'} state={state} />;
+   if (state?.startsWith('after')) return <AfterCallPreview empty={state === 'after-empty'} />;
    return (
       <main className="min-h-screen bg-[#120429] px-4 py-6 text-white">
          {state === 'person' ? (
