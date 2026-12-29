@@ -32,6 +32,10 @@ export const MARK_LOOK: Record<MarkKind, { name: string; tone: MarkTone }> = {
    score: { name: 'Score', tone: 'info' }
 };
 
+/** What a mark is called on this paper: on a bill, the company is who they pay, not who pays them. Pure. */
+export const markName = (kind: MarkKind, group: SentItem['group'] | undefined): string =>
+   kind === 'employer' && group === 'bill' ? 'Company' : MARK_LOOK[kind].name;
+
 /** What an evidence row is about: the papers behind it, the marks that answer it, and what to say when there are none. */
 export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; kinds: MarkKind[]; none: string }> = {
    payslip: { groups: ['pay'], kinds: ['net_pay', 'gross_pay', 'deductions', 'loan', 'employer', 'name', 'period'], none: 'No pay marked on this page.' },

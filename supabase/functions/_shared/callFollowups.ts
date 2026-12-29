@@ -3,10 +3,10 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { isName, nameLevel } from './nameLevel.ts';
+import { isName, nameLevel, surelyTheirs } from './nameLevel.ts';
 import { isTestName } from './paperFake.ts';
-import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { type PersonPapers, stampChecks } from './paperFindings.ts';
+import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import {
    billNotes,
    checksForAi,
@@ -14,7 +14,6 @@ import {
    type CopiedPapers,
    COPY_PROMPT,
    exampleAddress,
-   testName,
    MAYBE_UNREAD,
    NOT_COMPARED,
    paidEarly,
@@ -23,6 +22,7 @@ import {
    payslipOff,
    type ProofCheck,
    sumChecks,
+   testName,
    type TheirBank,
    toCopiedPapers
 } from './proofChecks.ts';
@@ -492,10 +492,10 @@ export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[]; 
          : undefined;
    // The names it took for another person's (asked for only when we know the name on their ID, ownNameIsNotAnother).
    const others = (raw as { other_names?: unknown }).other_names;
-   const named = (Array.isArray(others) ? others : [])
-      .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
-      .map((n) => n.trim().slice(0, 80))
-      .slice(0, 5);
+   // A list we cannot read whole (not a name, too many, too long) counts as no list: nothing is taken back on it.
+   const listed = Array.isArray(others) ? others : [];
+   const whole = listed.length <= 5 && listed.every((n) => typeof n === 'string' && n.trim().length > 0 && n.trim().length <= 80);
+   const named = whole ? (listed as string[]).map((n) => n.trim()) : [];
    return { lines, worry, ...(reasons ? { why: reasons } : {}), ...(named.length ? { named } : {}) };
 };
 
@@ -563,7 +563,7 @@ export const billNameIsNotSerious = ({ why, ...read }: FollowupRead & { why?: st
 /** What the reader is told about the name on their ID. Nobody's ID on file = nothing, and the read is asked as before. Pure. */
 export const idNameForAi = (idName: string | null | undefined): string =>
    idName?.trim()
-      ? `NAME ON THEIR ID (we checked the ID): ${JSON.stringify(idName.trim().slice(0, 120))}. "display_name" under WHAT THEY TOLD US is only what they call themselves in the app and can be a nickname. A paper in the name on their ID is their own paper, also with the words in another order, without the middle name or with initials: never write that it is in another name, never "other_name" and never "problem" for that. Compare every name with the name on their ID. If you still give "other_name", add "other_names" to your JSON: each such name exactly as printed.`
+      ? `NAME ON THEIR ID (we checked the ID): ${JSON.stringify(idName.trim().slice(0, 120))}. That is their real name; "display_name" under WHAT THEY TOLD US is only what they call themselves in the app and can be a nickname. A payslip, statement or ID in the name on their ID is their own paper, like one in their display name: also with the words in another order, or with the middle name left out or cut to a letter, as long as their first name and one more of their names are on it. Whose name is on such a paper is no reason for "other_name", "serious" or "problem", and no line calls it another person's; judge everything else about the paper as always. A name that is not theirs is another person's, as before. If you give "other_name", add the key "other_names" to your JSON, next to "why": a list with the full name of every such other person, exactly as printed.`
       : '';
 
 /** For the team, next to a line that still says "another name". */
@@ -571,55 +571,68 @@ export const ownNameNote = (name: string): ProofCheck => ({
    tone: 'good',
    text: `The name on the paper, ${name}, is the name on their ID: the paper is their own.`
 });
-// More wrong with a paper than whose name is on it, by the mark's own sentence. Broad on purpose: a false hit only keeps the mark.
-const MORE_THAN_A_NAME = new RegExp(
-   [
-      MORE_THAN_A_BILL.source,
-      String.raw`\d|made up|made with|\bAI\b|generated|contradict|they said|claim|income|salary|net pay|amount|blurr|unreadable|cut off|missing`
-   ].join('|'),
-   'i'
+/** A line that doubts who the person is by more than the printed name: then nothing is taken back. */
+const DOUBTS_WHO =
+   /photo|picture|\bface\b|selfie|birth|\bborn\b|\bage\b|\baged\b|years? old|older|younger|gender|\bmale\b|female|\bman\b|woman|signature/i;
+/** "No gambling seen", "no signs of editing or tampering": the words that only say there is none, to cut out of a line. */
+const HINT = String.raw`(?:gambl|casino|\bbet|edit|tamper|alter|fake)\w*`;
+const NONE_OF_IT = new RegExp(
+   String.raw`\b(?:no|none|not any|without|zero)\b[^.;:,]{0,40}?${HINT}(?:\s*(?:\/|\bor\b|\bnor\b)\s*[^.;:,]{0,20}?${HINT})*`,
+   'gi'
 );
-/** "No gambling seen", "no signs of editing": a line that only says there is none. */
-const SAYS_NONE = /\b(no|none|not any|without|zero)\b[^.;:]{0,40}(gambl|casino|\bbet|edit|tamper|alter|fake)/i;
+/** A name our own copy read off one of this link's papers (proofChecks.ts): a payslip or a work letter with its item, a history without one. */
+export type PrintedName = { name?: string | null; item?: string };
+/** The text without the names the reader listed, as it wrote them: "Editha" is no sign of editing. */
+const withoutNames = (text: string, names: string[]): string =>
+   names.reduce((t, n) => t.split(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')).join(' '), text);
 /**
  * The name they use in the app can be a nickname. A returning borrower sent payslips in the name on her ID, the read
  * said "another name", 🔴, and she was asked what she is to herself (2026-12-29). The reader is told the ID name now
- * (idNameForAi); this is for when it says it anyway. Only when it names the other person and EVERY such name is
- * theirs by the one name rule (nameLevel "same": word order, a missing middle name, initials): the reason goes, a
- * "problem" mark that is only about that name turns "ok", and the worry falls to what the other reasons carry, unless
- * a line hints at betting or editing. No ID on file, no name given, a name that is not theirs or a letter off =
- * nothing changes: another person's paper is flagged as before. Lines never change; the team gets a note. Pure.
+ * (idNameForAi); this is for when it says it anyway. The alarm is taken back only when nothing speaks against it:
+ * - the name they use in the app (`appName`) is not the name on their ID by the one name rule: a nickname, or none.
+ *   With a fitting name the reader was never misled by a nickname, and its alarm stands as before;
+ * - the reader gave "other_name" and named the other person, and EVERY name it lists is theirs beyond doubt (nameLevel.ts
+ *   surelyTheirs: their first name and one more of their names, no word that is not theirs, the same generation). A
+ *   surname alone, or an initial with the surname, is a brother's too; a name we cannot judge is not theirs;
+ * - our own copy of the papers (`printed`) read only their name on the payslips, work letters and histories: by the
+ *   same strict rule, or with hidden letters by the one name rule. A reader that left a person out is not believed;
+ * - no paper is marked "problem", and no line doubts who they are by a photo, an age or a signature. A "problem" is
+ *   the reader's own finding about a paper: a person looks, whatever its sentence says. No mark is ever turned.
+ * Then the reason goes, and the worry falls to what the other reasons carry, unless a line hints at betting or editing.
+ * No approved ID, no name given, a name that is not theirs or a letter off = nothing changes: another person's paper is
+ * flagged as before. Lines and marks never change; the team gets a note. Pure.
  */
 export const ownNameIsNotAnother = (
    { named, ...read }: FollowupRead & { why?: string[]; named?: string[] },
-   idName: string | null | undefined
+   idName: string | null | undefined,
+   printed: PrintedName[] = [],
+   appName: string | null = null
 ): FollowupRead & { why?: string[] } => {
-   const names = (named ?? []).filter(isName);
-   if (!idName || !names.length || !names.every((n) => nameLevel(n, idName) === 'same')) return read;
+   if (!idName || !read.why?.includes('other_name') || nameLevel(appName, idName) === 'same') return read;
+   // A "problem" on a paper is the reader's own finding about that paper: a person looks, whatever it is about.
+   if (read.marks?.some((m) => m.mark === 'problem') || read.lines.some((l) => DOUBTS_WHO.test(l))) return read;
+   // The name they use in the app is their own too: a reader that lists it next to the paper's name means the paper's.
+   const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+   const names = (named ?? []).filter((n) => plain(n) !== plain(appName ?? ''));
+   // Every name it lists, also one we cannot judge (a label, another script): one that is not theirs and nothing changes.
+   if (!names.length || !names.every((n) => surelyTheirs(n, idName))) return read;
+   const copied = printed.flatMap((p) => (typeof p.name === 'string' && p.name.trim() ? [p.name] : []));
+   // Hidden letters ("MA*** RE***") say nothing for sure: they only must not speak against it. A form's label is no name.
+   const fits = (n: string) =>
+      /[*•●]/.test(n) ? nameLevel(n, idName) === 'same' : surelyTheirs(n, idName) || (!/[^\x00-\x7f]/.test(n) && !isName(n));
+   if (!copied.every(fits)) return read;
    const left = (list: string[] | undefined) => list?.filter((w) => w !== 'other_name');
-   const [why, reasons] = [left(read.why), left(read.reasons)];
-   const onlyTheName = (said: string | undefined) =>
-      !!said &&
-      !MORE_THAN_A_NAME.test(said) &&
-      (nameLevel(said, idName) === 'same' || names.some((n) => said.toLowerCase().includes(n.toLowerCase())));
-   const marks = read.marks?.map((m): ItemMark => (m.mark === 'problem' && onlyTheName(m.why) ? { item: m.item, mark: 'ok' } : m));
+   const [why, reasons] = [left(read.why) ?? [], left(read.reasons)];
    // "serious" is for betting, editing and another person's name: without the name, the other reasons decide.
-   const calm = !!read.why?.includes('other_name') && !read.lines.some((l) => MORE_THAN_A_BILL.test(l) && !SAYS_NONE.test(l));
+   const calm = !read.lines.some((l) => MORE_THAN_A_BILL.test(withoutNames(l, names).replace(NONE_OF_IT, ' ')));
    const worry = !calm
       ? read.worry
-      : !why?.length
+      : !why.length
         ? 'none'
         : read.worry === 'serious' && !why.some((w) => w === 'gambling' || w === 'edited')
           ? 'some'
           : read.worry;
-   return {
-      ...read,
-      worry,
-      ...(why ? { why } : {}),
-      ...(reasons ? { reasons } : {}),
-      ...(marks ? { marks } : {}),
-      checks: [...(read.checks ?? []), ownNameNote(names[0])]
-   };
+   return { ...read, worry, why, ...(reasons ? { reasons } : {}), checks: [...(read.checks ?? []), ownNameNote(names[0])] };
 };
 
 const READ_PROMPT = `You check documents a new borrower sent to Moodeng Credit (small USDC loans in the Philippines) after a video call. You help the loan officer; you never approve or reject.
@@ -730,15 +743,20 @@ const checkPapers = async (
          used = pictures;
          return copy(pictures);
       });
-      for (const a of [...(first.addresses ?? []), ...(first.names ?? [])]) if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
+      for (const a of [...(first.addresses ?? []), ...(first.names ?? [])])
+         if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
       const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
       opts.copied?.(first);
       const notes =
          first.bills.length && opts.theirName
-            ? billNotes(first.bills.filter((b) => !isTestName(b.name)), await opts.theirName().catch(() => null), (n) => {
-                 const file = n != null ? used[n - 1] : undefined;
-                 return file ? { item: file.item, said: opts.saidOn?.(file.item) ?? null } : null;
-              })
+            ? billNotes(
+                 first.bills.filter((b) => !isTestName(b.name)),
+                 await opts.theirName().catch(() => null),
+                 (n) => {
+                    const file = n != null ? used[n - 1] : undefined;
+                    return file ? { item: file.item, said: opts.saidOn?.(file.item) ?? null } : null;
+                 }
+              )
             : [];
       const leftOut = used === files ? [] : files.filter((f) => f.mime === 'application/pdf').map((f) => f.name);
       const done = (checks: ProofCheck[]) =>
@@ -912,14 +930,22 @@ export const readCallFollowupAnswers = async (
    const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
    // The name on their approved ID: the reader is told it, because the name they use in the app can be a nickname.
    const idName = opts.ownName ? await opts.ownName().catch(() => null) : null;
+   // Whose name our own copy read on this link's payslips, work letters and histories, and the name they use in the app.
+   const theirPaper = <R extends FollowupRead & { why?: string[]; named?: string[] }>(read: R) => {
+      const copied = papers as CopiedPapers | null;
+      const printed: PrintedName[] = [...(copied?.names ?? []), ...(copied?.histories ?? []).map((h) => ({ name: h.account?.name }))];
+      return ownNameIsNotAnother(read, idName, printed, typeof profile.display_name === 'string' ? profile.display_name : null);
+   };
    const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);
    const red = [...clash, ...stampChecks(stamped)];
    // What we asked for whose paper can't be right as it is, and why.
    const wrong = new Map<string, string>(stamped.map((f) => [f.item, 'an AI made or redrew the photo']));
-   for (const n of (opts.onFile && (papers as CopiedPapers | null)?.names) || []) if (n.item && !wrong.has(n.item) && testName(n, account)) wrong.set(n.item, 'the name on it is not a real one');
-   for (const a of (opts.onFile && (papers as CopiedPapers | null)?.addresses) || []) if (a.item && !wrong.has(a.item) && exampleAddress(a)) wrong.set(a.item, 'the address on it is an example');
+   for (const n of (opts.onFile && (papers as CopiedPapers | null)?.names) || [])
+      if (n.item && !wrong.has(n.item) && testName(n, account)) wrong.set(n.item, 'the name on it is not a real one');
+   for (const a of (opts.onFile && (papers as CopiedPapers | null)?.addresses) || [])
+      if (a.item && !wrong.has(a.item) && exampleAddress(a)) wrong.set(a.item, 'the address on it is an example');
    const worse = !!lockedLine || red.length + notCompared.length > 0 || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
@@ -927,7 +953,11 @@ export const readCallFollowupAnswers = async (
       ...(clash.length ? { worry: 'serious' as const } : worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
       // "Filled out correctly" next to a red line about the same paper: no.
       ...(read.marks && wrong.size
-         ? { marks: read.marks.map((m) => (m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m)) }
+         ? {
+              marks: read.marks.map((m) =>
+                 m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m
+              )
+           }
          : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
       ...(red.length || notCompared.length || checks.length || elsewhere.length || read.checks?.length
@@ -985,7 +1015,7 @@ export const readCallFollowupAnswers = async (
    };
    try {
       const read = readOf(await askAi(svc, ai, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
-      return read ? withLocked(billNameIsNotSerious(ownNameIsNotAnother(gameTopUpsAloneAreNoWorry(read), idName))) : null;
+      return read ? withLocked(billNameIsNotSerious(theirPaper(gameTopUpsAloneAreNoWorry(read)))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
    }
@@ -1011,15 +1041,14 @@ export const readCallFollowupAnswers = async (
       return read
          ? withLocked(
               billNameIsNotSerious(
-                 ownNameIsNotAnother(
+                 theirPaper(
                     gameTopUpsAloneAreNoWorry({
                        ...read,
                        lines: [
                           ...read.lines,
                           `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`
                        ].slice(0, 7)
-                    }),
-                    idName
+                    })
                  )
               )
            )
