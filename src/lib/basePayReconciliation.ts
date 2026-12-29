@@ -45,7 +45,10 @@ export type PendingBasePaymentInput = (
 
 // failedSince: when Base Pay first reported `failed`. It can briefly say that for a payment that then
 // settles, so the entry is only dropped once it has stayed failed for FAILED_CONFIRM_MS.
-export type PendingBasePayment = PendingBasePaymentInput & { createdAt: number; failedSince?: number };
+// held: the server has the payment and the team releases it by hand. It is asked about again only once an hour
+// (heldCheckedAt), to learn that the team recorded it, and the entry (and
+// its hash) stays until it expires, so hasPendingPaymentForLoan still stops a second payment.
+export type PendingBasePayment = PendingBasePaymentInput & { createdAt: number; failedSince?: number; held?: boolean; heldCheckedAt?: number };
 
 const FAILED_CONFIRM_MS = 10 * 60 * 1000;
 // After this, a Base entry the status endpoints can't confirm is handed to the server to verify.
@@ -59,6 +62,15 @@ export function hasPendingPaymentForLoan(loanId: string | null | undefined): boo
 
 function markFailedSince(id: string, at: number) {
    writeAll(listPendingBasePayments().map((entry) => (entry.id === id ? { ...entry, failedSince: entry.failedSince ?? at } : entry)));
+}
+
+// The team records a held payment by hand, often within the hour. Asking again that seldom is enough to notice it,
+// so the person is not told "don't pay again" for a whole day after it was recorded.
+const HELD_RECHECK_MS = 60 * 60 * 1000;
+
+/** Keep a payment the team will check. It is asked about again an hour after `at`, not on every pass. */
+export function markPendingBasePaymentHeld(id: string, at: number = Date.now()) {
+   writeAll(listPendingBasePayments().map((entry) => (entry.id === id ? { ...entry, held: true, heldCheckedAt: at } : entry)));
 }
 
 const isBrowser = () => typeof window !== 'undefined' && !!window.localStorage;
@@ -100,20 +112,28 @@ const PERMANENT_REFUSALS = [
    /predates the loan/i,
    /invalid transaction hash/i,
    /cannot fund your own/i,
-   /only the (borrower|lender) can/i
+   /only the (borrower|lender) can/i,
+   /interest has already been returned/i,
+   /no interest to return/i,
+   /transaction failed on-chain/i
 ];
+
+/** The message of a caught payment error. */
+export function paymentErrorMessage(error: unknown): string {
+   // .unwrap() rejects with a plain serialized object ({ message }), not an Error instance.
+   if (error instanceof Error) return error.message;
+   if (typeof error === 'string') return error;
+   return error && typeof error === 'object' && 'message' in error ? String((error as { message?: unknown }).message ?? '') : '';
+}
+
+/** True when the payment arrived and waits for the team (confirm-loan-payment `held`): not a failure, and not paid yet. */
+export function isPaymentHeld(error: unknown): boolean {
+   return (error as { name?: string } | null)?.name === 'PaymentHeldError' || paymentErrorMessage(error) === 'Sent. Our team will check it.';
+}
 
 /** True for confirm-loan-payment refusals that will never succeed on retry. */
 export function isPermanentPaymentRefusal(error: unknown): boolean {
-   // .unwrap() rejects with a plain serialized object ({ message }), not an Error instance.
-   const message =
-      error instanceof Error
-         ? error.message
-         : typeof error === 'string'
-           ? error
-           : error && typeof error === 'object' && 'message' in error
-             ? String((error as { message?: unknown }).message ?? '')
-             : '';
+   const message = paymentErrorMessage(error);
    return PERMANENT_REFUSALS.some((pattern) => pattern.test(message));
 }
 
@@ -133,6 +153,8 @@ export interface ReconcileHandlers {
    }) => Promise<void>;
    completeInterest: (args: { loanId: string; hash: string; method: 'base' | 'wallet' }) => Promise<void>;
    completeWithdraw: (args: { userId: string; amount: number; exchange: string; address: string; hash: string }) => Promise<void>;
+   /** The server holds this payment for the team: called once, with its message. */
+   onHeld?: (message: string) => void;
 }
 
 /**
@@ -157,6 +179,7 @@ export async function reconcilePendingBasePayments(
          clearPendingBasePayment(entry.id);
          continue;
       }
+      if (entry.held && now - (entry.heldCheckedAt ?? 0) < HELD_RECHECK_MS) continue;
 
       const method = entry.method ?? 'base';
       let payerWallet: string | undefined;
@@ -221,6 +244,12 @@ export async function reconcilePendingBasePayments(
          }
          clearPendingBasePayment(entry.id);
       } catch (error) {
+         if (isPaymentHeld(error)) {
+            markPendingBasePaymentHeld(entry.id, now);
+            // Said once: the hourly look that finds it still held is silent.
+            if (!entry.held) handlers.onHeld?.(paymentErrorMessage(error));
+            continue;
+         }
          // A refusal that retrying can't fix (already recorded, sent to the wrong wallet, the loan was
          // funded by someone else and the team was alerted…): stop retrying it. Anything else (network,
          // a temporary server error) keeps the entry for the next pass.

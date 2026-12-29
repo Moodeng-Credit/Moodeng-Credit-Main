@@ -121,5 +121,10 @@ export const filRepay: Record<string, string> = {
    confirm: 'i-confirm',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Hindi bumukas?',
-   'Or use the website': 'O gamitin ang website'
+   'Or use the website': 'O gamitin ang website',
+   // A payment the team checks first (confirm-loan-payment `held`)
+   'Payment sent': 'Naipadala na ang bayad',
+   'Sent. Our team will check it.': 'Na-send na. Titingnan ito ng team namin.',
+   "We got your payment, don't pay again. It came from a different wallet than the one we sent your loan to, so our team will check it and mark your loan paid, usually within a few hours.":
+      'Natanggap namin ang bayad mo, huwag nang magbayad ulit. Galing ito sa ibang wallet, hindi sa wallet na pinadalhan namin ng loan mo, kaya titingnan ito ng team namin at mamarkahan nilang bayad na ang loan mo, kadalasan sa loob ng ilang oras.'
 };
