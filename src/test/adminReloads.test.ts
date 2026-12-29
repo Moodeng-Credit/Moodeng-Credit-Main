@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChangedReader, homeWorkDone, OTHERS_GAP_MS, OWN_GAP_MS, OWN_PRESS_MS } from '@/app/admin/home/homeWorkStore';
 import { forgetStuckPeople, loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 
-const rpc = vi.hoisted(() => vi.fn(async (): Promise<{ data: unknown; error: unknown }> => ({ data: [], error: null })));
+const rpc = vi.hoisted(() =>
+   vi.fn(async (): Promise<{ data: unknown; error: unknown }> => ({ data: { age_s: 0, people: [] }, error: null }))
+);
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc }) }));
 
 beforeEach(() => {

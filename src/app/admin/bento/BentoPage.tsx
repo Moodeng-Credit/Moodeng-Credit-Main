@@ -23,6 +23,7 @@ export function BentoPageHead({
    onRefresh,
    loading = false,
    updatedAt,
+   note,
    children
 }: {
    tab: AdminTab;
@@ -32,6 +33,8 @@ export function BentoPageHead({
    onRefresh?: () => void;
    loading?: boolean;
    updatedAt?: number | null;
+   /** In the place of updatedAt, also while it loads: how old the thing on the screen is. */
+   note?: string | null;
    /** One button at the right, for example "New request". */
    children?: ReactNode;
 }) {
@@ -66,7 +69,13 @@ export function BentoPageHead({
                   {loading ? 'Loading' : 'Refresh'}
                </button>
             ) : null}
-            {updatedAt && !loading ? <span className="bento-dim">Updated {clock(updatedAt)} Bangkok</span> : null}
+            {note ? (
+               <span className="bento-dim" data-testid="head-note" role="status">
+                  {note}
+               </span>
+            ) : updatedAt && !loading ? (
+               <span className="bento-dim">Updated {clock(updatedAt)} Bangkok</span>
+            ) : null}
             {children ? <div className="bento-head-side">{children}</div> : null}
          </div>
          {help && open ? (

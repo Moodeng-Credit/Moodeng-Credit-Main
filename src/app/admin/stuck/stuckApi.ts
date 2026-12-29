@@ -1,11 +1,12 @@
-// Admin → Stuck people: one read of public.admin_stuck_page for its page (public.admin_stuck_people with the facts behind the
-// line of dots, or without them on an older database); the same answers for only the people somebody
+// Admin → Stuck people: one read of public.admin_stuck_now for its page (public.admin_stuck_page, kept for the next look; without
+// the facts behind the line of dots on an older database), and until it is here the last one kept (public.admin_stuck_saved); the same answers for only the people somebody
 // asks about (public.admin_people_standing for the menu, public.admin_stuck_person for the person page); the dots of
 // one person, or of who came without (public.admin_people_paths); and the update to one person (the person-update function).
 import {
    type Checklist,
    isChecklistMissing,
    isListMissing,
+   isNowMissing,
    isPageMissing,
    isPathsMissing,
    isPersonMissing,
@@ -33,7 +34,21 @@ export const OLD_LIST_OK_MS = 10 * 60_000;
 
 let kept: { at: number; load: Promise<StuckLoad>; here: StuckLoad | null } | null = null;
 
-async function read(): Promise<StuckLoad> {
+/** When we last decided on somebody here or wrote to them: an answer from before that is not new enough. */
+let changedAt = 0;
+/** The database gives an answer of up to 20 seconds ago to whoever does not ask for a new one. More, for a slow save. */
+const CHANGED_MS = 60_000;
+
+async function read(fresh: boolean): Promise<StuckLoad> {
+   const p_fresh = fresh || Date.now() - changedAt < CHANGED_MS;
+   const now = await getSupabaseBrowserClient().rpc('admin_stuck_now' as never, { p_fresh } as never);
+   if (!now.error) {
+      const people = (now.data as { people?: unknown } | null)?.people;
+      if (!Array.isArray(people)) throw new Error('The database sent no list.');
+      return { on: true, facts: people as StuckFacts[], at: Date.now() };
+   }
+   if (!isNowMissing(now.error)) throw now.error;
+   // An older database.
    const ask = (fn: string) => getSupabaseBrowserClient().rpc(fn as never, { p_days: STUCK_DAYS } as never);
    const whole = await ask('admin_stuck_page');
    const { data, error } = whole.error && isPageMissing(whole.error) ? await ask('admin_stuck_people') : whole;
@@ -52,7 +67,7 @@ async function read(): Promise<StuckLoad> {
  */
 export function loadStuckPeople(fresh = false, keepFor = KEEP_MS): Promise<StuckLoad> {
    if (!fresh && kept && Date.now() - kept.at < keepFor) return kept.load;
-   const load = read();
+   const load = read(fresh);
    const mine: NonNullable<typeof kept> = { at: Date.now(), load, here: null };
    kept = mine;
    load.then(
@@ -187,21 +202,47 @@ const PATHS_CALLS = 2;
  * not be read. Both empty = everybody's dots are here: only then is there an order or a count made from them.
  */
 export type StuckAll =
-   | { on: true; facts: StuckFacts[]; at: number; paths: Paths; waiting: ReadonlySet<string>; failed: ReadonlySet<string> }
+   | {
+        on: true;
+        facts: StuckFacts[];
+        at: number;
+        paths: Paths;
+        waiting: ReadonlySet<string>;
+        failed: ReadonlySet<string>;
+        /** Only on the last answer the database kept: when it was made. The new one is on its way. */
+        savedAt?: number;
+     }
    | { on: false };
 type StuckOn = Extract<StuckLoad, { on: true }>;
 export type StuckWatch = {
    /** Who this list puts on the screen, the first on top: their dots are asked for first. Asked again before every call. */
    onScreen: (list: StuckOn) => readonly string[];
-   /** The list as soon as it is here, then again with every part of the dots. */
+   /** The last answer the database kept, if it is here first; the list as soon as it is here, then again with every part of the dots. */
    onPart: (part: Extract<StuckAll, { on: true }>) => void;
 };
-type Run = { from: Promise<StuckLoad>; load: Promise<StuckAll>; part: Extract<StuckAll, { on: true }> | null; watch: StuckWatch | null };
+type Part = Extract<StuckAll, { on: true }>;
+type Run = { from: Promise<StuckLoad>; load: Promise<StuckAll>; part: Part | null; saved: Part | null; watch: StuckWatch | null };
 let keptAll: Run | null = null;
+
+const pathsIn = (facts: readonly StuckFacts[]): Paths => Object.fromEntries(facts.flatMap((f) => (f.path ? [[f.user_id, f.path]] : [])));
+
+/**
+ * The last answer the database kept, with who was decided on since read again there. Only for the screen while the new one is
+ * on its way: it never counts as the list, so no other page, no menu count and no Refresh gets it. null = there is none.
+ */
+async function readSaved(): Promise<Part | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_stuck_saved' as never);
+   const got = data as { age_s?: number; people?: StuckFacts[] } | null;
+   if (error || !Array.isArray(got?.people) || !got.people.length || !Number.isFinite(got.age_s)) return null;
+   const at = Date.now();
+   const paths = pathsIn(got.people);
+   const failed = new Set(stuckRows(got.people, at).flatMap((r) => (paths[r.userId] ? [] : [r.userId])));
+   return { on: true, facts: got.people, at, paths, waiting: new Set(), failed, savedAt: at - Number(got.age_s) * 1000 };
+}
 
 async function readDots(list: StuckOn, run: Run): Promise<StuckAll> {
    // Only who is on the page: somebody named apart (looks like a no, no answer for a day) has no dots there.
-   let paths: Paths = Object.fromEntries(list.facts.flatMap((f) => (f.path ? [[f.user_id, f.path]] : [])));
+   let paths = pathsIn(list.facts);
    // The list brought most of them along, or all.
    const waiting = new Set(stuckRows(list.facts, list.at).flatMap((r) => (paths[r.userId] ? [] : [r.userId])));
    const notAsked = new Set(waiting);
@@ -241,12 +282,23 @@ export function loadStuckAll(fresh = false, watch: StuckWatch | null = null): Pr
       // Back on the page while it still loads: what is here already, and then the rest.
       if (watch) {
          keptAll.watch = watch;
-         if (keptAll.part) watch.onPart(keptAll.part);
+         const here = keptAll.part ?? keptAll.saved;
+         if (here) watch.onPart(here);
       }
       return keptAll.load;
    }
-   const run: Run = { from, load: from.then((list) => (list.on ? readDots(list, run) : list)), part: null, watch };
+   const run: Run = { from, load: from.then((list) => (list.on ? readDots(list, run) : list)), part: null, saved: null, watch };
    keptAll = run;
+   // Refresh keeps what is on the screen, which is newer.
+   if (watch && !fresh)
+      readSaved().then(
+         (saved) => {
+            if (!saved || run.part) return;
+            run.saved = saved;
+            run.watch?.onPart(saved);
+         },
+         () => undefined
+      );
    run.load.then(
       // With dots missing it is not kept: the next look tries again.
       (all) => {
@@ -279,6 +331,7 @@ export const draftUpdate = (userId: string) => askUpdate<UpdateDraft>({ action: 
 /** Sends it, once in 12 hours. Their dots are read again after: they say when we told them last. */
 export async function sendUpdate(userId: string, step: string, text: string): Promise<UpdateSent> {
    const sent = await askUpdate<UpdateSent>({ action: 'send', userId, step, text });
+   changedAt = Date.now();
    keptAll = null;
    const list = kept?.here;
    if (kept && list?.on) {
@@ -290,6 +343,7 @@ export async function sendUpdate(userId: string, step: string, text: string): Pr
 
 /** Somebody was just decided on here: the next look reads again, however new the copy is. */
 export const forgetStuckPeople = () => {
+   changedAt = Date.now();
    kept = null;
    keptAll = null;
    keptStandings.clear();
