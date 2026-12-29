@@ -28,7 +28,7 @@ import type { PaperMark } from '../../../../../supabase/functions/_shared/paperM
 // drawn over it in screen pixels, so the lines stay thin however close it is. A picked mark is zoomed to and the rest of
 // the page goes dark around it.
 
-export type StageMark = { mark: PaperMark; id: string; no: number; main: boolean };
+export type StageMark = { mark: PaperMark; id: string; no: number; main: boolean; name: string };
 const TAG_GAP = 30;
 /** An arrow longer than this share of the page would run through what is written there: such a mark gets a number. */
 const ARROW_MAX = 0.3;
@@ -292,7 +292,7 @@ export function PaperStage({
                     style={{ left: tagX, top: tagY[i], '--i': i } as CSSProperties}
                     type="button"
                  >
-                    {b.no}. {MARK_LOOK[b.mark.kind].name}
+                    {b.no}. {b.name}
                  </button>
               ))
             : null}
