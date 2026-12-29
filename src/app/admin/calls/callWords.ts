@@ -12,7 +12,8 @@ export const shortName = (name: string) => name.split(' · ')[0] || name;
 const AUTO_HANDLE = /^@?moodeng-[a-z0-9]{4,}$/i;
 export const personName = (row: Pick<AdminCallApprovalRow, 'name' | 'facebookName'>) => {
    const name = shortName(row.name);
-   return AUTO_HANDLE.test(name) && row.facebookName?.trim() ? row.facebookName.trim() : name;
+   // No real name yet, only a handle: their Facebook name says who they are, the handle stands small below it.
+   return (AUTO_HANDLE.test(name) || name.startsWith('@')) && row.facebookName?.trim() ? row.facebookName.trim() : name;
 };
 export const localDayStart = (ms: number, offsetDays = 0) => {
    const d = new Date(ms);
