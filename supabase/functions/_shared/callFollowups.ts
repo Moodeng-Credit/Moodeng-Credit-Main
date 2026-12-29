@@ -4,7 +4,7 @@ import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { isName, nameLevel } from './nameLevel.ts';
-import { dayPrinted, isTestName, stillToCome } from './paperFake.ts';
+import { dayPrinted, isTestName } from './paperFake.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { type PersonPapers, stampChecks } from './paperFindings.ts';
 import {

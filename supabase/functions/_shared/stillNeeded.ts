@@ -1,5 +1,3 @@
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
 // ONE list of what we still need from a person (public.still_needed_for, worked out by the database from everything
 // they already sent, on any link, in the app or in the chat), plus what was asked in the last 24 hours. Every place that
 // writes to them about a paper takes the days from here, so nobody asks for what we hold, all name the same days in the
@@ -80,9 +78,12 @@ export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
    return { papers, asks };
 };
 
+/** The one thing we need of the Supabase client. Not its own type: the web's test reads this file, and its check can't load a URL import. */
+type ListClient = { rpc: (fn: string, args: { p_user: string }) => PromiseLike<{ data: unknown; error: { message: string } | null }> };
+
 const WAIT_MS = 3_000;
 /** The list for one person (service role). Never throws; null on any problem, or when it takes longer than 3 seconds. */
-export const fetchStillNeeded = async (supabase: SupabaseClient, userId: string | null | undefined, waitMs = WAIT_MS): Promise<StillNeeded | null> => {
+export const fetchStillNeeded = async (supabase: ListClient, userId: string | null | undefined, waitMs = WAIT_MS): Promise<StillNeeded | null> => {
    if (!userId) return null;
    let timer: ReturnType<typeof setTimeout> | undefined;
    try {
