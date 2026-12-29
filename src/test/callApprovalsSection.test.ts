@@ -1,4 +1,4 @@
-import { act, createElement } from 'react';
+import { act, type ComponentProps, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
@@ -278,7 +278,7 @@ describe('Calls: deciding, counting and the views', () => {
             createElement(
                MemoryRouter,
                null,
-               createElement(AfterCallSection, {
+               createElement<ComponentProps<typeof AfterCallSection>>(AfterCallSection, {
                   people: [{ id: 'ina', group: 'decide', name: 'Ina Go', cameAt: at(-60) }],
                   error: null,
                   now: NOON,
