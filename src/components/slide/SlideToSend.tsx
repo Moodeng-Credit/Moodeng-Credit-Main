@@ -113,8 +113,11 @@ export default function SlideToSend({
       setNear(willDrop(y));
    };
 
+   const showButton = misses >= SLIDE.triesBeforeButton;
+
    // Someone who comes to it with half of it under the edge of the screen can't see where the coin goes: a small push up,
-   // once the page has settled. Far below (they still choose the amount), or already dragging: nothing moves.
+   // once the page has settled, and again when the button joins it. Far below (they still choose the amount), or already
+   // dragging: nothing moves.
    useEffect(() => {
       const timer = window.setTimeout(() => {
          const el = frame.current;
@@ -129,7 +132,7 @@ export default function SlideToSend({
          el.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'end' });
       }, 350);
       return () => window.clearTimeout(timer);
-   }, []);
+   }, [showButton]);
 
    const inside = phase === 'in' || busy;
    const button = (
@@ -137,7 +140,6 @@ export default function SlideToSend({
          {label}
       </SoftButton>
    );
-   const showButton = misses >= SLIDE.triesBeforeButton;
 
    return (
       <div className="flex w-full flex-col gap-3" data-testid="money-slide" ref={frame}>
