@@ -2,27 +2,42 @@ import { useEffect, useState } from 'react';
 
 import type { FilmScene } from '@/components/waiting/filmTimeline';
 
-const wantsStill = () =>
-   typeof window !== 'undefined' &&
-   typeof window.matchMedia === 'function' &&
-   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** What the browser says about the line (Chrome and browsers built on it; Safari has none). TypeScript does not know it. */
+type Line = Partial<Pick<EventTarget, 'addEventListener' | 'removeEventListener'>> & { saveData?: boolean; effectiveType?: string };
+const lineOf = (): Line | undefined =>
+   typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: Line }).connection;
 
-/** People who turned motion off get one still picture. */
+const motionQuery = () =>
+   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : undefined;
+
+/** One picture instead of a film: motion is off, the phone saves data, or the line is very slow. */
+export const wantsStill = (): boolean => {
+   const line = lineOf();
+   return motionQuery()?.matches === true || line?.saveData === true || line?.effectiveType === 'slow-2g' || line?.effectiveType === '2g';
+};
+
+/** People who turned motion off, save data or have a very slow line get one still picture. */
 export function useFilmStill(): boolean {
    const [still, setStill] = useState(wantsStill);
    useEffect(() => {
-      if (typeof window.matchMedia !== 'function') return;
-      const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-      const update = () => setStill(query.matches);
-      query.addEventListener?.('change', update);
-      return () => query.removeEventListener?.('change', update);
+      const query = motionQuery();
+      const line = lineOf();
+      const update = () => setStill(wantsStill());
+      query?.addEventListener?.('change', update);
+      line?.addEventListener?.('change', update);
+      return () => {
+         query?.removeEventListener?.('change', update);
+         line?.removeEventListener?.('change', update);
+      };
    }, []);
    return still;
 }
 
 /**
  * Fetches the sheets a little before they are needed (for example when the Send button shows), so
- * the film starts at once. Nothing is fetched on the first page load, and nothing with motion off.
+ * the film starts at once. Nothing is fetched on the first page load, and no sheet where a still picture is shown.
  */
 export function preloadFilms(scenes: readonly FilmScene[]): void {
    if (typeof window === 'undefined' || typeof Image === 'undefined') return;

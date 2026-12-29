@@ -152,6 +152,78 @@
             });
          };
 
+         // Moodeng steps out through a door, to the browser on the badge. These numbers mirror MORE_FILMS.door in
+         // src/components/waiting/moreFilms.ts (src/test/landingDoorFilm.test.ts holds them equal).
+         // `steps` play once, then `tail` for ever: [frame, milliseconds].
+         var DOOR_FILM = {
+            src: '/hippos/film/door.webp',
+            first: '/hippos/film/door-first.webp',
+            still: '/hippos/film/door-still.webp',
+            cols: 4,
+            rows: 2,
+            steps: [[0, 900], [1, 130], [0, 500], [2, 260], [3, 320], [4, 800], [5, 260], [6, 260], [5, 260]],
+            tail: [[5, 2400], [6, 260], [5, 260], [6, 260], [5, 1800], [7, 1200], [5, 900]]
+         };
+         // One still picture instead of the film: motion is off, the phone saves data, or the line is very slow.
+         // Same rule as wantsStill() in src/components/waiting/filmLoad.ts.
+         var line = navigator.connection || {};
+         var doorStill =
+            !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+            line.saveData === true ||
+            line.effectiveType === 'slow-2g' ||
+            line.effectiveType === '2g';
+         // Same drawing as src/components/BrowserBadge.tsx.
+         var badge =
+            '<span aria-hidden="true" data-browser="' + browser.toLowerCase() + '" style="position:absolute;right:-32px;top:-8px;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:999px;background:#fff;box-shadow:0 3px 10px rgba(38,20,63,.22);pointer-events:none">' +
+            '<svg viewBox="0 0 48 48" style="display:block;width:28px;height:28px">' +
+            (isAndroid
+               ? '<path d="M24 14H43.596A22 22 0 0 0 5.542 12.029L15.34 29A10 10 0 0 1 24 14Z" fill="#ea4335"/>' +
+                 '<path d="M15.34 29 5.542 12.029A22 22 0 0 0 22.862 45.971L32.66 29A10 10 0 0 1 15.34 29Z" fill="#34a853"/>' +
+                 '<path d="M32.66 29 22.862 45.971A22 22 0 0 0 43.596 14H24A10 10 0 0 1 32.66 29Z" fill="#fbbc04"/>' +
+                 '<circle cx="24" cy="24" fill="#fff" r="10"/><circle cx="24" cy="24" fill="#1a73e8" r="8"/>'
+               : '<defs><linearGradient id="iab-safari-blue" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1fd0ff"/><stop offset="1" stop-color="#1c62f0"/></linearGradient></defs>' +
+                 '<circle cx="24" cy="24" fill="url(#iab-safari-blue)" r="22"/>' +
+                 '<circle cx="24" cy="24" fill="none" opacity=".9" r="18" stroke="#fff" stroke-dasharray="0.8 3.9" stroke-width="3"/>' +
+                 '<path d="M35 13 21.4 21.4 26.6 26.6Z" fill="#ff3b30"/><path d="M13 35 21.4 21.4 26.6 26.6Z" fill="#fff"/>') +
+            '</svg></span>';
+         var picture =
+            '<span data-iab-door aria-hidden="true" style="display:block;position:relative;width:160px;height:144px;background-image:url(' + (doorStill ? DOOR_FILM.still : DOOR_FILM.first) + ');background-size:100% 100%;background-repeat:no-repeat"></span>' + badge;
+         // The sheet is asked for only a moment after the page itself has loaded, and never for a still picture.
+         var startDoor = function (box) {
+            if (doorStill) return;
+            var play = function () {
+               var list = DOOR_FILM.steps;
+               var at = 0;
+               var next = function () {
+                  if (!box.isConnected) return; // the screen was closed
+                  var frame = list[at][0];
+                  var ms = list[at][1];
+                  box.style.backgroundPosition =
+                     ((frame % DOOR_FILM.cols) * 100) / (DOOR_FILM.cols - 1) + '% ' + (Math.floor(frame / DOOR_FILM.cols) * 100) / (DOOR_FILM.rows - 1) + '%';
+                  at += 1;
+                  if (at === list.length) {
+                     list = DOOR_FILM.tail;
+                     at = 0;
+                  }
+                  setTimeout(next, ms);
+               };
+               box.style.backgroundImage = 'url(' + DOOR_FILM.src + ')';
+               box.style.backgroundSize = DOOR_FILM.cols * 100 + '% ' + DOOR_FILM.rows * 100 + '%';
+               next();
+            };
+            var fetchSheet = function () {
+               if (!box.isConnected) return;
+               var sheet = new Image();
+               sheet.onload = play;
+               sheet.src = DOOR_FILM.src;
+            };
+            var later = function () {
+               setTimeout(fetchSheet, 600);
+            };
+            if (document.readyState === 'complete') later();
+            else window.addEventListener('load', later, { once: true });
+         };
+
          var wrap = document.createElement('div');
          wrap.setAttribute('data-iab-prompt', '');
          wrap.setAttribute('role', 'dialog');
@@ -164,8 +236,8 @@
             '<div style="width:100%;max-width:400px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center">' +
             // The hippo does what the main action does: people tap the picture instead of the button.
             (isAndroid
-               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '"><img alt="" src="/hippos/hippo-chrome.webp" style="height:144px;width:auto;display:block"></a>'
-               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="padding:0;border:0;background:none"><img alt="" src="/hippos/hippo-safari.webp" style="height:144px;width:auto;display:block"></button>') +
+               ? '<a data-iab-open data-via="hippo" aria-label="Open in Chrome" href="' + intent() + '" style="position:relative;display:block">' + picture + '</a>'
+               : '<button data-iab-hippo type="button" aria-label="Open in Safari" style="position:relative;display:block;padding:0;border:0;background:none">' + picture + '</button>') +
             '<h1 style="margin:0;font-size:26px;line-height:32px;font-weight:800">For the best experience, open Moodeng in ' + browser + '</h1>' +
             '<p style="margin:0;font-size:16px;line-height:22px;color:#594d65">Signing up and connecting Facebook work more smoothly there. It takes two taps.</p>' +
             (isAndroid
@@ -174,6 +246,7 @@
             '<button data-iab-continue type="button" style="margin-top:4px;min-height:48px;width:100%;border-radius:999px;border:2px solid #d9d0ee;background:#fff;font:inherit;font-size:16px;font-weight:700;color:#594d65">Continue here</button>' +
             '</div>';
          document.body.appendChild(wrap);
+         startDoor(wrap.querySelector('[data-iab-door]'));
          document.documentElement.style.overflow = 'hidden';
          track('iab_prompt_shown', {});
 

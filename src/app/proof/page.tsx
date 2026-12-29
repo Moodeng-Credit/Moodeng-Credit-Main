@@ -12,11 +12,13 @@ import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { SignPromise } from '@/components/SignPromise';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { getDateFormatterLocale } from '@/utils/dateFormatters';
 
+import HippoStory from '@/app/screen/HippoStory';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -830,6 +832,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const agentAsk = isAgentLink(request?.items);
    const promise = request?.items.some((i) => i.kind === 'promise') ? request.promise : undefined;
    const signed = stage === 'done' && request?.items.some((i) => i.kind === 'promise');
+   // Sent, read, and nothing is asked of them: the team looks at it next.
+   const withTeam = isSent && !reading && !checking && !ask && !lockedAsk && !linkAsk;
    const onFile = papers ? (request?.on_file ?? []) : [];
    const lockedAsked = Boolean(lockedAsk || linkAsk);
    const promiseLink = request?.items.some((i) => i.kind === 'promise') === true;
@@ -1302,17 +1306,18 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
             {stage === 'sending' ? (
                <div className={card}>
-                  <ConnectHero image={CONNECT_HIPPOS.waiting} title="Sending…" subtitle="Keep this screen open for a moment." />
+                  <ConnectHero title="Sending…" subtitle="Keep this screen open for a moment." />
+                  <HippoStory
+                     caption={good.length ? `Uploading ${Math.min(sentCount + 1, good.length)} of ${good.length}` : 'Sending your answers'}
+                     kind="docsend"
+                     tone="light"
+                  />
                   <div className="h-3 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
                      <div
                         className="h-full rounded-full bg-[#6b55f7] transition-[width] duration-300"
                         style={{ width: `${Math.max(8, (sentCount / Math.max(1, good.length)) * 100)}%` }}
                      />
                   </div>
-                  <p className="flex items-center gap-2 text-[15px] font-semibold text-[#594d65] dark:text-[#d9cfe8]">
-                     <Loader2 aria-hidden="true" className="size-4 animate-spin" strokeWidth={3} />
-                     {good.length ? `Uploading ${Math.min(sentCount + 1, good.length)} of ${good.length}` : 'Sending your answers'}
-                  </p>
                   <p className="text-[14px] font-medium leading-[19px] text-[#594d65] dark:text-[#d9cfe8]">{WAIT_COPY.again[ownLang]}</p>
                </div>
             ) : null}
@@ -1324,6 +1329,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
+                     film={withTeam ? <KeepFilm /> : undefined}
                      image={stage === 'done' && !applicantAsk ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.connected}
                      title={
                         signed

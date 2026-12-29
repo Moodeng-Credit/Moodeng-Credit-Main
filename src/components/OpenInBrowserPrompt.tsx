@@ -4,7 +4,11 @@ import posthog from 'posthog-js';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 
+import BrowserBadge from '@/components/BrowserBadge';
 import MenuGuide from '@/components/MenuGuide';
+import LateFilm from '@/components/waiting/LateFilm';
+import { MORE_FILMS } from '@/components/waiting/moreFilms';
+
 import { buildAndroidIntentUrl, detectInAppBrowser, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import {
@@ -31,8 +35,6 @@ const track = (event: string, properties: Record<string, unknown>) => {
       // Analytics unavailable — the screen works the same.
    }
 };
-
-const HIPPO = { android: '/hippos/hippo-chrome.webp', ios: '/hippos/hippo-safari.webp' };
 
 export default function OpenInBrowserPrompt() {
    const location = useLocation();
@@ -156,6 +158,14 @@ export default function OpenInBrowserPrompt() {
       setPointer(true);
    };
 
+   // Out through the door, to the browser on the badge: there is more room out there.
+   const picture = (
+      <span className="relative block">
+         <LateFilm box={{ height: 144 }} scene={MORE_FILMS.door} />
+         <BrowserBadge className="absolute -right-8 -top-2" kind={isAndroid ? 'chrome' : 'safari'} />
+      </span>
+   );
+
    return (
       <div
          aria-labelledby="iab-prompt-title"
@@ -171,11 +181,11 @@ export default function OpenInBrowserPrompt() {
                   href={buildAndroidIntentUrl(handoffAddress(window.location.href))}
                   onClick={() => openChrome('hippo')}
                >
-                  <img alt="" className="h-36 w-auto" src={HIPPO.android} />
+                  {picture}
                </a>
             ) : (
                <button aria-label="Open in Safari" onClick={showPointer} type="button">
-                  <img alt="" className="h-36 w-auto" src={HIPPO.ios} />
+                  {picture}
                </button>
             )}
             <h1 id="iab-prompt-title" className="text-[26px] font-extrabold leading-[32px] text-[#26143f] dark:text-white">

@@ -5,11 +5,13 @@ import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import LateFilm from '@/components/waiting/LateFilm';
+import { MORE_FILMS } from '@/components/waiting/moreFilms';
 
 import { useResendCooldown } from '@/hooks/useResendCooldown';
 
-import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { codeTargetOf, PENDING_VERIFICATION_EMAIL_KEY, SIGNUP_RESEND_STORAGE_KEY, SMS_RESEND_STORAGE_KEY } from '@/lib/authPaths';
 import { detectInAppBrowser, setInAppNoticeHidden } from '@/lib/inAppBrowser';
 import { describeOtpError } from '@/lib/otpErrors';
@@ -263,12 +265,9 @@ export default function AuthVerifyCodePage(): JSX.Element {
                <section className="rounded-[28px] border border-[#E7D8FF] bg-[#FDFCFD] px-5 py-6 shadow-[0_18px_50px_rgba(36,14,62,0.08)] dark:border-[#2D1F4A] dark:bg-[#160F28] sm:px-7">
                   {/* Small hippo so the code field stays above the keyboard on small phones. */}
                   <div className="mb-4 flex items-center gap-3">
-                     <img
-                        src="/hippos/hippo-purple-envelope-email.webp"
-                        alt=""
-                        aria-hidden
-                        className="h-16 w-16 shrink-0 rounded-2xl border border-[#DCC7FF] bg-white object-contain dark:border-[#2D1F4A] dark:bg-[#1E1530]"
-                     />
+                     <div className="flex h-16 w-16 shrink-0 items-center overflow-hidden rounded-2xl border border-[#DCC7FF] bg-white dark:border-[#2D1F4A] dark:bg-[#1E1530]">
+                        <LateFilm box={{ width: '100%' }} scene={MORE_FILMS.mailbox} />
+                     </div>
                      <h1 className="text-[28px] font-semibold leading-[1.1] tracking-[-0.04em] text-[#040033] dark:text-[#F0EAFF]">
                         {isSms ? 'Check your texts' : 'Check your email'}
                      </h1>
