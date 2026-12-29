@@ -28,6 +28,7 @@ import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { SoundTest } from '@/app/screen/SoundTest';
 import WaitingCard from '@/app/screen/WaitingCard';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import HeroFilm from '@/components/waiting/HeroFilm';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -1957,6 +1958,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'question' && question ? (
                <div className={card} key={question.id}>
                   <ConnectHero
+                     // The "Before you record" card is open: she shows how easy it is, then the still hippo is back.
+                     film={videoStep && !selfieStep && !readyToRecord ? <HeroFilm film="nameTag" small /> : undefined}
                      image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
                         expired: Boolean(photoExpired[question.id])
                      })}

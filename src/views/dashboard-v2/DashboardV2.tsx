@@ -11,6 +11,7 @@ import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import InfoNeededCard from '@/components/InfoNeeded';
 import NextStepCard from '@/components/NextStepCard';
+import ApplicationTrack from '@/components/track/ApplicationTrack';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 import ReservedSlot from '@/components/ReservedSlot';
@@ -38,6 +39,7 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useLadderLive } from '@/lib/ladderGate';
 import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
+import { type TrackPlace, trackState } from '@/lib/applicationTrack';
 import { homeStatusCard, isCallStep, nextStepCard } from '@/lib/nextStepModel';
 import { isNextStepSample, NEXT_STEP_SAMPLE_NOW, NEXT_STEP_SAMPLES } from '@/lib/nextStepSamples';
 import { oldLoanSample } from '@/lib/oldLoanPlan';
@@ -340,6 +342,9 @@ export default function DashboardV2() {
    );
    // Late: paying is the one next thing.
    const nextOnHome = statusCard === 'next' && !anyLate ? nextCard : null;
+   // The whole way to a first loan, on one line above that card. Preview: ?next=reading&from=1 (the stop seen last).
+   const track = trackState(nextOnHome, { verified: model.isVerified });
+   const trackFrom = previewParams && !isReal && searchParams.get('from') ? (Number(searchParams.get('from')) as TrackPlace) : null;
    // "Your request" has the one button too, but only this feature takes "Get verified" away: off = home as it was.
    const requestHasTheButton = nextRead.read?.on === true && shownRequest.shows && !idWithDidit;
    // We can't lend to them: nothing on home about a next loan (milestone, wallet for loans, old loan agreement).
@@ -444,7 +449,17 @@ export default function DashboardV2() {
    // Where they are and the one next thing, above the limit (empty when "Your request" says it).
    const nextBlock = (
       <ReservedSlot slot="home-0" userId={slotUserId}>
-         {nextOnHome ? <NextStepCard card={nextOnHome} className="mb-5" language={language} /> : null}
+         {track ? (
+            <ApplicationTrack
+               className={`-mb-2.5${nextOnHome && nextOnHome.items.length > 1 ? ' long-list' : ''}`}
+               locale={locale}
+               seen={isReal ? undefined : trackFrom === null ? null : { stop: trackFrom, rest: 'go' }}
+               state={track}
+               userId={slotUserId}
+            />
+         ) : null}
+         {/* One picture of the way at a time: the track, or the card's own steps. */}
+         {nextOnHome ? <NextStepCard card={nextOnHome} checkSteps={!track} className="mb-5" language={language} /> : null}
       </ReservedSlot>
    );
    // Money waiting for them. Above the pay block unless paying is near.

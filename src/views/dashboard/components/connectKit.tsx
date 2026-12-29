@@ -32,9 +32,12 @@ export function ConnectHero({
    trail,
    small = false,
    below,
+   film,
    scene
 }: {
    image: string;
+   /** A film in the place of `image`, in the same box: the hippo about 100 px high, 75 when `small`. */
+   film?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    trail?: ReactNode;
@@ -51,7 +54,7 @@ export function ConnectHero({
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
          <div className={scene ? 'flex flex-col gap-3' : 'flex items-end gap-1'}>
-            {scene ?? (
+            {scene ?? film ?? (
                <img
                   alt=""
                   aria-hidden="true"

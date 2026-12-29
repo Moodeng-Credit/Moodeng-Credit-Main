@@ -85,7 +85,10 @@ export default function ConnectBeforeKyc() {
          ? new Date(Date.now() - 5 * 60000).toISOString()
          : previewPendingView === 'review'
            ? new Date(Date.now() - 2 * 3600000).toISOString()
-           : undefined;
+           : // ?view=pending&in=300: the call is in 300 minutes.
+             previewPendingView === 'pending' && new URLSearchParams(location.search).get('in')
+             ? new Date(Date.now() + Number(new URLSearchParams(location.search).get('in')) * 60000).toISOString()
+             : undefined;
    // Dev preview: ?view=rejected (for good; &closed=repaid|owing|applied|unknown) and ?view=rejected-for-now (with a retry day).
    const previewView = isPreview ? new URLSearchParams(location.search).get('view') : null;
    const isRejected = isPreview ? previewView === 'rejected' || previewView === 'rejected-for-now' : user?.loanAccessStatus === 'rejected';
