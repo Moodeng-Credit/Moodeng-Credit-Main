@@ -366,7 +366,8 @@
 .bento-sr-reach .bento-state {
    font-size: 15px;
 }
-.bento-sr-seen::before {
+/* Alone on its line while their steps load: no dot in front. */
+span + .bento-sr-seen::before {
    content: ' · ';
 }
 .bento-sr-fold {

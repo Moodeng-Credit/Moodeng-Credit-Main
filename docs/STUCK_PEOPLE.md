@@ -96,6 +96,15 @@ line on top counts how many people stand on each dot; a tap shows only them (`/a
 
 When the dots cannot be read, the page says so and the list stays.
 
+**The list first, the dots after it** (2026-12-29, `stuck/stuckApi.ts`). The page shows everybody as soon as
+`admin_stuck_people` is back. The dots follow, 15 people a call and two calls at once, the people on screen first. Pale dots
+stand where they will be. Until everybody has theirs:
+
+- "Closest to a loan" and "Where they stand" need all of them, so they say they are still loading. Who waits longest is on top.
+- "Send an update" waits for that person's own dots.
+- Somebody who already scrolled, opened a person or tapped something keeps their order. A button puts the closest first.
+- Refresh keeps the last answer on screen until the new one is complete.
+
 ## "Send an update"
 
 A button on every row we can reach, and on the person page. It opens the words first: what is done, what we are checking

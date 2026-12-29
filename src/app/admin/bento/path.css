@@ -297,7 +297,7 @@ button.bento-path-stop:hover .bento-path-name {
 }
 .bento-path-soon {
    position: relative;
-   height: 116px;
+   height: 134px;
 }
 .bento-path-soon::before,
 .bento-path-soon::after {
@@ -308,13 +308,13 @@ button.bento-path-stop:hover .bento-path-name {
    transform: translateX(-50%);
 }
 .bento-path-soon::before {
-   top: 40px;
+   top: 49px;
    width: 20px;
    height: 20px;
    border-radius: 50%;
 }
 .bento-path-soon::after {
-   top: 80px;
+   top: 89px;
    width: min(52px, 70%);
    height: 8px;
    border-radius: 4px;
