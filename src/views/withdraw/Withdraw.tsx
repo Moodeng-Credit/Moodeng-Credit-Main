@@ -1362,7 +1362,7 @@ function SendProgressOverlay({
          style={{ fontFamily: FONT }}
       >
          <div className="my-auto flex w-full max-w-[360px] flex-col items-center py-[24px] text-center" aria-live="polite">
-            {/* A sky of one fixed size. The four films share one frame, so the hippo and the plane stay on their spot from film to film. */}
+            {/* A sky of one fixed size. The films share one frame, so hippo and plane keep their spot from film to film. */}
             <FlightStage calm={filmName === 'snack'} flying={flying}>
                <MoodengFilm onEnd={filmName === 'board' ? () => setBoarded(true) : undefined} scene={FILMS[filmName]} size={198} />
             </FlightStage>

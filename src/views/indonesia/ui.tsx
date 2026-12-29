@@ -153,33 +153,22 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
 export function StepHead({
    image,
    art,
-   stacked = false,
+   bigArt = false,
    title,
    subtitle
 }: {
    image: string;
    /** A moving picture in place of the still image (same spot, same size). */
    art?: ReactNode;
-   /** The moving picture big and in the middle, the words under it (it sets its own size). */
-   stacked?: boolean;
+   /** A bigger spot for the moving picture, so a small movement can be seen. */
+   bigArt?: boolean;
    title: ReactNode;
    subtitle?: ReactNode;
 }) {
-   if (art && stacked) {
-      return (
-         <div className="flex flex-col items-center gap-2 text-center">
-            {art}
-            <div className="min-w-0">
-               <h2 className="text-[22px] font-extrabold leading-[26px] tracking-[-0.01em]">{title}</h2>
-               {subtitle ? <p className="mt-1 text-[15px] leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">{subtitle}</p> : null}
-            </div>
-         </div>
-      );
-   }
    return (
       <div className="flex items-center gap-3">
          {art ? (
-            <span className="flex h-[84px] w-[72px] shrink-0 items-end justify-center">{art}</span>
+            <span className={`flex shrink-0 items-end justify-center ${bigArt ? 'h-[114px] w-[92px]' : 'h-[84px] w-[72px]'}`}>{art}</span>
          ) : (
             <img alt="" aria-hidden="true" className="h-[84px] w-[72px] shrink-0 select-none object-contain" draggable={false} src={image} />
          )}
