@@ -59,6 +59,7 @@ import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappCha
 import { BentoIcon } from '@/app/admin/scorecard/BentoIcon';
 import { takeTrailScroll } from '@/app/admin/trail/adminTrail';
 import PersonLink from '@/app/admin/trail/PersonLink';
+import { LOAN_LOCKED, useMaySkipSpending, useNotSeen } from '@/app/admin/spendingSeen';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { type CallAction, useCallDecisions } from '@/app/admin/useCallDecisions';
 import { useSentBack } from '@/app/admin/useSentBack';
@@ -259,7 +260,16 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    }, []);
 
    const reload = useCallback(() => load(), [load]);
-   const { busyId, notice, setNotice, actionsFor } = useCallDecisions(reload);
+   // Not seen the account they spend from: no yes for a loan yet. Indonesia has its own papers.
+   const notSeen = useNotSeen(
+      (rows ?? []).filter((r) => r.loanAccessStatus !== 'approved' && r.loanAccessStatus !== 'rejected').map((r) => r.userId)
+   );
+   const mayLend = useMaySkipSpending(notSeen.size > 0);
+   const heldLine = useCallback(
+      (row: AdminCallApprovalRow) => (row.loanAccessStatus === 'approved' || indo.has(row.userId) ? null : (notSeen.get(row.userId) ?? null)),
+      [indo, notSeen]
+   );
+   const { busyId, notice, setNotice, actionsFor } = useCallDecisions(reload, heldLine, mayLend);
    // Once the linked sheet is left, its id leaves the address, so the same link works again and a reload doesn't reopen it.
    const dropSheetParam = () => {
       if (!params.has('sheet')) return;
@@ -399,13 +409,14 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const renderActions = (row: AdminCallApprovalRow) => {
       const actions = actionsFor(row);
       if (!actions.length) return null;
-      return actions.map((a) => {
+      const held = heldLine(row);
+      const buttons = actions.map((a) => {
          const Icon = ACTION_ICON[a.key];
          return (
             <button
                key={a.key}
                type="button"
-               disabled={busyId === row.userId}
+               disabled={busyId === row.userId || a.locked}
                onClick={() => void a.run()}
                className="bento-btn"
                data-kind={ACTION_KIND[a.tone]}
@@ -415,6 +426,12 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
             </button>
          );
       });
+      return (
+         <>
+            {buttons}
+            {held ? <p className="calls-held">{mayLend ? `${held}.` : `${held}. ${LOAN_LOCKED}`}</p> : null}
+         </>
+      );
    };
 
    const callTimeLine = (row: AdminCallApprovalRow, withDate: boolean) => (
@@ -795,6 +812,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const next = nextToDecide(hostRows, listed, now, laterIds);
       return {
          actions: actionsFor(listed),
+         held: ((line) => (line && !mayLend ? `${line}. ${LOAN_LOCKED}` : line))(heldLine(listed)),
          busy: busyId === listed.userId,
          due: callIsDue(listed, now),
          open: !turnedDown && listed.outcome !== 'no_show' && listed.loanAccessStatus !== 'rejected',

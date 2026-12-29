@@ -7,6 +7,8 @@ import type { CallAction, CallNotice } from '@/app/admin/useCallDecisions';
 export interface CallSheetDecision {
    /** The buttons their row on the list has right now. */
    actions: CallAction[];
+   /** Why they cannot be let in to borrow yet, or null. */
+   held?: string | null;
    busy: boolean;
    /** The call has started, or never had a time: offer the decision without waiting for Done. */
    due: boolean;
@@ -35,7 +37,7 @@ export default function CallDecisionBar({
    onNext: () => void;
    onClose: () => void;
 }) {
-   const { actions, busy, notice, nextName, open } = decision;
+   const { actions, busy, held, notice, nextName, open } = decision;
    const settled = Boolean(notice?.ok && !notice.later);
    return (
       <div aria-label="Decide on this call" className="flex flex-wrap items-center gap-2" data-testid="call-decision" role="group">
@@ -49,12 +51,13 @@ export default function CallDecisionBar({
          ) : (
             <p className="mr-1 text-sm font-semibold text-[#1c1530]">{open ? 'Decide' : 'Marked a no-show'}</p>
          )}
+         {held && !settled && open ? <p className="order-last basis-full text-[13px] font-semibold text-[#b42318]">{held}</p> : null}
          {settled
             ? null
             : actions.map((a) => (
                  <button
                     className={a.tone === 'main' ? MAIN_BUTTON : a.tone === 'bad' ? REJECT_BUTTON : QUIET_BUTTON}
-                    disabled={busy}
+                    disabled={busy || a.locked}
                     key={a.key}
                     onClick={() => void a.run()}
                     type="button"
