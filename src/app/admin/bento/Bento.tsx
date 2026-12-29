@@ -33,6 +33,9 @@ export function BentoState({
    );
 }
 
+/** "@ana" gives A: the sign in front is not a letter. */
+const firstLetter = (name: string): string => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase();
+
 /** Their picture: a still of their intro video, else a photo they took, else their sign-in picture, else their initial. */
 export function BentoPhoto({ face, name, className = '' }: { face?: AdminCallFace | null; name: string; className?: string }) {
    const [broken, setBroken] = useState<readonly string[]>([]);
@@ -47,7 +50,7 @@ export function BentoPhoto({ face, name, className = '' }: { face?: AdminCallFac
          ) : still ? (
             <img src={still} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => failed(still)} />
          ) : (
-            (name.trim().charAt(0) || '?').toUpperCase()
+            firstLetter(name)
          )}
       </span>
    );

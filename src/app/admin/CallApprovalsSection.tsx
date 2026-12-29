@@ -168,7 +168,10 @@ const handlesOf = (row: AdminCallApprovalRow) => {
       .filter((part) => !PHONE_EMAIL.test(part))
       .join(' · ');
    const fb = row.facebookName && personName(row) !== row.facebookName.trim() ? `FB: ${row.facebookName}` : null;
-   return [extra || (row.username ? `@${row.username}` : null), fb].filter(Boolean).join(' · ');
+   // The headline shows their Facebook name instead of a handle: the handle stays, small.
+   const first = row.name.split(' · ')[0];
+   const handle = first.startsWith('@') && personName(row) !== first ? first : null;
+   return [handle ?? (extra ? null : row.username ? `@${row.username}` : null), extra, fb].filter(Boolean).join(' · ');
 };
 
 interface CallApprovalsSectionProps {

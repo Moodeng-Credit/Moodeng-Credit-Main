@@ -94,6 +94,9 @@ export function agoWords(value: string, now: number): string {
 }
 
 /** "today, 6 PM", "tomorrow, 9 AM", "Monday, 9 AM", "Jan 3, 9 AM": in the viewer's own time. A time that passed = "2 hours ago". */
+/** Still to come. Words instead of a time ("tonight") count as to come. */
+export const isAhead = (value: string, now: number): boolean => !(Date.parse(value) < now - 60_000);
+
 export function whenWords(value: string, now: number): string {
    const t = Date.parse(value);
    if (Number.isNaN(t)) return value;
