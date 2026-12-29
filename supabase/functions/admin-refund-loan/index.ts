@@ -60,6 +60,10 @@ const escapeHtml = (value: string) =>
 
 const money = (v: number) => `$${Number(v || 0).toFixed(2)}`;
 
+// Where notes about a payment go. The second is the team's busy channel, so a note is still seen when the first one
+// is not set up.
+const PAYMENT_NOTE_KEYS = ['DISCORD_REPAY_WEBHOOK_URL', 'DISCORD_KYC_WEBHOOK_URL'];
+
 // --- Inlined email (Resend) + Telegram helpers, so this function deploys as a single file ---
 const sendEmail = async (to: string, subject: string, text: string, html?: string) => {
    const key = Deno.env.get('RESEND_API_KEY');
@@ -276,7 +280,7 @@ serve(async (req) => {
          {
             content: `⚠️ ${loan.tracking_id}: a second verified refund payment (${recordHash}, ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC to ${transfer.to}) arrived after the loan was already refunded. The lender was paid twice; recover the extra.`
          },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+         { prefer: PAYMENT_NOTE_KEYS }
       );
       return json({ error: 'This loan has already been refunded' }, 409);
    }
@@ -332,7 +336,7 @@ serve(async (req) => {
          errors.push(`rollover: could not create the payment-plan loan — ${createError?.message ?? 'unknown error'}`);
          await postDiscord(
             { content: `⚠️ ${loan.tracking_id}: lender paid in full (${recordHash}) but the payment-plan loan was NOT created: ${createError?.message ?? 'unknown'}. Create it by hand.` },
-            { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            { prefer: PAYMENT_NOTE_KEYS }
          );
       } else {
          rolloverLoan = created;

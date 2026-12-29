@@ -40,6 +40,10 @@ const jsonResponse = (body: Record<string, unknown>, status = 200) =>
 
 const REQUEST_EXPIRATION_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Where notes about a payment go. The second is the team's busy channel, so a note is still seen when the first one
+// is not set up.
+const PAYMENT_NOTE_KEYS = ['DISCORD_REPAY_WEBHOOK_URL', 'DISCORD_KYC_WEBHOOK_URL'];
+
 // --- Repayment browser feed (Discord) --------------------------------------------------------
 // Surface which browser a borrower repays from. Base Account (passkey + popup) can't complete
 // inside social in-app browsers (Facebook / Instagram / Messenger / …), while the Openfort
@@ -306,7 +310,7 @@ serve(async (req) => {
                {
                   content: `⚠️ Loan ${loanId} no longer exists, but a verified ${(Number(orphan.micros) / 1e6).toFixed(2)} USDC funding payment (${(orphan.txHash ?? hash).toLowerCase()}, from ${orphan.from} to ${orphan.to}, lender user ${callerId}) was sent for it. It was NOT recorded and needs refunding.`
                },
-               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+               { prefer: PAYMENT_NOTE_KEYS }
             );
             return jsonResponse({ error: 'This request no longer exists. Contact support for a refund.' }, 409);
          } catch (err) {
@@ -465,7 +469,7 @@ serve(async (req) => {
             content: `⚠️ ${loan.tracking_id}: a verified ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC payment (${recordHash}, from ${transfer.from}) was NOT recorded because ${what}. ${next}\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
          },
          // Remembered under the loan: edited when the loan is refunded / repaid / deleted.
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+         { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
       return refusal;
    };
@@ -491,7 +495,7 @@ serve(async (req) => {
                   (action === 'fund' ? 'The money IS in the payout wallet, but the request still shows as open: nobody should fund it again. ' : '') +
                   `If the person who really paid confirms it in the app, it is recorded by itself. If not, check who paid and record it for them (admin replay, onBehalfOf = the lender).\nSent in by: <${adminUserUrl(callerId)}>${adminLine}`
             },
-            { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+            { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
          );
       }
       return jsonResponse({ held: true, error: 'Sent. Our team will check it.' }, 409);
@@ -535,7 +539,7 @@ serve(async (req) => {
                         : "Someone may be claiming another person's payment. Check on Basescan that this borrower really sent it; if so, record it (admin replay) or mark the loan settled in Admin.") +
                      adminLine
                },
-               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+               { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
             );
          }
          return jsonResponse(
@@ -590,7 +594,7 @@ serve(async (req) => {
          {
             content: `⚠️ ${loan.tracking_id}: check this payment on Basescan. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${action}) from ${transfer.from} was recorded, but the transfer could not be tied to the account that made the payment.${adminLine}`
          },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+         { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
    }
    // A first funding from a wallet that is on file for somebody else is recorded, but the team should look.
@@ -599,7 +603,7 @@ serve(async (req) => {
          {
             content: `⚠️ ${loan.tracking_id}: check who paid. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}, ${action}) came from ${transfer.from}, which is on file for another Moodeng account. It was recorded for <${adminUserUrl(callerId)}>.${adminLine}`
          },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+         { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
    }
    // A repayment from a wallet we don't know for this borrower is still recorded (borrowers often pay
@@ -609,7 +613,7 @@ serve(async (req) => {
          {
             content: `⚠️ ${loan.tracking_id}: repayment from unknown sender — check. ${(Number(transfer.micros) / 1e6).toFixed(2)} USDC (${recordHash}) came from ${transfer.from}, which isn't a wallet on file for this borrower. It was recorded.${adminLine}`
          },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: admin, kind: 'loan', refId: loan.id } }
+         { prefer: PAYMENT_NOTE_KEYS, ref: { svc: admin, kind: 'loan', refId: loan.id } }
       );
    }
    // Paid more than was owed: the loan is closed at its total; the extra goes back to the borrower.
@@ -624,7 +628,7 @@ serve(async (req) => {
          {
             content: `⚠️ ${loan.tracking_id}: the borrower paid ${(overpaidMicros / 1e6).toFixed(2)} USDC more than was left (${recordHash}). The loan is closed; ${refundTo}.`
          },
-         { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+         { prefer: PAYMENT_NOTE_KEYS }
       );
    }
    const updatedLoan = await withFeeDiscount(admin, (recorded as { loan?: Record<string, unknown> } | null)?.loan);
@@ -655,7 +659,7 @@ serve(async (req) => {
          console.warn(`confirm-loan-payment: ${loan.tracking_id} was funded while on hold (${loan.on_hold_reason ?? 'unknown'})`);
          await postDiscord(
             { content: `⚠️ ${loan.tracking_id} was funded while on hold (${loan.on_hold_reason === 'no_show' ? 'borrower missed their call' : loan.on_hold_reason ?? 'unknown'}). The payment is recorded; check in with the borrower.` },
-            { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            { prefer: PAYMENT_NOTE_KEYS }
          );
       }
       // The app won't fund a request whose due day is over, but the USDC has already reached the
@@ -664,7 +668,7 @@ serve(async (req) => {
          console.warn(`confirm-loan-payment: ${loan.tracking_id} was funded after its due day (${loan.due_date})`);
          await postDiscord(
             { content: `⚠️ ${loan.tracking_id} was funded after its due day (${String(loan.due_date).slice(0, 10)}), so it starts overdue. The payment is recorded; extend the due date in admin.` },
-            { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            { prefer: PAYMENT_NOTE_KEYS }
          );
       }
       sideEffectErrors.push(...(await awardFundingPoints(admin, updatedLoan)));
