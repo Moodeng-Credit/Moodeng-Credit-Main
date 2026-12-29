@@ -891,5 +891,18 @@ export const viPapers: Record<string, string> = {
       'Chúng tôi đã chọn các khoản này từ lịch sử của bạn. Với mỗi khoản, hãy gửi biên lai GCash của người đã gửi tiền đó cho bạn.',
    'Receipts for paying them out': 'Biên lai bạn đã trả lại cho họ',
    'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
-      'Số tiền này đến từ ứng dụng hoặc trang web. Hãy gửi biên lai cho thấy bạn đã đưa nó cho đúng người.'
+      'Số tiền này đến từ ứng dụng hoặc trang web. Hãy gửi biên lai cho thấy bạn đã đưa nó cho đúng người.',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'Ví dụ: hồ sơ công tác, hợp đồng lao động hoặc giấy xác nhận việc làm',
+   'For example a passbook page or a letter from your employer': 'Ví dụ: một trang sổ ngân hàng hoặc thư từ công ty của bạn',
+   'For example a receipt, or a photo of what you need to pay': 'Ví dụ: hóa đơn, hoặc ảnh khoản bạn cần trả',
+   'For example your limit in another loan app': 'Ví dụ: hạn mức của bạn trong ứng dụng vay khác',
+   'Example: Employment Service Record': 'Ví dụ: Hồ sơ công tác',
+   'Photos don’t open here. Take a photo instead': 'Không mở được ảnh ở đây. Hãy chụp ảnh',
+   'Send this instead': 'Gửi cái này thay thế',
+   'Thank you! Our team will look at it.': 'Cảm ơn bạn! Đội ngũ của chúng tôi sẽ xem.',
+   'I have nothing else to send': 'Tôi không còn gì khác để gửi',
+   'Or keep the limit you have': 'Hoặc giữ hạn mức hiện tại',
+   'No more documents. Your limit stays the same.': 'Không cần thêm giấy tờ. Hạn mức của bạn giữ nguyên.',
+   'Keep my limit': 'Giữ hạn mức của tôi'
 };

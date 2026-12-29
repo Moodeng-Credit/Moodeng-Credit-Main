@@ -890,5 +890,18 @@ export const idPapers: Record<string, string> = {
       'Kami memilih pembayaran ini dari riwayatmu. Untuk setiap pembayaran, kirim struk GCash dari orang yang mengirimimu uang itu.',
    'Receipts for paying them out': 'Bukti kamu membayar mereka',
    'This money came to you from the app or site. Send the receipt that shows you gave it to the person it was for.':
-      'Uang ini datang dari aplikasi atau situs. Kirim struk yang menunjukkan kamu memberikannya ke orang yang berhak.'
+      'Uang ini datang dari aplikasi atau situs. Kirim struk yang menunjukkan kamu memberikannya ke orang yang berhak.',
+   // "I can't get this": something else, or the limit they have (2026-12-29)
+   'For example a service record, a work contract or a COE': 'Misalnya surat riwayat kerja, kontrak kerja, atau surat keterangan kerja',
+   'For example a passbook page or a letter from your employer': 'Misalnya halaman buku tabungan atau surat dari perusahaanmu',
+   'For example a receipt, or a photo of what you need to pay': 'Misalnya struk, atau foto yang perlu kamu bayar',
+   'For example your limit in another loan app': 'Misalnya limit kamu di aplikasi pinjaman lain',
+   'Example: Employment Service Record': 'Contoh: Surat riwayat kerja',
+   'Photos don’t open here. Take a photo instead': 'Foto tidak bisa dibuka di sini. Ambil foto saja',
+   'Send this instead': 'Kirim ini saja',
+   'Thank you! Our team will look at it.': 'Terima kasih! Tim kami akan memeriksanya.',
+   'I have nothing else to send': 'Tidak ada lagi yang bisa kukirim',
+   'Or keep the limit you have': 'Atau pertahankan limitmu sekarang',
+   'No more documents. Your limit stays the same.': 'Tidak perlu dokumen lagi. Limitmu tetap sama.',
+   'Keep my limit': 'Pertahankan limitku'
 };
