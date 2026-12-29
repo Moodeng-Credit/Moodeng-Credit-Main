@@ -12,6 +12,8 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  *   send, sendDone           a video answer is sent: into the envelope, folded to a plane, thrown away / a wave after it
  *   grow                     a page gets ready: seed, water, sprout, a plant with gold coins (once, then she claps)
  *   idFace, idFaceDone       the ID check: her face very close, the card at her cheek / card up, happy
+ *   walletBaby, walletChild, the wallet is made: she grows up, one age for each real step; the wallet itself only at
+ *   walletSaver, walletGrown the end (one sheet, a row for each age)
  *
  * `steps` name the frames of the built sheet (public/hippos/film), counted from 0 along the rows.
  */
@@ -367,6 +369,76 @@ const idFaceDone: FilmScene = {
    ]
 };
 
+const AGES = { src: `${DIR}/ages.webp`, w: 190, h: 218, cols: 4, rows: 4, fps: 8, loop: false } as const;
+
+/** A coin, lifted to her chin and up, then held. */
+const walletBaby: FilmScene = {
+   ...AGES,
+   name: 'ages-baby',
+   first: `${DIR}/ages-baby.webp`,
+   still: `${DIR}/ages-baby.webp`,
+   steps: [
+      [0, 150],
+      [1, 150],
+      [2, 150]
+   ],
+   tail: [
+      [3, 900],
+      [1, 300]
+   ]
+};
+
+/** A third coin on the stack, then she hugs it. */
+const walletChild: FilmScene = {
+   ...AGES,
+   name: 'ages-child',
+   first: `${DIR}/ages-child.webp`,
+   still: `${DIR}/ages-child.webp`,
+   steps: [
+      [4, 150],
+      [5, 150],
+      [6, 150]
+   ],
+   tail: [
+      [7, 900],
+      [6, 400]
+   ]
+};
+
+/** The coin goes into the piggy bank, again and again. */
+const walletSaver: FilmScene = {
+   ...AGES,
+   name: 'ages-saver',
+   first: `${DIR}/ages-saver.webp`,
+   still: `${DIR}/ages-saver.webp`,
+   steps: [
+      [8, 150],
+      [9, 150],
+      [10, 150]
+   ],
+   tail: [
+      [11, 900],
+      [10, 300]
+   ]
+};
+
+/** Grown up, with the wallet. Only when it is really there. */
+const walletGrown: FilmScene = {
+   ...AGES,
+   name: 'ages-grown',
+   first: `${DIR}/ages-grown.webp`,
+   still: `${DIR}/ages-grown.webp`,
+   steps: [
+      [12, 150],
+      [13, 150],
+      [14, 150]
+   ],
+   tail: [
+      [15, 900],
+      [14, 500]
+   ]
+};
+
 export const WAIT_FILMS = {
    stripRead,
    stripSend,
@@ -380,7 +452,11 @@ export const WAIT_FILMS = {
    sendDone,
    grow,
    idFace,
-   idFaceDone
+   idFaceDone,
+   walletBaby,
+   walletChild,
+   walletSaver,
+   walletGrown
 } as const;
 export type WaitFilmName = keyof typeof WAIT_FILMS;
 

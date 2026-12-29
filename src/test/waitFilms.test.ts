@@ -17,6 +17,9 @@ import type { WaitFilmName } from '@/components/waiting/waitFilms';
 import { STORIES, type StoryKind } from '@/app/screen/hippoStories';
 import HippoStory from '@/app/screen/HippoStory';
 import { HippoOrbit } from '@/app/verify/HippoOrbit';
+import GrowingWalletHippo from '@/views/onboarding/GrowingWalletHippo';
+
+vi.mock('@/lib/uiSounds', async (original) => ({ ...(await original<object>()), playSuccess: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -232,6 +235,68 @@ describe('the app opening', () => {
       expect(renderToStaticMarkup(h(Loading))).toMatch(
          /<source media="\(prefers-reduced-motion: reduce\)" srcSet="\/hippos\/film\/head-first\.webp"/
       );
+   });
+});
+
+describe('the wallet that grows', () => {
+   const IDLE = '/hippos/hippo-wallet.webp';
+   const open = async () => {
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      const show = (phase: 'securing' | 'creating' | 'saving' | 'done' | null) =>
+         act(async () => root.render(h(GrowingWalletHippo, { phase, idleSrc: IDLE })));
+      const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
+      return {
+         box,
+         root,
+         show,
+         wait,
+         film: () => filmsIn(box.innerHTML),
+         alt: () => box.querySelector('[role=img]')?.getAttribute('aria-label')
+      };
+   };
+
+   it('shows one age for each real step, one at a time, and the wallet only at the end', async () => {
+      vi.useFakeTimers();
+      const { root, show, wait, film, alt } = await open();
+      await show(null);
+      expect(film()).toEqual([]);
+      await show('securing');
+      await wait(0);
+      expect(film()).toEqual(['ages-baby']);
+      expect(alt()).toBe('Baby hippo holding a coin');
+      // However long the step takes, she does not get ahead of it.
+      await wait(20_000);
+      expect(film()).toEqual(['ages-baby']);
+      // Done in a blink: every age is still seen, 520 ms apart.
+      await show('done');
+      for (const [name, words] of [
+         ['ages-child', 'Young hippo holding a stack of coins'],
+         ['ages-saver', 'Hippo saving a coin in a piggy bank'],
+         ['ages-grown', 'Grown-up hippo holding its new wallet']
+      ]) {
+         await wait(519);
+         expect(film()).not.toEqual([name]);
+         await wait(1);
+         expect(film()).toEqual([name]);
+         expect(alt()).toBe(words);
+      }
+      // Failed or cancelled: straight back to the start.
+      await show(null);
+      expect(film()).toEqual([]);
+      await act(async () => root.unmount());
+   });
+
+   it('has the wallet and the stars in no other row than the last', () => {
+      for (const film of [WAIT_FILMS.walletBaby, WAIT_FILMS.walletChild, WAIT_FILMS.walletSaver])
+         for (const step of [...film.steps, ...film.tail!]) expect(frameOf(step)).toBeLessThan(12);
+      for (const step of [...WAIT_FILMS.walletGrown.steps, ...WAIT_FILMS.walletGrown.tail!])
+         expect(frameOf(step)).toBeGreaterThanOrEqual(12);
+      // The first look at every age fits before the next one may come.
+      for (const film of [WAIT_FILMS.walletBaby, WAIT_FILMS.walletChild, WAIT_FILMS.walletSaver])
+         expect(
+            film.steps.reduce((sum: number, step) => sum + (typeof step === 'number' ? 1000 / film.fps : step[1]), 0)
+         ).toBeLessThanOrEqual(520);
    });
 });
 
