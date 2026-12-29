@@ -1,13 +1,17 @@
-// Admin → Stuck people: one read of public.admin_stuck_people, shared by the page, the Home panel and the person page;
-// the facts behind the line of dots (public.admin_people_paths); and the update to one person (the person-update function).
+// Admin → Stuck people: one read of public.admin_stuck_people for its page; the same answers for only the people somebody
+// asks about (public.admin_people_standing for the menu, public.admin_stuck_person for the person page); the facts behind
+// the line of dots (public.admin_people_paths); and the update to one person (the person-update function).
 import {
    type Checklist,
    isChecklistMissing,
    isListMissing,
    isPathsMissing,
+   isPersonMissing,
+   isStandingMissing,
    parseChecklist,
    type PathFacts,
    type Paths,
+   type Standing,
    type StuckFacts,
    stuckRows
 } from '@/app/admin/stuck/stuckModel';
@@ -20,12 +24,12 @@ export type StuckLoad = { on: true; facts: StuckFacts[]; at: number } | { on: fa
 export const STUCK_DAYS = 45;
 const KEEP_MS = 60_000;
 /**
- * For screens that only borrow a few words from the list (the paper queues, the person page). The list takes the
- * database over 3 seconds, and those screens read again on every change: a copy this old is good enough for them.
+ * For screens that only borrow a few words about somebody (the menu, the paper queues, the person page). They read again on
+ * every change: a copy this old is good enough for them.
  */
 export const OLD_LIST_OK_MS = 10 * 60_000;
 
-let kept: { at: number; load: Promise<StuckLoad> } | null = null;
+let kept: { at: number; load: Promise<StuckLoad>; here: StuckLoad | null } | null = null;
 
 async function read(): Promise<StuckLoad> {
    const { data, error } = await getSupabaseBrowserClient().rpc('admin_stuck_people' as never, { p_days: STUCK_DAYS } as never);
@@ -45,12 +49,98 @@ async function read(): Promise<StuckLoad> {
 export function loadStuckPeople(fresh = false, keepFor = KEEP_MS): Promise<StuckLoad> {
    if (!fresh && kept && Date.now() - kept.at < keepFor) return kept.load;
    const load = read();
-   const mine = { at: Date.now(), load };
+   const mine: NonNullable<typeof kept> = { at: Date.now(), load, here: null };
    kept = mine;
-   load.catch(() => {
-      if (kept === mine) kept = null;
-   });
+   load.then(
+      (list) => {
+         mine.here = list;
+      },
+      () => {
+         if (kept === mine) kept = null;
+      }
+   );
    return load;
+}
+
+// ── A few people, not the whole list ──
+
+/** The list, when a good enough copy is here already. One that still loads is not waited for: asking about a few is quicker. */
+const listHere = (): Extract<StuckLoad, { on: true }> | null =>
+   kept?.here?.on && Date.now() - kept.at < OLD_LIST_OK_MS ? kept.here : null;
+
+type Kept<T> = Map<string, { at: number; load: Promise<T> }>;
+type Standings = ReadonlyMap<string, Standing>;
+const keptStandings: Kept<Standings | null> = new Map();
+const keptPersons: Kept<StuckLoad> = new Map();
+
+/** Keeps one answer under each of these people. A failed read is never kept. */
+function keep<T>(copies: Kept<T>, ids: readonly string[], load: Promise<T>): Promise<T> {
+   const mine = { at: Date.now(), load };
+   ids.forEach((id) => copies.set(id, mine));
+   load.catch(() => ids.forEach((id) => copies.get(id) === mine && copies.delete(id)));
+   return load;
+}
+const dropOld = <T>(copies: Kept<T>): void => copies.forEach((copy, id) => Date.now() - copy.at >= OLD_LIST_OK_MS && copies.delete(id));
+
+/** The most people the database takes in one call. */
+const STANDINGS_AT_ONCE = 400;
+
+async function readStandings(ids: readonly string[]): Promise<Standings | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_people_standing' as never, { p_users: ids } as never);
+   if (error) {
+      if (isStandingMissing(error)) return null;
+      throw error;
+   }
+   if (!Array.isArray(data)) throw new Error('The database sent no list.');
+   return new Map((data as Array<Standing & { user_id: string }>).map((row) => [row.user_id, row]));
+}
+
+/**
+ * Where these people stand; who is not in the answer is not on the list. Each person is asked about once in 10 minutes.
+ * null = the database has neither this nor the list yet.
+ */
+export async function loadStandings(userIds: readonly string[]): Promise<Standings | null> {
+   const ofList = (list: StuckLoad) => (list.on ? new Map<string, Standing>(list.facts.map((f) => [f.user_id, f])) : null);
+   const list = listHere();
+   if (list) return ofList(list);
+   dropOld(keptStandings);
+   const people = new Set(userIds);
+   const ask = [...people].filter((id) => !keptStandings.has(id));
+   for (let i = 0; i < ask.length; i += STANDINGS_AT_ONCE) {
+      const ids = ask.slice(i, i + STANDINGS_AT_ONCE);
+      void keep(keptStandings, ids, readStandings(ids));
+   }
+   const got = await Promise.all(new Set([...people].flatMap((id) => keptStandings.get(id)?.load ?? [])));
+   if (got.includes(null)) {
+      // An older database: the whole list has the same answers.
+      keptStandings.clear();
+      return ofList(await loadStuckPeople(false, OLD_LIST_OK_MS));
+   }
+   return new Map(got.flatMap((part) => [...(part ?? [])]).filter(([id]) => people.has(id)));
+}
+
+async function readPerson(userId: string): Promise<StuckLoad> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_stuck_person' as never, { p_user: userId } as never);
+   if (error) {
+      // An older database: the whole list has them too.
+      if (isPersonMissing(error)) return loadStuckPeople(false, OLD_LIST_OK_MS);
+      throw error;
+   }
+   const row = data as StuckFacts | null;
+   if (row && row.user_id !== userId) throw new Error('The database sent somebody else.');
+   return { on: true, facts: row ? [row] : [], at: Date.now() };
+}
+
+/**
+ * One person, in the shape of the list: no row = they are not on it. `fresh` = something was decided about them just now:
+ * every copy goes, so that no other screen shows them where they were.
+ */
+export function loadStuckPerson(userId: string, fresh = false): Promise<StuckLoad> {
+   if (fresh) forgetStuckPeople();
+   const list = listHere();
+   if (list) return Promise.resolve(list);
+   dropOld(keptPersons);
+   return keptPersons.get(userId)?.load ?? keep(keptPersons, [userId], readPerson(userId));
 }
 
 /** One person's checklist (public.admin_person_checklist). null = the database does not have it yet, or there is nothing to list. */
@@ -188,8 +278,10 @@ export async function sendUpdate(userId: string, step: string, text: string): Pr
    return sent;
 }
 
-/** Somebody was just decided on here: the next look reads the list again, however new the copy is. */
+/** Somebody was just decided on here: the next look reads again, however new the copy is. */
 export const forgetStuckPeople = () => {
    kept = null;
    keptAll = null;
+   keptStandings.clear();
+   keptPersons.clear();
 };

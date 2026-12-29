@@ -16,8 +16,11 @@ let paths: Paths | null = STUCK_PATHS;
 const draftUpdate = vi.fn<(userId: string) => Promise<UpdateDraft>>();
 const sendUpdate = vi.fn<(userId: string, step: string, text: string) => Promise<UpdateSent>>();
 vi.mock('@/app/admin/stuck/stuckApi', () => ({
-   loadStuckPeople: (fresh?: boolean) => loadStuckPeople(fresh),
-   OLD_LIST_OK_MS: 600_000,
+   // The person page asks for its one person: here out of the same list.
+   loadStuckPerson: async (userId: string, fresh?: boolean): Promise<StuckLoad> => {
+      const list = await loadStuckPeople(fresh);
+      return list.on ? { ...list, facts: list.facts.filter((f) => f.user_id === userId) } : list;
+   },
    loadStuckAll: async (fresh?: boolean): Promise<StuckAll> => {
       const list = await loadStuckPeople(fresh);
       if (!list.on) return list;

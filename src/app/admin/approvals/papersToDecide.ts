@@ -4,8 +4,8 @@ import { splitByAge } from '@/app/admin/freshRequest';
 import { incomeDocWaiting, paperWaitsForClaude } from '@/app/admin/incomeDocModel';
 import { countAppLinks, type LinkAnswers, type LinkMove, linkMove, type MarkedLink } from '@/app/admin/proof/linkMarks';
 import { loadLinkAnswers, newestSent, setAppLinks } from '@/app/admin/proof/linkMarksApi';
-import { loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
-import type { StuckFacts } from '@/app/admin/stuck/stuckModel';
+import { loadStandings } from '@/app/admin/stuck/stuckApi';
+import type { Standing } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The one rule for "this paper still needs a person's decision". Pre-screenings, Income papers and Proof requests
@@ -149,8 +149,6 @@ export interface ProofLight {
    user: NamedPerson | null;
 }
 
-/** Where Stuck people says a person stands (docs/STUCK_PEOPLE.md): whose move it is, and since when. */
-export type Standing = Pick<StuckFacts, 'stage' | 'whose' | 'since' | 'detail' | 'team_line'>;
 const DAY_MS = 86_400_000;
 /** We asked them something: it is their turn for this many days, then the yes or no is ours again. */
 export const ANSWER_DAYS = 7;
@@ -180,8 +178,8 @@ function screeningWhy(row: PreScreeningLight, standing: Standing | undefined, no
 }
 
 /**
- * `standings` = null: that list could not be read, so everyone undecided is shown. `clean` = who is all clean: their
- * newest one goes above all others and says so. Pure.
+ * `standings` = where Stuck people says they stand (docs/STUCK_PEOPLE.md). null: that could not be read, so everyone
+ * undecided is shown. `clean` = who is all clean: their newest one goes above all others and says so. Pure.
  */
 export const preScreeningsToDecide = (
    rows: PreScreeningLight[],
@@ -288,16 +286,6 @@ export const proofsToReview = (...args: Parameters<typeof proofQueues>): PaperTo
 
 const NAMED_PERSON = `id, username, display_name, ${PAPER_PERSON_COLUMNS}`;
 
-/** Everyone's standing, by person. Null when it cannot be read: then nobody is left out. */
-async function readStandings(): Promise<ReadonlyMap<string, Standing> | null> {
-   try {
-      const load = await loadStuckPeople(false, OLD_LIST_OK_MS);
-      return load.on ? new Map(load.facts.map((facts) => [facts.user_id, facts])) : null;
-   } catch {
-      return null;
-   }
-}
-
 /** Home reads its list again all the time, and this check is a heavy one: each person is asked about once in 5 minutes. */
 const CLEAN_OK_MS = 5 * 60_000;
 const cleanAnswers = new Map<string, { at: number; clean: Promise<boolean> }>();
@@ -320,18 +308,17 @@ async function cleanPeople(ids: readonly string[], now: number = Date.now()): Pr
 }
 
 export async function loadPreScreeningsToDecide(): Promise<PaperToDecide[]> {
-   const [{ data, error }, standings] = await Promise.all([
-      getSupabaseBrowserClient()
-         .from('pre_screenings')
-         .select(`id, name, user_id, status, score, created_at, team_decision, user:users(${PAPER_PERSON_COLUMNS})`)
-         .is('team_decision', null)
-         .neq('status', 'open')
-         .order('created_at', { ascending: true })
-         .limit(1000),
-      readStandings()
-   ]);
+   const { data, error } = await getSupabaseBrowserClient()
+      .from('pre_screenings')
+      .select(`id, name, user_id, status, score, created_at, team_decision, user:users(${PAPER_PERSON_COLUMNS})`)
+      .is('team_decision', null)
+      .neq('status', 'open')
+      .order('created_at', { ascending: true })
+      .limit(1000);
    if (error) throw error;
    const rows = (data ?? []) as unknown as PreScreeningLight[];
+   // Only the people a yes or no waits for: this runs on every admin page. When it cannot be read, nobody is left out.
+   const standings = await loadStandings(rows.filter(preScreeningNeedsDecision).flatMap((r) => r.user_id ?? [])).catch(() => null);
    const now = Date.now();
    const list = preScreeningsToDecide(rows, standings, now);
    // Only this week's people: the older ones are not in the group on Home.

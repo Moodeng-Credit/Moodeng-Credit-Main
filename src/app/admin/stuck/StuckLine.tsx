@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import MissingItems from '@/app/admin/stuck/MissingItems';
 import { PathLine } from '@/app/admin/stuck/PathLine';
 import { decisionWords, pathStops } from '@/app/admin/stuck/pathStops';
-import { loadChecklist, loadPaths, loadStuckPeople, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
+import { loadChecklist, loadPaths, loadStuckPerson } from '@/app/admin/stuck/stuckApi';
 import {
    type Checklist,
    checklistAnswer,
@@ -32,7 +32,7 @@ import UpdateBox from '@/app/admin/stuck/UpdateBox';
 
 type Props = {
    userId: string;
-   /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept list. */
+   /** Their access now: when it changes on this page (a yes or a no), the line is read again, not from the kept copy. */
    status?: string | null;
    /** Goes up with every change made on this page. A yes for a call leaves their access as it was. */
    turn?: number;
@@ -76,7 +76,7 @@ export default function StuckLine({ userId, status, turn = 0, preview }: Props) 
       }
       setOpen(2);
       const answered = () => !cancelled && setOpen((n) => n - 1);
-      loadStuckPeople(changed, OLD_LIST_OK_MS)
+      loadStuckPerson(userId, changed)
          .then((load) => !cancelled && load.on && setGot({ facts: load.facts, now: load.at }))
          .catch(() => undefined)
          .finally(answered);

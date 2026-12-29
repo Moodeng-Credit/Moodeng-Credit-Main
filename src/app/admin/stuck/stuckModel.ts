@@ -51,6 +51,8 @@ export type StuckFacts = {
    /** A group with its evidence, never a number. */
    risk?: { group?: string | null; label?: string | null; evidence?: string[] | null } | null;
 };
+/** Only where somebody stands: whose move it is, since when, and the sentence. */
+export type Standing = Pick<StuckFacts, 'stage' | 'whose' | 'since' | 'detail' | 'team_line'>;
 
 /**
  * Where a person can stop, in the order a person moves. `active` and `closed` are not stuck; the list leaves them out.
@@ -578,27 +580,25 @@ export function whereNow(facts: readonly StuckFacts[], userId: string, now: numb
 }
 
 /**
- * The database does not have the list yet: the function itself is not there. Something else missing inside it is a
+ * The database does not have this function yet: the function itself is not there. Something else missing inside it is a
  * real fault and must not read as "not switched on". Pure.
  */
-export const isListMissing = (error: unknown): boolean => {
-   const e = (error ?? {}) as { code?: string; message?: string };
-   if (e.code === 'PGRST202') return true;
-   return (
-      /admin_stuck_people/.test(e.message ?? '') &&
-      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
-   );
-};
+const isMissing =
+   (fn: string) =>
+   (error: unknown): boolean => {
+      const e = (error ?? {}) as { code?: string; message?: string };
+      const words = e.message ?? '';
+      return (
+         e.code === 'PGRST202' || (words.includes(fn) && (e.code === '42883' || /could not find the function|does not exist/i.test(words)))
+      );
+   };
+export const isListMissing = isMissing('admin_stuck_people');
 
-/** The dots' own function is not there yet: the list stays, without dots. Something else missing inside it is a real fault. Pure. */
-export const isPathsMissing = (error: unknown): boolean => {
-   const e = (error ?? {}) as { code?: string; message?: string };
-   if (e.code === 'PGRST202') return true;
-   return (
-      /admin_people_paths/.test(e.message ?? '') &&
-      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
-   );
-};
+/** The dots' own function is not there yet: the list stays, without dots. */
+export const isPathsMissing = isMissing('admin_people_paths');
+/** The two for a few people are not there yet: the whole list has the same answers. */
+export const isStandingMissing = isMissing('admin_people_standing');
+export const isPersonMissing = isMissing('admin_stuck_person');
 
 // ── One checklist per person (public.admin_person_checklist) ──────────────────────────────────────────────────────────
 // George, 2026-12-25: who can get a loan and what is missing was spread over many lines. The database works out one answer
@@ -661,11 +661,4 @@ export function parseChecklist(raw: unknown): Checklist | null {
 }
 
 /** The function is not there yet: the page stays as it was. Something else missing inside it is a real fault. Pure. */
-export const isChecklistMissing = (error: unknown): boolean => {
-   const e = (error ?? {}) as { code?: string; message?: string };
-   if (e.code === 'PGRST202') return true;
-   return (
-      /admin_person_checklist/.test(e.message ?? '') &&
-      (e.code === '42883' || /could not find the function|does not exist/i.test(e.message ?? ''))
-   );
-};
+export const isChecklistMissing = isMissing('admin_person_checklist');
