@@ -1,4 +1,5 @@
 import { shortDay } from '@/app/admin/charts/chartModel';
+import type { ChatPromise } from '@/app/admin/collect/chatPromises';
 import type { CallRow } from '@/lib/callQueue';
 
 // Admin → Collect: what the team already did about a loan. Every message and talk from that page is one row in
@@ -82,10 +83,32 @@ export function contactWords(contact: Contact, now: number): string {
    return `${what} ${agoWords(contact.at, now)}${contact.by ? ` by ${contact.by}` : ''}`;
 }
 
-/** The day they said they would pay this loan. The last talk wins; else the call list's own promise. */
-export function promiseOf(contacts: readonly Contact[], loanId: string, call: CallRow | undefined): string | null {
-   const talk = contacts.find((contact) => contact.loanId === loanId && (contact.outcome === 'will_pay' || contact.outcome === 'cant_pay'));
-   return talk ? talk.promisedOn : (call?.promised_on ?? null);
+const talkOf = (contacts: readonly Contact[], loanId: string): Contact | undefined =>
+   contacts.find((contact) => contact.loanId === loanId && (contact.outcome === 'will_pay' || contact.outcome === 'cant_pay'));
+
+/** What they wrote on Messenger about paying this loan, unless the team talked with them about it after that. */
+export function saidNow(contacts: readonly Contact[], loanId: string, said: ChatPromise | undefined): ChatPromise | null {
+   const talk = talkOf(contacts, loanId);
+   return said && !(talk && Date.parse(talk.at) >= Date.parse(said.saidAt)) ? said : null;
+}
+
+/**
+ * The day they said they would pay this loan. The last word wins: a talk the team saved, or what they wrote on Messenger.
+ * The call list's own promise has no time on it: against a day from Messenger, the later day counts.
+ */
+export function promiseOf(
+   contacts: readonly Contact[],
+   loanId: string,
+   call: CallRow | undefined,
+   said?: ChatPromise | undefined
+): string | null {
+   const talk = talkOf(contacts, loanId);
+   const before = talk ? talk.promisedOn : (call?.promised_on ?? null);
+   const chat = saidNow(contacts, loanId, said);
+   if (!chat) return before;
+   if (chat.kind !== 'will_pay') return null;
+   if (!chat.day) return before;
+   return !talk && before && before > chat.day ? before : chat.day;
 }
 
 /** "Promised 28 Dec", and when that day is over with the loan still open: "Promised 28 Dec, not paid". */
