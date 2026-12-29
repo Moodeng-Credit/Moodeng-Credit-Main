@@ -1837,6 +1837,7 @@ export default function ContactsStep({
                <p className="mb-1 text-center text-md-b2 font-[590] text-[#1f7a3d]">You&apos;re connected ✓</p>
             ) : null}
             <PrimaryButton
+               busy={isSubmitting || (continueTurnsOnPush && push.isBusy)}
                disabled={(!canContinue && !continueTurnsOnPush) || isSubmitting || (continueTurnsOnPush && push.isBusy)}
                onClick={() => void handleContinue()}
             >

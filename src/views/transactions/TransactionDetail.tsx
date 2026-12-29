@@ -8,6 +8,7 @@ import { useAccount } from 'wagmi';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
+import LoadFilm from '@/components/waiting/LoadFilm';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
 import useWallet, { type PaymentMethod } from '@/hooks/useWallet';
@@ -760,7 +761,7 @@ export default function TransactionDetail() {
    if (!loan && (isLoansLoading || !loansAsked)) {
       return (
          <div className="min-h-screen bg-md-neutral-200 flex justify-center items-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-md-primary-900" />
+            <LoadFilm film="receipt" label="Loading" />
          </div>
       );
    }
