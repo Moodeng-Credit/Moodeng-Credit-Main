@@ -71,9 +71,10 @@ export default function ReadingWait({
          data-testid="reading-wait"
       >
          {art ? (
+            // Over the padding of the box: her desk goes from edge to edge.
             <MoodengFilm
-               box={{ width: 'min(100%, 228px)' }}
-               className="mx-auto"
+               box={{ width: 'calc(100% + 2rem)' }}
+               className="-mx-4 -mt-4"
                scene={stage === 'sending' ? WAIT_FILMS.stripSend : WAIT_FILMS.stripRead}
             />
          ) : null}

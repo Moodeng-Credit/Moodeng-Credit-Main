@@ -21,7 +21,8 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
 
 const DIR = '/hippos/film';
 
-const STRIP = { w: 420, h: 142, cols: 3, rows: 4, fps: 8, loop: true } as const;
+/** The desk runs off both sides of the frame: put it across a whole box, from edge to edge. */
+const STRIP = { w: 480, h: 170, cols: 3, rows: 4, fps: 8, loop: true } as const;
 
 /** The papers are read: along the lines, a page turned, one eye behind the glass, a scratch, once a look at us. 19 seconds. */
 const stripRead: FilmScene = {
