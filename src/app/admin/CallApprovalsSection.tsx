@@ -51,7 +51,8 @@ import {
    localDayStart,
    personName,
    startsIn,
-   whenWords
+   whenWords,
+   zoomWords
 } from '@/app/admin/calls/callWords';
 import CallSheet from '@/app/admin/CallSheet';
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
@@ -461,7 +462,8 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const tg = p ? telegramUrl(p.telegramUsername) : null;
       const handles = withHandles ? handlesOf(row) : '';
       const result = row.outcome || row.loanAccessStatus === 'rejected' ? resultOf(row) : null;
-      if (!handles && !p && !row.attendance && !row.request?.reason && !result) return null;
+      const zoom = zoomWords(row, now);
+      if (!handles && !p && !zoom && !row.request?.reason && !result) return null;
       return (
          <div className="calls-details">
             {handles ? <p className="calls-quiet">{handles}</p> : null}
@@ -482,10 +484,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
                   </span>
                </p>
             ) : null}
-            {row.attendance ? (
+            {zoom ? (
                <p className="calls-fact">
                   <Video aria-hidden strokeWidth={2.4} />
-                  {row.attendance}
+                  {zoom}
                </p>
             ) : null}
             {row.request?.reason ? <p className="calls-said">“{row.request.reason}”</p> : null}
