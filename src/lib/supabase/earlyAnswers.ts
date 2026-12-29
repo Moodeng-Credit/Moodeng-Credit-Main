@@ -1,6 +1,6 @@
 /**
- * index.html (script "ask-early") asks our database the first questions of /repay and /dashboard while the app file is
- * still downloading. The app then asks exactly what it always did, through this fetch, and gets the answer that is
+ * index.html (script "ask-early") asks our database the first questions of /repay, /dashboard and the admin while the app
+ * file is still downloading. The app then asks exactly what it always did, through this fetch, and gets the answer that is
  * already here or on its way.
  *
  * An early answer is only for the very same question by the same signed-in session, as many times as the app asks it
