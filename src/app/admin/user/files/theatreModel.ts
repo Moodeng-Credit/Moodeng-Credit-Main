@@ -18,6 +18,8 @@ export const MARK_LOOK: Record<MarkKind, { name: string; tone: MarkTone }> = {
    big_in: { name: 'Money in', tone: 'pay' },
    loan: { name: 'Loan', tone: 'owe' },
    bill_total: { name: 'Amount to pay', tone: 'owe' },
+   bill_month: { name: 'This month', tone: 'info' },
+   bill_before: { name: 'Not paid before', tone: 'owe' },
    due_date: { name: 'Due date', tone: 'owe' },
    betting: { name: 'Betting', tone: 'bet' },
    employer: { name: 'Employer', tone: 'info' },
@@ -34,11 +36,15 @@ export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; k
    landing: { groups: ['history'], kinds: ['pay_in', 'big_in'], none: 'No pay marked on this page.' },
    route: { groups: ['history', 'pay'], kinds: ['pay_in', 'employer', 'net_pay'], none: 'No pay marked on this page.' },
    payday: { groups: ['history', 'pay'], kinds: ['pay_in', 'period'], none: 'No pay marked on this page.' },
-   bills: { groups: ['bill'], kinds: ['bill_total', 'due_date', 'name'], none: 'No amount marked on this page.' },
+   bills: {
+      groups: ['bill'],
+      kinds: ['bill_total', 'bill_month', 'bill_before', 'due_date', 'name'],
+      none: 'No amount marked on this page.'
+   },
    gambling: { groups: ['history'], kinds: ['betting'], none: 'No betting marked on this page.' },
    left: {
       groups: ['pay', 'bill', 'history'],
-      kinds: ['net_pay', 'pay_in', 'bill_total', 'loan'],
+      kinds: ['net_pay', 'pay_in', 'bill_total', 'bill_month', 'loan'],
       none: 'Nothing for the sum marked on this page.'
    }
 };

@@ -30,7 +30,7 @@ export type EvidenceState =
    | 'covered'
    /** Some of it: a short history, a payslip not seen landing, a figure that is only their word. */
    | 'partly'
-   /** Something to ask about: two figures we hold do not agree, nothing is left after bills or basics, or they spoke of betting themselves. */
+   /** Something to ask about: two figures we hold do not agree, nothing is left after bills or basics, older bills are not paid, or they spoke of betting themselves. */
    | 'ask'
    /** Betting in their own papers. */
    | 'found'
@@ -365,16 +365,19 @@ const BILL_NAME: Record<BillPhoto['kind'], string> = {
    medical: 'Prescription or hospital bill',
    other: 'Bill'
 };
-/** "Electricity bill (Sample Electric): ₱1,800, due 20 Dec". Pure. */
+/** "Electricity bill (Sample Electric): ₱1,800, due 20 Dec"; with older months in it: "…: ₱1,800 is this month, ₱4,100 was not paid before". Pure. */
 export function billPhotoText(b: BillPhoto): string {
    const name = `${BILL_NAME[b.kind]}${b.from === 'sign_up' ? ' from sign-up' : ''}${b.biller ? ` (${b.biller})` : ''}`;
    const facts = [
       b.amountPhp == null ? 'no amount read' : b.amountPhp === 0 ? 'shows ₱0 to pay' : householdMoney(b.amountPhp),
       dayMonth(b.dueDate) ? `due ${dayMonth(b.dueDate)}` : null,
-      b.monthsLate ? `${plural(b.monthsLate, 'month')} overdue, so not one month’s cost` : null,
+      b.monthsLate && !b.parts ? `${plural(b.monthsLate, 'month')} overdue, so not one month’s cost` : null,
       b.oldRead ? `sent ${dayMonth(b.oldRead)}, too old to count` : null
    ];
-   return `${name}: ${join(facts, ', ')}`;
+   const parts = b.parts?.before
+      ? `${householdMoney(b.parts.month)} is this month, ${householdMoney(b.parts.before)} was not paid before`
+      : null;
+   return join([`${name}: ${join(facts, ', ')}`, parts], '. ');
 }
 
 function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistItem | null): EvidenceRow {
@@ -408,7 +411,18 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
    const bill = `${card.household?.billsUsed.photo} bill`;
    const over = card.household?.billOver ? `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}` : null;
+   // Older months in the bill: what they pay a month can be right and the bill still far higher. Said on the row, not in the details.
+   const behind = card.billPhotos?.find((b) => b.behind);
+   const owed = behind
+      ? `${saidLine ? `${saidLine}, but the` : 'The'} ${BILL_NAME[behind.kind].toLowerCase()} says ${householdMoney(behind.amountPhp ?? 0)}`
+      : null;
    // A paper this loan needs and does not have comes first; the two figures are still said next to it.
+   if (owed && behind && paper?.status !== 'missing')
+      return row('bills', LABEL.bills, 'ask', owed, {
+         word: 'Overdue',
+         more,
+         quote: behind.path ? quoteOf({ paths: [behind.path] }, behind.amountPhp, householdMoney(behind.amountPhp ?? 0)) : quote
+      });
    if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more, quote });
    if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more, quote });
    if (paper?.status === 'missing') {
@@ -417,7 +431,7 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
       const which = /hospital/i.test(paper.label)
          ? 'The prescription or hospital bill is not on file'
          : 'The bill this loan is for is not on file';
-      return row('bills', LABEL.bills, 'missing', join([which, over ?? saidLine], '. '), {
+      return row('bills', LABEL.bills, 'missing', join([which, owed ?? over ?? saidLine], '. '), {
          more: join([other, seen ?? notSeen], '. ') || undefined
       });
    }

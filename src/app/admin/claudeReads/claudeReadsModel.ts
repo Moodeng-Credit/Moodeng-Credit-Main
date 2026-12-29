@@ -3,7 +3,7 @@
 // papers, whether a person called it right, and what the team decided since.
 
 export type Outcome = 'lend' | 'ask' | 'reject';
-/** history = the 30-day GCash, Maya or bank history. chat = a photo from the Messenger chat that did not become a paper. */
+/** history = the 30-day GCash, Maya or bank history. chat = a photo from the Messenger chat that did not become a paper. bill = the electric bill or the bill the loan pays, from the loan form. */
 export type BetLooks = 'agent' | 'gambler' | 'cant_tell';
 export type BetSays = 'agent' | 'for_others' | 'self' | 'denies' | 'nothing';
 /** `looks` and the numbers beside it are written since 2026-12-28 (the batch's RULES.md): older answers do not have them. */
@@ -19,7 +19,7 @@ export type Betting = {
    looks_why?: string | null;
 };
 
-export type SendKind = 'sign_up' | 'income' | 'proof' | 'history' | 'chat';
+export type SendKind = 'sign_up' | 'income' | 'proof' | 'history' | 'chat' | 'bill';
 
 export interface Sign {
    sign: string;
