@@ -97,7 +97,11 @@ describe('CallSentBack', () => {
          { tone: 'warn', text: 'We can’t see yet if the pay landed' },
          { tone: 'warn', red: true, text: 'Two histories for the same days can’t both be true' }
       ];
-      admin.listProofRequests.mockResolvedValue([request('one', '2026-12-02T07:16:00.000Z', { ai_read: { lines: ['A payslip'], worry: 'serious', at: '2026-12-02T07:20:00Z', checks } })]);
+      admin.listProofRequests.mockResolvedValue([
+         request('one', '2026-12-02T07:16:00.000Z', {
+            ai_read: { lines: ['A payslip'], worry: 'serious', at: '2026-12-02T07:20:00Z', checks }
+         })
+      ]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
       const shown = [...host.querySelectorAll('[data-testid="paper-checks"] .papers-check')];

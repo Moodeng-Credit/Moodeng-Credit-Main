@@ -56,7 +56,7 @@ automatic yes, never an automatic no**, and the AI that writes questions to a bo
 | Nobody named | A payslip or invoice with no company name and only a general address | A small employer or a client abroad whose name is on it |
 
 - A year or a swapped day and month our reader had to guess is never a finding.
-- **GCash on an iPhone prints next year in the last days of December** ("As of Dec 29, 2027" on December 29, 2026). That is the app's mistake, and it is left alone.
+- **The last days of December, one year too far** ("As of Dec 29, 2027" on December 29, 2026, seen in GCash on one iPhone) are left alone. Some apps print the year the week belongs to. This counts for every date here, also PAID.
 - An example address on a photo is read a second time, and it only counts when that read sees it too (or fails). A proof link reads it once.
 - An example address does not count for "sample paper" above: that rule turns people down by itself.
 - A page of a money history is told, not held: the rest of that history still counts.

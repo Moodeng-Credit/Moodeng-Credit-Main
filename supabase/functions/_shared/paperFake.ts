@@ -155,8 +155,8 @@ const maybeSwapped = (day: string, sentDay: string): boolean => {
    return !!other && other !== day && other <= addDays(sentDay, 1);
 };
 /**
- * Is this printed day still to come? Some apps print the year the WEEK belongs to: GCash on an iPhone says "As of Dec 29,
- * 2027" on December 29, 2026 (seen that day on a real phone). So one of the last days of December, one year too far, of a
+ * Is this printed day still to come? Some apps print the year the WEEK belongs to: GCash on one iPhone said "As of Dec 29,
+ * 2027" on December 29, 2026. So one of the last days of December, one year too far, of a
  * day that has just been, is that mistake and nothing to look at. Pure.
  */
 export const stillToCome = (day: string, sentDay: string, room: number): boolean => {
