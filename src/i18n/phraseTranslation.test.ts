@@ -56,6 +56,16 @@ describe('translateKnownPhrases', () => {
 });
 
 describe('buildPhraseMap with lazily loaded coverage', () => {
+   it('the video question about money that went out is translated for any day and amount, the older wording too', async () => {
+      for (const locale of ['id', 'th', 'vi'] as const) {
+         const map = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         const now = getTranslation(map, 'On 18 December, ₱4,900 was sent out of your account. Where did it go?');
+         expect(now).toContain('18');
+         expect(now).toContain('₱4,900');
+         expect(getTranslation(map, 'On 18 December, ₱4,900 left your account. What was it for?')).toContain('₱4,900');
+      }
+   });
+
    it('repay step 3: the pesos line is translated for any amount, in every language', async () => {
       for (const locale of ['fil', 'id', 'th', 'vi'] as const) {
          const phraseMap = buildPhraseMap(locale, await loadScreenCoverage(locale));
