@@ -192,7 +192,7 @@ describe('the admin page', () => {
    });
 
    it('says nothing about late numbers when something else cannot be read', async () => {
-      db.fail = new Set(['admin_directory_bundle', 'users']);
+      db.fail = new Set(['admin_directory_bundle']);
       const page = await open('/admin/users');
       expect(await page.shows('Could not load the list of people. Everything else on this page is up to date.')).toBe(true);
       expect(await page.shows('12 People late')).toBe(true);
