@@ -12,6 +12,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { ItemMark, MarkNeed } from './callFollowups.ts';
+import { fetchStillNeeded, HISTORY, historyAsk, paperOf } from './stillNeeded.ts';
 
 type Item = { id: string; kind?: string; label?: string };
 type Answer = { text?: string; missing?: boolean };
@@ -57,14 +58,17 @@ const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 /**
  * The note for the "Ask again" message: one fixed sentence for each missing paper, the first two only (the page shows
  * the rest). Null = we cannot say it in fixed words (a question, a betting item, a label we would not show, nothing to
- * name): the link then stays with a person. Pure.
+ * name): the link then stays with a person. `history` = the sentence with the exact missing days of the history
+ * (stillNeeded.ts), in the place of "send all of it" when only a part of it arrived. Pure.
  */
 export const missingNote = (
    row: { items: unknown; answers?: unknown; files?: unknown; marks?: unknown },
-   code: MissingCode | null | undefined
+   code: MissingCode | null | undefined,
+   history: string | null = null
 ): string | null => {
    const items = list<Item>(row.items).filter((i) => i && typeof i.id === 'string');
    if (!code || !MISSING_CODES.includes(code) || !items.length) return null;
+   if (code === 'history' && history) return history;
    if (code === 'history' || code === 'payslips' || code === 'unreadable') return OWN[code];
    if (code === 'nothing') {
       const answers = (row.answers && typeof row.answers === 'object' ? row.answers : {}) as Record<string, Answer>;
@@ -83,9 +87,11 @@ export const missingNote = (
    if (!missing.length) return null;
    const out: string[] = [];
    for (const m of missing) {
-      const name = nameOf(items.find((i) => i.id === m.item));
+      const item = items.find((i) => i.id === m.item);
+      const name = nameOf(item);
       if (!name) return null;
-      out.push(SENTENCE[m.need ?? 'other'](name));
+      const days = history && m.need === 'part' && item && paperOf(item) === HISTORY ? history : null;
+      if (!days || !out.includes(days)) out.push(days ?? SENTENCE[m.need ?? 'other'](name));
    }
    return out.slice(0, 2).join(' ');
 };
@@ -117,7 +123,14 @@ export const askMissing = async (supabase: SupabaseClient, id: string, opts: { d
          .maybeSingle();
       if (!row) return { ok: false, why: 'not found' };
       const marks = (row.ai_read as { marks?: unknown } | null)?.marks;
-      const note = missingNote({ items: row.items, answers: row.answers, files: row.files, marks }, m.code);
+      const link = { items: row.items, answers: row.answers, files: row.files, marks };
+      // The exact missing days, asked of the database only when this link misses a part of the history.
+      const partOfHistory =
+         m.code === 'history' ||
+         (m.code === 'read' &&
+            list<ItemMark>(marks).some((x) => x?.mark === 'missing' && x.need === 'part' && list<Item>(row.items).some((i) => i?.id === x.item && paperOf(i) === HISTORY)));
+      const history = partOfHistory ? (historyAsk(await fetchStillNeeded(supabase, row.user_id))?.en ?? null) : null;
+      const note = missingNote(link, m.code, history);
       if (!note) {
          // Not something fixed words can ask for: a person does, and we don't try this send again.
          if (!opts.dry) await supabase.rpc('link_ask_skip', { p_id: id });

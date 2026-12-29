@@ -13,6 +13,7 @@ import { deepseekJson, OPINION_MODEL, recheckChatDates } from './incomeDocs.ts';
 import { NOT_COMPARED } from './proofChecks.ts';
 import type { ProofAsk } from './proofQuestions.ts';
 import { withQuestionAnswers } from './proofQuestions.ts';
+import { isNotAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export const LAST_CHECK = 'Papers last check';
@@ -106,7 +107,7 @@ export const wordsInput = (row: LinkRow, v: Pick<Verdict, 'asked'>) => {
             cant_send: full.answers?.[i.id]?.missing === true
          })),
          // Never the red ones: what this look finds open can become a question to the borrower (askOnceMore).
-         our_checks: (row.ai_read?.checks ?? []).filter((c) => !c.red && c.text !== NOT_COMPARED.text).map((c) => c.text),
+         our_checks: (row.ai_read?.checks ?? []).filter((c) => !c.red && c.text !== NOT_COMPARED.text && !isNotAskedLine(c.text)).map((c) => c.text),
          remarks: remarks.map((text, i) => ({ n: i + 1, text }))
       }
    };

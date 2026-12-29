@@ -23,6 +23,7 @@ import { loadPayLandingInputs, type StoredRead } from './payLanding.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sayOnce, unsay } from './sayOnce.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { fetchStillNeeded, isNotAskedLine, type NotAsked, notAskedLine } from './stillNeeded.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Proof requests (see the proof_requests migration): the team asks a new applicant to back up what
@@ -536,7 +537,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
       if (error) return { ok: false, error: error.message };
       // Their send could not be read then, so nothing was asked: ask now.
       if ((row.ai_ask as ProofAsk | null)?.failed && !locked) {
-         const work = askAboutProof(supabase, row.id, read).catch((err) =>
+         const work = askAboutProof(supabase, row.id, row.user_id, read).catch((err) =>
             console.error('proof questions failed', err instanceof Error ? err.message : err)
          );
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
@@ -565,8 +566,31 @@ const startLastCheck = async (supabase: SupabaseClient, userId: string) => {
    }
 };
 
+/**
+ * Papers we did not ask for again (asked 3 times in 24 hours): one quiet line each on the read, for the team. Only on the
+ * read we loaded: a newer one that came in meanwhile is never written over. Never throws.
+ */
+export const noteNotAsked = async (supabase: SupabaseClient, id: string, notAsked: NotAsked[]): Promise<void> => {
+   if (!notAsked.length) return;
+   try {
+      const { data } = await supabase.from('proof_requests').select('ai_read').eq('id', id).maybeSingle();
+      const read = (data?.ai_read ?? null) as (FollowupRead & { at?: string }) | null;
+      if (!read?.at) return;
+      const papers = notAsked.map((n) => `(${n.label}). A person decides.`);
+      const checks = (read.checks ?? []).filter((c) => !(isNotAskedLine(c.text) && papers.some((p) => c.text.endsWith(p))));
+      const { error } = await supabase
+         .from('proof_requests')
+         .update({ ai_read: { ...read, checks: [...checks, ...notAsked.map((n) => ({ tone: 'note' as const, text: notAskedLine(n) }))] } })
+         .eq('id', id)
+         .eq('ai_read->>at', read.at);
+      if (error) console.error('not asked again: not noted', error.message);
+   } catch (err) {
+      console.error('not asked again: not noted', err instanceof Error ? err.message : err);
+   }
+};
+
 /** The AI's questions about this send, once, right after its read (read null = it could not be read: nothing to ask). */
-const askAboutProof = async (supabase: SupabaseClient, id: string, read: FollowupRead | null) => {
+const askAboutProof = async (supabase: SupabaseClient, id: string, userId: string, read: FollowupRead | null) => {
    const load = async () =>
       (
          await supabase
@@ -577,7 +601,9 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
             .eq('id', id)
             .maybeSingle()
       ).data;
-   const row = await load();
+   // The read is saved by now, so the list counts what just came in.
+   const [row, needed] = await Promise.all([load(), read ? fetchStillNeeded(supabase, userId) : null]);
+   const notAsked: NotAsked[] = [];
    const asked = (row?.ai_ask ?? null) as ProofAsk | null;
    const sendNo = Number(row?.submit_count) || 1;
    const user = row?.user as unknown as { market?: string | null; loan_access_status?: string | null } | null;
@@ -588,7 +614,9 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
            items: readable(row.items),
            answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
            read,
-           market: user?.market ?? null
+           market: user?.market ?? null,
+           needed,
+           notAsked
         })
       : [];
    // The team may have decided, or they sent it again, while the questions were written.
@@ -603,6 +631,7 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
       .eq('status', 'submitted')
       .eq('submit_count', sendNo);
    if (error) console.error('proof questions not saved', error.message);
+   await noteNotAsked(supabase, id, notAsked);
 };
 
 /**
@@ -618,17 +647,21 @@ export const askOnceMore = async (
 ): Promise<boolean> => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .select('user_id, items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market)')
       .eq('id', id)
       .maybeSingle();
    const before = (row?.ai_ask ?? null) as ProofAsk | null;
    if (!row || row.status !== 'submitted' || !open.length || lastRoundUsed(before) || (before?.list?.length && !before.done_at)) return false;
+   const notAsked: NotAsked[] = [];
    const list = await write(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read: { worry: 'some', lines: open } as FollowupRead,
-      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      needed: await fetchStillNeeded(supabase, row.user_id),
+      notAsked
    });
+   await noteNotAsked(supabase, id, notAsked);
    if (!list.length) return false;
    const sendNo = Number(row.submit_count) || 1;
    const save = supabase
@@ -694,7 +727,7 @@ export const tellOnceMore = async (supabase: SupabaseClient, id: string, count: 
 export const tryProofQuestions = async (supabase: SupabaseClient, id: string, asks: string[] = []) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .select('user_id, items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
       .eq('id', id)
       .maybeSingle();
    if (!row?.ai_read) return { ok: false, error: 'no read yet' };
@@ -702,13 +735,16 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
    const read = asks.length
       ? { ...saved, checks: [...(saved.checks ?? []), ...asks.map((ask) => ({ tone: 'warn' as const, text: ask, ask }))] }
       : saved;
+   const notAsked: NotAsked[] = [];
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: readable(row.items),
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
       read,
-      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
+      needed: await fetchStillNeeded(supabase, row.user_id),
+      notAsked
    });
-   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions };
+   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}) };
 };
 
 /** They answered the last question: everything is read again with the answers, and the team gets both. */
@@ -744,7 +780,7 @@ const postFollowupRead = async (
       // A locked PDF: they are asked for its password first, and the questions come with the read of the opened file.
       answered || waitsForPdf
          ? Promise.resolve()
-         : askAboutProof(supabase, row.id, read).catch((err) =>
+         : askAboutProof(supabase, row.id, row.user_id, read).catch((err) =>
               console.error('proof questions failed', err instanceof Error ? err.message : err)
            );
    try {
