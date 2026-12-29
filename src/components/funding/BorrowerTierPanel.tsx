@@ -61,7 +61,7 @@ export default function BorrowerTierPanel({ userId, panel, onSaved }: { userId: 
                <span className="bento-dim">
                   {' '}
                   Limit ${input.limit_usd ?? '?'}
-                  {onTiers && cap ? `, can grow to $${cap}` : ''}
+                  {onTiers && cap && cap > (input.limit_usd ?? 0) ? `, can grow to $${cap}` : ''}
                </span>
             </p>
             {onTiers && !editing ? (
