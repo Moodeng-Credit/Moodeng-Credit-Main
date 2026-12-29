@@ -456,7 +456,7 @@ export default function InterviewFlow({
       setWait(null);
       waitEnded(ready);
    };
-   usePreloadFilms(READING_FILMS, !wait && (q?.kind === 'photo' || Boolean(help)));
+   usePreloadFilms(READING_FILMS, !wait && ((q !== null && !q.done && q.kind === 'photo') || Boolean(help)));
    const waitRow = wait ? <ReadingWait light lang={lang} progress={wait.progress} since={wait.since} stage={wait.stage} /> : null;
    const onPhoto = (ask: Ask, files: File[]) => {
       if (sendingNow.current) return;
