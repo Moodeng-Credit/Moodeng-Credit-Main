@@ -6,7 +6,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { closedText, fetchClosedAccount } from '@/app/documents/closedAccount';
 import FirstLoanLine from '@/app/screen/deal/FirstLoanLine';
+import CallClockFilm from '@/components/waiting/CallClockFilm';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import HeroFilm from '@/components/waiting/HeroFilm';
 import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
@@ -329,6 +331,7 @@ export default function ConnectStep({
                }}
                intro={
                   <ConnectHero
+                     film={missedCall ? undefined : <HeroFilm film="plug" small={loanView !== 'none'} />}
                      image={missedCall ? CONNECT_HIPPOS.missed : CONNECT_HIPPOS.hello}
                      subtitle={
                         missedCall
@@ -392,6 +395,7 @@ export default function ConnectStep({
                   intro={
                      <>
                         <ConnectHero
+                           film={missedCall ? undefined : <HeroFilm film="pickDay" />}
                            image={missedCall ? CONNECT_HIPPOS.missed : CONNECT_HIPPOS.call}
                            subtitle="15 minutes · on Zoom · you pick the time"
                            title={missedCall ? 'We missed you!' : withEmma ? 'Book your call with Emma' : 'Book your 15-min call'}
@@ -663,6 +667,7 @@ export function LoanAccessPendingCard({
       <div className="connect-ui flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-center text-md-b2 text-md-heading">
          {justBooked ? <ConfettiRain /> : null}
          <ConnectHero
+            film={mode === 'call' && !callStarted && !justBooked ? <CallClockFilm now={now} startsMs={startsMs} /> : undefined}
             image={justBooked ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.waiting}
             subtitle={
                callOver

@@ -31,9 +31,12 @@ export function ConnectHero({
    subtitle,
    trail,
    small = false,
-   below
+   below,
+   film
 }: {
    image: string;
+   /** A film in the place of `image`, in the same box: the hippo about 100 px high, 75 when `small`. */
+   film?: ReactNode;
    title: ReactNode;
    subtitle?: ReactNode;
    trail?: ReactNode;
@@ -48,13 +51,15 @@ export function ConnectHero({
       <div className="-mx-5 -mt-5 flex flex-col gap-3 bg-gradient-to-b from-[#f3ecff] via-[#faf7ff] to-white px-5 pb-1 pt-4 dark:from-[#211735] dark:via-[#171024] dark:to-[#100d17]">
          {trail ? <div className="w-full">{trail}</div> : null}
          <div className="flex items-end gap-1">
-            <img
-               alt=""
-               aria-hidden="true"
-               className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
-               draggable={false}
-               src={image}
-            />
+            {film ?? (
+               <img
+                  alt=""
+                  aria-hidden="true"
+                  className={`${small ? 'h-[84px] w-[72px]' : 'h-[112px] w-[96px]'} shrink-0 select-none object-contain drop-shadow-[0_8px_12px_rgba(89,77,101,0.18)]`}
+                  draggable={false}
+                  src={image}
+               />
+            )}
             <div
                className={`connect-bubble-in relative ${small ? 'mb-1.5' : 'mb-5'} min-w-0 flex-1 rounded-[18px] border-2 border-[#e5ddf0] bg-white px-4 ${small ? 'py-2' : 'py-3'} text-left shadow-[0_3px_0_#e5ddf0] dark:border-[#3a2d4f] dark:shadow-[0_3px_0_#3a2d4f]`}
             >

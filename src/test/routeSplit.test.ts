@@ -76,7 +76,9 @@ describe('page stylesheets', () => {
       // New on 2026-12-29: the follow-up page (team only). Every class starts with fu, so no other page changes.
       'src/app/follow-up/followUp.css',
       // New on 2026-12-29: the slide on cash out and repay. Every class starts with money-slide, so no other page changes.
-      'src/components/slide/slide.css'
+      'src/components/slide/slide.css',
+      // New on 2026-12-29: the race track on the home screen. Every class starts with at-, so no other page changes.
+      'src/components/track/track.css'
    ];
    // Used by nothing that is live.
    const UNUSED = ['src/components/mecha/mecha.css', 'src/views/landing/styles/MainLandingPage.css', 'src/views/login/styles/Login.css'];

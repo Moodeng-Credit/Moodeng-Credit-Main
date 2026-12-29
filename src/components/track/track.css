@@ -1,0 +1,150 @@
+/* The race track on the home screen (ApplicationTrack). One flat strip above the "next step" card: no box, no button. */
+.at-track {
+   --at-behind: #6b55f7;
+   --at-ahead: #e5ddf0;
+   position: relative;
+   height: 66px;
+   user-select: none;
+   pointer-events: none;
+}
+.dark .at-track {
+   --at-behind: #9584ff;
+   --at-ahead: #3a2d4f;
+}
+.at-road {
+   position: absolute;
+   left: 4%;
+   right: 10%;
+   top: 38px;
+   height: 4px;
+   border-radius: 2px;
+   background: var(--at-ahead);
+}
+/* As wide as the strip and moved as a whole, so running is a move of one layer (no layout on a slow phone). */
+.at-behind {
+   position: absolute;
+   inset: 0;
+   border-radius: 2px;
+   background: var(--at-behind);
+   transform-origin: left;
+}
+.at-dot {
+   position: absolute;
+   top: 40px;
+   width: 10px;
+   height: 10px;
+   margin: -5px 0 0 -5px;
+   border-radius: 50%;
+   border: 2px solid var(--at-ahead);
+   background: #fff;
+}
+.dark .at-dot {
+   background: #100d17;
+}
+.at-dot.behind {
+   border-color: var(--at-behind);
+   background: var(--at-behind);
+}
+.at-dot.here {
+   border-color: var(--at-behind);
+}
+/* Their move: gold, like the button right below. */
+.at-dot.here.go {
+   border-color: #ffb703;
+   box-shadow: 0 0 0 4px rgba(255, 183, 3, 0.28);
+   animation: at-ring 2.4s ease-in-out 6;
+}
+/* We are working on it. */
+.at-dot.here.ours {
+   background: var(--at-behind);
+   animation: at-breathe 3.2s ease-in-out infinite;
+}
+.at-flag {
+   position: absolute;
+   left: 90%;
+   top: 18px;
+   height: 20px;
+   width: auto;
+   margin-left: 14px;
+}
+.at-name {
+   position: absolute;
+   top: 49px;
+   width: 20%;
+   margin-left: -10%;
+   text-align: center;
+   white-space: nowrap;
+   font-size: 11.5px;
+   line-height: 16px;
+   font-weight: 500;
+   letter-spacing: -0.01em;
+   color: #7b6b8c;
+}
+.at-name.long {
+   font-size: 10.5px;
+   letter-spacing: -0.03em;
+}
+.at-name.here {
+   font-weight: 700;
+   color: #3b2f4a;
+}
+.dark .at-name {
+   color: #b9abcc;
+}
+.dark .at-name.here {
+   color: #f5f0ff;
+}
+/* Moved by its own width, so the run is one cheap move. It waits outside on the left: a box pushed out on the right
+   would make the whole page wider than the phone. */
+.at-mover {
+   position: absolute;
+   left: -100%;
+   top: 0;
+   width: 100%;
+   height: 40px;
+}
+.at-mover > .at-hippo {
+   position: absolute;
+   left: 100%;
+   bottom: 0;
+   transform: translateX(-50%);
+}
+@media (max-width: 350px) {
+   .at-name {
+      font-size: 10.5px;
+      letter-spacing: -0.03em;
+   }
+   .at-name.long {
+      font-size: 9.5px;
+   }
+}
+/* A long list under it on a short phone: the gold button stays on the screen, the track steps aside. */
+@media (max-height: 700px) {
+   .at-track.long-list {
+      display: none;
+   }
+}
+@keyframes at-ring {
+   0%,
+   100% {
+      box-shadow: 0 0 0 4px rgba(255, 183, 3, 0.28);
+   }
+   50% {
+      box-shadow: 0 0 0 7px rgba(255, 183, 3, 0.12);
+   }
+}
+@keyframes at-breathe {
+   0%,
+   100% {
+      box-shadow: 0 0 0 0 rgba(107, 85, 247, 0.3);
+   }
+   50% {
+      box-shadow: 0 0 0 6px rgba(107, 85, 247, 0.12);
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   .at-dot.here.go,
+   .at-dot.here.ours {
+      animation: none;
+   }
+}
