@@ -181,10 +181,13 @@ export const rememberAdminCard = async (
 export const sendAdminCard = async (
    svc: SupabaseClient,
    chatId: number | string,
-   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard }
+   card: { kind: AdminCardKind; refId: string; text: string; keyboard?: TelegramInlineKeyboard; aboutUserIds?: string[] }
 ) => {
    const text = truncateForTelegram(card.text);
-   const sent = await sendTelegramMessage(chatId, text, card.keyboard ? { inlineKeyboard: card.keyboard } : {});
+   const sent = await sendTelegramMessage(chatId, text, {
+      ...(card.keyboard ? { inlineKeyboard: card.keyboard } : {}),
+      ...(card.aboutUserIds ? { aboutUserIds: card.aboutUserIds } : {})
+   });
    await rememberAdminCard(svc, { ...card, text }, sent);
    return sent;
 };

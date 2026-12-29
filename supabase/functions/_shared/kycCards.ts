@@ -17,7 +17,7 @@ import type { TelegramInlineKeyboard } from './telegram.ts';
 type SupabaseClient = any;
 
 // The Didit Business Console. Set DIDIT_CONSOLE_URL to deep-link a session: a "{session}" in it is
-// replaced with the session id (the card prints the id either way, to paste into the console search).
+// replaced with the session id. Only the manual-review card prints the id, to paste into the search there.
 export const diditConsoleUrl = (sessionId?: string | null) => {
    const base = Deno.env.get('DIDIT_CONSOLE_URL')?.trim() || 'https://business.didit.me';
    return base.includes('{session}') ? base.replace('{session}', encodeURIComponent(sessionId ?? '')) : base;

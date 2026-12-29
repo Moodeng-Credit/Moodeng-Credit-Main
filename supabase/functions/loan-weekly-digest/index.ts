@@ -24,12 +24,11 @@ import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { MFA_REQUIRED, needsAuthenticatorCode } from '../_shared/secondStep.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { billingLines, type DeepSeekBalance, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
-import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
 import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
 import { callTodayText, loadCallToday } from '../_shared/reminderAnswers.ts';
-import { callQueueMorning, callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
+import { callQueueOn, loadCallQueueCount } from '../_shared/callQueue.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
@@ -182,31 +181,29 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
 
    const built = buildTeamLoansDue(rows, now);
    const keyboard = built.keyboard;
-   // Balances of the paid services that stop us when they run dry (SendPulse lapsed 2026-12-01).
-   const [sendpulseUsd, deepseek] = await Promise.all([getSendPulseBalance(), geminiOnly().then((only): Promise<DeepSeekBalance | 'off' | null> => (only ? Promise.resolve('off') : fetchDeepSeekBalance()))]);
-   const billing = billingLines(sendpulseUsd, deepseek).join('\n');
-   const withBilling = `${built.text}\n\n${billing}`;
+   // DeepSeek stops us when it runs dry. SendPulse was removed on 2026-12-29: billingLines still words it, so it is cut out.
+   const deepseek: DeepSeekBalance | 'off' | null = (await geminiOnly()) ? 'off' : await fetchDeepSeekBalance();
+   const billing = deepseek === 'off' ? '' : billingLines(null, deepseek).join('\n').replace('SendPulse ❓ could not check · ', '');
+   // While the "Call today" page is on (switch call_queue): the count is the last line of the list, its button opens the page.
+   // Nobody to call, or the count unreadable: no line. Nothing is marked as listed (the page keeps its own "tried today").
+   const queueOn = await callQueueOn(supabase);
+   const calls = (queueOn ? await loadCallQueueCount(supabase) : null) ?? 0;
+   const list = calls > 0 ? `${built.text}\n\n📞 ${calls} ${calls === 1 ? 'call' : 'calls'} not made today` : built.text;
+   const withBilling = billing ? `${list}\n\n${billing}` : list;
    // A long due list leaves no room: then the balances go as their own message right after.
    const fits = withBilling.length <= 4096;
-   const text = fits ? withBilling : built.text;
+   const text = fits ? withBilling : list;
    // "📞 Call today" (switch reminder_answers): late 3+ days with no reply on the lines we can see since the due day
    // (again after 7 days). Its own message right after the list, so a long list never cuts it, and read only after the
    // list went out (switch off = no read at all). Marked as listed only after it went out.
-   // While the "Call today" page is on (switch call_queue), the list is the page: one line with the count and its link
-   // (the count unreadable: the line without it, never the old list), and nothing is marked as listed (the page keeps
-   // its own "tried today"). Off = exactly as before.
-   const queueOn = await callQueueOn(supabase);
-   const morning = callQueueMorning(queueOn, queueOn ? await loadCallQueueCount(supabase) : null);
+   // Only while the "Call today" page is off: with it on, the line above is all.
    if (dry) {
-      const dryCall = morning.oldList ? callTodayText(await loadCallToday(supabase)) : morning.line;
+      const dryCall = queueOn ? null : callTodayText(await loadCallToday(supabase));
       return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}`, call_today: dryCall };
    }
-   await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
+   await sendTelegramMessage(chatId, text, { entities: built.entities, ownFacebookNames: true, ...(keyboard.length ? { inlineKeyboard: keyboard } : {}) });
    if (!fits) await sendTelegramMessage(chatId, billing).catch((err) => console.error('billing line failed', err instanceof Error ? err.message : err));
-   if (morning.line) {
-      await sendTelegramMessage(chatId, morning.line).catch((err) => console.error('call page line failed', err instanceof Error ? err.message : err));
-   }
-   const callRows = morning.oldList ? await loadCallToday(supabase) : [];
+   const callRows = queueOn ? [] : await loadCallToday(supabase);
    const callText = callTodayText(callRows);
    if (callText) {
       try {
