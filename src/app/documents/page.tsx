@@ -6,7 +6,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { OriginalsOnly } from '@/components/OriginalsOnly';
 import '@/components/papersGuide/papersGuide.css';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
@@ -370,6 +372,8 @@ export default function DocumentsPage({
       },
       [askAgain, sendDirect]
    );
+
+   usePreloadFilms(READING_FILMS, phase === 'pick');
 
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {
@@ -836,7 +840,8 @@ export default function DocumentsPage({
                      }
                   />
                   <HippoStory done={checkingStep >= 3} kind="doc" tone="light" />
-                  <ReadingWait lang={ownLang} note={WAIT_COPY.again[ownLang]} since={sentAt} />
+                  {/* The story right above already shows her reading. */}
+                  <ReadingWait art={false} lang={ownLang} note={WAIT_COPY.again[ownLang]} since={sentAt} />
                   <ul className="flex flex-col gap-3 rounded-[16px] border-2 border-[#e2dcee] px-4 py-4 dark:border-[#3a2d4f]">
                      <StepRow state="done" label="Uploaded" />
                      <StepRow state={checkingStep >= 2 ? 'done' : 'active'} label="Reading your document" />

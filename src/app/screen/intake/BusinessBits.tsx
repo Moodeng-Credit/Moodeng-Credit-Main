@@ -3,7 +3,9 @@
 // reads, so they can be shown alone. The card's title (the table's words) is drawn by IntakeFlow as for every card.
 import { type ComponentType, useRef, useState } from 'react';
 
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import BizExample from '@/app/screen/intake/BizExample';
 import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
@@ -66,6 +68,7 @@ export function BizPhotoCard({
 }) {
    const fileRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
+   usePreloadFilms(READING_FILMS, !busy);
    return (
       <div className="flex flex-col gap-4" data-testid={`business-photo-${photo.id}`}>
          <input

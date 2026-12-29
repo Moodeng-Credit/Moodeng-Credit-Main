@@ -4,7 +4,9 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ArrowRight, Banknote, Check, Landmark } from 'lucide-react';
 
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { datesText, EVIDENCE, PARTS, pesoText, UI, wholeSentences } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
@@ -173,6 +175,7 @@ export function GscoreCard({
    const setStep = onStep ?? setOwn;
    const fileRef = useRef<HTMLInputElement>(null);
    const busy = busyOf(uploadState);
+   usePreloadFilms(READING_FILMS, !busy);
    return (
       <div className="flex flex-col gap-4" data-testid={`evidence-gscore-${step}`}>
          <input

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { Gamepad2, Loader2 } from 'lucide-react';
+import { Gamepad2 } from 'lucide-react';
+
+import { MoodengFilm } from '@/components/waiting/MoodengFilm';
+import { WAIT_FILMS } from '@/components/waiting/waitFilms';
 
 import { CLOCK_MAX_MS, clockOf, sendingOf, STILL_AFTER_MS, WAIT_COPY, type WaitLang } from '@/lib/waiting/copy';
 import { openWaitGame, startWait } from '@/lib/waiting/waitGame';
@@ -11,6 +14,9 @@ export type WaitInfo = { progress?: { done: number; total: number } | null; sinc
 /**
  * The wait while papers are sent and read, the same on every upload screen: what is happening now, a clock that counts
  * up (how long it has been, never a made-up percentage), "no need to send again", and a game to play meanwhile.
+ * On top a low strip of Moodeng at a long desk: she pushes the papers into the letter box while they are sent, and reads
+ * them after that. It shows work, never a result: this box does not know one. A screen with an upload fetches both films
+ * a moment after it opens (usePreloadFilms(READING_FILMS)), so they never start beside the first bytes of the send.
  * The screen that shows it holds the send button off; this only tells them. `waitEnded(true)` when the read is good.
  */
 export default function ReadingWait({
@@ -21,7 +27,8 @@ export default function ReadingWait({
    video = false,
    note,
    game = true,
-   light = false
+   light = false,
+   art = true
 }: {
    lang: WaitLang;
    stage?: 'sending' | 'reading';
@@ -35,6 +42,8 @@ export default function ReadingWait({
    game?: boolean;
    /** On a screen that stays light in dark mode too (the interview and statement cards). */
    light?: boolean;
+   /** false where another film of Moodeng reading stands right above. */
+   art?: boolean;
 }) {
    const mounted = useRef(Date.now()).current;
    const [now, setNow] = useState(mounted);
@@ -61,8 +70,14 @@ export default function ReadingWait({
          }`}
          data-testid="reading-wait"
       >
+         {art ? (
+            <MoodengFilm
+               box={{ width: 'min(100%, 228px)' }}
+               className="mx-auto"
+               scene={stage === 'sending' ? WAIT_FILMS.stripSend : WAIT_FILMS.stripRead}
+            />
+         ) : null}
          <div className="flex items-center gap-2.5">
-            <Loader2 aria-hidden="true" className="size-5 shrink-0 animate-spin text-[#7661f9] motion-reduce:animate-none" />
             <span aria-live="polite" className="min-w-0 flex-1 text-left text-[16px] font-bold leading-[21px]" role="status">
                {title}
             </span>

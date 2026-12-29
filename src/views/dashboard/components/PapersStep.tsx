@@ -12,7 +12,9 @@ import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { TwoMonthsBar, TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 
@@ -441,6 +443,7 @@ export default function PapersStep({
       readRef.current = reading;
    }, [reading, papers]);
    const onlyWaiting = reading && !asks.length;
+   usePreloadFilms(READING_FILMS, !Object.values(busy).some(Boolean));
    const waitBox = useRef<HTMLDivElement>(null);
    useEffect(() => {
       if (onlyWaiting) waitBox.current?.scrollIntoView?.({ block: 'nearest' });
