@@ -4,7 +4,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "No call until we have seen a month of the account they spend from" (George, 2026-12-28). The rule itself is in the
 // database (public.spending_states → app_private.spending_state), and nothing comes back while its switch is off. Here it is
-// only said beside a yes: a person may still say yes.
+// said beside a yes, and since 2026-12-29 the yes for a call is locked without it (decide_pre_screening refuses it too): only
+// the people in telegram_bot_settings.spending_exception_by can go on (public.may_skip_spending).
 
 /** Person → what is missing, in plain words. Somebody who is not in it is fine. */
 export type NotSeen = ReadonlyMap<string, string>;
@@ -41,6 +42,38 @@ export async function loadNotSeen(userIds: readonly string[]): Promise<NotSeen> 
          return line ? [[row.user_id, line] as const] : [];
       })
    );
+}
+
+/** Why "Approve for call" cannot be pressed. */
+export const CALL_LOCKED = 'No yes for a call until it is here. Only George can make an exception.';
+/** What decide_pre_screening answers when it refuses for this. Pure. */
+export const isSpendingLocked = (error: { message?: string; hint?: string | null } | null | undefined): boolean =>
+   error?.hint === 'spending_locked' || /spending account not seen/i.test(error?.message ?? '');
+
+/** May this admin say yes without it? A look that fails = no: the database decides anyway. */
+export async function maySkipSpending(): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('may_skip_spending' as never);
+      return !error && data === true;
+   } catch {
+      return false;
+   }
+}
+
+/** Asked once, and only when somebody on the page is locked. */
+export function useMaySkipSpending(needed: boolean): boolean {
+   const [may, setMay] = useState(false);
+   useEffect(() => {
+      if (!needed) return;
+      let cancelled = false;
+      void maySkipSpending().then((yes) => {
+         if (!cancelled) setMay(yes);
+      });
+      return () => {
+         cancelled = true;
+      };
+   }, [needed]);
+   return may;
 }
 
 export function useNotSeen(userIds: string[]): NotSeen {

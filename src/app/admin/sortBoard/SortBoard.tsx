@@ -35,6 +35,7 @@ import {
    neighbour,
    NO_MEANS,
    NOBODY,
+   notSeenWarning,
    people as peopleWord,
    type Reasons,
    settle,
@@ -43,11 +44,10 @@ import {
    sideName,
    sideOf,
    type Sides,
-   notSeenWarning,
    YES_MEANS
 } from '@/app/admin/sortBoard/sortBoardModel';
 import { useSortDrag } from '@/app/admin/sortBoard/useSortDrag';
-import { ALL_SEEN, type NotSeen } from '@/app/admin/spendingSeen';
+import { ALL_SEEN, type NotSeen, useMaySkipSpending } from '@/app/admin/spendingSeen';
 
 import type { AskDraft } from '../../../../supabase/functions/_shared/applicantAskWords';
 import type { Applicant } from '../../../../supabase/functions/_shared/newApplicantsList';
@@ -462,6 +462,7 @@ export default function SortBoard({ people, faces, clean = NOBODY, notSeen = ALL
    const loanN = lists.yes.filter((a) => clean.has(a.userId)).length;
    const callN = lists.yes.length - loanN;
    const blind = lists.yes.filter((a) => !clean.has(a.userId) && notSeen.has(a.userId)).map((a) => a.name);
+   const maySkip = useMaySkipSpending(blind.length > 0);
    const anyLoan = people.some((a) => canSort(a) && clean.has(a.userId));
    const writing = lists.ask.filter((a) => (boxes[a.userId]?.state ?? 'writing') === 'writing').length;
    const cannot = lists.ask.length - writing - lists.ask.filter((a) => canAsk(boxes[a.userId])).length;
@@ -871,7 +872,7 @@ export default function SortBoard({ people, faces, clean = NOBODY, notSeen = ALL
                   </div>
                   {phase === 'review' ? (
                      <>
-                        {blind.length ? <BentoState tone="bad">{notSeenWarning(blind)}</BentoState> : null}
+                        {blind.length ? <BentoState tone="bad">{notSeenWarning(blind, maySkip)}</BentoState> : null}
                         {noReasonIds.length ? (
                            <div className="bento-box sb-sum" data-tone="butter">
                               <p>
