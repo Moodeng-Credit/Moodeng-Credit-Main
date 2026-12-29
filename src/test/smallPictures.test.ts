@@ -32,7 +32,6 @@ const APP_SCREENS = [
    'src/views/dashboard/components/WalletLastStep.tsx',
    'src/views/indonesia/steps/WaltStep.tsx',
    'src/views/indonesia/ui.tsx',
-   'src/views/onboarding/ConnectBeforeKyc.tsx',
    'src/views/onboarding/ConnectWallet.tsx',
    'src/views/onboarding/WalletFaceCheck.tsx',
    'src/views/repay/DirectRepay.tsx',
