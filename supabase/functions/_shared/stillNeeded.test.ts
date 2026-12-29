@@ -82,7 +82,7 @@ Deno.test('neededForAi: with the days, and without them only what is complete', 
    const bill = { paper: 'The bill', days: 'complete' };
    const asked_today = [{ by: 'team', words: 'Please send the last 2 months' }];
    assertEquals(neededForAi(l, true), { on_file: [{ paper, days: 'Nov 28–Dec 16' }, bill], still_missing: [{ paper, days: 'Oct 29–Nov 27' }], asked_today });
-   assertEquals(neededForAi(l, false), { on_file: [bill], still_missing: [{ paper, days: null }], asked_today });
+   assertEquals(neededForAi(l, false), { on_file: [bill], asked_today });
 });
 
 Deno.test('the list: an unknown shape is no list, and a database without it never throws', async () => {
@@ -140,7 +140,7 @@ t('the scans may not be saved yet (daysReady not given): no history sentence, an
    const w = await ask(answer, { needed: list() });
    assertEquals(w.got.map((x) => [x.id, x.en]), [['q1', 'Can you send the rest of your GCash history?'], ['q2', 'Who is Maria Cruz?']]);
    assertEquals(w.input.on_file, []);
-   assertEquals(w.input.still_missing, [{ paper: 'Two months of GCash or bank history', days: null }]);
+   assert(!('still_missing' in w.input));
    assertEquals(w.input.asked_today, [{ by: 'team', words: 'Please send the last 2 months' }]);
    assert(!('goes_out_already' in w.input));
    const given = w.system + JSON.stringify(w.input);
@@ -188,17 +188,17 @@ t('not asked: they can’t send it, it is complete, or it is not on this link', 
    assertEquals((await ask([], { daysReady: true, needed: list(), read: none, items: [BILL] })).got, []);
 });
 
-t('asked 3 times today: no question about it from anyone, and one line for the team', async () => {
+t('asked 3 times in 24 hours: no question about it from anyone, and one line for the team', async () => {
    const read = { lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask: PAY_ASK }] } as never;
    const often = list({ asked: 4 }, [{ id: 'papers_payslips', label: 'Payslips', done: false, have: [], missing: [], asked: 3 }]);
    const answer = [q('Send it all', { item: 'wallet' }), q('Please send your GCash history'), q('Can you send the Nov 1-15 payslip?'), q('Who is Maria Cruz?', { kind: 'text', item: 'papers_bill' })];
    const notAsked: NotAsked[] = [];
    const w = await ask(answer, { needed: often, notAsked, read });
    assertEquals(w.got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
-   assertEquals(w.input.still_missing, []);
+   assert(!('still_missing' in w.input));
    assertEquals(notAsked.map(notAskedLine), [
-      'Not asked again: asked 4 times today already (Two months of GCash or bank history). A person decides.',
-      'Not asked again: asked 3 times today already (Payslips). A person decides.'
+      'Not asked again: asked 4 times in the last 24 hours (Two months of GCash or bank history). A person decides.',
+      'Not asked again: asked 3 times in the last 24 hours (Payslips). A person decides.'
    ]);
    const withDays: NotAsked[] = [];
    const d = await ask(answer, { needed: often, notAsked: withDays, read, daysReady: true });
@@ -234,7 +234,7 @@ Deno.test('the team line is a quiet note on the read we loaded, once for each pa
    await noteNotAsked(svc, 'l1', [{ paper: 'p', label: 'Payslips', asked: 5 }]);
    assertEquals(saved[0].payload.ai_read.checks, [
       { tone: 'good', text: 'fine' },
-      { tone: 'note', text: 'Not asked again: asked 5 times today already (Payslips). A person decides.' }
+      { tone: 'note', text: 'Not asked again: asked 5 times in the last 24 hours (Payslips). A person decides.' }
    ]);
    assertEquals(saved[0].eqs, [['id', 'l1'], ['ai_read->>at', 'then']]);
    assert(isNotAskedLine(saved[0].payload.ai_read.checks[1].text));

@@ -129,7 +129,7 @@ const NOT_AGAIN = 'Not asked again: ';
 /** Our own line for the team below: never given to an AI that writes to them, or it becomes a question again. Pure. */
 export const isNotAskedLine = (words: string): boolean => words.startsWith(NOT_AGAIN);
 /** For the team, on the read. Pure. */
-export const notAskedLine = (n: NotAsked): string => `${NOT_AGAIN}asked ${n.asked} times today already (${n.label}). A person decides.`;
+export const notAskedLine = (n: NotAsked): string => `${NOT_AGAIN}asked ${n.asked} times in the last 24 hours (${n.label}). A person decides.`;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
@@ -174,15 +174,22 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
 };
 
 /**
- * The list as the question writer's AI gets it. A paper asked too often is not in still_missing. `withDays` = the days
- * may be named (daysReady in proofQuestions.ts); without it only complete papers are on file and no day is given. Pure.
+ * The list as the question writer's AI gets it. `withDays` = the days may be named (daysReady in proofQuestions.ts):
+ * then it also gets still_missing, without the papers asked too often. Without it only complete papers are on file,
+ * no day is given and nothing is listed as missing. Pure.
  */
 export const neededForAi = (needed: StillNeeded, withDays: boolean) => ({
    on_file: needed.papers
       .filter((p) => p.done || (withDays && p.have.length))
       .map((p) => ({ paper: p.label, days: p.done ? 'complete' : joined(p.have, 'and') })),
-   still_missing: needed.papers
-      .filter((p) => !p.done && !askedTooOften(needed, p.id))
-      .map((p) => ({ paper: p.label, days: withDays && p.missing.length ? joined(p.missing, 'and') : null })),
+   // Without the days it is left out: a bare list of papers we lack would only invite a question about a paper that
+   // is not on this link.
+   ...(withDays
+      ? {
+           still_missing: needed.papers
+              .filter((p) => !p.done && !askedTooOften(needed, p.id))
+              .map((p) => ({ paper: p.label, days: p.missing.length ? joined(p.missing, 'and') : null }))
+        }
+      : {}),
    asked_today: needed.asks.slice(0, 12).map((a) => ({ by: a.by, words: a.words.slice(0, 300) }))
 });
