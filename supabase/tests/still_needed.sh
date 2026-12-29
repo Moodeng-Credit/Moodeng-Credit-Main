@@ -1,0 +1,12 @@
+#!/bin/bash
+# Runs still_needed.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): stand-ins, then
+# 20261230010000 twice.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+db=still_needed_$$
+createdb "$db"
+trap 'dropdb "$db"' EXIT
+t=supabase/tests/still_needed.test.sql
+psql -qX -v ON_ERROR_STOP=1 -d "$db" -v stand_ins=1 -f $t
+for _ in 1 2; do psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/migrations/20261230010000_still_needed.sql; done
+psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -v run_tests=1 -f $t
