@@ -1,6 +1,13 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { decideAutoMatch, handleLetters, nameMatchStrength, nameTokens, type OpenAttempt } from './messengerAutoMatch.ts';
+import {
+   decideAutoMatch,
+   handleLetters,
+   nameMatchStrength,
+   nameTokens,
+   type OpenAttempt,
+   strongUnderOldRule
+} from './messengerAutoMatch.ts';
 
 const T0 = Date.parse('2026-09-15T06:22:25Z');
 const min = 60 * 1000;
@@ -91,10 +98,10 @@ Deno.test('the name on their ID counts as before', () => {
    assertEquals(d.kind, 'auto');
 });
 
-Deno.test('decide: a loose typed name next to a real one does not stop the real one', () => {
+Deno.test('decide: a loose typed name next to a closer one → ask the team, closer one first', () => {
    const loose = { ...lia, user_id: 'loose', code: 'MDNG-000002', names: ['Ana Lia Jose Reyes Cruz Santarrosa'] };
    const d = decideAutoMatch('Lia Santarrosa', T0 + min, [loose, lia]);
-   assertEquals(d, { kind: 'auto', attempt: lia });
+   assertEquals(d, { kind: 'suggest', attempts: [lia, loose] });
    assertEquals(decideAutoMatch('Lia Santarrosa', T0 + min, [loose]).kind, 'suggest');
 });
 
@@ -102,4 +109,71 @@ Deno.test('typed names: one shared word in a longer name, or a text too long to 
    assertEquals(nameMatchStrength('Santarosa', ['liasantarosa']), 'weak');
    assertEquals(nameMatchStrength('Santarosa', ['Santarosa']), 'strong');
    assertEquals(nameMatchStrength('Lia Santarosa', [`Lia Santarosa ${'@.'.repeat(5000)} `]), 'weak');
+});
+
+const typed = (user_id: string, name: string, secondsLater = 0): OpenAttempt => ({
+   code: `MDNG-${user_id}`,
+   user_id,
+   created_at: new Date(T0 + secondsLater * 1000).toISOString(),
+   names: [name]
+});
+const cards = (facebookName: string, attempts: OpenAttempt[]) => {
+   const d = decideAutoMatch(facebookName, T0 + min, attempts);
+   return d.kind === 'suggest' ? d.attempts.map((a) => a.user_id) : d.kind;
+};
+
+Deno.test('the old rule: any two words, or one run-together name inside the other', () => {
+   assertEquals(strongUnderOldRule('Maria Dela Cruz', ['Dela Cruz']), true);
+   assertEquals(strongUnderOldRule('Christian', ['Christian Reyes']), true);
+   assertEquals(strongUnderOldRule('Maria Cruz', [], ['ANA MARIA SANTOS CRUZ']), true);
+   assertEquals(strongUnderOldRule('Lia Santos', ['Lia Reyes']), false);
+});
+
+Deno.test('decide: the owner typed only part of their name, another account fits closer → cards for both', () => {
+   const cases: Array<[facebook: string, owner: string, other: string]> = [
+      ['Christian', 'Christian Reyes', 'Christian'],
+      ['Maria Dela Cruz', 'Dela Cruz', 'Maria Dela Cruz'],
+      ['Ana Maria Lourdes Santos Reyes', 'Ana Reyes', 'Maria Santos Reyes']
+   ];
+   for (const [facebook, owner, other] of cases) {
+      assertEquals(nameMatchStrength(facebook, [owner]), 'weak');
+      assertEquals(nameMatchStrength(facebook, [other]), 'strong');
+      assertEquals(cards(facebook, [typed('owner', owner), typed('other', other)]), ['other', 'owner']);
+   }
+});
+
+Deno.test('decide: one clear strong match still connects, also next to a weak one', () => {
+   const owner = typed('owner', 'Maria Santos');
+   assertEquals(decideAutoMatch('Maria Santos', T0 + min, [owner]), { kind: 'auto', attempt: owner });
+   assertEquals(decideAutoMatch('Maria Santos', T0 + min, [typed('weak', 'Maria Lopez', 5), owner]), { kind: 'auto', attempt: owner });
+});
+
+Deno.test('decide: someone close but outside the window does not stop the match', () => {
+   const owner = typed('owner', 'Maria Dela Cruz');
+   assertEquals(decideAutoMatch('Maria Dela Cruz', T0 + min, [typed('gone', 'Dela Cruz', -31 * 60), owner]), {
+      kind: 'auto',
+      attempt: owner
+   });
+});
+
+Deno.test('decide: strong only under the new rule never connects by itself', () => {
+   const name = 'maes\u00e1ntarosa-abcdef';
+   assertEquals(nameMatchStrength('Lia Mae Santarosa', [name]), 'strong');
+   assertEquals(strongUnderOldRule('Lia Mae Santarosa', [name]), false);
+   assertEquals(cards('Lia Mae Santarosa', [typed('new', name)]), ['new']);
+});
+
+Deno.test('decide: cards come new-strong first, then old-strong, then weak, newest code first in each', () => {
+   const attempts = [
+      typed('weak-old', 'Maria Lopez', 1),
+      typed('weak-new', 'Maria Garcia', 50),
+      typed('loose-old', 'Dela Cruz', 2),
+      typed('loose-new', 'Dela Cruz', 40),
+      typed('strong-old', 'Maria Dela Cruz', 3),
+      typed('strong-new', 'Maria Dela Cruz', 30),
+      typed('nobody', 'Pedro Reyes', 55)
+   ];
+   assertEquals(cards('Maria Dela Cruz', attempts), ['strong-new', 'strong-old', 'loose-new', 'loose-old', 'weak-new', 'weak-old']);
+   // Two strong ones alone still ask.
+   assertEquals(cards('Maria Dela Cruz', attempts.slice(4, 6)), ['strong-new', 'strong-old']);
 });

@@ -7,7 +7,7 @@
 //
 // So when SendPulse tells us a Facebook contact subscribed or wrote (sendpulse-events), we compare
 // their Facebook name with every borrower who tapped "Verify via Messenger" in the last 30 minutes:
-//   * exactly one strong match → confirm automatically (through sendpulse-messenger-verify, the same
+//   * exactly one strong match, and nobody else close → confirm automatically (through sendpulse-messenger-verify, the same
 //     path a code takes);
 //   * anything less certain → ask the team on the KYC card ("Is this them?"), never guess.
 // Names they type themselves (display name, username, email) must fit closer than the name on their approved ID.
@@ -150,15 +150,32 @@ const nameStrength = (facebookName: string | null | undefined, names: OpenAttemp
    return weak ? 'weak' : 'none';
 };
 
+/** The rule before typed names had to fit closer: any two words, or one run-together name inside the other. Pure. */
+export const strongUnderOldRule = (
+   facebookName: string | null | undefined,
+   names: OpenAttempt['names'],
+   idNames: OpenAttempt['names'] = []
+): boolean => nameStrength(facebookName, [...names, ...idNames]) === 'strong';
+
 export const decideAutoMatch = (facebookName: string | null | undefined, eventAt: number, attempts: OpenAttempt[]): AutoMatchDecision => {
    const inWindow = attempts.filter((a) => {
       const started = Date.parse(a.created_at);
       return !Number.isNaN(started) && eventAt >= started - EARLY_SKEW_MS && eventAt - started <= MATCH_WINDOW_MS;
    });
-   const scored = inWindow.map((attempt) => ({ attempt, strength: nameMatchStrength(facebookName, attempt.names, attempt.idNames) }));
-   const strong = scored.filter((s) => s.strength === 'strong').map((s) => s.attempt);
-   if (strong.length === 1) return { kind: 'auto', attempt: strong[0] };
-   if (strong.length > 1) return { kind: 'suggest', attempts: strong };
-   const weak = scored.filter((s) => s.strength === 'weak').map((s) => s.attempt);
-   return weak.length ? { kind: 'suggest', attempts: weak } : { kind: 'none' };
+   const candidates = inWindow
+      .map((attempt) => {
+         const strength = nameMatchStrength(facebookName, attempt.names, attempt.idNames);
+         const oldStrong = strongUnderOldRule(facebookName, attempt.names, attempt.idNames);
+         return { attempt, strength, oldStrong, rank: strength === 'strong' ? 0 : oldStrong ? 1 : 2 };
+      })
+      .filter((c) => c.strength !== 'none')
+      // Best fit first, then newest code: the team gets cards for only the first few.
+      .sort((a, b) => a.rank - b.rank || Date.parse(b.attempt.created_at) - Date.parse(a.attempt.created_at));
+   if (!candidates.length) return { kind: 'none' };
+
+   // The real owner may have typed only part of their name. So an account that is strong under the old rule alone
+   // still stops the automatic connection, and the one we connect must be strong under both rules.
+   const close = candidates.filter((c) => c.rank < 2);
+   if (close.length === 1 && close[0].strength === 'strong' && close[0].oldStrong) return { kind: 'auto', attempt: close[0].attempt };
+   return { kind: 'suggest', attempts: candidates.map((c) => c.attempt) };
 };
