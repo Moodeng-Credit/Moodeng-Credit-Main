@@ -67,8 +67,9 @@ export const ATTENDANCE_COLUMNS = 'video_call_host, video_call_meeting_id, video
 const bkkClock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
 
 // One line of evidence for the admins' "did they show up?" card, or null when there's none to give
-// (not a Zoom booking, or Zoom not wired up — then silence means nothing).
-export const describeAttendance = (u: AttendanceFields, zoomActive: boolean): string | null => {
+// (not a Zoom booking, or Zoom not wired up — then silence means nothing). callOver: false while the call is still
+// on: somebody who isn't there yet may come in any minute, so it says "not yet" and never "never".
+export const describeAttendance = (u: AttendanceFields, zoomActive: boolean, callOver = true): string | null => {
    if (u.video_call_joined_at) {
       const joined = Date.parse(u.video_call_joined_at);
       const start = u.video_call_starts_at ? Date.parse(u.video_call_starts_at) : NaN;
@@ -80,9 +81,10 @@ export const describeAttendance = (u: AttendanceFields, zoomActive: boolean): st
       return `✅ Zoom: joined ${bkkClock(u.video_call_joined_at)}${late}, ${stayed}.`;
    }
    if (u.video_call_arrived_at) {
-      return `🟡 Zoom: reached the waiting room at ${bkkClock(u.video_call_arrived_at)} but never got into the call.`;
+      const reached = `🟡 Zoom: reached the waiting room at ${bkkClock(u.video_call_arrived_at)}`;
+      return callOver ? `${reached} but never got into the call.` : `${reached}, not in the call yet.`;
    }
-   if (zoomActive && u.video_call_meeting_id) return '❌ Zoom: never joined.';
+   if (zoomActive && u.video_call_meeting_id) return callOver ? '❌ Zoom: never joined.' : '⏳ Zoom: not in the call yet.';
    return null;
 };
 
