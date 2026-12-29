@@ -7,11 +7,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
-import { filmTimeline } from '@/components/waiting/filmTimeline';
+import { filmTimeline, stepTimes } from '@/components/waiting/filmTimeline';
 import type { FilmStep } from '@/components/waiting/filmTimeline';
 import ReadingWait from '@/components/waiting/ReadingWait';
 import { READING_FILMS, WAIT_FILMS } from '@/components/waiting/waitFilms';
 import type { WaitFilmName } from '@/components/waiting/waitFilms';
+
+import { STORIES, type StoryKind } from '@/app/screen/hippoStories';
+import HippoStory from '@/app/screen/HippoStory';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -21,6 +24,7 @@ const motionOff = (off: boolean) =>
       vi.fn(() => ({ matches: off, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
    );
 const frameOf = (step: FilmStep) => (typeof step === 'number' ? step : step[0]);
+const filmsIn = (html: string) => [...html.matchAll(/data-film="([a-z-]+)"/g)].map((match) => match[1]);
 const names = Object.keys(WAIT_FILMS) as WaitFilmName[];
 const read = (file: string) => readFileSync(resolve(file), 'utf8');
 
@@ -44,7 +48,6 @@ describe('the films of the waits', () => {
 });
 
 describe('the reading box', () => {
-   const filmsIn = (html: string) => [...html.matchAll(/data-film="([a-z-]+)"/g)].map((match) => match[1]);
    const box = (props: Record<string, unknown> = {}) => renderToStaticMarkup(h(ReadingWait, { lang: 'en', ...props }));
 
    it('shows her putting papers in the letter box while they are sent, and reading while they are read', () => {
@@ -90,6 +93,83 @@ describe('the reading box', () => {
       const hosts = files(resolve('src')).filter((file) => readFileSync(file, 'utf8').includes('<ReadingWait'));
       expect(hosts.length).toBeGreaterThanOrEqual(10);
       for (const host of hosts) expect(readFileSync(host, 'utf8'), host).toContain('usePreloadFilms(READING_FILMS,');
+   });
+});
+
+describe('the stories of the waits', () => {
+   const kinds = Object.keys(STORIES) as StoryKind[];
+   const story = (kind: StoryKind, props: Record<string, unknown> = {}) => renderToStaticMarkup(h(HippoStory, { kind, ...props }));
+
+   it.each(kinds)('%s: no happy picture and no "done" words before the app says so', (kind) => {
+      const { film, doneFilm, doneLine } = STORIES[kind];
+      expect(filmsIn(story(kind))).toEqual([film.name]);
+      expect(story(kind)).not.toContain(doneLine);
+      if (!doneFilm) return;
+      expect(filmsIn(story(kind, { done: true }))).toEqual([doneFilm.name]);
+      expect(story(kind, { done: true })).toContain(doneLine);
+      // The frames of the happy end are never part of the wait.
+      if (film.src !== doneFilm.src) return;
+      const happy = [...doneFilm.steps, ...(doneFilm.tail ?? [])].map(frameOf);
+      expect(film.steps.map(frameOf).filter((frame) => happy.includes(frame))).toEqual([]);
+   });
+
+   it('every kind has its own film', () => {
+      expect(new Set(kinds.map((kind) => STORIES[kind].film.src)).size).toBe(kinds.length);
+   });
+
+   it('says nothing the film does not know: no "nice one", no stamp, nobody "is watching"', () => {
+      const words = kinds.flatMap((kind) => STORIES[kind].lines.map(([, text]) => text)).join(' ');
+      expect(words).not.toMatch(/Nice one|Stamping|Filing it|team is watching/);
+   });
+
+   it('keeps the words the page gives ("Uploading 2 of 3…")', () => {
+      const html = story('docsend', { caption: 'Uploading 2 of 3…' });
+      expect(html).toContain('Uploading 2 of 3…');
+      expect(filmsIn(html)).toEqual(['strip-send']);
+   });
+
+   it('is one still picture with motion turned off', () => {
+      motionOff(true);
+      for (const kind of kinds) {
+         expect(story(kind)).toContain(STORIES[kind].film.still);
+         expect(story(kind)).not.toContain(STORIES[kind].film.src);
+      }
+   });
+
+   it('changes the words with the part of the film they belong to', async () => {
+      vi.useFakeTimers();
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      await act(async () => root.render(h(HippoStory, { kind: 'camera' })));
+      const { starts, totalMs } = stepTimes(WAIT_FILMS.camera);
+      expect(box.textContent).toContain('Getting your camera ready 🎥');
+      await act(async () => vi.advanceTimersByTime(starts[3]));
+      expect(box.textContent).toContain('Turning on the light 💡');
+      await act(async () => vi.advanceTimersByTime(starts[9] - starts[3]));
+      expect(box.textContent).toContain('Ready… action! 🎬');
+      // Round again, also when the film has not loaded.
+      await act(async () => vi.advanceTimersByTime(totalMs - starts[9]));
+      expect(box.textContent).toContain('Getting your camera ready 🎥');
+      await act(async () => root.unmount());
+   });
+
+   it('grow stays on its last words: it plays once', async () => {
+      vi.useFakeTimers();
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      await act(async () => root.render(h(HippoStory, { kind: 'grow', tone: 'light' })));
+      await act(async () => vi.advanceTimersByTime(20_000));
+      expect(box.textContent).toContain('Almost ready ✨');
+      await act(async () => root.unmount());
+   });
+
+   it('is fetched before the wait, and never beside a send', () => {
+      expect(read('src/app/screen/page.tsx')).toContain("usePreloadFilms(STORY_FILMS.camera, state === 'idle')");
+      expect(read('src/app/screen/page.tsx')).toContain(
+         "usePreloadFilms(STORY_FILMS.send, state === 'recording' || (state === 'review' && !busy))"
+      );
+      expect(read('src/app/screen/page.tsx')).toContain('usePreloadFilms(STORY_FILMS.doc, !busy && ');
+      expect(read('src/app/screen/LivePhoto.tsx')).toMatch(/usePreloadFilms\(STORY_FILMS\.photo,(?!.*(uploading|checked))/);
    });
 });
 

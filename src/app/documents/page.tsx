@@ -810,7 +810,7 @@ export default function DocumentsPage({
                   <ConnectHero image={CONNECT_HIPPOS.waiting} title="Uploading…" subtitle="Keep this screen open for a moment." />
                   <HippoStory
                      caption={`Uploading ${Math.min(sentCount + 1, Math.max(1, sendingNames.length))} of ${Math.max(1, sendingNames.length)}…`}
-                     kind="doc"
+                     kind="docsend"
                      tone="light"
                   />
                   <div className="h-3 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
