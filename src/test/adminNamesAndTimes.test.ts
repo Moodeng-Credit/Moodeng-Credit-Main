@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 
 import { BentoPhoto } from '@/app/admin/bento/Bento';
-import { personName } from '@/app/admin/calls/callWords';
+import { personName, zoomWords } from '@/app/admin/calls/callWords';
 import { isAhead } from '@/app/admin/close/closeModel';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,4 +40,34 @@ describe('what our AI does next', () => {
       expect(isAhead('2026-12-29T03:59:30Z', now)).toBe(true);
    });
    it('words instead of a time stay', () => expect(isAhead('tonight', now)).toBe(true));
+});
+
+describe('what Zoom saw', () => {
+   const callStartsAt = '2026-12-29T04:00:00Z';
+   const at = (min: number) => Date.parse(callStartsAt) + min * 60000;
+   const said = (attendance: string | null, min: number, outcome: 'attended' | 'no_show' | null = null) =>
+      zoomWords({ attendance, callStartsAt, outcome }, at(min));
+   const missed = '❌ Zoom: never joined.';
+   const waited = '🟡 Zoom: reached the waiting room at 10:58 AM but never got into the call.';
+
+   it('says nothing about "never joined" before the call starts', () => {
+      expect(said(missed, -34)).toBeNull();
+      expect(said(missed, -1)).toBeNull();
+   });
+   it('is "not yet" while the call is on, and "never" after an hour', () => {
+      expect(said(missed, 0)).toBe('Zoom: not in the call yet.');
+      expect(said(missed, 59)).toBe('Zoom: not in the call yet.');
+      expect(said(missed, 60)).toBe(missed);
+   });
+   it('the waiting room is a fact at once; "never got in" only when the call is over', () => {
+      expect(said(waited, -2)).toBe('🟡 Zoom: reached the waiting room at 10:58 AM.');
+      expect(said(waited, 8)).toBe('🟡 Zoom: reached the waiting room at 10:58 AM, not in the call yet.');
+      expect(said(waited, 90)).toBe(waited);
+   });
+   it('leaves the rest as it is: joined, already decided, no time known', () => {
+      expect(said('✅ Zoom: joined 11:00 AM, still in the call.', 5)).toBe('✅ Zoom: joined 11:00 AM, still in the call.');
+      expect(said(missed, 10, 'no_show')).toBe(missed);
+      expect(said(null, 10)).toBeNull();
+      expect(zoomWords({ attendance: missed, callStartsAt: null, outcome: null }, at(0))).toBe(missed);
+   });
 });
