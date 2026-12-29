@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from
 
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
+import { FileCheckLines, useFileChecks } from '@/app/admin/user/files/FileCheckLines';
 import { freshLink } from '@/app/admin/user/files/filesApi';
 import { notSaved, notSavedText, type SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
@@ -91,6 +92,7 @@ export default function FileViewer({
    const file = item?.files[open.file];
    const pages = keys.flatMap((key) => (items.find((i) => i.key === key)?.files ?? []).map((f, n) => ({ key, file: n, sent: f })));
    const at = pages.findIndex((p) => p.key === open.key && p.file === open.file);
+   const checks = useFileChecks(pages.map((p) => p.sent));
    const found = useMarks(
       userId,
       pages.map((p) => p.sent),
@@ -300,6 +302,7 @@ export default function FileViewer({
                   <X aria-hidden="true" />
                </button>
             </div>
+            <FileCheckLines className="fc-dark" file={file} load={checks} />
             {notSaved(file) ? (
                <div className="pt-stage">
                   <div className="pt-word">

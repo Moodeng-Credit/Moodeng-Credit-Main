@@ -257,29 +257,37 @@ export type PaperSeen = {
    sentDay: string;
    /** The name on the account, from the ID check. Not known yet = names real people have too are left alone. */
    account?: string | null;
+   /** true = look only at `printed`; the read just says what kind of paper it is. So a find gets its own photo (fileChecks.ts). */
+   printOnly?: boolean;
 };
+export type MadeUpKind = 'name' | 'paid' | 'period' | 'payment' | 'made' | 'no day' | 'address';
+export type MadeUpFind = { kind: MadeUpKind; words: string };
 /** Whose paper it is, on the field that says so. A nickname or a profile name is what somebody typed for fun. */
 const WHOSE = /^(?:(?:employee|account|member|contractor|customer|payee|full)(?:_holder)?_name|account_holder|employee)$/i;
 const EMPLOYEE_NO = /^(?:employee|emp|staff|payroll|personnel)_?(?:no|number|id|code)$/i;
 /** These can be in somebody else's name: a bill of the father, a receipt from a sister. */
 const NOT_THEIR_OWN = new Set(['', 'other', 'remittance', 'business_permit']);
 /** Everything on one paper that can't be real, in words for the team: the name, the days, the address. [] = nothing. Pure. */
-export const madeUpSigns = (p: PaperSeen): string[] => {
+export const madeUpSigns = (p: PaperSeen): string[] => madeUpFinds(p).map((f) => f.words);
+/** The same, with what each is about. At most one of a kind. Pure. */
+export const madeUpFinds = (p: PaperSeen): MadeUpFind[] => {
    const x = obj(p.extracted);
    const read = x.readable !== false;
    const type = p.docType ?? str(x.doc_type) ?? '';
    const printed = p.printed ?? [];
    const slip = obj(x.payslip);
-   const fields = read ? list(x.fields) : [];
-   const rows = read ? [...list(x.transactions), ...list(x.accounts).flatMap((a) => list(a.transactions))] : [];
+   const all = read ? list(x.fields) : [];
+   const whole = read && !p.printOnly;
+   const fields = whole ? all : [];
+   const rows = whole ? [...list(x.transactions), ...list(x.accounts).flatMap((a) => list(a.transactions))] : [];
    // The same thing on twenty rows is one line.
-   const out = new Map<string, string>();
-   const say = (what: string, words: string | null | undefined) => {
+   const out = new Map<MadeUpKind, string>();
+   const say = (what: MadeUpKind, words: string | null | undefined) => {
       if (words && !out.has(what)) out.set(what, words);
    };
 
    const keyed = (key: RegExp) => fields.filter((f) => key.test(String(f.key ?? ''))).map((f) => str(f.value));
-   const names = [...(read ? [str(x.holder_name), ...list(x.accounts).map((a) => str(a.holder_name))] : []), ...keyed(WHOSE), ...printed.map((q) => q.name)];
+   const names = [...(whole ? [str(x.holder_name), ...list(x.accounts).map((a) => str(a.holder_name))] : []), ...keyed(WHOSE), ...printed.map((q) => q.name)];
    say('name', nameSign(names, [...keyed(EMPLOYEE_NO), ...printed.map((q) => q.employeeNo)], { account: p.account, own: read && !NOT_THEIR_OWN.has(type) }));
    for (const { paid } of printed) {
       // On a paper our reader could not use, the shared one looked for the stamp on payslips and receipts only.
@@ -287,7 +295,7 @@ export const madeUpSigns = (p: PaperSeen): string[] => {
       const words = { paid: paid.words, pay_date: paid.date ?? (read ? dayOf(slip.pay_date) : null), printed: paid.printed };
       say('paid', paidTooEarly(words, p.sentDay, type === 'payslip' ? undefined : 'The paper'));
    }
-   if (type === 'payslip' && read) say('period', startsLater(x.period_start, p.sentDay));
+   if (type === 'payslip' && whole) say('period', startsLater(x.period_start, p.sentDay));
    if (HISTORY.has(type) || type === 'remittance') {
       for (const t of rows) if (!t.date_unsure) say('payment', paymentToCome({ date: str(t.date), printed: str(t.source_text) }, p.sentDay, HISTORY.has(type)));
    }
@@ -296,12 +304,12 @@ export const madeUpSigns = (p: PaperSeen): string[] => {
    if (none) say('no day', `A date on it does not exist: “${none}”.`);
 
    const onPaper = fields.filter((f) => /address/i.test(`${f.key} ${f.label}`)).flatMap((f) => str(f.value) ?? []);
-   const employer = str(slip.employer) ?? str(fields.find((f) => NAMES_IT.test(String(f.key ?? '')))?.value);
+   const employer = str(slip.employer) ?? str(all.find((f) => NAMES_IT.test(String(f.key ?? '')))?.value);
    const payPaper = PAY_PAPERS.has(type);
    const looked = printed.filter((q) => q.company !== undefined);
    const nobody = namesNobody(employer) && looked.length > 0 && looked.every((q) => namesNobody(q.company));
    say('address', addressSign([...printed.flatMap((q) => q.addresses), ...onPaper], { payPaper, nobody }));
-   return [...out.values()];
+   return [...out].map(([kind, words]) => ({ kind, words }));
 };
 
 /** On a proof of income (incomeDocs.ts): red, among the checks for an edited paper. */

@@ -3,8 +3,9 @@
 // checks existed (kyc-cross-check {"paper_checks": …}). A proof of income gets its checks in incomeDocs.ts.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { saveFileChecks } from './fileChecks.ts';
 import { fileMarkers } from './fileForensics.ts';
-import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, readPdfInfo, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
@@ -74,8 +75,19 @@ const printOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'slo
    if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
    const files = asFiles(s.paths, s.bytes);
    const texts = await pdfWords(files);
-   return await sampleIn([...photosForSample(files, texts), ...(s.slot === 'dashboard_bill' ? wholeScans(files, texts) : [])], texts, () => geminiKeyOf(svc));
+   const whole = s.slot === 'dashboard_bill' ? wholeScans(files, texts).map((f) => ({ ...f, file: files.indexOf(f) })) : [];
+   return await sampleIn([...photosForSample(files, texts), ...whole], texts, () => geminiKeyOf(svc));
 };
+/** The three lines the team sees on each file of it (fileChecks.ts). */
+const tellFiles = (svc: Db, s: SavedScan, print: PaperPrint | null, account: string | null) =>
+   saveFileChecks(svc, () => ({
+      files: asFiles(s.paths, s.bytes ?? []).map((f, i) => ({ path: s.paths[i], mime: f.mime, bytes: f.bytes, locked: f.mime === 'application/pdf' && readPdfInfo(f.bytes).encrypted })),
+      docType: s.doc.doc_type ?? null,
+      extracted: s.doc,
+      print,
+      sentDay: manilaDay(Date.now()),
+      account
+   }));
 /** The team hears it at once, and the account is closed by the rule. */
 const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound): Promise<void> => {
    // No account yet: the label stays on the paper, and the grade looks at it again.
@@ -111,6 +123,7 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
       const print = s.origin === 'prescreen_grade' ? null : await printOnPaper(svc, s);
       const sample = print?.sample ?? null;
       if (s.doc.readable === false) {
+         void tellFiles(svc, s, print, null);
          const checks = unreadChecks(s.origin, s.bytes ?? [], print);
          if (!checks) return;
          const { error } = await svc.rpc('document_scan_checked', { p_id: id, p_checks: checks, p_holder: null, p_read: null });
@@ -120,6 +133,7 @@ export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: 
       }
       const db = svc as Pick<SupabaseClient, 'from'>;
       const idName = s.userId ? await idNameOf(db, s.userId) : null;
+      void tellFiles(svc, s, print, idName);
       const key = Deno.env.get('DEEPSEEK_API_KEY');
       const read = key ? await readNameAgain({ holder: s.doc.holder_name, docType: s.doc.doc_type, idName, files: asFiles(s.paths, s.bytes ?? []) }, { key }) : null;
       const doc = withSecondName(s.doc, read);

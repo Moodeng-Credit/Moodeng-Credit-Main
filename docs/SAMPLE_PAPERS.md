@@ -37,6 +37,7 @@ Every paper was fine on its own. These warnings are **red, on top**. They stop e
 - A page of a money history with the stamp that our reader could not use is shown, not held: the rest of that history still counts. It does stop the automatic yes for a repeat borrower.
 - The saved copies of the last 90 days are held against each other: sign-up papers, money histories, proof links, Documents. Papers the team declined are left out.
 - The papers could not be loaded = "not compared", and a person looks. Never "nothing found".
+- What was found on one file also stands on that file when the team opens it: docs/FILE_CHECKS.md.
 - Not seen yet by: the automatic yes for one income paper (`incomeDocs.ts`), which knows only that paper's own checks.
 
 ## A name, a date or an address that can't be real (George, 2026-12-29)
