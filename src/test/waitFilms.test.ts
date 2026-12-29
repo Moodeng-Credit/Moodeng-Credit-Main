@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import Loading from '@/components/Loading';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import { filmTimeline, stepTimes } from '@/components/waiting/filmTimeline';
 import type { FilmStep } from '@/components/waiting/filmTimeline';
@@ -203,6 +204,34 @@ describe('the ID check', () => {
          expect(mark(mode)).not.toContain('idface.webp');
          expect(mark(mode)).not.toContain('animation:');
       }
+   });
+});
+
+describe('the app opening', () => {
+   it('shows one light still at once, and moves only when the sheet is there', async () => {
+      const box = document.createElement('div');
+      const root = createRoot(box);
+      await act(async () => root.render(h(Loading)));
+      expect(box.querySelector('[role=status]')?.getAttribute('aria-label')).toBe('Loading Moodeng');
+      expect(box.querySelector('.loading-still')?.getAttribute('src')).toBe('/hippos/film/head-first.webp');
+      expect(box.querySelectorAll('.loading-track span')).toHaveLength(3);
+      expect(box.querySelector('.is-playing')).toBeNull();
+      await act(async () => box.querySelector('.loading-sheet')?.dispatchEvent(new Event('load')));
+      expect(box.querySelector('.is-playing')).not.toBeNull();
+      await act(async () => root.unmount());
+   });
+
+   it('weighs almost nothing, and brings no film player into the first load', () => {
+      const size = (file: string) => statSync(resolve('public/hippos/film', file)).size;
+      expect(size('head-first.webp')).toBeLessThan(8 * 1024);
+      expect(size('head.webp')).toBeLessThan(40 * 1024);
+      expect(read('src/components/Loading.tsx')).not.toMatch(/from '@\/components\/waiting/);
+   });
+
+   it('never fetches the sheet with motion turned off', () => {
+      expect(renderToStaticMarkup(h(Loading))).toMatch(
+         /<source media="\(prefers-reduced-motion: reduce\)" srcSet="\/hippos\/film\/head-first\.webp"/
+      );
    });
 });
 

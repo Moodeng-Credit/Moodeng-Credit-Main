@@ -20,11 +20,39 @@
    gap: 18px;
 }
 
-.loading-logo {
-   display: block;
-   height: 72px;
-   object-fit: contain;
-   width: 72px;
+.loading-head {
+   height: 96px;
+   overflow: hidden;
+   position: relative;
+   width: 96px;
+}
+
+.loading-still,
+.loading-sheet {
+   left: 0;
+   max-width: none;
+   position: absolute;
+   top: 0;
+}
+
+.loading-still {
+   height: 100%;
+   width: 100%;
+}
+
+.loading-sheet {
+   height: 300%;
+   opacity: 0;
+   width: 300%;
+}
+
+.is-playing .loading-still {
+   opacity: 0;
+}
+
+.is-playing .loading-sheet {
+   animation: loading-head 1910ms step-end infinite;
+   opacity: 1;
 }
 
 .loading-track {
@@ -59,5 +87,71 @@
    50% {
       opacity: 1;
       transform: translateY(-3px);
+   }
+}
+
+/* Blink, ear, both ears, bell left and right, a tilt to each side. The frames sit in 3 rows of 3. */
+@keyframes loading-head {
+   0% {
+      transform: translate3d(0, 0, 0);
+   }
+
+   12.565% {
+      transform: translate3d(-33.333%, 0, 0);
+   }
+
+   17.801% {
+      transform: translate3d(0, 0, 0);
+   }
+
+   28.272% {
+      transform: translate3d(-66.667%, 0, 0);
+   }
+
+   34.031% {
+      transform: translate3d(0, -33.333%, 0);
+   }
+
+   40.314% {
+      transform: translate3d(0, 0, 0);
+   }
+
+   53.927% {
+      transform: translate3d(-33.333%, -33.333%, 0);
+   }
+
+   60.209% {
+      transform: translate3d(-66.667%, -33.333%, 0);
+   }
+
+   66.492% {
+      transform: translate3d(0, 0, 0);
+   }
+
+   76.963% {
+      transform: translate3d(0, -66.667%, 0);
+   }
+
+   88.482% {
+      transform: translate3d(-33.333%, -66.667%, 0);
+   }
+
+   100% {
+      transform: translate3d(-33.333%, -66.667%, 0);
+   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .is-playing .loading-still {
+      opacity: 1;
+   }
+
+   .loading-sheet {
+      display: none;
+   }
+
+   .loading-track span {
+      animation: none;
+      opacity: 0.6;
    }
 }
