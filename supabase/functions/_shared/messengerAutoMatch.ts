@@ -7,9 +7,10 @@
 //
 // So when SendPulse tells us a Facebook contact subscribed or wrote (sendpulse-events), we compare
 // their Facebook name with every borrower who tapped "Verify via Messenger" in the last 30 minutes:
-//   * exactly one strong match → confirm automatically (through sendpulse-messenger-verify, the same
+//   * exactly one strong match, and nobody else close → confirm automatically (through sendpulse-messenger-verify, the same
 //     path a code takes);
 //   * anything less certain → ask the team on the KYC card ("Is this them?"), never guess.
+// Names they type themselves (display name, username, email) must fit closer than the name on their approved ID.
 
 export const MATCH_WINDOW_MS = 30 * 60 * 1000;
 // A chat can land a moment before our code row's timestamp (clock skew, a fast phone).
@@ -21,8 +22,10 @@ export type OpenAttempt = {
    code: string;
    user_id: string;
    created_at: string;
-   // Every name we know for the borrower: display name, KYC full / first + last, email local part, username.
+   // Names they typed: display name, email, username.
    names: Array<string | null | undefined>;
+   // Names from an approved ID check: full, first + last. From any other check they count as typed.
+   idNames?: Array<string | null | undefined>;
 };
 
 export type AutoMatchDecision = { kind: 'auto'; attempt: OpenAttempt } | { kind: 'suggest'; attempts: OpenAttempt[] } | { kind: 'none' };
@@ -63,7 +66,66 @@ const levenshtein = (a: string, b: string): number => {
 const allowedEdits = (len: number) => (len <= 4 ? 0 : len <= 7 ? 1 : 2);
 const similar = (a: string, b: string) => levenshtein(a, b) <= allowedEdits(Math.min(a.length, b.length));
 
-export const nameMatchStrength = (facebookName: string | null | undefined, names: OpenAttempt['names']): MatchStrength => {
+// Small words of many surnames ("dela Cruz", "San Juan"): two people sharing one says little.
+const PARTICLES = new Set(['de', 'del', 'dela', 'delos', 'las', 'los', 'san', 'santa']);
+/** The words that tell people apart: no particles, nothing under 3 letters (Ma, Jr). */
+const ownWords = (tokens: string[]) => tokens.filter((t) => t.length >= 3 && !PARTICLES.has(t));
+/** The longest name a person types; more words than this is not one name. */
+const MAX_TYPED_WORDS = 5;
+/** Longer than any name: not read at all. */
+const MAX_TYPED_CHARS = 200;
+/** A run-together name may be this much longer than the one it holds. */
+const MAX_LONGER = 1.5;
+
+/** Does a name they typed fit this Facebook name well enough to connect without asking? Pure. */
+export const typedNameFits = (facebookName: string | null | undefined, typed: string): boolean => {
+   if (typed.length > MAX_TYPED_CHARS) return false;
+   const fb = nameTokens(facebookName);
+   const fbWords = ownWords(fb);
+   // Of an email or a username, only the part that can be a name.
+   const local = typed.replace(/^\s*(\S+)@\S+\.\S+\s*$/, '$1').replace(/-[0-9a-f]{6}$/i, '');
+   const tokens = nameTokens(local);
+   if (!fbWords.length || !tokens.length || tokens.length > MAX_TYPED_WORDS) return false;
+
+   // Two words or more, each matched once, and at least half of both names.
+   const half = (hits: number, of: number) => hits * 2 >= of;
+   const left = ownWords(tokens);
+   const typedCount = left.length;
+   let hits = 0;
+   for (const f of fbWords) {
+      const i = left.findIndex((t) => similar(f, t));
+      if (i < 0) continue;
+      left.splice(i, 1);
+      hits++;
+   }
+   if (hits >= 2 && half(hits, fbWords.length) && half(hits, typedCount)) return true;
+
+   // Run together ("liasantarosa97"). A Facebook name of one surname with its particle ("Dela Cruz") is not enough.
+   const fbJoined = fb.join('');
+   const j = tokens.join('');
+   if (j.length < 8 || fbJoined.length < 8 || (fb.length > 1 && fb.filter((t) => !PARTICLES.has(t)).length < 2)) return false;
+   if (j === fbJoined) return true;
+   // One word inside a longer name is only a shared surname.
+   if (j.includes(fbJoined)) return fbWords.length >= 2 && j.length <= fbJoined.length * MAX_LONGER;
+   if (fbJoined.includes(j)) {
+      const inside = fbWords.filter((f) => j.includes(f)).length;
+      return inside >= 2 && half(inside, fbWords.length);
+   }
+   return similar(fbJoined, j);
+};
+
+export const nameMatchStrength = (
+   facebookName: string | null | undefined,
+   names: OpenAttempt['names'],
+   idNames: OpenAttempt['names'] = []
+): MatchStrength => {
+   if (nameStrength(facebookName, idNames) === 'strong') return 'strong';
+   if (names.some((n) => n && typedNameFits(facebookName, n))) return 'strong';
+   // Any other likeness is a question for the team.
+   return nameStrength(facebookName, [...names, ...idNames]) === 'none' ? 'none' : 'weak';
+};
+
+const nameStrength = (facebookName: string | null | undefined, names: OpenAttempt['names']): MatchStrength => {
    const fb = nameTokens(facebookName);
    if (!fb.length) return 'none';
    const fbJoined = fb.join('');
@@ -88,15 +150,32 @@ export const nameMatchStrength = (facebookName: string | null | undefined, names
    return weak ? 'weak' : 'none';
 };
 
+/** The rule before typed names had to fit closer: any two words, or one run-together name inside the other. Pure. */
+export const strongUnderOldRule = (
+   facebookName: string | null | undefined,
+   names: OpenAttempt['names'],
+   idNames: OpenAttempt['names'] = []
+): boolean => nameStrength(facebookName, [...names, ...idNames]) === 'strong';
+
 export const decideAutoMatch = (facebookName: string | null | undefined, eventAt: number, attempts: OpenAttempt[]): AutoMatchDecision => {
    const inWindow = attempts.filter((a) => {
       const started = Date.parse(a.created_at);
       return !Number.isNaN(started) && eventAt >= started - EARLY_SKEW_MS && eventAt - started <= MATCH_WINDOW_MS;
    });
-   const scored = inWindow.map((attempt) => ({ attempt, strength: nameMatchStrength(facebookName, attempt.names) }));
-   const strong = scored.filter((s) => s.strength === 'strong').map((s) => s.attempt);
-   if (strong.length === 1) return { kind: 'auto', attempt: strong[0] };
-   if (strong.length > 1) return { kind: 'suggest', attempts: strong };
-   const weak = scored.filter((s) => s.strength === 'weak').map((s) => s.attempt);
-   return weak.length ? { kind: 'suggest', attempts: weak } : { kind: 'none' };
+   const candidates = inWindow
+      .map((attempt) => {
+         const strength = nameMatchStrength(facebookName, attempt.names, attempt.idNames);
+         const oldStrong = strongUnderOldRule(facebookName, attempt.names, attempt.idNames);
+         return { attempt, strength, oldStrong, rank: strength === 'strong' ? 0 : oldStrong ? 1 : 2 };
+      })
+      .filter((c) => c.strength !== 'none')
+      // Best fit first, then newest code: the team gets cards for only the first few.
+      .sort((a, b) => a.rank - b.rank || Date.parse(b.attempt.created_at) - Date.parse(a.attempt.created_at));
+   if (!candidates.length) return { kind: 'none' };
+
+   // The real owner may have typed only part of their name. So an account that is strong under the old rule alone
+   // still stops the automatic connection, and the one we connect must be strong under both rules.
+   const close = candidates.filter((c) => c.rank < 2);
+   if (close.length === 1 && close[0].strength === 'strong' && close[0].oldStrong) return { kind: 'auto', attempt: close[0].attempt };
+   return { kind: 'suggest', attempts: candidates.map((c) => c.attempt) };
 };
