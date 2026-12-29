@@ -29,7 +29,6 @@ const APP_SCREENS = [
    'src/views/account/AccountSettings.tsx',
    'src/views/dashboard/RequestBoard.tsx',
    'src/views/dashboard/components/LoanRequestModal.tsx',
-   'src/views/dashboard/components/WalletLastStep.tsx',
    'src/views/indonesia/steps/WaltStep.tsx',
    'src/views/indonesia/ui.tsx',
    'src/views/onboarding/ConnectWallet.tsx',

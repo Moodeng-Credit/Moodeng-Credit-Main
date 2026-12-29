@@ -13,6 +13,12 @@
    width: 100%;
 }
 
+/* The dark page colour of globals.css: no white flash between two dark screens. */
+html.dark .loading {
+   background: #100d17;
+   color: #b79bff;
+}
+
 .loading-card {
    align-items: center;
    display: flex;
