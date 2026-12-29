@@ -66,12 +66,14 @@ begin
   end if;
   select s.at, s.people into v_at, v_people from app_private.stuck_saved s where s.at > now() - interval '24 hours';
   if v_at is null then return null; end if;
-  -- What was decided or sent since, the last one first. A yes or no on the account itself has no stamp of its own for a no.
+  -- What was decided or sent since, the last one first. A no on the account itself has no time of its own: any
+  -- change to it since counts, but only for who is in this copy. Others were turned down long ago.
   select array_agg(x.user_id order by x.at desc) into v_changed from (
     select y.user_id, max(y.at) as at from (
       select s.user_id, s.team_decided_at as at from public.pre_screenings s where s.team_decided_at >= v_at
       union all select u.id, u.updated_at from public.users u
-                 where u.updated_at >= v_at and (u.loan_access_approved_at >= v_at or u.video_call_outcome_at >= v_at or u.loan_access_status::text = 'rejected')
+                 where u.updated_at >= v_at and (u.loan_access_approved_at >= v_at or u.video_call_outcome_at >= v_at
+                   or (u.loan_access_status::text = 'rejected' and v_people @> jsonb_build_array(jsonb_build_object('user_id', u.id))))
       union all select k.user_id, greatest(k.created_at, k.sent_at, k.reviewed_at) from public.proof_requests k
                  where k.created_at >= v_at or k.sent_at >= v_at or k.reviewed_at >= v_at
       union all select r.user_id, r.decided_at from public.loan_access_requests r where r.decided_at >= v_at

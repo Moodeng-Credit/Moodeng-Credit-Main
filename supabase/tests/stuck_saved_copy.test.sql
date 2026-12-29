@@ -81,6 +81,10 @@ insert into public.person_updates (user_id, step, body, ways, created_at) select
 update app_private.stuck_saved set people = people || jsonb_build_array(jsonb_build_object('user_id', pg_temp.u(11), 'team_line', 'from the copy'));
 select pg_temp.is('3 the last 8, and nobody as they were', (select count(*) from jsonb_array_elements(public.admin_stuck_saved() -> 'people') x where x ->> 'user_id' between pg_temp.u(11)::text and pg_temp.u(20)::text)
   || ' ' || (pg_temp.of(public.admin_stuck_saved(), 20) is not null) || ' ' || (pg_temp.of(public.admin_stuck_saved(), 11) is not null), '8 true false');
+-- Turned down long ago, not in the copy, and they only opened the app: they take nobody's place.
+insert into public.users (id, username, loan_access_status, updated_at) select pg_temp.u(g), 'old' || g, 'rejected', now() + interval '1 minute' from generate_series(21, 30) g;
+select pg_temp.is('3 somebody turned down long ago takes no place', (select count(*) from jsonb_array_elements(public.admin_stuck_saved() -> 'people') x where x ->> 'user_id' between pg_temp.u(11)::text and pg_temp.u(20)::text)::text, '8');
+delete from public.users where id between pg_temp.u(21) and pg_temp.u(30);
 delete from public.person_updates;
 
 -- ── 4. A copy that must not be shown ──
