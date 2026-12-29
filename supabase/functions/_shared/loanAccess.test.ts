@@ -153,3 +153,54 @@ Deno.test('first-loan amount: known group → their own start; anything unsure �
    assertEquals(await knownFirstLoanUsd({ rpc: () => Promise.reject(new Error('down')) } as any, REQ_ID), null);
    assertEquals(withFirstLoanAmount('Tap to request your first loan.\nPay on time.', 10), 'Tap to request your first $10 loan.\nPay on time.');
 });
+
+Deno.test('goodbye before the call: the loan apps are left out for a lot of betting, and when the betting could not be read', async () => {
+   const { leaveLoanAppsOut } = await import('./loanAccess.ts');
+   const LINE = JSON.stringify({ mode: 'on', gambling_hold_under: 1000 });
+   const asked: unknown[] = [];
+   // deno-lint-ignore no-explicit-any
+   const svc = (size: unknown, value: string | null = LINE, error: unknown = null): any => ({
+      ...fakeSupabase(() => ({ data: value === null ? null : { value }, error: null })),
+      rpc: (fn: string, args: unknown) => (asked.push([fn, args]), Promise.resolve({ data: size, error }))
+   });
+   assertEquals(await leaveLoanAppsOut(svc({ php: 15000, open: 0 }), REQ_ID), true);
+   assertEquals(asked, [['betting_size', { p_user: REQ_ID }]]);
+   assertEquals(await leaveLoanAppsOut(svc({ php: 1000, open: 0 }), REQ_ID), true);
+   assertEquals(await leaveLoanAppsOut(svc({ php: 999, open: 0 }), REQ_ID), false);
+   assertEquals(await leaveLoanAppsOut(svc({ php: null, open: 0 }), REQ_ID), false); // no betting found
+   assertEquals(await leaveLoanAppsOut(svc({ php: null, open: 3 }), REQ_ID), false); // amounts not read: not proven to be a lot
+   assertEquals(await leaveLoanAppsOut(svc({ php: 1000, open: 0 }, null), REQ_ID), true); // no setting: ₱1,000
+   // The line at 0 = any betting counts, and no betting still does not.
+   const ZERO = JSON.stringify({ gambling_hold_under: 0 });
+   assertEquals(await leaveLoanAppsOut(svc({ php: 50, open: 0 }, ZERO), REQ_ID), true);
+   assertEquals(await leaveLoanAppsOut(svc({ php: null, open: 0 }, ZERO), REQ_ID), false);
+   assertEquals(await leaveLoanAppsOut(svc(null, LINE, { message: 'boom' }), REQ_ID), true);
+   // deno-lint-ignore no-explicit-any
+   assertEquals(await leaveLoanAppsOut({ ...svc(null), rpc: () => Promise.reject(new Error('down')) } as any, REQ_ID), true);
+});
+
+Deno.test('goodbye before the call: which words go out, and only this message looks at the betting', async () => {
+   const { notifyBorrower, rejectedMessageFor } = await import('./loanAccess.ts');
+   let looked = 0;
+   // deno-lint-ignore no-explicit-any
+   const svc = (php: number | null, market = 'PH'): any => ({
+      ...fakeSupabase((table) => (table === 'users' ? { data: { id: REQ_ID, market }, error: null } : { data: null, error: null })),
+      rpc: (fn: string) => {
+         if (fn === 'betting_size') looked++;
+         return Promise.resolve({ data: fn === 'betting_size' ? { php, open: 0 } : null, error: null });
+      }
+   });
+   // deno-lint-ignore no-explicit-any
+   const borrower = { id: REQ_ID, email: null, messenger_psid: null, chat_id: null } as any;
+   assertEquals((await notifyBorrower(svc(15000), borrower, 'rejected_pre_call')).kind, 'rejected_linked');
+   assertEquals((await notifyBorrower(svc(null), borrower, 'rejected_pre_call')).kind, 'rejected_pre_call');
+   assertEquals(looked, 2);
+   assertEquals((await notifyBorrower(svc(15000), borrower, 'rejected')).kind, 'rejected');
+   assertEquals(looked, 2);
+   assertEquals((await notifyBorrower(svc(15000, 'ID'), borrower, 'rejected_pre_call')).kind, 'rejected'); // Indonesia: as before
+   assertEquals(looked, 2);
+   // The words: the ones the automatic reject for betting sends. No loan apps, no reason.
+   const { title, body } = rejectedMessageFor(true, 'gambling').message;
+   assertEquals(`${title}\n${body}`, "Thank you for applying 💜\nWe can't offer you a loan. We know that's not the news you wanted.\nYou don't need to send anything more.");
+   assertEquals(/tala|maya|gcash|billease|bet|gambl|casino/i.test(`${title} ${body}`), false);
+});
