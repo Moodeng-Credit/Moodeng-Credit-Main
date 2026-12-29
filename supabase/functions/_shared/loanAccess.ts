@@ -43,6 +43,7 @@ import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
+import { BETS_SETTING_KEY, smallBetsUnder } from './betSize.ts';
 import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedKind, type ClosedLoan } from './closedWords.ts';
 import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 import { saidPayText } from './saidPay.ts';
@@ -721,17 +722,38 @@ export const loadApprovedFacts = async (svc: SupabaseClient, userId: string): Pr
 /** Approved with everything in and no call: we never met them. Pure. */
 export const withoutTheCall = (body: string) => body.replace(/^Great meeting you! /, 'We checked everything you sent and it looks good, so you don’t need a call. ');
 
-/** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
+/**
+ * Leave the loan apps out of the goodbye? Yes for betting at or over the line of betSize.ts, in all their papers (George
+ * 2026-12-29). Also when it can't be read: the closed words are true for everyone, a list of loan apps is not kind to everyone.
+ */
+export const leaveLoanAppsOut = async (svc: SupabaseClient, userId: string): Promise<boolean> => {
+   try {
+      const [size, setting] = await Promise.all([
+         svc.rpc('betting_size', { p_user: userId }),
+         svc.from('telegram_bot_settings').select('value').eq('key', BETS_SETTING_KEY).maybeSingle()
+      ]);
+      if (size.error) throw new Error(size.error.message);
+      const php = Number((size.data as { php?: number | string | null } | null)?.php ?? 0);
+      return php > 0 && php >= smallBetsUnder((setting.data as { value?: string | null } | null)?.value);
+   } catch (err) {
+      console.error('loanAccess: betting not read, goodbye without the loan apps', userId, err instanceof Error ? err.message : err);
+      return true;
+   }
+};
+
+/** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email) and which words went out. */
 export const notifyBorrower = async (
    svc: SupabaseClient,
    borrower: BorrowerRow,
    requestedKind: BorrowerMessageKind,
    opts: { noCall?: boolean } = {}
-): Promise<{ ways: string[] }> => {
+): Promise<{ ways: string[]; kind: BorrowerMessageKind }> => {
    const ways: string[] = [];
    const idTrack = await isIdTrackUser(svc, borrower.id);
-   // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
-   const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
+   // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message. Someone with a lot of
+   // betting gets the closed words the automatic reject sends, without the apps and without a reason.
+   const kind: BorrowerMessageKind =
+      requestedKind !== 'rejected_pre_call' ? requestedKind : idTrack ? 'rejected' : (await leaveLoanAppsOut(svc, borrower.id)) ? 'rejected_linked' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
       kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'no_new_loans_never_borrowed' || kind === 'linked_hold' || kind === 'linked_hold_home';
@@ -842,7 +864,7 @@ export const notifyBorrower = async (
          console.error('loanAccess: telegram failed for', borrower.id, err instanceof Error ? err.message : err);
       }
    }
-   return { ways };
+   return { ways, kind };
 };
 
 // ---- Decide (admin Approve / Reject) ----------------------------------------------------------
@@ -1030,7 +1052,7 @@ export const decideLoanAccess = async (
 
    // A no-show that is their 2nd missed call: no "book a new time" — they're rejected just below.
    const strikeOut = decision === 'no_show' ? strikeVerdict(await loadCallStrikes(svc, request.user_id)) : null;
-   if (!strikeOut) await notifyBorrower(svc, borrower, decision === 'rejected' ? rejectMessage(preCall, opts.strikeReason) : decision, { noCall: opts.noCall });
+   const told = strikeOut ? null : await notifyBorrower(svc, borrower, decision === 'rejected' ? rejectMessage(preCall, opts.strikeReason) : decision, { noCall: opts.noCall });
 
    const verb =
       decision === 'approved'
@@ -1040,7 +1062,7 @@ export const decideLoanAccess = async (
            : opts.strikeReason
              ? `🚫 Rejected automatically (${REJECT_LABEL[opts.strikeReason].replace(/^auto: /, '')}):`
              : preCall
-             ? '🚫 Rejected before the call (sent other lenders):'
+             ? `🚫 Rejected before the call${told?.kind === 'rejected_pre_call' ? ' (sent other lenders)' : ''}:`
              : '🚫 Rejected';
    let summary = `${verb} ${who(borrower, request.display_name)} — by ${decidedBy}${held ? `\n${held}` : ''}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });

@@ -664,7 +664,8 @@ export const askOnceMore = async (
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
       notAsked,
-      linkId: id
+      linkId: id,
+      idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
    await noteNotAsked(supabase, id, notAsked);
    if (!list.length) return false;
@@ -748,7 +749,8 @@ export const tryProofQuestions = async (supabase: SupabaseClient, id: string, as
       market: (row.user as unknown as { market?: string | null } | null)?.market ?? null,
       needed: await fetchStillNeeded(supabase, row.user_id),
       notAsked,
-      linkId: id
+      linkId: id,
+      idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
    });
    return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions, ...(notAsked.length ? { not_asked: notAsked.map(notAskedLine) } : {}) };
 };
