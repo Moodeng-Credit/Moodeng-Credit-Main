@@ -1,0 +1,95 @@
+/* The family band on "About you" (FamilyStage.tsx). The holder is as wide as the card and paints the 8 px above the
+   band too, so nothing shows through while the card scrolls under it. */
+.fs-hold {
+   position: sticky;
+   top: 0;
+   z-index: 10;
+   margin: -8px -20px;
+   padding: 8px 20px;
+}
+/* A field or button that gets the focus is scrolled clear of the band. */
+.fs-hold ~ * :is(input, button),
+.fs-hold ~ button {
+   scroll-margin-top: 152px;
+}
+.fs-stage {
+   position: relative;
+   height: 128px;
+   border-radius: 16px;
+   overflow: hidden;
+}
+.fs-group {
+   position: absolute;
+   inset: 0;
+   transform-origin: 50% calc(100% - 10px);
+   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fs-spot {
+   position: absolute;
+   bottom: 10px;
+   left: 50%;
+   transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fs-front {
+   bottom: 4px;
+}
+/* A step further away than you, so the kids in front do not hide their mouths. */
+.fs-back {
+   bottom: 18px;
+}
+/* Before Woman or Man: her shape in one flat colour. */
+.fs-shape {
+   z-index: 25;
+   background: #e7d8ff;
+   -webkit-mask: var(--fs-shape) center / 100% 100% no-repeat;
+   mask: var(--fs-shape) center / 100% 100% no-repeat;
+   transition:
+      transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 160ms ease-out;
+}
+.dark .fs-shape {
+   background: #3a2d4f;
+}
+.fs-shape.is-off {
+   opacity: 0;
+}
+.fs-person {
+   display: block;
+   max-width: none;
+   opacity: 0;
+   transform-origin: 50% 100%;
+   user-select: none;
+}
+.fs-person.is-in {
+   opacity: 1;
+   animation: fs-hop-in 260ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.fs-person.is-out {
+   animation: fs-leave 160ms ease-out;
+}
+@keyframes fs-hop-in {
+   from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.7);
+   }
+}
+@keyframes fs-leave {
+   from {
+      opacity: 1;
+   }
+   to {
+      opacity: 0;
+      transform: scale(0.7);
+   }
+}
+@media (prefers-reduced-motion: reduce) {
+   .fs-group,
+   .fs-spot,
+   .fs-shape {
+      transition: none;
+   }
+   .fs-person.is-in,
+   .fs-person.is-out {
+      animation: none;
+   }
+}
