@@ -407,7 +407,7 @@ export default function RequestPanel({ row, face, now, closed, indonesian, nameR
                      {row.checks.map((c) => (
                         <div key={`${c.label}|${c.words}`}>
                            <dt>{c.label}</dt>
-                           <dd>{c.tone === 'wait' ? <BentoState tone="warn">{c.words}</BentoState> : c.words}</dd>
+                           <dd>{c.tone === 'wait' ? <BentoState tone={c.red ? 'bad' : 'warn'}>{c.words}</BentoState> : c.words}</dd>
                         </div>
                      ))}
                   </dl>

@@ -42,6 +42,12 @@ describe('paperWorries', () => {
       expect(w.fact).toContain('Remini');
    });
 
+   it('a date or address that can not be real is red, with the words', () => {
+      const [w] = paperWorries({ flags: [flag('made_up_paper', 'red', 'The address on it is an example: “123 Main Street”')] });
+      expect(w).toMatchObject({ level: 'red', title: 'A name, a date or an address on it can’t be real' });
+      expect(w.fact).toContain('123 Main Street');
+   });
+
    it.each(['balance_math', 'running_balance', 'payslip_math', 'name_mismatch', 'ai_image_size', 'something_new'])(
       '%s is never red',
       (code) => {

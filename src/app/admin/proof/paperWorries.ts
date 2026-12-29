@@ -41,6 +41,7 @@ const HARD: Record<string, string> = {
    same_rows_other_account: 'Another account has the same transactions',
    same_id_other_account: 'Another account has the same ID number on a paper',
    gcash_ref_repeated: 'A GCash reference number repeats',
+   made_up_paper: 'A name, a date or an address on it can’t be real',
    payslip_sent_before_period_end: 'Sent before the pay period ended',
    gambling: 'Gambling in the history'
 };

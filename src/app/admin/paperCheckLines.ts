@@ -6,7 +6,7 @@
 // Approve button did not say so before. These lines come first, and the
 // Approve step says them again (approveWarnings). The words are here and nowhere else: the Requests list and the request
 // card on a person's page both read checkLines.
-import { holdWords, loanWords, type PaperChecks } from '../../../supabase/functions/_shared/paperChecks';
+import { holdWords, loanWords, looksUnreal, type PaperChecks } from '../../../supabase/functions/_shared/paperChecks';
 import { bettingView } from '../../../supabase/functions/_shared/photoGambling';
 import { statementApp } from '../../../supabase/functions/_shared/statementWords';
 
@@ -83,6 +83,8 @@ export type CheckLine = {
    tone: 'wait' | 'info';
    /** Nobody checked it: the fact in a few words, for the Approve step to say again. */
    open?: string;
+   /** The paper may not be real at all (paperChecks.looksUnreal, George 2026-12-29): red, first, and said again at Approve. */
+   red?: true;
 };
 
 const TYPE: Record<string, string> = {
@@ -203,8 +205,8 @@ const NOT_LOADED: CheckLine = {
 };
 
 /**
- * What nobody checked first (amber, with what to do), then every failed check and every payslip's loans, newest first,
- * the same line once. Pure.
+ * A paper that may not be real comes first, in red. Then what nobody checked (amber, with what to do), then every failed
+ * check and every payslip's loans, newest first, the same line once. Pure.
  */
 export const checkLines = (f: PaperFacts | null | undefined): CheckLine[] => {
    const out = new Map<string, CheckLine>();
@@ -218,14 +220,17 @@ export const checkLines = (f: PaperFacts | null | undefined): CheckLine[] => {
    for (const l of open) put(same(l) > 1 ? { ...l, label: `${l.label} (${same(l)} papers)` } : l);
    for (const c of f?.checks ?? []) {
       const label = `${typeWord(c.type)}, ${day(c.sent_at)}`;
-      if (failed(c)) put({ label, words: holdWords(c.checks).join('; '), tone: 'wait' });
+      if (failed(c))
+         put({ label, words: holdWords(c.checks).join('; '), tone: 'wait', ...(looksUnreal(c.checks) ? { red: true as const } : {}) });
       const loans = c.checks?.loans ? loanWords(c.checks) : null;
       if (loans) put({ label, words: loans, tone: 'info' });
    }
-   return [...out.values()];
+   const lines = [...out.values()];
+   return [...lines.filter((l) => l.red), ...lines.filter((l) => !l.red)];
 };
 
 /** The question under them. Approving stays possible: the team decides. */
 export const APPROVE_ANYWAY = 'Approve anyway?';
-/** What the Approve step says again before the yes: each paper nobody checked, in a few words. [] = nothing to say. Pure. */
-export const approveWarnings = (lines: readonly CheckLine[]): string[] => lines.flatMap((l) => (l.open ? [`${l.label}: ${l.open}`] : []));
+/** What the Approve step says again before the yes: a paper that may not be real, and each one nobody checked. [] = nothing. Pure. */
+export const approveWarnings = (lines: readonly CheckLine[]): string[] =>
+   lines.flatMap((l) => (l.red ? [`🔴 ${l.label}: ${l.words}`] : l.open ? [`${l.label}: ${l.open}`] : []));

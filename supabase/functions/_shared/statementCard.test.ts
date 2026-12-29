@@ -46,6 +46,32 @@ Deno.test('a clean GCash statement with a loan request: the whole card', () => {
    );
 });
 
+Deno.test('two histories that contradict each other: red, first, and the money in is not said', () => {
+   const clash = "Two SunnyBank histories for the same days can't both be true for one account: money in ₱0 on one, ₱80,000 on the other.";
+   const t = statementCardText({ ...base, income_in_php: 0, files: [{ path: 'a', clash }, { path: 'b' }] });
+   assertStringIncludes(t, '🔴 Look at: two histories that can’t both be true');
+   assertEquals(t.split('\n\n')[1].split('\n')[0], `🔴 ${clash}`);
+   assertStringIncludes(t, '🔴 Money in: not counted, see above');
+   assertEquals(/no money in|💰/.test(t), false);
+});
+
+Deno.test('a date or address that can not be real: red, with the words, from the file or from its saved copy', () => {
+   const made_up = 'A payment on it is dated 20 Dec 2026, but they sent it on 27 Nov, before that day. Look at it closely.';
+   const t = statementCardText({ ...base, files: [{ path: 'a', made_up }] });
+   assertStringIncludes(t, '🔴 Look at: a name, date or address that can’t be real');
+   assertStringIncludes(t, `🔴 ${made_up}`);
+   assertEquals(statementCardText({ ...base, files: [{ path: 'a' }] }, { madeUp: made_up }), t);
+});
+
+Deno.test('an AI stamp on one of the files, also one our reader could not use: red, with what to do', () => {
+   const t = statementCardText(base, { stamped: true });
+   assertStringIncludes(t, '🔴 Look at: an AI stamp on a file');
+   assertStringIncludes(t, '🔴 On one of the files: the photo file says an AI made or redrew it');
+   assertStringIncludes(t, '💰 Money in: ₱18,240');
+   // Marked on the file itself when it was read: the same card.
+   assertEquals(statementCardText({ ...base, files: [{ path: 'a', ai_stamp: true }] }), statementCardText({ ...base, files: [{ path: 'a' }] }, { stamped: true }));
+});
+
 Deno.test('worries: betting, other lenders, other name, partial, typed password', () => {
    const t = statementCardText({
       ...base,

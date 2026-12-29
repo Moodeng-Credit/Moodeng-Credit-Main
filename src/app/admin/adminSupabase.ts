@@ -2988,7 +2988,8 @@ export interface AdminProofRequest {
       /** The backup AI's name when it wrote this read; not set = Gemini. */
       by?: string;
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
-      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
+      /** `red` = the strongest: papers that can't all be true, or a file that says an AI made it. Its tone stays 'warn'. */
+      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string; red?: true }>;
       /** One mark for each thing we asked for (edge callFollowups.ts toItemMarks). Not set = an older read. */
       marks?: PaperMark[];
       /** The AI's reasons for its worry, from a fixed list. */

@@ -1,6 +1,6 @@
 import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
-import { BILL_OTHER } from './proofChecks.ts';
+import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
 // per send after the AI read it, asked on the link's page and the home screen (migration 20261217190000). Saved in
@@ -107,7 +107,8 @@ export const writeProofQuestions = async (
                   cant_send: input.answers[i.id]?.missing ?? false
                })),
                read: input.read.lines,
-               our_checks: (input.read.checks ?? []).map((c) => ({ open: c.tone === 'warn', says: c.text })),
+               // Never the red ones: what we think of a paper is for the team, not for a question to the borrower.
+               our_checks: (input.read.checks ?? []).filter((c) => !c.red && c.text !== NOT_COMPARED.text).map((c) => ({ open: c.tone === 'warn', says: c.text })),
                ready_questions: ready.map((q, i) => ({ number: i + 1, question: q }))
             }),
             1200,

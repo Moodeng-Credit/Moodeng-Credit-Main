@@ -97,6 +97,8 @@ const WEAK_DOC_FLAGS: Record<string, string> = {
 // The AI stamp alone: a photo enhancer like Remini leaves it too (George, 2026-12-22), so it is "careful" by itself, never a
 // STOP and never a "go": the original photo is asked for. Cleared when the team approves that paper.
 const AI_STAMP_LINE = 'AI stamp on a photo, not proof of a fake: a photo enhancer like Remini leaves it too. Ask for the original';
+// A test name, a day still to come, an example address (paperFake.ts, George 2026-12-29): careful, a person looks. Never a STOP by itself.
+const MADE_UP_LINE = 'a name, a date or an address on a paper can’t be real: a person must look at that paper first';
 /** Said in place of "no proof of income" when the team let them borrow without papers. fundSignals.ts reads it. */
 export const NO_PAPERS_NEEDED = 'no papers needed for this loan';
 const STORY_DOC_FLAGS = new Set([
@@ -361,6 +363,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          );
       }
       let stamped = false;
+      let madeUp = false;
       if (docs.length) {
          const flags = docs.flatMap((d) => strs(d.flags));
          const fake = [...new Set(flags.filter((x) => FAKE_DOC_FLAGS.has(x)))];
@@ -401,6 +404,11 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          if (stamped) {
             if (status === 'ok') status = 'watch';
             lines.push(AI_STAMP_LINE);
+         }
+         madeUp = docs.some((d) => d.team_decision !== 'approved' && strs(d.flags).includes('made_up_paper'));
+         if (madeUp) {
+            if (status === 'ok') status = 'watch';
+            lines.push(MADE_UP_LINE);
          }
          if (weak.length) {
             if (status === 'ok') status = 'watch';
@@ -462,7 +470,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          title: 'Proof of income (AI history)',
          status,
          lines,
-         ...(others.length || stamped ? { careful: true as const } : {}),
+         ...(others.length || stamped || madeUp ? { careful: true as const } : {}),
          ...(onlyShown ? { uncounted: true as const } : {})
       });
    }

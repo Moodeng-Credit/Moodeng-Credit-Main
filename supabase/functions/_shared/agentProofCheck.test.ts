@@ -226,3 +226,21 @@ Deno.test('the whole read: files are numbered over two calls, a file that will n
    );
    assertEquals(none, null);
 });
+
+Deno.test('a receipt whose file says an AI made or redrew it: red, first, and a worry', async () => {
+   const stamped = new TextEncoder().encode('PNG trainedAlgorithmicMedia Created by Google Generative AI');
+   const q: Record<string, unknown> = { maybeSingle: () => Promise.resolve({ data: null, error: null }) };
+   for (const k of ['select', 'eq', 'not', 'is', 'order', 'limit', 'neq', 'in']) q[k] = () => q;
+   const svc = {
+      rpc: () => Promise.resolve({ data: { docs: [DOC], merchants: [], ask: false }, error: null }),
+      from: () => q,
+      storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([stamped]) }) }) }
+   };
+   const r = await readAgentProof(
+      svc as never,
+      { user_id: 'u', items: ITEMS, answers: {}, files: [{ item: 'agent_payouts', path: 'out', name: 'out', mime: 'image/jpeg', size: 3 }] },
+      { ask: () => Promise.resolve({ payments: [{ file: 1, amount: 880, date: '2026-11-22', time: '8:20 PM', to: 'Player One' }], screens: [] }) }
+   );
+   assertEquals([r!.checks![0].red, r!.worry === 'none'], [true, false]);
+   assertStringIncludes(r!.checks![0].text, 'says an AI made or redrew it');
+});

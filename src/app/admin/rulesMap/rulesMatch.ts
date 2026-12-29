@@ -312,6 +312,7 @@ const DOC_RULE: Record<string, string> = {
    garbled_print_before: 'f_garbled',
    sample_paper: 'f_sample',
    sample_paper_look: 'f_sample',
+   made_up_paper: 'f_edit',
    balance_math: 'f_edit',
    running_balance: 'f_edit',
    payslip_math: 'f_edit',
@@ -355,7 +356,8 @@ const CHECK_RULE: Record<string, [string, string]> = {
    old: ['f_short', 'Too old'],
    edited: ['f_edit', 'Signs of editing'],
    reused: ['f_edit', 'Used before'],
-   sample: ['f_sample', 'Says itself it is not real']
+   sample: ['f_sample', 'Says itself it is not real'],
+   made_up: ['f_edit', 'A name, date or address that can’t be real']
 };
 const PAPER_CODE: Record<string, string> = {
    short_history: 'f_short',

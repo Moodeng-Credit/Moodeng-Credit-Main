@@ -3,13 +3,20 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { isTestName } from './paperFake.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
+import { type PersonPapers, stampChecks } from './paperFindings.ts';
 import {
    billNotes,
    checksForAi,
+   clashChecks,
    type CopiedPapers,
    COPY_PROMPT,
+   exampleAddress,
+   testName,
    MAYBE_UNREAD,
+   NOT_COMPARED,
+   paidEarly,
    paydayChecks,
    type PayHistory,
    payslipOff,
@@ -622,6 +629,8 @@ const checkPapers = async (
       unread: string[];
       /** The bank they say their pay goes into. */
       theirs?: TheirBank;
+      /** The day they sent it (Manila). */
+      sentDay: string;
    }
 ): Promise<{ checks: ProofCheck[]; unchecked?: true }> => {
    if (!files.length || !opts.histories) return { checks: [] };
@@ -639,7 +648,7 @@ const checkPapers = async (
          opts.until
       );
       // An empty answer is not "no payslips": without this the read looked checked.
-      if (!['payslips', 'histories', 'bills'].some((k) => Array.isArray((raw as Record<string, unknown> | null)?.[k])))
+      if (!['payslips', 'histories', 'transfers', 'bills'].some((k) => Array.isArray((raw as Record<string, unknown> | null)?.[k])))
          throw new Error('the copy came back empty');
       return toCopiedPapers(raw);
    };
@@ -652,11 +661,12 @@ const checkPapers = async (
          used = pictures;
          return copy(pictures);
       });
+      for (const a of [...(first.addresses ?? []), ...(first.names ?? [])]) if (a.file != null && used[a.file - 1]) a.item = used[a.file - 1].item;
       const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
       opts.copied?.(first);
       const notes =
          first.bills.length && opts.theirName
-            ? billNotes(first.bills, await opts.theirName().catch(() => null), (n) => {
+            ? billNotes(first.bills.filter((b) => !isTestName(b.name)), await opts.theirName().catch(() => null), (n) => {
                  const file = n != null ? used[n - 1] : undefined;
                  return file ? { item: file.item, said: opts.saidOn?.(file.item) ?? null } : null;
               })
@@ -677,9 +687,14 @@ const checkPapers = async (
       if (!first.payslips.length) return done(notes);
       const onFile = await opts.histories().catch(() => [] as PayHistory[]);
       const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+      // Marked PAID on a day still to come: a red line of its own (clashChecks). No green "the numbers add up" for it, and no
+      // "still to come" either.
+      const early = (p: CopiedPapers['payslips'][number]) => paidEarly(p, opts.sentDay) != null;
+      const later = first.payslips.filter((p) => !early(p));
       return done([
-         ...sumChecks(first.payslips, again?.payslips ?? null),
-         ...paydayChecks(first.payslips, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread], opts.theirs ?? null),
+         ...sumChecks(later, again?.payslips ?? null),
+         ...sumChecks(first.payslips.filter(early), again?.payslips ?? null).filter((c) => c.tone !== 'good'),
+         ...paydayChecks(later, [...first.histories, ...onFile], today, [...leftOut, ...opts.unread], opts.theirs ?? null),
          ...notes
       ]);
    } catch (err) {
@@ -705,12 +720,18 @@ export const readCallFollowupAnswers = async (
       stillLocked?: (files: Array<{ path: string; name: string }>) => Promise<string>;
       /** The bank and wallet histories already on file, for the payday check. */
       histories?: () => Promise<PayHistory[]>;
+      /** Everything saved of this person (paperFindings.ts), to hold this link's papers against. Not given = not compared. */
+      onFile?: () => Promise<PersonPapers>;
+      /** When they sent it (ISO time). Not given = now. */
+      sentAt?: () => Promise<string | null>;
       /** The papers they sent another way, named (proofOnFile.ts): the AI sees only this link's files. */
       elsewhere?: () => Promise<string[]>;
       /** What was copied, for a dry run. */
       copied?: (papers: CopiedPapers) => void;
       /** Their real name (ID check), to point out a bill in someone else's. */
       theirName?: () => Promise<string | null>;
+      /** The name from the ID check only, never one they typed: a red line about a name is held against it. */
+      idName?: () => Promise<string | null>;
       /** How long the whole read may take (ms). */
       forMs?: number;
       /** Skip Gemini, to test the backup. */
@@ -795,21 +816,52 @@ export const readCallFollowupAnswers = async (
       row.items.filter((it) => it.kind === 'question').map((it) => answers[it.id]?.text),
       pay_route
    );
+   const sentMs = Date.parse((opts.sentAt ? await opts.sentAt().catch(() => null) : null) ?? '');
+   const sentDay = new Date((Number.isFinite(sentMs) ? sentMs : Date.now()) + 8 * 3_600_000).toISOString().slice(0, 10);
+   let papers: CopiedPapers | null = null;
    const { checks, unchecked } = await checkPapers(svc, ai, files, {
       ...opts,
+      sentDay,
+      copied: (c) => {
+         papers = c;
+         opts.copied?.(c);
+      },
       until: until - forMs * 0.45,
       saidOn: (item) => answers[item]?.text ?? null,
       unread: notSent,
       theirs
    });
-   const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
+   // Papers that can't all be true, and files an AI made (George, 2026-12-29): first, in red, whatever the AI thinks of them.
+   const onFile = opts.onFile
+      ? await opts.onFile().catch((err) => {
+           console.error('call followups: papers on file not compared', err instanceof Error ? err.message : err);
+           return null;
+        })
+      : null;
+   const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
+   const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
+   const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
+   const stamped = files.filter((f) => stampChecks([f]).length);
+   const red = [...clash, ...stampChecks(stamped)];
+   // What we asked for whose paper can't be right as it is, and why.
+   const wrong = new Map<string, string>(stamped.map((f) => [f.item, 'an AI made or redrew the photo']));
+   for (const n of (opts.onFile && (papers as CopiedPapers | null)?.names) || []) if (n.item && !wrong.has(n.item) && testName(n, account)) wrong.set(n.item, 'the name on it is not a real one');
+   for (const a of (opts.onFile && (papers as CopiedPapers | null)?.addresses) || []) if (a.item && !wrong.has(a.item) && exampleAddress(a)) wrong.set(a.item, 'the address on it is an example');
+   const worse = !!lockedLine || red.length + notCompared.length > 0 || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
-      ...(worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
+      // A stamp alone can be a photo enhancer: a worry, not a serious one.
+      ...(clash.length ? { worry: 'serious' as const } : worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
+      // "Filled out correctly" next to a red line about the same paper: no.
+      ...(read.marks && wrong.size
+         ? { marks: read.marks.map((m) => (m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m)) }
+         : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
-      ...(checks.length || elsewhere.length
+      ...(red.length || notCompared.length || checks.length || elsewhere.length
          ? {
               checks: [
+                 ...red,
+                 ...notCompared,
                  ...checks,
                  ...(elsewhere.length ? [{ tone: 'note' as const, text: `Also sent to us another way: ${elsewhere.join('; ')}` }] : [])
               ]

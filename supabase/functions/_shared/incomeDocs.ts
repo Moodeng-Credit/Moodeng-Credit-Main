@@ -56,6 +56,7 @@ import {
    garbledWordsOn,
    type WordsPhoto
 } from './garbledWords.ts';
+import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
 import { SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
@@ -1714,7 +1715,7 @@ export type CheckSection = {
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', OTHER_PAYSLIP_FLAG, 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
-   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
+   { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', GARBLED_FLAG, GARBLED_LOOK_FLAG, GARBLED_BEFORE_FLAG, SAMPLE_FLAG, SAMPLE_LOOK_FLAG, MADE_UP_FLAG, 'gcash_ref_repeated', 'gcash_ref_format'] },
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
@@ -4906,7 +4907,7 @@ export const analyseIncomeDocument = async (
    if (announced) await sendFiles();
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
-   const fileWarnings = facts
+   let fileWarnings = facts
       .flatMap((f) => [f.markers.aiLabel && `🔴 ${f.name}: ${f.markers.aiLabel}`, f.markers.generator && `🔴 ${f.name}: ${f.markers.generator} tag`])
       .filter(Boolean)
       .join('\n');
@@ -4966,7 +4967,7 @@ export const analyseIncomeDocument = async (
       .maybeSingle();
    // First read before that check existed: a garbled one is not copied, it is refused below like any other. Unless a person said yes to it.
    const personSaidYes = sameFile?.decision === 'approved' && !String(sameFile.decided_by ?? 'auto').startsWith('auto');
-   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.level !== 'fake'))) {
+   if (sameFile && (personSaidYes || ((await garbledRead)?.severity !== 'red' && (await sampleRead)?.sample?.level !== 'fake'))) {
       const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
       const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -5075,7 +5076,8 @@ export const analyseIncomeDocument = async (
       });
    };
    // It says itself that it is not real: nothing on it counts, nothing is asked, and the account is closed by the rule.
-   const sample = await within(sampleRead, 100_000);
+   const print = await within(sampleRead, 100_000);
+   const sample = print?.sample ?? null;
    if (sample?.level === 'fake') {
       const flag = sampleFlag(sample);
       fileFakeFlags.push(flag);
@@ -5103,6 +5105,13 @@ export const analyseIncomeDocument = async (
       fileFakeFlags.push(garbled);
       doc = { ...doc, readable: false, unreadable_reason: garbled.detail };
       full = { ...full, readable: false, unreadable_reason: garbled.detail };
+   }
+   // A day still to come, an example address (paperFake.ts, George 2026-12-29). Red like a mark in the file: the team looks,
+   // nothing approves itself, nobody is turned down by it, and the borrower hears nothing about it.
+   const madeUp = madeUpSigns({ docType: doc.doc_type, extracted: full, printed: print?.printed, sentDay: manilaDay(Date.parse(String(row.created_at)) || Date.now()), account: kyc?.full_name });
+   if (madeUp.length) {
+      fileFakeFlags.push(...madeUp.map(madeUpFlag));
+      fileWarnings = [fileWarnings, ...madeUp.map((s) => `🔴 ${s}`)].filter(Boolean).join('\n');
    }
    // A name on a photo that is not their ID name is read a second time, by another reader, before it counts or anyone is asked.
    const nameRead = await readNameAgain(
@@ -5317,6 +5326,7 @@ export const analyseIncomeDocument = async (
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    if (garbled) flags.push(garbled);
    if (sample) flags.push(sampleFlag(sample));
+   flags.push(...madeUp.map(madeUpFlag));
    if (garbledSeen) flags.push({ code: GARBLED_BEFORE_FLAG, severity: 'orange', detail: 'An earlier paper of theirs had garbled print, like an AI picture tool makes. Compare this one with care.' });
    // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
    const docChecks = paperChecks({
@@ -5325,7 +5335,8 @@ export const analyseIncomeDocument = async (
       idName: kyc?.full_name ?? null,
       sentAt: Date.parse(String(row.created_at)) || Date.now(),
       madeWith: madeWithOf(flags),
-      reused: reusedIn(flags)
+      reused: reusedIn(flags),
+      printed: print?.printed
    });
    const loansLine = docChecks && loanWords(docChecks);
    if (doc.left_out?.length) flags.push({ code: 'photo_not_counted', severity: 'info', detail: leftOutLine(doc.left_out) });
@@ -5541,7 +5552,8 @@ export const analyseIncomeDocument = async (
    // it is not their payday.
    const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
    const business = !rejectedNow && docChecks?.hold.includes('business_name') ? doc.holder_name : null;
-   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
+   // Never about a test name (paperFake.ts): the question would tell them what we saw.
+   const whosePaper = isTestName(otherName) || isTestName(doc.holder_name) ? [] : otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
    // A loan it takes while they said "no debts", or a deduction nobody can name, and on a history the same round amount to
@@ -5717,6 +5729,7 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
    ]);
    const holder = otherNameOn(row, kyc?.full_name ?? null);
    if (!holder) return { ok: true, skipped: 'no other name on it' };
+   if (isTestName(holder)) return { ok: true, skipped: 'a test name: for the team, not asked' };
    const doc = row.extracted as Extracted | null;
    const question: BorrowerQuestion = whosePaperQuestion(holder, countryOf(user?.market, doc?.currency));
    const next = withWhosePaper<BorrowerQuestion>(row, question);

@@ -13,6 +13,10 @@
 // The same end for a photo whose file names ChatGPT next to the AI stamp (George, 2026-12-26: "that's an automatic denial").
 // Read from the file, no AI. The borrower is never told what we look for.
 //
+// The same read also copies the addresses, the company and a PAID stamp (George, 2026-12-29: "clearly fake dates, and fake
+// adresses"). They have keys of their own and never count for the no above: paperFake.ts decides what they mean, and all
+// they do is a red line for a person.
+//
 //   switch   telegram_bot_settings.sample_papers = 'reject' | 'observe' (read and said, nothing done). Else nothing is read.
 //   acting   samplePaperReject.ts
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
@@ -21,6 +25,7 @@ import { fileMarkers } from './fileForensics.ts';
 import type { WordsPhoto } from './garbledWords.ts';
 import { GEMINI_MODEL, geminiFetch } from './geminiModel.ts';
 import { MADE_WITH_CHATGPT, madeWithTool } from './paperChecks.ts';
+import { afterSecondLook, type Printed, printedInText, toPrinted, worthSecondLook } from './paperFake.ts';
 
 export const SAMPLE_PAPERS_KEY = 'sample_papers';
 export type SampleMode = 'reject' | 'observe' | 'off';
@@ -116,13 +121,22 @@ const SYSTEM = `You copy printed text from photos of papers (payslips, letters, 
 List "lines": every line PRINTED on the paper that says something about the paper itself: that it is a sample, specimen, mockup, template, demo, unofficial, not official, not real, made for layout or reference, generated or edited by a tool, changed on request, or what it may or may not be used for. Titles, watermarks, stamps, small print and footers all count.
 Copy each line whole and word for word, exactly as printed. Never describe the paper, never add a word that is not printed, never say what you think of it. Leave out handwriting and words you cannot read. Most papers have none: then the list is empty.
 
-Reply with JSON only: {"lines":[""]}`;
+Next to that, for every paper:
+"addresses": each postal address printed on it (of the employer, the company, the shop, the bank, the customer), whole and word for word, one text each, at most 6. Not an email or a website.
+"company": the name of the employer, company or shop that gave out the paper, as printed. null when no name is printed.
+"paid": only on a payslip or a payment receipt, and only when a stamp or mark says that this money WAS paid ("PAID", "Payment completed"): {"words":"the mark, word for word","date":"the pay or payment date printed on the paper, YYYY-MM-DD","printed":"that date exactly as it is printed"}. A label ("Paid to", "Date paid", "Net paid") is not such a mark. Never on a bill. Else null.
+"name": the person this paper was made out to (the employee, customer or account holder), all parts of the name exactly as printed. null when none is printed.
+"employee_no": the employee number or ID exactly as printed, only on a paper from an employer. Else null.
+
+Reply with JSON only: {"lines":[""],"addresses":[""],"company":null,"paid":null,"name":null,"employee_no":null}`;
 
 const READ_MS = 45_000;
-type ReadLines = (photo: WordsPhoto) => Promise<string[] | null>;
+/** One photo: the lines about the paper itself, and what else is printed on it. */
+export type PrintRead = { lines: string[]; printed: Printed };
+type ReadPrint = (photo: WordsPhoto) => Promise<PrintRead | null>;
 /** One read by Gemini; null = no answer. Never throws. */
 export const readLinesWith =
-   (key: string): ReadLines =>
+   (key: string): ReadPrint =>
    async (photo) => {
       try {
          const res = await geminiFetch(key, {
@@ -136,7 +150,7 @@ export const readLinesWith =
                      role: 'user',
                      parts: [
                         { inlineData: { mimeType: photo.mime, data: toBase64(photo.bytes) } },
-                        { text: 'Copy the lines this paper prints about itself. Reply in json.' }
+                        { text: 'Copy the lines this paper prints about itself, then its addresses, company, paid mark and name. Reply in json.' }
                      ]
                   }
                ],
@@ -156,38 +170,49 @@ export const readLinesWith =
             .filter((p) => !p.thought && typeof p.text === 'string')
             .map((p) => p.text)
             .join('');
-         const lines = (JSON.parse(answer) as { lines?: unknown }).lines;
-         return Array.isArray(lines) ? lines.filter((l): l is string => typeof l === 'string').slice(0, 40) : [];
+         const raw = JSON.parse(answer) as { lines?: unknown };
+         return { lines: Array.isArray(raw.lines) ? raw.lines.filter((l): l is string => typeof l === 'string').slice(0, 40) : [], printed: toPrinted(raw) };
       } catch (err) {
          console.warn('sample paper: not read', err instanceof Error ? err.message.slice(0, 160) : err);
          return null;
       }
    };
 
-/** The worst find over all photos and PDF texts of a send, or null. Never throws. */
-export const findSample = async (photos: readonly WordsPhoto[], texts: readonly string[], read: ReadLines): Promise<SampleFound | null> => {
-   const fromPhotos = await Promise.all(
-      photos.slice(0, SAMPLE_MAX_PHOTOS).map(async (photo) => {
-         try {
-            const first = signsIn((await read(photo)) ?? []);
-            if (!sampleOf(first)) return null;
-            return sampleOf(inBoth(first, signsIn((await read(photo)) ?? [])));
-         } catch {
-            return null;
-         }
-      })
-   );
-   const found = [...texts.map((t) => sampleOf(signsIn(t.split('\n')))), ...fromPhotos].filter((f): f is SampleFound => f !== null);
-   return found.find((f) => f.level === 'fake') ?? found[0] ?? null;
+/** What the words on a send say: is it a sample, and what is printed on each photo and PDF (paperFake.ts). */
+export type PaperPrint = { sample: SampleFound | null; printed: Printed[] };
+/**
+ * One photo. A find is read a second time: a sample must be seen by both reads, and an example address the second read
+ * does not see is left out. No answer the second time: the address stays, because all it does is ask a person to look.
+ */
+const lookAt = async (photo: WordsPhoto, read: ReadPrint): Promise<{ sample: SampleFound | null; printed: Printed | null }> => {
+   const first = await read(photo).catch(() => null);
+   if (!first) return { sample: null, printed: null };
+   const signs = signsIn(first.lines);
+   const address = worthSecondLook(first.printed);
+   if (!sampleOf(signs) && !address) return { sample: null, printed: first.printed };
+   const second = await read(photo).catch(() => null);
+   return {
+      sample: sampleOf(signs) ? sampleOf(inBoth(signs, signsIn(second?.lines ?? []))) : null,
+      printed: address && second ? afterSecondLook(first.printed, second.printed) : first.printed
+   };
+};
+/** The worst find over all photos and PDF texts of a send, and what is printed on them. Never throws. */
+export const readPrint = async (photos: readonly WordsPhoto[], texts: readonly string[], read: ReadPrint): Promise<PaperPrint> => {
+   const seen = await Promise.all(photos.slice(0, SAMPLE_MAX_PHOTOS).map((photo) => lookAt(photo, read)));
+   const found = [...texts.map((t) => sampleOf(signsIn(t.split('\n')))), ...seen.map((s) => s.sample)].filter((f): f is SampleFound => f !== null);
+   return {
+      sample: found.find((f) => f.level === 'fake') ?? found[0] ?? null,
+      printed: [...texts.map(printedInText), ...seen.flatMap((s) => s.printed ?? [])]
+   };
 };
 
-/** No key = the PDF texts only. Never throws. */
-export const sampleIn = async (photos: readonly WordsPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<SampleFound | null> => {
+/** No key = the PDF texts only. Null = could not look at all. Never throws. */
+export const sampleIn = async (photos: readonly WordsPhoto[], texts: readonly string[], keyOf: () => Promise<string | null>): Promise<PaperPrint | null> => {
    try {
       const made = madeWithChatGpt(photos);
-      if (made) return made;
+      if (made) return { sample: made, printed: texts.map(printedInText) };
       const key = photos.length ? await keyOf().catch(() => null) : null;
-      return await findSample(key ? photos : [], texts, key ? readLinesWith(key) : () => Promise.resolve(null));
+      return await readPrint(key ? photos : [], texts, key ? readLinesWith(key) : () => Promise.resolve(null));
    } catch {
       return null;
    }

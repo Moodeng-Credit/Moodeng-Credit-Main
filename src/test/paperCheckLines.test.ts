@@ -258,4 +258,30 @@ describe('one read of admin_paper_checks, put on each person', () => {
       ]);
       expect(approveWarnings(lines)).toEqual(['Our checks: could not be loaded']);
    });
+
+   it('a paper that may not be real comes first, in red, and is said again at Approve', () => {
+      const name = { on: null, ok: null };
+      const paper = (checks: object) =>
+         ({
+            type: 'payslip',
+            sent_at: '2026-11-27T03:00:00Z',
+            doc: 'd',
+            settled: false,
+            checks: { v: 1, name, ...checks }
+         }) as unknown as PaperCheck;
+      const address = 'The address on it is an example, like in a template: “123 Main Street”. Check that the company on it is real.';
+      const facts = {
+         not_checked: statement(FILES.unread7),
+         checks: [paper({ hold: ['no_name'] }), paper({ hold: ['made_up'], made_up: [address] })]
+      };
+      const lines = checkLines(facts);
+      expect(lines.map((l) => l.red ?? false)).toEqual([true, false, false]);
+      expect(lines[0].words).toContain('123 Main Street');
+      expect(approveWarnings(lines)[0]).toContain('🔴 Payslip, Nov 27: the address on it is an example');
+      expect(approveWarnings(lines)).toHaveLength(2);
+      // The team looked at it already: gone. Saved by an editing app only: a person looks, but not red.
+      expect(checkLines({ checks: [{ ...facts.checks[1], settled: true }] })).toEqual([]);
+      expect(checkLines({ checks: [paper({ hold: ['edited'], made_with: 'saved by Photoshop' })] })[0].red).toBeUndefined();
+      expect(checkLines({ checks: [paper({ hold: ['edited'], made_with: 'labelled as AI-made' })] })[0].red).toBe(true);
+   });
 });
