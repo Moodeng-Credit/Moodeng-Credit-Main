@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FILMS } from '@/components/waiting/films';
 import type { FilmName } from '@/components/waiting/films';
 import { FilmSparkles } from '@/components/waiting/FilmSparkles';
-import { filmAnimation, filmTimeline, frameTransform } from '@/components/waiting/filmTimeline';
+import { filmAnimation, filmStartOf, filmTimeline, frameTransform } from '@/components/waiting/filmTimeline';
 import type { FilmScene } from '@/components/waiting/filmTimeline';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
 import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
@@ -54,6 +54,12 @@ describe('filmTimeline', () => {
       expect(timeline.css).toContain('83.333% { transform: translate3d(-50%, -50%, 0); }');
    });
 
+   it('tells when a frame first shows', () => {
+      expect(filmStartOf(scene(), 0)).toBe(0);
+      expect(filmStartOf(scene(), 2)).toBe(200);
+      expect(filmStartOf(scene(), 3)).toBe(500);
+   });
+
    it('rests on the last frame', () => {
       const timeline = filmTimeline(scene({ steps: [0, 1, 2], loop: false }));
       expect(timeline.lastFrame).toBe(2);
@@ -80,7 +86,7 @@ describe('the films', () => {
 
    it('loops what waits, and plays once what tells that something happened', () => {
       expect(names.filter((name) => FILMS[name].loop).sort()).toEqual(['catch', 'coin', 'fly', 'pay', 'snack', 'watch']);
-      expect(names.filter((name) => !FILMS[name].loop).sort()).toEqual(['board', 'caught', 'landed', 'pack', 'paid']);
+      expect(names.filter((name) => !FILMS[name].loop).sort()).toEqual(['board', 'caught', 'landed', 'pack', 'paid', 'thanks']);
    });
 });
 
@@ -150,6 +156,13 @@ describe('MoodengFilm', () => {
       expect(html).toContain('src="/first.webp"');
       expect(html).toContain('src="/sheet.webp"');
       expect(html).toContain('@keyframes moodeng-film-test');
+   });
+
+   it('waits on its first frame until it may play', () => {
+      motionOff(false);
+      const html = renderToStaticMarkup(createElement(MoodengFilm, { scene: scene(), play: false }));
+      expect(html).toContain('data-film-state="loading"');
+      expect(html).not.toContain('animation:');
    });
 
    it('shows one still picture, and no sheet, when motion is turned off', () => {

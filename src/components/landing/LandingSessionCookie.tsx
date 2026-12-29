@@ -4,6 +4,8 @@ import { useSelector } from 'react-redux';
 
 import { usePreKycGate } from '@/hooks/usePreKycGate';
 import { useWalletLast } from '@/hooks/useWalletLast';
+
+import { isGoodbye } from '@/lib/goodbyeGate';
 import { setLandingSessionCookie } from '@/lib/landingSessionCookie';
 import { isGuestEmail } from '@/lib/phoneAuth';
 import { getJourney } from '@/lib/verificationJourney';
@@ -20,8 +22,12 @@ export function LandingSessionCookie() {
 
    useEffect(() => {
       if (!signedIn || gate.isLoading) return;
+      // Turned down for good: there is nothing to continue, so the home page only offers "Sign out".
       const midFlow =
-         !user.userRole || isGuestEmail(user.email) || (user.userRole === 'borrower' && getJourney(user, gate.isGated, gate.v2, walletLast, gate.prescreen).stage !== 'verified');
+         !isGoodbye(user) &&
+         (!user.userRole ||
+            isGuestEmail(user.email) ||
+            (user.userRole === 'borrower' && getJourney(user, gate.isGated, gate.v2, walletLast, gate.prescreen).stage !== 'verified'));
       setLandingSessionCookie(midFlow ? 'continue' : 'signout', user.userRole);
    }, [signedIn, gate.isLoading, gate.isGated, gate.v2, walletLast, user]);
 

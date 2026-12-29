@@ -27,13 +27,9 @@ export const noCallYetLine = (s: SpendingState): string =>
       ? '⏸ No call yet: their money history is still being read.'
       : `⏸ No call yet, the answers are good: ${s.words}. Ask for the last 30 days of the account they spend from (like GCash).`;
 
-/** ✅ on a card while this is open: it says what is missing and asks once more. A person may still say yes. Pure. */
-export const callAnywayRows = (id: string): Array<Array<{ text: string; callback_data: string }>> => [
-   [
-      { text: '📞 Approve for call anyway', callback_data: `ps:call:${id}` },
-      { text: '↩️ Back', callback_data: `ps:back:${id}` }
-   ]
-];
-/** Telegram cuts a button's answer at 200 characters. Pure. */
-export const callAnywayAsk = (s: SpendingState): string =>
-   (s.state === 'checking' ? 'Their money history is still being read. Approve for a call anyway?' : `Not seen yet: ${s.words}. Approve for a call anyway?`).slice(0, 200);
+/** ✅ on a card while this is open: no yes (George, 2026-12-29). Telegram cuts a button's answer at 200 characters. Pure. */
+export const callLockedLine = (s: SpendingState): string => {
+   const end = ' Only George can make an exception, on their page in Admin.';
+   const why = s.state === 'checking' ? 'No call yet: their money history is still being read. Try again in 15 minutes.' : `No call yet: ${s.words}.`;
+   return `${why.length + end.length > 200 ? `${why.slice(0, 199 - end.length)}…` : why}${end}`;
+};

@@ -845,5 +845,8 @@ export const thPapers: Record<string, string> = {
    'I have nothing else to send': 'ฉันไม่มีอย่างอื่นจะส่งแล้ว',
    'Or keep the limit you have': 'หรือใช้วงเงินเดิมของคุณ',
    'No more documents. Your limit stays the same.': 'ไม่ต้องส่งเอกสารเพิ่ม วงเงินของคุณเท่าเดิม',
-   'Keep my limit': 'ใช้วงเงินเดิม'
+   'Keep my limit': 'ใช้วงเงินเดิม',
+   // The goodbye screen (src/components/goodbye)
+   'Take care of yourself.': 'ดูแลตัวเองด้วยนะ',
+   'Delete my account': 'ลบบัญชีของฉัน'
 };
