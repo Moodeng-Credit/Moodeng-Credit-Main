@@ -446,11 +446,10 @@ main[data-paper-room] .ptb {
    line-height: 1.3;
 }
 .lab-2 q {
+   /* All of it, at most 90 letters: a line of a history ends with its amount. */
    display: block;
-   overflow: hidden;
    color: var(--bento-ink);
-   font: 800 16px/1.3 var(--bento-body);
+   font: 700 14px/1.35 var(--bento-body);
    font-variant-numeric: tabular-nums;
-   text-overflow: ellipsis;
-   white-space: nowrap;
+   overflow-wrap: anywhere;
 }
