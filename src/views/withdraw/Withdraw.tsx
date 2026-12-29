@@ -32,8 +32,9 @@ import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { FILMS } from '@/components/waiting/films';
 import { preloadFilms } from '@/components/waiting/filmLoad';
+import { FlightStage } from '@/components/waiting/FlightStage';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
-import { SEND_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
+import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
@@ -1254,12 +1255,13 @@ function NotArrivedHelp({ exchange, address, txHash }: { exchange: string; addre
 const SEND_STEPS = ['Preparing your wallet', 'Sending your USDC', 'Confirming on Base'] as const;
 const SEND_STEP_2_AT_MS = 2500; // advance to "Sending your USDC"
 const SEND_STEP_3_AT_MS = 5500; // then to "Confirming on Base" (+3000ms)
-const SEND_SLOW_AT_MS = 20_000; // still going: the hippo sits down with a cup
-// One small film that follows the steps (was four still pictures that swapped with a hop): the hippo
-// puts the coin in the envelope → folds it into a paper plane and throws it → looks after it and waves
-// → sits down with a cup when a send is slow. The happy jump is kept for the "Sent!" screen, which
-// shows only once the app knows the send went through (sendFilmName).
+const SEND_SLOW_AT_MS = 20_000; // still going: the hippo gets the popcorn out
+// One small film that follows the steps: the hippo puts the coin in the envelope and folds it into a
+// paper plane → the plane grows and the hippo hops on → it flies through the clouds for as long as the
+// send takes → it gets the popcorn out when a send is slow. The landing with the happy jump is kept for
+// the "Sent!" screen, which shows only once the app knows the send went through (sendFilmName).
 const SEND_FILMS = SEND_FILM_NAMES.map((name) => FILMS[name]);
+const SEND_LATER_FILMS = SEND_LATER_FILM_NAMES.map((name) => FILMS[name]);
 /** Fetches the cash-out films when Send is about to be tapped (never on the first page load). */
 function usePreloadSendFilms(when: boolean) {
    useEffect(() => {
@@ -1290,10 +1292,10 @@ function SendProgressOverlay({
    const succeeded = phase === 'success';
    const ToLogo = SENT_TO_LOGOS[exchange];
    const [activeStep, setActiveStep] = useState(0);
-   // Past SEND_SLOW_AT_MS: the hippo sits down + "taking a bit longer", so a slow first send still shows life.
+   // Past SEND_SLOW_AT_MS: the hippo gets the popcorn out + "taking a bit longer", so a slow first send still shows life.
    const [slow, setSlow] = useState(false);
-   // The paper plane is thrown once per send; after that the hippo looks after it.
-   const [thrown, setThrown] = useState(false);
+   // The hippo hops on the paper plane once per send; after that it flies.
+   const [boarded, setBoarded] = useState(false);
 
    // Auto-advance the first two steps on a timer while the send is in flight. Reset + rearm
    // whenever we (re)enter the progress phase; the success view ignores this.
@@ -1301,7 +1303,7 @@ function SendProgressOverlay({
       if (succeeded) return;
       setActiveStep(0);
       setSlow(false);
-      setThrown(false);
+      setBoarded(false);
       const timers = [
          setTimeout(() => setActiveStep(1), SEND_STEP_2_AT_MS),
          setTimeout(() => setActiveStep(2), SEND_STEP_3_AT_MS),
@@ -1309,6 +1311,13 @@ function SendProgressOverlay({
       ];
       return () => timers.forEach(clearTimeout);
    }, [succeeded]);
+
+   const filmName = sendFilmName({ phase, activeStep, slow, boarded });
+   const flying = isFlying(filmName);
+   // In the air: now fetch the two films that may come next (the happy end, the slow wait).
+   useEffect(() => {
+      if (flying) preloadFilms(SEND_LATER_FILMS);
+   }, [flying]);
 
    // Done: the same celebration as the other "you did it" moments (confetti, cheering hippo, popping
    // check). The paper-plane hippo says "sent"; the step ticks are gone, they were progress detail.
@@ -1320,8 +1329,8 @@ function SendProgressOverlay({
          >
             <div className="mx-auto flex min-h-full w-full max-w-[480px] flex-col">
                <StepCelebration
-                  image={FILMS.cheer.still}
-                  art={<MoodengFilm scene={FILMS[sendFilmName({ phase, activeStep, slow, thrown })]} size={160} />}
+                  image={FILMS.landed.still}
+                  art={<MoodengFilm scene={FILMS[filmName]} size={190} />}
                   title="Sent!"
                   subtitle="Lands in a few minutes."
                   stats={[
@@ -1347,23 +1356,17 @@ function SendProgressOverlay({
       );
    }
 
-   const filmName = sendFilmName({ phase, activeStep, slow, thrown });
    return (
       <div
          className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto px-[24px] bg-gradient-to-b from-[#fff1c2] via-[#fffaf0] to-[#fffaf0] dark:from-[#2a2110] dark:via-[#16120c] dark:to-[#100d17]"
          style={{ fontFamily: FONT }}
       >
          <div className="my-auto flex w-full max-w-[360px] flex-col items-center py-[24px] text-center" aria-live="polite">
-            {/* A stage of one fixed size: the hippo's feet stay on the same spot from film to film. */}
-            <span className="relative flex h-[180px] w-[180px] items-end justify-center" aria-hidden="true">
-               <span className="absolute bottom-[1px] h-[14px] w-[104px] rounded-[50%] bg-[#594d65]/20 blur-[5px] dark:bg-black/40" />
-               <MoodengFilm
-                  className={filmName === 'wait' ? 'connect-hippo-jump' : ''}
-                  onEnd={filmName === 'throw' ? () => setThrown(true) : undefined}
-                  scene={FILMS[filmName]}
-               />
-            </span>
-            <h2 className="mt-[14px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#2b2116] dark:text-[#f5efe3]">
+            {/* A sky of one fixed size. The four films share one frame, so the hippo and the plane stay on their spot from film to film. */}
+            <FlightStage calm={filmName === 'snack'} flying={flying}>
+               <MoodengFilm onEnd={filmName === 'board' ? () => setBoarded(true) : undefined} scene={FILMS[filmName]} size={198} />
+            </FlightStage>
+            <h2 className="mt-[16px] text-[28px] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#2b2116] dark:text-[#f5efe3]">
                {amount > 0 ? `Sending ${amount} USDC…` : 'Sending your USDC…'}
             </h2>
             <p className="mt-[4px] text-[15px] leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">{`To ${exchange}. Keep this screen open.`}</p>

@@ -30,9 +30,18 @@ export type FilmScene = {
    fps: number;
    /** true: starts again after the last step. false: plays once and stays on the last frame. */
    loop: boolean;
+   /** Only for a film that plays once: a small calm loop that goes on after the last step. */
+   tail?: readonly FilmStep[];
 };
 
-export type FilmTimeline = { name: string; css: string; totalMs: number; lastFrame: number };
+export type FilmTimeline = {
+   name: string;
+   css: string;
+   totalMs: number;
+   lastFrame: number;
+   /** The calm loop after a film that plays once (if the scene has one). Its keyframes are part of `css`. */
+   tail?: { name: string; totalMs: number };
+};
 
 const frameOf = (step: FilmStep) => (typeof step === 'number' ? step : step[0]);
 const round = (value: number) => Math.round(value * 1000) / 1000;
@@ -44,20 +53,35 @@ export function frameTransform(scene: Pick<FilmScene, 'cols' | 'rows'>, frame: n
    return `translate3d(${round((-col * 100) / scene.cols)}%, ${round((-row * 100) / scene.rows)}%, 0)`;
 }
 
-/** The CSS keyframes that play a scene. Each frame stays until the next one starts (no sliding). */
-export function filmTimeline(scene: FilmScene): FilmTimeline {
+function keyframes(scene: FilmScene, name: string, steps: readonly FilmStep[]) {
    const frameMs = 1000 / scene.fps;
-   const times = scene.steps.map((step) => (typeof step === 'number' ? frameMs : step[1]));
+   const times = steps.map((step) => (typeof step === 'number' ? frameMs : step[1]));
    const totalMs = times.reduce((sum, ms) => sum + ms, 0);
-   const lastFrame = frameOf(scene.steps[scene.steps.length - 1]);
+   const lastFrame = frameOf(steps[steps.length - 1]);
    const lines: string[] = [];
    let at = 0;
-   scene.steps.forEach((step, index) => {
+   steps.forEach((step, index) => {
       lines.push(`${round((at / totalMs) * 100)}% { transform: ${frameTransform(scene, frameOf(step))}; }`);
       at += times[index];
    });
    // The end: a film that plays once rests on its last frame.
    lines.push(`100% { transform: ${frameTransform(scene, lastFrame)}; }`);
+   return { css: `@keyframes ${name} { ${lines.join(' ')} }`, totalMs: Math.round(totalMs), lastFrame };
+}
+
+/** The CSS keyframes that play a scene. Each frame stays until the next one starts (no sliding). */
+export function filmTimeline(scene: FilmScene): FilmTimeline {
    const name = `moodeng-film-${scene.name}`;
-   return { name, css: `@keyframes ${name} { ${lines.join(' ')} }`, totalMs: Math.round(totalMs), lastFrame };
+   const main = keyframes(scene, name, scene.steps);
+   if (scene.loop || !scene.tail?.length) return { name, ...main };
+   const tailName = `${name}-tail`;
+   const tail = keyframes(scene, tailName, scene.tail);
+   return { name, ...main, css: `${main.css} ${tail.css}`, tail: { name: tailName, totalMs: tail.totalMs } };
+}
+
+/** The CSS `animation` value that plays a timeline: once or as a loop, and then its calm tail if it has one. */
+export function filmAnimation(timeline: FilmTimeline, loop: boolean): string {
+   const main = `${timeline.name} ${timeline.totalMs}ms step-end ${loop ? 'infinite' : '1 forwards'}`;
+   if (loop || !timeline.tail) return main;
+   return `${main}, ${timeline.tail.name} ${timeline.tail.totalMs}ms step-end ${timeline.totalMs}ms infinite`;
 }

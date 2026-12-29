@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react';
 
 import { useFilmStill } from '@/components/waiting/filmLoad';
 import { FILM_HIPPO_HEIGHT } from '@/components/waiting/films';
-import { filmTimeline } from '@/components/waiting/filmTimeline';
+import { filmAnimation, filmTimeline } from '@/components/waiting/filmTimeline';
 import type { FilmScene } from '@/components/waiting/filmTimeline';
 
 /**
@@ -52,7 +52,7 @@ export function MoodengFilm({
                   className="absolute left-0 top-0 max-w-none"
                   draggable={false}
                   key={scene.name}
-                  onAnimationEnd={scene.loop ? undefined : onEnd}
+                  onAnimationEnd={scene.loop ? undefined : (event) => event.animationName === timeline.name && onEnd?.()}
                   onLoad={() => setLoadedSrc(scene.src)}
                   src={scene.src}
                   style={{
@@ -60,9 +60,7 @@ export function MoodengFilm({
                      height: `${scene.rows * 100}%`,
                      opacity: playing ? 1 : 0,
                      willChange: 'transform',
-                     animation: playing
-                        ? `${timeline.name} ${timeline.totalMs}ms step-end ${scene.loop ? 'infinite' : '1 forwards'}`
-                        : undefined
+                     animation: playing ? filmAnimation(timeline, scene.loop) : undefined
                   }}
                />
             </>

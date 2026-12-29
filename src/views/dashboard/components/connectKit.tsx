@@ -536,7 +536,7 @@ export function StepCelebration({
                   />
                ))}
                {art ? (
-                  <span className="relative flex h-[204px] w-[200px] items-end justify-center">{art}</span>
+                  <span className="relative flex min-h-[204px] min-w-[200px] items-end justify-center">{art}</span>
                ) : (
                   <img
                      alt=""

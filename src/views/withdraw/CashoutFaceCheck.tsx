@@ -55,7 +55,8 @@ const SECONDARY_BUTTON_CLASS =
 
 type LocationState = { url?: string; returnTo?: string } | null;
 
-export default function CashoutFaceCheck() {
+/** `preview`: only for /withdraw/face-check-preview (local look at the waiting screen; it checks nothing). */
+export default function CashoutFaceCheck({ preview = false }: { preview?: boolean } = {}) {
    const navigate = useNavigate();
    const location = useLocation();
    const [searchParams] = useSearchParams();
@@ -142,7 +143,7 @@ export default function CashoutFaceCheck() {
       []
    );
 
-   if (!scanUrl && searchParams.get('kind') !== 'cashout') {
+   if (!preview && !scanUrl && searchParams.get('kind') !== 'cashout') {
       // Reached with nothing to check (e.g. a stale bookmark) — nothing to do here.
       return <Navigate to={returnTo} replace />;
    }

@@ -3,11 +3,14 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
 /**
  * The Moodeng films of the money screens: one hippo, one light, one size.
  *
- *   pack  → throw → watch      cash out is being sent (never shows the money as arrived)
- *   wait                       a slow send: the hippo sits down with a cup
- *   cheer                      the app knows it worked: "Sent!"
+ *   pack → board → fly         cash out is being sent: the coin goes into the envelope, the envelope
+ *                              becomes a paper plane, the plane grows, the hippo hops on and flies
+ *                              (it is on its way; it never shows the money as arrived)
+ *   snack                      a slow send: still flying, with popcorn
+ *   landed                     the app knows it worked: "Sent!" (jump, coins, the plane beside it)
+ *   watch                      looking out for a transfer that is on its way
  *   catch → caught             waiting for money to come in, then (only once it is there) the coin lands
- *   pay   → paid               paying back, then (only once it is paid) the full money box
+ *   pay   → paid               paying back, then (only once it is paid) coins rain into the money box
  *   coin                       a small turning coin for short "working on it" moments
  *
  * The sheets live in public/hippos/film. Frame numbers start at 0 and count along the rows.
@@ -17,31 +20,112 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
 export const FILM_HIPPO_HEIGHT = 300;
 
 const DIR = '/hippos/film';
-const SEND_SHEET = { src: `${DIR}/send.webp`, w: 276, h: 312, cols: 4, rows: 4 } as const;
+// The four films of the flight share one frame: the plane's tail is at the same spot in each, so
+// one film follows the other without a jump.
+const FLIGHT_FRAME = { w: 336, h: 332 } as const;
 
-/** Getting it ready: a gold coin goes into the purple envelope, a gold heart seals it. Plays once. */
+/** Getting it ready: a gold coin goes into the purple envelope, a gold heart seals it, it is folded into a paper plane. Plays once. */
 const pack: FilmScene = {
-   ...SEND_SHEET,
+   ...FLIGHT_FRAME,
    name: 'pack',
-   first: `${DIR}/send-pack-first.webp`,
-   still: `${DIR}/send-pack-still.webp`,
-   steps: [[0, 350], 1, 2, [3, 160], [4, 160], 5, [6, 320], 7],
+   src: `${DIR}/pack.webp`,
+   first: `${DIR}/pack-first.webp`,
+   still: `${DIR}/pack-still.webp`,
+   cols: 4,
+   rows: 3,
+   steps: [[0, 350], 1, 2, [3, 160], [4, 160], 5, [6, 320], [7, 260], 8, 9, 10],
    fps: 10,
    loop: false
 };
 
-/** On its way: the envelope is folded into a paper plane and thrown. Plays once. */
-const throwPlane: FilmScene = {
-   ...SEND_SHEET,
-   name: 'throw',
-   first: `${DIR}/send-throw-first.webp`,
-   still: `${DIR}/send-throw-still.webp`,
-   steps: [[8, 200], 9, 10, [11, 180], 12, 13, [14, 300]],
+/** On its way: the paper plane grows, the hippo hops on and takes the pouch of coins along. Plays once. */
+const board: FilmScene = {
+   ...FLIGHT_FRAME,
+   name: 'board',
+   src: `${DIR}/board.webp`,
+   first: `${DIR}/board-first.webp`,
+   still: `${DIR}/board-still.webp`,
+   cols: 4,
+   rows: 3,
+   steps: [[0, 220], 1, 2, 3, [4, 180], [5, 130], [6, 150], [7, 160], 8, [9, 200], 10],
+   fps: 9,
+   loop: false
+};
+
+/** The long wait: the hippo rides the plane, waves and smiles at us. A loop; the clouds around it do the flying. */
+const fly: FilmScene = {
+   ...FLIGHT_FRAME,
+   name: 'fly',
+   src: `${DIR}/fly.webp`,
+   first: `${DIR}/fly-first.webp`,
+   still: `${DIR}/fly-still.webp`,
+   cols: 3,
+   rows: 3,
+   steps: [
+      [0, 1100],
+      [1, 170],
+      [2, 700],
+      [1, 170],
+      [0, 900],
+      [3, 260],
+      [4, 900],
+      [5, 300],
+      [0, 1200],
+      [6, 170],
+      [7, 170],
+      [8, 500],
+      [7, 170],
+      [8, 400],
+      [6, 170]
+   ],
+   fps: 8,
+   loop: true
+};
+
+/** Taking a bit longer: still in the air, calm, with popcorn (one gets thrown up and caught). A slow loop. */
+const snack: FilmScene = {
+   ...FLIGHT_FRAME,
+   name: 'snack',
+   src: `${DIR}/snack.webp`,
+   first: `${DIR}/snack-first.webp`,
+   still: `${DIR}/snack-first.webp`,
+   cols: 4,
+   rows: 3,
+   steps: [[0, 900], 1, [2, 260], [3, 420], [4, 900], [3, 300], [4, 700], [5, 800], [6, 170], [7, 170], [8, 500], [9, 1100]],
+   fps: 8,
+   loop: true
+};
+
+/** It worked: landed, a high jump with the arms up, coins and sparkles fly, the plane beside it. Then it waves. */
+const landed: FilmScene = {
+   name: 'landed',
+   src: `${DIR}/landed.webp`,
+   first: `${DIR}/landed-first.webp`,
+   still: `${DIR}/landed-still.webp`,
+   w: 336,
+   h: 372,
+   cols: 3,
+   rows: 3,
+   steps: [
+      [0, 260],
+      [1, 150],
+      [2, 110],
+      [3, 190],
+      [4, 130],
+      [5, 150],
+      [6, 260]
+   ],
+   tail: [
+      [7, 520],
+      [8, 380],
+      [7, 420],
+      [6, 380]
+   ],
    fps: 10,
    loop: false
 };
 
-/** Still on its way: the hippo looks after the plane and waves. A calm loop of about five seconds. */
+/** A transfer is on its way: the hippo looks out for it and waves. A calm loop of about five seconds. */
 const watch: FilmScene = {
    name: 'watch',
    src: `${DIR}/watch.webp`,
@@ -54,36 +138,6 @@ const watch: FilmScene = {
    steps: [[0, 600], 1, 2, [3, 900], [4, 130], [5, 1100], 6, 7, 8, 9, 8, 9, 10, 11, [12, 500]],
    fps: 10,
    loop: true
-};
-
-/** Taking a bit longer: the hippo sits down with a purple cup. A slow loop. */
-const wait: FilmScene = {
-   name: 'wait',
-   src: `${DIR}/wait.webp`,
-   first: `${DIR}/wait-first.webp`,
-   still: `${DIR}/wait-first.webp`,
-   w: 268,
-   h: 280,
-   cols: 3,
-   rows: 3,
-   steps: [[0, 900], 1, 2, [3, 1200], 2, 1, [0, 700], 4, 5, 6, [7, 1400], 6, 5, 4],
-   fps: 8,
-   loop: true
-};
-
-/** It worked: a happy jump that lands in a thumbs up. Plays once and stays there. */
-const cheer: FilmScene = {
-   name: 'cheer',
-   src: `${DIR}/cheer.webp`,
-   first: `${DIR}/cheer-first.webp`,
-   still: `${DIR}/cheer-still.webp`,
-   w: 244,
-   h: 380,
-   cols: 4,
-   rows: 3,
-   steps: [[0, 180], 1, [2, 140], 3, 4, [5, 130], 6, 7, [8, 140], 9, 10, 11],
-   fps: 12,
-   loop: false
 };
 
 /** Waiting for money to come in: the hippo holds an open purple pouch and looks out for it. A loop. */
@@ -131,17 +185,23 @@ const pay: FilmScene = {
    loop: true
 };
 
-/** Paid: the hippo lifts the full money box and holds it out, proud. Plays once. */
+/** Paid: gold coins rain into the money box, the hippo jumps with it, then hugs it and sways. */
 const paid: FilmScene = {
    name: 'paid',
    src: `${DIR}/paid.webp`,
    first: `${DIR}/paid-first.webp`,
    still: `${DIR}/paid-still.webp`,
-   w: 224,
-   h: 312,
-   cols: 3,
-   rows: 2,
-   steps: [[0, 200], 1, [2, 260], 3, [4, 700], 5],
+   w: 300,
+   h: 366,
+   cols: 4,
+   rows: 3,
+   steps: [[0, 200], 1, 2, [3, 220], [4, 110], [5, 120], [6, 200], [7, 130], [8, 200]],
+   tail: [
+      [9, 700],
+      [10, 160],
+      [9, 500],
+      [11, 600]
+   ],
    fps: 9,
    loop: false
 };
@@ -162,5 +222,5 @@ const coin: FilmScene = {
    loop: true
 };
 
-export const FILMS = { pack, throw: throwPlane, watch, wait, cheer, catch: catchLoop, caught, pay, paid, coin } as const;
+export const FILMS = { pack, board, fly, snack, landed, watch, catch: catchLoop, caught, pay, paid, coin } as const;
 export type FilmName = keyof typeof FILMS;

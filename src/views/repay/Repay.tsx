@@ -2599,8 +2599,8 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
-                  {/* Shown only here, once the payment is recorded: the hippo holds up the full money box. */}
-                  <MoodengFilm scene={FILMS.paid} size={164} />
+                  {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
+                  <MoodengFilm scene={FILMS.paid} size={176} />
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -2666,8 +2666,8 @@ export default function Repay() {
          return (
             <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
                <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center">
-                  {/* Shown only here, once the payment is recorded: the hippo holds up the full money box. */}
-                  <MoodengFilm scene={FILMS.paid} size={164} />
+                  {/* Shown only here, once the payment is recorded: coins rain into the money box, the hippo jumps with it. */}
+                  <MoodengFilm scene={FILMS.paid} size={176} />
                   <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
                   <div className="flex flex-col items-center">
                      <span className="text-[40px] font-extrabold leading-[44px]">
@@ -3518,7 +3518,8 @@ export default function Repay() {
             <Card>
                <StepHead
                   image={FILMS.catch.still}
-                  art={<MoodengFilm scene={FILMS.catch} size={80} />}
+                  art={<MoodengFilm scene={FILMS.catch} size={152} />}
+                  stacked
                   title="Waiting for your USDC"
                   subtitle="Can take up to 30 minutes. Shows here by itself."
                />

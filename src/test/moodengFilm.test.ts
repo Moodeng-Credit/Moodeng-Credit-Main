@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FILMS } from '@/components/waiting/films';
 import type { FilmName } from '@/components/waiting/films';
-import { filmTimeline, frameTransform } from '@/components/waiting/filmTimeline';
+import { filmAnimation, filmTimeline, frameTransform } from '@/components/waiting/filmTimeline';
 import type { FilmScene } from '@/components/waiting/filmTimeline';
 import { MoodengFilm } from '@/components/waiting/MoodengFilm';
-import { SEND_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
+import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '@/components/waiting/sendFilm';
 
 const scene = (over: Partial<FilmScene> = {}): FilmScene => ({
    name: 'test',
@@ -65,7 +65,7 @@ describe('the films', () => {
 
    it.each(names)('%s: every frame is in the sheet, and its pictures are in the app', (name) => {
       const film = FILMS[name];
-      for (const step of film.steps) {
+      for (const step of [...film.steps, ...(film.tail ?? [])]) {
          const frame = typeof step === 'number' ? step : step[0];
          expect(frame).toBeGreaterThanOrEqual(0);
          expect(frame).toBeLessThan(film.cols * film.rows);
@@ -78,39 +78,57 @@ describe('the films', () => {
    });
 
    it('loops what waits, and plays once what tells that something happened', () => {
-      expect(names.filter((name) => FILMS[name].loop).sort()).toEqual(['catch', 'coin', 'pay', 'wait', 'watch']);
-      expect(names.filter((name) => !FILMS[name].loop).sort()).toEqual(['caught', 'cheer', 'pack', 'paid', 'throw']);
+      expect(names.filter((name) => FILMS[name].loop).sort()).toEqual(['catch', 'coin', 'fly', 'pay', 'snack', 'watch']);
+      expect(names.filter((name) => !FILMS[name].loop).sort()).toEqual(['board', 'caught', 'landed', 'pack', 'paid']);
    });
 });
 
 describe('cash-out: the happy film plays only on success', () => {
-   const steps = [0, 1, 2];
    const flags = [false, true];
 
-   it('never cheers while the send is still running', () => {
-      for (const activeStep of steps)
+   it('never shows the landing while the send is still running', () => {
+      for (const activeStep of [0, 1, 2])
          for (const slow of flags)
-            for (const thrown of flags) expect(sendFilmName({ phase: 'progress', activeStep, slow, thrown })).not.toBe('cheer');
+            for (const boarded of flags) expect(sendFilmName({ phase: 'progress', activeStep, slow, boarded })).not.toBe('landed');
    });
 
-   it('cheers once the app knows it went through, whatever the timers say', () => {
-      for (const activeStep of steps)
+   it('lands once the app knows it went through, whatever the timers say', () => {
+      for (const activeStep of [0, 1, 2])
          for (const slow of flags)
-            for (const thrown of flags) expect(sendFilmName({ phase: 'success', activeStep, slow, thrown })).toBe('cheer');
+            for (const boarded of flags) expect(sendFilmName({ phase: 'success', activeStep, slow, boarded })).toBe('landed');
    });
 
-   it('tells the sending story in order', () => {
-      expect(sendFilmName({ phase: 'progress', activeStep: 0, slow: false, thrown: false })).toBe('pack');
-      expect(sendFilmName({ phase: 'progress', activeStep: 1, slow: false, thrown: false })).toBe('throw');
-      expect(sendFilmName({ phase: 'progress', activeStep: 1, slow: false, thrown: true })).toBe('watch');
-      // The throw film did not load in time: the hippo still moves on.
-      expect(sendFilmName({ phase: 'progress', activeStep: 2, slow: false, thrown: false })).toBe('watch');
-      expect(sendFilmName({ phase: 'progress', activeStep: 2, slow: true, thrown: true })).toBe('wait');
+   it('follows the steps of the send: pack, hop on, fly, popcorn when slow', () => {
+      expect(sendFilmName({ phase: 'progress', activeStep: 0, slow: false, boarded: false })).toBe('pack');
+      expect(sendFilmName({ phase: 'progress', activeStep: 1, slow: false, boarded: false })).toBe('board');
+      expect(sendFilmName({ phase: 'progress', activeStep: 1, slow: false, boarded: true })).toBe('fly');
+      // The hop-on film did not load in time: the hippo still moves on.
+      expect(sendFilmName({ phase: 'progress', activeStep: 2, slow: false, boarded: false })).toBe('fly');
+      expect(sendFilmName({ phase: 'progress', activeStep: 2, slow: true, boarded: true })).toBe('snack');
+      expect(isFlying('fly') && isFlying('snack')).toBe(true);
+      expect(isFlying('pack') || isFlying('board') || isFlying('landed')).toBe(false);
    });
 
-   it('fetches the films of the whole send ahead (pack and throw share one sheet)', () => {
-      expect([...SEND_FILM_NAMES].sort()).toEqual(['cheer', 'pack', 'wait', 'watch']);
-      expect(FILMS.throw.src).toBe(FILMS.pack.src);
+   it('fetches the first films ahead and the later ones only once the plane flies', () => {
+      expect([...SEND_FILM_NAMES]).toEqual(['pack', 'board', 'fly']);
+      expect([...SEND_LATER_FILM_NAMES].sort()).toEqual(['landed', 'snack']);
+   });
+
+   it('keeps the hippo and the plane on their spot from film to film (one frame for the flight)', () => {
+      for (const name of ['pack', 'board', 'fly', 'snack'] as const) expect([FILMS[name].w, FILMS[name].h]).toEqual([336, 332]);
+   });
+
+   it('plays the happy films once and then a calm loop', () => {
+      for (const name of ['landed', 'paid'] as const) {
+         const timeline = filmTimeline(FILMS[name]);
+         expect(timeline.tail?.name).toBe(`moodeng-film-${name}-tail`);
+         expect(timeline.css).toContain(`@keyframes moodeng-film-${name}-tail`);
+         const animation = filmAnimation(timeline, false);
+         expect(animation).toContain(`${timeline.name} ${timeline.totalMs}ms step-end 1 forwards`);
+         // The calm loop starts when the film has ended.
+         expect(animation).toContain(`${timeline.tail?.name} ${timeline.tail?.totalMs}ms step-end ${timeline.totalMs}ms infinite`);
+      }
+      expect(filmTimeline(FILMS.fly).tail).toBeUndefined();
    });
 });
 
