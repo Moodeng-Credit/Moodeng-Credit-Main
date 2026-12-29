@@ -2,7 +2,7 @@ import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
 import { surelyTheirs } from './nameLevel.ts';
 import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
-import { askedTooOften, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded } from './stillNeeded.ts';
+import { askedTooOften, HISTORY, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded, weHold } from './stillNeeded.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
 // per send after the AI read it, asked on the link's page and the home screen (migration 20261217190000). Saved in
@@ -105,6 +105,26 @@ const papersTouched = (q: Pick<ProofQuestion, 'item' | 'en'>, items: Item[]): st
    return [...new Set([item ? paperOf(item) : null, paperInWords(q.en)].filter((p): p is string => !!p))];
 };
 
+/**
+ * Words that ask them to send something, whatever "kind" the model gave the question. "Did you send …" and "who do you
+ * send …" ask about money they moved, not for a paper.
+ */
+const SENDS = /(?<!\b(?:did|do) you (?:\w+ )?)\b(?:send|sending|resend|re-send|upload|attach|provide|share|submit)\b/i;
+/** A request to show the pay arriving is for "where your pay arrives", a paper of its own: never for the month of history. */
+const PAY_ARRIVES = /\bpay (?:arriv\w*|goes into|land\w*|coming in)\b|\bpaid in cash\b|\bwhich account\b|\bsalary\b|\bpayroll\b/i;
+type Asked = { en: string; kind: 'text' | 'file'; item?: string | null };
+/**
+ * The paper a request to send is for: the one its words name, else the one of its item. Null = it does not ask them
+ * to send anything, or it is no paper of the rule. Pure.
+ */
+export const paperWanted = (q: Asked, items: Item[]): string | null => {
+   if (q.kind !== 'file' && !SENDS.test(q.en)) return null;
+   const named = paperInWords(q.en);
+   if (named === HISTORY && PAY_ARRIVES.test(q.en)) return 'papers_pay_lands';
+   const item = items.find((i) => i.id === q.item);
+   return named ?? (item ? paperOf(item) : null);
+};
+
 /** What the model sent, as at most 2 clean questions with ids q1, q2. Without a paper to add files to, words only.
  * `keep` = which of them may be asked, looked at before the two are taken. Pure. */
 export const parseProofQuestions = (
@@ -194,6 +214,27 @@ export const writeProofQuestions = async (
       if (input.notAsked && !input.notAsked.some((n) => n.paper === paper)) input.notAsked.push(notAskedOf(needed, paper));
       return true;
    };
+   /** We hold it, complete (the one list): nobody is asked to send it again, whatever the model or a check of ours wrote. */
+   const held = (q: Asked): boolean => {
+      const paper = needed ? paperWanted(q, input.items) : null;
+      if (!paper || !weHold(needed, paper)) return false;
+      console.log(JSON.stringify({ event: 'proof_question_not_asked', why: 'on_file', paper }));
+      return true;
+   };
+   // Rows of this link with a file the reader did not get (callFollowups.ts turns them "unseen"): a person reads those
+   // files first, and nothing is asked about them.
+   const unseen = new Set((input.read.marks ?? []).filter((m) => m.mark === 'unseen').map((m) => m.item));
+   const unseenPapers = new Set(
+      input.items
+         .filter((i) => unseen.has(i.id))
+         .map((i) => paperOf(i))
+         .filter((p): p is string => !!p)
+   );
+   const notRead = (q: Asked): boolean =>
+      unseen.size > 0 &&
+      ((!!q.item && unseen.has(q.item)) ||
+         papersTouched({ item: q.item ?? null, en: q.en }, input.items).some((p) => unseenPapers.has(p)) ||
+         (!q.item && (q.kind === 'file' || SENDS.test(q.en))));
    // The history on this link, unless they told us they can't send it.
    const historyItem = input.items.find((i) => i.kind === 'proof' && paperOf(i) === HISTORY && !input.answers[i.id]?.missing);
    const words = historyItem && daysReady && itemTakes(historyItem.id, historyAccount(needed)) ? historyAsk(needed) : null;
@@ -212,7 +253,8 @@ export const writeProofQuestions = async (
    // A plain request for the history is also dropped when the fixed sentence about its days goes out.
    const ready = readyAsks(input.read).filter((ask) => {
       const paper = paperInWords(ask);
-      return !enough(paper) && !(history.length && paper === HISTORY && /^please send\b/i.test(ask));
+      const own: Asked = { en: ask, kind: /^please send\b/i.test(ask) ? 'file' : 'text', item: null };
+      return !enough(paper) && !(history.length && paper === HISTORY && /^please send\b/i.test(ask)) && !held(own) && !notRead(own);
    });
    // Nothing open and the read is clean: nobody is asked something for the sake of asking.
    if (!ready.length && input.read.worry === 'none') return withHistory([]);
@@ -246,7 +288,7 @@ export const writeProofQuestions = async (
       const list = parseProofQuestions(out, input.items, ready, input.idName ?? null, (q) => {
          // Every paper it touches is looked at, so each one asked too often gets its line for the team.
          const stopped = papersTouched(q, input.items).map(enough).some(Boolean);
-         return !stopped && !(history.length && paperAsked(q, input.items) === HISTORY);
+         return !stopped && !held(q) && !notRead(q) && !(history.length && paperAsked(q, input.items) === HISTORY);
       });
       // Our own check found something open, they wrote nothing that could explain it, and the model still asked nothing.
       const wrote = Object.values(input.answers).some((a) => a?.text?.trim());
@@ -281,7 +323,8 @@ export const withQuestionAnswers = <R extends { items: unknown; answers: unknown
       answers[id] = { text: said };
       if (q.ready && bills.length === 1 && /has the name .+ on it\. Who is that/i.test(q.team)) answers[bills[0].id] = { ...answers[bills[0].id], text: `${BILL_OTHER.trim()} ${said}` };
    }
-   // The newest files first: the reader takes 10, and the one we just asked for must be among them.
+   // The files we asked for first: when a link has more files than one read takes, the reader leaves out the oldest of
+   // the others (callFollowups.ts overTheLimit).
    const files = (Array.isArray(row.files) ? row.files : []) as Array<{ ask?: string }>;
    return {
       ...row,

@@ -775,12 +775,48 @@ Reply with JSON only: {"lines":["",""],"worry":"none","why":[],"papers":[{"n":1,
 export const followupReadSystem = (definitions = false): string => withScoringIncomeDefinitions(READ_PROMPT, definitions === true);
 
 const READABLE = /^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/;
-const MAX_FILES = 10;
+/**
+ * One read takes this many files. A link holds 30 at most. Not more than 20: with over 20 pictures in one request the
+ * backup reader accepts only small pictures, and a phone screenshot is not small.
+ */
+const MAX_FILES = 20;
 const MAX_BYTES = 14 * 1024 * 1024;
+
+/**
+ * The files left out when a link has more than one read takes: the oldest. A link keeps its files in the order they
+ * came, and withQuestionAnswers (proofQuestions.ts) puts the answers to our own questions first, so the oldest are the
+ * first that are not such an answer, and only then the first answers. Files of a kind the AI cannot read do not count.
+ * Returns the paths left out. Pure.
+ */
+export const overTheLimit = (files: Array<{ path: string; mime?: string; ask?: string }>, max = MAX_FILES): Set<string> => {
+   const readable = files.filter((f) => READABLE.test((f.mime ?? '').toLowerCase()));
+   const over = readable.length - max;
+   if (over <= 0) return new Set();
+   const oldestFirst = [...readable.filter((f) => !f.ask), ...readable.filter((f) => f.ask)];
+   return new Set(oldestFirst.slice(0, over).map((f) => f.path));
+};
+
+/**
+ * A paper with a file the AI did not get because of the limits (more files than one read takes, too big together, or it
+ * did not load) is never "missing" by the AI's word: what looks missing may be in that file. It turns "unseen": the
+ * database then leaves the link to a person (app_private.link_mark) and nobody asks for it again (proofQuestions.ts).
+ * "ok" and "problem" stay as they are. Pure.
+ */
+export const unseenWhenLeftOut = (marks: ItemMark[], leftOut: ReadonlyMap<string, number>): ItemMark[] =>
+   marks.map((m) => {
+      const n = leftOut.get(m.item) ?? 0;
+      return n && m.mark === 'missing'
+         ? {
+              item: m.item,
+              mark: 'unseen' as const,
+              why: `${n} of its files ${n === 1 ? 'was' : 'were'} not read by the AI (too many or too big for one read). Read ${n === 1 ? 'it' : 'them'} by hand.`
+           }
+         : m;
+   });
 
 type Item = { id: string; kind: 'proof' | 'question'; label: string };
 type Answer = { text?: string; missing?: boolean };
-type FileRow = { item: string; path: string; name?: string; mime?: string; size?: number };
+type FileRow = { item: string; path: string; name?: string; mime?: string; size?: number; ask?: string };
 /** One file as downloaded for the read: the item it answers, its storage path, its bytes. */
 export type FollowupFile = { item: string; path: string; name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 
@@ -965,16 +1001,23 @@ export const readCallFollowupAnswers = async (
    const notSent: string[] = [];
    const locked: Array<{ path: string; name: string }> = [];
    let total = 0;
+   // More files than one read takes: the oldest are left out, the newest are read.
+   const tooMany = overTheLimit(row.files ?? []);
+   /** Rows with a file the AI does not get because of the limits, and how many (unseenWhenLeftOut). */
+   const leftOut = new Map<string, number>();
+   const leaveOut = (item: string) => leftOut.set(item, (leftOut.get(item) ?? 0) + 1);
    for (const f of row.files ?? []) {
       const mime = (f.mime ?? '').toLowerCase();
       const name = f.name ?? f.path.split('/').pop() ?? 'file';
-      if (files.length >= MAX_FILES || !READABLE.test(mime) || (f.size ?? 0) > MAX_BYTES - total) {
+      const overLimit = tooMany.has(f.path) || (f.size ?? 0) > MAX_BYTES - total;
+      if (overLimit || !READABLE.test(mime)) {
          // Over the limits it isn't read, but a locked PDF must still be found: else nobody asks for its password.
          if (mime === 'application/pdf' && opts.openLocked) {
             const { data } = await svc.storage.from('proof-requests').download(f.path);
             if (data && !(await opts.openLocked(f.path, new Uint8Array(await data.arrayBuffer())))) locked.push({ path: f.path, name });
          }
          notSent.push(`${name} (for "${labelOf(f.item)}")`);
+         if (overLimit && READABLE.test(mime)) leaveOut(f.item);
          continue;
       }
       const { data: blob } = await svc.storage.from('proof-requests').download(f.path);
@@ -991,12 +1034,17 @@ export const readCallFollowupAnswers = async (
       }
       if (!bytes || total + bytes.length > MAX_BYTES) {
          notSent.push(`${name} (for "${labelOf(f.item)}")`);
+         leaveOut(f.item);
          continue;
       }
       total += bytes.length;
       files.push({ item: f.item, label: labelOf(f.item), name, mime, bytes });
       if (opts.downloaded) got.push({ item: f.item, path: f.path, name, mime, bytes });
    }
+   if (leftOut.size)
+      console.log(
+         JSON.stringify({ event: 'proof_files_left_out', rows: leftOut.size, files: [...leftOut.values()].reduce((a, b) => a + b, 0) })
+      );
    if (opts.downloaded && got.length) {
       try {
          opts.downloaded(got);
@@ -1058,10 +1106,13 @@ export const readCallFollowupAnswers = async (
       // A stamp alone can be a photo enhancer: a worry, not a serious one.
       ...(clash.length ? { worry: 'serious' as const } : worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
       // "Filled out correctly" next to a red line about the same paper: no.
-      ...(read.marks && wrong.size
+      ...(read.marks && (wrong.size || leftOut.size)
          ? {
-              marks: read.marks.map((m) =>
-                 m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m
+              marks: unseenWhenLeftOut(
+                 read.marks.map((m) =>
+                    m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m
+                 ),
+                 leftOut
               )
            }
          : {}),

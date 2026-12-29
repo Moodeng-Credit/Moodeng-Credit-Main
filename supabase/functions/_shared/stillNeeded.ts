@@ -212,6 +212,21 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
 /** They sent it or answered about it on the loan form: not missing, a person decides. */
 const waits = (p: NeededPaper) => p.state === 'waiting_team' || p.state === 'reading';
 
+/** We hold it, complete, whichever door it came in by. Pure. */
+export const weHold = (needed: StillNeeded | null | undefined, paper: string | null): boolean => paperIn(needed, paper)?.done === true;
+
+/** Not complete, but they sent it or answered about it and a person or our reader has it. Pure. */
+export const waitsWithUs = (needed: StillNeeded | null | undefined, paper: string | null): boolean => {
+   const p = paperIn(needed, paper);
+   return !!p && !p.done && waits(p);
+};
+
+/** One month of history or two, by the papers rule's own label for it. Null = no list, or the rule asks this person for no history. Pure. */
+export const historyMonths = (needed: StillNeeded | null | undefined): 1 | 2 | null => {
+   const p = paperIn(needed, HISTORY);
+   return !p ? null : /^two months\b/i.test(p.label) ? 2 : 1;
+};
+
 /**
  * The list as the question writer's AI gets it. `withDays` = the days may be named (daysReady in proofQuestions.ts):
  * then it also gets still_missing, without the papers asked too often and without what waits for a person. Without it

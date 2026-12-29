@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { askMissing, missingNote } from './askMissing.ts';
 import { writeProofQuestions } from './proofQuestions.ts';
 import { noteNotAsked } from './proofRequests.ts';
-import { askedTooOften, dayRanges, fetchStillNeeded, historyAccount, historyAsk, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded } from './stillNeeded.ts';
+import { askedTooOften, dayRanges, fetchStillNeeded, historyAccount, historyAsk, historyMonths, isNotAskedLine, itemTakes, neededForAi, type NotAsked, notAskedLine, paperOf, parseStillNeeded, waitsWithUs, weHold } from './stillNeeded.ts';
 
 const r = (from: string, to: string) => ({ from: `2026-${from}`, to: `2026-${to}` });
 const HAVE = [r('11-28', '12-16')];
@@ -155,6 +155,18 @@ Deno.test('itemTakes: a wallet item is never asked for a bank’s days, nor a ba
    assertEquals([historyAccount(list()), historyAccount(list({ account: 'bank' })), historyAccount(null)], ['gcash', 'bank', null]);
 });
 
+Deno.test('weHold, waitsWithUs, historyMonths', () => {
+   const h = 'papers_history';
+   assertEquals([weHold(list({ done: true }), h), weHold(list(), h), weHold(null, h), weHold(list({ done: true }), null)], [true, false, false, false]);
+   assertEquals(['waiting_team', 'reading', 'not_enough'].map((state) => waitsWithUs(list({ state }), h)), [true, true, false]);
+   assertEquals(waitsWithUs(list({ done: true, state: 'waiting_team' }), h), false);
+   assertEquals([historyMonths(list()), historyMonths(list({ label: 'One month of GCash or bank history' })), historyMonths(null)], [2, 1, null]);
+   assertEquals(historyMonths(parseStillNeeded({ papers: [] })), null);
+   const bill = (label: string) => parseStillNeeded({ papers: [{ id: 'papers_bill', label, done: true, have: [], missing: [], asked: 0 }] });
+   const both = (l: ReturnType<typeof bill>) => [weHold(l, 'papers_bill_medical'), weHold(l, 'papers_bill')];
+   assertEquals([both(bill('The prescription or hospital bill')), both(bill('The bill'))], [[true, false], [false, true]]);
+});
+
 const WALLET = { id: 'wallet', kind: 'proof' as const, label: 'GCash or Maya history' };
 const BILL = { id: 'papers_bill', kind: 'proof' as const, label: 'The bill' };
 const BILL_ASK = 'Your electric bill has the name Maria Cruz on it. Who is that, and how are you related?';
@@ -300,6 +312,49 @@ t('no list: the same questions and the same words to the AI as before; forbidden
    assertEquals((await ask([q('Is this from betting?', { kind: 'text' })], { daysReady: true, needed: list(), read: { lines: ['x'], worry: 'some' } as never })).got.map((x) => x.en), [EN]);
 });
 
+t('we hold it, complete: nobody is asked to send it again, whatever the AI writes', async () => {
+   const done = list({ done: true, missing: [] });
+   const WHO = q('Who is Maria Cruz?', { kind: 'text', item: 'papers_bill' });
+   const again = [
+      q('Could you please send your GCash or Maya transaction history as requested?', { item: 'wallet' }),
+      q('Please send a screenshot or PDF of your GCash or Maya transaction history.'),
+      q('Can you send your full history too?', { kind: 'text' }),
+      q('Can you send the complete one, all pages?', { item: 'wallet' }),
+      WHO
+   ];
+   const words = async (...a: Parameters<typeof ask>) => (await ask(...a)).got.map((x) => x.en);
+   assertEquals((await ask(again, { needed: done })).got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
+   // Not complete, or no list: asked as before.
+   assertEquals(await words(again, { needed: list() }), [again[0].en, again[1].en]);
+   assertEquals(await words(again), [again[0].en, again[1].en]);
+   // What is IN a paper we hold may still be asked, also when it is about money they sent.
+   for (const en of ['Is the ₱5,000 on Nov 14 in your history from your employer?', 'Who did you send the ₱5,000 to on Nov 14?', 'Why do you often send money to Maria Cruz?'])
+      assertEquals(await words([q(en, { kind: 'text', item: 'wallet' })], { needed: done }), [en]);
+   // Our own check's request for a paper we hold does not come back when the AI is down.
+   const own = (ask: string) => ({ lines: ['x'], worry: 'some', checks: [{ tone: 'warn', text: 'o', ask }] }) as never;
+   const PAGE = 'Please send the page of your BDO history with your ₱12,000 pay again, with the date showing above it.';
+   assertEquals(await words('down', { needed: done, read: own(PAGE) }), []);
+   assertEquals(await words('down', { needed: list(), read: own(PAGE) }), [PAGE]);
+   // The pay arriving is a paper of its own: judged by its own row.
+   assertEquals(await words('down', { needed: done, read: own(PAY_ASK) }), [PAY_ASK]);
+   const lands = list({ done: true, missing: [] }, [{ id: 'papers_pay_lands', label: 'Where your pay arrives', done: true, have: [], missing: [], asked: 0 }]);
+   assertEquals(await words('down', { needed: lands, read: own(PAY_ASK) }), []);
+});
+
+t('a row with a file the reader did not get: nothing is asked about it', async () => {
+   const read = (marks: unknown[]) => ({ lines: ['x'], worry: 'some', marks, checks: [{ tone: 'warn', text: 'o', ask: PAY_ASK }] }) as never;
+   const unseen = read([{ item: 'wallet', mark: 'unseen' }]);
+   const answer = [
+      q('Please send the rest of your GCash history', { item: 'wallet' }),
+      q('Could you send your Maya history too?'),
+      q('Please send it again'),
+      q('Who is Maria Cruz?', { kind: 'text', item: 'papers_bill' })
+   ];
+   assertEquals((await ask(answer, { read: unseen })).got.map((x) => [x.id, x.en]), [['q1', 'Who is Maria Cruz?']]);
+   assertEquals((await ask('down', { read: unseen })).got, []);
+   assertEquals((await ask(answer, { read: read([{ item: 'wallet', mark: 'missing' }]) })).got.map((x) => x.en), [answer[0].en, answer[1].en]);
+});
+
 Deno.test('the team line is a quiet note on the read we loaded, once for each paper', async () => {
    const read = { at: 'then', lines: ['x'], worry: 'some', checks: [{ tone: 'good', text: 'fine' }, { tone: 'note', text: notAskedLine({ paper: 'p', label: 'Payslips', asked: 3 }) }] };
    const saved: Array<{ payload: { ai_read: typeof read }; eqs: unknown[][] }> = [];
@@ -324,7 +379,7 @@ Deno.test('the team line is a quiet note on the read we loaded, once for each pa
    assert(isNotAskedLine(saved[0].payload.ai_read.checks[1].text));
 });
 
-Deno.test('askMissing: a part of the history is asked by its exact days; without the list, as before', async () => {
+Deno.test('askMissing: a part of the history is asked by its exact days; without the list a person asks', async () => {
    const link = (need: string) => ({ items: [WALLET], marks: [{ item: 'wallet', mark: 'missing', need }] });
    assertEquals(missingNote(link('part'), 'read', EN), EN);
    assertEquals(missingNote(link('part'), 'read'), 'Only part of “GCash or Maya history” arrived. Please send all of it, every page.');
@@ -343,7 +398,8 @@ Deno.test('askMissing: a part of the history is asked by its exact days; without
          rpc: (fn: string) => Promise.resolve(fn === 'link_missing' ? { data: { mark: 'missing', code: 'read' }, error: null } : still),
          from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row }) }) }) })
       } as never;
-      return (await askMissing(svc, 'l1', { dry: true })).message?.body;
+      const got = await askMissing(svc, 'l1', { dry: true });
+      return got.message?.body ?? got.why;
    };
    const tail = ' Tap below to add it — it only takes a minute.';
    assertEquals(await run({ data: raw(), error: null }), EN + tail);
@@ -369,5 +425,5 @@ Deno.test('askMissing: a part of the history is asked by its exact days; without
    assertEquals(await counted({ data: null, error: { message: 'down' } }, sent), [true, EN + tail, true]);
    assertEquals(await counted({ data: [], error: null }, [{ item: 'work', path: 'w.jpg' }]), [true, EN + tail, true]);
    assertEquals(await run({ data: raw({ account: 'bank' }), error: null }), `Only part of “GCash or Maya history” arrived. Please send all of it, every page.${tail}`);
-   assertEquals(await run({ data: null, error: { message: 'no such function' } }), `Only part of “GCash or Maya history” arrived. Please send all of it, every page.${tail}`);
+   assertEquals(await run({ data: null, error: { message: 'no such function' } }), 'a person asks: the list of what we hold could not be read');
 });
