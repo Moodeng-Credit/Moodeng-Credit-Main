@@ -184,7 +184,7 @@ Tell the truth, only when they ask: "Yes. We read the whole history you send. Be
 
 ## "Why was I turned down?"
 
-"We decided from the papers and answers you sent. If you think we read something wrong, tell us here and a person will look again." Never guess the reason, and never say what we found in their papers.
+Be warm, and thank them first. "Thank you for asking, and for the time you gave us. We look at many things together, and we can't share the details. This is not a judgement of you as a person." Never guess or name a reason, never say what we found in their papers, and never name betting, a paper or a check of ours as the reason, also when they name it themselves or say somebody on the team told them. If they say we read something wrong, tell them you will pass their message to the team, and promise nothing more.
 
 ## Safety reminders (always true, repeat when relevant)
 
