@@ -32,6 +32,13 @@ export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    picked: [{ item: 'visa', name: 'visa-page.pdf' }]
 };
 
+// On its way (/proof-preview/sending).
+export const PROOF_PAGE_SENDING_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_SAMPLE,
+   stage: 'sending',
+   picked: ['payslip-1.jpg', 'payslip-2.jpg', 'visa-page.pdf'].map((name) => ({ item: 'work', name }))
+};
+
 // Sent, and our AI has two questions about it (/proof-preview/questions).
 export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    ...PROOF_PAGE_SAMPLE,
@@ -46,15 +53,25 @@ export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
    }
 };
 
-// Sent, nothing to ask: the same link still takes one more paper (/proof-preview/sent).
+// Sent, nothing to ask: what we got, and a quiet way to add one more (/proof-preview/sent).
 export const PROOF_PAGE_SENT_SAMPLE: ProofPagePreview = {
-   ...PROOF_PAGE_SAMPLE,
    stage: 'submitted',
    canAdd: true,
    request: {
       ...PROOF_PAGE_SAMPLE.request!,
       stage: 'submitted',
-      items: [{ id: 'wallet', kind: 'proof', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' }]
+      answers: { q_company: { text: 'Sample Trading' } },
+      file_counts: { work: 1, wallet: 3 },
+      items: [
+         {
+            id: 'work',
+            kind: 'proof',
+            label: 'Proof you work at your company',
+            hint: 'Company ID, latest payslip, or certificate of employment'
+         },
+         { id: 'wallet', kind: 'proof', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' },
+         { id: 'q_company', kind: 'question', label: 'What is the name of your company?' }
+      ]
    }
 };
 

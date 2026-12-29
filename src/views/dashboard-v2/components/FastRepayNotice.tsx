@@ -364,6 +364,9 @@ export const withoutPacedLevelUp = (paced: boolean, notice: FastRepayNotice | nu
    return notice.rewardLine ? { ...notice, levelUp: null } : null;
 };
 
+/** The longest the wallet card waits to hear whether the carousel opens (a read may fail). */
+const SETTLED_AT_LATEST_MS = 8000;
+
 /**
  * Whether this borrower should see the carousel now, and what it says. `loans` = their active loans.
  * The caller renders <FastRepayCarousel> while `isOpen`, and holds its own popups back meanwhile.
@@ -448,6 +451,16 @@ export function useFastRepayNotice({
       ]
    );
 
+   // False while we can't say yet whether this opens (their rule is still on its way). Not for ever: a read may fail.
+   const answered = ceilingKnown && paceKnown;
+   const [waitedLong, setWaitedLong] = useState(false);
+   useEffect(() => {
+      if (answered) return undefined;
+      const timer = window.setTimeout(() => setWaitedLong(true), SETTLED_AT_LATEST_MS);
+      return () => window.clearTimeout(timer);
+   }, [answered]);
+   const isSettled = answered || waitedLong;
+
    const [closedLoanId, setClosedLoanId] = useState<string | null>(null);
    const key = notice && user?.id ? seenKey(user.id, notice.loanId) : null;
    const isDue = Boolean(notice) && (isPreview || (key !== null && isFastRepayNoticeDue(readLastSeen(key))));
@@ -459,7 +472,7 @@ export function useFastRepayNotice({
       if (!isPreview && key) writeSeen(key, Date.now());
    };
 
-   return { notice, isOpen, close, locale };
+   return { notice, isOpen, isSettled, close, locale };
 }
 
 export function FastRepayCarousel({

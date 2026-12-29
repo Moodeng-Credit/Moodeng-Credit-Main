@@ -13,6 +13,7 @@ import {
    parseMessengerNudgeCallback,
    messengerChatButton,
    messengerOutcomeLine,
+   PAGE_INBOX_URL,
    parseVoucherCallback,
    voucherDecidedBy,
    voucherStampHeader
@@ -115,12 +116,14 @@ Deno.test('reward on Messenger: Bitrefill send points to the email; nudges link 
    assertStringIncludes(buildRewardNudgeMessage({ kind: 'no_answer', firstName: null, locale: 'en', amountPhp: 50 }).text, 'Did your ₱50 food voucher arrive?');
 });
 
-Deno.test('admin side: 💬 button opens their SendPulse chat; outcome line says what happened', () => {
-   const facebook = { contactId: 'c0ffee00-0000-4000-8000-000000000001', facebookName: 'Ana Cruz', firstName: 'Ana', locale: 'en' as const };
-   assertEquals(messengerChatButton(facebook), {
-      text: '💬 Message Ana on Messenger',
-      url: 'https://login.sendpulse.com/chatbots/chats?contact_id=c0ffee00-0000-4000-8000-000000000001&channel=messenger'
-   });
+Deno.test('admin side: 📥 button opens the Page inbox; outcome line says what happened', () => {
+   const facebook = {
+      contactId: 'c0ffee00-0000-4000-8000-000000000001',
+      facebookName: 'Ana Cruz',
+      firstName: 'Ana',
+      locale: 'en' as const
+   };
+   assertEquals(messengerChatButton(facebook), { text: '📥 Open the Page inbox', url: PAGE_INBOX_URL });
    assertEquals(messengerChatButton({ ...facebook, contactId: null }), null);
    assertStringIncludes(messengerOutcomeLine('sent'), 'told them ✓');
    assertStringIncludes(messengerOutcomeLine('send_failed'), 'outside the 24h window');
@@ -136,11 +139,11 @@ Deno.test('WhatsApp fallback: template says what was sent and where; card line s
    assertStringIncludes(messengerOutcomeLine('send_failed', 'sent'), 'WhatsApp: told them where it went ✓');
    assertStringIncludes(messengerOutcomeLine('no_contact', 'sent'), 'WhatsApp: told them');
    assertStringIncludes(messengerOutcomeLine('send_failed', 'send_failed'), 'WhatsApp failed too');
-   assertStringIncludes(messengerOutcomeLine('send_failed', null), 'tap 💬');
+   assertStringIncludes(messengerOutcomeLine('send_failed', null), 'message them in the Page inbox');
    assertEquals(messengerOutcomeLine('sent', null), '💬 Messenger: told them ✓');
 });
 
-Deno.test('digest: bot nudge marks and one 💬 button per Messenger person', () => {
+Deno.test('digest: bot nudge marks and one 📤 button per Messenger person', () => {
    const base = { username: null, facebook: 'Ana Cruz', messenger: true, amountPhp: 50, vouchers: 1, days: 2 };
    const digest = {
       unclaimed: [{ ...base, name: 'Ana', userId: 'u1', messengerContactId: 'c1', nudge: 'sent' as const }],
@@ -156,13 +159,23 @@ Deno.test('digest: bot nudge marks and one 💬 button per Messenger person', ()
    assertStringIncludes(text, '📤 sends them the ready message on Messenger');
    const keyboard = buildVoucherDigestKeyboard(digest);
    assertEquals(keyboard.length, 3);
-   assertEquals(keyboard[0].map((b) => b.text), ['📥 Open the Moodeng Page inbox']);
-   assertEquals(keyboard[1].map((b) => b.text), ['💬 Ana Cruz', '📤 Send on Messenger']);
-   assertEquals((keyboard[1][1] as { callback_data: string }).callback_data, 'vm:u1');
-   assertEquals(keyboard[2].map((b) => b.text), ['📋 Copy message · Ben']);
+   assertEquals(
+      keyboard[0].map((b) => b.text),
+      ['📥 Open the Moodeng Page inbox']
+   );
+   assertEquals(
+      keyboard[1].map((b) => b.text),
+      ['📤 Send on Messenger · Ana Cruz']
+   );
+   assertEquals((keyboard[1][0] as { callback_data: string }).callback_data, 'vm:u1');
+   assertEquals(
+      keyboard[2].map((b) => b.text),
+      ['📋 Copy message · Ben']
+   );
    const copy = keyboard[2][0] as { copy_text: { text: string } };
    assertStringIncludes(copy.copy_text.text, 'We sent your ₱50 food voucher');
    assert(!keyboard.flat().some((b) => b.text.includes('👤')));
+   assert(!JSON.stringify({ text, keyboard }).toLowerCase().includes('sendpulse'));
    assertEquals(buildVoucherDigestKeyboard({ unclaimed: [], pending: [], not_arrived: [], no_answer: [] }), []);
    // Unclaimed people get no buttons.
    assertEquals(buildVoucherDigestKeyboard({ ...digest, no_answer: [] }), []);
@@ -171,8 +184,15 @@ Deno.test('digest: bot nudge marks and one 💬 button per Messenger person', ()
    assertStringIncludes(reach, '👋 HOW TO REACH THEM');
    assertStringIncludes(reach, '📘 On Facebook Messenger (2)');
    assertStringIncludes(reach, '• Type "Ana Cruz" — that\'s Ana · ₱50 sent, not confirmed');
-   assertStringIncludes(reach, '• Ben — on Messenger, name not saved: tap their 💬 below · ₱50 sent, not confirmed');
-   const owed = buildVoucherDigest({ ...digest, pending: [{ ...base, name: 'Ana', userId: 'u1', amountPhp: 100 }], not_arrived: [{ ...base, name: 'Ana', userId: 'u1', amountPhp: '50.00' }] }, 6);
+   assertStringIncludes(reach, '• Ben — on Messenger, name not saved: use their 📤 below · ₱50 sent, not confirmed');
+   const owed = buildVoucherDigest(
+      {
+         ...digest,
+         pending: [{ ...base, name: 'Ana', userId: 'u1', amountPhp: 100 }],
+         not_arrived: [{ ...base, name: 'Ana', userId: 'u1', amountPhp: '50.00' }]
+      },
+      6
+   );
    assertStringIncludes(owed, '• Type "Ana Cruz" — that\'s Ana · ₱150 claimed, NOT received yet + ₱50 sent, not confirmed');
    const offline = buildVoucherDigest({ unclaimed: [], pending: [], not_arrived: [], no_answer: [{ ...base, name: 'Cy', facebook: null, messenger: false, email: 'cy@example.com' }] }, 6);
    assertStringIncludes(offline, '📵 Not on Facebook (1): email or text them\n• Cy — ✉️ cy@example.com · ₱50 sent, not confirmed');
@@ -252,9 +272,20 @@ Deno.test('WhatsApp links: PH and Indonesian numbers, message already typed', as
 Deno.test('digest keyboard: WhatsApp button for people with a phone', () => {
    const person = { name: 'Nina Cruz', username: null, facebook: null, messenger: false, amountPhp: 100, vouchers: 2, days: 1, userId: 'u9', phone: '09171234567' };
    const keyboard = buildVoucherDigestKeyboard({ unclaimed: [], pending: [], not_arrived: [], no_answer: [person] });
-   assertEquals(keyboard[1].map((b) => b.text), ['🟢 WhatsApp · Nina Cruz', '📋']);
-   const both = buildVoucherDigestKeyboard({ unclaimed: [], pending: [], not_arrived: [], no_answer: [{ ...person, messengerContactId: 'c9', facebook: 'Nina C' }] });
-   assertEquals(both[1].map((b) => b.text), ['💬 Nina C', '📤 Send', '🟢 WhatsApp']);
+   assertEquals(
+      keyboard[1].map((b) => b.text),
+      ['🟢 WhatsApp · Nina Cruz', '📋']
+   );
+   const both = buildVoucherDigestKeyboard({
+      unclaimed: [],
+      pending: [],
+      not_arrived: [],
+      no_answer: [{ ...person, messengerContactId: 'c9', facebook: 'Nina C' }]
+   });
+   assertEquals(
+      both[1].map((b) => b.text),
+      ['📤 Send · Nina C', '🟢 WhatsApp']
+   );
    assertStringIncludes((keyboard[1][0] as { url: string }).url, 'https://wa.me/639171234567?text=Hi%20Nina!');
 });
 

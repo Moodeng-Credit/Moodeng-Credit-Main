@@ -392,6 +392,11 @@ export default function DashboardV2() {
       !isVerifyOpen &&
       !claimingVoucher &&
       !showFastRepay;
+   const popupOpen = showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher);
+   // The parcel (wallet card) and the monthly rates card wait for each other; whichever is first finishes. No deadlock: a busy parcel
+   // holds back only a closed rates card, and after 15 s without a start it lets that card open; closing the card frees the parcel.
+   const [parcelBusy, setParcelBusy] = useState(false);
+   const [ratesOpen, setRatesOpen] = useState(false);
    const dismissStreak = () => {
       setDismissedStreak(streakSignature);
       try {
@@ -486,7 +491,7 @@ export default function DashboardV2() {
          {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
          {isReal ? (
             <ReservedSlot slot="home-3" userId={slotUserId} className="px-5">
-               <WalletBalanceCard />
+               <WalletBalanceCard parcelWaits={popupOpen || ratesOpen || !fastRepay.isSettled} onParcelBusy={setParcelBusy} />
             </ReservedSlot>
          ) : null}
          {model.showWithdraw ? <WithdrawBanner onWithdraw={() => navigate('/withdraw')} /> : null}
@@ -801,7 +806,8 @@ export default function DashboardV2() {
                language={language}
                userId={userId}
                preview={!isReal || isRatesPreview}
-               blocked={showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher)}
+               blocked={popupOpen || (parcelBusy && !ratesOpen)}
+               onOpenChange={setRatesOpen}
             />
          ) : null}
          {showFastRepay && fastRepay.notice ? (

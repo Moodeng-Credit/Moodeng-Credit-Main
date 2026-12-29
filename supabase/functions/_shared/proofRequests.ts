@@ -444,6 +444,7 @@ const papersOnFile = (supabase: SupabaseClient, row: { id: string; user_id: stri
       elsewhere: async () => sentElsewhere((await load()).reads, row.id),
       onFile: () => loadPersonPapers(supabase, { userId: row.user_id }),
       idName: () => idNameOf(supabase, row.user_id),
+      ownName: () => idNameOf(supabase, row.user_id, true),
       sentAt: async () => {
          const { data } = await supabase.from('proof_requests').select('submitted_at').eq('id', row.id).maybeSingle();
          return (data as { submitted_at?: string | null } | null)?.submitted_at ?? null;
@@ -617,7 +618,8 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
            read,
            market: user?.market ?? null,
            needed,
-           notAsked
+           notAsked,
+           idName: await idNameOf(supabase, row.user_id, true).catch(() => null)
         })
       : [];
    // The team may have decided, or they sent it again, while the questions were written.

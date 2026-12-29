@@ -53,7 +53,7 @@ export default function RepaidCreditLinePage() {
             result.error === 'wrong_password'
                ? 'That password isn’t right.'
                : result.error === 'locked'
-                 ? 'Too many tries — please wait 15 minutes and try again.'
+                 ? 'Too many tries. Please try again later or message us.'
                  : 'Couldn’t load the report. Please try again in a moment.'
          );
          return;

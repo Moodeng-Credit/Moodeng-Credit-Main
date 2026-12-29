@@ -2,7 +2,8 @@
 // posted once a day to the Telegram chat in telegram_bot_settings.loans_due_chat_id. Runs from
 // loan-weekly-digest ({ event: 'team_due' }). Two-payment loans show their next unpaid part.
 
-import { messengerChatUrl } from './sendpulse.ts';
+// Same as PAGE_INBOX_URL in voucherClaims.ts; not imported, so uploading this file's functions pulls in no other files.
+const PAGE_INBOX_URL = 'https://business.facebook.com/latest/inbox/all?asset_id=1148756028310286';
 
 const BANGKOK_MS = 7 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,8 +64,8 @@ const line = (loan: TeamDueLoan, now: Date) => {
 
 const total = (loans: TeamDueLoan[]) => usd(loans.reduce((sum, loan) => sum + loan.owedUsd, 0));
 
-/** The message and its 💬 buttons (one per borrower with Messenger, soonest first). `intro` goes above
- *  the list, e.g. "✅ Ana repaid" when it's re-posted after a repayment. */
+/** The message and one 📥 Page inbox button (only when someone listed is on Messenger; the team searches
+ *  the FB name from their line there). `intro` goes above the list, e.g. "✅ Ana repaid" when it's re-posted after a repayment. */
 export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date, intro?: string) => {
    const sorted = [...loans].sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate));
    const upcoming = sorted.filter((loan) => {
@@ -85,14 +86,9 @@ export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date, intro?: strin
    ].filter(Boolean);
    const text = `${intro ? `${intro}\n\n` : ''}💰 Loans due (${range}, Bangkok)\n\n${sections.join('\n\n')}`;
 
-   const seen = new Set<string>();
-   const buttons: Array<{ text: string; url: string }> = [];
-   for (const loan of [...upcoming, ...overdue]) {
-      if (!loan.messengerContactId || seen.has(loan.messengerContactId) || buttons.length >= 40) continue;
-      seen.add(loan.messengerContactId);
-      buttons.push({ text: `💬 ${(loan.facebookName ?? loan.name).split(/\s+/).slice(0, 2).join(' ')}`, url: messengerChatUrl(loan.messengerContactId) });
-   }
-   const keyboard: Array<Array<{ text: string; url: string }>> = [];
-   for (let i = 0; i < buttons.length; i += 2) keyboard.push(buttons.slice(i, i + 2));
+   const onMessenger = [...upcoming, ...overdue].some((loan) => loan.messengerContactId);
+   const keyboard: Array<Array<{ text: string; url: string }>> = onMessenger
+      ? [[{ text: '📥 Open the Page inbox', url: PAGE_INBOX_URL }]]
+      : [];
    return { text: text.length > 4000 ? `${text.slice(0, 3990)}\n…` : text, keyboard };
 };

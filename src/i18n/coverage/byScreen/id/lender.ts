@@ -13,7 +13,7 @@ export const idLender: Record<string, string> = {
    'Lender report. Enter the password you were given.': 'Laporan lender. Masukkan kata sandi yang diberikan kepadamu.',
    'View report': 'Lihat laporan',
    'That password isn’t right.': 'Kata sandinya salah.',
-   'Too many tries — please wait 15 minutes and try again.': 'Terlalu banyak percobaan — tunggu 15 menit lalu coba lagi.',
+   'Too many tries. Please try again later or message us.': 'Terlalu banyak percobaan. Coba lagi nanti atau kirim pesan ke kami.',
    'Couldn’t load the report. Please try again in a moment.': 'Laporan tidak bisa dimuat. Coba lagi sebentar lagi.',
    'Reading payments on Base…': 'Membaca pembayaran di Base…',
    'Why Lend reading progress 11%': 'Progres membaca Kenapa beri pinjaman 11%'

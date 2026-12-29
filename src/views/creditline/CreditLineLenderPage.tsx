@@ -9,7 +9,7 @@ import { buildRollover, type ChainTransfer, listUsdcTransfersTo } from '@/lib/cr
 import { BITREPO_VAULT_URL, readVaultLoansLeft, readVaultStatus, type VaultLoanLeft } from '@/lib/web3/bitrepoVault';
 
 // moodeng.app/creditline — the facility lender (BitRepo) sees the live monthly report and downloads it as
-// Excel. Password-checked on the server (credit_line_lender_report); the password is kept for this tab only.
+// Excel. Password-checked on the server (edge function lender-report); the password is kept for this tab only.
 
 const SESSION_KEY = 'md_creditline_pw';
 const usd = (n: number, digits = 2) => `$${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
@@ -80,7 +80,7 @@ export default function CreditLineLenderPage() {
             result.error === 'wrong_password'
                ? 'That password isn’t right.'
                : result.error === 'locked'
-                 ? 'Too many tries — please wait 15 minutes and try again.'
+                 ? 'Too many tries. Please try again later or message us.'
                  : 'Couldn’t load the report. Please try again in a moment.'
          );
          return;

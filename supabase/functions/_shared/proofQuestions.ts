@@ -1,5 +1,6 @@
 import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
+import { nameLevel } from './nameLevel.ts';
 import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
 import { askedTooOften, HISTORY, historyAsk, isNotAskedLine, neededForAi, type NotAsked, notAskedOf, paperOf, type StillNeeded } from './stillNeeded.ts';
 
@@ -51,6 +52,16 @@ const SYSTEM_WITH_DAYS = systemWith(`- "on_file" is what we already have from th
 const NEVER = /\b(passwords?|passcode|m?pin|otp|gambl\w*|casino|betting|fraud\w*|fake\w*|tamper\w*|edited|suspicio\w*|reject\w*)\b/i;
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null);
 
+// "Who is …", "what is your relationship to …", in the three languages we write in.
+const ASKS_WHO = /\bwho\b|\bwhose\b|relationship|\brelat(ed|ion|ive)\b|kaano-?ano|kaanu-?ano|\bsino\b|\bkanino\b|\bsiapa\b|hubungan/i;
+/**
+ * A question that asks who a person is, and that person carries the name on the borrower's own ID (their first name and
+ * one more of their names, nameLevel.ts): they were asked what they are to themselves (2026-12-29), because the name
+ * they use in the app is a nickname. Never asked. Pure.
+ */
+export const asksWhoTheyAre = (question: string | null | undefined, idName: string | null | undefined): boolean =>
+   !!question && !!idName && ASKS_WHO.test(question) && nameLevel(question, idName) === 'same';
+
 /** Our checks' own questions that are still open. Pure. */
 export const readyAsks = (read: Pick<FollowupRead, 'checks'>): string[] =>
    [...new Set((read.checks ?? []).map((c) => c.ask?.trim()).filter((a): a is string => Boolean(a)))].slice(0, 4);
@@ -73,7 +84,13 @@ const paperAsked = (q: Pick<ProofQuestion, 'item' | 'kind' | 'en'>, items: Item[
 
 /** What the model sent, as at most 2 clean questions with ids q1, q2. Without a paper to add files to, words only.
  * `keep` = which of them may be asked, looked at before the two are taken. Pure. */
-export const parseProofQuestions = (raw: unknown, items: Item[], ready: string[], keep: (q: Omit<ProofQuestion, 'id'>) => boolean = () => true): ProofQuestion[] => {
+export const parseProofQuestions = (
+   raw: unknown,
+   items: Item[],
+   ready: string[],
+   idName: string | null = null,
+   keep: (q: Omit<ProofQuestion, 'id'>) => boolean = () => true
+): ProofQuestion[] => {
    const list = Array.isArray((raw as { questions?: unknown } | null)?.questions) ? (raw as { questions: unknown[] }).questions : [];
    const proofs = items.filter((i) => i.kind === 'proof');
    return list
@@ -83,6 +100,8 @@ export const parseProofQuestions = (raw: unknown, items: Item[], ready: string[]
          const local = text(q.local, 360);
          if (!en || NEVER.test(en) || (local && NEVER.test(local))) return [];
          const own = typeof q.ready === 'number' ? ready[q.ready - 1] : undefined;
+         // The model's own question about who the person on their ID is: that is them.
+         if (!own && [en, local, text(q.team, 300)].some((words) => asksWhoTheyAre(words, idName))) return [];
          return [
             {
                team: own ?? text(q.team, 300) ?? en,
@@ -127,6 +146,8 @@ export const writeProofQuestions = async (
       answers: Record<string, Answer>;
       read: FollowupRead;
       market: string | null;
+      /** The name on their ID (ID check only): nobody is asked who that is. */
+      idName?: string | null;
       needed?: StillNeeded | null;
       notAsked?: NotAsked[];
       /**
@@ -186,7 +207,7 @@ export const writeProofQuestions = async (
          ),
          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('questions took too long')), BUDGET_MS))
       ]);
-      const list = parseProofQuestions(out, input.items, ready, (q) => may(paperAsked(q, input.items)));
+      const list = parseProofQuestions(out, input.items, ready, input.idName ?? null, (q) => may(paperAsked(q, input.items)));
       // Our own check found something open, they wrote nothing that could explain it, and the model still asked nothing.
       const wrote = Object.values(input.answers).some((a) => a?.text?.trim());
       return withHistory(list.length || !ready.length || wrote ? list : plainReadyAsks(input.items, ready));

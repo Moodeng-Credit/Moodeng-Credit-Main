@@ -10,6 +10,7 @@ import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { TwoMonthsBody } from '@/components/papersGuide/TwoMonths';
 import { SendInBrowser } from '@/components/SendInBrowser';
 import { usePreloadFilms } from '@/components/waiting/filmLoad';
+import KeepFilm from '@/components/waiting/KeepFilm';
 import ReadingWait from '@/components/waiting/ReadingWait';
 import { READING_FILMS } from '@/components/waiting/waitFilms';
 
@@ -260,6 +261,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                ) : (
                   <>
                      <ConnectHero
+                        // With us, and nothing to do for them. With questions it is their turn, and `says` is another one.
+                        film={says === SAYS.got ? <KeepFilm /> : undefined}
                         image={says?.image ?? CONNECT_HIPPOS.hello}
                         subtitle={
                            says?.subtitle ??

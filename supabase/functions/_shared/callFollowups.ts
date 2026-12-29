@@ -3,6 +3,7 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { isName, nameLevel } from './nameLevel.ts';
 import { dayPrinted, isTestName, stillToCome } from './paperFake.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { type PersonPapers, stampChecks } from './paperFindings.ts';
@@ -474,7 +475,7 @@ export const toItemMarks = (raw: unknown, items: Array<{ id: string }>): ItemMar
 };
 
 /** The AI's raw JSON → at most 6 short lines + a worry level. Pure. */
-export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[] }) | null => {
+export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[]; named?: string[] }) | null => {
    if (!raw || typeof raw !== 'object') return null;
    const r = raw as { lines?: unknown; worry?: unknown };
    const lines = (Array.isArray(r.lines) ? r.lines : [])
@@ -489,7 +490,13 @@ export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[] }
       Array.isArray(why) && why.length && why.every((w) => typeof w === 'string')
          ? (why as string[]).map((w) => w.trim().toLowerCase())
          : undefined;
-   return { lines, worry, ...(reasons ? { why: reasons } : {}) };
+   // The names it took for another person's (asked for only when we know the name on their ID, ownNameIsNotAnother).
+   const others = (raw as { other_names?: unknown }).other_names;
+   const named = (Array.isArray(others) ? others : [])
+      .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+      .map((n) => n.trim().slice(0, 80))
+      .slice(0, 5);
+   return { lines, worry, ...(reasons ? { why: reasons } : {}), ...(named.length ? { named } : {}) };
 };
 
 export const WORRY_ICON: Record<FollowupRead['worry'], string> = { none: '🟢', some: '🟡', serious: '🔴' };
@@ -601,6 +608,68 @@ export const decemberYearIsNoEdit = <R extends FollowupRead & { why?: string[] }
       ...(read.reasons ? { reasons: left } : {}),
       ...(read.why ? { why: left } : {}),
       ...(read.worry === 'serious' && calm ? { worry: 'some' as const } : {})
+   };
+};
+
+/** What the reader is told about the name on their ID. Nobody's ID on file = nothing, and the read is asked as before. Pure. */
+export const idNameForAi = (idName: string | null | undefined): string =>
+   idName?.trim()
+      ? `NAME ON THEIR ID (we checked the ID): ${JSON.stringify(idName.trim().slice(0, 120))}. "display_name" under WHAT THEY TOLD US is only what they call themselves in the app and can be a nickname. A paper in the name on their ID is their own paper, also with the words in another order, without the middle name or with initials: never write that it is in another name, never "other_name" and never "problem" for that. Compare every name with the name on their ID. If you still give "other_name", add "other_names" to your JSON: each such name exactly as printed.`
+      : '';
+
+/** For the team, next to a line that still says "another name". */
+export const ownNameNote = (name: string): ProofCheck => ({
+   tone: 'good',
+   text: `The name on the paper, ${name}, is the name on their ID: the paper is their own.`
+});
+// More wrong with a paper than whose name is on it, by the mark's own sentence. Broad on purpose: a false hit only keeps the mark.
+const MORE_THAN_A_NAME = new RegExp(
+   [
+      MORE_THAN_A_BILL.source,
+      String.raw`\d|made up|made with|\bAI\b|generated|contradict|they said|claim|income|salary|net pay|amount|blurr|unreadable|cut off|missing`
+   ].join('|'),
+   'i'
+);
+/** "No gambling seen", "no signs of editing": a line that only says there is none. */
+const SAYS_NONE = /\b(no|none|not any|without|zero)\b[^.;:]{0,40}(gambl|casino|\bbet|edit|tamper|alter|fake)/i;
+/**
+ * The name they use in the app can be a nickname. A returning borrower sent payslips in the name on her ID, the read
+ * said "another name", 🔴, and she was asked what she is to herself (2026-12-29). The reader is told the ID name now
+ * (idNameForAi); this is for when it says it anyway. Only when it names the other person and EVERY such name is
+ * theirs by the one name rule (nameLevel "same": word order, a missing middle name, initials): the reason goes, a
+ * "problem" mark that is only about that name turns "ok", and the worry falls to what the other reasons carry, unless
+ * a line hints at betting or editing. No ID on file, no name given, a name that is not theirs or a letter off =
+ * nothing changes: another person's paper is flagged as before. Lines never change; the team gets a note. Pure.
+ */
+export const ownNameIsNotAnother = (
+   { named, ...read }: FollowupRead & { why?: string[]; named?: string[] },
+   idName: string | null | undefined
+): FollowupRead & { why?: string[] } => {
+   const names = (named ?? []).filter(isName);
+   if (!idName || !names.length || !names.every((n) => nameLevel(n, idName) === 'same')) return read;
+   const left = (list: string[] | undefined) => list?.filter((w) => w !== 'other_name');
+   const [why, reasons] = [left(read.why), left(read.reasons)];
+   const onlyTheName = (said: string | undefined) =>
+      !!said &&
+      !MORE_THAN_A_NAME.test(said) &&
+      (nameLevel(said, idName) === 'same' || names.some((n) => said.toLowerCase().includes(n.toLowerCase())));
+   const marks = read.marks?.map((m): ItemMark => (m.mark === 'problem' && onlyTheName(m.why) ? { item: m.item, mark: 'ok' } : m));
+   // "serious" is for betting, editing and another person's name: without the name, the other reasons decide.
+   const calm = !!read.why?.includes('other_name') && !read.lines.some((l) => MORE_THAN_A_BILL.test(l) && !SAYS_NONE.test(l));
+   const worry = !calm
+      ? read.worry
+      : !why?.length
+        ? 'none'
+        : read.worry === 'serious' && !why.some((w) => w === 'gambling' || w === 'edited')
+          ? 'some'
+          : read.worry;
+   return {
+      ...read,
+      worry,
+      ...(why ? { why } : {}),
+      ...(reasons ? { reasons } : {}),
+      ...(marks ? { marks } : {}),
+      checks: [...(read.checks ?? []), ownNameNote(names[0])]
    };
 };
 
@@ -783,6 +852,8 @@ export const readCallFollowupAnswers = async (
       theirName?: () => Promise<string | null>;
       /** The name from the ID check only, never one they typed: a red line about a name is held against it. */
       idName?: () => Promise<string | null>;
+      /** The name on an ID we approved. The reader is told it: the name they use in the app can be a nickname (ownNameIsNotAnother). */
+      ownName?: () => Promise<string | null>;
       /** How long the whole read may take (ms). */
       forMs?: number;
       /** Skip Gemini, to test the backup. */
@@ -890,6 +961,8 @@ export const readCallFollowupAnswers = async (
         })
       : null;
    const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
+   // The name on their approved ID: the reader is told it, because the name they use in the app can be a nickname.
+   const idName = opts.ownName ? await opts.ownName().catch(() => null) : null;
    const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);
@@ -908,12 +981,14 @@ export const readCallFollowupAnswers = async (
          ? { marks: read.marks.map((m) => (m.mark === 'ok' && wrong.has(m.item) ? { item: m.item, mark: 'problem' as const, why: wrong.get(m.item) } : m)) }
          : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
-      ...(red.length || notCompared.length || checks.length || elsewhere.length
+      ...(red.length || notCompared.length || checks.length || elsewhere.length || read.checks?.length
          ? {
               checks: [
                  ...red,
                  ...notCompared,
                  ...checks,
+                 // The read's own note (ownNameIsNotAnother).
+                 ...(read.checks ?? []),
                  ...(elsewhere.length ? [{ tone: 'note' as const, text: `Also sent to us another way: ${elsewhere.join('; ')}` }] : [])
               ]
            }
@@ -925,6 +1000,7 @@ export const readCallFollowupAnswers = async (
       {
          text: [
             `WHAT THEY TOLD US: ${JSON.stringify(deepWithoutPasswords(lean(withSaidPay(profile, signUp))))}`,
+            idNameForAi(idName),
             `CALL NOTES: ${plainNotes(sheet?.notes) || '(none)'}`,
             `LOAN FOR: ${(sheet?.answers as { loanUse?: string } | null)?.loanUse ?? '(not written)'}`,
             'WHAT WE ASKED FOR AND WHAT THEY SENT:',
@@ -960,7 +1036,7 @@ export const readCallFollowupAnswers = async (
    };
    try {
       const read = readOf(await askAi(svc, ai, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
-      return read ? withLocked(billNameIsNotSerious(gameTopUpsAloneAreNoWorry(read))) : null;
+      return read ? withLocked(billNameIsNotSerious(ownNameIsNotAnother(gameTopUpsAloneAreNoWorry(read), idName))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
    }
@@ -986,13 +1062,16 @@ export const readCallFollowupAnswers = async (
       return read
          ? withLocked(
               billNameIsNotSerious(
-                 gameTopUpsAloneAreNoWorry({
-                    ...read,
-                    lines: [
-                       ...read.lines,
-                       `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`
-                    ].slice(0, 7)
-                 })
+                 ownNameIsNotAnother(
+                    gameTopUpsAloneAreNoWorry({
+                       ...read,
+                       lines: [
+                          ...read.lines,
+                          `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`
+                       ].slice(0, 7)
+                    }),
+                    idName
+                 )
               )
            )
          : null;
