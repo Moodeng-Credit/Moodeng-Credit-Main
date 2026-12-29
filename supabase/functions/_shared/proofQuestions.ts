@@ -1,6 +1,6 @@
 import type { FollowupRead } from './callFollowups.ts';
 import { countryOf, deepseekJson, OPINION_MODEL } from './incomeDocs.ts';
-import { nameLevel } from './nameLevel.ts';
+import { surelyTheirs } from './nameLevel.ts';
 import { BILL_OTHER, NOT_COMPARED } from './proofChecks.ts';
 
 // The AI's questions about what came in on a proof link (George, 2026-12-17: "Yes, add both"): at most 2, written once
@@ -39,15 +39,26 @@ Reply with only a json object: {"questions": [{"ready": 1 | null, "team": "<why 
 const NEVER = /\b(passwords?|passcode|m?pin|otp|gambl\w*|casino|betting|fraud\w*|fake\w*|tamper\w*|edited|suspicio\w*|reject\w*)\b/i;
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null);
 
-// "Who is …", "what is your relationship to …", in the three languages we write in.
-const ASKS_WHO = /\bwho\b|\bwhose\b|relationship|\brelat(ed|ion|ive)\b|kaano-?ano|kaanu-?ano|\bsino\b|\bkanino\b|\bsiapa\b|hubungan/i;
+// "Who is …", "what is your relationship to …", "what is your full name?", in the three languages we write in.
+const ASKS_WHO =
+   /\bwho\b|\bwhose\b|relationship|\brelat(ed|ion|ive)\b|kaano-?ano|kaanu-?ano|kaugnayan|\bsino\b|\bkanino\b|\bsiapa\b|hubungan|\b(full|real|complete) name\b|(buong|tunay na) pangalan|nama lengkap/i;
 /**
- * A question that asks who a person is, and that person carries the name on the borrower's own ID (their first name and
- * one more of their names, nameLevel.ts): they were asked what they are to themselves (2026-12-29), because the name
- * they use in the app is a nickname. Never asked. Pure.
+ * Added to the rules when we know the name on their ID: the name they use in the app can be a nickname, and a borrower
+ * was asked what she is to the name on her own payslips (2026-12-29). Nobody's ID on file = the rules as they were.
  */
-export const asksWhoTheyAre = (question: string | null | undefined, idName: string | null | undefined): boolean =>
-   !!question && !!idName && ASKS_WHO.test(question) && nameLevel(question, idName) === 'same';
+const OWN_NAME = `
+"name_on_their_id" is the borrower's own name, from the ID we checked; the name they use in the app can be a nickname. A paper with their first name and one more of their names on it is their own paper, also when the read calls it another name. Never ask who that person is, whose name that is, how they are related to them or what their own full name is.
+When a question asks who a person is, how they are related to that person or which name is right, add "about" to that question: that person's full name, exactly as the read gives it. In every other question "about" is null. So every question in your json also has the key "about": "<full name>" | null.`;
+/** The rules the question writer gets. Pure. */
+export const questionRules = (idName: string | null | undefined): string => (idName?.trim() ? SYSTEM + OWN_NAME : SYSTEM);
+/**
+ * The writer's own question about who a person is, and that person is the borrower: it says who it asks about ("about"),
+ * and that name is theirs beyond doubt by the name on their ID (nameLevel.ts surelyTheirs). Never asked. The sentence
+ * itself is not searched for names: every word of it would count as one, and a question about a brother that also
+ * carries the borrower's name was dropped. No "about", another person, or nobody's ID on file = it is asked. Pure.
+ */
+export const asksWhoTheyAre = (q: { en: string; local?: string | null; about?: unknown }, idName: string | null | undefined): boolean =>
+   !!idName && typeof q.about === 'string' && surelyTheirs(q.about, idName) && ASKS_WHO.test(`${q.en} ${q.local ?? ''}`);
 
 /** Our checks' own questions that are still open. Pure. */
 export const readyAsks = (read: Pick<FollowupRead, 'checks'>): string[] =>
@@ -65,7 +76,7 @@ export const parseProofQuestions = (raw: unknown, items: Item[], ready: string[]
          if (!en || NEVER.test(en) || (local && NEVER.test(local))) return [];
          const own = typeof q.ready === 'number' ? ready[q.ready - 1] : undefined;
          // The model's own question about who the person on their ID is: that is them.
-         if (!own && [en, local, text(q.team, 300)].some((words) => asksWhoTheyAre(words, idName))) return [];
+         if (!own && asksWhoTheyAre({ en, local, about: q.about }, idName)) return [];
          return [
             {
                team: own ?? text(q.team, 300) ?? en,
@@ -110,9 +121,10 @@ export const writeProofQuestions = async (
       const out = await Promise.race([
          deepseekJson<unknown>(
             apiKey,
-            SYSTEM,
+            questionRules(input.idName),
             JSON.stringify({
                country: countryOf(input.market, null),
+               ...(input.idName?.trim() ? { name_on_their_id: input.idName.trim().slice(0, 120) } : {}),
                asked_for: input.items.map((i) => ({
                   id: i.id,
                   kind: i.kind,
