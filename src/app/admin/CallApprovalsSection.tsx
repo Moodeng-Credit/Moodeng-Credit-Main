@@ -819,6 +819,8 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
          held: heldWords(listed),
          busy: busyId === listed.userId,
          due: callIsDue(listed, now),
+         approved: listed.loanAccessStatus === 'approved',
+         decided: listed.loanAccessStatus === 'approved' && listed.outcome === 'attended',
          open: !turnedDown && listed.outcome !== 'no_show' && listed.loanAccessStatus !== 'rejected',
          notice: said,
          nextName: next ? personName(next) : null,

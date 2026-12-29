@@ -236,5 +236,6 @@ export const idWithdraw: Record<string, string> = {
    'Copy your Coinbase address': 'Salin alamat Coinbase kamu',
    'Cash out with Coinbase': 'Cairkan lewat Coinbase',
    'Sending 5 USDC to Binance': 'Mengirim 5 USDC ke Binance',
-   'To Binance. Keep this screen open.': 'Ke Binance. Jangan tutup layar ini.'
+   'To Binance. Keep this screen open.': 'Ke Binance. Jangan tutup layar ini.',
+   'Slide down to send': 'Geser ke bawah untuk mengirim'
 };

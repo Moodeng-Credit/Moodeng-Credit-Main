@@ -2,6 +2,7 @@ import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { isFreshRequest } from '@/app/admin/freshRequest';
+import { tryTwice } from '@/app/admin/home/tryTwice';
 import { dueNow, isLateAt, isLoanLate, type LateLoan, partText } from '@/app/admin/lateRule';
 import { labelOf, type LoanLabels, loanLabelsOrLast, NO_LABELS, type NotCountedKind } from '@/app/admin/loanLabels';
 import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
@@ -554,105 +555,26 @@ async function queryByIdChunks(ids: string[], run: (chunk: string[]) => PromiseL
 // Loads the whole directory (newest sign-ups first) so the panel's sort/verification/country
 // filters see every user, not just a recent slice.
 export async function listAdminDirectoryUsers(search?: string): Promise<AdminDirectoryUser[]> {
-   // One request for the whole directory (admin_directory_bundle, 20261117150000). The per-table
-   // path below stays as the fallback if the function is missing or fails.
-   const { data: bundle, error: bundleError } = await getSupabaseBrowserClient().rpc('admin_directory_bundle', {
-      p_search: search?.trim() || null
-   });
-   if (!bundleError && bundle && typeof bundle === 'object') {
-      const b = bundle as Record<string, AnyRow[] | null>;
-      const rows = (key: string) => (Array.isArray(b[key]) ? (b[key] as AnyRow[]) : []);
-      return buildDirectoryRows(
-         rows('users'),
-         rows('loans'),
-         rows('restrictions'),
-         rows('risk_profiles'),
-         rows('points'),
-         rows('point_events'),
-         rows('trust_points'),
-         rows('trust_point_events'),
-         rows('ip_log')
-      );
-   }
-   return listAdminDirectoryUsersByTable(search);
-}
-
-async function listAdminDirectoryUsersByTable(search?: string): Promise<AdminDirectoryUser[]> {
-   const supabase = getSupabaseBrowserClient();
-   let query = supabase
-      .from('users')
-      .select(
-         'id,username,email,wallet_address,wallet_provider,wallet_connector_name,wallet_chain_id,user_role,account_status,is_world_id,is_didit,messenger_verified_at,messenger_psid,whatsapp_verified_at,loan_access_status,video_call_starts_at,video_call_outcome,didit_id_status,didit_submitted_at,cs,mal,nal,created_at,updated_at,display_name,facebook_name'
-      )
-      .order('created_at', { ascending: false })
-      .limit(2000);
-   const trimmedSearch = search?.trim();
-
-   if (trimmedSearch) {
-      query = query.or(
-         `username.ilike.%${trimmedSearch}%,wallet_address.ilike.%${trimmedSearch}%,email.ilike.%${trimmedSearch}%,display_name.ilike.%${trimmedSearch}%,facebook_name.ilike.%${trimmedSearch}%`
-      );
-   }
-
-   const users = await requireOk<AnyRow[]>(query);
-   const userIds = users.map((user) => user.id);
-   const loanSelect =
-      'id,borrower_user_id,lender_user_id,loan_amount,total_repayment_amount,repaid_amount,due_date,due_timezone,repayment_schedule,loan_status,repayment_status,refunded_at,created_at,funded_at';
-   const pointEventSelect = 'id,user_id,event_type,delta,source_type,source_id,created_at,metadata';
-
-   const [loans, restrictions, riskProfiles, points, pointEvents, trustPoints, trustPointEvents, ipLog] = await Promise.all([
-      queryByIdChunks(userIds, async (ids) => {
-         const rows = await requireOk<AnyRow[]>(
-            supabase
-               .from('loans')
-               .select(loanSelect)
-               .or(`borrower_user_id.in.(${ids.join(',')}),lender_user_id.in.(${ids.join(',')})`)
-         );
-         return rows;
-      }).then((rows) => [...new Map(rows.map((loan) => [loan.id, loan])).values()]),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(supabase.from('admin_account_restrictions').select('*').in('user_id', ids), [])
-      ),
-      queryByIdChunks(userIds, (ids) => optionalOk<AnyRow[]>(supabase.from('admin_risk_profiles').select('*').in('user_id', ids), [])),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(supabase.from('user_points').select('user_id,points_total,updated_at,last_event_id').in('user_id', ids), [])
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase.from('point_events').select(pointEventSelect).in('user_id', ids).order('created_at', { ascending: false }).limit(300),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase.from('user_trust_points').select('user_id,points_total,updated_at,last_event_id').in('user_id', ids),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase
-               .from('trust_point_events')
-               .select(pointEventSelect)
-               .in('user_id', ids)
-               .order('created_at', { ascending: false })
-               .limit(300),
-            []
-         )
-      ),
-      queryByIdChunks(userIds, (ids) =>
-         optionalOk<AnyRow[]>(
-            supabase
-               .from('auth_ip_log')
-               .select('user_id,country_iso,city_name,last_seen_at')
-               .in('user_id', ids)
-               .order('last_seen_at', { ascending: false }),
-            []
-         )
-      )
-   ]);
-
-   return buildDirectoryRows(users, loans, restrictions, riskProfiles, points, pointEvents, trustPoints, trustPointEvents, ipLog);
+   // One request for the whole directory (admin_directory_bundle). Stopped on a busy moment, it is asked once more a
+   // little later, and then the page says that it could not load. Never table by table: that was about 65 reads at once,
+   // just when the database could not keep up, and a read that failed there showed as "nothing", also for a restriction.
+   const bundle = await tryTwice(() =>
+      requireOk<unknown>(getSupabaseBrowserClient().rpc('admin_directory_bundle', { p_search: search?.trim() || null }))
+   );
+   if (!bundle || typeof bundle !== 'object') throw new Error('The list of people came back empty.');
+   const b = bundle as Record<string, AnyRow[] | null>;
+   const rows = (key: string) => (Array.isArray(b[key]) ? (b[key] as AnyRow[]) : []);
+   return buildDirectoryRows(
+      rows('users'),
+      rows('loans'),
+      rows('restrictions'),
+      rows('risk_profiles'),
+      rows('points'),
+      rows('point_events'),
+      rows('trust_points'),
+      rows('trust_point_events'),
+      rows('ip_log')
+   );
 }
 
 export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
@@ -2729,6 +2651,15 @@ export async function loadCleanForLoan(
 // closed, they get the rejected message, and any booked call is cancelled.
 export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; summary: string }> {
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'reject_user', userId });
+}
+
+export type OverrideWas = 'call' | 'loan';
+/**
+ * Take back a yes the team already gave, for a call or for a loan. `was` = the yes on the screen: when that changed since,
+ * the server does nothing and says to reload.
+ */
+export async function overrideRejectUser(userId: string, was: OverrideWas): Promise<{ ok: boolean; summary: string }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'override_reject', userId, was });
 }
 
 /** Reject from "Started, not sent": the kind "we can't offer you another loan" message, and no new requests. */

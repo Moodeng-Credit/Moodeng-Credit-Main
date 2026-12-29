@@ -257,5 +257,6 @@ export const idRepay: Record<string, string> = {
    confirm: 'konfirmasi',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'Tidak terbuka?',
-   'Or use the website': 'Atau pakai situs webnya'
+   'Or use the website': 'Atau pakai situs webnya',
+   'Slide down to pay': 'Geser ke bawah untuk membayar'
 };
