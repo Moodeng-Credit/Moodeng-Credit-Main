@@ -59,6 +59,6 @@ export const idNextStep: Record<string, string> = {
    'This page did not open': 'Halaman ini tidak terbuka',
    'Check your connection and try again.': 'Periksa koneksi kamu, lalu coba lagi.',
    Sent: 'Terkirim',
-   Reading: 'Dibaca',
-   Deciding: 'Diputuskan'
+   Reading: 'Membaca',
+   Deciding: 'Memutuskan'
 };
