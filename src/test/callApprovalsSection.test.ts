@@ -51,6 +51,7 @@ vi.mock('@/app/admin/WaitingToBookSection', () => ({ default: () => createElemen
 vi.mock('@/app/admin/CalendarSection', () => ({ default: () => createElement('div', { 'data-view': 'hours' }) }));
 
 const { default: CallApprovalsSection } = await import('@/app/admin/CallApprovalsSection');
+const { default: AfterCallSection } = await import('@/app/admin/calls/AfterCallSection');
 
 // Noon local time, so "today" has room on both sides.
 const NOON = new Date(2026, 9, 10, 12, 0, 0).getTime();
@@ -266,6 +267,38 @@ describe('Calls: deciding, counting and the views', () => {
       expect(host.textContent).toContain('Approved for a loan: Cely Lim');
       expect(group('Waiting for our yes or no').textContent).toContain('Nobody. Everyone who came has an answer.');
       expect(group('Approved for a loan, something is missing').textContent).toContain('Cely Lim');
+   });
+
+   it('After the call: a yes that has to wait is grey and says why, a no never is', async () => {
+      const box = document.createElement('div');
+      const own = createRoot(box);
+      const run = vi.fn(async () => undefined);
+      await act(async () =>
+         own.render(
+            createElement(
+               MemoryRouter,
+               null,
+               createElement(AfterCallSection, {
+                  people: [{ id: 'ina', group: 'decide', name: 'Ina Go', cameAt: at(-60) }],
+                  error: null,
+                  now: NOON,
+                  rows: null,
+                  busyId: null,
+                  notice: null,
+                  heldWords: () => 'Account they spend from not seen.',
+                  actionsFor: () => [
+                     { key: 'approve', label: 'Approve for loan', tone: 'main', locked: true, run },
+                     { key: 'reject', label: 'Reject', tone: 'bad', run }
+                  ],
+                  onOpenSheet: () => undefined
+               })
+            )
+         )
+      );
+      expect(button(box, 'Approve for loan').disabled).toBe(true);
+      expect(button(box, 'Reject').disabled).toBe(false);
+      expect(box.textContent).toContain('Account they spend from not seen.');
+      await act(async () => own.unmount());
    });
 
    it('After the call: a list that did not load says so, and the calls still work', async () => {
