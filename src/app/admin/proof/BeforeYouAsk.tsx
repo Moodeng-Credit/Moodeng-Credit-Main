@@ -59,8 +59,8 @@ export default function BeforeYouAsk({ needed, onAskMissing }: { needed: StillNe
          ) : null}
          {asks.length ? (
             <Lines title={`Asked in the last 24 hours (${asked24h})`}>
-               {asks.map((a, i) => (
-                  <li className="truncate text-[13px]" key={`${a.at}-${i}`}>
+               {asks.map((a) => (
+                  <li className="truncate text-[13px]" key={`${a.at} ${a.words}`}>
                      {askLine(a)}
                   </li>
                ))}
