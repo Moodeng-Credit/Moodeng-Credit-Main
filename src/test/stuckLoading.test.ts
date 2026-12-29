@@ -18,14 +18,14 @@ type Answer = { data: unknown; error: unknown };
 type Call = { fn: string; ids: string[]; answer: (a: Answer) => Promise<void> };
 let calls: Call[] = [];
 /** The list with the dots in it (admin_stuck_page). Off = an older database: the list first, the dots after it. */
-let withDots = false;
+let dotsInList = false;
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: false,
    getSupabaseBrowserClient: () => ({
       functions: { invoke: async () => ({ data: { ok: true, ways: ['Messenger'] }, error: null }) },
       rpc: (fn: string, args: { p_users?: string[] }) =>
          new Promise<Answer>((done) => {
-            if (fn === 'admin_stuck_page' && !withDots) return done({ data: null, error: { code: 'PGRST202' } });
+            if (fn === 'admin_stuck_page' && !dotsInList) return done({ data: null, error: { code: 'PGRST202' } });
             calls.push({ fn, ids: args.p_users ?? [], answer: (a) => act(async () => done(a)) });
          })
    })
@@ -81,7 +81,7 @@ beforeEach(() => {
    vi.useFakeTimers({ toFake: ['Date'] });
    vi.setSystemTime(STUCK_NOW);
    calls = [];
-   withDots = false;
+   dotsInList = false;
    forgetStuckPeople();
    host = document.createElement('div');
    document.body.append(host);
@@ -336,7 +336,7 @@ describe('Stuck people: the dots come with the list', () => {
       return facts.map((f) => ({ ...f, path: dots[f.user_id] }));
    };
    beforeEach(() => {
-      withDots = true;
+      dotsInList = true;
    });
 
    it('one call: everybody with their dots, the closest to a loan first, with places and counts', async () => {
@@ -360,7 +360,7 @@ describe('Stuck people: the dots come with the list', () => {
       await act(async () => root.unmount());
       root = createRoot(host);
       forgetStuckPeople();
-      withDots = false;
+      dotsInList = false;
       calls = [];
       await show();
       await listBack(crowd(40));
