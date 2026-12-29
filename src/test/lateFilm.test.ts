@@ -65,7 +65,8 @@ describe('LateFilm', () => {
       pageIs('complete');
       await open();
       await wait(LATE_FILM_MS);
-      const first = () => box.firstElementChild!.querySelector(':scope > img');
+      // The first picture is the box's own child; the sheet sits deeper. (No `:scope >` here: not every jsdom reads it the same.)
+      const first = () => [...box.firstElementChild!.children].find((el) => el.tagName === 'IMG') ?? null;
       const sheet = [...box.querySelectorAll('img')].find((img) => img.getAttribute('src') === scene.src)!;
       await act(async () => void sheet.dispatchEvent(new Event('load')));
       expect(first()).not.toBeNull();
