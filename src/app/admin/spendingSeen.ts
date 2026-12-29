@@ -4,7 +4,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "No call until we have seen a month of the account they spend from" (George, 2026-12-28). The rule itself is in the
 // database (public.spending_states → app_private.spending_state), and nothing comes back while its switch is off. Here it is
-// said beside a yes, and since 2026-12-29 the yes for a call is locked without it (decide_pre_screening refuses it too): only
+// said beside a yes, and since 2026-12-29 the yes for a call or a loan is locked without it (the server refuses it too): only
 // the people in telegram_bot_settings.spending_exception_by can go on (public.may_skip_spending).
 
 /** Person → what is missing, in plain words. Somebody who is not in it is fine. */
@@ -46,6 +46,10 @@ export async function loadNotSeen(userIds: readonly string[]): Promise<NotSeen> 
 
 /** Why "Approve for call" cannot be pressed. */
 export const CALL_LOCKED = 'No yes for a call until it is here. Only George can make an exception.';
+/** The same for "Approve for loan" (the server refuses it: _shared/spendingRule.ts loanLock). */
+export const LOAN_LOCKED = 'No yes for a loan until it is here. Only George can make an exception.';
+/** Both buttons on one page. */
+export const YES_LOCKED = 'No yes for a call or a loan until it is here. Only George can make an exception.';
 /** What decide_pre_screening answers when it refuses for this. Pure. */
 export const isSpendingLocked = (error: { message?: string; hint?: string | null } | null | undefined): boolean =>
    error?.hint === 'spending_locked' || /spending account not seen/i.test(error?.message ?? '');

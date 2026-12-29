@@ -21,6 +21,8 @@ export interface CallAction {
    key: 'approve' | 'no_show' | 'reject';
    label: string;
    tone: 'main' | 'outline' | 'plain' | 'bad';
+   /** Cannot be pressed now; the page says why beside it. */
+   locked?: true;
    run: () => Promise<void>;
 }
 
@@ -34,7 +36,15 @@ export interface CallNotice {
    later?: boolean;
 }
 
-export function useCallDecisions(reload: () => Promise<void>) {
+/**
+ * `held` = why this person cannot be let in to borrow yet: the account they spend from is not seen (spendingSeen.ts).
+ * `mayLend` = this admin may say yes all the same.
+ */
+export function useCallDecisions(
+   reload: () => Promise<void>,
+   held: (row: AdminCallApprovalRow) => string | null = () => null,
+   mayLend = false
+) {
    const [busyId, setBusyId] = useState<string | null>(null);
    const [notice, setNotice] = useState<CallNotice | null>(null);
 
@@ -66,6 +76,10 @@ export function useCallDecisions(reload: () => Promise<void>) {
    const actionsFor = (row: AdminCallApprovalRow): CallAction[] => {
       const decide = (key: CallAction['key'], input: AdminCallDecision, confirmText?: string) =>
          run(row, key, () => decideAdminCall(input), confirmText);
+      const notSeen = row.loanAccessStatus === 'approved' ? null : held(row);
+      const locked = notSeen !== null && !mayLend;
+      const lock = locked ? { locked: true as const } : {};
+      const anyway = notSeen ? `${notSeen}.\n\nApprove ${row.name} for a LOAN anyway?\n\nThey're told now that they can borrow.` : undefined;
       if (isApprovalRequest(row) && row.request) {
          const requestId = row.request.id;
          return [
@@ -73,7 +87,8 @@ export function useCallDecisions(reload: () => Promise<void>) {
                key: 'approve',
                label: '✅ Approve for loan',
                tone: 'main',
-               run: () => decide('approve', { requestId, decision: 'approved' })
+               ...lock,
+               run: () => decide('approve', { requestId, decision: 'approved' }, anyway)
             },
             {
                key: 'reject',
@@ -113,21 +128,22 @@ export function useCallDecisions(reload: () => Promise<void>) {
                key: 'approve',
                label: '🔓 Approve for loan',
                tone: 'main',
+               ...lock,
                run: () =>
                   run(
                      row,
                      'approve',
                      () => approveAdminUser(row.userId),
-                     `Approve ${row.name} for a LOAN?\n\nThey're told now that they can borrow.`,
+                     anyway ?? `Approve ${row.name} for a LOAN?\n\nThey're told now that they can borrow.`,
                      'Could not approve them.'
                   )
             },
             reject
          ];
       if (row.outcome === 'attended') return approved ? [override] : [];
-      const showedUp = () => decide('approve', { userId: row.userId, decision: 'attended' });
-      // Already approved for a loan: this only saves that they came.
-      const forLoan = approved ? '' : ': approve for loan';
+      const showedUp = () => decide('approve', { userId: row.userId, decision: 'attended' }, locked ? undefined : anyway);
+      // Already approved for a loan, or it has to wait: this only saves that they came.
+      const forLoan = approved || locked ? '' : ': approve for loan';
       if (row.outcome === 'no_show')
          return [
             { key: 'approve', label: `Actually showed up${forLoan}`, tone: 'outline', run: showedUp },

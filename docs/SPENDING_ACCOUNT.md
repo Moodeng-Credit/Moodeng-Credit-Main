@@ -1,6 +1,6 @@
 # The account they spend from
 
-No call before we have seen a month of the account a person really spends from (George, 2026-12-28), and since 2026-12-29 the yes for a call is locked without it.
+No call before we have seen a month of the account a person really spends from (George, 2026-12-28), and since 2026-12-29 the yes for a call or for a loan is locked without it.
 
 ## What counts as seen
 
@@ -24,13 +24,14 @@ What is left out, so nobody is held for somebody else's account:
 
 - Admin: `public.decide_pre_screening` refuses a yes, and the button is grey and says what is missing.
 - Telegram: ✅ answers what is missing and saves nothing.
+- Loan: every "approve for loan" asks `loanLock` (`_shared/spendingRule.ts`): the person page, the Calls list, the call sheet, "approve after all", the Telegram buttons. "Showed up" still saves that they came, the loan waits, and "Approve for loan" on the Calls list finishes it later. Not for people who can borrow already, and not for Indonesia, which has its own papers.
 - An exception: only the user ids in `telegram_bot_settings.spending_exception_by`, on the admin pages. Nobody when it is empty.
 - A no is never locked. Nobody is turned down for this, and a borrower only ever hears what is missing.
 
 ## Going live
 
-1. Upload `kyc-cross-check`, `check-loan-input` and `telegram-webhook`.
+1. Upload `kyc-cross-check`, `telegram-webhook` and `admin-call-approvals`. `check-loan-input` has no way to a yes, so it can wait.
 2. Run `20261229190000_spending_account_lock.sql` and set `spending_exception_by`. It has everybody who counted as seen looked at once more.
 3. Merge the page.
 
-Tests: `spendingAccount.test.ts`, `supabase/tests/spending_account_first.sh`, `supabase/tests/spending_account_lock.sh`.
+Tests: `spendingAccount.test.ts`, `loanLock.test.ts`, `src/test/useCallDecisions.test.ts`, `supabase/tests/spending_account_first.sh`, `supabase/tests/spending_account_lock.sh`.
