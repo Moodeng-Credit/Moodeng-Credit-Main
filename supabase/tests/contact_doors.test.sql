@@ -1,5 +1,5 @@
 -- Tests for 20261225213000_contact_doors.sql, 20261225213010_users_contact_columns.sql and
--- 20261225213020_repay_watch_facebook_link.sql. On a throwaway local Postgres, never on a real one:
+-- 20261225213020_repay_watch_facebook_link.sql, then 20261230023000_repay_watch_no_sendpulse_link.sql. On a throwaway local Postgres, never on a real one:
 --   createdb scratch && psql -qX -d scratch -f supabase/tests/contact_doors.test.sql; dropdb scratch
 -- It makes small stand-ins (the functions the migrations replace are the live ones, letter for letter), runs each
 -- migration twice, then the tests. Last line: "N/N passed".
@@ -429,6 +429,31 @@ select pg_temp.check('line: our chat instead of ' || coalesce(quote_literal(u), 
     'https://notfacebook.com/x', 'https://facebook.com:x@example.com', E'https://facebook.com/x\nhttps://example.com', 'https://facebook.com/x example.com', 'javascript:alert(1)']) u, pg_temp.line(u) v;
 select pg_temp.line('https://example.com', null) \g /dev/null
 select pg_temp.check('line: no link and no chat, no line', body like '🚨 % repaid $12.00.%a note', body) from (select body from private.telegram_outbox order by id desc limit 1) x;
+
+-- 7. The Facebook line without SendPulse (20261230023000_repay_watch_no_sendpulse_link.sql).
+\i supabase/migrations/20261230023000_repay_watch_no_sendpulse_link.sql
+\i supabase/migrations/20261230023000_repay_watch_no_sendpulse_link.sql
+select pg_temp.check('no SendPulse: rights and settings as before',
+    (p.proacl::text, p.proconfig::text, p.prosecdef, p.provolatile) is not distinct from (b.proacl, b.proconfig, b.prosecdef, b.provolatile), p.proacl::text)
+  from rights_before b join pg_proc p on p.oid = b.f::regprocedure where p.proname = 'notify_repay_watch';
+create function pg_temp.alert(p_name text, p_url text, p_psid text) returns text language plpgsql as $$
+declare v text; begin
+  update public.users set facebook_name = p_name, facebook_profile_url = p_url, messenger_psid = p_psid where id = pg_temp.id(5);
+  insert into public.telegram_bot_settings values ('repay_watch', jsonb_build_object(pg_temp.id(5), 'a note')::text) on conflict (key) do update set value = excluded.value;
+  insert into public.loans (borrower_user_id, repaid_amount) values (pg_temp.id(5), 12);
+  select body into v from private.telegram_outbox order by id desc limit 1;
+  return split_part(v, 'a note', 2);
+end $$;
+select pg_temp.check('no SendPulse: ' || t.what, v = t.want, v)
+  from (values
+    ('name and chat', ' Test Five ', null, 'chat-1', E'\n👤 Facebook: Test Five — search this name in the Page inbox'),
+    ('chat, no name', ' ', null, 'chat-1', E'\n👤 Facebook: name not saved — find them in the Page inbox by their own name'),
+    ('name, no chat', 'Test Five', '', ' ', E'\n👤 Facebook: Test Five — no Messenger chat yet'),
+    ('profile and name', 'Test Five', 'http://facebook.com/test.five', 'chat-1', E'\n👤 Facebook: Test Five — https://facebook.com/test.five'),
+    ('only a profile', null, 'https://facebook.com/test.five', null, E'\n👤 Facebook: name not saved — https://facebook.com/test.five'),
+    ('a link that is not Facebook is not shown', 'Test Five', 'https://example.com', 'chat-1', E'\n👤 Facebook: Test Five — search this name in the Page inbox'),
+    ('nothing known, no line', null, null, null, '')
+  ) t(what, name, url, psid, want), pg_temp.alert(t.name, t.url, t.psid) v;
 commit;
 
 -- A live function we do not know stops the file.
