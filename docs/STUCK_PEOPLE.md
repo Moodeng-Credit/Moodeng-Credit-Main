@@ -30,7 +30,7 @@ this cannot be read, everyone undecided is shown.
 
 **Only the page itself, Home's cards and the Telegram posts read the whole list.** The menu stands on every admin page, so it asks
 where the few people stand whose interview waits for a yes or no (`loadStandings`), and the person page asks for its one person
-(`loadStuckPerson`, both in `stuck/stuckApi.ts`). Same rules, same words: `app_private.stuck_rows(days, users, light)`
+(`loadStuckPerson`, both in `stuck/stuckApi.ts`). Same rules, same words: `app_private.stuck_rows(days, users, what)`
 (`20261229100000`). Somebody who is not on the list has no answer there either. An answer is kept for 10 minutes, a yes or no made
 on the page drops it, and a copy of the whole list that is here already is used first. A database without these two functions still
 works: the pages then read the whole list, as before.

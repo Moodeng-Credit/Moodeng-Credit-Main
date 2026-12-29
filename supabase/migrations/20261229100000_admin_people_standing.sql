@@ -3,20 +3,20 @@
 -- Until now both read public.admin_stuck_people: the whole list, several seconds of the database's work, for a handful of
 -- people. Same rules, same answers as that list, only for the people asked for. Nothing that exists is changed here.
 --
---   app_private.stuck_rows(p_days, p_only, p_light)  the rows of app_private.stuck_people_rows, for some people or for all.
---                                                    p_light = only the step and its sentence, not what is missing.
---   public.admin_people_standing(p_users)            stage, whose, since, detail, team_line. The menu and Pre-screenings.
---   public.admin_stuck_person(p_user)                one person's whole row without the risk group. The person page.
+--   app_private.stuck_rows(p_days, p_only, p_what)  the rows of app_private.stuck_people_rows, for some people or for all.
+--                                                   'step' = the step and its sentence; 'row' = also what is missing.
+--   public.admin_people_standing(p_users)           stage, whose, since, detail, team_line. The menu and Pre-screenings.
+--   public.admin_stuck_person(p_user)               one person's whole row without the risk group. The person page.
 --
 -- Somebody who is not on the list (45 days, or something open) has no answer here either.
 --
 -- ROLLBACK (the pages then read the whole list again, by themselves):
 --   drop function if exists public.admin_people_standing(uuid[]);
 --   drop function if exists public.admin_stuck_person(uuid);
---   drop function if exists app_private.stuck_rows(integer, uuid[], boolean);
+--   drop function if exists app_private.stuck_rows(integer, uuid[], text);
 
 -- The text of app_private.stuck_people_rows as it runs today, with two changes: who to look at, and the light answer.
-create or replace function app_private.stuck_rows(p_days integer, p_only uuid[], p_light boolean) returns jsonb
+create or replace function app_private.stuck_rows(p_days integer, p_only uuid[], p_what text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   with span as (
     select now() - make_interval(days => greatest(1, least(coalesce(p_days, 45), 120))) as since
@@ -108,13 +108,13 @@ language sql stable security definer set search_path = '' as $$
              case when n.lately and g.st ->> 'whose' = 'them' and g.st ->> 'stage' in ('signup', 'contact', 'interview_start', 'interview_open')
                   then app_private.check_in_at(u.id, g.st) end as check_in_at
         from (select x.lately, case when x.lately then app_private.person_gaps(u.id, g.st) end as gaps
-                from (select not p_light and coalesce(app_private.stage_ts(g.st ->> 'since') >= now() - interval '8 days', true)
+                from (select p_what <> 'step' and coalesce(app_private.stage_ts(g.st ->> 'since') >= now() - interval '8 days', true)
                          and g.st ->> 'stage' not in ('active', 'closed') as lately) x offset 0) n) w
    where g.st ->> 'stage' not in ('active', 'closed')
      and g.st ->> 'blocker' is distinct from 'other_market'
      and not (g.st ->> 'blocker' = 'request_expired' and (g.st ->> 'since')::timestamptz < span.since);
 $$;
-revoke all on function app_private.stuck_rows(integer, uuid[], boolean) from public, anon, authenticated;
+revoke all on function app_private.stuck_rows(integer, uuid[], text) from public, anon, authenticated;
 
 create or replace function public.admin_people_standing(p_users uuid[]) returns jsonb
 language plpgsql stable security definer set search_path = '' set statement_timeout = '25s' as $$
@@ -125,7 +125,7 @@ begin
   if coalesce(cardinality(p_users), 0) > 400 then raise exception 'Too many people at once' using errcode = '22023'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('user_id', r -> 'user_id', 'stage', r -> 'stage', 'whose', r -> 'whose',
                                                        'since', r -> 'since', 'detail', r -> 'detail', 'team_line', r -> 'team_line'))
-                     from jsonb_array_elements(app_private.stuck_rows(45, coalesce(p_users, '{}'::uuid[]), true)) r), '[]'::jsonb);
+                     from jsonb_array_elements(app_private.stuck_rows(45, coalesce(p_users, '{}'::uuid[]), 'step')) r), '[]'::jsonb);
 end;
 $$;
 
@@ -136,7 +136,7 @@ begin
   if coalesce((select auth.role()), '') <> 'service_role' and not private.current_user_is_admin() then
     raise exception 'Admins only' using errcode = '42501';
   end if;
-  return app_private.stuck_rows(45, array[p_user], false) -> 0;
+  return app_private.stuck_rows(45, array[p_user], 'row') -> 0;
 end;
 $$;
 
