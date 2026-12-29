@@ -30,6 +30,8 @@ const GLIDE_MS = 600;
 const HOLD_MS = 5000;
 /** So long the window waits for the saved labels, which know that page best. */
 const WAIT_MS = 1500;
+/** Somebody who asked their computer for less movement is taken there at once. */
+const glideOrJump = (): ScrollBehavior => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 const LABELS_KEY = 'moodeng_admin_paper_labels';
 const labelsWereOn = (): boolean => {
    try {
@@ -255,13 +257,13 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
       const top = r.top + (r.height * s.box.y) / 1000;
       const bottom = top + (r.height * s.box.h) / 1000;
       if (top < view.top + 60 || bottom > view.bottom - 60)
-         el.scrollTo?.({ top: el.scrollTop + top - view.top - view.height / 3, behavior: 'smooth' });
+         el.scrollTo?.({ top: el.scrollTop + top - view.top - view.height / 3, behavior: glideOrJump() });
       // Made larger, a small spot can be at the side of what is shown. A whole line is read from its start.
       const frame = sheet.parentElement;
       if (frame && frame.scrollWidth > frame.clientWidth + 1)
          frame.scrollTo?.({
             left: isLine(s.box) ? 0 : (r.width * (s.box.x + s.box.w / 2)) / 1000 - frame.clientWidth / 2,
-            behavior: 'smooth'
+            behavior: glideOrJump()
          });
    };
    /** A button under the paper: its first label, and with each press the next one of it. */

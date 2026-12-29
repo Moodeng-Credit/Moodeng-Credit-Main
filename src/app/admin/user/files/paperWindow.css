@@ -359,6 +359,7 @@ main[data-paper-room] .ptb {
 .pw-btn[data-kind='next'] {
    padding: 0 12px;
    background: var(--bento-taro);
+   box-shadow: 0 3px 0 var(--bento-taro-edge);
 }
 .pw-lab {
    flex: none;
@@ -369,61 +370,63 @@ main[data-paper-room] .ptb {
 .lab-gos {
    display: flex;
    flex-wrap: wrap;
-   gap: 6px;
+   gap: 0 4px;
    max-height: 102px;
+   margin-left: -6px;
    overflow-y: auto;
    scrollbar-width: thin;
 }
+/* A line of a list, not a row of boxes: only the picked one has a ground. */
 .lab-go {
    display: inline-flex;
    align-items: center;
    gap: 6px;
    max-width: 100%;
-   min-height: 30px;
-   padding: 0 9px 0 7px;
-   border: 1.5px solid var(--bento-rim);
-   border-radius: 10px;
-   background: #f6f1ff;
+   min-height: 32px;
+   padding: 0 8px 0 6px;
+   border-radius: 8px;
    color: var(--bento-ink);
-   font: 700 12.5px/1 var(--bento-body);
+   font: 500 13px/1.3 var(--bento-body);
+   text-align: left;
    white-space: nowrap;
+   cursor: pointer;
 }
+/* The marker as it is on the paper: its colour, and the line under it in the style of its kind. */
 .lab-go i {
    flex: none;
-   width: 5px;
-   height: 16px;
-   border-radius: 2px;
-   background: var(--line);
+   width: 14px;
+   height: 14px;
+   border-bottom: 2px solid var(--line);
+   background: var(--tint);
+}
+.lab-go[data-tone='owe'] i {
+   border-bottom-style: dashed;
+}
+.lab-go[data-tone='bet'] i {
+   border-bottom: 5px double var(--line);
+}
+.lab-go[data-tone='info'] i {
+   border-bottom-style: dotted;
+}
+.lab-go[data-quoted] i {
+   border: 2px solid var(--bento-ink);
+   background: #ffe95c;
 }
 .lab-go b {
    overflow: hidden;
-   font-weight: 800;
+   font-weight: 700;
    font-variant-numeric: tabular-nums;
-   line-height: 1.3;
    text-overflow: ellipsis;
 }
 .lab-go small {
    color: var(--bento-ink2);
-   font-size: 12px;
-   font-weight: 600;
+   font-size: 13px;
 }
-.lab-go[data-quoted] {
-   border-color: var(--bento-ink);
-   background: #fff3a6;
-}
-.lab-go[data-quoted] i {
-   background: var(--bento-ink);
+.lab-go:hover {
+   background: #f6f1ff;
 }
 .lab-go[aria-pressed='true'] {
-   border-color: var(--bento-nori);
-   background: var(--bento-nori);
-   color: #fff;
-}
-.lab-go[aria-pressed='true'] small {
-   color: #e5d6ff;
-}
-.lab-go[aria-pressed='true'] i {
-   background: #fff;
+   background: var(--bento-taro);
 }
 .lab-go:focus-visible {
    outline: 3px solid var(--bento-purple);
@@ -439,7 +442,7 @@ main[data-paper-room] .ptb {
    flex: 1;
    min-width: 0;
    color: var(--bento-ink2);
-   font-size: 12.5px;
+   font-size: 13px;
    line-height: 1.3;
 }
 .lab-2 q {
