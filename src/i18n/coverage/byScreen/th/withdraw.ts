@@ -234,5 +234,6 @@ export const thWithdraw: Record<string, string> = {
    'Copy your Coinbase address': 'คัดลอกที่อยู่ Coinbase ของคุณ',
    'Cash out with Coinbase': 'ถอนเงินด้วย Coinbase',
    'Sending 5 USDC to Binance': 'กำลังส่ง 5 USDC ไปยัง Binance',
-   'To Binance. Keep this screen open.': 'ไปยัง Binance เปิดหน้านี้ค้างไว้'
+   'To Binance. Keep this screen open.': 'ไปยัง Binance เปิดหน้านี้ค้างไว้',
+   'Slide down to send': 'เลื่อนลงเพื่อส่ง'
 };

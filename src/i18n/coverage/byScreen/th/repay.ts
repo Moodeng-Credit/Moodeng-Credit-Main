@@ -250,5 +250,6 @@ export const thRepay: Record<string, string> = {
    confirm: 'ยืนยัน',
    // The app did not open (OpenAppHelp)
    "Didn't open?": 'ไม่เปิดใช่ไหม?',
-   'Or use the website': 'หรือใช้เว็บไซต์'
+   'Or use the website': 'หรือใช้เว็บไซต์',
+   'Slide down to pay': 'เลื่อนลงเพื่อจ่าย'
 };

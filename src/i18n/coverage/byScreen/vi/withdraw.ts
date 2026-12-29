@@ -229,5 +229,6 @@ export const viWithdraw: Record<string, string> = {
    'Copy your Coinbase address': 'Sao chép địa chỉ Coinbase của bạn',
    'Cash out with Coinbase': 'Rút tiền với Coinbase',
    'Sending 5 USDC to Binance': 'Đang gửi 5 USDC đến Binance',
-   'To Binance. Keep this screen open.': 'Đến Binance. Giữ màn hình này mở.'
+   'To Binance. Keep this screen open.': 'Đến Binance. Giữ màn hình này mở.',
+   'Slide down to send': 'Kéo xuống để gửi'
 };

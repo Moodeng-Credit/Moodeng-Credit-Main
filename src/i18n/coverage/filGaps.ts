@@ -448,5 +448,7 @@ export const filipinoCoverageGaps: Record<string, string> = {
    'A request stays open for 7 days. You can send a new one.': 'Bukas ang request nang 7 araw. Puwede kang mag-send ng bago.',
    'You told us you can’t get a paper': 'Sinabi mo sa amin na hindi mo makuha ang isang papel',
    'Our team will tell you what to do.': 'Sasabihin sa iyo ng team namin ang gagawin.',
-   'One more thing for our team': 'Isa pang bagay para sa team namin'
+   'One more thing for our team': 'Isa pang bagay para sa team namin',
+   'Slide down to send': 'I-slide pababa para mag-send',
+   'Slide down to pay': 'I-slide pababa para magbayad'
 };
