@@ -59,3 +59,47 @@ Deno.test('decide: only weak matches → suggest; nobody → none', () => {
    assertEquals(decideAutoMatch('Lia Santos', T0 + min, [lia]).kind, 'suggest');
    assertEquals(decideAutoMatch('Pedro Reyes', T0 + min, [lia]), { kind: 'none' });
 });
+
+Deno.test('a typed name connects by itself only when most of both names fit', () => {
+   assertEquals(nameMatchStrength('Maria Dela Cruz', ['Maria Dela Cruz']), 'strong');
+   assertEquals(nameMatchStrength('Maria Cruz', ['Maria Lourdes Santos Cruz']), 'strong');
+   assertEquals(nameMatchStrength('Jose San Juan', ['jose sanjuan', 'Jose San Juan']), 'strong');
+   assertEquals(nameMatchStrength('Angelica Uy', ['angelica uy']), 'strong');
+   // A shared surname with its particle is one word, not two.
+   assertEquals(nameMatchStrength('Maria Dela Cruz', ['dela Cruz']), 'weak');
+   assertEquals(nameMatchStrength('Jo Dela Cruz', ['dela cruz']), 'weak');
+   assertEquals(nameMatchStrength('Dela Cruz', ['delacruz97@example.com']), 'weak');
+   // Too many words, or too few of them the same.
+   assertEquals(nameMatchStrength('Maria Cruz', ['Ana Maria Jose Santos Reyes Cruz']), 'weak');
+   assertEquals(nameMatchStrength('Maria Cruz', ['Ana Maria Jose Reyes Cruz']), 'weak');
+   // One word never counts twice.
+   assertEquals(nameMatchStrength('Juan San Juan', ['Juan Reyes']), 'weak');
+});
+
+Deno.test('run-together names: close in length, or two words of the Facebook name inside', () => {
+   assertEquals(nameMatchStrength('Lia Santarosa', ['liasantarosareyes-c4d2e8']), 'strong');
+   assertEquals(nameMatchStrength('Lia Santarosa', ['joseliasantarosamariacruz']), 'weak');
+   assertEquals(nameMatchStrength('Lia Mae Santarosa', ['maesantarosa@example.com']), 'strong');
+   assertEquals(nameMatchStrength('Lia Santarosa', ['santarosa@example.com']), 'weak');
+   // The mail address behind the @ is not part of a name.
+   assertEquals(nameMatchStrength('Lia Example', ['lia@example.com']), 'weak');
+});
+
+Deno.test('the name on their ID counts as before', () => {
+   assertEquals(nameMatchStrength('Maria Cruz', [], ['ANA MARIA JOSE SANTOS REYES CRUZ']), 'strong');
+   const d = decideAutoMatch('Lia Santarrosa', T0 + min, [{ ...lia, names: ['Someone Else'], idNames: ['LIA M SANTARROSA'] }]);
+   assertEquals(d.kind, 'auto');
+});
+
+Deno.test('decide: a loose typed name next to a real one does not stop the real one', () => {
+   const loose = { ...lia, user_id: 'loose', code: 'MDNG-000002', names: ['Ana Lia Jose Reyes Cruz Santarrosa'] };
+   const d = decideAutoMatch('Lia Santarrosa', T0 + min, [loose, lia]);
+   assertEquals(d, { kind: 'auto', attempt: lia });
+   assertEquals(decideAutoMatch('Lia Santarrosa', T0 + min, [loose]).kind, 'suggest');
+});
+
+Deno.test('typed names: one shared word in a longer name, or a text too long to be a name, is never enough', () => {
+   assertEquals(nameMatchStrength('Santarosa', ['liasantarosa']), 'weak');
+   assertEquals(nameMatchStrength('Santarosa', ['Santarosa']), 'strong');
+   assertEquals(nameMatchStrength('Lia Santarosa', [`Lia Santarosa ${'@.'.repeat(5000)} `]), 'weak');
+});
