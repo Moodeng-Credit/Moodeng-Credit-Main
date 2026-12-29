@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { isOwnFundingRecord, isVault, lenderSender, repaySenderIsProven, trustedVault } from '../../supabase/functions/_shared/repaySender';
+import { fundingIsAboveRequest, isOwnFundingRecord, isVault, lenderSender, repaySenderIsProven, trustedVault } from '../../supabase/functions/_shared/repaySender';
 import { VAULT_ADDRESS } from '../../supabase/functions/_shared/vaultWatch';
 
 const PAYOUT = '0x1111111111111111111111111111111111111111';
@@ -121,5 +121,24 @@ describe('the refund email', () => {
       expect(html).toContain("escapeHtml(lender.username ?? 'there')");
       expect(html).toContain('escapeHtml(bodyText).replace');
       expect(html.match(/\$\{/g)).toHaveLength(2);
+   });
+});
+
+describe('a funding above the request', () => {
+   const usdc = (amount: number) => BigInt(Math.round(amount * 1e6));
+
+   it('is not one when the amount is the request, or a cent off', () => {
+      expect(fundingIsAboveRequest(usdc(25), usdc(25))).toBe(false);
+      expect(fundingIsAboveRequest(usdc(25.01), usdc(25))).toBe(false);
+   });
+
+   it('is one from more than a cent above', () => {
+      expect(fundingIsAboveRequest(usdc(25.02), usdc(25))).toBe(true);
+      expect(fundingIsAboveRequest(usdc(25), usdc(0.01))).toBe(true);
+   });
+
+   it('is how the function decides to hold a funding', () => {
+      const source = readFileSync('supabase/functions/confirm-loan-payment/index.ts', 'utf8');
+      expect(source).toContain("action === 'fund' && fundingIsAboveRequest(transfer.micros, requiredMicros)");
    });
 });
