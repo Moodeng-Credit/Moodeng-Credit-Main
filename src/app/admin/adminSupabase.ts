@@ -2967,10 +2967,35 @@ export async function giveRequestPass(userId: string, reason: string, seenAt?: s
    await adminRequestApprove(userId, reason, seenAt);
 }
 
-/** Every request in motion, one row per person (public.admin_request_pipeline). */
-export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
+/** The page and the menu ask for the requests at the same moment: this long one answer is for both. */
+const SAME_REQUESTS_MS = 3_000;
+let requestsAsked: { at: number; days: number; rows: Promise<PipelineFacts[]> } | null = null;
+/** After a decision or a change, and for Refresh: the next one who asks gets a new answer. */
+export const forgetRequests = (): void => {
+   requestsAsked = null;
+};
+
+async function readRequests(days: number): Promise<PipelineFacts[]> {
    const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
-   const rows = ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+   return ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+}
+
+/**
+ * Every request in motion, one row per person (public.admin_request_pipeline). `openOnly` leaves out who is funded or
+ * removed with nothing new asked: never our move, so the count of the menu does without them, and their papers are not
+ * checked for it.
+ */
+export async function listRequestPipeline(days = 7, { openOnly = false } = {}): Promise<PipelineFacts[]> {
+   if (!requestsAsked || requestsAsked.days !== days || Date.now() - requestsAsked.at >= SAME_REQUESTS_MS) {
+      const mine = { at: Date.now(), days, rows: readRequests(days) };
+      requestsAsked = mine;
+      // A failed read is never given to the next one who asks.
+      mine.rows.catch(() => {
+         if (requestsAsked === mine) requestsAsked = null;
+      });
+   }
+   const all = await requestsAsked.rows;
+   const rows = openOnly ? all.filter((r) => r.request || r.draft || !(r.funded || r.removed)) : all;
    if (!rows.length) return rows;
    const checks = await adminPaperChecks(rows.map((r) => r.user_id));
    return rows.map((r) => withPaperChecks(r, r.user_id, checks));
