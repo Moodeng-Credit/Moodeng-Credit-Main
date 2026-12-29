@@ -49,6 +49,145 @@
          .help { margin: 24px 0 0; text-align: center; font-weight: 700; }
          .help a { display: inline-block; padding: 12px; color: #6010d2; }
          button:focus-visible, a:focus-visible { outline: 3px solid #6010d2; outline-offset: 2px; }
+         /* Moodeng's paw on the pictures: a copy of src/components/guide/guideShot.css. A change belongs in both. */
+         .shot-box { position: relative; overflow: hidden; border: 1px solid #f0e6c8; border-radius: 14px; }
+         .shot-box .shot { border: 0; border-radius: 0; }
+         .guide-paw {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+         }
+         /* As big as the picture, so percent of it = percent of the picture. */
+         .guide-paw-travel {
+            position: absolute;
+            inset: 0;
+            transform: translate(var(--rest-x), var(--rest-y));
+         }
+         /* 44 px on a picture of 320 px. The margins put the tapping toe on the spot. */
+         .guide-paw-picture {
+            position: absolute;
+            left: var(--spot-x);
+            top: var(--spot-y);
+            width: 13.75%;
+            aspect-ratio: 128 / 132;
+            margin: -3.1% 0 0 -3.7%;
+            background: url('/guide/paw.webp') 0 0 / 400% 200% no-repeat;
+         }
+         .guide-paw-still .guide-paw-picture {
+            background: url('/guide/paw-still.webp') 0 0 / 100% 100% no-repeat;
+         }
+         .guide-paw-ring {
+            position: absolute;
+            left: var(--spot-x);
+            top: var(--spot-y);
+            width: 16%;
+            aspect-ratio: 1;
+            margin: -8% 0 0 -8%;
+            border: 3px solid #8336f0;
+            border-radius: 50%;
+            outline: 1.5px solid #fff;
+            opacity: 0;
+         }
+         .guide-paw-moving .guide-paw-travel {
+            animation:
+               guidePawIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) both,
+               guidePawTravel 3.2s 0.6s infinite;
+         }
+         .guide-paw-moving .guide-paw-picture {
+            animation: guidePawPress 3.2s step-end 0.6s infinite;
+         }
+         .guide-paw-moving .guide-paw-ring {
+            animation: guidePawRing 3.2s 0.6s infinite;
+         }
+         .guide-paw-paused,
+         .guide-paw-paused .guide-paw-travel,
+         .guide-paw-paused .guide-paw-picture,
+         .guide-paw-paused .guide-paw-ring {
+            animation-play-state: paused;
+         }
+         @keyframes guidePawIn {
+            from {
+               opacity: 0;
+               transform: translate(calc(var(--rest-x) + 24%), calc(var(--rest-y) + 24%));
+            }
+            to {
+               opacity: 1;
+               transform: translate(var(--rest-x), var(--rest-y));
+            }
+         }
+         @keyframes guidePawTravel {
+            0%,
+            20% {
+               transform: translate(var(--rest-x), var(--rest-y));
+               animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+            }
+            49%,
+            70% {
+               transform: translate(0, 0);
+               animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+            }
+            94%,
+            100% {
+               transform: translate(var(--rest-x), var(--rest-y));
+            }
+         }
+         /* The 8 drawn poses: hover, three coming down, contact, pressed, two lifting. */
+         @keyframes guidePawPress {
+            0% {
+               background-position: 0 0;
+            }
+            47% {
+               background-position: 33.333% 0;
+            }
+            49.5% {
+               background-position: 66.667% 0;
+            }
+            52% {
+               background-position: 100% 0;
+            }
+            54% {
+               background-position: 0 100%;
+            }
+            56% {
+               background-position: 33.333% 100%;
+            }
+            65% {
+               background-position: 66.667% 100%;
+            }
+            69% {
+               background-position: 100% 100%;
+            }
+            73%,
+            100% {
+               background-position: 0 0;
+            }
+         }
+         @keyframes guidePawRing {
+            0%,
+            56% {
+               opacity: 0;
+               transform: scale(0.35);
+               animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            58% {
+               opacity: 0.9;
+               transform: scale(0.45);
+               animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            80%,
+            100% {
+               opacity: 0;
+               transform: scale(1.25);
+            }
+         }
+         @media (prefers-reduced-motion: reduce) {
+            .guide-paw-moving .guide-paw-travel,
+            .guide-paw-moving .guide-paw-picture,
+            .guide-paw-moving .guide-paw-ring {
+               animation: none;
+            }
+         }
          [hidden] { display: none !important; }
       </style>
    </head>
@@ -74,7 +213,7 @@
                      <p>GCash → GCrypto → Top Up</p>
                   </div>
                </div>
-               <img class="shot" src="/repay-guides/gcrypto/step1-topup.webp" width="726" height="485" alt="GCrypto: the Top Up button" />
+               <img class="shot" src="/repay-guides/gcrypto/step1-topup.webp" data-spot="28.1 89.7 42 93" width="726" height="485" alt="GCrypto: the Top Up button" />
                <p class="tip" id="pesos" hidden><span data-fil="Mag-top up ng at least">Top up at least</span> <span id="pesos-php"></span></p>
             </li>
 
@@ -86,7 +225,7 @@
                      <p data-fil="I-tap ang Trade, tapos Buy, tapos USDC (Base).">Tap Trade, then Buy, then USDC (Base).</p>
                   </div>
                </div>
-               <img class="shot" src="/repay-guides/gcrypto/step2-trade.webp" width="726" height="485" alt="GCrypto: the Trade button" loading="lazy" />
+               <img class="shot" src="/repay-guides/gcrypto/step2-trade.webp" data-spot="84.6 17.9 88 32" width="726" height="485" alt="GCrypto: the Trade button" loading="lazy" />
                <b data-fil="Sa kahon sa ibaba ilagay ang halaga">Type the amount in the bottom box</b>
                <div class="boxes">
                   <div class="off"><span>Peso Amount</span><div class="box">PHP</div></div>
@@ -120,7 +259,7 @@
                      <p data-fil="Siguraduhing USDC (Base) ang nakalagay.">Check it says USDC (Base).</p>
                   </div>
                </div>
-               <img class="shot" src="/repay-guides/gcrypto/step3-send.webp" width="638" height="764" alt="GCrypto send screen: MAX and the address box" loading="lazy" />
+               <img class="shot" src="/repay-guides/gcrypto/step3-send.webp" data-spot="89.5 93.5 91 79" width="638" height="764" alt="GCrypto send screen: MAX and the address box" loading="lazy" />
             </li>
 
             <li class="card">
@@ -219,6 +358,102 @@
                   navigator.clipboard.writeText(buy).then(function () { say(true); }, function () { say(oldCopy(buy)); });
                } else say(oldCopy(buy));
             });
+
+            // Moodeng's paw taps the marked button on the picture of which the largest part shows (the numbers: src/components/guide/guideSpots.ts).
+            // Motion off, data saver or a very slow line: one still paw, as in the app (wantsStill in filmLoad.ts).
+            var line = navigator.connection || {};
+            var still =
+               (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+               line.saveData === true || line.effectiveType === '2g' || line.effectiveType === 'slow-2g';
+            var paws = Array.prototype.map.call(document.querySelectorAll('[data-spot]'), function (img) {
+               var at = img.getAttribute('data-spot').split(' ').map(Number);
+               var share = still ? 0.25 : 1;
+               var box = document.createElement('div');
+               box.className = 'shot-box';
+               img.parentNode.insertBefore(box, img);
+               box.appendChild(img);
+               var paw = document.createElement('div');
+               paw.className = 'guide-paw';
+               paw.setAttribute('aria-hidden', 'true');
+               paw.innerHTML = '<span class="guide-paw-ring"></span><span class="guide-paw-travel"><span class="guide-paw-picture"></span></span>';
+               paw.style.setProperty('--spot-x', at[0] + '%');
+               paw.style.setProperty('--spot-y', at[1] + '%');
+               paw.style.setProperty('--rest-x', (at[2] - at[0]) * share + '%');
+               paw.style.setProperty('--rest-y', (at[3] - at[1]) * share + '%');
+               return { box: box, paw: paw, part: 0 };
+            });
+            var showPaw = function () {
+               var most = paws.reduce(function (a, b) { return b.part > a.part ? b : a; });
+               paws.forEach(function (p) {
+                  if (p !== most || !p.part) return p.paw.remove();
+                  p.paw.className = 'guide-paw ' + (still ? 'guide-paw-still' : document.hidden ? 'guide-paw-moving guide-paw-paused' : 'guide-paw-moving');
+                  if (!p.paw.parentNode) p.box.appendChild(p.paw);
+               });
+            };
+            document.addEventListener('visibilitychange', showPaw);
+
+            // Is the guide read? Sent the way public/landing/open-in-browser.js does. Never the amount: the address of this
+            // page can hold it, so only "/gcrypto" is sent.
+            var distinctId = function () {
+               try {
+                  var m = document.cookie.match(/ph_phc_[^=]+_posthog=([^;]+)/);
+                  if (m) return JSON.parse(decodeURIComponent(m[1])).distinct_id;
+               } catch (e) {}
+               try {
+                  var id = localStorage.getItem('md_landing_id');
+                  if (!id) {
+                     id = 'landing-' + Math.random().toString(36).slice(2, 12);
+                     localStorage.setItem('md_landing_id', id);
+                  }
+                  return id;
+               } catch (e) {
+                  return 'landing-anon';
+               }
+            };
+            var track = function (event, props) {
+               if (!/(^|\.)moodeng\.app$/.test(location.hostname)) return;
+               try {
+                  fetch('https://us.i.posthog.com/i/v0/e/', {
+                     method: 'POST',
+                     headers: { 'Content-Type': 'application/json' },
+                     body: JSON.stringify({
+                        api_key: 'phc_qjr9yzwxKTun5ofaWE5z6QWrpY9dV9TsRMMRmX2rooEV',
+                        event: event,
+                        distinct_id: distinctId(),
+                        properties: Object.assign({ page: '/gcrypto', $current_url: location.origin + '/gcrypto', $lib: 'landing', guide: 'gcrypto' }, props)
+                     }),
+                     keepalive: true
+                  }).catch(function () {});
+               } catch (e) {}
+            };
+            track('guide_page_open', { lang: lang, has_amount: owed > 0 });
+
+            if (window.IntersectionObserver) {
+               var seen = new IntersectionObserver(function (entries) {
+                  entries.forEach(function (entry) {
+                     paws.forEach(function (p) { if (p.box === entry.target) p.part = entry.intersectionRatio; });
+                  });
+                  showPaw();
+               }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] });
+               paws.forEach(function (p) { seen.observe(p.box); });
+
+               // A step counts once, when half of it has been on the screen for 1 second.
+               var read = new IntersectionObserver(function (entries) {
+                  entries.forEach(function (entry) {
+                     var card = entry.target;
+                     clearTimeout(card.readTimer);
+                     if (entry.intersectionRatio < 0.5) return;
+                     card.readTimer = setTimeout(function () {
+                        read.unobserve(card);
+                        track('guide_page_step', { step: Number(card.querySelector('.n').textContent) });
+                     }, 1000);
+                  });
+               }, { threshold: 0.5 });
+               document.querySelectorAll('.card').forEach(function (card) { read.observe(card); });
+            } else {
+               paws[0].part = 1;
+               showPaw();
+            }
          })();
       </script>
    </body>

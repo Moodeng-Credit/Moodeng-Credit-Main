@@ -26,6 +26,7 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import { OPEN_WORD } from '@/components/guide/openWord';
+import MyAppOffer from '@/components/MyAppOffer';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import SlideToSend from '@/components/slide/SlideToSend';
 import { useMoneySlide } from '@/components/slide/useMoneySlide';
@@ -41,6 +42,7 @@ import { isFlying, SEND_FILM_NAMES, SEND_LATER_FILM_NAMES, sendFilmName } from '
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
+import { useMyApp } from '@/hooks/useMyApp';
 import useWallet, { type PaymentMethod, useActivePaymentMethod } from '@/hooks/useWallet';
 
 import { parseDateSafely } from '@/utils/dateFormatters';
@@ -50,6 +52,7 @@ import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
+import { rememberCashout, usedLastTime } from '@/lib/myApp';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -624,9 +627,11 @@ type PickerRowProps = {
    warn?: boolean;
    /** Greyed out and never selected; a tap still calls onSelect so the screen can explain why. */
    paused?: boolean;
+   /** "You used GCash last time", under the name. */
+   used?: string;
 };
 
-function PickerRow({ id, onSelect, icon, name, line1, line2, recommended, warn, paused }: PickerRowProps) {
+function PickerRow({ id, onSelect, icon, name, line1, line2, recommended, warn, paused, used }: PickerRowProps) {
    return (
       <button
          onClick={() => onSelect(id)}
@@ -657,6 +662,7 @@ function PickerRow({ id, onSelect, icon, name, line1, line2, recommended, warn, 
                <p className="text-[16px] text-[var(--ink)] leading-[20px]" style={{ fontWeight: 590 }}>
                   {name}
                </p>
+               {used ? <p className="text-[13px] font-semibold text-[var(--ink)] leading-[17px] mt-[2px]">{used}</p> : null}
                <p className="text-[12px] text-[var(--text-muted)] leading-[16px] mt-[2px]">{line1}</p>
                <p className="text-[12px] text-[var(--text-faint)] leading-[16px]">{line2}</p>
             </div>
@@ -690,7 +696,7 @@ function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: str
 }
 
 function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) => void; onLater: () => void }) {
-   const { spendable, walletConnected, isPreview } = useWithdrawData();
+   const { spendable, walletConnected, isPreview, userId } = useWithdrawData();
    const navigate = useNavigate();
    const isIndo = useIsIndo(isPreview);
    const inEurope = useInEurope(isPreview);
@@ -717,18 +723,92 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
       onWithdraw(id);
    };
 
-   const coinsPhRow = (
-      <PickerRow
-         onSelect={selectProvider}
-         id="coinsph"
-         recommended={!COINS_PH_SUSPENDED && !inEurope}
-         paused={COINS_PH_SUSPENDED}
-         icon={<CoinsPhAppIcon className="w-[46px] h-[46px]" />}
-         name="Coins.ph"
-         line1="Sell for pesos, withdraw to bank or GCash"
-         line2="Lowest fees · bank or GCash · ~30 min"
-      />
-   );
+   // Each app's row, written once: the list and "You used … last time" show the same one.
+   const rows: Record<Provider, Omit<PickerRowProps, 'id' | 'onSelect'>> = {
+      coinsph: {
+         recommended: !COINS_PH_SUSPENDED && !inEurope,
+         paused: COINS_PH_SUSPENDED,
+         icon: <CoinsPhAppIcon className="w-[46px] h-[46px]" />,
+         name: 'Coins.ph',
+         line1: 'Sell for pesos, withdraw to bank or GCash',
+         line2: 'Lowest fees · bank or GCash · ~30 min'
+      },
+      kraken: {
+         recommended: true,
+         icon: <KrakenAppIcon className="w-[46px] h-[46px]" />,
+         name: 'Kraken',
+         line1: 'Sell for euros, withdraw to your bank',
+         line2: 'SEPA bank transfer · same day'
+      },
+      coinbase: {
+         icon: <CoinbaseAppIcon className="w-[46px] h-[46px]" />,
+         name: 'Coinbase',
+         line1: 'Sell for euros, withdraw to your bank',
+         line2: 'SEPA bank transfer · same day'
+      },
+      walt: {
+         recommended: true,
+         icon: <WaltIcon />,
+         name: 'Kirim ke Walt (Telegram)',
+         line1: 'Jual USDT ke rupiah di Walt P2P',
+         line2: 'Biaya ≈ $0.07 · beberapa detik'
+      },
+      pdax: {
+         icon: <PdaxAppIcon className="w-[46px] h-[46px]" />,
+         name: 'PDAX',
+         line1: 'Sell for pesos, withdraw to bank or e-wallet',
+         line2: 'Bank, GCash or Maya · ~30 min'
+      },
+      gcash: {
+         recommended: gcryptoFirst,
+         icon: <GCashAppIcon className="w-[46px] h-[46px]" />,
+         name: 'GCrypto',
+         line1: 'Cash out straight to your GCash',
+         line2: gcryptoFirst ? 'No fees · GCash balance · ~5 min' : 'GCash balance · ~5 min'
+      },
+      maya: {
+         icon: <MayaIcon />,
+         name: 'Maya',
+         line1: 'Send USDC to Maya, sell for pesos there',
+         line2: 'Fee ≈ $0.03 · a few seconds'
+      },
+      binance: {
+         icon: <BinanceAppIcon className="w-[46px] h-[46px]" />,
+         name: 'Binance',
+         line1: 'Sell for local currency via P2P marketplace',
+         line2: isIndo ? 'Send on Base · 30 min–hours' : 'GCash, Maya or Bank · 30 min–hours'
+      }
+   };
+   const row = (id: Provider, extra?: Partial<PickerRowProps>) => <PickerRow {...rows[id]} onSelect={selectProvider} id={id} {...extra} />;
+
+   // The app they cashed out to last time comes first (src/lib/myApp.ts); one tap away, today's whole list.
+   const offered: Provider[] = isIndo
+      ? ['walt', 'binance']
+      : [
+           ...(inEurope ? (['kraken', 'coinbase'] as const) : []),
+           ...(COINS_PH_SUSPENDED ? [] : (['coinsph'] as const)),
+           'gcash',
+           'pdax',
+           ...(mayaOn ? (['maya'] as const) : []),
+           'binance'
+        ];
+   const myApp = useMyApp({
+      flow: 'cashout',
+      userId,
+      isPreview,
+      active: true,
+      visit: 'list',
+      offered,
+      // Still being read when the list opens: Maya's switch, the country, the Indonesia track.
+      maybe: isIndo ? [] : ['maya', 'kraken', 'coinbase', 'walt'],
+      track
+   });
+   const offeredApp = myApp.offer?.app;
+   const showList = !myApp.waiting && !offeredApp;
+   const pickMine = (id: Provider) => {
+      myApp.onContinue();
+      selectProvider(id);
+   };
 
    const balanceLine = !walletConnected
       ? 'Connect your wallet to see your balance'
@@ -771,105 +851,43 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                 the recommended default for everyone; a user genuinely abroad can still pick
                 Binance themselves. */}
             <div className="space-y-[10px]">
-               {inEurope && !isIndo && (
+               {myApp.waiting ? <WaitRow>Loading…</WaitRow> : null}
+               {offeredApp ? (
+                  <MyAppOffer
+                     app={offeredApp}
+                     onContinue={() => pickMine(offeredApp)}
+                     onOther={myApp.onOther}
+                     otherClassName="flex min-h-[44px] w-full items-center justify-center text-[14px] font-semibold text-[var(--text-muted)]"
+                  >
+                     {row(offeredApp, { recommended: false, used: usedLastTime(offeredApp), onSelect: pickMine })}
+                  </MyAppOffer>
+               ) : null}
+               {showList && inEurope && !isIndo && (
                   <>
-                     <PickerRow
-                        onSelect={selectProvider}
-                        id="kraken"
-                        recommended
-                        icon={<KrakenAppIcon className="w-[46px] h-[46px]" />}
-                        name="Kraken"
-                        line1="Sell for euros, withdraw to your bank"
-                        line2="SEPA bank transfer · same day"
-                     />
-                     <PickerRow
-                        onSelect={selectProvider}
-                        id="coinbase"
-                        icon={<CoinbaseAppIcon className="w-[46px] h-[46px]" />}
-                        name="Coinbase"
-                        line1="Sell for euros, withdraw to your bank"
-                        line2="SEPA bank transfer · same day"
-                     />
+                     {row('kraken')}
+                     {row('coinbase')}
                   </>
                )}
-               {isIndo && (
+               {showList && isIndo && (
                   <>
-                     <PickerRow
-                        onSelect={selectProvider}
-                        id="walt"
-                        recommended
-                        icon={<WaltIcon />}
-                        name="Kirim ke Walt (Telegram)"
-                        line1="Jual USDT ke rupiah di Walt P2P"
-                        line2="Biaya ≈ $0.07 · beberapa detik"
-                     />
-                     <PickerRow
-                        onSelect={selectProvider}
-                        id="binance"
-                        icon={<BinanceAppIcon className="w-[46px] h-[46px]" />}
-                        name="Binance"
-                        line1="Sell for local currency via P2P marketplace"
-                        line2="Send on Base · 30 min–hours"
-                     />
+                     {row('walt')}
+                     {row('binance')}
                   </>
                )}
-               {!isIndo && (
+               {showList && !isIndo && (
                   <>
-                     {!COINS_PH_SUSPENDED && coinsPhRow}
+                     {!COINS_PH_SUSPENDED && row('coinsph')}
                      {/* Order (2026-12-04): GCrypto (recommended, "No fees"), PDAX, then Maya.
                          In Europe Kraken leads, so PDAX comes before GCrypto there. */}
-                     {COINS_PH_SUSPENDED && !gcryptoFirst && (
-                        <PickerRow
-                           onSelect={selectProvider}
-                           id="pdax"
-                           recommended={!inEurope}
-                           icon={<PdaxAppIcon className="w-[46px] h-[46px]" />}
-                           name="PDAX"
-                           line1="Sell for pesos, withdraw to bank or e-wallet"
-                           line2="Bank, GCash or Maya · ~30 min"
-                        />
-                     )}
-                     <PickerRow
-                        onSelect={selectProvider}
-                        id="gcash"
-                        recommended={gcryptoFirst}
-                        icon={<GCashAppIcon className="w-[46px] h-[46px]" />}
-                        name="GCrypto"
-                        line1="Cash out straight to your GCash"
-                        line2={gcryptoFirst ? 'No fees · GCash balance · ~5 min' : 'GCash balance · ~5 min'}
-                     />
-                     {(!COINS_PH_SUSPENDED || gcryptoFirst) && (
-                        <PickerRow
-                           onSelect={selectProvider}
-                           id="pdax"
-                           icon={<PdaxAppIcon className="w-[46px] h-[46px]" />}
-                           name="PDAX"
-                           line1="Sell for pesos, withdraw to bank or e-wallet"
-                           line2="Bank, GCash or Maya · ~30 min"
-                        />
-                     )}
+                     {COINS_PH_SUSPENDED && !gcryptoFirst && row('pdax')}
+                     {row('gcash')}
+                     {(!COINS_PH_SUSPENDED || gcryptoFirst) && row('pdax')}
                      {/* Maya is listed after PDAX and GCrypto (Nov 2026). */}
-                     {mayaOn && (
-                        <PickerRow
-                           onSelect={selectProvider}
-                           id="maya"
-                           icon={<MayaIcon />}
-                           name="Maya"
-                           line1="Send USDC to Maya, sell for pesos there"
-                           line2="Fee ≈ $0.03 · a few seconds"
-                        />
-                     )}
+                     {mayaOn && row('maya')}
                      {/* Binance P2P is the hardest route, so it waits behind "More options". A paused Coins.ph
                          isn't listed at all: a greyed-out row nobody can use only adds noise. */}
                      {showMore ? (
-                        <PickerRow
-                           onSelect={selectProvider}
-                           id="binance"
-                           icon={<BinanceAppIcon className="w-[46px] h-[46px]" />}
-                           name="Binance"
-                           line1="Sell for local currency via P2P marketplace"
-                           line2="GCash, Maya or Bank · 30 min–hours"
-                        />
+                        row('binance')
                      ) : (
                         <button
                            type="button"
@@ -2926,6 +2944,7 @@ export default function Withdraw() {
             // Confirmed: the reconciler no longer needs to record this cash-out.
             clearPendingBasePayment(outcome.hash);
             if (user.id) {
+               rememberCashout(user.id, exchange);
                // Don't await — recording/notifying must not delay the confirmation UI.
                void recordWithdrawal({
                   userId: user.id,

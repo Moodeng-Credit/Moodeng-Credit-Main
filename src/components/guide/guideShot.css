@@ -1,0 +1,207 @@
+/* Moodeng's paw on a guide screenshot (GuideShot.tsx) and the tap path that lights up with it (GuidePath.tsx).
+   One round is 3.2 s: wait, move to the button, press at 1.8 s, lift, go back. public/gcrypto-guide.html and
+   public/pdax-guide.html carry a copy: a change here belongs there too. */
+.guide-paw {
+   position: absolute;
+   inset: 0;
+   overflow: hidden;
+   pointer-events: none;
+}
+
+/* As big as the picture, so percent of it = percent of the picture. */
+.guide-paw-travel {
+   position: absolute;
+   inset: 0;
+   transform: translate(var(--rest-x), var(--rest-y));
+}
+
+/* 44 px on a picture of 320 px. The margins put the tapping toe on the spot. */
+.guide-paw-picture {
+   position: absolute;
+   left: var(--spot-x);
+   top: var(--spot-y);
+   width: 13.75%;
+   aspect-ratio: 128 / 132;
+   margin: -3.1% 0 0 -3.7%;
+   background: url('/guide/paw.webp') 0 0 / 400% 200% no-repeat;
+}
+
+.guide-paw-still .guide-paw-picture {
+   background: url('/guide/paw-still.webp') 0 0 / 100% 100% no-repeat;
+}
+
+.guide-paw-ring {
+   position: absolute;
+   left: var(--spot-x);
+   top: var(--spot-y);
+   width: 16%;
+   aspect-ratio: 1;
+   margin: -8% 0 0 -8%;
+   border: 3px solid #8336f0;
+   border-radius: 50%;
+   outline: 1.5px solid #fff;
+   opacity: 0;
+}
+
+.guide-paw-moving .guide-paw-travel {
+   animation:
+      guidePawIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) both,
+      guidePawTravel 3.2s 0.6s infinite;
+}
+
+.guide-paw-moving .guide-paw-picture {
+   animation: guidePawPress 3.2s step-end 0.6s infinite;
+}
+
+.guide-paw-moving .guide-paw-ring {
+   animation: guidePawRing 3.2s 0.6s infinite;
+}
+
+/* The chip's own two colours, swapped. */
+.guide-chip {
+   --chip-bg: #fff;
+   --chip-ink: #4a2a00;
+   --chip-lit-bg: #4a2a00;
+   --chip-lit-ink: #fff;
+   animation: guideChip 3.2s calc(0.6s + var(--chip-start)) infinite;
+}
+
+.dark .guide-chip {
+   --chip-bg: #1a1524;
+   --chip-ink: #ffd36b;
+   --chip-lit-bg: #ffd36b;
+   --chip-lit-ink: #1a1524;
+}
+
+.guide-chip-last {
+   animation-name: guideChipLast;
+}
+
+.guide-paw-paused,
+.guide-paw-paused .guide-paw-travel,
+.guide-paw-paused .guide-paw-picture,
+.guide-paw-paused .guide-paw-ring {
+   animation-play-state: paused;
+}
+
+@keyframes guidePawIn {
+   from {
+      opacity: 0;
+      transform: translate(calc(var(--rest-x) + 24%), calc(var(--rest-y) + 24%));
+   }
+   to {
+      opacity: 1;
+      transform: translate(var(--rest-x), var(--rest-y));
+   }
+}
+
+@keyframes guidePawTravel {
+   0%,
+   20% {
+      transform: translate(var(--rest-x), var(--rest-y));
+      animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+   }
+   49%,
+   70% {
+      transform: translate(0, 0);
+      animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+   }
+   94%,
+   100% {
+      transform: translate(var(--rest-x), var(--rest-y));
+   }
+}
+
+/* The 8 drawn poses: hover, three coming down, contact, pressed, two lifting. */
+@keyframes guidePawPress {
+   0% {
+      background-position: 0 0;
+   }
+   47% {
+      background-position: 33.333% 0;
+   }
+   49.5% {
+      background-position: 66.667% 0;
+   }
+   52% {
+      background-position: 100% 0;
+   }
+   54% {
+      background-position: 0 100%;
+   }
+   56% {
+      background-position: 33.333% 100%;
+   }
+   65% {
+      background-position: 66.667% 100%;
+   }
+   69% {
+      background-position: 100% 100%;
+   }
+   73%,
+   100% {
+      background-position: 0 0;
+   }
+}
+
+@keyframes guidePawRing {
+   0%,
+   56% {
+      opacity: 0;
+      transform: scale(0.35);
+      animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+   }
+   58% {
+      opacity: 0.9;
+      transform: scale(0.45);
+      animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+   }
+   80%,
+   100% {
+      opacity: 0;
+      transform: scale(1.25);
+   }
+}
+
+@keyframes guideChip {
+   0% {
+      background-color: var(--chip-bg);
+      color: var(--chip-ink);
+   }
+   3%,
+   17% {
+      background-color: var(--chip-lit-bg);
+      color: var(--chip-lit-ink);
+   }
+   20%,
+   100% {
+      background-color: var(--chip-bg);
+      color: var(--chip-ink);
+   }
+}
+
+@keyframes guideChipLast {
+   0% {
+      background-color: var(--chip-bg);
+      color: var(--chip-ink);
+   }
+   3%,
+   29% {
+      background-color: var(--chip-lit-bg);
+      color: var(--chip-lit-ink);
+   }
+   33%,
+   100% {
+      background-color: var(--chip-bg);
+      color: var(--chip-ink);
+   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .guide-paw-moving .guide-paw-travel,
+   .guide-paw-moving .guide-paw-picture,
+   .guide-paw-moving .guide-paw-ring,
+   .guide-chip {
+      animation: none;
+   }
+}
