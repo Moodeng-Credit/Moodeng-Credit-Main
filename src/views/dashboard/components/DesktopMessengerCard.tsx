@@ -2,6 +2,7 @@ import { Facebook, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { buildMessengerHandoffLink, MESSENGER_DESKTOP_CHAT_LINK, MESSENGER_PAGE_ID } from '@/config/contactVerification';
+import CopyCodeButton from '@/views/dashboard/components/CopyCodeButton';
 
 // ContactsStep on a computer: the m.me code never reaches our bot from a desktop browser, so the
 // borrower scans a QR with their phone (MessengerHandoff opens Messenger there), or pastes the code
@@ -64,13 +65,7 @@ export default function DesktopMessengerCard({
                <code className="flex-1 rounded-lg bg-white px-3 py-2 text-center text-[18px] font-bold tracking-wide text-md-heading">
                   {code}
                </code>
-               <button
-                  className="rounded-lg border border-[#c9bdf5] bg-white px-3 py-2 text-[13px] font-bold text-[#6b55f7]"
-                  onClick={onCopy}
-                  type="button"
-               >
-                  {codeCopied ? 'Copied' : 'Copy'}
-               </button>
+               <CopyCodeButton className="border-[#c9bdf5] bg-white text-[#6b55f7]" copied={codeCopied} onCopy={onCopy} />
             </div>
             <a
                className="mt-2 flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[15px] font-bold text-white"
