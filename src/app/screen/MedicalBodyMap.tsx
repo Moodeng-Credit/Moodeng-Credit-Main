@@ -3,9 +3,10 @@
 // tell us more honestly. It only builds the same plain-text answer the server already grades
 // ("no", or "My mother — chest (heart, lungs) — heart problem since March"), so grading and the
 // team card don't change.
-import { useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
-import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { ArrowUp } from 'lucide-react';
+
 import {
    AREA_PROBLEMS,
    DOCTOR,
@@ -13,6 +14,8 @@ import {
    FUTURE,
    FUTURE_AMOUNT,
    MAX_ORGANS,
+   type MedicalMissing,
+   medicalMissing,
    type MedicalPick,
    medicalReady,
    medicalSummary,
@@ -53,16 +56,32 @@ const bigChoice = (on: boolean) =>
          : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]'
    }`;
 
+const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+const bringUp = (el: HTMLElement | null | undefined) => el?.scrollIntoView?.({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+/** The tapped spot answers back. `scale` on its own, because the spot is centred with `transform`. */
+const pulse = (el: HTMLElement) => {
+   if (!calm()) el.animate?.({ scale: ['1', '1.18', '1'] }, { duration: 240, easing: EASE });
+};
+
+/** The parts that come up one after the other, from the top down. */
+type Block = 'who' | 'where' | 'what' | 'costs' | 'amount' | 'confirm';
+
+// The words on the page for a body part. "Back" alone reads as the screen's Back button; what we save stays "Back".
+const partLabel = (part: string) => (part === 'Back' ? 'The back' : part);
+
 export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick; onChange: (next: MedicalPick) => void }) {
-   const inEnglish = (useOptionalLocalization()?.locale ?? 'en') === 'en';
-   // The words on the page for a body part. "Back" alone is the app's Back button in every other language.
-   const partLabel = (part: string) => (part === 'Back' && !inEnglish ? 'The back' : part);
+   const tapped = useRef(false);
+   const answer = (next: MedicalPick) => {
+      tapped.current = true;
+      onChange(next);
+   };
    // Any change means they have to look at the summary again.
-   const set = (patch: Partial<MedicalPick>) => onChange({ ...value, confirmed: false, ...patch });
+   const set = (patch: Partial<MedicalPick>) => answer({ ...value, confirmed: false, ...patch });
    const organCount = value.parts.filter((p) => ORGANS.includes(p)).length;
    const [inside, setInside] = useState(organCount > 0);
    const [tooMany, setTooMany] = useState(false);
-   const togglePart = (part: string) => {
+   const togglePart = (part: string, spot?: HTMLElement) => {
       setTooMany(false);
       if (value.parts.includes(part))
          return set({
@@ -70,6 +89,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
             conditions: value.conditions.filter((c) => !c.startsWith(`${part}: `))
          });
       if (ORGANS.includes(part) && organCount >= MAX_ORGANS) return setTooMany(true);
+      if (spot) pulse(spot);
       set({ parts: [...value.parts, part] });
    };
    const toggleCondition = (c: string) =>
@@ -77,14 +97,66 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
    const whoReady = value.who === 'me' || (value.who === 'family' && !!value.relation);
    const whose = value.who === 'me' ? 'your' : value.relation ? `your ${value.relation.toLowerCase()}'s` : 'their';
    const sorry = medicalReady(value);
-   const confirmable = !value.confirmed && medicalReady({ ...value, confirmed: true });
+   const missing = medicalMissing(value);
+   const confirmable = missing === 'confirm';
+   const costsComing = value.future === 'once' || value.future === 'monthly';
+
+   const els = useRef<Partial<Record<Block | MedicalMissing, HTMLElement | null>>>({});
+   const at =
+      (...ids: Array<Block | MedicalMissing>) =>
+      (el: HTMLElement | null) => {
+         for (const id of ids) els.current[id] = el;
+      };
+   const showing: Block[] = [];
+   if (value.who === 'family') showing.push('who');
+   if (whoReady) showing.push('where');
+   if (whoReady && value.parts.length) showing.push('what');
+   if (whoReady && value.parts.length && value.since) showing.push('costs');
+   if (whoReady && value.parts.length && value.since && costsComing) showing.push('amount');
+   if (confirmable) showing.push('confirm');
+
+   // An answer brought up a new part, often below the edge of the phone: bring it into view.
+   const before = useRef({ showing, confirmed: value.confirmed });
+   useLayoutEffect(() => {
+      const last = before.current;
+      before.current = { showing, confirmed: value.confirmed };
+      const byThem = tapped.current;
+      tapped.current = false;
+      if (!byThem) return;
+      const came = showing.filter((b) => !last.showing.includes(b));
+      if (!came.length) return;
+      // Not while they type, and not when changing an answer they had already confirmed brings the summary back.
+      const typing = document.activeElement instanceof HTMLTextAreaElement;
+      if (!typing && !(came[0] === 'confirm' && last.confirmed)) bringUp(els.current[came[0]]);
+      if (calm()) return;
+      for (const b of came)
+         els.current[b]?.animate?.({ opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 220, easing: EASE });
+   });
+
+   const whatHeading = (part: string) => (
+      <>
+         <span>{partLabel(part)}</span>: what is it?
+      </>
+   );
+   const amountHeading = value.future === 'monthly' ? 'About how much a month?' : 'About how much?';
+   // The same words as the headings on the card, so they are already in every language.
+   const headings: Record<MedicalMissing, ReactNode> = {
+      who: 'Who is it?',
+      where: 'Where is the problem?',
+      what: whatHeading(value.parts[0]),
+      since: 'Since when?',
+      costs: 'Will there be more costs for this?',
+      amount: amountHeading,
+      payer: 'Who will pay for it?',
+      confirm: 'Is that right?'
+   };
 
    return (
       <div className="flex flex-col gap-4">
          <div className="flex flex-col gap-2" role="radiogroup" aria-label="Who is sick?">
             {(
                [
-                  ['no', 'No, we’re all okay 🙂'],
+                  ['no', 'No, we’re all okay'],
                   ['me', 'Yes, me'],
                   ['family', 'Yes, someone in my family']
                ] as Array<[MedicalWho, string]>
@@ -93,7 +165,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                   aria-checked={value.who === id}
                   className={bigChoice(value.who === id)}
                   key={id}
-                  onClick={() => onChange(id === value.who ? value : { ...EMPTY_MEDICAL, who: id })}
+                  onClick={() => answer(id === value.who ? value : { ...EMPTY_MEDICAL, who: id })}
                   role="radio"
                   type="button"
                >
@@ -103,7 +175,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          </div>
 
          {value.who === 'family' ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex scroll-mt-4 flex-col gap-2" ref={at('who')}>
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Who is it?</p>
                <div className="flex flex-wrap gap-2">
                   {RELATIONS.map((r) => (
@@ -116,7 +188,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {whoReady ? (
-            <div className="flex flex-col gap-2">
+            <div className="flex scroll-mt-4 flex-col gap-2" ref={at('where')}>
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
                   Where is the problem? <span className="font-medium text-[#8a7f99]">Tap the hippo</span>
                </p>
@@ -134,7 +206,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                                  : 'animate-pulse border-white/90 bg-[#ff8fb1]/55 text-transparent'
                            }`}
                            key={s.id}
-                           onClick={() => togglePart(s.part)}
+                           onClick={(e) => togglePart(s.part, e.currentTarget)}
                            style={{ left: `${s.x}%`, top: `${s.y}%` }}
                            type="button"
                         >
@@ -147,7 +219,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                   {CHIPS.map((c) =>
                      c === 'Inside the body' ? (
                         <button className={pill(inside)} key={c} onClick={() => setInside((v) => !v)} type="button">
-                           🫀 Inside the body
+                           Inside the body
                         </button>
                      ) : (
                         <button className={pill(value.parts.includes(c))} key={c} onClick={() => togglePart(c)} type="button">
@@ -175,7 +247,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                                        : 'border-white/90 bg-white/10 text-transparent'
                                  }`}
                                  key={s.id}
-                                 onClick={() => togglePart(s.organ)}
+                                 onClick={(e) => togglePart(s.organ, e.currentTarget)}
                                  style={{ left: `${s.x}%`, top: `${s.y}%` }}
                                  type="button"
                               >
@@ -193,7 +265,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                      </div>
                      {tooMany ? (
                         <p className="text-center text-[13px] font-semibold text-[#c2410c]">
-                           {`Pick up to ${MAX_ORGANS}: the main ones only 🙂`}
+                           {`Pick up to ${MAX_ORGANS}: the main ones only`}
                         </p>
                      ) : null}
                   </div>
@@ -212,11 +284,11 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {whoReady && value.parts.length ? (
-            <div className="flex flex-col gap-3">
+            <div className="flex scroll-mt-4 flex-col gap-3" ref={at('what')}>
                {value.parts.map((part) => (
                   <div className="flex flex-col gap-2" key={part}>
                      <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
-                        <span>{partLabel(part)}</span>: what is it? <span className="font-medium text-[#8a7f99]">Tap any</span>
+                        {whatHeading(part)} <span className="font-medium text-[#8a7f99]">Tap any</span>
                      </p>
                      <div className="flex flex-wrap gap-2">
                         {(AREA_PROBLEMS[part] ?? []).map((c) => (
@@ -236,7 +308,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {whoReady && value.parts.length ? (
-            <div className="flex flex-col gap-3 rounded-[16px] bg-[#f8f5fd] px-3 py-3 dark:bg-[#1f182c]">
+            <div className="flex scroll-mt-1 flex-col gap-3 rounded-[16px] bg-[#f8f5fd] px-3 py-3 dark:bg-[#1f182c]" ref={at('since')}>
                {(
                   [
                      ['Since when?', SINCE, value.since, (v: string) => set({ since: v })],
@@ -259,7 +331,10 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {whoReady && value.parts.length && value.since ? (
-            <div className="flex flex-col gap-3 rounded-[16px] border-2 border-[#7661f9]/40 bg-white px-3 py-3 dark:bg-[#1b1526]">
+            <div
+               className="flex scroll-mt-0.5 flex-col gap-3 rounded-[16px] border-2 border-[#7661f9]/40 bg-white px-3 py-3 dark:bg-[#1b1526]"
+               ref={at('costs')}
+            >
                <div className="flex flex-col gap-2">
                   <p className="text-[16px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Will there be more costs for this?</p>
                   <p className="-mt-1 text-[13px] text-[#8a7f99]">Like hospital, check-ups or medicine still to pay</p>
@@ -276,12 +351,10 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                      ))}
                   </div>
                </div>
-               {value.future === 'once' || value.future === 'monthly' ? (
+               {costsComing ? (
                   <>
-                     <div className="flex flex-col gap-2">
-                        <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
-                           {value.future === 'monthly' ? 'About how much a month?' : 'About how much?'}
-                        </p>
+                     <div className="flex scroll-mt-4 flex-col gap-2" ref={at('amount')}>
+                        <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{amountHeading}</p>
                         <div className="flex flex-wrap gap-2">
                            {FUTURE_AMOUNT[value.future].map((a) => (
                               <button
@@ -295,7 +368,7 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                            ))}
                         </div>
                      </div>
-                     <div className="flex flex-col gap-2">
+                     <div className="flex scroll-mt-4 flex-col gap-2" ref={at('payer')}>
                         <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Who will pay for it?</p>
                         <div className="flex flex-wrap gap-2">
                            {PAYER.map((p) => (
@@ -327,7 +400,10 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
          ) : null}
 
          {confirmable ? (
-            <div className="flex flex-col gap-3 rounded-[16px] border-2 border-[#7661f9] bg-[#f4f1fb] px-4 py-4 dark:bg-[#2a2140]">
+            <div
+               className="flex scroll-mt-0 flex-col gap-3 rounded-[16px] border-2 border-[#7661f9] bg-[#f4f1fb] px-4 py-4 dark:bg-[#2a2140]"
+               ref={at('confirm')}
+            >
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">So you’re telling us:</p>
                <p className="text-[16px] leading-[23px] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {/* Each pick is its own piece of text, so it can be shown in their language. */}
@@ -340,11 +416,11 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
                </p>
                <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Is that right?</p>
                <div className="flex gap-2">
-                  <button className={pill(false) + ' flex-1'} onClick={() => onChange({ ...value, confirmed: true })} type="button">
-                     ✅ Yes, that’s right
+                  <button className={pill(false) + ' flex-1'} onClick={() => answer({ ...value, confirmed: true })} type="button">
+                     Yes, that’s right
                   </button>
                   <button className={pill(false) + ' flex-1'} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} type="button">
-                     ✏️ Change it
+                     Change it
                   </button>
                </div>
             </div>
@@ -354,10 +430,21 @@ export default function MedicalBodyMap({ value, onChange }: { value: MedicalPick
             <div className="flex items-center gap-3 rounded-[14px] bg-[#fdf0f5] px-3 py-3 dark:bg-[#3a1f2c]">
                <img alt="" className="size-16 shrink-0 object-contain" src="/hippos/prescreen/medical.webp" />
                <p className="text-[15px] leading-[21px] text-[#5a2a3e] dark:text-[#ffd6e4]">
-                  <b>Oh no, we’re so sorry to hear that 💜</b> Thank you for telling us. Many families go through this. It helps us
-                  understand.
+                  <b>Oh no, we’re so sorry to hear that</b> Thank you for telling us. Many families go through this. It helps us understand.
                </p>
             </div>
+         ) : null}
+
+         {/* Why Next is still grey: the first part without an answer, one tap away. */}
+         {(value.who === 'me' || value.who === 'family') && missing ? (
+            <button
+               className="flex min-h-[44px] items-center justify-center gap-1.5 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]"
+               onClick={() => bringUp(els.current[missing])}
+               type="button"
+            >
+               <ArrowUp aria-hidden className="size-4 shrink-0" />
+               <span key={missing}>{headings[missing]}</span>
+            </button>
          ) : null}
       </div>
    );
