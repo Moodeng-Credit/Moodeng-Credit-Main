@@ -11,6 +11,7 @@ import type { FilmScene } from '@/components/waiting/filmTimeline';
  *   camera, cameraDone       the camera starts: phone on the tripod, ring light on, mirror, clapperboard / a wave
  *   send, sendDone           a video answer is sent: into the envelope, folded to a plane, thrown away / a wave after it
  *   grow                     a page gets ready: seed, water, sprout, a plant with gold coins (once, then she claps)
+ *   idFace, idFaceDone       the ID check: her face very close, the card at her cheek / card up, happy
  *
  * `steps` name the frames of the built sheet (public/hippos/film), counted from 0 along the rows.
  */
@@ -318,6 +319,54 @@ const grow: FilmScene = {
    ]
 };
 
+const ID_FACE = { src: `${DIR}/idface.webp`, w: 240, h: 240, cols: 4, rows: 4, fps: 8 } as const;
+
+const idFace: FilmScene = {
+   ...ID_FACE,
+   name: 'idface',
+   first: `${DIR}/idface-first.webp`,
+   still: `${DIR}/idface-still.webp`,
+   steps: [
+      // the card, and us
+      [0, 700],
+      [1, 260],
+      [2, 700],
+      [3, 500],
+      // the serious photo face, a blink
+      [4, 300],
+      [5, 900],
+      [6, 120],
+      [7, 500],
+      // the beret straight
+      [8, 400],
+      [9, 300],
+      [8, 500],
+      // the card once more
+      [10, 700],
+      [0, 600]
+   ],
+   loop: true
+};
+
+const idFaceDone: FilmScene = {
+   ...ID_FACE,
+   name: 'idface-done',
+   first: `${DIR}/idface-done.webp`,
+   still: `${DIR}/idface-done.webp`,
+   steps: [
+      [11, 160],
+      [12, 300],
+      [13, 600]
+   ],
+   loop: false,
+   tail: [
+      [14, 1000],
+      [12, 160],
+      [14, 700],
+      [13, 500]
+   ]
+};
+
 export const WAIT_FILMS = {
    stripRead,
    stripSend,
@@ -329,7 +378,9 @@ export const WAIT_FILMS = {
    cameraDone,
    send,
    sendDone,
-   grow
+   grow,
+   idFace,
+   idFaceDone
 } as const;
 export type WaitFilmName = keyof typeof WAIT_FILMS;
 

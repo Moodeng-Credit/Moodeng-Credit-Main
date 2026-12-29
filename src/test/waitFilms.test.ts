@@ -15,6 +15,7 @@ import type { WaitFilmName } from '@/components/waiting/waitFilms';
 
 import { STORIES, type StoryKind } from '@/app/screen/hippoStories';
 import HippoStory from '@/app/screen/HippoStory';
+import { HippoOrbit } from '@/app/verify/HippoOrbit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -170,6 +171,38 @@ describe('the stories of the waits', () => {
       );
       expect(read('src/app/screen/page.tsx')).toContain('usePreloadFilms(STORY_FILMS.doc, !busy && ');
       expect(read('src/app/screen/LivePhoto.tsx')).toMatch(/usePreloadFilms\(STORY_FILMS\.photo,(?!.*(uploading|checked))/);
+   });
+});
+
+describe('the ID check', () => {
+   const mark = (mode: 'orbit' | 'orbit-success') => renderToStaticMarkup(h(HippoOrbit, { mode }));
+   const TICK = 'M2 5l2 2 4-4';
+
+   it('shows no result while it checks: no tick, no full ring, no card held up', () => {
+      const html = mark('orbit');
+      expect(filmsIn(html)).toEqual(['idface']);
+      expect(html).not.toContain(TICK);
+      expect(html).toContain('stroke-dashoffset="579"');
+      expect(WAIT_FILMS.idFace.loop).toBe(true);
+      const happy = [...WAIT_FILMS.idFaceDone.steps, ...WAIT_FILMS.idFaceDone.tail!].map(frameOf);
+      expect(WAIT_FILMS.idFace.steps.map(frameOf).filter((frame) => happy.includes(frame))).toEqual([]);
+   });
+
+   it('is happy, with the tick and the full ring, only once the check has passed', () => {
+      const html = mark('orbit-success');
+      expect(filmsIn(html)).toEqual(['idface-done']);
+      expect(html).toContain(TICK);
+      expect(html).toContain('stroke-dashoffset="0"');
+      // One screen of the page passes it: the one after the check went through.
+      expect(read('src/app/verify/page.tsx').split('visual="orbit-success"')).toHaveLength(2);
+   });
+
+   it('stands still with motion turned off', () => {
+      motionOff(true);
+      for (const mode of ['orbit', 'orbit-success'] as const) {
+         expect(mark(mode)).not.toContain('idface.webp');
+         expect(mark(mode)).not.toContain('animation:');
+      }
    });
 });
 
