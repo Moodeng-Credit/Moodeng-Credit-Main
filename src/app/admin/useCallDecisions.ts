@@ -11,6 +11,7 @@ import {
 } from '@/app/admin/adminSupabase';
 import { cameNotDecided, isApprovalRequest } from '@/app/admin/callApprovalsModel';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
+import { overrideAsk, overrideLabel, pressOverride } from '@/app/admin/takeBackYes';
 
 // Calls: the decisions on one call (showed up, no-show, reject, approve for loans). The row on the list and the call
 // sheet both draw their buttons from `actionsFor`, so a decision is the same call to the server wherever it is pressed:
@@ -96,6 +97,14 @@ export function useCallDecisions(reload: () => Promise<void>) {
                ? decide('reject', { requestId, decision: 'rejected' }, rejectText)
                : run(row, 'reject', () => rejectAdminUser(row.userId), rejectText)
       };
+      // Already approved for a loan: a plain Reject never undoes that, so this is the second look that does.
+      const approved = row.loanAccessStatus === 'approved';
+      const override: CallAction = {
+         key: 'reject',
+         label: `🚫 ${overrideLabel('loan')}`,
+         tone: 'bad',
+         run: () => run(row, 'reject', () => pressOverride(row.userId, 'loan'), overrideAsk('loan', row.name))
+      };
       // Came to the call but not approved for loans yet: one tap lets them request a loan (same approve_user as
       // the Directory; they get the approved message).
       if (cameNotDecided(row))
@@ -115,11 +124,15 @@ export function useCallDecisions(reload: () => Promise<void>) {
             },
             reject
          ];
-      if (row.outcome === 'attended') return [];
+      if (row.outcome === 'attended') return approved ? [override] : [];
       const showedUp = () => decide('approve', { userId: row.userId, decision: 'attended' });
       // Already approved for a loan: this only saves that they came.
-      const forLoan = row.loanAccessStatus === 'approved' ? '' : ': approve for loan';
-      if (row.outcome === 'no_show') return [{ key: 'approve', label: `Actually showed up${forLoan}`, tone: 'outline', run: showedUp }];
+      const forLoan = approved ? '' : ': approve for loan';
+      if (row.outcome === 'no_show')
+         return [
+            { key: 'approve', label: `Actually showed up${forLoan}`, tone: 'outline', run: showedUp },
+            ...(approved ? [override] : [])
+         ];
       return [
          { key: 'approve', label: `✅ Showed up${forLoan}`, tone: 'main', run: showedUp },
          {
@@ -129,7 +142,7 @@ export function useCallDecisions(reload: () => Promise<void>) {
             run: () =>
                decide('no_show', { userId: row.userId, decision: 'no_show' }, `Mark ${row.name} a no-show? They'll be asked to book again.`)
          },
-         reject
+         approved ? override : reject
       ];
    };
 

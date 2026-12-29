@@ -45,6 +45,7 @@ import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardM
 import { sharedDossier } from '@/app/admin/sharedLoads';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import TeamNotes from '@/app/admin/TeamNotes';
+import { overrideAsk, pressOverride } from '@/app/admin/takeBackYes';
 import { clearTrail } from '@/app/admin/trail/adminTrail';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
@@ -713,13 +714,18 @@ export default function CallSheet({
    const pickScore = async (n: number) => {
       if (score === n) return (setScore(null), touch());
       if (n !== 1) return (setScore(n), touch());
-      if (!window.confirm('1 = reject. They get the rejected message and can’t book or ask again. Reject them?')) return;
+      // Someone who can borrow already: a plain reject never undoes that, so it is the override.
+      const approved = decision?.approved ?? row.loanAccessStatus === 'approved';
+      const ask = approved
+         ? `1 = reject. ${overrideAsk('loan', name)}`
+         : '1 = reject. They get the rejected message and can’t book or ask again. Reject them?';
+      if (!window.confirm(ask)) return;
       const before = score;
       setScore(1);
       touch();
       setRejectNote('Rejecting…');
       try {
-         const result = await rejectAdminUser(row.userId);
+         const result = await (approved ? pressOverride(row.userId, 'loan') : rejectAdminUser(row.userId));
          setRejectNote(result.summary);
          if (result.ok) decision?.onRejectedOnSheet(result.summary);
          // Not rejected (e.g. already approved): don't leave a 1 on the sheet that didn't happen.
