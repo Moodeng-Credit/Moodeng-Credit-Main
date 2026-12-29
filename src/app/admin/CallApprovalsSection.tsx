@@ -269,6 +269,10 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       (row: AdminCallApprovalRow) => (row.loanAccessStatus === 'approved' || indo.has(row.userId) ? null : (notSeen.get(row.userId) ?? null)),
       [indo, notSeen]
    );
+   const heldWords = (row: AdminCallApprovalRow) => {
+      const why = heldLine(row);
+      return why ? `${why}.${mayLend ? '' : ` ${LOAN_LOCKED}`}` : null;
+   };
    const { busyId, notice, setNotice, actionsFor } = useCallDecisions(reload, heldLine, mayLend);
    // Once the linked sheet is left, its id leaves the address, so the same link works again and a reload doesn't reopen it.
    const dropSheetParam = () => {
@@ -409,7 +413,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
    const renderActions = (row: AdminCallApprovalRow) => {
       const actions = actionsFor(row);
       if (!actions.length) return null;
-      const held = heldLine(row);
+      const held = heldWords(row);
       const buttons = actions.map((a) => {
          const Icon = ACTION_ICON[a.key];
          return (
@@ -429,7 +433,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       return (
          <>
             {buttons}
-            {held ? <p className="calls-held">{mayLend ? `${held}.` : `${held}. ${LOAN_LOCKED}`}</p> : null}
+            {held ? <p className="calls-held">{held}</p> : null}
          </>
       );
    };
@@ -812,7 +816,7 @@ export default function CallApprovalsSection({ onCountChange }: CallApprovalsSec
       const next = nextToDecide(hostRows, listed, now, laterIds);
       return {
          actions: actionsFor(listed),
-         held: ((line) => (line && !mayLend ? `${line}. ${LOAN_LOCKED}` : line))(heldLine(listed)),
+         held: heldWords(listed),
          busy: busyId === listed.userId,
          due: callIsDue(listed, now),
          open: !turnedDown && listed.outcome !== 'no_show' && listed.loanAccessStatus !== 'rejected',
