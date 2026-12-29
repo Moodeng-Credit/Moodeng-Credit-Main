@@ -3,15 +3,16 @@
 import type { ReactNode } from 'react';
 
 import { QUIET_BUTTON } from '@/app/admin/call/callParts';
-import { askLine, type AskWarning, onlyMissing, rangesText, type StillNeeded } from '@/app/admin/proof/stillNeeded';
+import { askLine, type AskWarning, missingLine, onFileLine, onlyMissing, type StillNeeded } from '@/app/admin/proof/stillNeeded';
 
 const WARNING_LOOK: Record<AskWarning['level'], string> = {
+   info: 'bg-[#f3f1f7] text-[#6b6280]',
    have: 'bg-[#f3f1f7] text-[#6b6280]',
    asked: 'bg-[#fff6e5] text-[#8a5a00]',
    stop: 'bg-[#fde8e8] text-[#b42318]'
 };
 
-/** The note under a chosen item: we have it, or we asked for it today already. */
+/** The note under a chosen item: we have it, something near it is on file, or we asked for it in the last 24 hours. */
 export function AskWarningNote({ warning }: { warning: AskWarning | undefined }) {
    return warning ? (
       <p className={`mt-1 rounded-md px-2.5 py-1.5 text-[13px] font-semibold ${WARNING_LOOK[warning.level]}`} role="status">
@@ -31,7 +32,7 @@ function Lines({ title, children }: { title: string; children: ReactNode }) {
 
 /** On top of the list of things to ask for: what is on file, what is missing, what we asked in the last 24 hours. */
 export default function BeforeYouAsk({ needed, onAskMissing }: { needed: StillNeeded; onAskMissing: () => void }) {
-   const { papers, asks, asked24h, openLinks } = needed;
+   const { papers, asks, openLinks } = needed;
    const onFile = papers.filter((p) => p.done || p.have.length);
    const missing = papers.filter((p) => !p.done);
    if (!papers.length && !asks.length && !openLinks) return null;
@@ -46,19 +47,19 @@ export default function BeforeYouAsk({ needed, onAskMissing }: { needed: StillNe
          {onFile.length ? (
             <Lines title="On file">
                {onFile.map((p) => (
-                  <li key={p.id}>{p.done ? `✓ ${p.label}` : `${p.label}: have ${rangesText(p.have)}`}</li>
+                  <li key={p.id}>{onFileLine(p)}</li>
                ))}
             </Lines>
          ) : null}
          {missing.length ? (
             <Lines title="Still missing">
                {missing.map((p) => (
-                  <li key={p.id}>{p.missing.length ? `${p.label}: ${rangesText(p.missing)}` : p.label}</li>
+                  <li key={p.id}>{missingLine(p)}</li>
                ))}
             </Lines>
          ) : null}
          {asks.length ? (
-            <Lines title={`Asked in the last 24 hours (${asked24h})`}>
+            <Lines title="Asked in the last 24 hours">
                {asks.map((a) => (
                   <li className="truncate text-[13px]" key={`${a.at} ${a.words}`}>
                      {askLine(a)}

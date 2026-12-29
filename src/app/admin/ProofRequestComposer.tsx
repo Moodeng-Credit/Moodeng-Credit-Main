@@ -30,8 +30,8 @@ import { agentItems, type Picked } from '../../../supabase/functions/_shared/age
 // any questions, write a short note, and get one link for them — sent on push / Messenger / Telegram
 // right away, and ready to copy into the chat too. If they already have a link that still works, it's
 // shown at the top to copy again, so nobody makes a second one by accident. Somebody who still owes us gets a red line on top
-// (stillOwes.ts). "Before you ask" shows what is on file, what is missing and what we asked today (proof/stillNeeded.ts); a
-// paper asked three times today needs one more tap. Used from the Call sheet and Admin → Proof requests.
+// (stillOwes.ts). "Before you ask" shows what is on file, what is missing and what we asked in the last 24 hours
+// (proof/stillNeeded.ts); a paper asked three times in that time needs one more tap. Used from the Call sheet and Admin → Proof requests.
 
 type Custom = ProofItem & { draft: true };
 
@@ -145,9 +145,9 @@ export default function ProofRequestComposer({
    const [existing, setExisting] = useState<OpenProofLink | null | undefined>(undefined);
    const owes = useStillOwes(userId);
    const needed = useStillNeeded(userId);
-   // The exact missing days, in place of a ready-made item's own hint.
+   // The sentence with the missing days, in place of a ready-made item's own hint.
    const [hints, setHints] = useState<Record<string, string>>({});
-   // The list they pressed the button for once, when something on it was asked three times today. Another list = ask again.
+   // The list they pressed the button for once, when something on it was asked three times in 24 hours. Another list = ask again.
    const [sureOf, setSureOf] = useState<string | null>(null);
    // "Proof they are an agent": picks = the casino payments they have to show, each checked on the picture. Read on the first tick.
    const [agent, setAgent] = useState<{ on: boolean; busy: boolean; unsure: boolean; sites: string[]; picks: Picked | null }>({
@@ -305,12 +305,7 @@ export default function ProofRequestComposer({
                      <div className="grid gap-1.5 sm:grid-cols-2">
                         {PROOF_PRESETS.map((p) => (
                            <div key={p.id}>
-                              <Tick
-                                 hint={hints[p.id] ?? p.hint}
-                                 on={picked.includes(p.id)}
-                                 onClick={() => toggle(p.id)}
-                                 title={p.label}
-                              />
+                              <Tick hint={hints[p.id] ?? p.hint} on={picked.includes(p.id)} onClick={() => toggle(p.id)} title={p.label} />
                               <AskWarningNote warning={warnings[p.id]} />
                            </div>
                         ))}

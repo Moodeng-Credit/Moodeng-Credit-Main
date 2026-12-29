@@ -1,60 +1,123 @@
 import { PROOF_PRESETS, type ProofItem } from '@/lib/proofRequests';
 
 // "Before you ask" in the box that makes a link by hand (ProofRequestComposer): what they already sent, which days are
-// missing, and what we asked today, so nobody asks for the same paper again and again. The facts come from the database
+// missing, and what we asked in the last 24 hours, so nobody asks for the same paper again and again. The facts come from the database
 // function admin_still_needed; here they are only read and put in words. Pure.
 
 export type DayRange = { from: string; to: string };
+/** The one account whose days the rule counts; days of another account do not fill the gaps. */
+export type HistoryAccount = 'gcash' | 'maya' | 'bank';
 export type NeededPaper = {
    id: string;
    label: string;
    done: boolean;
+   /** Only on the history; null = not known. */
+   account: HistoryAccount | null;
    have: DayRange[];
+   /** Empty on a history that is not done = the rule wants one month, all of it in one file, so no single days are named. */
    missing: DayRange[];
+   /** Asks of the last 24 hours only. */
    asked: number;
 };
 export type PastAsk = { at: string; by: 'team' | 'app' | 'ai'; words: string };
-export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; asked24h: number; openLinks: number };
+export type StillNeeded = { papers: NeededPaper[]; asks: PastAsk[]; openLinks: number };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
-const ranges = (v: unknown): DayRange[] =>
-   (Array.isArray(v) ? v : []).flatMap((r) => (isObject(r) && isDate(r.from) && isDate(r.to) ? [{ from: r.from, to: r.to }] : []));
+const isAccount = (v: unknown): v is HistoryAccount => v === 'gcash' || v === 'maya' || v === 'bank';
+/** Null = a day we cannot read. Leaving it out would say "one whole month" or name the wrong days. */
+const ranges = (v: unknown): DayRange[] | null => {
+   const list = (Array.isArray(v) ? v : v == null ? [] : [null]).map((r) =>
+      isObject(r) && isDate(r.from) && isDate(r.to) ? { from: r.from, to: r.to } : null
+   );
+   return list.every((r) => r !== null) ? list : null;
+};
 
 /** The answer of admin_still_needed; a broken row is left out. Null = not the shape we know, so show nothing. Pure. */
 export function parseStillNeeded(raw: unknown): StillNeeded | null {
    if (!isObject(raw) || !Array.isArray(raw.papers)) return null;
+   const papers: NeededPaper[] = [];
+   for (const p of raw.papers) {
+      if (!isObject(p) || typeof p.id !== 'string' || typeof p.label !== 'string' || !p.label.trim() || typeof p.done !== 'boolean')
+         continue;
+      const [have, missing] = [ranges(p.have), ranges(p.missing)];
+      if (!have || !missing) return null;
+      papers.push({
+         id: p.id,
+         label: p.label.trim(),
+         done: p.done,
+         account: isAccount(p.account) ? p.account : null,
+         have,
+         missing,
+         asked: count(p.asked)
+      });
+   }
    return {
-      papers: raw.papers.flatMap((p) =>
-         isObject(p) && typeof p.id === 'string' && typeof p.label === 'string' && p.label.trim() && typeof p.done === 'boolean'
-            ? [{ id: p.id, label: p.label.trim(), done: p.done, have: ranges(p.have), missing: ranges(p.missing), asked: count(p.asked) }]
-            : []
-      ),
+      papers,
       asks: (Array.isArray(raw.asks) ? raw.asks : []).flatMap((a) =>
          isObject(a) && isDate(a.at) && (a.by === 'team' || a.by === 'app' || a.by === 'ai')
             ? [{ at: a.at, by: a.by, words: typeof a.words === 'string' ? a.words : '' }]
             : []
       ),
-      asked24h: count(raw.asked_24h),
       openLinks: count(raw.open_links)
    };
 }
 
-/** Only what is clearly the same paper. "Money you get from abroad" can be receipts, so it is not on the list. */
-const PAPER_OF_ITEM: Record<string, string> = { wallet: 'papers_history', work: 'papers_payslips', address: 'papers_electric' };
+const HISTORY = 'papers_history';
+/** Which item of a link is which paper: the same list as the database (app_private.paper_of_item), nothing looser. */
+const PAPER_OF_ITEM: Record<string, string> = {
+   wallet: HISTORY,
+   cf_bank: HISTORY,
+   papers_history: HISTORY,
+   papers_payslips: 'papers_payslips',
+   cf_payslips: 'papers_payslips',
+   papers_bill: 'papers_bill',
+   cf_bills: 'papers_bill',
+   papers_electric: 'papers_electric',
+   papers_gscore: 'papers_gscore',
+   cf_gscore: 'papers_gscore',
+   papers_pay_lands: 'papers_pay_lands'
+};
 export const paperOfItem = (itemId: string): string | null => PAPER_OF_ITEM[itemId] ?? null;
 
-const day = (d: string) => new Date(d).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
-const rangeText = ({ from, to }: DayRange) => (day(from) === day(to) ? day(from) : `${day(from)} to ${day(to)}`);
-const listText = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? ''));
+/** Near a paper, but not the same: an ID card proves the job too, a water bill the address. So only a word on what is on file. */
+const NEAR_PAPER: Record<string, { paper: string; onFile: string }> = {
+   work: { paper: 'papers_payslips', onFile: 'On file: payslips for the whole month.' },
+   address: { paper: 'papers_electric', onFile: 'On file: their electric bill.' }
+};
 
-/** "Nov 28 to Dec 16 and Dec 26 to Dec 29"; more than three is said in one go. Pure. */
-export function rangesText(list: DayRange[]): string {
-   if (list.length <= 3) return listText(list.map(rangeText));
+const day = (d: string) => new Date(d).toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric' });
+const rangeText = ({ from, to }: DayRange) => (day(from) === day(to) ? day(from) : `${day(from)}–${day(to)}`);
+/** For the team: "Nov 28–Dec 16, Dec 29". Pure. */
+export const daysText = (list: DayRange[]) => list.map(rangeText).join(', ');
+/** In a sentence for them: "Nov 28–Dec 16, Dec 20 and Dec 29". Pure. */
+export function daysInWords(list: DayRange[]): string {
+   const parts = list.map(rangeText);
+   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? '');
+}
+/** "Oct 1 and Dec 29": the first and the last day of all of them. */
+const between = (list: DayRange[]) => {
    const first = list.reduce((a, r) => (Date.parse(r.from) < Date.parse(a) ? r.from : a), list[0].from);
    const last = list.reduce((a, r) => (Date.parse(r.to) > Date.parse(a) ? r.to : a), list[0].to);
-   return `${list.length} separate stretches between ${day(first)} and ${day(last)}`;
+   return `${day(first)} and ${day(last)}`;
+};
+
+const ACCOUNT_NAME: Record<HistoryAccount, string> = { gcash: 'GCash', maya: 'Maya', bank: 'bank' };
+const historyName = ({ account }: NeededPaper) => (account ? `${ACCOUNT_NAME[account]} history` : 'history');
+
+/** One line under "On file". Pure. */
+export function onFileLine(paper: NeededPaper): string {
+   const tick = paper.done ? '✓ ' : '';
+   if (!paper.have.length) return `${tick}${paper.label}`;
+   return `${tick}${paper.id === HISTORY ? historyName(paper) : paper.label}: ${daysText(paper.have)}`;
+}
+/** One line under "Still missing". Pure. */
+export function missingLine(paper: NeededPaper): string {
+   if (paper.id !== HISTORY) return paper.missing.length ? `${paper.label}: ${daysText(paper.missing)}` : paper.label;
+   if (!paper.missing.length) return 'history: one file that shows the whole month (28 days)';
+   if (!paper.have.length) return `GCash or bank history: ${daysText(paper.missing)}`;
+   return `${historyName(paper)}: ${daysText(paper.missing)}${paper.account ? ' (the same account)' : ''}`;
 }
 
 /** "9:32 pm" in Manila. Pure. */
@@ -72,43 +135,61 @@ export function askLine(ask: PastAsk): string {
    return [askTime(ask.at), WHO[ask.by], short].filter(Boolean).join(' · ');
 }
 
-export type AskWarning = { level: 'have' | 'asked' | 'stop'; text: string };
+export type AskWarning = { level: 'info' | 'have' | 'asked' | 'stop'; text: string };
 /** What to say next to each chosen item, by item id. Nothing for a paper we do not know, or that nobody asked for. Pure. */
 export function warningFor(chosenItemIds: string[], needed: StillNeeded | null | undefined): Record<string, AskWarning> {
    const warnings: Record<string, AskWarning> = {};
    for (const id of chosenItemIds) {
+      const near = NEAR_PAPER[id];
+      if (near && needed?.papers.some((p) => p.id === near.paper && p.done)) warnings[id] = { level: 'info', text: near.onFile };
       const paper = needed?.papers.find((p) => p.id === paperOfItem(id));
       if (!paper) continue;
       const { asked } = paper;
       if (paper.done) warnings[id] = { level: 'have', text: 'We already have this.' };
-      else if (asked >= 3) warnings[id] = { level: 'stop', text: `Asked ${asked} times today. Decide with what we have, or call them.` };
+      else if (asked >= 3)
+         warnings[id] = {
+            level: 'stop',
+            text: `Asked ${asked} times in the last 24 hours. The app no longer asks by itself: a chat or a call may work better.`
+         };
       else if (asked > 0)
          warnings[id] = {
             level: 'asked',
-            text: `Asked ${asked} ${asked === 1 ? 'time' : 'times'} today already. Ask only for what is still missing.`
+            text: `Asked ${asked} ${asked === 1 ? 'time' : 'times'} in the last 24 hours. Ask only for what is still missing.`
          };
    }
    return warnings;
 }
 
-// The form's own limit for a hint. They read this one, so every missing day is named as long as it fits.
+// The database cuts a hint after this many letters. They read this one, so every day is named as long as it fits.
 const HINT_MAX = 200;
-function missingHint(paper: NeededPaper): string {
-   if (!paper.missing.length) return paper.label;
-   const rest = paper.have.length ? '. We already have the other days.' : '';
-   const all = `${listText(paper.missing.map(rangeText))}${rest}`;
-   return all.length <= HINT_MAX ? all : `${rangesText(paper.missing)}${rest}`;
+/** The fixed sentence that asks for the missing days (approved words, the same everywhere: do not rephrase). Pure. */
+export function historyAsk(paper: NeededPaper): string {
+   const ask = (have: string, missing: string) =>
+      !paper.have.length
+         ? `Please send your GCash or bank history for ${missing}.`
+         : paper.account
+           ? `We have your ${historyName(paper)} for ${have}. Please send ${missing} too, from the same account.`
+           : `We have your history for ${have}. Please send ${missing} too.`;
+   const [have, missing] = [daysInWords(paper.have), daysInWords(paper.missing)];
+   const all = ask(have, missing);
+   if (all.length <= HINT_MAX) return all;
+   // Too many pieces: first what we have in short, and only then the days we ask for.
+   const shortHave = paper.have.length ? `some days between ${between(paper.have)}` : '';
+   const named = ask(shortHave, missing);
+   return named.length <= HINT_MAX ? named : ask(shortHave, `the days between ${between(paper.missing)} that are not in what you sent`);
 }
 
-/** "Ask only for what is missing": the form's own item for each paper that is not done, with the exact days as its hint. Pure. */
+/** The form's item to ask for each paper with. Payslips and the electric bill go under the nearest item, with the paper as its hint. */
+const ASK_WITH: Record<string, string> = { [HISTORY]: 'wallet', papers_payslips: 'work', papers_electric: 'address' };
+/** "Ask only for what is missing": the form's own item for each paper that is not done. Pure. */
 export const onlyMissing = (needed: StillNeeded): ProofItem[] =>
    needed.papers
       .filter((p) => !p.done)
       .flatMap((paper) =>
-         PROOF_PRESETS.filter((item) => paperOfItem(item.id) === paper.id).map(({ id, kind, label }) => ({
+         PROOF_PRESETS.filter((item) => item.id === ASK_WITH[paper.id]).map(({ id, kind, label, hint }) => ({
             id,
             kind,
             label,
-            hint: missingHint(paper)
+            hint: paper.id !== HISTORY ? paper.label : paper.missing.length ? historyAsk(paper) : hint
          }))
       );
