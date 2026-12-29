@@ -619,7 +619,7 @@ describe('the window at the side', () => {
          await tap(button('Show labels'));
          const read = () => inWin('.lab-2 q')?.textContent;
          await tap(button('Next label'));
-         expect([says()?.includes('label 1 of 3'), read()]).toEqual([true, 'employer 50']);
+         expect([says()?.includes('Employer · AI read:'), read()]).toEqual([true, 'employer 50']);
          await key(inWin('.pw-body'), 'n');
          expect(read()).toBe('net_pay 700');
          await tap(button('Next label'));
@@ -627,6 +627,29 @@ describe('the window at the side', () => {
          expect(win()?.querySelector('[data-file="u/old.jpg"] [data-on]')).not.toBeNull();
          await tap(button('Next label'));
          expect(read()).toBe('employer 50');
+         // The button of one kind goes through its own.
+         const pay = () =>
+            [...(win()?.querySelectorAll<HTMLElement>('.lab-go') ?? [])].find((b) => b.textContent === 'Pay received2 labels');
+         await tap(pay());
+         expect([read(), pay()?.getAttribute('aria-pressed')]).toEqual(['net_pay 700', 'true']);
+         await tap(pay());
+         expect(read()).toBe('net_pay 600');
+         // Escape lets go of the label first, and closes only then.
+         await key(inWin('.pw-body'), 'Escape');
+         expect([read(), win() !== null]).toEqual([undefined, true]);
+         await key(inWin('.pw-body'), 'Escape');
+         expect(win()).toBeNull();
+      });
+
+      it('the number of the row is marked and is the first button', async () => {
+         io.saved = { 'u/new.pdf': [mark('net_pay', 3, 700, { text: 'Net pay 11,000.00' })], 'u/old.jpg': [mark('net_pay', 1, 600)] };
+         await draw();
+         await tap(see('payslip'));
+         await tap(button('Show labels'));
+         expect(inWin('.lab-go')?.textContent).toBe('In the row11,000.00');
+         expect(inWin('.lab-go')?.dataset.quoted).toBe('true');
+         expect(win()?.querySelectorAll('.lb [data-quoted]')).toHaveLength(1);
+         expect(win()?.querySelector('[data-page="3"] .lb [data-quoted]')).not.toBeNull();
       });
 
       it('a press on a label picks it; beside it, or a second time, the page gets larger as before', async () => {
@@ -660,7 +683,7 @@ describe('the window at the side', () => {
          expect(says()).toContain('The labels stop here');
          await tap(all('[data-testid="see-paper"]').find((b) => b.closest('li')?.dataset.cell !== 'payslip'));
          expect(button('Hide labels')).toBeTruthy();
-         expect(says()).toMatch(/^No.* marked on this page\./);
+         expect(says()).toMatch(/No.* marked on this page\./);
          expect(says()).toContain('It can miss a line');
       });
    });

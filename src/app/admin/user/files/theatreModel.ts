@@ -38,7 +38,11 @@ export const markName = (kind: MarkKind, group: SentItem['group'] | undefined): 
 
 /** What an evidence row is about: the papers behind it, the marks that answer it, and what to say when there are none. */
 export const ROW_LOOK: Record<EvidenceKey, { groups: Array<SentItem['group']>; kinds: MarkKind[]; none: string }> = {
-   payslip: { groups: ['pay'], kinds: ['net_pay', 'gross_pay', 'deductions', 'loan', 'employer', 'name', 'period'], none: 'No pay marked on this page.' },
+   payslip: {
+      groups: ['pay'],
+      kinds: ['net_pay', 'gross_pay', 'deductions', 'loan', 'employer', 'name', 'period'],
+      none: 'No pay marked on this page.'
+   },
    // A payment with no name is asked about here and in the money left; in the gambling row it would look like betting.
    history: {
       groups: ['history'],

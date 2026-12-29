@@ -33,7 +33,14 @@ export const labelSteps = (files: LabelFile[], kinds: MarkKind[]): LabelStep[] =
          }));
       const last = full ? steps.filter((s) => s.mark && BY_LINE.has(s.mark.kind)).pop() : undefined;
       if (!last) return steps;
-      const stop = { id: `${path}:stop`, path, page: last.page, box: { x: 0, y: last.box.y + last.box.h, w: 1000, h: 0 }, mark: null, name: '' };
+      const stop = {
+         id: `${path}:stop`,
+         path,
+         page: last.page,
+         box: { x: 0, y: last.box.y + last.box.h, w: 1000, h: 0 },
+         mark: null,
+         name: ''
+      };
       const at = steps.indexOf(last) + 1;
       return [...steps.slice(0, at), stop, ...steps.slice(at)];
    });
@@ -68,7 +75,7 @@ const IN_WORDS: ReadonlySet<MarkKind> = new Set(['employer', 'name', 'period', '
 export function valueOf(m: PaperMark): string {
    const amounts = m.text.match(/\d[\d,]*\.\d{2}(?!\d)/g) ?? m.text.match(/\d{1,3}(?:,\d{3})+/g);
    if (amounts && !IN_WORDS.has(m.kind)) return amounts[amounts.length - 1];
-   const words = m.text.replace(/^[A-Za-z][A-Za-z ./]{1,23}:\s*/, '') || m.text;
+   const words = (IN_WORDS.has(m.kind) && m.text.replace(/^[A-Za-z][A-Za-z ./]{1,23}:\s*/, '')) || m.text;
    return words.length > VALUE_MAX ? `${words.slice(0, VALUE_MAX - 1).trimEnd()}…` : words;
 }
 

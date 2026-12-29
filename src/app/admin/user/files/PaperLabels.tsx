@@ -28,7 +28,12 @@ export function LabelLayer({ steps, picked, quoted }: { steps: LabelStep[]; pick
    return (
       <span aria-hidden="true" className="lb" data-picked={picked !== null || undefined}>
          {steps.map((s) => {
-            const at = { '--x': percent(s.box.x), '--y': percent(s.box.y), '--w': percent(s.box.w), '--h': percent(s.box.h) } as CSSProperties;
+            const at = {
+               '--x': percent(s.box.x),
+               '--y': percent(s.box.y),
+               '--w': percent(s.box.w),
+               '--h': percent(s.box.h)
+            } as CSSProperties;
             const on = s.id === picked || undefined;
             if (!s.mark) return <span className="lb-stop" data-on={on} key={s.id} style={at} />;
             return (

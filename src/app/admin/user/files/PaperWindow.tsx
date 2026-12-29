@@ -6,8 +6,8 @@ import type { EvidenceRow } from '@/app/admin/scorecard/evidenceRows';
 import { STATE_LOOK } from '@/app/admin/scorecard/stateLook';
 import { PAPER_WINDOW_ID } from '@/app/admin/scorecard/useRowPapers';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
-import { isLine, labelGroups, labelSteps, type LabelStep, quotedStep } from '@/app/admin/user/files/labelSteps';
 import { LabelLine } from '@/app/admin/user/files/LabelLine';
+import { isLine, labelGroups, type LabelStep, labelSteps, quotedStep } from '@/app/admin/user/files/labelSteps';
 import { PaperList } from '@/app/admin/user/files/PaperInline';
 import { LabelsContext } from '@/app/admin/user/files/PaperLabels';
 import '@/app/admin/user/files/paperWindow.css';
@@ -321,7 +321,7 @@ export function PaperWindow({ userId, row, items, urls, quoted, onBig, onClose, 
          // The first one lets go of the label, the next one closes the window.
          setPicked(null);
          e.stopPropagation();
-      }      else return;
+      } else return;
       e.preventDefault();
    };
 

@@ -49,7 +49,10 @@ export function useMarks(userId: string, files: SentFile[], current: SentFile | 
          if (s?.full) full.current.add(key);
          else full.current.delete(key);
          // A kind this page does not know yet (it was opened before an update) is left out.
-         put(key, (s?.marks ?? []).filter((m) => m.kind in MARK_LOOK));
+         put(
+            key,
+            (s?.marks ?? []).filter((m) => m.kind in MARK_LOOK)
+         );
       },
       [put]
    );
