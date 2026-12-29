@@ -31,13 +31,36 @@ Every paper was fine on its own. These warnings are **red, on top**. They stop e
 | Warning | When |
 | --- | --- |
 | Two histories can't both be true | Same bank, the same days, balances (or money in) that are far apart. The money in is not counted. Never said for two different account numbers, or when the two share rows. It says "it may be two accounts", never "fake" |
-| Paid on a day still to come | A payslip that says PAID, with a pay date more than one day after we got it. Without that word it is a normal early payslip. Such a payslip gets no green "the numbers add up" |
 | One pay, different amounts | The same employer and payday: another amount on the payslip, the transfer and the bank. Fees, the rate, gross instead of net, and pay in parts are fine |
-| An AI stamp in the file | On every paper we save a copy of, also one our reader could not use. A photo sent only in Messenger is not looked at yet. Alone never a no: photo enhancers like Remini leave the same stamp. Google's own words ("Google Generative AI", "SynthID") count as this stamp |
+| An AI stamp in the file | On every paper we save a copy of, also one our reader could not use. Messenger takes the stamp out of photos sent in the chat. Alone never a no: photo enhancers like Remini leave the same stamp. Google's own words ("Google Generative AI", "SynthID") count as this stamp |
 
 - A page of a money history with the stamp that our reader could not use is shown, not held: the rest of that history still counts. It does stop the automatic yes for a repeat borrower.
 - The saved copies of the last 90 days are held against each other: sign-up papers, money histories, proof links, Documents. Papers the team declined are left out.
 - The papers could not be loaded = "not compared", and a person looks. Never "nothing found".
 - Not seen yet by: the automatic yes for one income paper (`incomeDocs.ts`), which knows only that paper's own checks.
 
-Code: `paperClash.ts` (the rules), `paperFindings.ts` (all papers of one person), `fileForensics.ts` (the stamp).
+## A date or an address that can't be real (George, 2026-12-29)
+
+"It should be equipped in each check, for AI generated ones, and clearly fake dates, and fake addresses." One rule,
+`paperFake.ts`, on every paper we read: sign-up, proof links, Documents, loan form, money histories, bills, papers sent in
+the chat, and the ones Claude reads. The AI only copies what is printed. The code decides. Same end as above: **red, no
+automatic yes, never an automatic no**, and the AI that writes questions to a borrower is not told.
+
+| Finding | When | Never |
+| --- | --- | --- |
+| Paid too early | PAID on a payslip or receipt, with a day more than one day after we got it. A payslip gets no green "the numbers add up" then | An early payslip without that word |
+| A payment still to come | A row of a history dated more than 5 days after we got it (banks give weekend payments Monday's date). One day for receipts | "Scheduled", "pending", "should arrive by" |
+| Made on a day still to come | The day the paper was printed or issued | Due dates, pay dates, the end of a period, a permit |
+| A day that does not exist | "Feb 30, 2026" | Only numbers (02/30), it may be two columns |
+| An example address | "123 Main Street", "123 Business Avenue", "Anytown", "[Company Address]" | An address with a barangay, block or lot. A real street with a normal number |
+| Nobody named | A payslip or invoice with no company name and only a general address | A small employer or a client abroad whose name is on it |
+
+- A year or a swapped day and month our reader had to guess is never a finding.
+- **GCash on an iPhone prints next year in the last days of December** ("As of Dec 29, 2027" on December 29, 2026). That is the app's mistake, and it is left alone.
+- An example address on a photo is read a second time, and it only counts when that read sees it too (or fails). A proof link reads it once.
+- An example address does not count for "sample paper" above: that rule turns people down by itself.
+- A page of a money history is told, not held: the rest of that history still counts.
+- PAID and the address are read while `sample_papers` is not `off`. The other dates are checked always.
+
+Code: `paperFake.ts` (dates and addresses), `paperClash.ts` (papers against each other), `paperFindings.ts` (all papers of
+one person), `fileForensics.ts` (the stamp), `samplePaper.ts` (copies what is printed).

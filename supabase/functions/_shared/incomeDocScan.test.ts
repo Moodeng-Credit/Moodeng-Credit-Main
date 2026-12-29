@@ -126,7 +126,9 @@ const run = async (
    scans: 'on' | 'off',
    rpc: (fn: string) => Promise<{ data: unknown; error: unknown }> = () => Promise.resolve({ data: null, error: null }),
    /** What the shared reader (samplePaper.ts) copies off the photo; the switches it needs are then on. */
-   copied?: Record<string, unknown>
+   copied?: Record<string, unknown>,
+   /** Changes to what the main reader gives. */
+   read: Record<string, unknown> = {}
 ) => {
    const reads: Array<{ system: string }> = [];
    const opinions: Array<{ system: string; input: string }> = [];
@@ -169,7 +171,7 @@ const run = async (
          let reply: unknown = { questions: [] };
          if (body.model === 'deepseek-flash' && system.includes('You read proof-of-income documents')) {
             reads.push({ system });
-            reply = readerReply(system.includes(SCAN_NOTE));
+            reply = { ...readerReply(system.includes(SCAN_NOTE)), ...read };
          } else if (body.model !== 'deepseek-flash') {
             opinions.push({ system, input: body.messages[1].content });
             reply = OPINION;
@@ -334,4 +336,14 @@ Deno.test({ name: 'an example address on a payslip: red and held for a person, n
    // The same payslip with a real address: no new flag.
    const good = await saved({ addresses: ['12 Mabini St, Cebu'] });
    assertEquals([good.codes.includes('made_up_paper'), (good.row.doc_checks as { hold: string[] }).hold], [false, []]);
+} });
+
+Deno.test({ name: 'an income paper our main reader calls unreadable, with an example address: it stays with the team, in red', sanitizeOps: false, sanitizeResources: false, fn: async () => {
+   for (const doc_type of ['other', 'payslip']) {
+      const { calls } = await run('off', undefined, { lines: [], addresses: ['123 Business Avenue, New York, NY'], company: null, paid: null }, { readable: false, doc_type, unreadable_reason: 'too small to read', payslip: null, slips: [], fields: [] });
+      const rows = calls.filter((c) => c.table === 'income_documents');
+      const saved = rows.filter((c) => c.op === 'update').map((c) => c.payload as { flags?: Array<{ code: string; detail: string }>; risk?: string }).find((x) => x.flags?.length);
+      assertEquals([doc_type, saved?.risk, saved?.flags?.map((f) => f.code), rows.some((c) => c.op === 'delete')], [doc_type, 'red', ['made_up_paper'], false]);
+      assert(saved?.flags?.[0].detail.includes('and no company name'));
+   }
 } });
