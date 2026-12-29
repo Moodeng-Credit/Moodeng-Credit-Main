@@ -45,9 +45,10 @@ export type PendingBasePaymentInput = (
 
 // failedSince: when Base Pay first reported `failed`. It can briefly say that for a payment that then
 // settles, so the entry is only dropped once it has stayed failed for FAILED_CONFIRM_MS.
-// held: the server has the payment and the team releases it by hand. It is not sent again, but the entry (and
+// held: the server has the payment and the team releases it by hand. It is asked about again only once an hour
+// (heldCheckedAt), to learn that the team recorded it, and the entry (and
 // its hash) stays until it expires, so hasPendingPaymentForLoan still stops a second payment.
-export type PendingBasePayment = PendingBasePaymentInput & { createdAt: number; failedSince?: number; held?: boolean };
+export type PendingBasePayment = PendingBasePaymentInput & { createdAt: number; failedSince?: number; held?: boolean; heldCheckedAt?: number };
 
 const FAILED_CONFIRM_MS = 10 * 60 * 1000;
 // After this, a Base entry the status endpoints can't confirm is handed to the server to verify.
@@ -63,9 +64,13 @@ function markFailedSince(id: string, at: number) {
    writeAll(listPendingBasePayments().map((entry) => (entry.id === id ? { ...entry, failedSince: entry.failedSince ?? at } : entry)));
 }
 
-/** Keep a payment the team will check, without sending it to the server again. */
-export function markPendingBasePaymentHeld(id: string) {
-   writeAll(listPendingBasePayments().map((entry) => (entry.id === id ? { ...entry, held: true } : entry)));
+// The team records a held payment by hand, often within the hour. Asking again that seldom is enough to notice it,
+// so the person is not told "don't pay again" for a whole day after it was recorded.
+const HELD_RECHECK_MS = 60 * 60 * 1000;
+
+/** Keep a payment the team will check. It is asked about again an hour after `at`, not on every pass. */
+export function markPendingBasePaymentHeld(id: string, at: number = Date.now()) {
+   writeAll(listPendingBasePayments().map((entry) => (entry.id === id ? { ...entry, held: true, heldCheckedAt: at } : entry)));
 }
 
 const isBrowser = () => typeof window !== 'undefined' && !!window.localStorage;
@@ -174,7 +179,7 @@ export async function reconcilePendingBasePayments(
          clearPendingBasePayment(entry.id);
          continue;
       }
-      if (entry.held) continue;
+      if (entry.held && now - (entry.heldCheckedAt ?? 0) < HELD_RECHECK_MS) continue;
 
       const method = entry.method ?? 'base';
       let payerWallet: string | undefined;
@@ -240,8 +245,9 @@ export async function reconcilePendingBasePayments(
          clearPendingBasePayment(entry.id);
       } catch (error) {
          if (isPaymentHeld(error)) {
-            markPendingBasePaymentHeld(entry.id);
-            handlers.onHeld?.(paymentErrorMessage(error));
+            markPendingBasePaymentHeld(entry.id, now);
+            // Said once: the hourly look that finds it still held is silent.
+            if (!entry.held) handlers.onHeld?.(paymentErrorMessage(error));
             continue;
          }
          // A refusal that retrying can't fix (already recorded, sent to the wrong wallet, the loan was

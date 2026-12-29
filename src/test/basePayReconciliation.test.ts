@@ -210,7 +210,7 @@ describe('reconcile: a payment the server holds for the team', () => {
    const HELD = 'Sent. Our team will check it.';
    const held = (message = HELD) => ({ name: 'PaymentHeldError', message }); // what .unwrap() rejects with
 
-   it('is sent once, says so once, and keeps its hash and the double-payment guard', async () => {
+   it('is asked about only once an hour, says so once, and keeps its hash and the double-payment guard', async () => {
       registerPendingBasePayment({ kind: 'fund', id: '0xheld', loanId: 'L1', userId: 'U1', method: 'wallet' });
       const onHeld = vi.fn();
       const h: ReconcileHandlers = { ...handlers(), completeFund: vi.fn().mockRejectedValue(held()), onHeld };
@@ -218,18 +218,36 @@ describe('reconcile: a payment the server holds for the team', () => {
 
       await reconcilePendingBasePayments(h, firstPass);
       await reconcilePendingBasePayments(h, firstPass + 5 * 60 * 1000);
-      await reconcilePendingBasePayments(h, firstPass + 60 * 60 * 1000);
-
+      await reconcilePendingBasePayments(h, firstPass + 55 * 60 * 1000);
       expect(h.completeFund).toHaveBeenCalledTimes(1);
+
+      await reconcilePendingBasePayments(h, firstPass + 60 * 60 * 1000);
+      await reconcilePendingBasePayments(h, firstPass + 65 * 60 * 1000);
+      expect(h.completeFund).toHaveBeenCalledTimes(2);
       expect(onHeld).toHaveBeenCalledTimes(1);
       expect(onHeld).toHaveBeenCalledWith(HELD);
       expect(listPendingBasePayments()).toEqual([expect.objectContaining({ id: '0xheld', held: true })]);
       expect(hasPendingPaymentForLoan('L1')).toBe(true);
    });
 
-   it('a Base Pay entry already marked held is not even polled, and still expires', async () => {
+   it('is finished, and the guard lifted, at the hourly look after the team recorded it', async () => {
+      registerPendingBasePayment({ kind: 'fund', id: '0xheld', loanId: 'L1', userId: 'U1', method: 'wallet' });
+      const completeFund = vi.fn().mockRejectedValueOnce(held()).mockResolvedValue(undefined);
+      const h: ReconcileHandlers = { ...handlers(), completeFund };
+      const firstPass = Date.now() + MIN_AGE + 1000;
+
+      await reconcilePendingBasePayments(h, firstPass);
+      expect(hasPendingPaymentForLoan('L1')).toBe(true);
+      await reconcilePendingBasePayments(h, firstPass + 60 * 60 * 1000);
+
+      expect(completeFund).toHaveBeenCalledTimes(2);
+      expect(listPendingBasePayments()).toHaveLength(0);
+      expect(hasPendingPaymentForLoan('L1')).toBe(false);
+   });
+
+   it('a Base Pay entry just marked held is not even polled, and still expires', async () => {
       registerPendingBasePayment({ kind: 'repay', id: '0xheld', loanId: 'L2', repaidAmount: 5, repaymentStatus: 'Paid' });
-      markPendingBasePaymentHeld('0xheld');
+      markPendingBasePaymentHeld('0xheld', Date.now() + 30 * 60 * 1000);
       const h = handlers();
 
       await reconcilePendingBasePayments(h, Date.now() + 60 * 60 * 1000);
