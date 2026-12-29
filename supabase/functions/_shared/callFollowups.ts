@@ -3,6 +3,7 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { toBase64 } from './base64.ts';
 import { geminiFetch } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { isTestName } from './paperFake.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
 import { type PersonPapers, stampChecks } from './paperFindings.ts';
 import {
@@ -665,7 +666,7 @@ const checkPapers = async (
       opts.copied?.(first);
       const notes =
          first.bills.length && opts.theirName
-            ? billNotes(first.bills, await opts.theirName().catch(() => null), (n) => {
+            ? billNotes(first.bills.filter((b) => !isTestName(b.name)), await opts.theirName().catch(() => null), (n) => {
                  const file = n != null ? used[n - 1] : undefined;
                  return file ? { item: file.item, said: opts.saidOn?.(file.item) ?? null } : null;
               })
@@ -729,6 +730,8 @@ export const readCallFollowupAnswers = async (
       copied?: (papers: CopiedPapers) => void;
       /** Their real name (ID check), to point out a bill in someone else's. */
       theirName?: () => Promise<string | null>;
+      /** The name from the ID check only, never one they typed: a red line about a name is held against it. */
+      idName?: () => Promise<string | null>;
       /** How long the whole read may take (ms). */
       forMs?: number;
       /** Skip Gemini, to test the backup. */
@@ -835,7 +838,7 @@ export const readCallFollowupAnswers = async (
            return null;
         })
       : null;
-   const account = opts.onFile && opts.theirName ? await opts.theirName().catch(() => null) : null;
+   const account = opts.onFile && opts.idName ? await opts.idName().catch(() => null) : null;
    const clash = opts.onFile ? clashChecks(papers, onFile, sentDay, account) : [];
    const notCompared = opts.onFile && !onFile ? [NOT_COMPARED] : [];
    const stamped = files.filter((f) => stampChecks([f]).length);

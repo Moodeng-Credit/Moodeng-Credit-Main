@@ -128,7 +128,9 @@ const run = async (
    /** What the shared reader (samplePaper.ts) copies off the photo; the switches it needs are then on. */
    copied?: Record<string, unknown>,
    /** Changes to what the main reader gives. */
-   read: Record<string, unknown> = {}
+   read: Record<string, unknown> = {},
+   /** What the second read of the name (secondName.ts) sees on the photo. */
+   seenAgain?: string
 ) => {
    const reads: Array<{ system: string }> = [];
    const opinions: Array<{ system: string; input: string }> = [];
@@ -165,6 +167,7 @@ const run = async (
    );
    const real = globalThis.fetch;
    globalThis.fetch = ((url: string, init: RequestInit) => {
+      if (seenAgain && init?.body instanceof FormData) return Promise.resolve(Response.json({ page_count: 1, pages: [{ text: seenAgain, finish_reason: 'stop' }] }));
       if (String(url).includes('deepseek')) {
          const body = JSON.parse(String(init.body));
          const system = body.messages[0].content as string;
@@ -350,9 +353,12 @@ Deno.test({ name: 'an income paper our main reader calls unreadable, with an exa
 
 Deno.test({ name: 'a payslip from a test page: red and held for a person, never turned down, and the AI that asks them things is not told', sanitizeOps: false, sanitizeResources: false, fn: async () => {
    // The switches are on, the shared reader saw nothing: what the main reader saved is enough.
-   const { calls, opinions } = await run('off', undefined, { lines: [], addresses: [], company: 'Bright Bakery Inc', paid: null }, { holder_name: 'TESTING 3 TESTING 3 SAMPLE 3', fields: [{ key: 'employee_no', label: 'Employee No.', value: 'TEST-03', page: 1, source_text: 'Employee No.: TEST-03' }] });
+   const { calls, opinions } = await run('off', undefined, { lines: [], addresses: [], company: 'Bright Bakery Inc', paid: null }, { holder_name: 'TESTING 3 TESTING 3 SAMPLE 3', fields: [{ key: 'employee_no', label: 'Employee No.', value: 'TEST-03', page: 1, source_text: 'Employee No.: TEST-03' }] }, 'Employee Name: TESTING TESTING SAMPLE');
    const row = calls.filter((c) => c.table === 'income_documents' && c.op === 'update').map((c) => c.payload as Record<string, unknown>).find((p) => Array.isArray(p.flags) && p.doc_checks) as Record<string, unknown>;
    assert((row.flags as Array<{ code: string }>).some((f) => f.code === 'made_up_paper'));
    assertEquals([row.risk, row.decision ?? null, (row.doc_checks as { hold: string[] }).hold.includes('made_up')], ['red', null, true]);
    assertEquals(/test name|test number/.test(JSON.stringify([row.questions, opinions.map((o) => o.input)])), false);
+   // The ID says Rosa Villanueva: "whose name is TESTING 3?" would tell them what we saw.
+   assertEquals((row.extracted as { name_read?: { says: string } }).name_read?.says, 'other');
+   assertEquals(/TESTING/.test(JSON.stringify(row.questions ?? [])), false);
 } });

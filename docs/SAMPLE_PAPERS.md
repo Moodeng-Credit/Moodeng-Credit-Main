@@ -44,7 +44,7 @@ Every paper was fine on its own. These warnings are **red, on top**. They stop e
 "It should be equipped in each check, for AI generated ones, and clearly fake dates, and fake addresses." One rule,
 `paperFake.ts`, on every paper we read: sign-up, proof links, Documents, loan form, money histories, bills, papers sent in
 the chat, and the ones Claude reads. The AI only copies what is printed. The code decides. Same end as above: **red, no
-automatic yes, never an automatic no**, and the AI that writes questions to a borrower is not told.
+automatic yes, never an automatic no**, and the AI that writes questions to a borrower is not told. The question "whose name is on this paper?" is not sent for a test name: it would print the name back to them.
 
 | Finding | When | Never |
 | --- | --- | --- |

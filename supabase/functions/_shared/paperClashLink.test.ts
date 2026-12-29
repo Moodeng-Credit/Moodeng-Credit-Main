@@ -24,7 +24,7 @@ const scan = (extracted: Any) => ({ doc_type: 'bank_statement', readable: true, 
 const POOR = scan({ opening_balance: 60.5, closing_balance: 7.25, transactions: [t('03', -50, 10.5), t('05', -1.25, 9.25), t('05', -2, 7.25)] });
 const RICH = scan({ closing_balance: 120000, transactions: [t('10', -8000, 40000), t('12', 20000, 60000), t('20', -5000, 55000), t('28', 65000, 120000, 'Salary Credit')] });
 
-const read = async (copied: Any, o: { bytes?: Uint8Array; onFile?: () => Promise<Any>; sent?: string } = {}) => {
+const read = async (copied: Any, o: { bytes?: Uint8Array; onFile?: () => Promise<Any>; sent?: string; idName?: string | null; typedName?: string } = {}) => {
    const sent: string[] = [];
    const svc: Any = fakeSvc({ users: [{ id: 'u1' }], pre_screenings: [] }, { gemini_api_key: 'g' });
    svc.storage = { from: () => ({ download: (p: string) => Promise.resolve({ data: new Blob([(p === 'b' && o.bytes ? o.bytes : PLAIN) as Any]) }) }) };
@@ -47,7 +47,7 @@ const read = async (copied: Any, o: { bytes?: Uint8Array; onFile?: () => Promise
             answers: {},
             files: [{ item: 'slip', path: 'a', name: 'a.png', mime: 'image/png', size: 8 }, { item: 'lands', path: 'b', name: 'b.png', mime: 'image/png', size: 8 }]
          },
-         { histories: () => Promise.resolve([]), onFile: o.onFile ?? (() => Promise.resolve(papersSeen([]))), sentAt: () => Promise.resolve(o.sent ?? SENT), forMs: 60_000 }
+         { histories: () => Promise.resolve([]), onFile: o.onFile ?? (() => Promise.resolve(papersSeen([]))), sentAt: () => Promise.resolve(o.sent ?? SENT), theirName: () => Promise.resolve(o.idName ?? o.typedName ?? null), idName: () => Promise.resolve(o.idName ?? null), forMs: 60_000 }
       );
       return { r: r!, toAi: sent.filter((b) => b.includes('WHAT THEY TOLD US')) };
    } finally {
@@ -113,6 +113,15 @@ T('a payslip on a link made out to a test name: red, serious, the paper is not "
    assertEquals(toAi.some((b) => b.includes('TESTING 3')), false);
    const fine = await read({ names: [{ name: 'Lina Villar', employee_no: '20-0113', file: 1 }], bills: [{ kind: 'electric bill', name: 'Juan Dela Cruz', file: 2 }] });
    assertEquals(fine.r.checks?.some((c) => c.red) ?? false, false);
+});
+
+T('a name from examples on a link: red only against the name of the ID check, and a test name on a bill is never asked about', async () => {
+   const names = [{ name: 'Juan Dela Cruz', employee_no: null, file: 1 }];
+   const reds = async (o: Any) => (await read({ names }, o)).r.checks?.filter((c) => c.red).length ?? 0;
+   assertEquals([await reds({ idName: 'Lina Villar' }), await reds({ idName: 'Juan Dela Cruz' }), await reds({ typedName: 'Jay Cruz' })], [1, 0, 0]);
+   const bill = (name: string) => read({ bills: [{ kind: 'electric bill', name, file: 1 }] }, { idName: 'Lina Villar' });
+   const [test, father] = [(await bill('TESTING 3 SAMPLE 3')).r.checks!, (await bill('Pedro Villar')).r.checks!];
+   assertEquals([test.filter((c) => c.red).length, test.some((c) => c.ask), father.some((c) => c.ask)], [1, false, true]);
 });
 
 T('a receipt for a payment on a day still to come', async () => {

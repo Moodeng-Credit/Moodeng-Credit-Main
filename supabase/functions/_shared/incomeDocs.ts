@@ -56,7 +56,7 @@ import {
    garbledWordsOn,
    type WordsPhoto
 } from './garbledWords.ts';
-import { MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
+import { isTestName, MADE_UP_FLAG, madeUpFlag, madeUpSigns, manilaDay } from './paperFake.ts';
 import { SAMPLE_FLAG, SAMPLE_LOOK_FLAG, SAMPLE_PAPERS_KEY, sampleFlag, sampleIn, sampleModeFrom } from './samplePaper.ts';
 import { closedForSample, rejectForSample, SAMPLE_DECIDED_BY } from './samplePaperReject.ts';
 import { type LeftOut, leftOutLine, photoUnread, UNREAD_PHOTOS_KEY, unreadPhotosOn, unreadReason } from './unreadPhotos.ts';
@@ -5427,7 +5427,8 @@ export const analyseIncomeDocument = async (
    // it is not their payday.
    const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
    const business = !rejectedNow && docChecks?.hold.includes('business_name') ? doc.holder_name : null;
-   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
+   // Never about a test name (paperFake.ts): the question would tell them what we saw.
+   const whosePaper = isTestName(otherName) || isTestName(doc.holder_name) ? [] : otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    // Its own numbers don't add up: asked why, red or not (payslipSum.ts).
    const sumAsk = doc.sums_off?.length && !rejectedNow ? [payslipSumQuestion(doc.sums_off, country, doc.currency)] : [];
    // A loan it takes while they said "no debts", or a deduction nobody can name, and on a history the same round amount to
@@ -5603,6 +5604,7 @@ export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = 
    ]);
    const holder = otherNameOn(row, kyc?.full_name ?? null);
    if (!holder) return { ok: true, skipped: 'no other name on it' };
+   if (isTestName(holder)) return { ok: true, skipped: 'a test name: for the team, not asked' };
    const doc = row.extracted as Extracted | null;
    const question: BorrowerQuestion = whosePaperQuestion(holder, countryOf(user?.market, doc?.currency));
    const next = withWhosePaper<BorrowerQuestion>(row, question);

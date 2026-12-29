@@ -14,6 +14,7 @@ import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { PHOTO_READER_KEY, photoReaderIf, photoReaderOnValue } from './photoReader.ts';
 import { checkProofBets } from './proofBets.ts';
+import { idNameOf } from './paperChecksRun.ts';
 import { loadPersonPapers } from './paperFindings.ts';
 import { checkLine, type CopiedPapers, historyOf, type PayHistory, redFirst } from './proofChecks.ts';
 import { sentElsewhere } from './proofOnFile.ts';
@@ -441,6 +442,7 @@ const papersOnFile = (supabase: SupabaseClient, row: { id: string; user_id: stri
       histories: async () => historiesIn((await load()).reads),
       elsewhere: async () => sentElsewhere((await load()).reads, row.id),
       onFile: () => loadPersonPapers(supabase, { userId: row.user_id }),
+      idName: () => idNameOf(supabase, row.user_id),
       sentAt: async () => {
          const { data } = await supabase.from('proof_requests').select('submitted_at').eq('id', row.id).maybeSingle();
          return (data as { submitted_at?: string | null } | null)?.submitted_at ?? null;
