@@ -490,6 +490,8 @@ export async function scanForGambling(opts: {
    const hits: GamblingHit[] = [];
    const checked: StatementGambling['checked'] = { pdfs: 0, images: 0, lines: 0, skipped: 0 };
    const scanImages: GamblingFile[] = [];
+   /** The page names of each PDF with a broken text layer. */
+   const drawn: string[][] = [];
    let unreadScans = 0;
    for (const f of opts.files.filter(isPdf)) {
       const password = opts.passwords?.[f.name] ?? null;
@@ -504,6 +506,7 @@ export async function scanForGambling(opts: {
          const scan = brokenPdfText(lines) ? await drawnPages(f, password) : scanPages(f);
          if (!scan.pages.length || scan.more) unreadScans += 1;
          if (scan.pages.length) checked.pdfs += 1;
+         if (scan.pages.some(isPdf)) drawn.push(scan.pages.map((p) => p.name));
          scanImages.push(...scan.pages);
          continue;
       }
@@ -546,8 +549,9 @@ export async function scanForGambling(opts: {
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
          unread = r.unread;
          blank = r.blank;
-         // Not one row on a page we know has text on it: the read saw nothing, so it is not a check.
-         if (images.some((f) => isPdf(f) && blank.includes(f.name))) unreadScans += 1;
+         // Rows on some pages of such a PDF and none on another: nobody can say that page was read. None on all of them is
+         // no history (a payslip), as on a photo.
+         for (const pages of drawn) if (blank.some((n) => pages.includes(n)) && !pages.every((n) => blank.includes(n))) unreadScans += 1;
       }
    }
    if (unreadScans) checked.unread_scans = unreadScans;
