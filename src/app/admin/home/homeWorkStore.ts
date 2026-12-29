@@ -285,7 +285,7 @@ const onPress = (event: MouseEvent): void => {
 let connected = false;
 /** Once per tab, and only when the database said this is an admin: before that nothing is asked or heard. */
 const connectTabs = (): void => {
-   const adminId = store.getState().auth.user?.id;
+   const adminId = store.getState().auth?.user?.id;
    if (connected || !adminId) return;
    connected = true;
    const tabs = openTabTalk(adminId);
