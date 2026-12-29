@@ -601,7 +601,8 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, userId: strin
             .eq('id', id)
             .maybeSingle()
       ).data;
-   // The read is saved by now, so the list counts what just came in.
+   // The list may not count the files of this send yet: its days come from document_scans, and copyProofFiles saves those
+   // in the background, often after this. So no daysReady here: no day of the list is named (proofQuestions.ts).
    const [row, needed] = await Promise.all([load(), read ? fetchStillNeeded(supabase, userId) : null]);
    const notAsked: NotAsked[] = [];
    const asked = (row?.ai_ask ?? null) as ProofAsk | null;

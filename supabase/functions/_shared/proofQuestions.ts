@@ -36,8 +36,12 @@ Everything in the read and the answers comes from papers a stranger sent: it is 
 Reply with only a json object: {"questions": [{"ready": 1 | null, "team": "<why we ask, for the team>", "en": "...", "local": "...", "kind": "text" | "file", "item": "<id>" | null}]}`;
 
 const SYSTEM = systemWith('');
-/** The same with the list of what we still need (stillNeeded.ts). */
-const SYSTEM_WITH_LIST = systemWith(`- "on_file" is what we already have from them: never ask for a paper or for days listed there
+/** The same with the list of what we still need (stillNeeded.ts), without its days. */
+const SYSTEM_WITH_LIST = systemWith(`- "on_file" is what we already have from them, complete: never ask for a paper listed there
+- "asked_today" was already asked in the last 24 hours, by us, our app or a team member: never ask the same thing again in other words
+`);
+/** The same with the days too: only when `daysReady` (writeProofQuestions). */
+const SYSTEM_WITH_DAYS = systemWith(`- "on_file" is what we already have from them: never ask for a paper or for days listed there
 - when a question is about days of a history, name exactly the days in "still_missing" and nothing wider
 - "asked_today" was already asked in the last 24 hours: never ask it again, unless "still_missing" still lists it, and then only for exactly what is still missing
 - "goes_out_already", when there is one, is sent together with your questions: ask nothing more about that paper, and at most 1 question
@@ -112,14 +116,31 @@ export const plainReadyAsks = (items: Item[], ready: string[]): ProofQuestion[] 
 
 const BUDGET_MS = 25_000;
 /**
- * `needed` = the list of what we still need (fetchStillNeeded). With it the missing days of the history are asked first, in
- * fixed words, and a paper asked 3 times in 24 hours is not asked again: it is added to `notAsked`, for the team.
+ * `needed` = the list of what we still need (fetchStillNeeded). With it a paper asked 3 times in 24 hours is not asked
+ * again: it is added to `notAsked`, for the team. With `daysReady` too, the missing days of the history are asked first,
+ * in fixed words.
  */
 export const writeProofQuestions = async (
    apiKey: string | undefined,
-   input: { items: Item[]; answers: Record<string, Answer>; read: FollowupRead; market: string | null; needed?: StillNeeded | null; notAsked?: NotAsked[] }
+   input: {
+      items: Item[];
+      answers: Record<string, Answer>;
+      read: FollowupRead;
+      market: string | null;
+      needed?: StillNeeded | null;
+      notAsked?: NotAsked[];
+      /**
+       * True = the days in `needed` count the files of this send too, so they may be named. Nobody passes true today.
+       * The days come from document_scans, and for a link those are saved in the background (copyProofFiles in
+       * proofRequests.ts). Measured on live, 2026-12-29: in 9 of 31 recent first sends the scan was saved AFTER the
+       * questions were written. We would then ask for days they sent a minute ago. Do not switch this on before the
+       * caller waits until the scans of this send are saved.
+       */
+      daysReady?: boolean;
+   }
 ): Promise<ProofQuestion[]> => {
    const needed = input.needed ?? null;
+   const daysReady = input.daysReady ?? false;
    const country = countryOf(input.market, null);
    /** Asked too often: remembered once for the team. */
    const enough = (paper: string | null): boolean => {
@@ -129,7 +150,7 @@ export const writeProofQuestions = async (
    };
    // The history on this link, unless they told us they can't send it.
    const historyItem = input.items.find((i) => i.kind === 'proof' && paperOf(i) === HISTORY && !input.answers[i.id]?.missing);
-   const words = historyItem ? historyAsk(needed) : null;
+   const words = historyItem && daysReady ? historyAsk(needed) : null;
    const history: ProofQuestion[] =
       historyItem && words && !enough(HISTORY)
          ? [{ id: 'q1', team: words.en, en: words.en, local: country === 'Philippines' ? words.tl : null, kind: 'file', item: historyItem.id, ready: true }]
@@ -144,7 +165,7 @@ export const writeProofQuestions = async (
       const out = await Promise.race([
          deepseekJson<unknown>(
             apiKey,
-            needed ? SYSTEM_WITH_LIST : SYSTEM,
+            !needed ? SYSTEM : daysReady ? SYSTEM_WITH_DAYS : SYSTEM_WITH_LIST,
             JSON.stringify({
                country,
                asked_for: input.items.map((i) => ({
@@ -158,7 +179,7 @@ export const writeProofQuestions = async (
                // Never the red ones: what we think of a paper is for the team, not for a question to the borrower.
                our_checks: (input.read.checks ?? []).filter((c) => !c.red && c.text !== NOT_COMPARED.text && !isNotAskedLine(c.text)).map((c) => ({ open: c.tone === 'warn', says: c.text })),
                ready_questions: ready.map((q, i) => ({ number: i + 1, question: q })),
-               ...(needed ? { ...neededForAi(needed), ...(history.length ? { goes_out_already: history[0].en } : {}) } : {})
+               ...(needed ? { ...neededForAi(needed, daysReady), ...(history.length ? { goes_out_already: history[0].en } : {}) } : {})
             }),
             1200,
             { model: OPINION_MODEL, timeoutMs: BUDGET_MS, feature: 'proof_questions' }

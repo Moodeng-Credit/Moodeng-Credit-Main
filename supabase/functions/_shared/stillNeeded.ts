@@ -7,10 +7,13 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // null, and the caller does what it did before.
 
 export type DayRange = { from: string; to: string };
+export type HistoryAccount = 'gcash' | 'maya' | 'bank';
 export type NeededPaper = {
    id: string;
    label: string;
    done: boolean;
+   /** On the history only: the ONE account whose days count. Days of another account don't fill its gaps. */
+   account: HistoryAccount | null;
    have: DayRange[];
    missing: DayRange[];
    /** How many times it was asked in the last 24 hours, by anyone. */
@@ -26,6 +29,7 @@ export const HISTORY = 'papers_history';
 export const ASKED_ENOUGH = 3;
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const accountOf = (v: unknown): HistoryAccount | null => (v === 'gcash' || v === 'maya' || v === 'bank' ? v : null);
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toJSON()?.slice(0, 10) === v;
 
 /** The ranges, oldest first. Null = one of them can't be read: half of the days would be the wrong ask. */
@@ -51,7 +55,7 @@ export const parseStillNeeded = (raw: unknown): StillNeeded | null => {
       const have = p && rangesOf(p.have);
       const missing = p && rangesOf(p.missing);
       if (!p || !have || !missing || typeof p.id !== 'string' || typeof p.label !== 'string' || typeof p.done !== 'boolean') return null;
-      papers.push({ id: p.id, label: p.label, done: p.done, have, missing, asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0 });
+      papers.push({ id: p.id, label: p.label, done: p.done, account: accountOf(p.account), have, missing, asked: typeof p.asked === 'number' && p.asked > 0 ? p.asked : 0 });
    }
    const asks = (Array.isArray(o.asks) ? o.asks : []).flatMap((x): NeededAsk[] => {
       const a = obj(x);
@@ -129,14 +133,18 @@ export const notAskedLine = (n: NotAsked): string => `${NOT_AGAIN}asked ${n.aske
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}`;
-const joined = (list: DayRange[]): string => {
-   const words = list.map((r) => (r.from === r.to ? day(r.from) : `${day(r.from)} to ${day(r.to)}`));
-   return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+/** The word before the last range: "and" in English, "at" in Taglish. */
+type Joining = 'and' | 'at';
+const joined = (list: DayRange[], word: Joining): string => {
+   const words = list.map((r) => (r.from === r.to ? day(r.from) : `${day(r.from)}–${day(r.to)}`));
+   return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${word} ${words[words.length - 1]}`;
 };
-/** "Nov 28 to Dec 16 and Dec 26 to Dec 29". Null = none, or more than three: too much to read. Pure. */
-export const dayRanges = (list: DayRange[]): string | null => (list.length && list.length <= 3 ? joined(list) : null);
+/** "Nov 28–Dec 16 and Dec 29". Null = none, or more than three: too much to read. Pure. */
+export const dayRanges = (list: DayRange[], word: Joining): string | null => (list.length && list.length <= 3 ? joined(list, word) : null);
 
 const ends = (list: DayRange[]) => [day(list[0].from), day(list.reduce((a, r) => (r.to > a ? r.to : a), list[0].to))];
+
+const ACCOUNT_NAME: Record<HistoryAccount, string> = { gcash: 'GCash', maya: 'Maya', bank: 'bank' };
 
 /**
  * The one sentence that asks for the missing days of the history. Fixed words, approved once: do not rephrase.
@@ -146,24 +154,35 @@ export const historyAsk = (needed: StillNeeded | null | undefined): { en: string
    const p = paperIn(needed, HISTORY);
    if (!p || p.done || !p.missing.length) return null;
    const [from, to] = ends(p.missing);
-   const missing = dayRanges(p.missing);
-   const en = missing ?? `the days between ${from} and ${to} that are not in what you sent`;
-   const tl = missing ?? `mga araw mula ${from} hanggang ${to} na wala sa pinadala mo`;
+   const en = dayRanges(p.missing, 'and') ?? `the days between ${from} and ${to} that are not in what you sent`;
+   const tl = dayRanges(p.missing, 'at') ?? `mga araw mula ${from} hanggang ${to} na wala sa pinadala mo`;
    if (!p.have.length)
       return { en: `Please send your GCash or bank history for ${en}.`, tl: `Paki-send po ang GCash o bank history mo para sa ${tl}.` };
    const [first, last] = ends(p.have);
-   const have = dayRanges(p.have);
+   const haveEn = dayRanges(p.have, 'and') ?? `some days between ${first} and ${last}`;
+   const haveTl = dayRanges(p.have, 'at') ?? `ilang araw mula ${first} hanggang ${last}`;
+   if (!p.account)
+      return {
+         en: `We have your history for ${haveEn}. Please send ${en} too.`,
+         tl: `Nasa amin na ang history mo para sa ${haveTl}. Paki-send din po ang ${tl}.`
+      };
+   const account = ACCOUNT_NAME[p.account];
    return {
-      en: `We have your history for ${have ?? `some days between ${first} and ${last}`}. Please send ${en} too.`,
-      tl: `Nasa amin na ang history mo para sa ${have ?? `ilang araw mula ${first} hanggang ${last}`}. Paki-send din po ang ${tl}.`
+      en: `We have your ${account} history for ${haveEn}. Please send ${en} too, from the same account.`,
+      tl: `Nasa amin na ang ${account} history mo para sa ${haveTl}. Paki-send din po ang ${tl}, galing sa parehong account.`
    };
 };
 
-/** The list as the question writer's AI gets it. A paper asked too often is not in still_missing. Pure. */
-export const neededForAi = (needed: StillNeeded) => ({
-   on_file: needed.papers.filter((p) => p.done || p.have.length).map((p) => ({ paper: p.label, days: p.done ? 'complete' : joined(p.have) })),
+/**
+ * The list as the question writer's AI gets it. A paper asked too often is not in still_missing. `withDays` = the days
+ * may be named (daysReady in proofQuestions.ts); without it only complete papers are on file and no day is given. Pure.
+ */
+export const neededForAi = (needed: StillNeeded, withDays: boolean) => ({
+   on_file: needed.papers
+      .filter((p) => p.done || (withDays && p.have.length))
+      .map((p) => ({ paper: p.label, days: p.done ? 'complete' : joined(p.have, 'and') })),
    still_missing: needed.papers
       .filter((p) => !p.done && !askedTooOften(needed, p.id))
-      .map((p) => ({ paper: p.label, days: p.missing.length ? joined(p.missing) : null })),
+      .map((p) => ({ paper: p.label, days: withDays && p.missing.length ? joined(p.missing, 'and') : null })),
    asked_today: needed.asks.slice(0, 12).map((a) => ({ by: a.by, words: a.words.slice(0, 300) }))
 });
