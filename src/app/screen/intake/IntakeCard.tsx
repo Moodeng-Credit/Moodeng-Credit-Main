@@ -9,7 +9,9 @@ import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
 import GuideSheet from '@/components/papersGuide/GuideSheet';
 import GuideStrip from '@/components/papersGuide/GuideStrip';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
@@ -190,6 +192,9 @@ export default function IntakeCard({
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
    const adding = useRef(false);
    const ok = def.valid(draft, answers, reads);
+   // The cards with files: the pictures of the wait come while they pick (never beside the send itself).
+   const asksFiles = def.kind === 'upload' || (Boolean(onUploadExtra) && (draft as { v?: string } | null)?.v === 'other_account');
+   usePreloadFilms(READING_FILMS, asksFiles && uploadState !== 'uploading' && uploadState !== 'checking');
    const waitRow = (
       <ReadingWait
          lang={lang}

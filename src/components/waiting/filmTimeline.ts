@@ -69,6 +69,17 @@ function keyframes(scene: FilmScene, name: string, steps: readonly FilmStep[]) {
    return { css: `@keyframes ${name} { ${lines.join(' ')} }`, totalMs: Math.round(totalMs), lastFrame };
 }
 
+/** When each step starts, in milliseconds from the start of the film (for words that follow the picture). */
+export function stepTimes(scene: Pick<FilmScene, 'steps' | 'fps'>): { starts: number[]; totalMs: number } {
+   let totalMs = 0;
+   const starts = scene.steps.map((step) => {
+      const at = totalMs;
+      totalMs += typeof step === 'number' ? 1000 / scene.fps : step[1];
+      return at;
+   });
+   return { starts, totalMs };
+}
+
 /** The CSS keyframes that play a scene. Each frame stays until the next one starts (no sliding). */
 export function filmTimeline(scene: FilmScene): FilmTimeline {
    const name = `moodeng-film-${scene.name}`;

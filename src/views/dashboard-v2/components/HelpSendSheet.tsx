@@ -1,6 +1,8 @@
 import { type ReactNode, useRef, useState } from 'react';
 
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import {
    isFailedTry,
@@ -62,6 +64,7 @@ export default function HelpSendSheet({
    const [last, setLast] = useState<SendReply | null>(start?.last ?? null);
    const [busy, setBusy] = useState<'sending' | 'reading' | null>(null);
    const view = sendView(card, tries, last, language, busy !== null);
+   usePreloadFilms(READING_FILMS, busy === null);
 
    // This card asks for the electric bill, so it counts on the loan form's electric row too.
    const purpose = card === 'bill' ? { purpose: 'electric' as const } : {};

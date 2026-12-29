@@ -22,7 +22,9 @@ import { useSendInBrowser } from '@/components/SendInBrowser';
 import '@/components/statement/statement.css';
 import ChancesMeter from '@/components/statement/ChancesMeter';
 import ListNotReceipt from '@/components/statement/ListNotReceipt';
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { fetchIncomeDocStatus, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
@@ -299,6 +301,7 @@ export function useStatementStep({
    const waitFrom = useRef(kept?.startedAt ?? 0);
    // Files that have arrived of the files picked, only while they are being sent.
    const [up, setUp] = useState<{ done: number; total: number } | null>(null);
+   usePreloadFilms(READING_FILMS, !busy);
    const setBusy = (next: Busy, from = Date.now()) => {
       if (next && !locked.current) {
          waitFrom.current = from;
