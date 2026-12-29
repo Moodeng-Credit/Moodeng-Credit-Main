@@ -127,7 +127,7 @@ export default function VerifyFirst() {
                trail={<StepTrail current={1} steps={STEPS} />}
             />
             <BrandedVideo tall={video.tall ?? false} videoId={video.id} />
-            <PrimaryButton disabled={saving} onClick={() => void nextVideo()}>
+            <PrimaryButton busy={saving} disabled={saving} onClick={() => void nextVideo()}>
                {saving ? <Loader2 aria-label="Saving" className="mx-auto size-5 animate-spin" /> : index + 1 < videos.length ? 'Next video' : 'Done'}
             </PrimaryButton>
          </div>
