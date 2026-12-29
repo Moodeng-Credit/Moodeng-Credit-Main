@@ -148,21 +148,29 @@ const newOthersOf = async (svc: Svc, listed: readonly string[], now: number): Pr
 /** One of ours told them in the last 12 hours: the button would send nothing (person_update_claim). */
 const LATELY_MS = 12 * HOUR;
 
-async function everybody(svc: Svc, now: number): Promise<{ all: StuckPerson[]; people: StuckPerson[] }> {
-   const all = must(await svc.rpc('admin_stuck_people', { p_days: LIST_JOIN_DAYS })) as StuckPerson[] | null;
+/** One row of the list. path = the facts for their dots, when the list brought them along (public.admin_stuck_page). */
+type Listed = StuckPerson & { path?: PathFacts | null };
+async function everybody(svc: Svc, now: number): Promise<{ all: Listed[]; people: Listed[] }> {
+   const ask = (fn: string) => svc.rpc(fn, { p_days: LIST_JOIN_DAYS });
+   const whole = await ask('admin_stuck_page');
+   // PGRST202 = a database without it: the list alone, and pathsOf asks for the dots. Any other fault is a fault.
+   const all = must(whole.error?.code === 'PGRST202' ? await ask('admin_stuck_people') : whole) as Listed[] | null;
    // Anything but a list is a fault: it must not read as "nobody is close".
    if (!Array.isArray(all)) throw new Error('The database sent no list.');
    return { all, people: all.filter((p) => onBoard(p, now)) };
 }
-async function pathsOf(svc: Svc, ids: string[]): Promise<Map<string, PathFacts>> {
+/** The dots of these people: from the list, and asked for whoever came without. */
+async function pathsOf(svc: Svc, people: readonly Listed[]): Promise<Map<string, PathFacts>> {
+   const here = people.flatMap((p) => (p.path ? [p.path] : []));
+   const ids = people.filter((p) => !p.path).map((p) => p.user_id);
    const parts = Array.from({ length: Math.ceil(ids.length / AT_ONCE) }, (_, i) => ids.slice(i * AT_ONCE, (i + 1) * AT_ONCE));
    const paths = await Promise.all(parts.map(async (p) => must(await svc.rpc('admin_people_paths', { p_users: p })) as PathFacts[]));
-   return new Map(paths.flat().map((f) => [f.user_id, f]));
+   return new Map([...here, ...paths.flat()].map((f) => [f.user_id, f]));
 }
 /** The Telegram post about the queue (queuePost.ts), without the cards. Dry = only its text. */
 export async function queueOnly(svc: Svc, dry: boolean, now = Date.now()): Promise<QueuePost | string | null> {
    const { all, people } = await everybody(svc, now);
-   const pathBy = await pathsOf(svc, people.map((p) => p.user_id));
+   const pathBy = await pathsOf(svc, people);
    return dry ? queuePost(all, pathBy, now) : await postQueue(svc, all, pathBy, now);
 }
 
@@ -173,7 +181,7 @@ export async function lookAtAll(svc: Svc, o: { planned?: boolean; save?: boolean
    const ids = people.map((p) => p.user_id);
    const [pathBy, extra, follows, before, quiet, heard] = await Promise.all([
       // The queue goes to Telegram with the same read, before the cards: a card that fails does not take it along.
-      pathsOf(svc, ids).then(async (found) => {
+      pathsOf(svc, people).then(async (found) => {
          if (o.planned && o.save !== false) console.log('queue post:', await postQueue(svc, all, found, now));
          return found;
       }),
