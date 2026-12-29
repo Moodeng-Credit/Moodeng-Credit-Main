@@ -1,6 +1,6 @@
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type PaperRef, type Quote } from '@/app/admin/scorecard/paperRef';
-import type { SentFile, SentItem } from '@/app/admin/user/files/filesModel';
+import { notSaved, type SentFile, type SentItem } from '@/app/admin/user/files/filesModel';
 import { evidenceBucketOf } from '@/lib/evidence/teamView';
 
 import type { MarkBox, MarkKind, PaperMark } from '../../../../../supabase/functions/_shared/paperMarkKinds';
@@ -111,7 +111,7 @@ export function splitMarks(marks: PaperMark[], page: number, focus: MarkKind[] |
 
 /** Where the server finds this file; null = nothing to mark (a video, or a chat picture that was not saved). Pure. */
 export function markFileOf(f: SentFile): { bucket: string; path: string } | null {
-   if ((f.kind !== 'photo' && f.kind !== 'pdf') || f.path.startsWith('messenger:')) return null;
+   if ((f.kind !== 'photo' && f.kind !== 'pdf') || notSaved(f)) return null;
    return { bucket: f.url ? 'messenger-attachments' : evidenceBucketOf(f.path, f.origin), path: f.path };
 }
 export const markKey = (f: { bucket: string; path: string }): string => `${f.bucket}/${f.path}`;

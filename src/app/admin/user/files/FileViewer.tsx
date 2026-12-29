@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, PanelRight, RotateCw, X } from
 import type { EvidenceKey } from '@/app/admin/scorecard/evidenceRows';
 import { hasAmount, type Quote } from '@/app/admin/scorecard/paperRef';
 import { freshLink } from '@/app/admin/user/files/filesApi';
-import type { SentItem } from '@/app/admin/user/files/filesModel';
+import { notSaved, notSavedText, type SentItem } from '@/app/admin/user/files/filesModel';
 import { LabelAsk, LabelLines, type Mark, Tile } from '@/app/admin/user/files/FilesSection';
 import { PaperStage, type StageMark } from '@/app/admin/user/files/PaperStage';
 import '@/app/admin/user/files/paperTheatre.css';
@@ -13,6 +13,7 @@ import { pdfOf } from '@/app/admin/user/files/pdfOpen';
 import type { PdfPages } from '@/app/admin/user/files/pdfPages';
 import { MARK_LOOK, quotedAmount, quotedItem, ROW_LOOK, splitMarks } from '@/app/admin/user/files/theatreModel';
 import { useMarks } from '@/app/admin/user/files/useMarks';
+import { MESSENGER_INBOX_URL } from '@/lib/callQueue';
 
 // A paper on the big screen: the page on a dark stage as large as the window, with the useful parts circled by the AI,
 // and beside it the list of those parts and the paper's label. Opened from "Files they sent", a loan request, or a row of
@@ -161,7 +162,7 @@ export default function FileViewer({
    }, [drawn, pdfNow, pdfPage, nextPath]);
 
    // Their screen recordings play right here.
-   const videoFile = file?.kind === 'video' ? file : null;
+   const videoFile = file?.kind === 'video' && !notSaved(file) ? file : null;
    const videoPath = videoFile?.path;
    const [video, setVideo] = useState<{ path: string; src: string } | null>(null);
    useEffect(() => {
@@ -299,7 +300,17 @@ export default function FileViewer({
                   <X aria-hidden="true" />
                </button>
             </div>
-            {src ? (
+            {notSaved(file) ? (
+               <div className="pt-stage">
+                  <div className="pt-word">
+                     <Tile className="mx-auto h-32 w-24" file={file} url={undefined} />
+                     <p>{notSavedText(file)}</p>
+                     <a className="pt-button" href={MESSENGER_INBOX_URL} rel="noopener noreferrer" target="_blank">
+                        <ExternalLink aria-hidden="true" /> Open the Page inbox
+                     </a>
+                  </div>
+               </div>
+            ) : src ? (
                <PaperStage
                   alt={`${item.name}, as they sent it`}
                   key={`${file.path}:${page}`}
@@ -440,9 +451,11 @@ export default function FileViewer({
             </section>
             <LabelAsk item={item} key={item.key} onMark={onMark} />
             {file.name ? <p className="break-all text-[13px] text-[#a89bb8]">File name: {file.name}</p> : null}
-            <button className={`${BTN} self-start`} onClick={openTab} type="button">
-               <ExternalLink aria-hidden="true" className="size-4" /> Open in a new tab
-            </button>
+            {notSaved(file) ? null : (
+               <button className={`${BTN} self-start`} onClick={openTab} type="button">
+                  <ExternalLink aria-hidden="true" className="size-4" /> Open in a new tab
+               </button>
+            )}
             {failed ? (
                <p className="text-[13px] font-semibold text-red-300" role="alert">
                   Could not open it. Try again.
