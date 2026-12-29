@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import posthog from 'posthog-js';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { HippoOrbit } from '@/app/verify/HippoOrbit';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import WorldIDVerification from '@/components/worldId/WorldIDVerification';
 import { isAndroidDevice, isIOSDevice } from '@/components/worldId/worldIdLaunch';
@@ -1160,69 +1161,6 @@ export default function VerifyFlow() {
    }
 
    return <StatusScreen visual="orbit" title="Loading…" body="Preparing verification." />;
-}
-
-// --- HippoOrbit ---------------------------------------------------------------
-// Purple circular track with Moodeng orbiting around it.
-// mode "orbit": hippo spins continuously.
-// mode "orbit-success": hippo stops at top with a green checkmark.
-
-function HippoOrbit({ mode }: { mode: 'orbit' | 'orbit-success' }) {
-   return (
-      <>
-         <style>{`
-            @keyframes hippoOrbit {
-               from { transform: rotate(0deg) translateY(-68px) rotate(0deg); }
-               to   { transform: rotate(360deg) translateY(-68px) rotate(-360deg); }
-            }
-            @keyframes hippoSuccessPop {
-               0%   { transform: scale(0.7); opacity: 0; }
-               70%  { transform: scale(1.15); opacity: 1; }
-               100% { transform: scale(1); opacity: 1; }
-            }
-            @keyframes arcFill {
-               from { stroke-dashoffset: 427; }
-               to   { stroke-dashoffset: 0; }
-            }
-         `}</style>
-         <div className="relative flex items-center justify-center" style={{ width: 160, height: 160 }}>
-            {/* Purple progress arc */}
-            <svg width="160" height="160" viewBox="0 0 160 160" className="absolute inset-0" aria-hidden="true">
-               <circle cx="80" cy="80" r="68" fill="none" stroke="#f1e9fd" strokeWidth="4" />
-               <circle
-                  cx="80" cy="80" r="68"
-                  fill="none"
-                  stroke="#6010d2"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray="427"
-                  strokeDashoffset={mode === 'orbit-success' ? 0 : 427}
-                  transform="rotate(-90 80 80)"
-                  style={mode === 'orbit-success' ? { animation: 'arcFill 0.6s ease-out forwards' } : undefined}
-               />
-            </svg>
-
-            {mode === 'orbit' ? (
-               /* Orbiting hippo */
-               <div style={{ position: 'absolute', animation: 'hippoOrbit 2.4s linear infinite', transformOrigin: 'center' }}>
-                  <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-10 h-10 object-contain" />
-               </div>
-            ) : (
-               /* Success: hippo at top with checkmark */
-               <div style={{ animation: 'hippoSuccessPop 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards' }}>
-                  <div className="relative">
-                     <img src="/hippos/hippo-with-id-card.webp" width={440} height={384} alt="" aria-hidden="true" className="w-14 h-14 object-contain" />
-                     <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-md-green-700 flex items-center justify-center">
-                        <svg viewBox="0 0 10 10" className="w-3 h-3" fill="none" aria-hidden="true">
-                           <path d="M2 5l2 2 4-4" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                     </div>
-                  </div>
-               </div>
-            )}
-         </div>
-      </>
-   );
 }
 
 // --- ConfirmScreen ------------------------------------------------------------

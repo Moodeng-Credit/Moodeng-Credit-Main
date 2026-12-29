@@ -5,7 +5,9 @@
 // follows the step (the screenshots' and the call's own lines are the speech bubble's, not repeated here).
 import { useRef, useState } from 'react';
 
+import { usePreloadFilms } from '@/components/waiting/filmLoad';
 import ReadingWait, { type WaitInfo } from '@/components/waiting/ReadingWait';
+import { READING_FILMS } from '@/components/waiting/waitFilms';
 
 import { APPS, EVIDENCE } from '@/app/screen/intake/copy';
 import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
@@ -51,6 +53,7 @@ export function AppsCard({
    const videoRef = useRef<HTMLInputElement>(null);
    const shotsRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
+   usePreloadFilms(READING_FILMS, !busy);
    const error = uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null;
    const busyLine = (
       <ReadingWait

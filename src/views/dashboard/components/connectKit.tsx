@@ -8,6 +8,7 @@ import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { playSuccess } from '@/lib/uiSounds';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectHippos';
+import { StepDoneFilm } from '@/views/dashboard/components/StepDoneFilm';
 
 // Visual kit for the Connect → Approve → Apply screens, taken from the Milestone_9.23 Figma
 // (verify_popup / milestones): a lavender-to-white hero with a 3D hippo, a short bold title, a
@@ -493,6 +494,8 @@ export function StepCelebration({
    tone?: 'purple' | 'gold';
 }) {
    const gold = tone === 'gold';
+   // The cheering hippo moves; any other picture stays the still it is.
+   const cheers = !art && image === CONNECT_HIPPOS.approved;
    // A little fanfare if they turned sounds on in the bio.
    useEffect(() => {
       playSuccess();
@@ -537,6 +540,11 @@ export function StepCelebration({
                ))}
                {art ? (
                   <span className="relative flex min-h-[204px] min-w-[200px] items-end justify-center">{art}</span>
+               ) : cheers ? (
+                  // As high as the still was, so nothing under it moves; the jump uses the empty room above.
+                  <span className="relative block h-[180px] w-[200px]">
+                     <StepDoneFilm />
+                  </span>
                ) : (
                   <img
                      alt=""
@@ -546,7 +554,12 @@ export function StepCelebration({
                      src={image}
                   />
                )}
-               <span className="connect-celebrate-pop absolute -bottom-2 right-0 grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024]">
+               <span
+                  className={`connect-celebrate-pop absolute grid size-14 place-items-center rounded-full bg-[#22a35a] text-white shadow-[0_8px_18px_rgba(34,163,90,0.4)] ring-[5px] ring-white dark:ring-[#171024] ${
+                     // Beside her in the jump film: her foot and the popper in her hand stay free.
+                     cheers ? '-bottom-3 -right-9' : '-bottom-2 right-0'
+                  }`}
+               >
                   <Check aria-hidden="true" className="size-8" strokeWidth={3} />
                </span>
             </span>
