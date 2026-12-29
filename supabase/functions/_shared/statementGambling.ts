@@ -271,12 +271,12 @@ export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: Gambl
 };
 /**
  * The pages of a PDF whose text layer is broken, each as a PDF of its own, as the amounts are read (incomeDocs). It has no
- * page photos to take out: its letters are drawings. `more` = pages past the limit, or it could not be taken apart.
+ * page photos to take out: its letters are drawings. None and `more` = too many pages, or it could not be taken apart.
  */
 const drawnPages = async (f: GamblingFile, password: string | null): Promise<{ pages: GamblingFile[]; more: boolean }> => {
    const count = (await pdfText(new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer>, password ?? undefined)).length;
-   const pages = (await onePagePdfs(f.bytes, password ?? undefined, Math.min(count, PICTURE_PDF_PAGES))) ?? [];
-   return { pages: pages.map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: count > pages.length };
+   const pages = count > PICTURE_PDF_PAGES ? null : await onePagePdfs(f.bytes, password ?? undefined, count);
+   return { pages: (pages ?? []).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'application/pdf', bytes })), more: !pages };
 };
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
@@ -461,7 +461,9 @@ async function readAllImages(key: string, images: readonly GamblingFile[], timeo
          return a && (a.unread.length - b.unread.length || b.lines.length - a.lines.length) < 0 ? a : b;
       });
    };
-   const all = join(await Promise.all(chunk(images, images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ).map(readGroup)));
+   // The pages of a PDF with a broken text layer always one by one: in a pair, a page nothing was read on would not show.
+   const groups = [...chunk(images.filter((f) => !isPdf(f)), images.length > MANY_IMAGES ? 2 : IMAGES_PER_READ), ...chunk(images.filter(isPdf), 1)];
+   const all = join(await Promise.all(groups.map(readGroup)));
    return { lines: all.lines, read: images.length - all.unread.length, error: all.error, failedImages: all.unread.length, unread: all.unread, blank: all.blank };
 }
 

@@ -2182,11 +2182,12 @@ const noLetter = (c: string): boolean => !/[\p{L}\p{M}\p{N}\p{P}\p{Z}\p{Cf}\p{Sc
 /**
  * Is a PDF's text layer broken: letters that do not say which letter they are (2026-12-29: a payslip printed with
  * Ghostscript, clear to the eye, its text one letter in five a control character and the others the wrong letters)? One
- * stray sign, or an icon on every line, is not that. Pure.
+ * stray sign, or an icon or a table line on every row, is not that: those are the same few signs again and again. Pure.
  */
 export const brokenPdfText = (pages: readonly string[]): boolean => {
    const signs = [...pages.join('')].filter((c) => !/[ \t\r\n\u00a0]/.test(c));
-   return signs.length > 40 && signs.filter(noLetter).length > signs.length * 0.05;
+   const strange = signs.filter(noLetter);
+   return signs.length > 40 && strange.length > signs.length * 0.05 && new Set(strange).size > 12;
 };
 /** Longer PDFs with a broken text layer are not looked at page by page: they go to the reader as text, as before. */
 export const PICTURE_PDF_PAGES = 12;

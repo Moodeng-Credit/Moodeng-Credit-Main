@@ -169,6 +169,9 @@ Deno.test({ name: 'a newer Ghostscript calls the nameless letters little picture
    assertEquals(brokenPdfText(['✁✂✄☎✆✝✞✁✟✠ ✓✌✌✏✔✟✍✝✟✁✂✆✕ ✚✆☛✎✏✜✕✝✢✣✢✤✥✦✦✥✣✦ ✍✏✝✢✣✢✤✥✦✦✥✧✣']), true);
    const rows = ['✓ 2026-11-03 Padala kay Niño Peña ₱1,250.00 + ₱15.00 = ₱1,265.00', '● 2026-11-04 Cafe\u0301 “Señorita” – 50% off™ ₱99.00', '2026-11-05\u2003Load\u00ad500 | balance: 3,400.10 → ok'];
    assertEquals(brokenPdfText(rows), false);
+   // An icon or a table on short rows: one sign in ten or more, but always the same few.
+   for (const row of ['● Load 50.00', '│ 2026-11-03 │ Load │ 50.00 │', '⬆ Sent 250.00 ⬇ Received 90.00 ✓ ★', '\ue001 Load 50.00 \ue002'])
+      assertEquals(brokenPdfText([`${row}\n`.repeat(30)]), false, row);
 } });
 
 /** Gemini's betting read, faked: `answer` gives the rows of one page. Keeps every question. */
@@ -210,7 +213,7 @@ Deno.test({ name: 'never "checked" when it was not: a page with no rows read, to
    const long = Array.from({ length: PICTURE_PDF_PAGES + 1 }, () => SLIP);
    for (const [what, pdf, answer, ok, pages] of [
       ['a page with no rows', brokenPdf([SLIP, SLIP]), (n: number) => (n === 1 ? [ROW] : []), false, 2],
-      ['too many pages', brokenPdf(long), () => [ROW], false, PICTURE_PDF_PAGES],
+      ['too many pages', brokenPdf(long), () => [ROW], false, 0],
       ['a letterhead in it', logo(brokenPdf([SLIP, SLIP])), () => [ROW], true, 2]
    ] as Array<[string, Uint8Array<ArrayBuffer>, (n: number) => Any[], boolean, number]>) {
       const w = betting(answer);
@@ -220,6 +223,15 @@ Deno.test({ name: 'never "checked" when it was not: a page with no rows read, to
       } finally {
          w.done();
       }
+   }
+   // Many pages at once: photos go in pairs then, these pages never do, so the one with no rows still shows.
+   const w = betting(() => [ROW]);
+   const page = (q: Any) => pdfsIn(q).length;
+   try {
+      const twice = await checkPhotosForGambling({ files: [1, 2].map((i) => file(brokenPdf(long.slice(0, 7)), `h${i}.pdf`)), geminiKey: 'k', merchants: [], feature: 'test' });
+      assertEquals([twice?.ok, w.asked.map(page)], [true, Array.from({ length: 14 }, () => 1)]);
+   } finally {
+      w.done();
    }
    // The long scan's own check leaves it to the one above: its "unread" asks the borrower for the file again.
    assertEquals(await scannedPdfNames({ bytes: brokenPdf(long), geminiKey: null, merchants: [] }), null);
