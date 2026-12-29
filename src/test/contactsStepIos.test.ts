@@ -103,9 +103,10 @@ describe('ContactsStep on iPhone', () => {
    });
 
    it.each([
-      ['Instagram', 'Instagram 330.0.0.0'],
-      ['TikTok', 'musical_ly_35.0.0 BytedanceWebview/d8a21c6']
-   ])('inside %s: when Messenger does not open, the card with the code and our Facebook page shows', async (_app, ua) => {
+      // Instagram goes straight to Messenger (the code is in the link); TikTok copies the code on a card first.
+      ['Instagram', 'Instagram 330.0.0.0', ['Connect Messenger']],
+      ['TikTok', 'musical_ly_35.0.0 BytedanceWebview/d8a21c6', ['Connect Messenger', 'Copy code & open Messenger']]
+   ])('inside %s: when Messenger does not open, the card with the code and our Facebook page shows', async (_app, ua, taps) => {
       Object.defineProperty(window.navigator, 'userAgent', {
          value: `Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ${ua}`,
          configurable: true
@@ -128,8 +129,7 @@ describe('ContactsStep on iPhone', () => {
          await settle();
       };
       await settle();
-      await tap('Connect Messenger');
-      await tap('Copy code & open Messenger');
+      for (const words of taps) await tap(words);
       const card = () => container.querySelector('[data-testid="messenger-didnt-open"]');
       expect(card()).toBeNull();
       await tap('Open Messenger');
