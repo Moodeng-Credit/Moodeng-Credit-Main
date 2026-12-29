@@ -20,7 +20,9 @@ vi.mock('@/app/admin/stuck/stuckApi', () => ({
    OLD_LIST_OK_MS: 600_000,
    loadStuckAll: async (fresh?: boolean): Promise<StuckAll> => {
       const list = await loadStuckPeople(fresh);
-      return list.on ? { ...list, paths } : list;
+      if (!list.on) return list;
+      const failed = new Set(paths ? [] : list.facts.map((f) => f.user_id));
+      return { ...list, paths: paths ?? {}, waiting: new Set(), failed };
    },
    loadPaths: async (ids: string[]) => (paths ? Object.fromEntries(ids.flatMap((id) => (paths?.[id] ? [[id, paths[id]]] : []))) : null),
    loadChecklist: (userId: string) => loadChecklist(userId),
@@ -253,6 +255,9 @@ describe('Stuck people page', () => {
       await show('/admin/stuck?list=us');
       expect(names()).toEqual(['Bea Cruz', 'Ana Reyes', 'Carlo Mendoza']);
       expect(host.querySelector('[role=status]')?.textContent).toContain('The dots could not be loaded. The list itself is right.');
+      // The order is not the one picked, so nobody has a place in it.
+      expect(host.querySelector('[role=status]')?.textContent).toContain('Who waits longest is on top.');
+      expect(host.querySelector('.bento-sr-rank')).toBeNull();
       expect(host.querySelector('[data-testid=path-counts]')).toBeNull();
       expect(rowOf('Bea Cruz').querySelector('.bento-sr-wait')?.textContent).toBe('Waiting 5 days');
    });
@@ -598,7 +603,7 @@ describe('Stuck people page', () => {
       const wait = host.querySelector('[data-testid=stuck-loading]')!;
       expect(wait.getAttribute('aria-busy')).toBe('true');
       expect(wait.textContent).toContain('Reading everybody’s papers');
-      expect(wait.textContent).toContain('10 to 20 seconds');
+      expect(wait.textContent).toContain('about 5 seconds');
       expect(host.querySelector('[data-testid=stuck-row]')).toBeNull();
    });
 

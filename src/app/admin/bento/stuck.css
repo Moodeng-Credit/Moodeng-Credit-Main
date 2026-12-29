@@ -48,6 +48,33 @@
    padding: 0;
 }
 
+/* The numbers per dot are still on their way: the same pill, with nothing to tap. */
+.bento-stuck-top > .bento-stuck-soon {
+   display: flex;
+   flex: 1 1 100%;
+   min-height: 56px;
+   align-items: center;
+   gap: 0 12px;
+   padding: 8px 14px;
+}
+/* Said over the list while the order is not the one picked. Ready, it stays in sight until it is tapped. */
+.bento-stuck-order .bento-btn {
+   display: inline-flex;
+   width: auto;
+   min-height: 44px;
+   height: auto;
+   margin: 0;
+}
+.bento-stuck-order[data-ready] {
+   position: sticky;
+   top: calc(var(--bento-top-h, 0px) + 8px);
+   z-index: 5;
+   flex-wrap: wrap;
+   box-shadow:
+      0 4px 0 var(--bento-rim),
+      0 14px 24px -12px rgb(54 16 128 / 0.35);
+}
+
 /* Search, who comes first and the switches: one row where there is room. */
 .bento-stuck-tools {
    display: flex;
@@ -114,6 +141,7 @@
 /* The list. */
 .bento-stuck-tray {
    margin-top: 14px;
+   scroll-margin-top: calc(var(--bento-top-h, 0px) + 12px);
 }
 .bento-stuck-group + .bento-stuck-group {
    margin-top: 18px;
@@ -472,6 +500,10 @@
    .bento-stuck-top > .bento-fold:not([data-open]) .bento-fold-head {
       min-height: 40px;
       padding: 0 12px 0 16px;
+   }
+   .bento-stuck-top > .bento-stuck-soon {
+      min-height: 40px;
+      padding: 0 16px;
    }
    .bento-stuck-top > .bento-fold:not([data-open]) .bento-fold-title {
       font: 600 16px/1.2 var(--bento-body);

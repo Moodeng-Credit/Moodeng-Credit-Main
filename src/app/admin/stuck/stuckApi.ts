@@ -5,12 +5,11 @@ import {
    isChecklistMissing,
    isListMissing,
    isPathsMissing,
-   LIST_DAYS,
-   onList,
    parseChecklist,
    type PathFacts,
    type Paths,
-   type StuckFacts
+   type StuckFacts,
+   stuckRows
 } from '@/app/admin/stuck/stuckModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -64,7 +63,7 @@ export async function loadChecklist(userId: string): Promise<Checklist | null> {
    return parseChecklist(data);
 }
 
-/** People asked for in one call. A few calls side by side answer sooner than one long one. */
+/** People asked for in one call. */
 const PATHS_AT_ONCE = 25;
 
 /** The facts behind the dots of these people. null = the database does not have them yet. */
@@ -86,35 +85,83 @@ export async function loadPaths(userIds: readonly string[]): Promise<Paths | nul
    return Object.fromEntries(got.flatMap((part) => part ?? []).map((f) => [f.user_id, f]));
 }
 
-/** The list with the dots of everyone on it (the last 7 days). `paths` = null: the list is here, the dots are not. */
-export type StuckAll = { on: true; facts: StuckFacts[]; at: number; paths: Paths | null } | { on: false };
-let keptAll: { from: Promise<StuckLoad>; load: Promise<StuckAll> } | null = null;
+/** Calls for dots at the same moment. More at once made each of them slower, and the database serves borrowers too. */
+const PATHS_CALLS = 2;
 
-/** Kept as long as the list it belongs to. The dots failing never loses the list. */
-export function loadStuckAll(fresh = false): Promise<StuckAll> {
+/**
+ * The list, and the dots of everyone on the page as far as they are here. `waiting` = still on their way, `failed` = could
+ * not be read. Both empty = everybody's dots are here: only then is there an order or a count made from them.
+ */
+export type StuckAll =
+   | { on: true; facts: StuckFacts[]; at: number; paths: Paths; waiting: ReadonlySet<string>; failed: ReadonlySet<string> }
+   | { on: false };
+type StuckOn = Extract<StuckLoad, { on: true }>;
+export type StuckWatch = {
+   /** Who this list puts on the screen, the first on top: their dots are asked for first. Asked again before every call. */
+   onScreen: (list: StuckOn) => readonly string[];
+   /** The list as soon as it is here, then again with every part of the dots. */
+   onPart: (part: Extract<StuckAll, { on: true }>) => void;
+};
+type Run = { from: Promise<StuckLoad>; load: Promise<StuckAll>; part: Extract<StuckAll, { on: true }> | null; watch: StuckWatch | null };
+let keptAll: Run | null = null;
+
+async function readDots(list: StuckOn, run: Run): Promise<StuckAll> {
+   // Only who is on the page: somebody named apart (looks like a no, no answer for a day) has no dots there.
+   const waiting = new Set(stuckRows(list.facts, list.at).map((r) => r.userId));
+   const notAsked = new Set(waiting);
+   const failed = new Set<string>();
+   let paths: Paths = {};
+   const tell = () => {
+      run.part = { ...list, paths, waiting: new Set(waiting), failed: new Set(failed) };
+      run.watch?.onPart(run.part);
+      return run.part;
+   };
+   const readOn = async () => {
+      while (notAsked.size) {
+         const first = (run.watch?.onScreen(list) ?? []).filter((id) => notAsked.has(id));
+         const ids = [...new Set([...first, ...notAsked])].slice(0, PATHS_AT_ONCE);
+         ids.forEach((id) => notAsked.delete(id));
+         const got = await loadPaths(ids).catch((err: unknown) => {
+            console.error('Stuck people: some dots could not be read', err);
+            return null;
+         });
+         if (got) paths = { ...paths, ...got };
+         else ids.forEach((id) => failed.add(id));
+         ids.forEach((id) => waiting.delete(id));
+         tell();
+      }
+   };
+   tell();
+   await Promise.all(Array.from({ length: PATHS_CALLS }, readOn));
+   return tell();
+}
+
+/**
+ * The list with everybody's dots, kept as long as the list it belongs to. The list takes the database over 4 seconds and
+ * the dots as long again, so `watch` hears of both on the way. The dots failing never loses the list.
+ */
+export function loadStuckAll(fresh = false, watch: StuckWatch | null = null): Promise<StuckAll> {
    const from = loadStuckPeople(fresh);
-   if (keptAll?.from === from) return keptAll.load;
-   const load = from.then(async (list): Promise<StuckAll> => {
-      if (!list.on) return list;
-      const ids = list.facts.filter((f) => onList(f, list.at)).map((f) => f.user_id);
-      const paths = await loadPaths(ids).catch((err: unknown) => {
-         console.error(`Stuck people: no dots for the last ${LIST_DAYS} days`, err);
-         return null;
-      });
-      return { ...list, paths };
-   });
-   const mine = { from, load };
-   keptAll = mine;
-   load.then(
-      // Without the dots it is not kept: the next look tries again.
+   if (keptAll?.from === from) {
+      // Back on the page while it still loads: what is here already, and then the rest.
+      if (watch) {
+         keptAll.watch = watch;
+         if (keptAll.part) watch.onPart(keptAll.part);
+      }
+      return keptAll.load;
+   }
+   const run: Run = { from, load: from.then((list) => (list.on ? readDots(list, run) : list)), part: null, watch };
+   keptAll = run;
+   run.load.then(
+      // With dots missing it is not kept: the next look tries again.
       (all) => {
-         if (all.on && !all.paths && keptAll === mine) keptAll = null;
+         if (all.on && all.failed.size && keptAll === run) keptAll = null;
       },
       () => {
-         if (keptAll === mine) keptAll = null;
+         if (keptAll === run) keptAll = null;
       }
    );
-   return load;
+   return run.load;
 }
 
 // ── The update to one person ──
