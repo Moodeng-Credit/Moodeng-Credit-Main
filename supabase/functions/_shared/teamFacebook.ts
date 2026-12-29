@@ -15,6 +15,8 @@
 // Only team chats (telegram_bot_settings *_chat_id, minus the lender group) — never a borrower's own
 // chat or the lender group. Never blocks a post: any failure sends the text unchanged.
 
+import { facebookProfileLink } from './facebookLink.ts';
+
 export type FacebookPerson = {
    id: string;
    username?: string | null;
@@ -30,8 +32,11 @@ const MAX_TEXT = 4096;
 const MARK = '👤 Facebook';
 const MAX_MENTIONS = 10;
 
-/** Their own Facebook profile, when someone saved it (rare). Never a chat link: see the top of this file. Pure. */
-export const facebookLink = (p: FacebookPerson): string | null => p.facebook_profile_url?.trim() || null;
+/**
+ * Their own Facebook profile, when someone saved it (rare), as a parsed https link on Facebook or Messenger
+ * (facebookLink.ts). Never a chat link: see the top of this file. Pure.
+ */
+export const facebookLink = (p: FacebookPerson): string | null => facebookProfileLink(p.facebook_profile_url);
 
 /**
  * "👤 Facebook: <name> — search this name in the Page inbox", labelled with @username when the post

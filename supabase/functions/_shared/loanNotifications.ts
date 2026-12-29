@@ -1,3 +1,4 @@
+import { facebookProfileLink } from './facebookLink.ts';
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { payOnlyLine } from './payOnlyInApp.ts';
 import { buildRepayRewardLine, type RepayRewardPreview } from './repayReward.ts';
@@ -1262,7 +1263,7 @@ export const buildRepaymentTeamFeedMessage = (
    const actionUrl = buildDashboardLink();
    // Facebook name so the team can find them on Messenger and check in after they repay.
    const fbName = borrower?.facebook_name?.trim();
-   const fbUrl = borrower?.facebook_profile_url?.trim();
+   const fbUrl = facebookProfileLink(borrower?.facebook_profile_url);
    const facebookLine = fbName || fbUrl ? `Facebook: ${[fbName, fbUrl].filter(Boolean).join(' — ')}` : '';
 
    const text = normalizeNotificationText(`✅ ${loan.market === 'ID' ? '🇮🇩 ' : ''}Loan repaid
