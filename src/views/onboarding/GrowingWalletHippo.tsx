@@ -29,7 +29,7 @@ const FIRST_FILM = [WAIT_FILMS.walletBaby] as const;
 const PHASE_STAGE: Record<WalletSetupPhase, number> = { securing: 0, creating: 1, saving: 2, done: 3 };
 const STAGE_MS = 520;
 
-export default function GrowingWalletHippo({ phase, idleSrc }: { phase: WalletSetupPhase | null; idleSrc: string }) {
+export default function GrowingWalletHippo({ phase }: { phase: WalletSetupPhase | null }) {
    const target = phase ? PHASE_STAGE[phase] : -1;
    const [shown, setShown] = useState(-1);
    usePreloadFilms(FIRST_FILM, target === -1);
@@ -48,31 +48,36 @@ export default function GrowingWalletHippo({ phase, idleSrc }: { phase: WalletSe
       if (isGrown) playSuccess();
    }, [isGrown]);
 
-   const stage = shown >= 0 ? STAGES[shown] : null;
+   // Before the button is pressed: the baby stands still where her film starts. No wallet yet, there is none.
+   const waiting = shown < 0;
+   const stage = STAGES[Math.max(shown, 0)];
    return (
       <div className="relative mb-md-3 flex h-36 w-full items-end justify-center">
          {isGrown ? <ConfettiRain /> : null}
-         {stage ? (
-            <div
-               aria-label={stage.alt}
-               className="relative h-full origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
-               role="img"
-               style={{ transform: `scale(${stage.scale})` }}
-            >
-               {/* The soft lilac glow. Not a drop shadow: on a moving film that shows its square edges in dark mode. */}
-               <span
-                  aria-hidden="true"
-                  className="absolute -inset-x-16 -bottom-14 top-0 bg-[radial-gradient(closest-side,rgba(96,16,210,0.16),transparent)]"
-               />
-               <MoodengFilm box={{ height: '100%' }} scene={stage.film} />
-            </div>
-         ) : (
-            <img
-               alt="Moodeng wallet"
-               className="h-28 w-auto max-w-[200px] object-contain drop-shadow-[0_18px_40px_rgba(96,16,210,0.22)]"
-               src={idleSrc}
+         <div
+            aria-label={stage.alt}
+            className="relative h-full origin-bottom transition-transform duration-500 ease-out motion-reduce:transition-none"
+            role="img"
+            style={{ transform: `scale(${stage.scale})` }}
+         >
+            {/* The soft lilac glow. Not a drop shadow: on a moving film that shows its square edges in dark mode. */}
+            <span
+               aria-hidden="true"
+               className="absolute -inset-x-16 -bottom-14 top-0 bg-[radial-gradient(closest-side,rgba(96,16,210,0.16),transparent)]"
             />
-         )}
+            {waiting ? (
+               <img
+                  alt=""
+                  className="relative h-full w-auto select-none"
+                  draggable={false}
+                  height={stage.film.h}
+                  src={stage.film.first}
+                  width={stage.film.w}
+               />
+            ) : (
+               <MoodengFilm box={{ height: '100%' }} scene={stage.film} />
+            )}
+         </div>
       </div>
    );
 }

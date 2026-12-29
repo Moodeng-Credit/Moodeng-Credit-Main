@@ -49,7 +49,7 @@ export default function WalletLastStep({ onDone, onClose }: { onDone: (address: 
                trail={<StepTrail current={3} steps={['Loan', 'ID check', 'Wallet', 'Live']} />}
             />
             <div className="flex justify-center">
-               <GrowingWalletHippo idleSrc="/hippos/hippo-wallet.webp" phase={busy ? phase : null} />
+               <GrowingWalletHippo phase={busy ? phase : null} />
             </div>
             {openfort.error && !busy ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{openfort.error}</p> : null}
             {needsFaceCheck && !busy ? (

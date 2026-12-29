@@ -240,12 +240,11 @@ describe('the app opening', () => {
 });
 
 describe('the wallet that grows', () => {
-   const IDLE = '/hippos/hippo-wallet.webp';
    const open = async () => {
       const box = document.createElement('div');
       const root = createRoot(box);
       const show = (phase: 'securing' | 'creating' | 'saving' | 'done' | null) =>
-         act(async () => root.render(h(GrowingWalletHippo, { phase, idleSrc: IDLE })));
+         act(async () => root.render(h(GrowingWalletHippo, { phase })));
       const wait = (ms: number) => act(async () => vi.advanceTimersByTime(ms));
       return {
          box,
@@ -259,10 +258,17 @@ describe('the wallet that grows', () => {
 
    it('shows one age for each real step, one at a time, and the wallet only at the end', async () => {
       vi.useFakeTimers();
-      const { root, show, wait, film, alt } = await open();
+      const { box, root, show, wait, film, alt } = await open();
       await show(null);
+      // Before the button: the baby stands still, just where and as big as her film starts. No wallet, no confetti.
+      const place = () => box.querySelector<HTMLElement>('[role=img]')!.style.transform;
       expect(film()).toEqual([]);
+      expect([...box.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/hippos/film/ages-baby.webp']);
+      expect(alt()).toBe('Baby hippo holding a coin');
+      expect(box.querySelector('.connect-sprinkle')).toBeNull();
+      const before = place();
       await show('securing');
+      expect(place()).toBe(before);
       await wait(0);
       expect(film()).toEqual(['ages-baby']);
       expect(alt()).toBe('Baby hippo holding a coin');
@@ -285,6 +291,7 @@ describe('the wallet that grows', () => {
       // Failed or cancelled: straight back to the start.
       await show(null);
       expect(film()).toEqual([]);
+      expect(alt()).toBe('Baby hippo holding a coin');
       await act(async () => root.unmount());
    });
 
