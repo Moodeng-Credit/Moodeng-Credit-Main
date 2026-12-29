@@ -4,7 +4,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { fileMarkers } from './fileForensics.ts';
-import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForWords, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, pdfWords, photosForSample, photosForWords, reusedIn, riskOf, scoreOf, WHOLE_PDF_PAGES } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
 import { nameLevel } from './nameLevel.ts';
 import { notTheirOwn } from './ownAccounts.ts';
@@ -73,7 +73,7 @@ const sampleOnPaper = async (svc: Db, s: Pick<SavedScan, 'paths' | 'bytes' | 'sl
    if (!s.bytes?.length || (await loadSampleMode(svc as Pick<SupabaseClient, 'from'>)) === 'off') return null;
    const files = asFiles(s.paths, s.bytes);
    const texts = await pdfWords(files);
-   return await sampleIn([...photosForWords(files), ...(s.slot === 'dashboard_bill' ? wholeScans(files, texts) : [])], texts, () => geminiKeyOf(svc));
+   return await sampleIn([...photosForSample(files, texts), ...(s.slot === 'dashboard_bill' ? wholeScans(files, texts) : [])], texts, () => geminiKeyOf(svc));
 };
 /** The team hears it at once, and the account is closed by the rule. */
 const actOnSample = async (svc: SupabaseClient, s: SavedScan, found: SampleFound): Promise<void> => {
@@ -139,7 +139,8 @@ export async function trySamplePapers(svc: SupabaseClient, ids: string[]): Promi
       ((data ?? []) as Array<{ id: string; paths: string[] | null }>).map(async (r) => {
          const { paths, bytes } = await load(svc, r.paths ?? []);
          const files = asFiles(paths, bytes);
-         return { id: r.id, files: files.length, found: await sampleIn(photosForWords(files), await pdfWords(files), () => geminiKeyOf(svc)) };
+         const texts = await pdfWords(files);
+         return { id: r.id, files: files.length, found: await sampleIn(photosForSample(files, texts), texts, () => geminiKeyOf(svc)) };
       })
    );
 }
