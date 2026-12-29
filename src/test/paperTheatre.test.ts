@@ -16,6 +16,7 @@ import {
    keepIn,
    MARK_LOOK,
    markFileOf,
+   markName,
    papersForRow,
    ROW_LOOK,
    splitMarks,
@@ -92,6 +93,12 @@ describe('marks', () => {
       ]);
       expect(main.map((m) => m.y)).toEqual([200, 500]);
       expect(rest.map((m) => m.kind)).toEqual(['loan']);
+   });
+
+   it('the company on a bill is not called their employer', () => {
+      expect(markName('employer', 'bill')).toBe('Company');
+      expect(markName('employer', 'pay')).toBe('Employer');
+      expect(markName('bill_total', 'bill')).toBe('Amount to pay');
    });
 
    it('a video or an unsaved chat picture has none', () => {
