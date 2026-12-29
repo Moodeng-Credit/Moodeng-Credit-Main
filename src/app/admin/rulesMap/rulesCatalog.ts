@@ -877,6 +877,38 @@ export const RULES: Rule[] = [
       on: isOn('last_check')
    },
    {
+      id: 'w_got',
+      group: 'wait',
+      name: 'Proof link after a send',
+      when: 'They sent something on a proof link.',
+      effect: 'note',
+      then: 'The link shows what we got and says not to send it again. The upload rows do not come back by themselves.'
+   },
+   {
+      id: 'w_needed',
+      group: 'wait',
+      name: 'One list of what is still needed',
+      when: 'A paper is still missing.',
+      effect: 'note',
+      then: 'One list says what is on file, which days are missing and what was asked in the last 24 hours. The link form of the team and the questions of the AI read it.'
+   },
+   {
+      id: 'w_thrice',
+      group: 'wait',
+      name: 'Asked 3 times in 24 hours',
+      when: 'The same paper was asked for 3 times in 24 hours, by the app, the AI or the team.',
+      effect: 'hold',
+      then: 'The app and the AI do not ask for it again. A person decides. This comes on top of the 2 times the app may ask again on one link.'
+   },
+   {
+      id: 'w_days',
+      group: 'wait',
+      name: 'Asking for missing days of a history',
+      when: 'Part of a two-month history is on file.',
+      effect: 'ask',
+      then: 'The ask names the account, the days we have and the days still missing, from the same account. For one month no days are named: the month must be in one file.'
+   },
+   {
       id: 'w_pass',
       group: 'wait',
       name: 'Pass from the team',

@@ -160,23 +160,23 @@ export function warningFor(chosenItemIds: string[], needed: StillNeeded | null |
    return warnings;
 }
 
-// The database cuts a hint after this many letters. They read this one, so every day is named as long as it fits.
-const HINT_MAX = 200;
-/** The fixed sentence that asks for the missing days (approved words, the same everywhere: do not rephrase). Pure. */
+/** More stretches of days than this are too much to read: then only the first and the last day are named. */
+const NAMED_MAX = 3;
+/**
+ * The fixed sentence that asks for the missing days (approved words: do not rephrase). Word for word the server's
+ * historyAsk (supabase/functions/_shared/stillNeeded.ts), so a link made by hand and the app's own "Ask again" say the
+ * same. Its longest form stays under the 200 letters the database keeps of a hint. Pure.
+ */
 export function historyAsk(paper: NeededPaper): string {
-   const ask = (have: string, missing: string) =>
-      !paper.have.length
-         ? `Please send your GCash or bank history for ${missing}.`
-         : paper.account
-           ? `We have your ${historyName(paper)} for ${have}. Please send ${missing} too, from the same account.`
-           : `We have your history for ${have}. Please send ${missing} too.`;
-   const [have, missing] = [daysInWords(paper.have), daysInWords(paper.missing)];
-   const all = ask(have, missing);
-   if (all.length <= HINT_MAX) return all;
-   // Too many pieces: first what we have in short, and only then the days we ask for.
-   const shortHave = paper.have.length ? `some days between ${between(paper.have)}` : '';
-   const named = ask(shortHave, missing);
-   return named.length <= HINT_MAX ? named : ask(shortHave, `the days between ${between(paper.missing)} that are not in what you sent`);
+   const missing =
+      paper.missing.length <= NAMED_MAX
+         ? daysInWords(paper.missing)
+         : `the days between ${between(paper.missing)} that are not in what you sent`;
+   if (!paper.have.length) return `Please send your GCash or bank history for ${missing}.`;
+   const have = paper.have.length <= NAMED_MAX ? daysInWords(paper.have) : `some days between ${between(paper.have)}`;
+   return paper.account
+      ? `We have your ${historyName(paper)} for ${have}. Please send ${missing} too, from the same account.`
+      : `We have your history for ${have}. Please send ${missing} too.`;
 }
 
 /** The form's item to ask for each paper with. Payslips and the electric bill go under the nearest item, with the paper as its hint. */

@@ -115,6 +115,18 @@ describe('the words', () => {
       );
       expect(historyAsk(one({ have: [] }))).toBe('Please send your GCash or bank history for Feb 8–Mar 9 and Mar 29–Apr 7.');
    });
+   it('more than three stretches: only the first and the last day, as the server says it', () => {
+      const four = [r('2026-03-01', '2026-03-03'), r('2026-03-05'), r('2026-03-07', '2026-03-09'), r('2026-03-11')];
+      expect(historyAsk(one({ have: [r('2026-03-12', '2026-03-20')], missing: four }))).toBe(
+         'We have your GCash history for Mar 12–Mar 20. Please send the days between Mar 1 and Mar 11 that are not in what you sent too, from the same account.'
+      );
+      expect(historyAsk(one({ have: four, missing: [r('2026-03-12', '2026-03-20')] }))).toBe(
+         'We have your GCash history for some days between Mar 1 and Mar 11. Please send Mar 12–Mar 20 too, from the same account.'
+      );
+      expect(historyAsk(one({ have: [], missing: four }))).toBe(
+         'Please send your GCash or bank history for the days between Mar 1 and Mar 11 that are not in what you sent.'
+      );
+   });
    it('many pieces: never longer than the 200 letters the database keeps', () => {
       const odd = Array.from({ length: 15 }, (_, i) => r(`2026-03-${String(2 * i + 1).padStart(2, '0')}`));
       const even = Array.from({ length: 15 }, (_, i) => r(`2026-03-${String(2 * i + 2).padStart(2, '0')}`));
