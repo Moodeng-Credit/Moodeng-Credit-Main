@@ -96,7 +96,7 @@ insert into public.proof_requests (id, user_id, items, created_by, sent_at, revi
  ('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-000000000002', '[{"id": "wallet", "kind": "proof", "label": "GCash"}]', 'A team member', now() - interval '2 days', 'ask_again', now() - interval '2 hours', 'A team member'),
  ('00000000-0000-4000-8000-0000000000b3', '00000000-0000-4000-8000-000000000002', '[{"id": "wallet", "kind": "proof", "label": "GCash"}]', 'Papers rule', now() - interval '2 days', 'ok', now() - interval '2 hours', 'Papers read clean');
 select pg_temp.ok((select array_agg(a.by order by a.at) from app_private.paper_asks('00000000-0000-4000-8000-000000000002') a) = array['team', 'app'], 'ask again: by the app and by a person, a clean read is no ask');
-select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000002') -> 'papers' -> 0 -> 'missing' = jsonb_build_array(jsonb_build_object('from', pg_temp.d(29), 'to', pg_temp.d(0))), 'one month: the last 30 days');
+select pg_temp.ok(app_private.still_needed('00000000-0000-4000-8000-000000000002') -> 'papers' -> 0 -> 'missing' = '[]', 'one month: it must be in one file, so no days are named');
 
 -- 3: a pass = nothing needed. 4: nobody we know anything about.
 insert into public.rule values ('00000000-0000-4000-8000-000000000003', true, '[{"id": "papers_history", "done": false}]', null);

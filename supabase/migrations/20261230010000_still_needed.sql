@@ -70,7 +70,9 @@ $$;
 -- the one with the most days: "account" says which ('gcash' | 'maya' | 'bank'), so an ask can name it. Days of another
 -- account do not fill the gaps.
 -- missing: the days up to today that are not in "have". A last gap of only today or yesterday and today is left out:
--- nobody can show today yet, and the rule itself lets 6 of the 62 days be missing.
+-- nobody can show today yet, and the rule itself lets 6 of the 62 days be missing. Only for the two-month rule, which
+-- adds up the days of several files. One month must be in ONE file (28 days): more days in another file would not
+-- finish it, so no days are named there and nobody is asked for "the missing days".
 -- asked: how many times (moments) this paper was asked for in the last 24 hours. asked_24h: all asks, the same way.
 create or replace function app_private.still_needed(p_user uuid)
 returns jsonb
@@ -122,12 +124,12 @@ begin
       select case b.kind when 'gcash_history' then 'gcash' when 'maya_history' then 'maya' else 'bank' end into v_account
         from (select l.kind from app_private.history_days_list(p_user) l
                group by l.kind, l.until order by count(*) desc, l.until desc, l.kind limit 1) b;
-      if not v_done then
-        -- One month has no "from" of its own: the last 30 days, as its hint says.
+      -- Two months: the rule gives its first day ("from"). One month gives none.
+      if not v_done and x ->> 'from' is not null then
         select coalesce(jsonb_agg(jsonb_build_object('from', r.a, 'to', r.z) order by r.a), '[]'::jsonb) into v_missing
           from (select min(m.day) as a, max(m.day) as z
                   from (select g.day, g.day - (row_number() over (order by g.day))::int as run
-                          from (select t::date as day from generate_series(coalesce((x ->> 'from')::date, v_today - 29)::timestamp, v_today::timestamp, interval '1 day') t) g
+                          from (select t::date as day from generate_series((x ->> 'from')::date::timestamp, v_today::timestamp, interval '1 day') t) g
                          where not exists (select 1 from jsonb_array_elements(v_have) h
                                             where g.day between (h ->> 'from')::date and (h ->> 'to')::date)) m
                  group by m.run) r
