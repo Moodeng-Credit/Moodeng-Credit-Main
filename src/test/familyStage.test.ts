@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { type LastMove, LIFT, MOVE, moveBox, moveSrc, nextMove, nextNewcomers } from '@/components/aboutYou/familyMoves';
 import { familyOnStage, nextCast, PEOPLE, type PersonKey, PLACEHOLDER, STAGE_ROOM } from '@/components/aboutYou/familyPeople';
 import FamilyStage from '@/components/aboutYou/FamilyStage';
 
@@ -78,6 +79,57 @@ describe('nextCast', () => {
    });
 });
 
+describe('the movements', () => {
+   it('show 12 frames, with a rest on the two in the middle', () => {
+      expect(MOVE.totalMs).toBe(10 * 100 + 2 * 320);
+      expect(MOVE.lastFrame).toBe(11);
+      expect(MOVE.css.match(/translate3d/g)).toHaveLength(13);
+      expect(LIFT.css).toContain('24.39%'); // frame 4 starts at 400 ms
+      expect(LIFT.css).toContain('75.61%'); // frame 7 is over at 1240 ms
+   });
+
+   it.each(Object.keys(PEOPLE) as PersonKey[])('%s: the film lies over the still, within the soft edge of the sheet', (key) => {
+      const box = moveBox(key);
+      const { height, ratio } = PEOPLE[key];
+      expect(box.bottom).toBeLessThanOrEqual(0);
+      expect(box.bottom).toBeGreaterThan(-1);
+      expect(box.height / height).toBeGreaterThanOrEqual(1);
+      expect(box.height / height).toBeLessThan(1.03);
+      expect(box.left).toBeLessThan(1);
+      expect(box.left + box.width).toBeGreaterThan(height * ratio - 2);
+   });
+
+   const moved = (key: PersonKey, repeat: boolean): LastMove => ({ key, repeat, endedAt: 1000 });
+   it('gives newcomers their turn first, in the order they came in', () => {
+      const people: PersonKey[] = ['you-woman', 'kid1', 'lola'];
+      expect(nextMove({ people, newcomers: ['lola', 'kid1'], last: null, now: 0 })).toEqual({ key: 'lola', repeat: false, inMs: 400 });
+      // Whose picture is not there yet is passed over.
+      expect(nextMove({ people, newcomers: ['kid2', 'kid1'], last: null, now: 0 })?.key).toBe('kid1');
+      expect(nextMove({ people: [], newcomers: ['kid2'], last: null, now: 0 })).toBeNull();
+   });
+
+   it('then goes round: 5 s after the last newcomer, 7 s from start to start', () => {
+      const people: PersonKey[] = ['you-woman', 'kid1', 'lola'];
+      const next = (last: LastMove, now = 1000) => nextMove({ people, newcomers: [], last, now });
+      expect(next(moved('lola', false))).toEqual({ key: 'you-woman', repeat: true, inMs: 5000 });
+      expect(next(moved('you-woman', true))).toEqual({ key: 'kid1', repeat: true, inMs: 7000 - MOVE.totalMs });
+      expect(next(moved('kid1', false), 3000)?.inMs).toBe(3000);
+      expect(next(moved('kid1', false), 60_000)?.inMs).toBe(400);
+      expect(next(moved('kid4', true))?.key).toBe('you-woman');
+      expect(nextMove({ people: ['kid1'], newcomers: [], last: moved('kid1', true), now: 1000 })?.key).toBe('kid1');
+   });
+
+   it('keeps who waits in line, and puts who comes back at the end', () => {
+      const before = [
+         { key: 'you-woman', leaving: false },
+         { key: 'kid1', leaving: true },
+         { key: 'lola', leaving: false }
+      ] as const;
+      const people = [{ key: 'you-woman' }, { key: 'kid1' }, { key: 'lola' }] as const;
+      expect(nextNewcomers(['kid1', 'lola'], before, people)).toEqual(['lola', 'kid1']);
+   });
+});
+
 describe('FamilyStage', () => {
    let host: HTMLDivElement;
    let root: Root;
@@ -100,7 +152,9 @@ describe('FamilyStage', () => {
    it('is hidden from screen readers and has no words', () => {
       show('female', 5, 5);
       expect(host.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
-      expect(host.textContent).toBe('');
+      const drawn = host.cloneNode(true) as HTMLElement;
+      drawn.querySelector('style')?.remove(); // the keyframes
+      expect(drawn.textContent).toBe('');
    });
 
    it('grows and shrinks with the numbers, also before Woman or Man', () => {
@@ -126,6 +180,125 @@ describe('FamilyStage', () => {
       expect(host.querySelector('[data-person="you-man"] img')?.className).toContain('is-in');
    });
 
+   /** In small steps: a timer that is set by the one before it must see the screen in between. */
+   const wait = (ms: number) => {
+      for (let left = ms; left > 0; left -= 10) act(() => vi.advanceTimersByTime(Math.min(10, left)));
+   };
+   const fire = (el: Element | null | undefined, event: Event) => act(() => void el?.dispatchEvent(event));
+   const still = (key: PersonKey) => host.querySelector<HTMLElement>(`[data-person="${key}"] .fs-person`);
+   const film = () => host.querySelector<HTMLElement>('[data-move]');
+   const sheet = () => film()?.querySelector('img');
+   const mover = () => film()?.closest<HTMLElement>('[data-person]')?.dataset.person;
+   const loadStills = () => {
+      for (const img of host.querySelectorAll('.fs-person')) fire(img, new Event('load'));
+   };
+   /** Plays the movement that is on now, to its end. */
+   const playOut = () => {
+      fire(sheet(), new Event('load'));
+      wait(MOVE.totalMs);
+      fire(sheet(), new Event('animationend', { bubbles: true }));
+   };
+
+   it('lets newcomers move one after the other, then one person every 7 s', () => {
+      show('female', 1, 1);
+      loadStills();
+      wait(260 + 2 * 70 + 390);
+      expect(film()).toBeNull();
+      wait(20);
+      expect(host.querySelectorAll('[data-move]')).toHaveLength(1);
+      expect(mover()).toBe('you-woman');
+      expect(sheet()?.getAttribute('src')).toBe(moveSrc('you-woman'));
+      // The still stays until the sheet is there, and is back when the film is over.
+      expect(still('you-woman')?.style.visibility).toBe('');
+      fire(sheet(), new Event('load'));
+      expect(film()?.dataset.move).toBe('playing');
+      expect(still('you-woman')?.style.visibility).toBe('hidden');
+      playOut();
+      expect(film()).toBeNull();
+      expect(still('you-woman')?.style.visibility).toBe('');
+      for (const key of ['kid1', 'lola']) {
+         wait(410);
+         expect(mover()).toBe(key);
+         playOut();
+      }
+      wait(4990);
+      expect(film()).toBeNull();
+      wait(20);
+      expect(mover()).toBe('you-woman');
+      playOut();
+      wait(7000 - MOVE.totalMs - 20);
+      expect(film()).toBeNull();
+      wait(30);
+      expect(mover()).toBe('kid1');
+   });
+
+   it('rests while someone hops in, and lets a mover leave', () => {
+      show('female', 1, 0);
+      loadStills();
+      wait(800);
+      playOut();
+      wait(410);
+      expect(mover()).toBe('kid1');
+      fire(sheet(), new Event('load'));
+      show('female', 2, 0);
+      loadStills();
+      expect(film()?.dataset.move).toBe('paused');
+      wait(270);
+      expect(film()?.dataset.move).toBe('playing');
+      show('female', 0, 0);
+      expect(film()?.className).toContain('is-out');
+      wait(170);
+      expect(film()).toBeNull();
+      expect(there()).toEqual(['you-woman']);
+      // Life goes on for who stayed.
+      wait(8000);
+      expect(mover()).toBe('you-woman');
+   });
+
+   it('lets the new "you" move after a swap', () => {
+      show('female', 0, 0);
+      loadStills();
+      wait(700);
+      playOut();
+      show('male', 0, 0);
+      loadStills();
+      wait(700);
+      expect(mover()).toBe('you-man');
+   });
+
+   it('does not ask again for a sheet that failed', () => {
+      show('female', 0, 0);
+      loadStills();
+      wait(700);
+      fire(sheet(), new Event('error'));
+      expect(film()).toBeNull();
+      expect(still('you-woman')?.style.visibility).toBe('');
+      wait(30_000);
+      expect(film()).toBeNull();
+   });
+
+   it('does not move on a hidden page', () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      show('female', 1, 1);
+      loadStills();
+      wait(30_000);
+      expect(film()).toBeNull();
+      hidden.mockReturnValue(false);
+      fire(document.documentElement, new Event('visibilitychange', { bubbles: true }));
+      wait(410);
+      expect(mover()).toBe('you-woman');
+      hidden.mockRestore();
+   });
+
+   it('never moves or fetches a sheet when motion is off or data is saved', () => {
+      vi.stubGlobal('navigator', { connection: { saveData: true } });
+      show('female', 2, 2);
+      loadStills();
+      wait(30_000);
+      expect(film()).toBeNull();
+      expect(host.innerHTML).not.toContain('/moves/');
+   });
+
    it('fetches the others 1.2 s after opening, but not on a phone that saves data', () => {
       const fetched: string[] = [];
       vi.stubGlobal(
@@ -141,6 +314,7 @@ describe('FamilyStage', () => {
       expect(fetched).toEqual([]);
       act(() => vi.advanceTimersByTime(200));
       expect(fetched).toContain(PEOPLE.kid1.src);
+      expect(fetched.join()).not.toContain('/moves/');
 
       fetched.length = 0;
       act(() => root.unmount());
@@ -157,6 +331,11 @@ describe('the pictures', () => {
    it.each([...Object.keys(PEOPLE), 'you-woman-bust', 'you-man-bust'])('%s is small', (key) => {
       const limit = key.endsWith('-bust') ? 8 : key.startsWith('kid') ? 5 : 9;
       expect(statSync(file(key)).size).toBeLessThanOrEqual(limit * 1024);
+   });
+
+   it.each(Object.keys(PEOPLE) as PersonKey[])('the movement of %s is small', (key) => {
+      const { size } = statSync(resolve(process.cwd(), `public${moveSrc(key)}`));
+      expect(size).toBeLessThanOrEqual((key.startsWith('kid') ? 20 : 30) * 1024);
    });
 
    it('every stand-in is on the list', () => {

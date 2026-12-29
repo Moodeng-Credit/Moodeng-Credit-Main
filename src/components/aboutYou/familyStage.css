@@ -67,6 +67,24 @@
 .fs-person.is-out {
    animation: fs-leave 160ms ease-out;
 }
+/* One frame of a movement, over the still picture. The sheet inside is 4 x 3 frames. */
+.fs-move {
+   position: absolute;
+   overflow: hidden;
+   /* The edges of the frames around this one in the sheet must not show as a hairline. */
+   clip-path: inset(1px 0.5px 0.5px);
+   transform-origin: 50% 100%;
+   user-select: none;
+}
+.fs-move.is-out {
+   animation: fs-leave 160ms ease-out;
+}
+.fs-move img {
+   display: block;
+   width: 400%;
+   height: 300%;
+   max-width: none;
+}
 @keyframes fs-hop-in {
    from {
       opacity: 0;
