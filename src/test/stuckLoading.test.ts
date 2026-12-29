@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forgetStuckPeople } from '@/app/admin/stuck/stuckApi';
+import { forgetStuckPeople, loadStuckAll, sendUpdate } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
 import { type PathFacts, type StuckFacts, stuckRows, stuckView, tabCounts } from '@/app/admin/stuck/stuckModel';
 import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
@@ -17,11 +17,15 @@ import StuckPeopleSection from '@/app/admin/stuck/StuckPeopleSection';
 type Answer = { data: unknown; error: unknown };
 type Call = { fn: string; ids: string[]; answer: (a: Answer) => Promise<void> };
 let calls: Call[] = [];
+/** The list with the dots in it (admin_stuck_page). Off = an older database: the list first, the dots after it. */
+let withDots = false;
 vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: false,
    getSupabaseBrowserClient: () => ({
+      functions: { invoke: async () => ({ data: { ok: true, ways: ['Messenger'] }, error: null }) },
       rpc: (fn: string, args: { p_users?: string[] }) =>
          new Promise<Answer>((done) => {
+            if (fn === 'admin_stuck_page' && !withDots) return done({ data: null, error: { code: 'PGRST202' } });
             calls.push({ fn, ids: args.p_users ?? [], answer: (a) => act(async () => done(a)) });
          })
    })
@@ -77,6 +81,7 @@ beforeEach(() => {
    vi.useFakeTimers({ toFake: ['Date'] });
    vi.setSystemTime(STUCK_NOW);
    calls = [];
+   withDots = false;
    forgetStuckPeople();
    host = document.createElement('div');
    document.body.append(host);
@@ -321,6 +326,85 @@ describe('Stuck people: the list first, the dots after it', () => {
       await allDots(1);
       expect(names()[0]).toBe(person(9));
       expect(open('admin_stuck_people')).toHaveLength(1);
+   });
+});
+
+describe('Stuck people: the dots come with the list', () => {
+   const pageCall = (n = 0) => open('admin_stuck_page')[n];
+   const whole = (facts: StuckFacts[]) => {
+      const dots = Object.fromEntries(factsOf(facts.map((f) => f.user_id)).map((d) => [d.user_id, d]));
+      return facts.map((f) => ({ ...f, path: dots[f.user_id] }));
+   };
+   beforeEach(() => {
+      withDots = true;
+   });
+
+   it('one call: everybody with their dots, the closest to a loan first, with places and counts', async () => {
+      await show();
+      expect(names()).toEqual([]);
+      await pageCall().answer({ data: whole(crowd(70)), error: null });
+      expect(calls.map((c) => c.fn)).toEqual(['admin_stuck_page']);
+      expect(names()).toHaveLength(60);
+      expect(names()[0]).toBe(person(9));
+      expect(at('path-wait')).toBeNull();
+      expect(at('path-counts-wait')).toBeNull();
+      expect(host.querySelectorAll('[data-testid=path-line]')).toHaveLength(60);
+      expect(host.querySelector('.bento-sr-rank')).not.toBeNull();
+   });
+
+   it('shows the same as the list and the dots read apart', async () => {
+      const seen = () => host.innerHTML;
+      await show();
+      await pageCall().answer({ data: whole(crowd(40)), error: null });
+      const together = seen();
+      await act(async () => root.unmount());
+      root = createRoot(host);
+      forgetStuckPeople();
+      withDots = false;
+      calls = [];
+      await show();
+      await listBack(crowd(40));
+      await allDots();
+      expect(seen()).toBe(together);
+   });
+
+   it('somebody came without dots: only theirs are asked for, and the list is there meanwhile', async () => {
+      await show();
+      await pageCall().answer({
+         data: whole(crowd(20)).map((f) => (f.user_id === id(3) || f.user_id === id(4) ? { ...f, path: undefined } : f)),
+         error: null
+      });
+      expect(names()).toHaveLength(20);
+      expect(dotCalls().map((c) => c.ids)).toEqual([[id(3), id(4)]]);
+      expect(host.querySelectorAll('[data-testid=path-wait]')).toHaveLength(2);
+      await allDots();
+      expect(at('path-wait')).toBeNull();
+      expect(names()[0]).toBe(person(9));
+   });
+
+   it('after an update to one person only their dots are read again', async () => {
+      const first = loadStuckAll();
+      await pageCall().answer({ data: whole(crowd(20)), error: null });
+      const all = await first;
+      expect(all.on && all.waiting.size).toBe(0);
+      await sendUpdate(id(3), 'papers', 'Hi!');
+      const again = loadStuckAll();
+      await vi.waitFor(() => expect(dotCalls()).toHaveLength(1));
+      expect(dotCalls()[0].ids).toEqual([id(3)]);
+      const update = { at: new Date(STUCK_NOW).toISOString(), by: 'Rosa', ways: ['Messenger'] };
+      await dotCalls()[0].answer({ data: factsOf([id(3)]).map((f) => ({ ...f, update })), error: null });
+      const now = await again;
+      expect(now.on && now.paths[id(3)].update).toEqual(update);
+      expect(now.on && Object.keys(now.paths)).toHaveLength(20);
+      expect(open('admin_stuck_page')).toHaveLength(1);
+   });
+
+   it('it fails: the page says so, it does not try the older way on top of it', async () => {
+      await show();
+      await pageCall().answer({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } });
+      expect(calls).toHaveLength(1);
+      expect(names()).toEqual([]);
+      expect(host.querySelector('[role=alert]')).not.toBeNull();
    });
 });
 

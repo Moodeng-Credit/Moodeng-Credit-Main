@@ -3,7 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { homeWorkDone } from '@/app/admin/home/homeWorkStore';
 import { forgetStuckPeople, loadStandings, loadStuckPeople, loadStuckPerson, OLD_LIST_OK_MS } from '@/app/admin/stuck/stuckApi';
 import { STUCK_FIXTURES, STUCK_NOW, STUCK_PATHS } from '@/app/admin/stuck/stuckFixtures';
-import { isPersonMissing, isStandingMissing, type StuckFacts, stuckRow, stuckRows, whereNow } from '@/app/admin/stuck/stuckModel';
+import {
+   isPageMissing,
+   isPersonMissing,
+   isStandingMissing,
+   type StuckFacts,
+   stuckRow,
+   stuckRows,
+   whereNow
+} from '@/app/admin/stuck/stuckModel';
 
 // The menu and the person page ask about a few people, never for the whole list, over a database that answers as the real
 // one does. Made-up people only.
@@ -24,7 +32,7 @@ const answer = (fn: string, args: Args): Answer => {
       down = null;
       return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
    }
-   if (fn === 'admin_stuck_people') return { data: people, error: null };
+   if (fn === 'admin_stuck_people' || fn === 'admin_stuck_page') return { data: people, error: null };
    if (fn === 'admin_stuck_person') return { data: people.find((f) => f.user_id === args.p_user) ?? null, error: null };
    const few = people.filter((f) => args.p_users?.includes(f.user_id));
    return {
@@ -38,7 +46,7 @@ vi.mock('@/lib/supabase/client', () => ({
    getSupabaseBrowserClient: () => ({
       rpc: async (fn: string, args: Args) => {
          calls.push([fn, args.p_users ?? (args.p_user ? [args.p_user] : [])]);
-         if (held && fn === 'admin_stuck_people') await new Promise<void>((go) => held!.push(go));
+         if (held && fn === 'admin_stuck_page') await new Promise<void>((go) => held!.push(go));
          return answer(fn, args);
       }
    })
@@ -89,7 +97,7 @@ describe('the menu asks where a few people stand', () => {
       held = [];
       const list = loadStuckPeople();
       expect(await stages(['a'])).toEqual({ a: 'decision' });
-      expect(calls.map(([fn]) => fn)).toEqual(['admin_stuck_people', 'admin_people_standing']);
+      expect(calls.map(([fn]) => fn)).toEqual(['admin_stuck_page', 'admin_people_standing']);
       held.forEach((go) => go());
       await list;
       expect(await stages(['b'])).toMatchObject({ b: 'asked' });
@@ -110,11 +118,11 @@ describe('the menu asks where a few people stand', () => {
    });
 
    it('an older database: the whole list, read once in 10 minutes as before', async () => {
-      missing = ['admin_people_standing', 'admin_stuck_person'];
+      missing = ['admin_people_standing', 'admin_stuck_person', 'admin_stuck_page'];
       expect(await stages(['a'])).toMatchObject({ a: 'decision' });
       expect(await stages(['b'])).toMatchObject({ b: 'asked' });
       expect((await loadStuckPerson('c')).on).toBe(true);
-      expect(calls.map(([fn]) => fn)).toEqual(['admin_people_standing', 'admin_stuck_people']);
+      expect(calls.map(([fn]) => fn)).toEqual(['admin_people_standing', 'admin_stuck_page', 'admin_stuck_people']);
       missing.push('admin_stuck_people');
       forgetStuckPeople();
       expect(await loadStandings(['a'])).toBeNull();
@@ -184,6 +192,8 @@ describe('the person page asks for its one person', () => {
 it('a function that is not there yet is told apart from a real fault', () => {
    expect(isStandingMissing({ code: '42883', message: 'function public.admin_people_standing(uuid[]) does not exist' })).toBe(true);
    expect(isPersonMissing({ code: 'PGRST202', message: 'Could not find the function' })).toBe(true);
+   expect(isPageMissing({ code: '42883', message: 'function public.admin_stuck_page(integer) does not exist' })).toBe(true);
+   expect(isPageMissing({ code: '57014', message: 'canceling statement due to statement timeout' })).toBe(false);
    expect(isPersonMissing({ code: '42883', message: 'function app_private.person_stage(uuid) does not exist' })).toBe(false);
    expect(isStandingMissing({ code: '42501', message: 'Admins only' })).toBe(false);
 });

@@ -11,13 +11,17 @@ update", after somebody on the team has read the words.
 | `app_private.stage_team_line(answer)` | The same answer as one sentence for the team. Pages and posts show it as it is. |
 | `app_private.stuck_missing_line(user, answer)` | What is missing from them, what waits for us and what nobody asked for yet, as one sentence. |
 | `app_private.stuck_chat_line(user)` | What their Messenger chat says, as one sentence. |
-| `app_private.stuck_people_rows(days)` | Everyone who is not `active` and not `closed`. |
-| `public.admin_stuck_people(days)` | The same rows, for admins and the service role. |
+| `app_private.stuck_rows(days, users, what)` | **The one text of the list**: everyone who is not `active` and not `closed`. `what` = how much of each row: `step`, `row`, `list` or `page`. A change to who is listed, or to a row, goes here. |
+| `app_private.stuck_people_rows(days)` | `stuck_rows` with `list`. |
+| `public.admin_stuck_people(days)` | The same rows, for admins and the service role. For the Telegram posts, Home's cards and an older page. |
+| `public.admin_stuck_page(days)` | The same rows with the facts for the dots in them (`path`). For Admin → Stuck people. |
 | `public.admin_people_standing(users)` | Only the step and its sentence, only for these people (at most 400). For the menu on every admin page. |
 | `public.admin_stuck_person(user)` | One person's whole row, without the risk group. For the person page. |
 | `supabase/functions/_shared/stuckPeople.ts` | The Telegram post. |
 
 Each row also carries the risk group's label and its first line of evidence (`docs/RISK_GROUPS.md`), for reading only.
+Since `20261229110000` it is worked out only for who is read: they stopped in the last 8 days, or wait for our yes or no however
+long ago (Claude's notes in `_shared/closeBoard.ts` name it for them too). For everybody else `risk` is there and empty.
 It never changes the order, the step or who is listed, and it is empty when that function is missing or fails. The
 Telegram post does not show it.
 
@@ -105,8 +109,12 @@ line on top counts how many people stand on each dot; a tap shows only them (`/a
 
 When the dots cannot be read, the page says so and the list stays.
 
-**The list first, the dots after it** (2026-12-29, `stuck/stuckApi.ts`). The page shows everybody as soon as
-`admin_stuck_people` is back. The dots follow, 15 people a call and two calls at once, the people on screen first. Pale dots
+**The dots come with the list** (`20261229110000`, `stuck/stuckApi.ts`). `admin_stuck_page` works out where somebody stands and
+reads their papers once, for the row and for the dots. It gives dots to who is on the page: not to who stopped long ago, and not to
+who is off it because they did not answer our check-in. After "Send an update" only that person's dots are read again.
+
+**Somebody without dots, or a database without `admin_stuck_page`:** the page shows everybody at once and asks for the dots that
+are not there (`admin_people_paths`), 15 people a call and two calls at once, the people on screen first. Pale dots
 stand where they will be. Until everybody has theirs:
 
 - "Closest to a loan" and "Where they stand" need all of them, so they say they are still loading. Who waits longest is on top.
@@ -279,8 +287,8 @@ older than 7 days is off this page but not lost.
 yesterday" (George, 2026-12-27: "quite a lot of new people from today and yesterday not there").
 
 **Slow, or "Couldn't load this list":** the list takes 3 to 4 seconds on its own, longer when a page asks for much at the
-same moment. `admin_stuck_people`, `admin_people_paths` and the two for a few people may take 25 seconds, not the usual 8
-(`statement_timeout` on the function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
+same moment, and about 1 second more with the dots in it. `admin_stuck_people`, `admin_stuck_page`, `admin_people_paths` and the two
+for a few people may take 25 seconds, not the usual 8 (`statement_timeout` on the function, `20261227190000`): a later `create or replace` of them must keep it. Never time the whole list again and again on
 the live database: it slows everything down, borrowers too.
 
 **The bottom of the ranking** (George, 2026-12-27: "remove people who are on the bottom if no answer after 1 day from them if we
@@ -359,6 +367,7 @@ has to finish.
 - `supabase/tests/stuck_people.sh`: made-up people on a throwaway local Postgres.
 - `supabase/tests/people_standing.sh`: the answers for a few people are the same as the list, row by row. `src/test/standings.test.ts`: who asks for whom, and how long an answer is kept.
 - `supabase/functions/_shared/stuckPeople.test.ts`: the post and its door.
+- `supabase/tests/stuck_list_once.sh`: the list and the dots against the texts of before, row by row, and the way back. `src/test/stuckLoading.test.ts`: the page with the dots in the list, and without.
 - `supabase/tests/people_paths.sh`, `_shared/personPath.test.ts`, `_shared/personUpdate.test.ts`: the dots and the update.
 
 ## Stopped in the middle of sign-up

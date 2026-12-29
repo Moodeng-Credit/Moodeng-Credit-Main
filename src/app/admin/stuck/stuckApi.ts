@@ -1,10 +1,12 @@
-// Admin → Stuck people: one read of public.admin_stuck_people for its page; the same answers for only the people somebody
-// asks about (public.admin_people_standing for the menu, public.admin_stuck_person for the person page); the facts behind
-// the line of dots (public.admin_people_paths); and the update to one person (the person-update function).
+// Admin → Stuck people: one read of public.admin_stuck_page for its page (public.admin_stuck_people with the facts behind the
+// line of dots, or without them on an older database); the same answers for only the people somebody
+// asks about (public.admin_people_standing for the menu, public.admin_stuck_person for the person page); the dots of
+// one person, or of who came without (public.admin_people_paths); and the update to one person (the person-update function).
 import {
    type Checklist,
    isChecklistMissing,
    isListMissing,
+   isPageMissing,
    isPathsMissing,
    isPersonMissing,
    isStandingMissing,
@@ -32,7 +34,9 @@ export const OLD_LIST_OK_MS = 10 * 60_000;
 let kept: { at: number; load: Promise<StuckLoad>; here: StuckLoad | null } | null = null;
 
 async function read(): Promise<StuckLoad> {
-   const { data, error } = await getSupabaseBrowserClient().rpc('admin_stuck_people' as never, { p_days: STUCK_DAYS } as never);
+   const ask = (fn: string) => getSupabaseBrowserClient().rpc(fn as never, { p_days: STUCK_DAYS } as never);
+   const whole = await ask('admin_stuck_page');
+   const { data, error } = whole.error && isPageMissing(whole.error) ? await ask('admin_stuck_people') : whole;
    if (error) {
       if (isListMissing(error)) return { on: false };
       throw error;
@@ -197,10 +201,11 @@ let keptAll: Run | null = null;
 
 async function readDots(list: StuckOn, run: Run): Promise<StuckAll> {
    // Only who is on the page: somebody named apart (looks like a no, no answer for a day) has no dots there.
-   const waiting = new Set(stuckRows(list.facts, list.at).map((r) => r.userId));
+   let paths: Paths = Object.fromEntries(list.facts.flatMap((f) => (f.path ? [[f.user_id, f.path]] : [])));
+   // The list brought most of them along, or all.
+   const waiting = new Set(stuckRows(list.facts, list.at).flatMap((r) => (paths[r.userId] ? [] : [r.userId])));
    const notAsked = new Set(waiting);
    const failed = new Set<string>();
-   let paths: Paths = {};
    const tell = () => {
       run.part = { ...list, paths, waiting: new Set(waiting), failed: new Set(failed) };
       run.watch?.onPart(run.part);
@@ -227,8 +232,8 @@ async function readDots(list: StuckOn, run: Run): Promise<StuckAll> {
 }
 
 /**
- * The list with everybody's dots, kept as long as the list it belongs to. The list takes the database over 4 seconds and
- * the dots as long again, so `watch` hears of both on the way. The dots failing never loses the list.
+ * The list with everybody's dots, kept as long as the list it belongs to. Dots that did not come with the list are asked for
+ * after it, and `watch` hears of both on the way. The dots failing never loses the list.
  */
 export function loadStuckAll(fresh = false, watch: StuckWatch | null = null): Promise<StuckAll> {
    const from = loadStuckPeople(fresh);
@@ -271,10 +276,15 @@ async function askUpdate<T>(body: Record<string, unknown>): Promise<T> {
 }
 /** The words and the ways. Nothing is sent. */
 export const draftUpdate = (userId: string) => askUpdate<UpdateDraft>({ action: 'draft', userId });
-/** Sends it, once in 12 hours. The dots are read again after. */
+/** Sends it, once in 12 hours. Their dots are read again after: they say when we told them last. */
 export async function sendUpdate(userId: string, step: string, text: string): Promise<UpdateSent> {
    const sent = await askUpdate<UpdateSent>({ action: 'send', userId, step, text });
    keptAll = null;
+   const list = kept?.here;
+   if (kept && list?.on) {
+      const here = { ...list, facts: list.facts.map((f) => (f.user_id === userId ? { ...f, path: null } : f)) };
+      kept = { ...kept, load: Promise.resolve(here), here };
+   }
    return sent;
 }
 
