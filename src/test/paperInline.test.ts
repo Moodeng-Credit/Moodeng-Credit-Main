@@ -23,6 +23,9 @@ const io = vi.hoisted(() => ({
    fresh: vi.fn(),
    open: vi.fn(),
    marks: vi.fn(),
+   /** Labels saved for a file, by its path. */
+   saved: {} as Record<string, unknown[]>,
+   full: [] as string[],
    pages: 3
 }));
 vi.mock('@/app/admin/sharedLoads', () => ({
@@ -56,7 +59,13 @@ vi.mock('@/app/admin/user/files/useMarks', async (original) => {
       ...real,
       useMarks: (...args: unknown[]) => {
          io.marks(...args);
-         return { of: () => [], again: () => undefined, ready: true, markable: false };
+         return {
+            of: (f: { path: string }) => io.saved[f.path] ?? [],
+            full: (f: { path: string }) => io.full.includes(f.path),
+            again: () => undefined,
+            ready: true,
+            markable: false
+         };
       }
    };
 });
@@ -141,6 +150,9 @@ const alts = () => all('[data-testid="paper-inline"] img').map((i) => i.getAttri
 beforeEach(() => {
    vi.clearAllMocks();
    io.evidence = null;
+   io.saved = {};
+   io.full = [];
+   window.localStorage.clear();
    io.docs = [PDF, PHOTO, HISTORY];
    io.load.mockResolvedValue({ failed: [], input: input([PDF, PHOTO, HISTORY, BILL]) });
    io.fresh.mockImplementation(async (f: { path: string }) => `https://x.test/fresh/${f.path}`);
@@ -563,6 +575,117 @@ describe('the window at the side', () => {
       await tap(button('Next page'));
       await tap(button('Next page'));
       expect(count()).toBe('Page 3 of 4');
+   });
+
+   describe('labels', () => {
+      const mark = (kind: string, page: number, y: number, over: Record<string, unknown> = {}) => ({
+         kind,
+         text: `${kind} ${y}`,
+         page,
+         x: 100,
+         y,
+         w: 200,
+         h: 20,
+         ...over
+      });
+      const drawn = () => [...(win()?.querySelectorAll<HTMLElement>('[data-testid="paper-label"]') ?? [])];
+      const says = () => inWin('[data-testid="label-line"]')?.textContent;
+      beforeEach(() => {
+         io.saved = {
+            'u/new.pdf': [mark('net_pay', 2, 700), mark('employer', 2, 50), mark('score', 1, 10)],
+            'u/old.jpg': [mark('net_pay', 1, 600)]
+         };
+      });
+
+      it('off at first and nothing new is made; one press shows only what the row is about, another takes it away', async () => {
+         await draw();
+         await tap(see('payslip'));
+         expect(drawn()).toHaveLength(0);
+         expect(says()).toBeUndefined();
+         expect(io.marks.mock.calls.every(([, , , , make]) => make === false)).toBe(true);
+         await tap(button('Show labels'));
+         expect(io.marks.mock.lastCall?.[4]).toBe(true);
+         // Two on the PDF's second page and one on the photo; the score is not about their pay.
+         expect(drawn()).toHaveLength(3);
+         expect(win()?.querySelectorAll('[data-page="2"] [data-testid="paper-label"]')).toHaveLength(2);
+         await tap(button('Hide labels'));
+         expect(drawn()).toHaveLength(0);
+         expect(win()?.querySelectorAll('img')).toHaveLength(4);
+      });
+
+      it('"Next label" goes from one to the next, down the papers and round again, and says what the AI read', async () => {
+         await draw();
+         await tap(see('payslip'));
+         await tap(button('Show labels'));
+         const read = () => inWin('.lab-2 q')?.textContent;
+         await tap(button('Next label'));
+         expect([says()?.includes('Employer · AI read:'), read()]).toEqual([true, 'employer 50']);
+         await key(inWin('.pw-body'), 'n');
+         expect(read()).toBe('net_pay 700');
+         await tap(button('Next label'));
+         expect(read()).toBe('net_pay 600');
+         expect(win()?.querySelector('[data-file="u/old.jpg"] [data-on]')).not.toBeNull();
+         await tap(button('Next label'));
+         expect(read()).toBe('employer 50');
+         // The button of one kind goes through its own.
+         const pay = () =>
+            [...(win()?.querySelectorAll<HTMLElement>('.lab-go') ?? [])].find((b) => b.textContent === 'Pay received2 labels');
+         await tap(pay());
+         expect([read(), pay()?.getAttribute('aria-pressed')]).toEqual(['net_pay 700', 'true']);
+         await tap(pay());
+         expect(read()).toBe('net_pay 600');
+         // Escape lets go of the label first, and closes only then.
+         await key(inWin('.pw-body'), 'Escape');
+         expect([read(), win() !== null]).toEqual([undefined, true]);
+         await key(inWin('.pw-body'), 'Escape');
+         expect(win()).toBeNull();
+      });
+
+      it('the number of the row is marked and is the first button', async () => {
+         io.saved = { 'u/new.pdf': [mark('net_pay', 3, 700, { text: 'Net pay 11,000.00' })], 'u/old.jpg': [mark('net_pay', 1, 600)] };
+         await draw();
+         await tap(see('payslip'));
+         await tap(button('Show labels'));
+         expect(inWin('.lab-go')?.textContent).toBe('In the row11,000.00');
+         expect(inWin('.lab-go')?.dataset.quoted).toBe('true');
+         expect(win()?.querySelectorAll('.lb [data-quoted]')).toHaveLength(1);
+         expect(win()?.querySelector('[data-page="3"] .lb [data-quoted]')).not.toBeNull();
+      });
+
+      it('a press on a label picks it; beside it, or a second time, the page gets larger as before', async () => {
+         await draw();
+         await tap(see('payslip'));
+         await tap(button('Show labels'));
+         const sheet = () => inWin('[data-file="u/old.jpg"] [data-sheet]')!;
+         sheet().getBoundingClientRect = () => new DOMRect(0, 0, 400, 1000);
+         const press = async (x: number, y: number) => {
+            act(() => void sheet().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: x, clientY: y })));
+            await settle();
+         };
+         await press(80, 610);
+         expect(inWin('.lab-2 q')?.textContent).toBe('net_pay 600');
+         expect(sheet().getAttribute('aria-pressed')).toBe('false');
+         await press(80, 610);
+         expect(sheet().getAttribute('aria-pressed')).toBe('true');
+         await press(300, 100);
+         expect(sheet().getAttribute('aria-pressed')).toBe('false');
+      });
+
+      it('stays on for the next row, says when a page has none, and where a full paper stops', async () => {
+         io.saved = { 'u/old.jpg': [mark('loan', 1, 300, { x: 0, w: 950 })] };
+         io.full = ['u/old.jpg'];
+         await draw();
+         await tap(see('payslip'));
+         await tap(button('Show labels'));
+         expect(inWin('[data-file="u/old.jpg"] .lb-stop')).not.toBeNull();
+         await tap(button('Next label'));
+         await tap(button('Next label'));
+         expect(says()).toContain('The labels stop here');
+         await tap(all('[data-testid="see-paper"]').find((b) => b.closest('li')?.dataset.cell !== 'payslip'));
+         expect(button('Hide labels')).toBeTruthy();
+         expect(says()).toMatch(/No.* marked on this page\./);
+         expect(says()).toContain('It can miss a line');
+      });
    });
 
    it('Wider tells the page, and stays for the next row', async () => {
