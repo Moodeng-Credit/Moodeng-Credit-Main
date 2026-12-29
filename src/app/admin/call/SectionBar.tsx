@@ -228,7 +228,14 @@ function ChipFace({ part, attention }: { part: PartKey; attention: boolean }) {
    );
 }
 
-export default function SectionBar({ scroller }: { scroller: HTMLElement | null }) {
+export default function SectionBar({
+   scroller,
+   onGo
+}: {
+   scroller: HTMLElement | null;
+   /** A part was pressed: what lies over the side goes away. */
+   onGo?: () => void;
+}) {
    const row = useRef<HTMLDivElement>(null);
    const pill = useRef<HTMLSpanElement>(null);
    const thinLine = useRef<HTMLSpanElement>(null);
@@ -271,7 +278,10 @@ export default function SectionBar({ scroller }: { scroller: HTMLElement | null 
                   data-chip={key}
                   data-no-press=""
                   key={key}
-                  onClick={() => go(key)}
+                  onClick={() => {
+                     go(key);
+                     onGo?.();
+                  }}
                   type="button"
                >
                   <ChipFace attention={attention} part={key} />

@@ -44,11 +44,12 @@ import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
 import { sharedDossier } from '@/app/admin/sharedLoads';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
-import TeamNotes from '@/app/admin/TeamNotes';
 import { overrideAsk, pressOverride } from '@/app/admin/takeBackYes';
+import TeamNotes from '@/app/admin/TeamNotes';
 import { clearTrail } from '@/app/admin/trail/adminTrail';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
+import type { PaperOpen } from '@/app/admin/user/files/paperRoom';
 import { CARD } from '@/app/admin/user/pageParts';
 import { newestDataAt } from '@/app/admin/user/userDossierModel';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
@@ -525,8 +526,10 @@ export default function CallSheet({
    const [profile, setProfile] = useState<CallSheetProfile | null>(null);
    const [screening, setScreening] = useState<CallScreening | null>(null);
    const [answers, setAnswers] = useState<ScreeningAnswers>({});
-   /** Papers dropped down in the evidence card: the left side gets more room, so a page is large enough to read. */
-   const [paperOpen, setPaperOpen] = useState(false);
+   /** The window with the papers of a row, over the left side: the form at the right keeps its place. Only "Wider" in it gives
+    *  the left side more room. */
+   const [paper, setPaper] = useState<PaperOpen | null>(null);
+   const [paperSlot, setPaperSlot] = useState<HTMLElement | null>(null);
    /** The left side's own scroller, and the place on top of it for the four main figures. */
    const [side, setSide] = useState<HTMLElement | null>(null);
    const [glanceSlot, setGlanceSlot] = useState<HTMLElement | null>(null);
@@ -704,10 +707,10 @@ export default function CallSheet({
    useEffect(() => {
       // Esc closes what is on top first: with one of their files open, it closes the file, never the sheet under it.
       const onKey = (e: KeyboardEvent) =>
-         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && close();
+         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && (paper ? paper.close() : close());
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
-   }, [close, askingProof, followingUp]);
+   }, [close, askingProof, followingUp, paper]);
 
    // "Lend to them?" = 1 is a rejection (George, 2026-11-15): one confirm, then the same Reject as
    // Telegram — request closed, rejected message sent, booked call cancelled.
@@ -937,76 +940,87 @@ export default function CallSheet({
                </p>
             ) : null}
             <div
-               className={`grid gap-5 lg:items-start ${paperOpen ? 'lg:grid-cols-[minmax(0,min(44rem,55%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
+               className={`grid gap-5 lg:items-start ${paper?.wide ? 'lg:grid-cols-[minmax(0,min(44rem,55%))_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]'}`}
             >
                {/* Left: who they are and what we can prove. Stays in view while the host fills in the right side. */}
-               <aside aria-label="About them" className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)]">
-                  <SectionBar scroller={side} />
-                  {/* The bar does not scroll, so nothing goes under it. */}
-                  <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1" data-part-scroller="" ref={setSide}>
-                     <div className="empty:hidden" ref={setGlanceSlot} />
-                     <div className={PART} data-part="brief" id="part-brief">
-                        <CallBriefCard light newestDataAt={newestAt} userId={row.userId} />
-                     </div>
-                     <div className={PART} data-part="notes" id="part-notes">
-                        <TeamNotes look="card" userId={row.userId} />
-                     </div>
-                     {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel.
+               <aside
+                  aria-label="About them"
+                  className={`flex min-w-0 flex-col gap-2 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] ${paper ? 'lg:h-[calc(100vh-92px)]' : ''}`}
+               >
+                  <SectionBar onGo={paper?.close} scroller={side} />
+                  <div className="relative flex min-h-0 flex-auto flex-col">
+                     {/* The bar does not scroll, so nothing goes under it. Under the papers it keeps its place, out of reach. */}
+                     <div
+                        className={`flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:pr-1 ${paper ? 'invisible' : ''}`}
+                        data-part-scroller=""
+                        ref={setSide}
+                     >
+                        <div className="empty:hidden" ref={setGlanceSlot} />
+                        <div className={PART} data-part="brief" id="part-brief">
+                           <CallBriefCard light newestDataAt={newestAt} userId={row.userId} />
+                        </div>
+                        <div className={PART} data-part="notes" id="part-notes">
+                           <TeamNotes look="card" userId={row.userId} />
+                        </div>
+                        {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel.
                          Two parts of the bar are inside it: the evidence, and what they told us. */}
-                     <BorrowerScorecard
-                        ambitionOverride={profile ? (answers.ambition ?? null) : undefined}
-                        glanceSlot={glanceSlot}
-                        jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
-                        onPaperOpen={setPaperOpen}
-                        userId={row.userId}
-                     />
-                     {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}
-                     <div className={`${PART} has-[>.hidden]:hidden`} data-part="sent" id="part-sent">
-                        <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
-                     </div>
-                     <div className={PART} data-part="files" id="part-files">
-                        <div className={CARD}>
-                           <FilesSection narrow userId={row.userId} />
+                        <BorrowerScorecard
+                           ambitionOverride={profile ? (answers.ambition ?? null) : undefined}
+                           glanceSlot={glanceSlot}
+                           jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
+                           onPaperOpen={setPaper}
+                           paperSlot={paperSlot}
+                           userId={row.userId}
+                        />
+                        {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}
+                        <div className={`${PART} has-[>.hidden]:hidden`} data-part="sent" id="part-sent">
+                           <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
                         </div>
-                        {hasFace ? (
-                           <section className="rounded-2xl border border-[#e7e1f4] bg-white p-5">
-                              <h2 className="mb-3 text-lg font-bold leading-tight text-[#1c1530]">
-                                 <BentoIcon inline name="idcard" size={26} />
-                                 Who you&apos;re meeting
-                              </h2>
-                              <FaceStrip face={face} light />
-                           </section>
+                        <div className={PART} data-part="files" id="part-files">
+                           <div className={CARD}>
+                              <FilesSection narrow userId={row.userId} />
+                           </div>
+                           {hasFace ? (
+                              <section className="rounded-2xl border border-[#e7e1f4] bg-white p-5">
+                                 <h2 className="mb-3 text-lg font-bold leading-tight text-[#1c1530]">
+                                    <BentoIcon inline name="idcard" size={26} />
+                                    Who you&apos;re meeting
+                                 </h2>
+                                 <FaceStrip face={face} light />
+                              </section>
+                           ) : null}
+                        </div>
+                        <div className={PART} data-part="videos" id="part-videos">
+                           {/* What they recorded in the pre-screening, question by question. Hidden when there is nothing. */}
+                           <InterviewVideosBlock userId={row.userId} />
+                           {/* Three surprise questions about their own papers, answered on camera before the call. */}
+                           <VideoAnswersBlock userId={row.userId} />
+                        </div>
+                        {/* What they told us vs each check of it, down to paying back. */}
+                        <div className={PART} data-part="checks" id="part-checks">
+                           <TruthFunnel userId={row.userId} />
+                        </div>
+                        {profile ? (
+                           <div className={PART} data-part="filled" id="part-filled">
+                              <Fold art="pencil" startOpen title="What they filled in">
+                                 <ProfileCard profile={profile} signUp={signUp} />
+                                 <div className="mt-2 empty:hidden">
+                                    <SocialHandlesLine userId={row.userId} />
+                                 </div>
+                              </Fold>
+                              {/* Indonesia track: how to reach them (WhatsApp/Telegram/Facebook), Walt address, KYC + income doc. */}
+                              <IndonesiaContactCard userId={row.userId} />
+                              <BotAnswersCard records={botAnswers} />
+                              {/* Every proof they ever sent (income docs, pre-screening, proof requests) with the AI's read: team only. */}
+                              <Fold title="Full AI reads of their proof and answers">
+                                 <ProofHistory userId={row.userId} />
+                              </Fold>
+                           </div>
                         ) : null}
+                        {/* The bar's way to know the end is in view. */}
+                        <div aria-hidden="true" className="-mt-4 h-px shrink-0" data-part-end="" />
                      </div>
-                     <div className={PART} data-part="videos" id="part-videos">
-                        {/* What they recorded in the pre-screening, question by question. Hidden when there is nothing. */}
-                        <InterviewVideosBlock userId={row.userId} />
-                        {/* Three surprise questions about their own papers, answered on camera before the call. */}
-                        <VideoAnswersBlock userId={row.userId} />
-                     </div>
-                     {/* What they told us vs each check of it, down to paying back. */}
-                     <div className={PART} data-part="checks" id="part-checks">
-                        <TruthFunnel userId={row.userId} />
-                     </div>
-                     {profile ? (
-                        <div className={PART} data-part="filled" id="part-filled">
-                           <Fold art="pencil" startOpen title="What they filled in">
-                              <ProfileCard profile={profile} signUp={signUp} />
-                              <div className="mt-2 empty:hidden">
-                                 <SocialHandlesLine userId={row.userId} />
-                              </div>
-                           </Fold>
-                           {/* Indonesia track: how to reach them (WhatsApp/Telegram/Facebook), Walt address, KYC + income doc. */}
-                           <IndonesiaContactCard userId={row.userId} />
-                           <BotAnswersCard records={botAnswers} />
-                           {/* Every proof they ever sent (income docs, pre-screening, proof requests) with the AI's read: team only. */}
-                           <Fold title="Full AI reads of their proof and answers">
-                              <ProofHistory userId={row.userId} />
-                           </Fold>
-                        </div>
-                     ) : null}
-                     {/* The bar's way to know the end is in view. */}
-                     <div aria-hidden="true" className="-mt-4 h-px shrink-0" data-part-end="" />
+                     <div className="contents" ref={setPaperSlot} />
                   </div>
                </aside>
 

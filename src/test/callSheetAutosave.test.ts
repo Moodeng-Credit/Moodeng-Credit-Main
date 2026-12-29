@@ -7,10 +7,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
+import type { PaperOpen } from '@/app/admin/user/files/paperRoom';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), paperOpen: null as ((open: boolean) => void) | null }));
+const api = vi.hoisted(() => ({ save: vi.fn(), load: vi.fn(), paperOpen: null as ((open: PaperOpen | null) => void) | null }));
 vi.mock('@/app/admin/adminSupabase', () => ({
    recheckAdminCallForm: vi.fn(),
    rejectAdminUser: vi.fn(),
@@ -41,7 +42,7 @@ vi.mock('@/app/admin/InterviewVideosBlock', nothing);
 vi.mock('@/app/admin/ProofHistory', nothing);
 vi.mock('@/app/admin/ProofRequestComposer', nothing);
 vi.mock('@/app/admin/scorecard/BorrowerScorecard', () => ({
-   default: ({ onPaperOpen }: { onPaperOpen: (open: boolean) => void }) => {
+   default: ({ onPaperOpen }: { onPaperOpen: (open: PaperOpen | null) => void }) => {
       api.paperOpen = onPaperOpen;
       return null;
    }
@@ -159,14 +160,30 @@ describe('the call sheet saves what was typed', () => {
    });
 });
 
-it('papers dropped down in the card give the left side more room, until they are put away', async () => {
+it('papers lie over the left side and leave the form where it is; only the wide window takes more room', async () => {
    await mount();
    const wide = () => host.querySelector('aside')?.parentElement?.className.includes('44rem');
-   expect(wide()).toBe(false);
-   await act(async () => api.paperOpen?.(true));
+   const under = () => host.querySelector('[data-part-scroller]')?.classList.contains('invisible');
+   const close = vi.fn();
+   expect([wide(), under()]).toEqual([false, false]);
+   await act(async () => api.paperOpen?.({ wide: false, row: null, close }));
+   expect([wide(), under()]).toEqual([false, true]);
+   await act(async () => api.paperOpen?.({ wide: true, row: null, close }));
    expect(wide()).toBe(true);
-   await act(async () => api.paperOpen?.(false));
-   expect(wide()).toBe(false);
+   await act(async () => api.paperOpen?.(null));
+   expect([wide(), under()]).toEqual([false, false]);
+});
+
+it('Escape closes the papers first, the sheet only after that', async () => {
+   await mount();
+   const close = vi.fn(() => api.paperOpen?.(null));
+   await act(async () => api.paperOpen?.({ wide: false, row: null, close }));
+   const escape = () => act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+   await escape();
+   expect(close).toHaveBeenCalledTimes(1);
+   expect(onClose).not.toHaveBeenCalled();
+   await escape();
+   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it('the bar lies above what scrolls on the left side, and only parts that draw something are on it', async () => {
@@ -175,7 +192,7 @@ it('the bar lies above what scrolls on the left side, and only parts that draw s
    const aside = host.querySelector('aside[aria-label="About them"]');
    expect([...(aside?.children ?? [])].map((e) => e.tagName)).toEqual(['NAV', 'DIV']);
    expect(aside?.className).not.toContain('overflow-y-auto');
-   expect(aside?.children[1].className).toContain('lg:overflow-y-auto');
+   expect(aside?.children[1].firstElementChild?.className).toContain('lg:overflow-y-auto');
    expect([...(aside?.querySelectorAll('[data-chip]') ?? [])].map((e) => e.textContent)).toEqual(['Files', 'Filled in']);
    expect([...(aside?.querySelectorAll('[data-part]') ?? [])].map((e) => (e as HTMLElement).dataset.part)).toEqual([
       'brief',
