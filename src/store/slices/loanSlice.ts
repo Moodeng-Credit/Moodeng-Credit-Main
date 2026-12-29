@@ -48,6 +48,14 @@ export class PaymentNotConfirmedError extends Error {
    }
 }
 
+/** Thrown when the payment arrived but waits for the team (HTTP 409, `held: true`): not a failure, and not paid yet. */
+export class PaymentHeldError extends Error {
+   constructor(message = 'Sent. Our team will check it.') {
+      super(message);
+      this.name = 'PaymentHeldError';
+   }
+}
+
 // Indonesia rupiah peg columns (20261107160000; not in the generated types yet).
 type IdrPegRow = { repay_idr?: number | string | null; repaid_idr?: number | string | null; fx_rate_at_request?: number | string | null };
 const optionalNumber = (v: number | string | null | undefined): number | undefined => {
@@ -369,6 +377,7 @@ export const { clearError, addLoan, updateLoan } = loanSlice.actions;
  *
  * Throws {@link PaymentNotConfirmedError} on a 202 (payment not yet confirmed on-chain) so callers
  * can reconcile-later instead of surfacing a failure — mirrors the Base Pay timeout contract.
+ * Throws {@link PaymentHeldError} when the team checks the payment first.
  */
 export const confirmLoanPayment = createAsyncThunk<
    Loan,
@@ -396,8 +405,9 @@ export const confirmLoanPayment = createAsyncThunk<
          const body = (await context
             .clone()
             .json()
-            .catch(() => null)) as { error?: string; retry?: boolean } | null;
+            .catch(() => null)) as { error?: string; retry?: boolean; held?: boolean } | null;
          if (body?.retry) throw new PaymentNotConfirmedError(body.error);
+         if (body?.held) throw new PaymentHeldError(body.error);
          serverMessage = body?.error;
       } else if (context && typeof context === 'object' && 'error' in context) {
          serverMessage = String((context as { error?: unknown }).error ?? '') || undefined;

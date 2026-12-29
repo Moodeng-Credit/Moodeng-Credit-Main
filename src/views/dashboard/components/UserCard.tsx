@@ -27,7 +27,14 @@ import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMeth
 import { formatCurrency, formatNumber } from '@/utils/decimalHelpers';
 
 import { config } from '@/config/wagmiConfig';
-import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import {
+   clearPendingBasePayment,
+   hasPendingPaymentForLoan,
+   isPaymentHeld,
+   markPendingBasePaymentHeld,
+   paymentErrorMessage,
+   registerPendingBasePayment
+} from '@/lib/basePayReconciliation';
 import {
    type BorrowerContextProfileData,
    type BorrowerContextResult,
@@ -601,6 +608,11 @@ function UserCard(loan: UserCardProps) {
                   // Base. Re-pull the board on a short ladder so the funded request disappears
                   // within seconds of settling, rather than waiting up to 60s for the auto-refresh.
                   [6000, 15000, 30000].forEach((ms) => window.setTimeout(() => void dispatch(fetchLoans()), ms));
+               } else if (isPaymentHeld(updateResult.error)) {
+                  trackPaymentStep('still_confirming', { ...stepProps, held: true });
+                  // It arrived and the team checks it: not a failure, not funded yet, and not sent again.
+                  markPendingBasePaymentHeld(outcome.hash);
+                  showToast(TOAST_TYPES.INFO, 'Payment sent', paymentErrorMessage(updateResult.error));
                } else {
                   const errorMessage = updateResult.error?.message ?? 'Unknown error';
                   console.error('[CRITICAL] Lending transaction succeeded but database update failed:', errorMessage);

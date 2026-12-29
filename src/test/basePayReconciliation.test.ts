@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
    clearPendingBasePayment,
+   hasPendingPaymentForLoan,
+   isPaymentHeld,
+   isPermanentPaymentRefusal,
    listPendingBasePayments,
+   markPendingBasePaymentHeld,
    type ReconcileHandlers,
    reconcilePendingBasePayments,
    registerPendingBasePayment
@@ -199,5 +203,75 @@ describe('reconcile: old Base entries the status endpoints cannot see', () => {
       await reconcilePendingBasePayments(h, Date.now() + 5 * 60 * 1000);
 
       expect(completeRepay).not.toHaveBeenCalled();
+   });
+});
+
+describe('reconcile: a payment the server holds for the team', () => {
+   const HELD = 'Sent. Our team will check it.';
+   const held = (message = HELD) => ({ name: 'PaymentHeldError', message }); // what .unwrap() rejects with
+
+   it('is sent once, says so once, and keeps its hash and the double-payment guard', async () => {
+      registerPendingBasePayment({ kind: 'fund', id: '0xheld', loanId: 'L1', userId: 'U1', method: 'wallet' });
+      const onHeld = vi.fn();
+      const h: ReconcileHandlers = { ...handlers(), completeFund: vi.fn().mockRejectedValue(held()), onHeld };
+      const firstPass = Date.now() + MIN_AGE + 1000;
+
+      await reconcilePendingBasePayments(h, firstPass);
+      await reconcilePendingBasePayments(h, firstPass + 5 * 60 * 1000);
+      await reconcilePendingBasePayments(h, firstPass + 60 * 60 * 1000);
+
+      expect(h.completeFund).toHaveBeenCalledTimes(1);
+      expect(onHeld).toHaveBeenCalledTimes(1);
+      expect(onHeld).toHaveBeenCalledWith(HELD);
+      expect(listPendingBasePayments()).toEqual([expect.objectContaining({ id: '0xheld', held: true })]);
+      expect(hasPendingPaymentForLoan('L1')).toBe(true);
+   });
+
+   it('a Base Pay entry already marked held is not even polled, and still expires', async () => {
+      registerPendingBasePayment({ kind: 'repay', id: '0xheld', loanId: 'L2', repaidAmount: 5, repaymentStatus: 'Paid' });
+      markPendingBasePaymentHeld('0xheld');
+      const h = handlers();
+
+      await reconcilePendingBasePayments(h, Date.now() + 60 * 60 * 1000);
+      expect(mockStatus).not.toHaveBeenCalled();
+      expect(h.completeRepay).not.toHaveBeenCalled();
+      expect(listPendingBasePayments()).toHaveLength(1);
+
+      await reconcilePendingBasePayments(h, Date.now() + 25 * 60 * 60 * 1000);
+      expect(listPendingBasePayments()).toHaveLength(0);
+   });
+
+   it('is recognised by its flag or its text, and is not a refusal', () => {
+      expect(isPaymentHeld(held('We got your payment, don\'t pay again.'))).toBe(true);
+      expect(isPaymentHeld(new Error(HELD))).toBe(true);
+      expect(isPermanentPaymentRefusal(held())).toBe(false);
+      for (const other of [new Error('db down'), { name: 'PaymentNotConfirmedError', message: 'x' }, null, undefined]) {
+         expect(isPaymentHeld(other)).toBe(false);
+      }
+   });
+
+   it('an ordinary temporary error is still sent again', async () => {
+      registerPendingBasePayment({ kind: 'fund', id: '0xtmp', loanId: 'L1', userId: 'U1', method: 'wallet' });
+      const onHeld = vi.fn();
+      const h: ReconcileHandlers = { ...handlers(), completeFund: vi.fn().mockRejectedValue(new Error('Failed to load loan')), onHeld };
+      const firstPass = Date.now() + MIN_AGE + 1000;
+
+      await reconcilePendingBasePayments(h, firstPass);
+      await reconcilePendingBasePayments(h, firstPass + 5 * 60 * 1000);
+
+      expect(h.completeFund).toHaveBeenCalledTimes(2);
+      expect(onHeld).not.toHaveBeenCalled();
+   });
+
+   it.each([
+      'This transaction has already been used to update a loan',
+      "This payment couldn't be applied because it was already funded. Contact support for a refund.",
+      'You cannot fund your own loan request',
+      'Only the lender can return interest on this loan',
+      'Interest has already been returned for this loan',
+      'This loan has no interest to return',
+      'Transaction failed on-chain'
+   ])('stops on a final refusal: %s', (message) => {
+      expect(isPermanentPaymentRefusal({ message })).toBe(true);
    });
 });

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import authReducer from '@/store/slices/authSlice';
-import loanReducer, { confirmLoanPayment, deleteLoan, getUserLoans, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
+import loanReducer, { confirmLoanPayment, deleteLoan, getUserLoans, PaymentHeldError, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
 
 // Mock the Supabase client
 vi.mock('@/lib/supabase/client', () => ({
@@ -160,6 +160,22 @@ describe('Loan Flow Trigger Integration', () => {
       expect(confirmLoanPayment.rejected.match(result)).toBe(true);
       expect(result.error.name).toBe(new PaymentNotConfirmedError().name);
       expect(mockSupabase.update).not.toHaveBeenCalled();
+   });
+
+   it('confirmLoanPayment surfaces a 409 with held: true as PaymentHeldError, with the server message', async () => {
+      mockSupabase.functions.invoke.mockResolvedValueOnce({
+         data: null,
+         error: Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+            context: new Response(JSON.stringify({ held: true, error: 'Sent. Our team will check it.' }), { status: 409 })
+         })
+      });
+
+      const result = await store.dispatch(
+         confirmLoanPayment({ loanId: 'loan-123', hash: '0xheld', method: 'wallet', action: 'fund' })
+      );
+
+      expect(confirmLoanPayment.rejected.match(result)).toBe(true);
+      expect(result.error).toMatchObject({ name: new PaymentHeldError().name, message: 'Sent. Our team will check it.' });
    });
 
    it('only fulfills loan deletion after Supabase returns the deleted row', async () => {
