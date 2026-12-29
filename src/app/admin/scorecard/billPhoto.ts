@@ -1,3 +1,4 @@
+import { BILL_PARTS_OFF_PHP, billTotalOf } from '@/lib/evidence/billTotal';
 import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
 
 // What the bill photo says, for the evidence card's "Rent and bills" row and the money-left sum (George 2026-12-16:
@@ -19,8 +20,6 @@ export const BILL_FRESH_DAYS = 90;
 /** Higher than what they typed by this much is something to ask about; under it, bills simply go up and down. */
 export const BILL_OVER_MIN_PHP = 300;
 export const BILL_OVER_SHARE = 0.25;
-/** This month and the older months must make the total, give or take this: else one of the three was misread. */
-export const BILL_PARTS_OFF_PHP = 5;
 
 export type BillKind = 'electricity' | 'water' | 'internet' | 'medical' | 'other';
 export type BillPhoto = {
@@ -88,7 +87,7 @@ const KNOWN: ReadonlySet<BillKind> = new Set(['electricity', 'water', 'internet'
 
 /** "This month" and "not paid before", as printed; null unless both are there and make the total. Pure. */
 function partsOf(v: Record<string, unknown>): { month: number; before: number } | null {
-   const [total, month, before] = [num(v.amount_due), num(v.this_month), num(v.unpaid_before)];
+   const [total, month, before] = [billTotalOf(v), num(v.this_month), num(v.unpaid_before)];
    if (total == null || month == null || before == null || Math.abs(month + before - total) > BILL_PARTS_OFF_PHP) return null;
    return { month: Math.round(month), before: Math.round(before) };
 }
@@ -98,7 +97,7 @@ export const billMonthPhp = (b: Pick<BillPhoto, 'amountPhp' | 'monthsLate' | 'pa
    b.parts ? b.parts.month : b.monthsLate === 0 ? b.amountPhp : null;
 
 function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['from'], now: number): BillPhoto {
-   const due = num(v.amount_due);
+   const due = billTotalOf(v);
    // whole pesos, as every other amount in the sum; under half a peso is nothing to pay
    const amountPhp = due == null ? null : Math.round(due);
    const monthsLate = num(v.months_late);

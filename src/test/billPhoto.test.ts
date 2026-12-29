@@ -198,6 +198,25 @@ describe('the sum', () => {
       expect(photos(bad)[0]).toMatchObject({ behind: true, monthly: false, parts: null });
       expect(sum(1000, bad)).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false });
    });
+   it('only page 2 was sent: this month was read as the whole amount, so the older months are added', () => {
+      const two = { amount_due: 1900.4, months_late: 2, this_month: 1900.4, unpaid_before: 7499.6 };
+      expect(photos(two)[0]).toMatchObject({ amountPhp: 9400, behind: true, monthly: true, parts: { month: 1900, before: 7500 } });
+      expect(photos({ ...two, months_late: null })[0]).toMatchObject({ amountPhp: 9400, behind: true });
+      // the sum still takes only the bill's own month
+      expect(sum(1800, two)).toMatchObject({ billsUsed: { php: 1900, photo: 'electricity' }, billOver: false });
+      expect(billPhotoText(photos(two)[0])).toBe(
+         'Electricity bill (Meralco): ₱9,400, due 20 Dec. ₱1,900 is this month, ₱7,500 was not paid before'
+      );
+   });
+   it('nothing is added when the total is already whole, or the bill says nothing is late', () => {
+      expect(photos({ amount_due: 9400, months_late: 3, this_month: 1900.4, unpaid_before: 7499.6 })[0].amountPhp).toBe(9400);
+      expect(photos({ amount_due: 1900, months_late: 0, this_month: 1900, unpaid_before: 0 })[0].amountPhp).toBe(1900);
+      expect(photos({ amount_due: 1900, months_late: 0, this_month: 1900, unpaid_before: 7500 })[0]).toMatchObject({
+         amountPhp: 1900,
+         parts: null
+      });
+      expect(photos({ amount_due: 1900, months_late: 2, this_month: 1900 })[0].amountPhp).toBe(1900);
+   });
    it('not behind: nothing older, a few pesos left over, a kind we do not know, or a read too old to count', () => {
       const behind = (over: Record<string, unknown>) => photos(over)[0].behind;
       expect(behind({})).toBe(false);
